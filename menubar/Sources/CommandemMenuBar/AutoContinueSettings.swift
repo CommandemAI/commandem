@@ -128,7 +128,7 @@ struct AutoContinueSettingsSection: View {
                  ? "Status-only is FREE -- turns, cost, and last action are read from the run's own receipt + log, no model call."
                  : "The summary routes cost-first to the cheapest available model (on-device apple / local / Haiku) -- never the run's own model, since a ping fires repeatedly.")
                 .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            Text("These configure the periodic status ping + completion follow-up (roadmap phase 322). The app-wide watcher that fires them is not shipped yet -- the cadence + detail you set here take effect when it lands.")
+            Text("These configure the periodic status ping + completion follow-up (roadmap Mission 322). The app-wide watcher that fires them is not shipped yet -- the cadence + detail you set here take effect when it lands.")
                 .font(.caption2).foregroundStyle(.tertiary).fixedSize(horizontal: false, vertical: true)
         }
     }

@@ -26,7 +26,7 @@ enum PromptSnippetStore {
         .init(title: "Explain the diff", body: "Explain the current uncommitted diff at a high level -- what changed and why."),
         .init(title: "Review like fable", body: "Review this critically like the fable auditor: grade every claim by evidence, and flag anything asserted but unverified."),
         .init(title: "Finish + verify", body: "Finish this, then verify it: run the build and tests locally and report the actual output, not an assumption."),
-        .init(title: "Update the roadmap", body: "Update the {project} roadmap for the work just done: mark finished phases done and flip the current one to now."),
+        .init(title: "Update the roadmap", body: "Update the {project} roadmap for the work just done: mark finished missions done and flip the current one to now."),
     ]
 
     static func load() -> [PromptSnippet] {

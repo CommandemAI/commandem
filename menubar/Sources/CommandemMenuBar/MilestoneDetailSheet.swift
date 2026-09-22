@@ -34,7 +34,7 @@ struct MilestoneDetailSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Milestone detail").font(.headline)
+                Text("Campaign detail").font(.headline)
                 Spacer()
                 Button("Done") { onClose() }
                     .keyboardShortcut(.defaultAction)

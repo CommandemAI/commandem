@@ -292,7 +292,7 @@ struct GuidedNewView: View {
                         Text("Staged. Nothing runs until you approve.")
                             .font(.callout.weight(.semibold))
                     }
-                    Text("Review and approve the build task from Mission Control (or `commandem queue`).")
+                    Text("Review and approve the build task from Command Center (or `commandem queue`).")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -486,7 +486,7 @@ struct GuidedNewView: View {
         }
 
         finished = true
-        model.flash("Staged the \(name) build. Approve it from Mission Control.")
+        model.flash("Staged the \(name) build. Approve it from Command Center.")
     }
 
     // runStep shells one commandem verb, tracking it as a checklist row.

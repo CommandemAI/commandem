@@ -82,11 +82,11 @@ final class RoadmapBoardCardTests: XCTestCase {
         ]
 
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Commandem M2"),
+            cards: phases, milestones: milestones, query: "Commandem C2"),
             [.init(kind: .milestone, project: "Commandem", index: 2,
                    title: "Ship v1.0", status: "now", detail: "Reach users")])
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Commandem M2").first?.roadmapRef,
+            cards: phases, milestones: milestones, query: "Commandem C2").first?.roadmapRef,
             TranscriptDoc.RoadmapRef(milestone: 2))
         XCTAssertEqual(CommandemRoadmapBoard.search(
             cards: phases, milestones: milestones, query: "#455").first?.kind, .phase)
@@ -94,7 +94,10 @@ final class RoadmapBoardCardTests: XCTestCase {
             cards: phases, milestones: milestones, query: "#455").first?.roadmapRef,
             TranscriptDoc.RoadmapRef(phase: 455))
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Reach users").first?.address, "M2")
+            cards: phases, milestones: milestones, query: "Reach users").first?.address, "C2")
+        XCTAssertEqual(CommandemRoadmapBoard.search(
+            cards: phases, milestones: milestones, query: "Commandem M2").first?.kind, .milestone,
+            "legacy milestone addresses remain searchable")
     }
 
     func testExactAddressRanksFirst() {
@@ -105,7 +108,7 @@ final class RoadmapBoardCardTests: XCTestCase {
         let milestones = [milestone("Z", 2, "Launch")]
 
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "M2").first?.kind, .milestone)
+            cards: phases, milestones: milestones, query: "C2").first?.kind, .milestone)
     }
 
     func testKeyboardSelectionClampsToVisibleResults() {

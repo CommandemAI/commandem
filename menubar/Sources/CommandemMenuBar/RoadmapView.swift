@@ -514,7 +514,7 @@ extension RoadmapView {
         var meta: [String] = []
         if let d = p.due, !d.isEmpty { meta.append("due \(d)") }
         if let m = p.milestone, !m.isEmpty {
-            let n = milestones.firstIndex(where: { $0.title == m }).map { "M\($0 + 1) " } ?? ""
+            let n = milestones.firstIndex(where: { $0.title == m }).map { "C\($0 + 1) " } ?? ""
             meta.append("supports \(n)\(m)")
         }
         if !meta.isEmpty {
@@ -581,7 +581,7 @@ extension RoadmapView {
         }
 
         if (p.note ?? "").isEmpty && tasks.isEmpty && comments.isEmpty {
-            out.append(line("No note, tasks or comments on this phase yet.",
+            out.append(line("No note, tasks or comments on this mission yet.",
                             body, .tertiaryLabelColor, before: 10))
             out.append(NSAttributedString(string: "\n"))
         }
@@ -617,7 +617,7 @@ extension RoadmapView {
 
         // Header: status pill + title.
         out.append(DocDecor.pill((m.status ?? "next").uppercased(), fill: tint, textColor: .white))
-        out.append(line("  M\(index + 1)  " + m.title,
+        out.append(line("  C\(index + 1)  " + m.title,
                         .systemFont(ofSize: 14, weight: .semibold), .labelColor))
         out.append(NSAttributedString(string: "\n"))
 
@@ -634,7 +634,7 @@ extension RoadmapView {
         // the stored phases_done/total can drift; the phase list cannot.
         let doneN = g.done.count
         out.append(DocDecor.bar(total > 0 ? CGFloat(doneN) / CGFloat(total) : 0, tint: tint))
-        out.append(line("  \(doneN)/\(total) phases complete", small, .secondaryLabelColor, before: 6))
+        out.append(line("  \(doneN)/\(total) missions complete", small, .secondaryLabelColor, before: 6))
         out.append(NSAttributedString(string: "\n"))
 
         // The milestone's own comment thread, above its phases: it is commentary
@@ -658,7 +658,7 @@ extension RoadmapView {
         // any work is aligned to it), and returning first dropped the thread
         // entirely -- caught by testMilestoneCommentThreadRendersInFull.
         if total == 0 {
-            out.append(line("No phases are aligned to this milestone yet. Use a phase's milestone chip to align one.",
+            out.append(line("No missions are aligned to this campaign yet. Use a mission's campaign chip to align one.",
                             body, .tertiaryLabelColor, before: 10))
             out.append(NSAttributedString(string: "\n"))
             return out
@@ -830,7 +830,7 @@ struct RoadmapGlanceView: View {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                 }
                 .buttonStyle(.borderless)
-                .help("Open the full roadmap (edit phases, milestones, tasks)")
+                .help("Open the full roadmap (edit missions, campaigns, tasks)")
                 Button { onClose() } label: { Image(systemName: "xmark") }
                     .buttonStyle(.borderless)
                     .help("Hide the roadmap panel")
@@ -847,7 +847,7 @@ struct RoadmapGlanceView: View {
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, Space.md)
             } else if phases.isEmpty {
-                Text("No roadmap phases yet. Open the full roadmap to add one.")
+                Text("No roadmap missions yet. Open the full roadmap to add one.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
                 let split = RoadmapView.workflowSplit(phases)
@@ -892,7 +892,7 @@ struct RoadmapGlanceView: View {
             // that made the companion the launch wedge) and still lets you
             // capture a phase the moment you think of it -- which is the whole
             // point of a roadmap panel sitting beside the chat.
-            ClickToAddField(placeholder: "Add a phase…", text: $newPhase,
+            ClickToAddField(placeholder: "Add a mission…", text: $newPhase,
                             disabled: adding) {
                 Task { await addPhase() }
             }
@@ -1306,7 +1306,7 @@ struct RoadmapView: View {
                 Label("Next steps", systemImage: "sparkles")
             }
             .buttonStyle(.borderless)
-            .help("AI: prioritized next steps from the phases + engineering health")
+            .help("AI: prioritized next steps from the missions + engineering health")
             .disabled(suggesting || loading || noManifest)
             rowActionButton("Reload", "arrow.clockwise") {
                 Self.roadmapCache.invalidate(project); Self.healthCache.invalidate(project)
@@ -1470,9 +1470,9 @@ struct RoadmapView: View {
     @ViewBuilder private var milestonesSection: some View {
         if !milestones.isEmpty || !phases.isEmpty {
             VStack(alignment: .leading, spacing: Space.sm) {
-                Text("Milestones").font(.headline)
+                Text("Campaigns").font(.headline)
                 if milestones.isEmpty {
-                    Text("No milestones yet — the goals your phases roll up to. Add one to give the roadmap a backbone.")
+                    Text("No campaigns yet — the outcomes your missions roll up to. Add one to give the roadmap a backbone.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 // ONE document instead of N cards (see milestonesDoc). The
@@ -1508,7 +1508,7 @@ struct RoadmapView: View {
                     })
                 if let del = pendingDeleteMilestone, del < milestones.count {
                     HStack(spacing: Space.sm) {
-                        Text("Remove milestone M\(del + 1)? Its phases become unaligned, not deleted.")
+                        Text("Remove Campaign C\(del + 1)? Its missions become unaligned, not deleted.")
                             .font(.caption)
                         Button("Remove", role: .destructive) {
                             let i = del
@@ -1523,7 +1523,7 @@ struct RoadmapView: View {
                     .background(RoundedRectangle(cornerRadius: Radius.sm)
                         .fill(StatusPalette.bad.opacity(0.12)))
                 }
-                ClickToAddField(placeholder: "Add a milestone…", text: $newMilestone,
+                ClickToAddField(placeholder: "Add a campaign…", text: $newMilestone,
                                 disabled: busy) { Task { await addMilestone() } }
                     .padding(.top, 2)
             }
@@ -1692,7 +1692,7 @@ struct RoadmapView: View {
             pill.addAttribute(.link, value: glanceLink("mstatus", mi),
                               range: NSRange(location: 0, length: pill.length))
             out.append(pill)
-            out.append(run("  M\(mi + 1)", .systemFont(ofSize: 10, weight: .bold),
+            out.append(run("  C\(mi + 1)", .systemFont(ofSize: 10, weight: .bold),
                            .controlAccentColor))
             // The TITLE opens the milestone DETAIL (owner: "if i double click on
             // a milestone ... view all of the phases associated with it,
@@ -1804,18 +1804,18 @@ struct RoadmapView: View {
 
                 // Stable milestone NUMBER (stored index) so phases reference it
                 // compactly as "M2" instead of repeating the full title.
-                Text("M\(mi + 1)").font(.caption.monospacedDigit().weight(.bold))
+                Text("C\(mi + 1)").font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(Color.accentColor)
                 Text(m.title).font(.callout.weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 4)
                 if total > 0 {
                     Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
-                rowActionButton("Work on this milestone in \(project)'s chat",
+                rowActionButton("Work on this campaign in \(project)'s chat",
                                 "bubble.left.and.text.bubble.right") {
                     sendToChat(milestonePrompt(m))
                 }
-                rowActionButton("Remove this milestone (its phases become unaligned, not deleted)",
+                rowActionButton("Remove this campaign (its missions become unaligned, not deleted)",
                                 "trash", tint: .red, disabled: busy) {
                     Task { await removeMilestone(mi) }
                 }
@@ -1865,7 +1865,7 @@ struct RoadmapView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .help("In flight — click to edit this phase")
+                    .help("In flight — click to edit this mission")
                 }
                 if queued > 0 {
                     Text("\(queued) queued")
@@ -2323,7 +2323,7 @@ struct RoadmapView: View {
                                  Task { await setStatus(i, status) }
                              })
             } else if phases.isEmpty {
-                Text("No phases yet — add the first one below.")
+                Text("No missions yet — add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             // The settled-vs-live split (see workflowSplit's doc): rows for
@@ -2336,7 +2336,7 @@ struct RoadmapView: View {
                     Button {
                         showAllPhases = true
                     } label: {
-                        Label("Showing \(Self.phaseRowCap) of \(displayOrder.count) phases — show all",
+                        Label("Showing \(Self.phaseRowCap) of \(displayOrder.count) missions — show all",
                               systemImage: "chevron.down")
                             .font(.caption)
                     }
@@ -2354,7 +2354,7 @@ struct RoadmapView: View {
                 let slice = Self.interactiveSlice(split.interactive, showAll: showAllPhases)
                 if let del = pendingDeletePhase, del < phases.count {
                     HStack(spacing: Space.sm) {
-                        Text("Delete phase #\(del + 1)?").font(.caption)
+                        Text("Delete Mission #\(del + 1)?").font(.caption)
                         Button("Delete", role: .destructive) {
                             let i = del
                             pendingDeletePhase = nil
@@ -2430,12 +2430,12 @@ struct RoadmapView: View {
                     Button {
                         showAllPhases = true
                     } label: {
-                        Label("Show \(slice.hidden) more open phase\(slice.hidden == 1 ? "" : "s")",
+                        Label("Show \(slice.hidden) more open mission\(slice.hidden == 1 ? "" : "s")",
                               systemImage: "chevron.down")
                             .font(.caption)
                     }
                     .buttonStyle(.borderless)
-                    .help("Painting \(Self.phaseRowCap) of \(split.interactive.count) open phases. Showing all is per-view and resets when the pane reloads.")
+                    .help("Painting \(Self.phaseRowCap) of \(split.interactive.count) open missions. Showing all is per-view and resets when the pane reloads.")
                 }
                 if !split.done.isEmpty {
                     // NEWEST FIRST (owner: "show done in descending order by
@@ -2458,7 +2458,7 @@ struct RoadmapView: View {
                         // The persistent "always expanded" preference (owner:
                         // "make that a preference as well").
                         Menu {
-                            Toggle("Always show all done phases", isOn: $alwaysExpandDone)
+                            Toggle("Always show all done missions", isOn: $alwaysExpandDone)
                         } label: {
                             Image(systemName: "ellipsis.circle").font(.caption)
                         }
@@ -2474,7 +2474,7 @@ struct RoadmapView: View {
                         }
                         Button("View details") { editDone = true }
                             .buttonStyle(.borderless).font(.caption)
-                            .help("Show each finished phase's notes and tasks (and rename, reopen, move or remove them)")
+                            .help("Show each finished mission's notes and tasks (and rename, reopen, move or remove them)")
                     }
                     .padding(.top, Space.xs)
                     Text(docPair.text)
@@ -2484,12 +2484,12 @@ struct RoadmapView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if docPair.hidden > 0 {
-                        Text("+\(docPair.hidden) completed phases — Show all to see them")
+                        Text("+\(docPair.hidden) completed missions — Show all to see them")
                             .font(.caption2).foregroundStyle(.tertiary)
                     }
                 }
             }
-            ClickToAddField(placeholder: "Add a phase…", text: $newTitle,
+            ClickToAddField(placeholder: "Add a mission…", text: $newTitle,
                             disabled: busy) { Task { await addPhase() } }
                 .padding(.top, 2)
         }
@@ -2728,7 +2728,7 @@ struct RoadmapView: View {
             // out-of-sequence in the workflow-sorted list by design.
             Text("#\(idx + 1)").font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
-                .help("Phase \(idx + 1): edit via `commandem roadmap --set \(idx + 1)`")
+                .help("Mission \(idx + 1): edit via `commandem roadmap --set \(idx + 1)`")
             VStack(alignment: .leading, spacing: 1) {
                 PhaseTitleField(title: idx < phases.count ? phases[idx].title : "",
                                 isEditing: editingTitleIdx == idx,
@@ -2779,7 +2779,7 @@ struct RoadmapView: View {
                 .foregroundStyle(.tint)
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 .background(Color.accentColor.opacity(0.14), in: Capsule())
-                .help("\(cs.count) comment\(cs.count == 1 ? "" : "s") — open the phase to read/add")
+                .help("\(cs.count) comment\(cs.count == 1 ? "" : "s") — open the mission to read/add")
             }
             supportsChip(idx)
             dueChipControl(idx)
@@ -2787,7 +2787,7 @@ struct RoadmapView: View {
                 Text(sync).font(.caption2).foregroundStyle(.tertiary)
                     .help(Self.phaseSyncHelp(phases[idx]))
             }
-            rowActionButton("Work on this phase in \(project)'s chat",
+            rowActionButton("Work on this mission in \(project)'s chat",
                             "bubble.left.and.text.bubble.right") {
                 sendToChat(phasePrompt(idx))
             }
@@ -2798,7 +2798,7 @@ struct RoadmapView: View {
                             disabled: busy || idx == phases.count - 1) {
                 Task { await move(idx, idx + 1) }
             }
-            rowActionButton("Remove this phase", "trash", tint: .red, disabled: busy) {
+            rowActionButton("Remove this mission", "trash", tint: .red, disabled: busy) {
                 Task { await remove(idx) }
             }
         }
@@ -2814,12 +2814,12 @@ struct RoadmapView: View {
                 .font(.caption2)
         }
         .buttonStyle(.borderless)
-        .help(current.isEmpty ? "Set a phase due date" : "Due \(current) — click to edit")
+        .help(current.isEmpty ? "Set a mission due date" : "Due \(current) — click to edit")
         .popover(isPresented: Binding(
             get: { duePickerFor == idx },
             set: { if !$0 { duePickerFor = nil } })) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Phase due date").font(.headline)
+                    Text("Mission due date").font(.headline)
                     TextField("YYYY-MM-DD", text: Binding(
                         get: { dueDrafts[idx] ?? current },
                         set: { dueDrafts[idx] = $0 }))
@@ -2872,7 +2872,7 @@ struct RoadmapView: View {
                 // -- the full title in a per-phase capsule was what broke the row
                 // formatting. The name is in the tooltip + the milestones section.
                 let num = milestones.firstIndex { $0.title == current }.map { $0 + 1 }
-                Text(current.isEmpty ? "—" : (num.map { "M\($0)" } ?? "M?"))
+                Text(current.isEmpty ? "—" : (num.map { "C\($0)" } ?? "C?"))
                     .font(.system(size: dim(12), weight: .semibold).monospacedDigit()).lineLimit(1)
                     .padding(.horizontal, dim(7)).padding(.vertical, dim(3))
                     .background(current.isEmpty ? Color.orange.opacity(0.14) : Color.accentColor.opacity(0.14),
@@ -2881,8 +2881,8 @@ struct RoadmapView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            .help(current.isEmpty ? "Not aligned to a milestone (click to link one)"
-                                  : "Supports milestone: \(current) (click to change)")
+            .help(current.isEmpty ? "Not aligned to a campaign (click to link one)"
+                                  : "Supports campaign: \(current) (click to change)")
             .popover(isPresented: Binding(
                 get: { supportsPickerFor == idx },
                 set: { if !$0 { supportsPickerFor = nil } })) {
@@ -3306,9 +3306,9 @@ struct RoadmapView: View {
     private func phasePrompt(_ idx: Int) -> String {
         guard idx < phases.count else { return "" }
         let p = phases[idx]
-        var s = "Let's work on the roadmap phase: \(p.title)."
+        var s = "Let's work on the roadmap mission: \(p.title)."
         if let n = p.note, !n.isEmpty { s += " (\(n))" }
-        if let m = p.milestone, !m.isEmpty { s += " It supports the milestone \"\(m)\"." }
+        if let m = p.milestone, !m.isEmpty { s += " It supports the campaign \"\(m)\"." }
         let all = p.tasks ?? []
         // Remaining = open tasks that aren't skipped or ask-me.
         let open = all.filter { $0.effectiveState == "pending" }.map { $0.title }
@@ -3327,7 +3327,7 @@ struct RoadmapView: View {
     }
 
     private func milestonePrompt(_ m: RoadmapMilestone) -> String {
-        var s = "Let's make progress on the milestone \"\(m.title)\"."
+        var s = "Let's make progress on the campaign \"\(m.title)\"."
         if let w = m.why, !w.isEmpty { s += " Goal: \(w)." }
         return s
     }
@@ -3401,7 +3401,7 @@ struct RoadmapView: View {
     static func syncSummary(_ phases: [RoadmapPhase]) -> String {
         let linked = phases.filter { ($0.issue ?? 0) > 0 }
         let stamps = linked.compactMap(\.synced_at).filter { !$0.isEmpty }.sorted()
-        guard !stamps.isEmpty else { return "Linked phases have not synced yet" }
+        guard !stamps.isEmpty else { return "Linked missions have not synced yet" }
         let missing = linked.count - stamps.count
         let suffix = missing > 0 ? " · \(missing) never synced" : ""
         return "Last successful sync \(shortSyncStamp(stamps.last!))\(suffix)"
@@ -3669,7 +3669,7 @@ private struct PhaseTitleField: View {
         let _ = RenderWatch.tick("PhaseTitleField")
         Group {
             if isEditing {
-                TextField("Phase title", text: $draft)
+                TextField("Mission title", text: $draft)
                     .textFieldStyle(.plain)
                     .font(.callout)
                     .focused($focused)
@@ -3688,7 +3688,7 @@ private struct PhaseTitleField: View {
                 // render cap -- the budget is what a single Text LAYS OUT.
                 // Slice bounds the typeset length; lineLimit bounds the
                 // height; hover + edit still reach the full title.
-                Text(title.isEmpty ? "Phase title"
+                Text(title.isEmpty ? "Mission title"
                      : String(title.prefix(Self.titleDisplayCap))
                        + (title.count > Self.titleDisplayCap ? "…" : ""))
                     .font(.callout)
@@ -3705,7 +3705,7 @@ private struct PhaseTitleField: View {
                     // giant tooltip window. A 3.4KB tooltip was never
                     // readable anyway; the full title stays in the edit
                     // field (click) and the manifest.
-                    .help(title.isEmpty ? "Click to rename this phase"
+                    .help(title.isEmpty ? "Click to rename this mission"
                           : String(title.prefix(Self.titleTooltipCap))
                             + (title.count > Self.titleTooltipCap ? " …" : ""))
             }
@@ -3742,7 +3742,7 @@ struct RoadmapPhaseHeader: View, Equatable {
 
     var body: some View {
         HStack(spacing: Space.sm) {
-            Text("Phases").font(.headline)
+            Text("Missions").font(.headline)
             Spacer(minLength: Space.sm)
             HStack(spacing: 2) {
                 ForEach([RoadmapView.PhaseView.list, .board], id: \.self) { v in
@@ -3762,7 +3762,7 @@ struct RoadmapPhaseHeader: View, Equatable {
                     .accessibilityAddTraits(phaseView == v ? [.isSelected] : [])
                 }
             }
-            .help("List edits phases; Board shows them as status lanes")
+            .help("List edits missions; Board shows them as status lanes")
         }
     }
 }

@@ -1,6 +1,6 @@
-# Phase 531 design: Commandem product language and identity system
+# Mission 531 design: Commandem product language and identity system
 
-Status: vocabulary proposed; comprehension and rollout pending
+Status: roadmap vocabulary shipped; comprehension and broader rollout pending
 
 ## Trigger
 
@@ -50,6 +50,14 @@ task labels remain plain. Branded nouns appear in page titles, onboarding,
 navigation descriptions, empty states, documentation, and presentation copy;
 they do not obscure basic controls.
 
+### Roadmap compatibility contract
+
+Mission and Campaign are presentation terms. The persisted TOML, JSON fields,
+Swift/Go model names, CLI flags, and deep-link hosts remain `phase` and
+`milestone`, so existing repositories, scripts, links, and session history do
+not migrate. New chat references use `Mission 4`, `#4`, `Campaign 2`, and `C2`;
+legacy `phase 4`, `milestone 2`, and `M2` references continue to resolve.
+
 ## Navigation treatment
 
 The compact primary navigation remains recognizable:
@@ -89,7 +97,7 @@ The presentation follows one vocabulary chain:
 5. Read the **Receipt** and see the signal in **Monitor**.
 6. Open **Experiments** to compare whether the changed gate or context improved
    the measured outcome.
-7. Use **Matrix** to show how the chat, phase, run, branch, and receipt
+7. Use **Matrix** to show how the chat, Mission, run, branch, and receipt
    remain connected.
 
 ## Rollout and acceptance

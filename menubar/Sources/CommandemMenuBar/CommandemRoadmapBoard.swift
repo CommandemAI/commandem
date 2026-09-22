@@ -92,7 +92,7 @@ enum CommandemRoadmapBoard {
         let detail: String?
 
         var id: String { "\(project)\t\(kind.rawValue)\t\(index)" }
-        var address: String { kind == .phase ? "#\(index)" : "M\(index)" }
+        var address: String { kind == .phase ? "#\(index)" : "C\(index)" }
         var roadmapRef: TranscriptDoc.RoadmapRef {
             kind == .phase
                 ? TranscriptDoc.RoadmapRef(phase: index)
@@ -181,7 +181,8 @@ enum CommandemRoadmapBoard {
             let haystack = [
                 hit.project, hit.address, String(hit.index), hit.title,
                 hit.status, hit.detail ?? "",
-                hit.kind == .phase ? "phase" : "milestone"
+                hit.kind == .phase ? "mission phase" : "campaign milestone",
+                hit.kind == .milestone ? "M\(hit.index)" : ""
             ].joined(separator: " ")
             return terms.allSatisfy {
                 haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil

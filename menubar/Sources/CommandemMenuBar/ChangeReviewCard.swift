@@ -164,7 +164,7 @@ struct ChangeReviewCard: View {
                             body: [data.whyRun, data.whyPhase]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: "\n"),
-                            emptyText: "No linked run or active roadmap phase.")
+                            emptyText: "No linked run or active roadmap mission.")
                 CardSection(title: "Risk",
                             body: [data.checksLine, data.guardrails, data.blastRadius]
                                 .filter { !$0.isEmpty }

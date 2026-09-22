@@ -1340,20 +1340,22 @@ enum TranscriptDoc {
     // the per-message actions and the diff's Stage/Discard already ride.
     //
     // WHAT COUNTS AS A REFERENCE, deliberately narrow. An agent writing about
-    // this roadmap says "phase 4", "#4", "4.2", or "M2" -- so those are the
+    // this roadmap says "mission 4", "#4", "4.2", or "C2" -- so those are the
     // forms matched, and ONLY when they read as a reference:
-    //   - "phase 4" / "Phase 4.2"  (the word, then the number)
+    //   - "mission 4" / "Mission 4.2" (the current product vocabulary)
+    //   - "phase 4" / "Phase 4.2"  (legacy vocabulary, kept for old chats)
     //   - "#4" / "#4.2"            (the hash form the pane itself prints)
-    //   - "M2"                     (milestone, the pane's own badge)
+    //   - "C2" / "Campaign 2"      (campaign, the pane's own badge)
+    //   - "M2" / "Milestone 2"     (legacy campaign vocabulary)
     // A bare "4.2" is NOT matched: version numbers, ratios, timings and
     // measurements all look like that, and turning "0.18s" or "4.2x" into a
     // link would be worse than the feature is worth. False links in prose are
     // more annoying than missing ones.
     static let roadmapRefPattern = try? NSRegularExpression(
-        pattern: #"(?<![\w#])(?:[Pp]hases?\s+#?(\d{1,3})(?:\.(\d{1,3}))?|#(\d{1,3})(?:\.(\d{1,3}))?|\bM(\d{1,2})\b)"#)
+        pattern: #"(?<![\w#])(?:(?:[Pp]hases?|[Mm]issions?)\s+#?(\d{1,3})(?:\.(\d{1,3}))?|#(\d{1,3})(?:\.(\d{1,3}))?|(?:(?:[Cc]ampaigns?|[Mm]ilestones?)\s+#?|\b[CMcm])(\d{1,2})\b)"#)
 
-    /// A parsed reference. `task` nil = the phase itself; `milestone` set =
-    /// a milestone badge rather than a phase.
+    /// A parsed reference. Internal field names preserve the storage contract;
+    /// in product language, `phase` is a Mission and `milestone` is a Campaign.
     struct RoadmapRef: Equatable {
         var phase: Int?
         var task: Int?
@@ -1397,7 +1399,7 @@ enum TranscriptDoc {
     }
 
     // <project>#<n> -- commandem's canonical CROSS-project phase id (vs the bare
-    // "#4"/"phase 4" above, which is the CURRENT project). A word before the '#'
+    // "#4"/"mission 4" above, which is the CURRENT project). A word before the '#'
     // distinguishes it, so the two patterns never overlap.
     static let phaseRefPattern = try? NSRegularExpression(
         pattern: #"(?<![\w#/])([A-Za-z][\w.-]{0,40})#(\d{1,4})\b"#)

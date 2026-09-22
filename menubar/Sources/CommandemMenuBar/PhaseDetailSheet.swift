@@ -37,7 +37,7 @@ struct PhaseDetailSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Phase detail").font(.headline)
+                Text("Mission detail").font(.headline)
                 Spacer()
                 Button("Work on it in chat", action: onWorkOnIt)
                     .buttonStyle(.borderless)

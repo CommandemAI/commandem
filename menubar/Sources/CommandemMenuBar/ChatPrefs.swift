@@ -1057,7 +1057,7 @@ final class ProjectViewState: ObservableObject {
         didSet { ChatTabPrefs.setTab(tab.rawValue, forKey: prefKey) }
     }
     /// A roadmap row to focus once the Roadmap tab is showing -- set when a
-    /// reference in chat ("phase 4", "#4.2", "M2") is clicked. The roadmap
+    /// reference in chat ("mission 4", "#4.2", "C2") is clicked. The roadmap
     /// consumes and clears it, so a focus request fires ONCE rather than
     /// re-selecting that row on every later render.
     @Published var roadmapFocus: TranscriptDoc.RoadmapRef?

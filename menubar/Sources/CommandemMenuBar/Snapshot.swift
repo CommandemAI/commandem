@@ -524,7 +524,7 @@ enum Snapshot {
             SpeechPlaybackControlBar(previewState: .init(
                 isActive: true,
                 isPaused: false,
-                preview: "I checked the current roadmap and found three ready phases."))
+                preview: "I checked the current roadmap and found three ready missions."))
                 .padding(18)
         }
         shot("04-command-palette", into: dir, size: CGSize(width: 560, height: 460)) {
@@ -771,7 +771,7 @@ enum Snapshot {
 
                 Commandem coordinates work across **many** projects.
 
-                ## Phases
+                ## Missions
 
                 | Phase | Status |
                 |-------|:------:|
@@ -923,13 +923,13 @@ enum Snapshot {
                              comments: [RoadmapComment(text: "shipped clean; one follow-up filed", at: nil),
                                         RoadmapComment(text: "verb surface stabilized at ~80", at: nil)]),
                 RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", milestone: "Prove the moat"),
-                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: phase notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", milestone: "Ship publicly",
+                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: mission notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", milestone: "Ship publicly",
                              due: "2026-09-18", issue: 279,
                              sync_hash: "snapshot-fixture", synced_at: "2026-09-14T12:00:00Z",
                              comments: [RoadmapComment(text: "kicked off; see #279", at: nil),
                                         RoadmapComment(text: "CLI + persistence landed", at: nil),
                                         RoadmapComment(text: "UI badge next", at: nil)]),
-                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil, milestone: "Prove the moat",
+                RoadmapPhase(title: "Roadmap campaigns in digest", status: "next", note: nil, milestone: "Prove the moat",
                              comments: [RoadmapComment(text: "deferred pending digest rework", at: nil)]),
                 RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
             ],
@@ -991,7 +991,7 @@ enum Snapshot {
         trace("21g-roadmap-selected-splice")
         shot("21g-roadmap-selected-splice", into: dir, size: CGSize(width: 360, height: 1150)) {
             var phases = (0..<6).map { i in
-                RoadmapPhase(title: "Open phase \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
+                RoadmapPhase(title: "Open mission \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
                              status: i < 3 ? "now" : "next",
                              note: "decision \(i): a paragraph of decision history, roots, and incident references long enough to wrap across several lines and stress the document segment's measured height, which is exactly where the note overlap appeared in the field.",
                              milestone: nil)
@@ -1003,7 +1003,7 @@ enum Snapshot {
             phases[2].design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
             phases[2].design_status = "draft"
             let preview = RoadmapPreview(phases: phases, passed: 8, total: 9, failing: [],
-                                         next: "Finish \"Open phase 0\".")
+                                         next: "Finish \"Open mission 0\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 2)
         }
 
@@ -1034,7 +1034,7 @@ enum Snapshot {
         // normal-height frame clips the very thing this case exists to show.
         shot("21c-roadmap-open-overflow", into: dir, size: CGSize(width: 560, height: 4200)) {
             let open = (1...50).map { i in
-                RoadmapPhase(title: "Open phase \(i): the decision record this row carries, long enough to exercise the title clamp the way the real manifest does",
+                RoadmapPhase(title: "Open mission \(i): the decision record this row carries, long enough to exercise the title clamp the way the real manifest does",
                              status: i <= 18 ? "now" : (i <= 44 ? "next" : "later"),
                              note: "decision history: what the sample showed, which mechanism was confirmed, and what was traded.",
                              milestone: nil)
@@ -1045,7 +1045,7 @@ enum Snapshot {
             let preview = RoadmapPreview(
                 phases: open + done,
                 passed: 8, total: 9, failing: [],
-                next: "Finish \"Open phase 1\".")
+                next: "Finish \"Open mission 1\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview)
         }
 
@@ -1092,8 +1092,8 @@ enum Snapshot {
                 RoadmapPhase(title: "Skills pillar", status: "now", note: nil),
                 RoadmapPhase(title: "Minor-edit parity", status: "now", note: nil),
                 RoadmapPhase(title: "Residual soak wedge at detail:Diff", status: "now", note: nil),
-                RoadmapPhase(title: "Group phases under their milestone", status: "next", note: nil),
-                RoadmapPhase(title: "Roadmap milestones in digest", status: "next", note: nil),
+                RoadmapPhase(title: "Group missions under their campaign", status: "next", note: nil),
+                RoadmapPhase(title: "Roadmap campaigns in digest", status: "next", note: nil),
                 RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
                 RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: nil),
                 RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: nil),
@@ -1684,8 +1684,8 @@ enum Snapshot {
                     // unrelated rows. A fixture that cannot produce the field's
                     // shape cannot gate it.
                     title: i % 3 == 0
-                        ? "Phase \(i): field wedge 13 -- the @latest freeze was an EAGER MENU resolving 82 accessibility labels, not the transcript, and the owner saw it as a scroll stall"
-                        : "Phase \(i): the honest one-line record of what landed",
+                        ? "Mission \(i): field wedge 13 -- the @latest freeze was an EAGER MENU resolving 82 accessibility labels, not the transcript, and the owner saw it as a scroll stall"
+                        : "Mission \(i): the honest one-line record of what landed",
                     status: status,
                     note: "decision history: what the sample showed and what was traded",
                     milestone: nil,

@@ -46,7 +46,7 @@ struct ChatRowActions {
     // read live at tap time. This is the click-to-open half of "view files
     // mentioned in chat" -- the thing VS Code's Claude chat does poorly.
     let openFile: (String) -> Void
-    /// A roadmap reference in prose ("phase 4", "#4.2", "M2") was clicked.
+    /// A roadmap reference in prose ("mission 4", "#4.2", "C2") was clicked.
     ///
     /// Carried on ChatRowActions rather than as another init parameter on the
     /// transcript view: the chat pane's body is a single enormous expression

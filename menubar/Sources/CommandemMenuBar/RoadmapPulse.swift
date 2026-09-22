@@ -63,10 +63,10 @@ struct RoadmapPulse: Equatable {
             let names = overdue.prefix(2).joined(separator: ", ")
             return overdue.count == 1
                 ? "\(names) is past its due date"
-                : "\(overdue.count) milestones past due (\(names)…)"
+                : "\(overdue.count) campaigns past due (\(names)…)"
         }
         if wipOver {
-            return "\(inFlight) phases in flight — more than one person can carry"
+            return "\(inFlight) missions in flight — more than one person can carry"
         }
         if !dueSoon.isEmpty {
             return "\(dueSoon.joined(separator: ", ")) due within \(Self.dueSoonDays) days"
@@ -191,21 +191,21 @@ struct RoadmapPulseStrip: View, Equatable {
                      tint: pulse.wipOver ? StatusPalette.warn : nil,
                      hint: pulse.wipOver
                         ? "Over the soft limit of \(RoadmapPulse.wipSoftLimit) — finishing beats starting"
-                        : "Phases marked now",
+                        : "Missions marked now",
                      key: "now")
                 divider
                 stat("Queued", pulse.queued, tint: nil,
-                     hint: "Phases marked next", key: "next")
+                     hint: "Missions marked next", key: "next")
                 divider
                 stat("At risk", pulse.atRisk,
                      tint: pulse.atRisk > 0 ? StatusPalette.bad : nil,
                      hint: pulse.atRisk > 0
-                        ? "Milestones overdue or due within \(RoadmapPulse.dueSoonDays) days"
-                        : "No milestone is overdue",
+                        ? "Campaigns overdue or due within \(RoadmapPulse.dueSoonDays) days"
+                        : "No campaign is overdue",
                      key: "risk")
                 divider
                 stat("Shipped", pulse.shipped, tint: nil,
-                     hint: "Phases marked done", key: "done")
+                     hint: "Missions marked done", key: "done")
             }
             progress
             if let h = pulse.headline {
@@ -276,7 +276,7 @@ struct RoadmapPulseStrip: View, Equatable {
                     .scaleEffect(x: max(0.01, pulse.shippedFraction), y: 1, anchor: .leading)
             }
             .frame(height: 4)
-            .help("\(pulse.shipped) of \(total) phases shipped")
+            .help("\(pulse.shipped) of \(total) missions shipped")
         }
     }
 }

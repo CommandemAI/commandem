@@ -123,7 +123,7 @@ final class RoadmapPulseTests: XCTestCase {
         let p = RoadmapPulse.compute(
             phases: Array(repeating: phase("now"), count: 7),
             milestones: [], today: today)
-        XCTAssertEqual(p.headline, "7 phases in flight — more than one person can carry")
+        XCTAssertEqual(p.headline, "7 missions in flight — more than one person can carry")
     }
 
     func testHeadlineNamesAnIdleRoadmapWithAQueue() {

@@ -6065,13 +6065,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-531-commandem-product-language.md"
   title = "Create the Commandem product language and identity system"
-  status = "next"
+  status = "now"
   note = "Trigger: Fleet and Missions are memorable product concepts, while graph/GNN, runs, evidence, and orchestration use inconsistent labels. Mechanism: isolated naming decisions weaken the operating model, but excessive metaphor can reduce task finding and overstate certainty. Change: adopt a measured Command + Proof vocabulary for Command Center, Fleet, Mission, Dispatch, Matrix, Proof Gate, Receipt, Replay, and Needs You while keeping Monitor and Experiments literal, retaining plain action labels and compatibility identifiers. Effect to prove: new users can explain the distinctive concepts and find Home, Runs, Monitor, and Experiments at least as accurately as with current labels."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[phase.task]]
     title = "Inventory user-facing terminology and freeze canonical terms plus deliberate exceptions"
+    done = true
 
   [[phase.task]]
     title = "Prototype navigation, workspace headers, empty states, icons, and Thursday story"
@@ -6094,8 +6095,12 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     at = "2026-09-21T22:48:33Z"
 
   [[phase.comment]]
-    text = "2026-09-21 owner naming decision: Profile is the provider/account identity; Loadout is the reusable agent, model, account, permission, tool, and behavior setup; Mission is reserved for a bounded roadmap phase, with Campaign as the milestone concept. User-facing Missions become Loadouts while WorkMode types, preference keys, and route identifiers remain compatible."
+    text = "2026-09-21 owner naming decision: Profile is the provider/account identity; Loadout is the reusable agent, model, account, permission, tool, and behavior setup; Mission is a bounded roadmap phase, with Campaign as the milestone concept. The former reusable Missions configuration surface became Loadouts while WorkMode types, preference keys, and route identifiers remain compatible."
     at = "2026-09-21T23:12:47Z"
+
+  [[phase.comment]]
+    text = "2026-09-21 roadmap vocabulary rollout: renamed user-facing Phases to Missions and Milestones to Campaigns across Roadmap, Plan, Week, command palette, help, prompts, detail sheets, accessibility copy, and iOS. Campaign badges now use C1/C2. Mission/Campaign chat references are linkable, while legacy phase/milestone and M2 syntax, TOML [[phase]], JSON fields, CLI flags, storage keys, and deep-link hosts remain compatible. Evidence: 45 focused reference/view tests plus 7 corrected-copy tests pass; the complete macOS suite passes 1,452 tests with 31 skipped and zero failures; iOS passes 47 tests; the complete Go suite passes; 134 snapshots rendered and the Roadmap, Plan search, Mission detail, and Campaign detail were visually inspected; the production app build and architecture gate pass. Broader recognition testing and the remaining product-language rollout are still open."
+    at = "2026-09-21T21:12:00-04:00"
 
 [[phase]]
   design = "docs/design-532-account-profile-loadouts.md"
@@ -6184,7 +6189,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[phase]]
   design = "docs/design-535-configuration-access.md"
   title = "Make Profiles, Loadouts, Security, and Settings directly accessible"
-  status = "now"
+  status = "done"
   note = "Trigger: the configuration objects now have coherent ownership, but access remains inconsistent across the window toolbar, tray, macOS menu bar, and command palette. Evidence: the gear opens only generic Settings, the tray still advertises a single Claude account, and its quick-settings submenu has no full-Settings route. Mechanism: entry-point drift forces users to remember host-specific paths instead of selecting the object they want to configure. Change: add stable direct routes for Profiles, Loadouts, Security, and All Settings across every high-traffic menu while preserving route IDs and provider-owned state. Effect to prove: the full editors are one action away, vocabulary is consistent, and eager menus add no render debt."
   milestone = "Ship v1.0 (public open-source release)"
   issue = 0

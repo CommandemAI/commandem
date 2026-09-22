@@ -23,6 +23,10 @@ final class RoadmapRefTests: XCTestCase {
     }
 
     func testRecognisesTheFormsAnAgentActuallyWrites() {
+        XCTAssertEqual(refs("see Mission 4 for details").map(\.1),
+                       [TranscriptDoc.RoadmapRef(phase: 4)])
+        XCTAssertEqual(refs("Mission 4.2 is the gate").map(\.1),
+                       [TranscriptDoc.RoadmapRef(phase: 4, task: 2)])
         XCTAssertEqual(refs("see phase 4 for details").map(\.1),
                        [TranscriptDoc.RoadmapRef(phase: 4)])
         XCTAssertEqual(refs("Phase 4.2 is the gate").map(\.1),
@@ -31,6 +35,10 @@ final class RoadmapRefTests: XCTestCase {
                        [TranscriptDoc.RoadmapRef(phase: 12)])
         XCTAssertEqual(refs("#12.3 is still open").map(\.1),
                        [TranscriptDoc.RoadmapRef(phase: 12, task: 3)])
+        XCTAssertEqual(refs("blocked on C2").map(\.1),
+                       [TranscriptDoc.RoadmapRef(milestone: 2)])
+        XCTAssertEqual(refs("Campaign 2 is at risk").map(\.1),
+                       [TranscriptDoc.RoadmapRef(milestone: 2)])
         XCTAssertEqual(refs("blocked on M2").map(\.1),
                        [TranscriptDoc.RoadmapRef(milestone: 2)])
     }

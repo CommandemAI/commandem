@@ -102,15 +102,15 @@ enum CommandemWeek {
     }
 
     static func workDraft(project: String, phase: Int, title: String) -> String {
-        "Let's work on roadmap phase \(project)#\(phase): \(title)."
+        "Let's work on roadmap mission \(project)#\(phase): \(title)."
     }
 
     // Extract only the explicit identity emitted by workDraft. The metadata is
     // attached at Send time, so editing away the canonical reference also
     // removes the association rather than leaving a hidden stale link.
     static func workRef(in draft: String) -> String? {
-        let marker = "roadmap phase "
-        guard let start = draft.range(of: marker)?.upperBound,
+        let markers = ["roadmap mission ", "roadmap phase "]
+        guard let start = markers.compactMap({ draft.range(of: $0)?.upperBound }).min(),
               let colon = draft[start...].firstIndex(of: ":") else { return nil }
         let ref = draft[start..<colon].trimmingCharacters(in: .whitespacesAndNewlines)
         guard let pound = ref.lastIndex(of: "#"), pound != ref.startIndex,
@@ -277,14 +277,14 @@ struct WeekView: View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Committed", count: items.count, icon: "checklist",
                           subtitle: "Roadmap work selected for this week")
-            if items.isEmpty { emptyLine("Commit an agent-ready phase below to shape the week.") }
+            if items.isEmpty { emptyLine("Commit an agent-ready mission below to shape the week.") }
             ForEach(Array(items.prefix(12))) { item in
                 HStack(spacing: Space.sm) {
                     Image(systemName: item.missing == true ? "questionmark.diamond" : "circle.inset.filled")
                         .foregroundStyle(item.missing == true ? StatusPalette.warn : Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).font(.callout).lineLimit(2)
-                        Text("\(item.ref) · \(item.missing == true ? "phase moved or missing" : item.status ?? "planned")")
+                        Text("\(item.ref) · \(item.missing == true ? "mission moved or missing" : item.status ?? "planned")")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -303,7 +303,7 @@ struct WeekView: View {
     private func agentReady(_ items: [CommandemWeek.Phase]) -> some View {
         VStack(alignment: .leading, spacing: Space.sm) {
             sectionHeader("Agent-ready", count: items.count, icon: "bolt.horizontal.circle",
-                          subtitle: "Now and Next phases available to commit")
+                          subtitle: "Now and Next missions available to commit")
             if items.isEmpty { emptyLine("Every active candidate is already committed.") }
             ForEach(Array(items.prefix(16))) { item in
                 HStack(spacing: Space.sm) {
@@ -347,7 +347,7 @@ struct WeekView: View {
                     Spacer()
                     if let ref = item.roadmap_refs?.first,
                        let phase = CommandemWeek.phaseIdentity(ref) {
-                        Button("Phase") { onOpenPhase(phase.project, phase.phase) }.controlSize(.small)
+                        Button("Mission") { onOpenPhase(phase.project, phase.phase) }.controlSize(.small)
                             .help("Open \(ref)")
                     }
                     if let runID = item.run_id, !runID.isEmpty {
