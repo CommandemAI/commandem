@@ -258,7 +258,7 @@ final class CommandemAPITests: XCTestCase {
     }
 
     func testRoadmapDecodesRollupAndCards() async throws {
-        StubURLProtocol.reset(body: #"{"projects":[{"project":"commandem","now":"Mobile hardening","phases_done":3,"phases_total":5}],"active":1,"phases_done":3,"phases_total":5,"cards":[{"project":"commandem","working_dir":"/tmp/project","index":434,"title":"Mobile hardening","status":"now","tasks_done":3,"tasks_total":5,"last_comment":"shipped one rung"}]}"#)
+        StubURLProtocol.reset(body: #"{"projects":[{"project":"commandem","now":"Mobile hardening","missions_done":3,"missions_total":5}],"active":1,"missions_done":3,"missions_total":5,"missions":[{"project":"commandem","working_dir":"/tmp/project","index":434,"title":"Mobile hardening","status":"now","tasks_done":3,"tasks_total":5,"last_comment":"shipped one rung"}]}"#)
         let api = freshAPI()
         let roadmap = try await api.roadmap()
         XCTAssertEqual(roadmap.active, 1)

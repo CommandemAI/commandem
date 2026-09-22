@@ -1,7 +1,7 @@
 package roadmap
 
 // The app-first roadmap<->GitHub sync's PURE half: checklist rendering and
-// parsing (issue-body task list <-> [[phase.task]] states), the issue-body
+// parsing (issue-body task list <-> [[mission.task]] states), the issue-body
 // managed-block upserts, the per-phase sync fingerprint, and the conflict
 // policy (Reconcile). No gh, no I/O -- cmd/commandem/roadmapsync.go owns the
 // shelling; everything here is unit-tested without a network.
@@ -47,8 +47,9 @@ const (
 // Issue-body status footer. The legacy prefix is what pre-rename promotes
 // wrote; the upsert recognizes both and rewrites to the current brand.
 const (
-	footerPrefix       = "Commandem roadmap phase (status: "
-	legacyFooterPrefix = "Polaris roadmap phase (status: "
+	footerPrefix          = "Commandem roadmap Mission (status: "
+	legacyFooterPrefix    = "Polaris roadmap phase (status: "
+	legacyCommandemPrefix = "Commandem roadmap phase (status: "
 )
 
 // RenderTaskList renders a phase's checklist as a GitHub task list, one
@@ -193,7 +194,7 @@ func UpsertStatusFooter(body, status, due string) string {
 
 // footerLineIndex returns the byte offset of the status footer line, or -1.
 func footerLineIndex(body string) int {
-	for _, p := range []string{footerPrefix, legacyFooterPrefix} {
+	for _, p := range []string{footerPrefix, legacyCommandemPrefix, legacyFooterPrefix} {
 		if strings.HasPrefix(body, p) {
 			return 0
 		}

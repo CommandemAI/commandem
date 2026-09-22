@@ -25,8 +25,8 @@ type planSnapshot struct {
 	SchemaVersion int                     `json:"schema_version"`
 	GeneratedAt   time.Time               `json:"generated_at"`
 	Week          string                  `json:"week"`
-	Phases        []roadmap.Card          `json:"phases"`
-	Milestones    []roadmap.MilestoneCard `json:"milestones"`
+	Phases        []roadmap.Card          `json:"missions"`
+	Milestones    []roadmap.MilestoneCard `json:"campaigns"`
 	Committed     []weekCommitment        `json:"committed"`
 	NeedsYou      []inboxItem             `json:"needs_you"`
 	Usage         fleetUsageReport        `json:"usage"`
@@ -158,7 +158,7 @@ func cmdPlan(cmd *cobra.Command, args []string) int {
 	if jsonOut {
 		return emitJSON(snapshot)
 	}
-	fmt.Printf("Plan: %d phases across the fleet, %d milestones, %d committed to %s, %d need you.\n",
+	fmt.Printf("Plan: %d Missions across the Fleet, %d Campaigns, %d committed to %s, %d need you.\n",
 		len(snapshot.Phases), len(snapshot.Milestones), len(snapshot.Committed), snapshot.Week, len(snapshot.NeedsYou))
 	fmt.Println("Use `commandem plan --json` for the complete planning snapshot.")
 	return 0

@@ -78,6 +78,15 @@ final class RoadmapRefTests: XCTestCase {
         }
     }
 
+    func testLegacyPhaseAndMilestoneURLsStillParse() {
+        XCTAssertEqual(
+            TranscriptDoc.parseRoadmapRef(URL(string: "commandem-roadmap://phase/7")!),
+            TranscriptDoc.RoadmapRef(phase: 7))
+        XCTAssertEqual(
+            TranscriptDoc.parseRoadmapRef(URL(string: "commandem-roadmap://milestone/2")!),
+            TranscriptDoc.RoadmapRef(milestone: 2))
+    }
+
     /// The task NUMBER shown beside a checkbox is the CLI's own addressing:
     /// `--set 4 --toggle-task 2` is "4.2". Both are 1-based (roadmap.go:
     /// `tIdx > 0` then `Tasks[tIdx-1]`), and enumerated() is 0-based, so the

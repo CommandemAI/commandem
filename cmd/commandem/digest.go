@@ -28,11 +28,11 @@ type digestProject struct {
 	Branch        string  `json:"branch,omitempty"`
 	EstimatedH    float64 `json:"estimated_hours"`
 	AttentionHits int     `json:"attention_hits"`
-	// Roadmap + deploy activity (composed from the in-repo [[phase]] block and
+	// Roadmap + deploy activity (composed from the in-repo [[mission]] block and
 	// the deploy receipts). Zero values omit from JSON + the text render.
 	RoadmapNow  string `json:"roadmap_now,omitempty"`
-	PhasesDone  int    `json:"phases_done,omitempty"`
-	PhasesTotal int    `json:"phases_total,omitempty"`
+	PhasesDone  int    `json:"missions_done,omitempty"`
+	PhasesTotal int    `json:"missions_total,omitempty"`
 	Deploys     int    `json:"deploys,omitempty"`
 }
 
@@ -48,8 +48,8 @@ type digestReport struct {
 	ActiveCount  int `json:"active_count"`
 	// Cross-project roadmap rollup (across ALL projects with a roadmap, not just
 	// the active ones): phases done / total, and how many have a "now" phase.
-	RoadmapDone   int `json:"roadmap_phases_done"`
-	RoadmapTotal  int `json:"roadmap_phases_total"`
+	RoadmapDone   int `json:"roadmap_missions_done"`
+	RoadmapTotal  int `json:"roadmap_missions_total"`
 	RoadmapActive int `json:"roadmap_active"`
 }
 
@@ -277,7 +277,7 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 	fmt.Fprintf(&b, "%d active project(s), %d commit(s), %d deploy(s).\n",
 		rep.ActiveCount, rep.TotalCommits, rep.TotalDeploys)
 	if rep.RoadmapTotal > 0 {
-		fmt.Fprintf(&b, "Roadmaps: %d/%d phases done across %d project(s) with active work.\n",
+		fmt.Fprintf(&b, "Roadmaps: %d/%d Missions done across %d project(s) with active work.\n",
 			rep.RoadmapDone, rep.RoadmapTotal, rep.RoadmapActive)
 	}
 	b.WriteString("\n")
@@ -298,7 +298,7 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 			fmt.Fprintf(&b, "  Branch: %s\n", p.Branch)
 		}
 		if p.PhasesTotal > 0 {
-			line := fmt.Sprintf("  Roadmap: %d/%d phases done", p.PhasesDone, p.PhasesTotal)
+			line := fmt.Sprintf("  Roadmap: %d/%d Missions done", p.PhasesDone, p.PhasesTotal)
 			if p.RoadmapNow != "" {
 				line += ", now: " + p.RoadmapNow
 			}

@@ -1363,18 +1363,20 @@ enum TranscriptDoc {
     }
 
     static func roadmapRefURL(_ r: RoadmapRef) -> URL? {
-        if let m = r.milestone { return URL(string: "commandem-roadmap://milestone/\(m)") }
+        if let m = r.milestone { return URL(string: "commandem-roadmap://campaign/\(m)") }
         guard let p = r.phase else { return nil }
         if let t = r.task { return URL(string: "commandem-roadmap://task/\(p)/\(t)") }
-        return URL(string: "commandem-roadmap://phase/\(p)")
+        return URL(string: "commandem-roadmap://mission/\(p)")
     }
 
     static func parseRoadmapRef(_ url: URL) -> RoadmapRef? {
         guard url.scheme == "commandem-roadmap" else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
         switch url.host {
-        case "milestone": return parts.first.flatMap(Int.init).map { RoadmapRef(milestone: $0) }
-        case "phase":     return parts.first.flatMap(Int.init).map { RoadmapRef(phase: $0) }
+        case "campaign", "milestone":
+            return parts.first.flatMap(Int.init).map { RoadmapRef(milestone: $0) }
+        case "mission", "phase":
+            return parts.first.flatMap(Int.init).map { RoadmapRef(phase: $0) }
         case "task":
             guard parts.count >= 2, let p = Int(parts[0]), let t = Int(parts[1]) else { return nil }
             return RoadmapRef(phase: p, task: t)

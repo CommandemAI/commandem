@@ -9,6 +9,22 @@ struct NextActionWidgetRow: Decodable, Equatable {
 
     var draft: String { "Work on the current roadmap mission: \(now ?? "")." }
 }
+
+extension NextActionWidgetRow {
+    private enum CodingKeys: String, CodingKey {
+        case project, now, missions_done, missions_total, phases_done, phases_total
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decode(String.self, forKey: .project)
+        now = try c.decodeIfPresent(String.self, forKey: .now)
+        phases_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
+            ?? c.decode(Int.self, forKey: .phases_done)
+        phases_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
+            ?? c.decode(Int.self, forKey: .phases_total)
+    }
+}
 struct NextActionWidgetEnvelope: Decodable {
     let projects: [NextActionWidgetRow]?
 }

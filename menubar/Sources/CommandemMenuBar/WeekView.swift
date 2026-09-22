@@ -127,6 +127,24 @@ enum CommandemWeek {
     }
 }
 
+extension CommandemWeek.Commitment {
+    private enum CodingKeys: String, CodingKey {
+        case ref, project, mission, phase, title, status, committed_at, missing
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        ref = try c.decode(String.self, forKey: .ref)
+        project = try c.decode(String.self, forKey: .project)
+        phase = try c.decodeIfPresent(Int.self, forKey: .mission)
+            ?? c.decode(Int.self, forKey: .phase)
+        title = try c.decode(String.self, forKey: .title)
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+        committed_at = try c.decode(String.self, forKey: .committed_at)
+        missing = try c.decodeIfPresent(Bool.self, forKey: .missing)
+    }
+}
+
 struct WeekView: View {
     let model: CommandemModel
     let onOpenProject: (String) -> Void

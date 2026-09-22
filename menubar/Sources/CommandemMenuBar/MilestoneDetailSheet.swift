@@ -68,7 +68,8 @@ struct MilestoneDetailSheet: View {
             DecoratedDocView(
                 text: RoadmapView.milestoneDetailDoc(milestone, index: index, phases: phases),
                 onLink: { url in
-                    guard url.scheme == "commandem", url.host == "phase",
+                    guard url.scheme == "commandem",
+                          url.host == "mission" || url.host == "phase",
                           let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "")
                     else { return false }
                     onOpenPhase(i)

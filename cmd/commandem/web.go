@@ -578,11 +578,11 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
-		"projects":     rows,
-		"active":       active,
-		"phases_done":  done,
-		"phases_total": total,
-		"cards":        cards,
+		"projects":       rows,
+		"active":         active,
+		"missions_done":  done,
+		"missions_total": total,
+		"missions":       cards,
 	})
 }
 

@@ -64,7 +64,7 @@ final class MilestonesDocTests: XCTestCase {
         XCTAssertEqual(bars, 0)
     }
 
-    /// The goal-to-work link: a milestone names the in-flight phases that serve
+    /// The goal-to-work link: a Campaign names the in-flight Missions that serve
     /// it, and each is clickable through to the editor.
     func testInFlightPhasesAreNamedAndLinked() {
         let phases = [
@@ -80,7 +80,7 @@ final class MilestonesDocTests: XCTestCase {
         XCTAssertTrue(doc.string.contains("Public README pass"))
         XCTAssertFalse(doc.string.contains("Unrelated"), "another goal's work must not appear here")
         XCTAssertTrue(doc.string.contains("1 queued"), "the non-now remainder is a count")
-        XCTAssertTrue(links(doc).contains("phase"), "a named phase links to its editor")
+        XCTAssertTrue(links(doc).contains("mission"), "a named Mission links to its editor")
     }
 
     /// Out-of-range indices are skipped rather than crashing: `display` is

@@ -16,7 +16,7 @@ import (
 // batch. Package-scoped so the JSON and text paths share it.
 type satProposal struct {
 	Project string  `json:"project"`
-	Phase   string  `json:"phase"`
+	Phase   string  `json:"mission"`
 	Status  string  `json:"status"`
 	Task    string  `json:"task"`
 	EstCost float64 `json:"est_cost_usd"`
@@ -76,9 +76,9 @@ func computeSaturation(group, tag string, limit, runsPerWeek int, avgCost float6
 		for _, ph := range phases {
 			pr := satProposal{Project: p.Name, Phase: ph.Title, Status: ph.Status, EstCost: avgCost}
 			pr.Task = fmt.Sprintf(
-				"Advance the roadmap phase %q. Make concrete, verifiable progress toward it. "+
+				"Advance the roadmap Mission %q. Make concrete, verifiable progress toward it. "+
 					"When you complete or materially advance it, update the roadmap via `commandem roadmap`. "+
-					"If the phase is already done or cannot be advanced honestly, say so and stop.",
+					"If the Mission is already done or cannot be advanced honestly, say so and stop.",
 				ph.Title)
 			switch ph.Status {
 			case "now":
@@ -100,7 +100,7 @@ func computeSaturation(group, tag string, limit, runsPerWeek int, avgCost float6
 	}
 	if target > len(ordered) {
 		target = len(ordered)
-		capped = "limited by available now/next phases"
+		capped = "limited by available now/next Missions"
 	}
 	if target < 0 {
 		target = 0
@@ -164,11 +164,11 @@ func cmdSaturate(cmd *cobra.Command, args []string) int {
 
 	fmt.Printf("Weekly headroom: %d%% (%s)\n", plan.HeadroomPct, plan.HeadroomSrc)
 	if len(ordered) == 0 {
-		fmt.Println("No now/next roadmap phases across the candidate projects -- nothing to saturate.")
+		fmt.Println("No now/next roadmap Missions across the candidate projects -- nothing to saturate.")
 		fmt.Println("Add roadmap work with `commandem roadmap <project> --add ... --status next`.")
 		return 0
 	}
-	fmt.Printf("Proposing %d of %d available now/next phases (~%d runs fit the headroom; %s)\n",
+	fmt.Printf("Proposing %d of %d available now/next Missions (~%d runs fit the headroom; %s)\n",
 		len(chosen), len(ordered), plan.Fit, plan.Capped)
 	fmt.Println()
 	for i, c := range chosen {

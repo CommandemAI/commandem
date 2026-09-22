@@ -21,6 +21,13 @@ struct PaletteRoadmapCard: Decodable, Equatable {
 
 private struct PaletteRoadmapPayload: Decodable {
     let cards: [PaletteRoadmapCard]
+
+    private enum CodingKeys: String, CodingKey { case missions, cards }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        cards = try c.decodeIfPresent([PaletteRoadmapCard].self, forKey: .missions)
+            ?? c.decodeIfPresent([PaletteRoadmapCard].self, forKey: .cards) ?? []
+    }
 }
 
 // CommandPaletteView is the ⌘K / ⌘P universal palette - the defining

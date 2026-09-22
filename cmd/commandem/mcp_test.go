@@ -655,8 +655,8 @@ func TestMCPReadProjectRoadmap(t *testing.T) {
 		t.Fatalf("read roadmap resource errored: %+v", rerr)
 	}
 	var obj struct {
-		Project string           `json:"project"`
-		Phases  []registry.Phase `json:"phases"`
+		Project  string           `json:"project"`
+		Missions []registry.Phase `json:"missions"`
 	}
 	if err := json.Unmarshal([]byte(res.Contents[0].Text), &obj); err != nil {
 		t.Fatalf("roadmap resource not valid JSON: %v", err)
@@ -664,8 +664,8 @@ func TestMCPReadProjectRoadmap(t *testing.T) {
 	if obj.Project != "acme" {
 		t.Errorf("project = %q, want acme", obj.Project)
 	}
-	if len(obj.Phases) != 1 || obj.Phases[0].Title != "Ship it" || obj.Phases[0].Status != "now" {
-		t.Errorf("phases = %+v, want one now-phase 'Ship it'", obj.Phases)
+	if len(obj.Missions) != 1 || obj.Missions[0].Title != "Ship it" || obj.Missions[0].Status != "now" {
+		t.Errorf("Missions = %+v, want one now-Mission 'Ship it'", obj.Missions)
 	}
 
 	// An unregistered project name is a clean invalid-params error.

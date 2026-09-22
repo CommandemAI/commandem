@@ -76,7 +76,7 @@ final class RoadmapOpenDocTests: XCTestCase {
         XCTAssertTrue(doc.runs.contains { $0.foregroundColor == .accentColor },
                       "the now glyph/number carry the accent as attribute runs")
         XCTAssertTrue(doc.runs.contains {
-            $0.link == URL(string: "commandem://phase/0")
+            $0.link == URL(string: "commandem://mission/0")
         }, "the phase number is the tap target that mounts the live row")
     }
 
@@ -84,7 +84,7 @@ final class RoadmapOpenDocTests: XCTestCase {
         // A link run is the only per-item targeting a SwiftUI Text has, so the
         // run's size IS the target's size -- and "#12" is three characters.
         let doc = RoadmapView.openDocText([phase("a findable title", "now")], order: [0])
-        let target = URL(string: "commandem://phase/0")
+        let target = URL(string: "commandem://mission/0")
         var linked = ""
         for run in doc.runs where run.link == target {
             linked += String(doc[run.range].characters)

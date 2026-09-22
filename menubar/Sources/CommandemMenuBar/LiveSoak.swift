@@ -455,7 +455,7 @@ enum LiveSoak {
             } else {
                 status = i >= soakRoadmapPhases - 3 ? "now" : (i >= soakRoadmapPhases - 8 ? "next" : "done")
             }
-            manifest += "[[phase]]\n"
+            manifest += "[[mission]]\n"
             // A subset of titles at FIELD scale: this repo's real roadmap has
             // twenty titles over 1KB (max 3,445 chars) -- the load behind the
             // 2026-08-12 open-roadmap instant freeze. Short titles alone let
@@ -474,7 +474,7 @@ enum LiveSoak {
             manifest += "  note = \"\(noteFiller)\"\n"
             if status != "done" {
                 for t in 0..<4 {
-                    manifest += "  [[phase.task]]\n"
+                    manifest += "  [[mission.task]]\n"
                     manifest += "    title = \"task \(t): verify the \(t % 2 == 0 ? "gate" : "probe") result and record it\"\n"
                     manifest += "    done = \(t == 0)\n"
                 }

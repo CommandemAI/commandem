@@ -40,14 +40,11 @@ func DesignPreference(cfg registry.ProjectConfig) (string, error) {
 type DesignDocument struct{ Resolved, Status, Body string }
 
 // ConventionLink is the fallback filename prefix when an item carries no
-// explicit link: docs/design-<N>-*.md for phase N and
-// docs/design-milestone-<N>-*.md for milestone N. The two are disjoint by
-// construction (a phase prefix "design-7-" cannot match "design-milestone-7-",
-// and a phase doc never starts with "design-milestone-"), so phase 7 and
-// milestone 7 can both scaffold without either resolving to the other's doc.
+// explicit link: docs/design-<N>-*.md for Mission N and
+// docs/design-campaign-<N>-*.md for Campaign N.
 func ConventionPrefix(kind string, index int) string {
-	if kind == "milestone" {
-		return fmt.Sprintf("design-milestone-%d-", index)
+	if kind == "campaign" || kind == "milestone" {
+		return fmt.Sprintf("design-campaign-%d-", index)
 	}
 	return fmt.Sprintf("design-%d-", index)
 }
@@ -58,13 +55,19 @@ func conventionMatch(wd, kind string, index int, names []string) string {
 	if names == nil {
 		names = listDesignDocs(wd)
 	}
-	prefix := ConventionPrefix(kind, index)
-	for _, n := range names {
-		if strings.HasPrefix(n, prefix) && strings.HasSuffix(n, ".md") {
-			if kind == "phase" && strings.HasPrefix(n, "design-milestone-") {
-				continue
+	prefixes := []string{ConventionPrefix(kind, index)}
+	if kind == "campaign" || kind == "milestone" {
+		prefixes = append(prefixes, fmt.Sprintf("design-milestone-%d-", index))
+	}
+	for _, prefix := range prefixes {
+		for _, n := range names {
+			if strings.HasPrefix(n, prefix) && strings.HasSuffix(n, ".md") {
+				if (kind == "mission" || kind == "phase") &&
+					(strings.HasPrefix(n, "design-campaign-") || strings.HasPrefix(n, "design-milestone-")) {
+					continue
+				}
+				return filepath.Join(wd, "docs", n)
 			}
-			return filepath.Join(wd, "docs", n)
 		}
 	}
 	return ""
@@ -85,7 +88,7 @@ func listDesignDocs(wd string) []string {
 }
 
 func ReadDesign(wd, link string, index int) (DesignDocument, error) {
-	return ReadDesignKind(wd, "phase", link, index)
+	return ReadDesignKind(wd, "mission", link, index)
 }
 
 func ReadDesignKind(wd, kind, link string, index int) (DesignDocument, error) {
@@ -147,7 +150,7 @@ func designHash(body string) string { return fmt.Sprintf("%x", sha256.Sum256([]b
 // of a file. The owner-only refusal (no unattended agent may approve) is
 // enforced at the CLI boundary, which knows whether it is an agent child.
 func ApproveDesign(wd, link string, index int) error {
-	return ApproveDesignKind(wd, "phase", link, index)
+	return ApproveDesignKind(wd, "mission", link, index)
 }
 
 func ApproveDesignKind(wd, kind, link string, index int) error {
@@ -228,7 +231,7 @@ func PhaseViews(wd string, phases []registry.Phase) []PhaseView {
 	docs := listDesignDocs(wd)
 	out := make([]PhaseView, 0, len(phases))
 	for i, p := range phases {
-		out = append(out, PhaseView{p, designInfo(wd, "phase", p.Design, i+1, docs)})
+		out = append(out, PhaseView{p, designInfo(wd, "mission", p.Design, i+1, docs)})
 	}
 	return out
 }
@@ -237,7 +240,7 @@ func MilestoneViews(wd string, milestones []registry.Milestone) []MilestoneView 
 	docs := listDesignDocs(wd)
 	out := make([]MilestoneView, 0, len(milestones))
 	for i, m := range milestones {
-		out = append(out, MilestoneView{m, designInfo(wd, "milestone", m.Design, i+1, docs)})
+		out = append(out, MilestoneView{m, designInfo(wd, "campaign", m.Design, i+1, docs)})
 	}
 	return out
 }
@@ -290,7 +293,7 @@ func GateDesign(wd string, phase *registry.Phase, index int, force bool) error {
 		return nil
 	}
 	if !force {
-		return fmt.Errorf("phase %d design is missing or draft; review it and run --set %d --approve-design before --status now (or use --force)", index, index)
+		return fmt.Errorf("Mission %d design is missing or draft; review it and run --set %d --approve-design before --status now (or use --force)", index, index)
 	}
 	phase.Comments = append(phase.Comments, registry.PhaseComment{Text: "moved to now with an unapproved design (--force)", At: time.Now().UTC().Format(time.RFC3339)})
 	return nil

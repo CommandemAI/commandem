@@ -52,11 +52,13 @@ they do not obscure basic controls.
 
 ### Roadmap compatibility contract
 
-Mission and Campaign are presentation terms. The persisted TOML, JSON fields,
-Swift/Go model names, CLI flags, and deep-link hosts remain `phase` and
-`milestone`, so existing repositories, scripts, links, and session history do
-not migrate. New chat references use `Mission 4`, `#4`, `Campaign 2`, and `C2`;
-legacy `phase 4`, `milestone 2`, and `M2` references continue to resolve.
+Mission and Campaign are the canonical terms at every boundary. New manifests
+write `[[mission]]`, `[[campaign]]`, and `campaign =`; JSON emits `missions`,
+`campaigns`, and `missions_done`; the CLI exposes `--add-campaign`,
+`--set-campaign`, and `--rm-campaign`. Existing `[[phase]]`/`[[milestone]]`
+manifests and old CLI flags remain read/input aliases and migrate on the next
+roadmap write. New chat references use `Mission 4`, `#4`, `Campaign 2`, and
+`C2`; legacy `phase 4`, `milestone 2`, and `M2` references continue to resolve.
 
 ## Navigation treatment
 

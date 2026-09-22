@@ -218,7 +218,7 @@ evidence trail -- including the retractions, of which there are several -- is in
 | | |
 |:-:|:-:|
 | ![Overview: attention / active / idle counts, the projects that need you and why (checks failing, awaiting review), and the command inlet -- broadcast a goal across the fleet, run a shell command in parallel, or queue a plan-only task](docs/img/overview.png) | ![Project detail: chat with the project's agent, with the check status inline and tabs for code, shell, activity, insights, actions, roadmap and board](docs/img/project-detail.png) |
-| ![Roadmap board: cross-project kanban of roadmap phases (Later / Next / Now / Done) with task checklists and linked GitHub issues](docs/img/roadmap-board.png) | ![Guided new project: pick a starter (landing page, blog, docs site, dashboard, API service, CLI tool) and Commandem scaffolds the conventions with it](docs/img/guided-new.png) |
+| ![Roadmap board: cross-project kanban of Missions (Later / Next / Now / Done) grouped into Campaigns, with task checklists and linked GitHub issues](docs/img/roadmap-board.png) | ![Guided new project: pick a starter (landing page, blog, docs site, dashboard, API service, CLI tool) and Commandem scaffolds the conventions with it](docs/img/guided-new.png) |
 
 ## Install
 

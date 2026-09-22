@@ -123,21 +123,21 @@ func TestUpsertStatusFooter(t *testing.T) {
 	// Replaces in place, current spelling.
 	body := "Note.\n\n---\n" + RenderStatusFooter("now", "")
 	got := UpsertStatusFooter(body, "done", "2026-09-01")
-	if !strings.Contains(got, "Commandem roadmap phase (status: done, due 2026-09-01).") {
+	if !strings.Contains(got, "Commandem roadmap Mission (status: done, due 2026-09-01).") {
 		t.Errorf("footer not rewritten:\n%s", got)
 	}
-	if strings.Count(got, "roadmap phase (status: ") != 1 {
+	if strings.Count(got, "roadmap Mission (status: ") != 1 {
 		t.Errorf("footer duplicated:\n%s", got)
 	}
 	// Recognizes + rebrands the legacy spelling.
 	legacy := "Note.\n\n---\nPolaris roadmap phase (status: next)."
 	got = UpsertStatusFooter(legacy, "now", "")
-	if !strings.Contains(got, "Commandem roadmap phase (status: now).") || strings.Contains(got, "Polaris roadmap") {
+	if !strings.Contains(got, "Commandem roadmap Mission (status: now).") || strings.Contains(got, "Polaris roadmap") {
 		t.Errorf("legacy footer not rebranded:\n%s", got)
 	}
 	// Appends when absent.
 	got = UpsertStatusFooter("Just a note.", "next", "")
-	if !strings.Contains(got, "---\nCommandem roadmap phase (status: next).") {
+	if !strings.Contains(got, "---\nCommandem roadmap Mission (status: next).") {
 		t.Errorf("footer not appended:\n%s", got)
 	}
 }

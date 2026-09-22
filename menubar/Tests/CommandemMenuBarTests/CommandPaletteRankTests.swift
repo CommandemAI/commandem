@@ -7,7 +7,7 @@ import XCTest
 // change to the palette can't silently make the empty list alphabetical again.
 final class CommandPaletteRankTests: XCTestCase {
     func testDecodesFleetRoadmapCards() throws {
-        let data = try XCTUnwrap(#"{"cards":[{"project":"Commandem","index":335,"title":"Extended Quick Open","status":"later","note":"ignored"}]}"#.data(using: .utf8))
+        let data = try XCTUnwrap(#"{"missions":[{"project":"Commandem","index":335,"title":"Extended Quick Open","status":"later","note":"ignored"}]}"#.data(using: .utf8))
         XCTAssertEqual(CommandPaletteView.decodeRoadmapCards(data), [
             PaletteRoadmapCard(project: "Commandem", index: 335,
                                title: "Extended Quick Open", status: "later")

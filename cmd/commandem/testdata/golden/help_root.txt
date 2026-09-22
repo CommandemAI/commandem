@@ -144,7 +144,7 @@ Registry & hygiene:
   registry               Run the self-hostable artifact registry (serve) or moderate submissions (queue/approve/reject/rekey).
   remove                 Un-track a project from polaris's registry (in-repo commandem.toml kept).
   rename                 Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).
-  roadmap                Show or edit a project's roadmap: its milestones/goals and the phases that support them.
+  roadmap                Show or edit a project's roadmap: its Campaigns and the Missions that support them.
   scan                   Scan a directory tree for git repos and register them in bulk.
   smartgroup             Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead>2) every shell renders as a sidebar section.
   tag                    Edit a project's tags in the registry index.

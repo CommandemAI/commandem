@@ -394,7 +394,7 @@ ci-local: build lint test vulncheck golangci
 # post-commit auto-installer (a committed Go/Swift change rebuilds +
 # installs the artifact the app runs, so a `git commit` is never silently
 # stale) and the pre-push roadmap-commit binding (feat/fix/perf pushes
-# must update the managed [[phase]] block or carry a Phase: N trailer).
+# must update the managed [[mission]] block or carry a Mission: N trailer).
 # Re-run after a fresh clone. (pre-commit stays framework-managed; an
 # existing pre-push we did not write is left alone -- same courtesy.)
 hooks:

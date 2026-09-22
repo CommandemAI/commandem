@@ -386,9 +386,9 @@ One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified co
 
 | flag | meaning |
 |---|---|
-| `--commit` | Commit a roadmap phase to this ISO week using <project>#<n>. |
+| `--commit` | Commit a roadmap Mission to this ISO week using <project>#<n>. |
 | `--json` | Emit the complete machine-readable Week snapshot. |
-| `--uncommit` | Remove a roadmap phase from this ISO week using <project>#<n>. |
+| `--uncommit` | Remove a roadmap Mission from this ISO week using <project>#<n>. |
 
 ## Dispatch
 
@@ -1367,43 +1367,43 @@ Rename a registered project (roadmap + comments preserved; groups + ack/snooze s
 
 ### `commandem roadmap [flags] <pattern>`
 
-Show or edit a project's roadmap: its milestones/goals and the phases that support them.
+Show or edit a project's roadmap: its Campaigns and the Missions that support them.
 
 | flag | meaning |
 |---|---|
-| `--add` | Append a phase with this title. |
-| `--add-comment` | Append a comment to phase N (--set) or milestone N (--set-milestone). Works on done items. |
-| `--add-milestone` | Add a milestone/goal with this title. |
-| `--add-task` | With --set N: add a checklist task to phase N. |
+| `--add` | Append a Mission with this title. |
+| `--add-campaign` | Add a Campaign with this title. |
+| `--add-comment` | Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items. |
+| `--add-task` | With --set N: add a checklist task to Mission N. |
 | `--approve-design` | Approve the current design body (owner only, with --set N). |
-| `--board` | With no project: emit every phase as kanban cards (the board data). |
+| `--board` | With no project: emit every Mission as kanban cards (the board data). |
+| `--campaign-title` | New Campaign title (with --set-campaign). |
 | `--cycle-task` | With --set N: cycle task M's state pending->done->ask->skip. |
-| `--design` | Design path/URL with --set/--set-milestone; otherwise phase N to print. |
-| `--due` | With --set/--add/--*-milestone: a target date (YYYY-MM-DD). |
+| `--design` | Design path/URL with --set/--set-campaign; otherwise Mission N to print. |
+| `--due` | With --set/--add/--*-campaign: a target date (YYYY-MM-DD). |
 | `--force` | Allow moving to now with an unapproved design; records a comment. |
-| `--json` | Emit the roadmap (milestones + phases) as JSON. |
-| `--milestone-title` | New milestone title (with --set-milestone). |
+| `--json` | Emit the roadmap (Campaigns + Missions) as JSON. |
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |
-| `--move` | Move phase N (1-indexed)... |
-| `--note` | Phase note (with --add/--set). |
-| `--promote` | Create a GitHub issue from phase N and link it, tasks rendered as a checklist (gh; confirms unless --yes). |
-| `--pull` | Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (only while a phase is untouched since its last sync; the app wins conflicts). |
-| `--rm` | Remove phase N (1-indexed). |
-| `--rm-comment` | Remove comment M (1-indexed) from phase N (--set) or milestone N (--set-milestone). |
-| `--rm-milestone` | Remove milestone N (1-indexed); its phases become unaligned. |
-| `--rm-task` | With --set N: remove task M from phase N. |
-| `--set` | Edit phase N (1-indexed): --status/--title/--note/--supports. |
-| `--set-milestone` | Edit milestone N (1-indexed): --milestone-title/--why/--status/--due. |
-| `--sort` | With --json: sort the emitted phases -- name (by title), status (now->next->later->done), or order (authored order, the default). |
-| `--status` | Status: done|now|next|later (with --add/--set/--add-milestone/--set-milestone). |
-| `--suggest` | LLM next-steps from the thesis, milestones, phases + engineering health. |
-| `--supports` | With --add/--set N: the milestone TITLE this phase supports ("" clears the link). |
+| `--move` | Move Mission N (1-indexed)... |
+| `--note` | Mission note (with --add/--set). |
+| `--promote` | Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes). |
+| `--pull` | Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (only while a Mission is untouched since its last sync; the app wins conflicts). |
+| `--rm` | Remove Mission N (1-indexed). |
+| `--rm-campaign` | Remove Campaign N (1-indexed); its Missions become unaligned. |
+| `--rm-comment` | Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign). |
+| `--rm-task` | With --set N: remove task M from Mission N. |
+| `--set` | Edit Mission N (1-indexed): --status/--title/--note/--supports. |
+| `--set-campaign` | Edit Campaign N (1-indexed): --campaign-title/--why/--status/--due. |
+| `--sort` | With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default). |
+| `--status` | Status: done|now|next|later (with --add/--set/--add-campaign/--set-campaign). |
+| `--suggest` | LLM next-steps from the thesis, Campaigns, Missions + engineering health. |
+| `--supports` | With --add/--set N: the Campaign TITLE this Mission supports ("" clears the link). |
 | `--sync` | Two-way sync with the linked issues: push app-side edits (title/status/due/tasks; app wins), pull GitHub-side checkbox edits + closes. Offline-tolerant; also runs opportunistically after edits. |
 | `--task-state` | With --set N: set task M's state as "M=state" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it. |
-| `--title` | New phase title (with --set). |
+| `--title` | New Mission title (with --set). |
 | `--to` | ...to position M (1-indexed). Used with --move. |
-| `--toggle-task` | With --set N: toggle task M of phase N done/undone. |
-| `--why` | How the milestone serves the thesis / its definition of done (with --add-milestone/--set-milestone). |
+| `--toggle-task` | With --set N: toggle task M of Mission N done/undone. |
+| `--why` | How the Campaign serves the thesis / its definition of done (with --add-campaign/--set-campaign). |
 | `--yes` | Skip the --promote confirmation. |
 
 ### `commandem scan`

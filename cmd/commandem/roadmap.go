@@ -22,7 +22,7 @@ import (
 )
 
 // roadmapDocInfo is the project's ROADMAP.md surfaced READ-ONLY alongside the
-// structured [[phase]] entries -- the "bridge both" so a markdown roadmap edit
+// structured [[mission]] entries -- the "bridge both" so a markdown roadmap edit
 // shows in the app without touching (or being clobbered by) the phases.
 type roadmapDocInfo struct {
 	Path    string `json:"path"`    // path relative to the working dir
@@ -74,8 +74,8 @@ func roadmapDocOverride(workingDir string) string {
 	return ""
 }
 
-// cmdRoadmap lists/edits a project's roadmap phases (stored as a managed
-// [[phase]] block in its in-repo commandem.toml) and, with --suggest, asks an
+// cmdRoadmap lists/edits a project's roadmap Missions (stored as a managed
+// [[mission]] block in its in-repo commandem.toml) and, with --suggest, asks an
 // LLM for the next steps given the phases + engineering health. Edits are
 // 1-indexed and write back via registry.WritePhases (managed block; the rest of
 // the manifest is preserved).
@@ -101,7 +101,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		// erroring -- so a markdown roadmap with no structured phases still shows.
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 			if doc := findRoadmapDoc(wd, roadmapDocOverride(wd)); doc != nil {
-				return emitJSON(map[string]any{"project": p.Name, "phases": []registry.Phase{}, "doc": doc})
+				return emitJSON(map[string]any{"project": p.Name, "missions": []registry.Phase{}, "doc": doc})
 			}
 		}
 		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a commandem.toml -- run `commandem init` in the project)\n", err)
@@ -165,26 +165,29 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	design, _ := cmd.Flags().GetString("design")
 	approveDesign, _ := cmd.Flags().GetBool("approve-design")
 	force, _ := cmd.Flags().GetBool("force")
-	mi, _ := cmd.Flags().GetInt("set-milestone")
+	mi, _ := cmd.Flags().GetInt("set-campaign")
+	if mi == 0 {
+		mi, _ = cmd.Flags().GetInt("set-milestone")
+	}
 	failDesign := func(err error) int { fmt.Fprintf(os.Stderr, "commandem: design: %v\n", err); return 1 }
 	preference, err := roadmap.DesignPreference(cfg)
 	if err != nil {
 		return failDesign(err)
 	}
 	if approveDesign && setIdx <= 0 && mi <= 0 {
-		return failDesign(fmt.Errorf("--approve-design requires --set N or --set-milestone N"))
+		return failDesign(fmt.Errorf("--approve-design requires --set N or --set-campaign N"))
 	}
 	if cmd.Flags().Changed("design") && setIdx == 0 && mi == 0 && addTitle == "" {
 		n, err := strconv.Atoi(design)
 		if err != nil || n < 1 || n > len(phases) {
-			return failDesign(fmt.Errorf("--design wants a phase number, or a path with --set N/--set-milestone N"))
+			return failDesign(fmt.Errorf("--design wants a Mission number, or a path with --set N/--set-campaign N"))
 		}
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-			info, err := roadmap.DesignInfoWithBody(wd, "phase", phases[n-1].Design, n)
+			info, err := roadmap.DesignInfoWithBody(wd, "mission", phases[n-1].Design, n)
 			if err != nil && info.DesignResolved == "" {
 				return failDesign(err)
 			}
-			return emitJSON(map[string]any{"phase": n, "design": info})
+			return emitJSON(map[string]any{"mission": n, "design": info})
 		}
 		d, err := roadmap.ReadDesign(wd, phases[n-1].Design, n)
 		if err != nil {
@@ -202,7 +205,11 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	mutated := false
 
 	// Milestone authoring (independent of the phase edits below).
-	if mt, _ := cmd.Flags().GetString("add-milestone"); strings.TrimSpace(mt) != "" {
+	mt, _ := cmd.Flags().GetString("add-campaign")
+	if strings.TrimSpace(mt) == "" {
+		mt, _ = cmd.Flags().GetString("add-milestone")
+	}
+	if strings.TrimSpace(mt) != "" {
 		due, _ := cmd.Flags().GetString("due")
 		milestones = append(milestones, registry.Milestone{
 			Title:  strings.TrimSpace(mt),
@@ -212,7 +219,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		})
 		i := len(milestones) - 1
 		if preference != "off" {
-			link, err := roadmap.ScaffoldDesign(wd, "milestone", i+1, milestones[i].Title)
+			link, err := roadmap.ScaffoldDesign(wd, "campaign", i+1, milestones[i].Title)
 			if err != nil {
 				return failDesign(err)
 			}
@@ -220,22 +227,25 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		mutated = true
 	}
-	if mi, _ := cmd.Flags().GetInt("set-milestone"); mi > 0 {
+	if mi > 0 {
 		i := mi - 1
 		if i >= len(milestones) {
-			fmt.Fprintf(os.Stderr, "commandem: no milestone %d (have %d).\n", mi, len(milestones))
+			fmt.Fprintf(os.Stderr, "commandem: no Campaign %d (have %d).\n", mi, len(milestones))
 			return 1
 		}
 		if cmd.Flags().Changed("design") {
 			milestones[i].Design = design
 		}
 		if approveDesign {
-			if err := roadmap.ApproveDesignKind(wd, "milestone", milestones[i].Design, mi); err != nil {
+			if err := roadmap.ApproveDesignKind(wd, "campaign", milestones[i].Design, mi); err != nil {
 				return failDesign(err)
 			}
 		}
-		if cmd.Flags().Changed("milestone-title") {
-			nt, _ := cmd.Flags().GetString("milestone-title")
+		if cmd.Flags().Changed("campaign-title") || cmd.Flags().Changed("milestone-title") {
+			nt, _ := cmd.Flags().GetString("campaign-title")
+			if strings.TrimSpace(nt) == "" {
+				nt, _ = cmd.Flags().GetString("milestone-title")
+			}
 			if nt = strings.TrimSpace(nt); nt != "" {
 				old := milestones[i].Title
 				milestones[i].Title = nt
@@ -266,7 +276,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if rmC, _ := cmd.Flags().GetInt("rm-comment"); rmC > 0 {
 			if rmC > len(milestones[i].Comments) {
-				fmt.Fprintf(os.Stderr, "commandem: milestone %d has no comment %d.\n", mi, rmC)
+				fmt.Fprintf(os.Stderr, "commandem: Campaign %d has no comment %d.\n", mi, rmC)
 				return 1
 			}
 			milestones[i].Comments = append(milestones[i].Comments[:rmC-1],
@@ -274,10 +284,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		mutated = true
 	}
-	if mi, _ := cmd.Flags().GetInt("rm-milestone"); mi > 0 {
+	rmCampaign, _ := cmd.Flags().GetInt("rm-campaign")
+	if rmCampaign == 0 {
+		rmCampaign, _ = cmd.Flags().GetInt("rm-milestone")
+	}
+	if mi := rmCampaign; mi > 0 {
 		i := mi - 1
 		if i >= len(milestones) {
-			fmt.Fprintf(os.Stderr, "commandem: no milestone %d (have %d).\n", mi, len(milestones))
+			fmt.Fprintf(os.Stderr, "commandem: no Campaign %d (have %d).\n", mi, len(milestones))
 			return 1
 		}
 		gone := milestones[i].Title
@@ -300,7 +314,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		ph.Design = design
 		if preference != "off" && ph.Design == "" {
-			link, err := roadmap.ScaffoldDesign(wd, "phase", len(phases)+1, ph.Title)
+			link, err := roadmap.ScaffoldDesign(wd, "mission", len(phases)+1, ph.Title)
 			if err != nil {
 				return failDesign(err)
 			}
@@ -316,7 +330,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	case setIdx > 0:
 		i := setIdx - 1
 		if i >= len(phases) {
-			fmt.Fprintf(os.Stderr, "commandem: no phase %d (have %d).\n", setIdx, len(phases))
+			fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", setIdx, len(phases))
 			return 1
 		}
 		if cmd.Flags().Changed("design") {
@@ -354,7 +368,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if tIdx, _ := cmd.Flags().GetInt("toggle-task"); tIdx > 0 {
 			if tIdx > len(phases[i].Tasks) {
-				fmt.Fprintf(os.Stderr, "commandem: phase %d has no task %d (have %d).\n", setIdx, tIdx, len(phases[i].Tasks))
+				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, tIdx, len(phases[i].Tasks))
 				return 1
 			}
 			phases[i].Tasks[tIdx-1].Done = !phases[i].Tasks[tIdx-1].Done
@@ -363,7 +377,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		// (the app's checkbox click); --task-state "M=state" sets it explicitly.
 		if cIdx, _ := cmd.Flags().GetInt("cycle-task"); cIdx > 0 {
 			if cIdx > len(phases[i].Tasks) {
-				fmt.Fprintf(os.Stderr, "commandem: phase %d has no task %d (have %d).\n", setIdx, cIdx, len(phases[i].Tasks))
+				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, cIdx, len(phases[i].Tasks))
 				return 1
 			}
 			t := &phases[i].Tasks[cIdx-1]
@@ -385,14 +399,14 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if rmC, _ := cmd.Flags().GetInt("rm-comment"); rmC > 0 {
 			if rmC > len(phases[i].Comments) {
-				fmt.Fprintf(os.Stderr, "commandem: phase %d has no comment %d.\n", setIdx, rmC)
+				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no comment %d.\n", setIdx, rmC)
 				return 1
 			}
 			phases[i].Comments = append(phases[i].Comments[:rmC-1], phases[i].Comments[rmC:]...)
 		}
 		if rmTask, _ := cmd.Flags().GetInt("rm-task"); rmTask > 0 {
 			if rmTask > len(phases[i].Tasks) {
-				fmt.Fprintf(os.Stderr, "commandem: phase %d has no task %d.\n", setIdx, rmTask)
+				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d.\n", setIdx, rmTask)
 				return 1
 			}
 			phases[i].Tasks = append(phases[i].Tasks[:rmTask-1], phases[i].Tasks[rmTask:]...)
@@ -401,7 +415,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	case rmIdx > 0:
 		i := rmIdx - 1
 		if i >= len(phases) {
-			fmt.Fprintf(os.Stderr, "commandem: no phase %d.\n", rmIdx)
+			fmt.Fprintf(os.Stderr, "commandem: no Mission %d.\n", rmIdx)
 			return 1
 		}
 		phases = append(phases[:i], phases[i+1:]...)
@@ -409,7 +423,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	case moveIdx > 0 && toIdx > 0:
 		from, to := moveIdx-1, toIdx-1
 		if from >= len(phases) || to >= len(phases) {
-			fmt.Fprintf(os.Stderr, "commandem: move out of range (have %d phases).\n", len(phases))
+			fmt.Fprintf(os.Stderr, "commandem: move out of range (have %d Missions).\n", len(phases))
 			return 1
 		}
 		phases = movePhase(phases, from, to)
@@ -468,16 +482,16 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 
 		out := map[string]any{
-			"project":    cfg.Name,
-			"milestones": ms,
-			"phases":     ph,
-			"next":       roadmapNextAction(displayRoad),
+			"project":   cfg.Name,
+			"campaigns": ms,
+			"missions":  ph,
+			"next":      roadmapNextAction(displayRoad),
 		}
 		if sharedSource != "" {
 			// Additive: names the shared source and how many trailing phases are
 			// THIS project's own, so a client can section shared vs local.
 			out["shared_source"] = sharedSource
-			out["local_phase_count"] = localCount
+			out["local_mission_count"] = localCount
 		}
 		explicit := cfg.RoadmapDoc
 		if explicit == "" {
@@ -490,7 +504,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 
 	if sharedSource != "" {
-		fmt.Printf("commandem: %s shows a shared roadmap from %s + %d local phase(s)\n",
+		fmt.Printf("commandem: %s shows a shared roadmap from %s + %d local Mission(s)\n",
 			cfg.Name, sharedSource, localCount)
 	}
 	renderRoadmapText(cfg.Name, displayRoad)
@@ -558,8 +572,8 @@ func resolveMilestoneRef(ref string, milestones []registry.Milestone) string {
 type milestoneView struct {
 	registry.Milestone
 	roadmap.DesignInfo
-	PhasesDone  int `json:"phases_done"`
-	PhasesTotal int `json:"phases_total"`
+	PhasesDone  int `json:"missions_done"`
+	PhasesTotal int `json:"missions_total"`
 }
 
 // milestoneViews attaches each milestone's supporting-phase progress.
@@ -606,15 +620,15 @@ func milestoneDisplayOrderIdx(ms []registry.Milestone) []int {
 // one; everything done -> decide the next goal.
 func roadmapNextAction(r registry.Roadmap) string {
 	if len(r.Milestones) == 0 {
-		return "Define the goals this roadmap is working toward (roadmap --add-milestone \"...\")."
+		return "Define the Campaigns this roadmap is working toward (roadmap --add-campaign \"...\")."
 	}
 	m := activeMilestone(r.Milestones)
 	if m == nil {
-		return "Every milestone is done. Decide the next goal, or archive the roadmap."
+		return "Every Campaign is done. Decide the next outcome, or archive the roadmap."
 	}
 	supporting := phasesFor(m.Title, r.Phases)
 	if len(supporting) == 0 {
-		return fmt.Sprintf("Milestone %q has no phases -- add one that moves it (roadmap --add \"...\" --supports %q --status now).", m.Title, m.Title)
+		return fmt.Sprintf("Campaign %q has no Missions -- add one that moves it (roadmap --add \"...\" --supports %q --status now).", m.Title, m.Title)
 	}
 	if p := firstWithStatus(supporting, "now"); p != nil {
 		return fmt.Sprintf("Finish %q (supports %q).", p.Title, m.Title)
@@ -622,7 +636,7 @@ func roadmapNextAction(r registry.Roadmap) string {
 	if p := firstWithStatus(supporting, "next"); p != nil {
 		return fmt.Sprintf("Start %q (supports %q).", p.Title, m.Title)
 	}
-	return fmt.Sprintf("All phases for %q are done -- mark the milestone done, or add the remaining work.", m.Title)
+	return fmt.Sprintf("All Missions for %q are done -- mark the Campaign done, or add the remaining work.", m.Title)
 }
 
 // activeMilestone picks the milestone to push: an explicit "now", else the
@@ -683,15 +697,15 @@ func firstWithStatus(phases []registry.Phase, status string) *registry.Phase {
 // finally the proactive next action.
 func renderRoadmapText(name string, r registry.Roadmap) {
 	if len(r.Milestones) == 0 && len(r.Phases) == 0 {
-		fmt.Printf("%s: no roadmap yet. Start with a goal and a phase:\n"+
-			"  commandem roadmap %q --add-milestone \"first goal\" --status now\n"+
-			"  commandem roadmap %q --add \"first phase\" --status now --supports \"first goal\"\n", name, name, name)
+		fmt.Printf("%s: no roadmap yet. Start with a Campaign and a Mission:\n"+
+			"  commandem roadmap %q --add-campaign \"first outcome\" --status now\n"+
+			"  commandem roadmap %q --add \"first Mission\" --status now --supports \"first outcome\"\n", name, name, name)
 		return
 	}
 	fmt.Printf("Roadmap for %s\n", name)
 
 	if len(r.Milestones) > 0 {
-		fmt.Printf("\nMilestones:\n")
+		fmt.Printf("\nCampaigns:\n")
 		for _, mi := range milestoneDisplayOrderIdx(r.Milestones) {
 			m := r.Milestones[mi]
 			done, total := milestoneProgress(m.Title, r.Phases)
@@ -731,9 +745,9 @@ func renderRoadmapText(name string, r registry.Roadmap) {
 	}
 	if anyUnaligned {
 		if len(r.Milestones) == 0 {
-			fmt.Printf("\nPhases:\n")
+			fmt.Printf("\nMissions:\n")
 		} else {
-			fmt.Printf("\nUnaligned phases (not supporting any milestone):\n")
+			fmt.Printf("\nUnaligned Missions (not supporting any Campaign):\n")
 		}
 		printPhaseLines(r.Phases, unaligned, "  ")
 	}
@@ -878,10 +892,10 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("You are advising on the next steps for the coding project %q.\n\n", cfg.Name))
 	if len(road.Milestones) > 0 {
-		sb.WriteString("Milestones/goals (status = done|now|next|later; every phase should serve one):\n")
+		sb.WriteString("Campaigns (status = done|now|next|later; every Mission should serve one):\n")
 		for _, m := range road.Milestones {
 			d, tot := milestoneProgress(m.Title, phases)
-			sb.WriteString(fmt.Sprintf("- [%s] %s (%d/%d phases done)", m.Status, m.Title, d, tot))
+			sb.WriteString(fmt.Sprintf("- [%s] %s (%d/%d Missions done)", m.Status, m.Title, d, tot))
 			if w := strings.TrimSpace(m.Why); w != "" {
 				sb.WriteString(" -- " + w)
 			}
@@ -893,7 +907,7 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 		sb.WriteString("\n")
 	}
 	if len(phases) > 0 {
-		sb.WriteString("Roadmap phases (status = done|now|next|later; -> names the milestone it supports):\n")
+		sb.WriteString("Roadmap Missions (status = done|now|next|later; -> names the Campaign it supports):\n")
 		for _, ph := range phases {
 			sb.WriteString(fmt.Sprintf("- [%s] %s", ph.Status, ph.Title))
 			if ph.Milestone != "" {
@@ -907,7 +921,7 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 			sb.WriteString("\n")
 		}
 	} else {
-		sb.WriteString("No roadmap phases defined yet.\n")
+		sb.WriteString("No roadmap Missions defined yet.\n")
 	}
 	hp := health.RunProjectChecks(cfg)
 	sb.WriteString(fmt.Sprintf("\nEngineering health (%d/%d checks passing):\n", hp.Passed, hp.Total))
@@ -928,9 +942,9 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 	}
 
 	sb.WriteString("\nWrite 3-5 concrete, prioritized next steps in markdown (under ~200 words). " +
-		"Reason FROM THE GOALS DOWN: which milestone most needs to move, and the specific phase(s) that " +
-		"advance it. Be OPINIONATED: finishing the active milestone's 'now' work, the highest-value 'next' " +
-		"phase, any UNALIGNED phase that should be tied to a goal or dropped, and the biggest " +
+		"Reason FROM THE OUTCOMES DOWN: which Campaign most needs to move, and the specific Mission(s) that " +
+		"advance it. Be OPINIONATED: finishing the active Campaign's 'now' work, the highest-value 'next' " +
+		"Mission, any UNALIGNED Mission that should be tied to a Campaign or dropped, and the biggest " +
 		"engineering-health gaps (tests, coverage, linting, pre-commit, trunk-based). " +
 		"Be specific to this project; skip generic advice. If a cross-project lesson above is relevant, apply it.\n")
 
@@ -1003,15 +1017,15 @@ func roadmapRollup(jsonOut bool) int {
 
 	if jsonOut {
 		return emitJSON(map[string]any{
-			"projects":     rows,
-			"active":       active,
-			"phases_done":  totalDone,
-			"phases_total": totalPhases,
+			"projects":       rows,
+			"active":         active,
+			"missions_done":  totalDone,
+			"missions_total": totalPhases,
 		})
 	}
 
 	if len(rows) == 0 {
-		fmt.Println("No project roadmaps yet. Add phases with `commandem roadmap <project> --add \"...\"`.")
+		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
 	fmt.Printf("Roadmaps across %d project(s):\n", len(rows))
@@ -1031,7 +1045,7 @@ func roadmapRollup(jsonOut bool) int {
 		}
 		fmt.Println(line)
 	}
-	fmt.Printf("\n%d project(s) with active work; %d/%d phases done overall.\n", active, totalDone, totalPhases)
+	fmt.Printf("\n%d project(s) with active work; %d/%d Missions done overall.\n", active, totalDone, totalPhases)
 	return 0
 }
 
@@ -1066,10 +1080,10 @@ func roadmapBoardOutput(jsonOut bool) int {
 		if milestones == nil {
 			milestones = []roadmap.MilestoneCard{}
 		}
-		return emitJSON(map[string]any{"cards": cards, "milestones": milestones})
+		return emitJSON(map[string]any{"missions": cards, "campaigns": milestones})
 	}
 	if len(cards) == 0 {
-		fmt.Println("No project roadmaps yet. Add phases with `commandem roadmap <project> --add \"...\"`.")
+		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
 	for _, st := range registry.PhaseStatuses {
@@ -1097,12 +1111,12 @@ func roadmapBoardOutput(jsonOut bool) int {
 func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, idx int, yes bool) int {
 	i := idx - 1
 	if i < 0 || i >= len(phases) {
-		fmt.Fprintf(os.Stderr, "commandem: no phase %d (have %d).\n", idx, len(phases))
+		fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", idx, len(phases))
 		return 1
 	}
 	ph := phases[i]
 	if ph.Issue > 0 {
-		fmt.Printf("Phase %d is already linked to issue #%d.\n", idx, ph.Issue)
+		fmt.Printf("Mission %d is already linked to issue #%d.\n", idx, ph.Issue)
 		return 0
 	}
 	if _, err := exec.LookPath("gh"); err != nil {
@@ -1110,7 +1124,7 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 		return 1
 	}
 	if !yes {
-		fmt.Printf("Create a GitHub issue from phase %d %q in %s? [y/N] ", idx, ph.Title, project)
+		fmt.Printf("Create a GitHub issue from Mission %d %q in %s? [y/N] ", idx, ph.Title, project)
 		if !confirmYes() {
 			fmt.Println("Not created.")
 			return 0
@@ -1118,7 +1132,7 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 	}
 	// Compose note -> managed task checklist -> status footer via the same
 	// upserts sync uses, so the issue body's shape is identical either way and
-	// GitHub renders the [[phase.task]] items as a native task list.
+	// GitHub renders the [[mission.task]] items as a native task list.
 	body := strings.TrimSpace(ph.Note)
 	if body == "" {
 		body = "(no description)"
@@ -1151,7 +1165,7 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 		fmt.Fprintf(os.Stderr, "commandem: link write: %v\n", err)
 		return 1
 	}
-	fmt.Printf("Linked phase %d to issue #%d: %s\n", idx, num, url)
+	fmt.Printf("Linked Mission %d to issue #%d: %s\n", idx, num, url)
 	return 0
 }
 

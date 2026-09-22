@@ -96,13 +96,13 @@ cosmetic change.
 ## Keep the roadmap current
 
 The roadmap is a requirement, not a courtesy. When you complete or
-materially advance a phase, update it in the SAME session via
-`commandem roadmap <project>` — mark finished tasks/phases done, flip the
-phase you are working on to `now`, and add a new phase for new work you
+materially advance a Mission, update it in the SAME session via
+`commandem roadmap <project>` — mark finished tasks/Missions done, flip the
+Mission you are working on to `now`, and add a new Mission for new work you
 took on. Do not let shipped work go unrecorded, and do not wait to be
 asked.
 
-A healthy roadmap always names current work: at least one phase in `now`
+A healthy roadmap always names current work: at least one Mission in `now`
 or `next`. `commandem health` flags a roadmap with none (the
 `roadmap current` check), so an un-maintained roadmap surfaces in the
 attention view. Record the roadmap edit as part of finishing the work,
@@ -170,7 +170,7 @@ cold and know why it is the way it is.
   shipped without conviction have made things measurably worse. If you
   cannot name the mechanism, ship the INSTRUMENT that will name it
   instead of a guess.
-- Record the why where the next reader will look: the roadmap phase
+- Record the why where the next reader will look: the roadmap Mission
   (or commit body) states the trigger and evidence, not just the
   change. A one-line "fixed X" that a future agent must re-derive is
   unfinished work.

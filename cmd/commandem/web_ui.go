@@ -839,15 +839,15 @@ header h1 a#brand-home:hover { opacity: 0.75; }
     if (projs.length) {
       for (var i = 0; i < projs.length; i++) {
         var p = projs[i];
-        var pct = p.phases_total ? Math.round(100 * p.phases_done / p.phases_total) : 0;
-        h += '<div class="qrun"><b>' + esc(p.project) + '</b> <span class="muted">' + p.phases_done + '/' + p.phases_total + ' (' + pct + '%)</span>';
+        var pct = p.missions_total ? Math.round(100 * p.missions_done / p.missions_total) : 0;
+        h += '<div class="qrun"><b>' + esc(p.project) + '</b> <span class="muted">' + p.missions_done + '/' + p.missions_total + ' (' + pct + '%)</span>';
         if (p.now) h += ' <span class="qphase">' + esc(p.now) + '</span>';
-        else if (p.phases_done === p.phases_total) h += ' <span class="muted">complete</span>';
+        else if (p.missions_done === p.missions_total) h += ' <span class="muted">complete</span>';
         h += '</div>';
       }
-      h += '<div class="qhead">' + d.active + ' active &middot; ' + d.phases_done + '/' + d.phases_total + ' phases overall</div>';
+      h += '<div class="qhead">' + d.active + ' active &middot; ' + d.missions_done + '/' + d.missions_total + ' Missions overall</div>';
       // Read-only kanban board of every phase, grouped by status.
-      var cards = d.cards || [];
+      var cards = d.missions || [];
       if (cards.length) {
         var cols = ['later', 'next', 'now', 'done'];
         var labels = { later: 'Later', next: 'Next', now: 'Now', done: 'Done' };

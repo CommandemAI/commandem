@@ -131,3 +131,18 @@ struct SaturateProposal: Decodable, Identifiable, Equatable {
     let est_cost_usd: Double
     var id: String { project + "\u{1}" + phase }
 }
+
+extension SaturateProposal {
+    private enum CodingKeys: String, CodingKey {
+        case project, mission, phase, status, est_cost_usd
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decode(String.self, forKey: .project)
+        phase = try c.decodeIfPresent(String.self, forKey: .mission)
+            ?? c.decode(String.self, forKey: .phase)
+        status = try c.decode(String.self, forKey: .status)
+        est_cost_usd = try c.decode(Double.self, forKey: .est_cost_usd)
+    }
+}

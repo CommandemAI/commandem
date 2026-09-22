@@ -223,7 +223,7 @@ commandem doctor --apply        # write working_dir fixes + remove the
                               #   iCloud conflicted copies (real file kept).
 commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   READINESS: commandem.toml present + a
-                              #   roadmap ([[phase]] or ROADMAP.md); plus
+                              #   roadmap ([[mission]] or ROADMAP.md); plus
                               #   pre-commit, tests, linting, trunk-based,
                               #   gitignore, CLAUDE.md brief currency);
                               #   dry-run. FORGE + HOOK PREFS (phase 122):
@@ -242,7 +242,7 @@ commandem health [<pat>]        # audit engineering hygiene (POLARIS-
                               #   an opt-out is a quiet, visible skip).
 commandem health --apply        # auto-fix fixable checks: scaffold a
                               #   missing commandem.toml, seed a starter
-                              #   [[phase]] roadmap, install pre-commit
+                              #   [[mission]] roadmap, install pre-commit
                               #   hooks, append missing .gitignore
                               #   patterns, sync CLAUDE.md brief, scaffold
                               #   linter configs (ruff.toml/.eslintrc.json).
@@ -580,7 +580,7 @@ section above or in `commandem <verb> -h`.
   what OTHER repos need from the one it's in (awareness + handoffs a
   single-repo agent can't have). Bare = the whole board; `<project>` =
   that project's thread PLUS what it's currently working on (its `now`
-  roadmap phase, read from commandem's own data, no subprocess);
+  roadmap Mission, read from commandem's own data, no subprocess);
   `--unread`, `--mark-read`, `--json`, `-n`. The POST half is the `tell`
   verb; reading NEVER triggers a run (pull-based -- posting a note is not
   a swarm trigger, the doctrine line held). Backed by `internal/board`
@@ -648,7 +648,7 @@ section above or in `commandem <verb> -h`.
   governed agent-to-agent bus (phase 388) -- `a2a send <to-project> "<msg>"`
   stages a Tier-1 ADVISORY peer message, `a2a ask <project> "<question>"` is
   Tier 2 (388.4): a READ-ONLY answer composed deterministically from real
-  fleet state (now/next phases, last receipt, board tail) -- no model call,
+  fleet state (now/next Missions, last receipt, board tail) -- no model call,
   no interpretation of the question, so ask-never-task holds by construction
   (e2e-pinned: a directive inside a question is echoed in the audit, never
   executed); `a2a log` reads the append-only audit
@@ -949,7 +949,7 @@ section above or in `commandem <verb> -h`.
   `--goal`, `--dry-run`, `--json`.
 - **Registry & hygiene:** `add` register; `remove` un-track; `rename` rename a
   registered project (the entry's `name` is edited IN PLACE so the roadmap
-  phases + comments survive -- Register() is lossy; group memberships +
+  Missions + comments survive -- Register() is lossy; group memberships +
   ack/snooze state migrate to the new name; in-repo manifest kept like
   `remove`); `icon` set a project's avatar emoji (in-place registry edit,
   `--clear` for the monogram); `scan` bulk-
@@ -995,7 +995,7 @@ section above or in `commandem <verb> -h`.
   CLAUDE.md (never clobbering the template) + a fresh git commit +
   registers it; `adopt` adopt an existing repo
   (e.g. one teleported from a claude.ai/code web session) as a tracked
-  project, seeding a `[[phase]]` roadmap from its most recent local Claude
+  project, seeding a `[[mission]]` roadmap from its most recent local Claude
   conversation (cost-first/on-device model; heuristic fallback; `--dry-run`,
   `--json`, `--model`) -- the web-session -> project onramp (teleport is the
   only bridge that pulls a cloud session local; commandem picks up from the
@@ -1121,21 +1121,21 @@ section above or in `commandem <verb> -h`.
   unlanded commits without `--force`; `archive`
   hide/restore a project; `notes` per-project scratchpad; `bisect`
   automated git bisect; `vscode` scaffold .vscode/tasks.json with
-  polaris/claude tasks; `roadmap` show/edit a project's phases (managed
-  `[[phase]]` block in commandem.toml; `--add/--set/--rm/--move`, `--json`,
-  and `--suggest` for LLM next-steps from the phases + engineering health,
+  polaris/claude tasks; `roadmap` show/edit a project's Missions (managed
+  `[[mission]]` block in commandem.toml; `--add/--set/--rm/--move`, `--json`,
+  and `--suggest` for LLM next-steps from the Missions + engineering health,
   MEMORY-RANKED via buildMemorySeed so cross-project lessons inform it;
   `commandem roadmap` with NO project = a cross-project rollup of every
-  roadmap, also summarized in the weekly digest; `--board` emits every phase
+  roadmap, also summarized in the weekly digest; `--board` emits every Mission
   as kanban cards (the app's Roadmap board); `--promote N` creates a GitHub
-  issue from phase N and links it, the `[[phase.task]]` checklist rendered as
+  issue from Mission N and links it, the `[[mission.task]]` checklist rendered as
   a native task list (`- [ ]`; ask/skip ride hidden marker comments that
   round-trip); `--sync` is the APP-FIRST two-way sync with the linked issues
-  (phase=ticket, tasks=checklist): app-side edits (title/status/due/tasks)
-  push through via `gh issue edit` (a done phase closes its issue; sync never
+  (Mission=ticket, tasks=checklist): app-side edits (title/status/due/tasks)
+  push through via `gh issue edit` (a done Mission closes its issue; sync never
   reopens one and NEVER creates issues), GitHub-side checkbox edits + closes
   pull back -- conflict policy THE APP WINS, GitHub edits applying only while
-  a phase is untouched since its per-phase sync stamp (`sync_hash`/`synced_at`
+  a Mission is untouched since its per-Mission sync stamp (`sync_hash`/`synced_at`
   next to the `issue` link; internal/roadmap Reconcile). It also runs
   OPPORTUNISTICALLY with no daemon: a roadmap mutation (the app shells the
   CLI, so every app edit too) and a roadmap read (the app's tab open,
@@ -1144,15 +1144,15 @@ section above or in `commandem <verb> -h`.
   (COMMANDEM_NO_ROADMAP_AUTOSYNC=1 disables; log under ~/Library/Logs/
   commandem-roadmap-sync.log); `--pull` is the pull-only half (closed ->
   done, checkbox edits -> task states, same untouched-since-stamp gate);
-  a phase carries a `[[phase.task]]` checklist edited via `--set N
+  a Mission carries a `[[mission.task]]` checklist edited via `--set N
   --add-task/--toggle-task/--rm-task` (the app roadmap tab renders the
   checkboxes) + an optional `--due YYYY-MM-DD` target date (overdue/due-soon
   flagged in the text roadmap + board card) -- the tracker-interop +
   task-authoring halves of the roadmap-PM scope evolution). The single-project
   `--json` (and the app's per-project Roadmap view) ALSO surfaces the project's
-  `ROADMAP.md` read-only alongside the structured phases -- the "bridge both" so
+  `ROADMAP.md` read-only alongside the structured Missions -- the "bridge both" so
   a markdown-roadmap edit (a `ROADMAP.md` an agent updates) shows in the app
-  without touching, or being clobbered by, the `[[phase]]` entries. The doc is
+  without touching, or being clobbered by, the `[[mission]]` entries. The doc is
   resolved by an explicit `roadmap_doc` (a commandem.toml / registry-entry field,
   so a project with a non-standard doc name like `docs/ENGINE_ROADMAP.md` or no
   in-repo commandem.toml at all can still point at one), else by convention
@@ -2543,7 +2543,7 @@ standard `brief` was held to):
   snapshot), `commandem://projects` (the registry), `commandem://memory`
   (cross-project lessons), `commandem://roadmap` (the cross-project
   rollup), and one `commandem://roadmap/<project>` per registered project
-  (its full milestones + [[phase]] entries). All JSON text, filled
+  (its full Campaigns + [[mission]] entries). All JSON text, filled
   SERVER-SIDE from the real registry/roadmap/memory/snapshot (no new data
   source), so an agent can @-attach commandem state rather than only call a
   tool. The `resources` capability is advertised in initialize only when
@@ -2820,12 +2820,12 @@ standard `brief` was held to):
   ("reject PM/task-tracking creep") conflated two different things: being the
   multi-user SYSTEM OF RECORD (still refused) vs. being a local-first
   AUTHORING surface for the coding roadmap (now allowed). Commandem grows a
-  lightweight, SINGLE-USER PM layer OVER the existing roadmap phases: a
+  lightweight, SINGLE-USER PM layer OVER the existing roadmap Missions: a
   cross-project kanban board (drag a card to restatus, writing back through the
   comment-preserving `roadmap --set` writer) with a Board|List toggle, plus the
   `roadmap --board --json` data behind it. Three red lines keep it from
   becoming a PM tracker: (1) STILL SINGLE-USER -- no assignees/teams/roles
-  (there is no one to assign to); (2) STILL CODING WORK -- phases of the coding
+  (there is no one to assign to); (2) STILL CODING WORK -- Missions of the coding
   roadmap, never calendar/email/generic tasks; (3) STILL NOT THE SYSTEM OF
   RECORD -- the data model is deliberately TRACKER-SHAPED (title/status/body +
   an optional canonical link) so it INTEROPERATES with GitHub issues / Linear
@@ -3471,13 +3471,13 @@ cosmetic change.
 ## Keep the roadmap current
 
 The roadmap is a requirement, not a courtesy. When you complete or
-materially advance a phase, update it in the SAME session via
-`commandem roadmap <project>` — mark finished tasks/phases done, flip the
-phase you are working on to `now`, and add a new phase for new work you
+materially advance a Mission, update it in the SAME session via
+`commandem roadmap <project>` — mark finished tasks/Missions done, flip the
+Mission you are working on to `now`, and add a new Mission for new work you
 took on. Do not let shipped work go unrecorded, and do not wait to be
 asked.
 
-A healthy roadmap always names current work: at least one phase in `now`
+A healthy roadmap always names current work: at least one Mission in `now`
 or `next`. `commandem health` flags a roadmap with none (the
 `roadmap current` check), so an un-maintained roadmap surfaces in the
 attention view. Record the roadmap edit as part of finishing the work,
@@ -3545,7 +3545,7 @@ cold and know why it is the way it is.
   shipped without conviction have made things measurably worse. If you
   cannot name the mechanism, ship the INSTRUMENT that will name it
   instead of a guess.
-- Record the why where the next reader will look: the roadmap phase
+- Record the why where the next reader will look: the roadmap Mission
   (or commit body) states the trigger and evidence, not just the
   change. A one-line "fixed X" that a future agent must re-derive is
   unfinished work.

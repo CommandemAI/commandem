@@ -44,7 +44,7 @@ type weekReceipt struct {
 type weekCommitment struct {
 	Ref         string    `json:"ref"`
 	Project     string    `json:"project"`
-	Phase       int       `json:"phase"`
+	Phase       int       `json:"mission"`
 	Title       string    `json:"title"`
 	Status      string    `json:"status,omitempty"`
 	CommittedAt time.Time `json:"committed_at"`
@@ -363,7 +363,7 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	if rawRef := commitRef + uncommitRef; rawRef != "" {
 		ref, ok := roadmap.ParseRef(rawRef)
 		if !ok {
-			fmt.Fprintln(os.Stderr, "commandem: Week phase references use <project>#<n> (for example Commandem#505).")
+			fmt.Fprintln(os.Stderr, "commandem: Week Mission references use <project>#<n> (for example Commandem#505).")
 			return 2
 		}
 		project, code := resolveProject(ref.Project)
@@ -376,7 +376,7 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		if ref.N > len(manifest.Phases) {
-			fmt.Fprintf(os.Stderr, "commandem: %s has %d roadmap phases; phase %d does not exist.\n", project.Name, len(manifest.Phases), ref.N)
+			fmt.Fprintf(os.Stderr, "commandem: %s has %d roadmap Missions; Mission %d does not exist.\n", project.Name, len(manifest.Phases), ref.N)
 			return 2
 		}
 		canonical := roadmap.PhaseRef{Project: project.Name, N: ref.N}

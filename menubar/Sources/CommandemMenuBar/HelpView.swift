@@ -141,7 +141,7 @@ extension HelpView {
             """,
             commands: [
                 "commandem roadmap <project>",
-                "commandem roadmap <project> --add-milestone \"Ship publicly\"",
+                "commandem roadmap <project> --add-campaign \"Ship publicly\"",
                 "commandem roadmap <project> --add \"Docs pass\" --supports \"Ship publicly\"",
             ]
         ),

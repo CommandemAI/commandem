@@ -1,6 +1,6 @@
 #!/bin/sh
-# Roadmap guard: the STAGED commandem.toml must parse as TOML, every phase must
-# name a defined milestone, and neither the milestone nor the phase count may
+# Roadmap guard: the STAGED commandem.toml must parse as TOML, every Mission must
+# name a defined Campaign, and neither the Campaign nor the Mission count may
 # SHRINK relative to HEAD unless the shrink is a named act
 # (COMMANDEM_ALLOW_ROADMAP_SHRINK=1). Trigger (owner, 2026-09-17): "multiple
 # milestones disappeared... it's happened more than once" -- that time it was a
@@ -28,22 +28,30 @@ except tomllib.TOMLDecodeError as e:
     sys.exit(f"roadmap guard: commandem.toml is not valid TOML: {e}")
 if doc is None:
     sys.exit(0)
-ms = doc.get("milestone", []) or []
-ph = doc.get("phase", []) or []
+def canonical_or_legacy(value, canonical, legacy):
+    current = value.get(canonical, []) or []
+    return current if current else (value.get(legacy, []) or [])
+
+ms = canonical_or_legacy(doc, "campaign", "milestone")
+ph = canonical_or_legacy(doc, "mission", "phase")
 titles = {m.get("title") for m in ms}
-dangling = sorted({p.get("milestone") for p in ph if p.get("milestone") and p.get("milestone") not in titles})
+dangling = sorted({(p.get("campaign") or p.get("milestone")) for p in ph
+                   if (p.get("campaign") or p.get("milestone"))
+                   and (p.get("campaign") or p.get("milestone")) not in titles})
 if dangling:
-    sys.exit("roadmap guard: phases reference milestones that do not exist: " + ", ".join(dangling))
+    sys.exit("roadmap guard: Missions reference Campaigns that do not exist: " + ", ".join(dangling))
 try:
     prev = load(head_p)
 except tomllib.TOMLDecodeError:
     prev = None
 if prev is not None:
-    pm, pp = len(prev.get("milestone", []) or []), len(prev.get("phase", []) or [])
+    prev_ms = canonical_or_legacy(prev, "campaign", "milestone")
+    prev_ph = canonical_or_legacy(prev, "mission", "phase")
+    pm, pp = len(prev_ms), len(prev_ph)
     if (len(ms) < pm or len(ph) < pp) and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
-        lost = sorted({m.get("title") for m in prev.get("milestone", [])} - titles)
-        sys.exit(f"roadmap guard: the roadmap would SHRINK (milestones {pm}->{len(ms)}, phases {pp}->{len(ph)})"
-                 + (f"; missing milestones: {lost}" if lost else "")
+        lost = sorted({m.get("title") for m in prev_ms} - titles)
+        sys.exit(f"roadmap guard: the roadmap would SHRINK (Campaigns {pm}->{len(ms)}, Missions {pp}->{len(ph)})"
+                 + (f"; missing Campaigns: {lost}" if lost else "")
                  + ". If this removal is deliberate, re-run with COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
-print(f"roadmap guard: ok ({len(ms)} milestones, {len(ph)} phases, no dangling refs)")
+print(f"roadmap guard: ok ({len(ms)} Campaigns, {len(ph)} Missions, no dangling refs)")
 PY

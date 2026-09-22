@@ -1003,10 +1003,10 @@ func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
 	phaseCount := func() int {
 		out, _, _ := c.run("roadmap", "legacy", "--json")
 		var d struct {
-			Phases []struct{} `json:"phases"`
+			Missions []struct{} `json:"missions"`
 		}
 		_ = json.Unmarshal([]byte(out), &d)
-		return len(d.Phases)
+		return len(d.Missions)
 	}
 	if n := phaseCount(); n != 2 {
 		t.Fatalf("initial phases = %d, want 2", n)

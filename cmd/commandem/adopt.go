@@ -16,7 +16,7 @@ import (
 )
 
 // cmdAdopt registers an EXISTING repository as a tracked commandem project and
-// seeds a starter [[phase]] roadmap from its most recent local Claude
+// seeds a starter [[mission]] roadmap from its most recent local Claude
 // conversation. It is the "web session -> project" onramp.
 //
 // A claude.ai/code (Claude Code on the web) session reaches your machine ONLY
@@ -167,9 +167,9 @@ func buildAdoptSeedPrompt(turns []claude.Turn, name string, charBudget int) stri
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "A developer had this coding conversation on the %q project.\n", name)
-	b.WriteString("Extract a short project roadmap: 3 to 5 concrete NEXT-STEP phases, each an\n")
+	b.WriteString("Extract a short project roadmap: 3 to 5 concrete NEXT-STEP Missions, each an\n")
 	b.WriteString("imperative title of at most 8 words, ordered by priority (most urgent first).\n")
-	b.WriteString("Output ONLY the phase titles, one per line, with NO numbering, bullets, or quotes.\n\n")
+	b.WriteString("Output ONLY the Mission titles, one per line, with NO numbering, bullets, or quotes.\n\n")
 	b.WriteString("Conversation (oldest to newest):\n")
 	b.WriteString(body)
 	return b.String()
@@ -307,7 +307,7 @@ func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []regis
 		fmt.Printf("  commandem.toml: %s\n", ternary(dry, "would create", "created"))
 	}
 	if len(phases) > 0 {
-		fmt.Printf("  roadmap (%d phases):\n", len(phases))
+		fmt.Printf("  roadmap (%d Missions):\n", len(phases))
 		for _, p := range phases {
 			fmt.Printf("    [%s] %s\n", p.Status, p.Title)
 		}
@@ -328,7 +328,7 @@ func adoptPlan(abs, name, branch, sessionID, seedVia string, phases []registry.P
 		"branch":           branch,
 		"session_id":       sessionID,
 		"seed_via":         seedVia,
-		"phases":           phases,
+		"missions":         phases,
 		"registered":       !already,
 		"manifest_created": !manifestExists,
 		"dry_run":          dry,

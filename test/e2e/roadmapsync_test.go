@@ -3,8 +3,8 @@ package e2e
 // End-to-end checks for the app-first roadmap<->GitHub sync, driven through
 // the real binary against a FAKE `gh` on PATH (harness doctrine: hermetic, no
 // real network -- the fake records every invocation and serves canned issue
-// state). Covers: --promote rendering [[phase.task]] items as a GitHub task
-// list, --sync pulling GitHub-side checkbox edits while the phase is untouched,
+// state). Covers: --promote rendering [[mission.task]] items as a GitHub task
+// list, --sync pulling GitHub-side checkbox edits while the Mission is untouched,
 // the app-wins push when both sides changed, done -> close push-through, the
 // fire-and-forget auto-sync a mutation spawns, and offline tolerance.
 
@@ -71,7 +71,7 @@ type roadmapJSON struct {
 			Done  bool   `json:"done"`
 			State string `json:"state"`
 		} `json:"tasks"`
-	} `json:"phases"`
+	} `json:"missions"`
 }
 
 func (c *cli) roadmapState(t *testing.T, project string) roadmapJSON {
@@ -118,7 +118,7 @@ func TestRoadmapGitHubSync(t *testing.T) {
 	for _, want := range []string{
 		"- [ ] write the parser",
 		"- [ ] ship the writer <!-- commandem:ask -->",
-		"Commandem roadmap phase (status: now).",
+		"Commandem roadmap Mission (status: now).",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("promoted issue body missing %q:\n%s", want, body)

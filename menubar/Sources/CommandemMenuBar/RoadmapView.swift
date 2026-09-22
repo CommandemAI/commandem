@@ -1,7 +1,7 @@
 import SwiftUI
 
 // RoadmapView is the per-project roadmap: an ordered, editable list of phases
-// (the managed [[phase]] block in the project's polaris.toml), an engineering-
+// (the managed [[mission]] block in the project's commandem.toml), an engineering-
 // health strip (the opinionated best-practices surface: tests / lint / pre-commit
 // / trunk-based), and an on-demand AI "next steps" panel. It is a pure renderer:
 // every mutation shells `commandem roadmap <proj> --add/--set/--move/--rm` and every
@@ -189,7 +189,7 @@ extension RoadmapView {
             let num = NSMutableAttributedString(string: "  #\(idx + 1)", attributes: [
                 .font: NSFont.systemFont(ofSize: 11, weight: .medium),
                 .foregroundColor: NSColor.controlAccentColor,
-                .link: URL(string: "commandem://phase/\(idx)")!,
+                .link: URL(string: "commandem://mission/\(idx)")!,
             ])
             out.append(num)
             // ONE LINE, with a HANGING INDENT for the rare title that still
@@ -340,7 +340,7 @@ extension RoadmapView {
             out.append(pill)
 
             out.append(run("  #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
-                           .controlAccentColor, link: glanceLink("phase", idx)))
+                           .controlAccentColor, link: glanceLink("mission", idx)))
             // The TITLE opens the PHASE DETAIL (owner: "being able to double
             // click on a roadmap item to view a more detailed phase"). The
             // NUMBER keeps toggling the inline live row, so the existing
@@ -364,7 +364,7 @@ extension RoadmapView {
             if let sync = phaseSyncLabel(ph) {
                 out.append(run("   " + sync, small, .tertiaryLabelColor))
             }
-            out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("phase", idx)))
+            out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("mission", idx)))
             out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
             out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
             out.append(run("  \u{1F4AC}", small, .tertiaryLabelColor,
@@ -690,7 +690,7 @@ extension RoadmapView {
                 }
                 out.append(NSAttributedString(string: "\n"))
                 // Whole entry is a link to that phase, so the detail navigates.
-                out.addAttribute(.link, value: URL(string: "commandem://phase/\(i)")!,
+                out.addAttribute(.link, value: URL(string: "commandem://mission/\(i)")!,
                                  range: NSRange(location: start, length: out.length - start))
                 DocDecor.applyCard(out,
                                    CardDecoration(
@@ -1499,7 +1499,7 @@ struct RoadmapView: View {
                             if a < milestones.count { detailMilestone = MilestoneRef(index: a) }
                         case "mrm":
                             pendingDeleteMilestone = a
-                        case "phase":
+                        case "mission", "phase":
                             selectedOpen = a
                         default:
                             return false
@@ -1737,7 +1737,7 @@ struct RoadmapView: View {
                 out.append(run("   \u{25CF} " + String(item.element.title.prefix(70))
                                + (item.element.title.count > 70 ? "\u{2026}" : ""),
                                small, .secondaryLabelColor,
-                               link: URL(string: "commandem://phase/\(item.offset)")!))
+                               link: URL(string: "commandem://mission/\(item.offset)")!))
                 out.append(NSAttributedString(string: "\n"))
             }
             if mine.count > now.count {
@@ -2122,7 +2122,7 @@ struct RoadmapView: View {
     /// added after 3.4KB titles wedged this pane), the note preview, and each
     /// task's state glyph, due date, and last successful GitHub issue sync.
     ///
-    /// Each phase's number is a LINK RUN (commandem://phase/N) so a click
+    /// Each Mission's number is a LINK RUN (commandem://mission/N) so a click
     /// selects it and mounts the live row -- the DiffDoc Stage/Discard
     /// precedent, which is how a document keeps per-item actions.
     static func openDocText(_ phases: [RoadmapPhase], order: [Int],
@@ -2147,7 +2147,7 @@ struct RoadmapView: View {
             // reads as the affordance); the title keeps PRIMARY colour with an
             // explicit foregroundColor, so widening the target does not turn
             // thirty phase titles blue.
-            let target = URL(string: "commandem://phase/\(idx)")
+            let target = URL(string: "commandem://mission/\(idx)")
             var num = AttributedString("#\(idx + 1)")
             num.foregroundColor = .accentColor
             num.link = target
@@ -2530,7 +2530,7 @@ struct RoadmapView: View {
                 guard let a = Int(parts.first ?? "") else { return true }
                 let b = parts.count > 1 ? Int(parts[1]) : nil
                 switch url.host {
-                case "phase":
+                case "mission", "phase":
                     selectedOpen = (selectedOpen == a) ? nil : a
                 case "pdetail":
                     if a < phases.count { detailPhase = PhaseRef(index: a) }
@@ -2608,7 +2608,8 @@ struct RoadmapView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == "commandem" else { return .systemAction }
-                if url.host == "phase", let i = Int(url.lastPathComponent) {
+                if (url.host == "mission" || url.host == "phase"),
+                   let i = Int(url.lastPathComponent) {
                     selectedOpen = (selectedOpen == i) ? nil : i
                     return .handled
                 }
@@ -3338,7 +3339,7 @@ struct RoadmapView: View {
         let t = newMilestone.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
         busy = true
-        _ = await run(["roadmap", project, "--add-milestone", t, "--status", "next"])
+        _ = await run(["roadmap", project, "--add-campaign", t, "--status", "next"])
         newMilestone = ""
         busy = false
         await reload()
@@ -3347,7 +3348,7 @@ struct RoadmapView: View {
     private func setMilestoneStatus(_ mi: Int, _ s: String) async {
         guard mi < milestones.count else { return }
         busy = true
-        _ = await run(["roadmap", project, "--set-milestone", "\(mi + 1)", "--status", s])
+        _ = await run(["roadmap", project, "--set-campaign", "\(mi + 1)", "--status", s])
         busy = false
         await reload()
     }
@@ -3355,7 +3356,7 @@ struct RoadmapView: View {
     private func setMilestoneWhy(_ mi: Int, _ why: String) async {
         guard mi < milestones.count else { return }
         busy = true
-        _ = await run(["roadmap", project, "--set-milestone", "\(mi + 1)", "--why", why])
+        _ = await run(["roadmap", project, "--set-campaign", "\(mi + 1)", "--why", why])
         busy = false
         await reload()
     }
@@ -3363,7 +3364,7 @@ struct RoadmapView: View {
     private func removeMilestone(_ mi: Int) async {
         guard mi < milestones.count else { return }
         busy = true
-        _ = await run(["roadmap", project, "--rm-milestone", "\(mi + 1)"])
+        _ = await run(["roadmap", project, "--rm-campaign", "\(mi + 1)"])
         busy = false
         await reload()
     }
@@ -3460,6 +3461,53 @@ struct RoadmapPhase: Codable, Hashable {
     var comments: [RoadmapComment]?
 }
 
+extension RoadmapPhase {
+    private enum CodingKeys: String, CodingKey {
+        case design, design_resolved, design_status, design_body, design_truncated
+        case title, status, note, campaign, milestone, tasks, due, issue
+        case sync_hash, synced_at, comments
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        design = try c.decodeIfPresent(String.self, forKey: .design)
+        design_resolved = try c.decodeIfPresent(String.self, forKey: .design_resolved)
+        design_status = try c.decodeIfPresent(String.self, forKey: .design_status)
+        design_body = try c.decodeIfPresent(String.self, forKey: .design_body)
+        design_truncated = try c.decodeIfPresent(Bool.self, forKey: .design_truncated)
+        title = try c.decode(String.self, forKey: .title)
+        status = try c.decode(String.self, forKey: .status)
+        note = try c.decodeIfPresent(String.self, forKey: .note)
+        milestone = try c.decodeIfPresent(String.self, forKey: .campaign)
+            ?? c.decodeIfPresent(String.self, forKey: .milestone)
+        tasks = try c.decodeIfPresent([RoadmapTask].self, forKey: .tasks)
+        due = try c.decodeIfPresent(String.self, forKey: .due)
+        issue = try c.decodeIfPresent(Int.self, forKey: .issue)
+        sync_hash = try c.decodeIfPresent(String.self, forKey: .sync_hash)
+        synced_at = try c.decodeIfPresent(String.self, forKey: .synced_at)
+        comments = try c.decodeIfPresent([RoadmapComment].self, forKey: .comments)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(design, forKey: .design)
+        try c.encodeIfPresent(design_resolved, forKey: .design_resolved)
+        try c.encodeIfPresent(design_status, forKey: .design_status)
+        try c.encodeIfPresent(design_body, forKey: .design_body)
+        try c.encodeIfPresent(design_truncated, forKey: .design_truncated)
+        try c.encode(title, forKey: .title)
+        try c.encode(status, forKey: .status)
+        try c.encodeIfPresent(note, forKey: .note)
+        try c.encodeIfPresent(milestone, forKey: .campaign)
+        try c.encodeIfPresent(tasks, forKey: .tasks)
+        try c.encodeIfPresent(due, forKey: .due)
+        try c.encodeIfPresent(issue, forKey: .issue)
+        try c.encodeIfPresent(sync_hash, forKey: .sync_hash)
+        try c.encodeIfPresent(synced_at, forKey: .synced_at)
+        try c.encodeIfPresent(comments, forKey: .comments)
+    }
+}
+
 struct RoadmapComment: Codable, Hashable {
     var text: String
     var at: String?
@@ -3521,7 +3569,7 @@ struct RoadmapMilestone: Codable, Hashable {
     var due: String?
     var phases_done: Int?
     var phases_total: Int?
-    /// Per-milestone comment THREAD ([[milestone.comment]]), added 2026-09-07
+    /// Per-Campaign comment thread ([[campaign.comment]]), added 2026-09-07
     /// (owner: "where are comments for milestones"). Additive decode, mirroring
     /// RoadmapPhase.comments -- a manifest without one decodes to nil.
     /// Distinct from `why`: why states what done MEANS, comments record how the
@@ -3529,12 +3577,70 @@ struct RoadmapMilestone: Codable, Hashable {
     var comments: [RoadmapComment]?
 }
 
-private struct RoadmapPayload: Codable {
+extension RoadmapMilestone {
+    private enum CodingKeys: String, CodingKey {
+        case design, design_resolved, design_status, design_body, design_truncated
+        case title, why, status, due, missions_done, missions_total
+        case phases_done, phases_total, comments
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        design = try c.decodeIfPresent(String.self, forKey: .design)
+        design_resolved = try c.decodeIfPresent(String.self, forKey: .design_resolved)
+        design_status = try c.decodeIfPresent(String.self, forKey: .design_status)
+        design_body = try c.decodeIfPresent(String.self, forKey: .design_body)
+        design_truncated = try c.decodeIfPresent(Bool.self, forKey: .design_truncated)
+        title = try c.decode(String.self, forKey: .title)
+        why = try c.decodeIfPresent(String.self, forKey: .why)
+        status = try c.decodeIfPresent(String.self, forKey: .status)
+        due = try c.decodeIfPresent(String.self, forKey: .due)
+        phases_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
+            ?? c.decodeIfPresent(Int.self, forKey: .phases_done)
+        phases_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
+            ?? c.decodeIfPresent(Int.self, forKey: .phases_total)
+        comments = try c.decodeIfPresent([RoadmapComment].self, forKey: .comments)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(design, forKey: .design)
+        try c.encodeIfPresent(design_resolved, forKey: .design_resolved)
+        try c.encodeIfPresent(design_status, forKey: .design_status)
+        try c.encodeIfPresent(design_body, forKey: .design_body)
+        try c.encodeIfPresent(design_truncated, forKey: .design_truncated)
+        try c.encode(title, forKey: .title)
+        try c.encodeIfPresent(why, forKey: .why)
+        try c.encodeIfPresent(status, forKey: .status)
+        try c.encodeIfPresent(due, forKey: .due)
+        try c.encodeIfPresent(phases_done, forKey: .missions_done)
+        try c.encodeIfPresent(phases_total, forKey: .missions_total)
+        try c.encodeIfPresent(comments, forKey: .comments)
+    }
+}
+
+private struct RoadmapPayload: Decodable {
     let project: String
     let milestones: [RoadmapMilestone]?
     let next: String?
     let phases: [RoadmapPhase]
     let doc: RoadmapDoc?
+
+    private enum CodingKeys: String, CodingKey {
+        case project, campaigns, missions, next, doc
+        case milestones, phases // legacy CLI compatibility
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        project = try c.decode(String.self, forKey: .project)
+        milestones = try c.decodeIfPresent([RoadmapMilestone].self, forKey: .campaigns)
+            ?? c.decodeIfPresent([RoadmapMilestone].self, forKey: .milestones)
+        next = try c.decodeIfPresent(String.self, forKey: .next)
+        phases = try c.decodeIfPresent([RoadmapPhase].self, forKey: .missions)
+            ?? c.decodeIfPresent([RoadmapPhase].self, forKey: .phases) ?? []
+        doc = try c.decodeIfPresent(RoadmapDoc.self, forKey: .doc)
+    }
 }
 
 // RoadmapDoc mirrors the Go roadmapDocInfo: the project's ROADMAP.md content.

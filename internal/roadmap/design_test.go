@@ -40,7 +40,7 @@ func TestRoadmapDesignFallbackAndCap(t *testing.T) {
 
 func TestRoadmapDesignScaffoldPreservesExisting(t *testing.T) {
 	wd := t.TempDir()
-	link, err := ScaffoldDesign(wd, "phase", 1, "A title")
+	link, err := ScaffoldDesign(wd, "mission", 1, "A title")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,7 +48,7 @@ func TestRoadmapDesignScaffoldPreservesExisting(t *testing.T) {
 	if err := os.WriteFile(path, []byte("# Owner changes\n"), 0644); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ScaffoldDesign(wd, "phase", 1, "A title"); err != nil {
+	if _, err := ScaffoldDesign(wd, "mission", 1, "A title"); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(path)
@@ -83,22 +83,22 @@ func TestDesignConventionsAreDisjointAndListHasNoBody(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(wd, "docs"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	pl, err := ScaffoldDesign(wd, "phase", 7, "Seven the phase")
+	pl, err := ScaffoldDesign(wd, "mission", 7, "Seven the Mission")
 	if err != nil {
 		t.Fatal(err)
 	}
-	ml, err := ScaffoldDesign(wd, "milestone", 7, "Seven the milestone")
+	ml, err := ScaffoldDesign(wd, "campaign", 7, "Seven the Campaign")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pl == ml || !strings.Contains(ml, "design-milestone-7-") || strings.Contains(pl, "milestone") {
+	if pl == ml || !strings.Contains(ml, "design-campaign-7-") || strings.Contains(pl, "campaign") {
 		t.Fatalf("convention names collide: phase=%s milestone=%s", pl, ml)
 	}
-	p, err := ReadDesignKind(wd, "phase", "", 7)
+	p, err := ReadDesignKind(wd, "mission", "", 7)
 	if err != nil || filepath.Base(p.Resolved) != filepath.Base(pl) {
 		t.Fatalf("phase 7 resolved %q (%v), want %s", p.Resolved, err, pl)
 	}
-	m, err := ReadDesignKind(wd, "milestone", "", 7)
+	m, err := ReadDesignKind(wd, "campaign", "", 7)
 	if err != nil || filepath.Base(m.Resolved) != filepath.Base(ml) {
 		t.Fatalf("milestone 7 resolved %q (%v), want %s", m.Resolved, err, ml)
 	}
@@ -109,8 +109,8 @@ func TestDesignConventionsAreDisjointAndListHasNoBody(t *testing.T) {
 	if views[0].DesignStatus != "none" {
 		t.Fatalf("an unlinked phase with no convention doc reads none, got %q", views[0].DesignStatus)
 	}
-	info, err := DesignInfoWithBody(wd, "phase", "", 7)
-	if err != nil || !strings.Contains(info.DesignBody, "# Seven the phase") {
+	info, err := DesignInfoWithBody(wd, "mission", "", 7)
+	if err != nil || !strings.Contains(info.DesignBody, "# Seven the Mission") {
 		t.Fatalf("per-item read must carry the body: %+v %v", info, err)
 	}
 }

@@ -699,7 +699,7 @@ func subcommands() []*cobra.Command {
 			"The governed agent-to-agent message bus. `a2a send <to-project>\n"+
 				"\"<msg>\"` stages a Tier-1 ADVISORY peer message; `a2a ask <project>\n"+
 				"\"<question>\"` is Tier 2 -- a READ-ONLY answer composed from real fleet\n"+
-				"state (now/next phases, last receipt, board tail) with no model call and\n"+
+				"state (now/next Missions, last receipt, board tail) with no model call and\n"+
 				"no interpretation of the question, so ask-never-task holds by\n"+
 				"construction; `a2a log` reads the append-only audit ledger (asks are\n"+
 				"recorded as correlated asked/answered pairs).\n\n"+
@@ -1106,8 +1106,8 @@ func subcommands() []*cobra.Command {
 			"One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Week snapshot.")
-				fs.String("commit", "", "Commit a roadmap phase to this ISO week using <project>#<n>.")
-				fs.String("uncommit", "", "Remove a roadmap phase from this ISO week using <project>#<n>.")
+				fs.String("commit", "", "Commit a roadmap Mission to this ISO week using <project>#<n>.")
+				fs.String("uncommit", "", "Remove a roadmap Mission from this ISO week using <project>#<n>.")
 			}, cmdWeek),
 		leafCobra("plan",
 			"Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",
@@ -1241,43 +1241,50 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit a project's notes as JSON (the app's Notes pane).")
 			}, cmdNotes)),
 		withProjectCompletion(leafCobra("roadmap [flags] <pattern>",
-			"Show or edit a project's roadmap: its milestones/goals and the phases that support them.",
+			"Show or edit a project's roadmap: its Campaigns and the Missions that support them.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("json", false, "Emit the roadmap (milestones + phases) as JSON.")
-				fs.String("sort", "order", "With --json: sort the emitted phases -- name (by title), status (now->next->later->done), or order (authored order, the default).")
-				fs.String("add", "", "Append a phase with this title.")
-				fs.String("design", "", "Design path/URL with --set/--set-milestone; otherwise phase N to print.")
+				fs.Bool("json", false, "Emit the roadmap (Campaigns + Missions) as JSON.")
+				fs.String("sort", "order", "With --json: sort the emitted Missions -- name (by title), status (now->next->later->done), or order (authored order, the default).")
+				fs.String("add", "", "Append a Mission with this title.")
+				fs.String("design", "", "Design path/URL with --set/--set-campaign; otherwise Mission N to print.")
 				fs.Bool("approve-design", false, "Approve the current design body (owner only, with --set N).")
 				fs.Bool("force", false, "Allow moving to now with an unapproved design; records a comment.")
-				fs.Int("set", 0, "Edit phase N (1-indexed): --status/--title/--note/--supports.")
-				fs.Int("rm", 0, "Remove phase N (1-indexed).")
-				fs.Int("move", 0, "Move phase N (1-indexed)...")
+				fs.Int("set", 0, "Edit Mission N (1-indexed): --status/--title/--note/--supports.")
+				fs.Int("rm", 0, "Remove Mission N (1-indexed).")
+				fs.Int("move", 0, "Move Mission N (1-indexed)...")
 				fs.Int("to", 0, "...to position M (1-indexed). Used with --move.")
-				fs.String("status", "", "Status: done|now|next|later (with --add/--set/--add-milestone/--set-milestone).")
-				fs.String("note", "", "Phase note (with --add/--set).")
-				fs.String("title", "", "New phase title (with --set).")
-				fs.Bool("suggest", false, "LLM next-steps from the thesis, milestones, phases + engineering health.")
+				fs.String("status", "", "Status: done|now|next|later (with --add/--set/--add-campaign/--set-campaign).")
+				fs.String("note", "", "Mission note (with --add/--set).")
+				fs.String("title", "", "New Mission title (with --set).")
+				fs.Bool("suggest", false, "LLM next-steps from the thesis, Campaigns, Missions + engineering health.")
 				fs.String("model", "auto", "With --suggest: LLM provider (claude|gemini|openai|local|auto).")
-				fs.Bool("board", false, "With no project: emit every phase as kanban cards (the board data).")
-				fs.Int("promote", 0, "Create a GitHub issue from phase N and link it, tasks rendered as a checklist (gh; confirms unless --yes).")
-				fs.Bool("pull", false, "Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (only while a phase is untouched since its last sync; the app wins conflicts).")
+				fs.Bool("board", false, "With no project: emit every Mission as kanban cards (the board data).")
+				fs.Int("promote", 0, "Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes).")
+				fs.Bool("pull", false, "Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (only while a Mission is untouched since its last sync; the app wins conflicts).")
 				fs.Bool("sync", false, "Two-way sync with the linked issues: push app-side edits (title/status/due/tasks; app wins), pull GitHub-side checkbox edits + closes. Offline-tolerant; also runs opportunistically after edits.")
 				fs.Bool("yes", false, "Skip the --promote confirmation.")
-				fs.String("add-task", "", "With --set N: add a checklist task to phase N.")
-				fs.Int("toggle-task", 0, "With --set N: toggle task M of phase N done/undone.")
+				fs.String("add-task", "", "With --set N: add a checklist task to Mission N.")
+				fs.Int("toggle-task", 0, "With --set N: toggle task M of Mission N done/undone.")
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
 				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
-				fs.Int("rm-task", 0, "With --set N: remove task M from phase N.")
-				fs.String("add-comment", "", "Append a comment to phase N (--set) or milestone N (--set-milestone). Works on done items.")
-				fs.Int("rm-comment", 0, "Remove comment M (1-indexed) from phase N (--set) or milestone N (--set-milestone).")
-				fs.String("due", "", "With --set/--add/--*-milestone: a target date (YYYY-MM-DD).")
-				// Milestones/goals (the roadmap's backbone).
-				fs.String("add-milestone", "", "Add a milestone/goal with this title.")
-				fs.Int("set-milestone", 0, "Edit milestone N (1-indexed): --milestone-title/--why/--status/--due.")
-				fs.Int("rm-milestone", 0, "Remove milestone N (1-indexed); its phases become unaligned.")
-				fs.String("milestone-title", "", "New milestone title (with --set-milestone).")
-				fs.String("why", "", "How the milestone serves the thesis / its definition of done (with --add-milestone/--set-milestone).")
-				fs.String("supports", "", "With --add/--set N: the milestone TITLE this phase supports (\"\" clears the link).")
+				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
+				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
+				fs.Int("rm-comment", 0, "Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).")
+				fs.String("due", "", "With --set/--add/--*-campaign: a target date (YYYY-MM-DD).")
+				fs.String("add-campaign", "", "Add a Campaign with this title.")
+				fs.Int("set-campaign", 0, "Edit Campaign N (1-indexed): --campaign-title/--why/--status/--due.")
+				fs.Int("rm-campaign", 0, "Remove Campaign N (1-indexed); its Missions become unaligned.")
+				fs.String("campaign-title", "", "New Campaign title (with --set-campaign).")
+				fs.String("why", "", "How the Campaign serves the thesis / its definition of done (with --add-campaign/--set-campaign).")
+				fs.String("supports", "", "With --add/--set N: the Campaign TITLE this Mission supports (\"\" clears the link).")
+				fs.String("add-milestone", "", "Deprecated alias for --add-campaign.")
+				fs.Int("set-milestone", 0, "Deprecated alias for --set-campaign.")
+				fs.Int("rm-milestone", 0, "Deprecated alias for --rm-campaign.")
+				fs.String("milestone-title", "", "Deprecated alias for --campaign-title.")
+				_ = fs.MarkHidden("add-milestone")
+				_ = fs.MarkHidden("set-milestone")
+				_ = fs.MarkHidden("rm-milestone")
+				_ = fs.MarkHidden("milestone-title")
 			}, cmdRoadmap)),
 		withProjectCompletion(leafCobra("manifest [flags] <pattern>",
 			"Show or edit a project's commandem.toml convention fields (comment-preserving).",
