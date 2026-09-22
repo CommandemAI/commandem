@@ -6288,4 +6288,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Implemented and verified 2026-09-21. Profiles, Loadouts, Security, and All Settings now form one stable configuration vocabulary. The window-toolbar gear, tray, native Configure menu, and command palette expose direct routes; Profiles and Loadouts open their full managers in one action, Security opens its owned Settings destination, and All Settings preserves the last destination. The tray now advertises Profiles & Loadouts instead of a single Claude account, retains default-provider sign-in/logout in an explicitly scoped submenu, and puts Open All Settings above its quick controls. The Settings sidebar now uses the concise Profiles label and the Profile manager consistently names profiles, routing, agents, and models. Existing Settings IDs and preference data remain unchanged. Evidence: focused route, provider-copy, reset, and eager-menu render guards pass; the full Swift suite exits successfully; all 134 snapshots rendered; Profiles, Loadouts, and the Profile manager were visually inspected at normal dimensions without truncation; the optimized release app built, architecture-checked, and signed. Confidence: high for route behavior, naming consistency, compatibility, menu render cost, and visible layout."
     at = "2026-09-22T00:45:34Z"
+
+[[mission]]
+  title = "Show Apple-style unread counts on Notifications and the Dock"
+  status = "done"
+  note = "Trigger: the owner expects the in-app Notifications bell and Dock icon to show the familiar red circular unread count. Evidence: the Dock badge counted only attention projects, the in-app bell had no number, and subprocess-backed inbox/message/blocked rows did not exist until Notifications opened. Mechanism: unread state was owned by the pane instead of the app. Change: centralize the unified feed's source state at app lifetime, drive every badge from the same deduplicated count, use native NSDockTile badge rendering in the Dock, and add a red count capsule to the in-app bell. Effect to prove: counts exist before opening Notifications, survive closed windows, and clear with the underlying item."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Share the unified notification source state at app lifetime"
+    done = true
+
+  [[mission.task]]
+    title = "Render the unified count on the in-app bell and native Dock badge"
+    done = true
+
+  [[mission.task]]
+    title = "Verify count semantics, focused tests, snapshots, and release install"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented and verified 2026-09-22. Trigger: Notifications had no numbered in-app badge, while the Dock counted only attention projects and lost its label when the last window closed. Evidence: inbox, board, and blocked sources were pane-local, so they could not contribute before the pane opened. Mechanism: display state, not the app, owned the unified feed. Change: added one app-lifetime notification store, kept its slow sources on a 25-second poll, folded live approvals/attention/fleet/update state through the existing deduplicating merge, and drove the tray text, native NSDockTile badge, titlebar bell, and Notifications header from that single count. Board clear/open and row dismissals update the shared count immediately; native Dock assignments retain the existing three-second coalescing guard. The in-app red capsule shows exact values through 99 and 99+ above that. Evidence: 11 focused tests and the full 1,461-test Swift suite pass with 31 intentional skips; all 135 off-screen snapshots and 17 assembled-window states rendered; the one-digit/99+ fixture and real Notifications pane were inspected with readable, unclipped badges and no duplicate count. Confidence: high for count semantics, visual layout, closed-window persistence, and Dock update wiring; macOS owns the final native Dock badge styling."
+    at = "2026-09-22T10:46:00-04:00"
 # <<< commandem roadmap <<<

@@ -118,6 +118,28 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(items.first?.ref, "m1")
     }
 
+    @MainActor
+    func testSharedStoreCountMatchesUnifiedFeedAndBadgeCapsAt99Plus() {
+        let model = CommandemModel()
+        model.notificationCenter.inboxItems = [
+            Self.inboxItem(kind: "plan", urgency: 70, project: "demo", ref: "r1")
+        ]
+        model.notificationCenter.boardMessages = [
+            CommandemBoard.Message(
+                id: "m1", from: "API", to: "Mobile", kind: "handoff",
+                body: "Ready", at: "2026-09-22T10:00:00Z")
+        ]
+        model.pendingApprovals = [Self.approval("a1", project: "another")]
+
+        XCTAssertEqual(model.notificationCenter.count(model: model), 3,
+                       "the badge must use the same merged rows as Notifications")
+        model.notificationCenter.markBoardProjectRead("Mobile")
+        XCTAssertEqual(model.notificationCenter.count(model: model), 2,
+                       "opening a board must clear its unread badge immediately")
+        XCTAssertEqual(NotificationBadgeIcon.label(for: 3), "3")
+        XCTAssertEqual(NotificationBadgeIcon.label(for: 128), "99+")
+    }
+
     // MARK: denial pattern derivation
 
     func testDenialPatternTakesTwoTokensForGitGh() {

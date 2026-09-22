@@ -369,6 +369,9 @@ struct CommandemWindowView: View {
     // The unified notification center (phase 138) is hosted as a SUPER-PANE
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
+    private var notificationCount: Int {
+        model.notificationCenter.count(model: model)
+    }
     @State private var showApprovals = false
     @State private var showInbox = false
     @State private var showReviews = false
@@ -1663,7 +1666,8 @@ struct CommandemWindowView: View {
     @ViewBuilder private var notificationCenterSuperPane: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "bell.badge.fill").foregroundStyle(Color.accentColor)
+                NotificationBadgeIcon(count: notificationCount, active: true)
+                    .foregroundStyle(Color.accentColor)
                 Text("Notifications").font(.headline)
                 Spacer()
                 Button {
@@ -2774,14 +2778,6 @@ struct CommandemWindowView: View {
             // @SceneStorage selection may already be set on relaunch (no
             // onChange fires), so restore/default the panes here too.
             restoreOrDefaultPanes()
-            // Seed the dock badge from current attention count;
-            // onChange below catches subsequent deltas. Inert
-            // under the snapshot harness (no Dock presence to label,
-            // and touching NSApp.dockTile mid-snapshot aborts).
-            if !isSnapshotting {
-                DockTile.apply(badge: model.attentionProjects.count > 0
-                    ? "\(model.attentionProjects.count)" : nil)
-            }
         }
         // WINDOW-WIDE folder drop: register + open. The sidebar List has its
         // own targeted drop (accent ring); this outer catch-all exists because
@@ -3058,24 +3054,11 @@ struct CommandemWindowView: View {
                 }
             }
         }
-        .onChange(of: model.attentionProjects.count) { n in
-            // Dock badge mirrors the menubar's attention count, so
-            // the user can see at-a-glance "I have N projects
-            // needing me" from anywhere on screen. Only meaningful
-            // while the window is open (dock icon is present);
-            // onDisappear clears it.
-            if !isSnapshotting {
-                DockTile.apply(badge: n > 0 ? "\(n)" : nil)
-            }
-        }
         .onDisappear {
             // Full Dock app now: closing the window keeps the Dock icon + menu
             // bar (the app stays running). Only the explicit "Minimize to Tray"
             // drops to accessory -- and it HIDES the window rather than closing
             // it, so this onDisappear never fires for that path (chats survive).
-            if !isSnapshotting {
-                DockTile.apply(badge: nil)
-            }
             // LAST window closed: stop live chats + terminals so no orphan
             // `commandem chat` / claude / shell processes outlive their UI.
             // The explicitly enabled phone server is app-scoped and remains
@@ -3158,7 +3141,9 @@ struct CommandemWindowView: View {
                             openNotificationCenter()
                         }
                     } label: {
-                        Image(systemName: notifCenterActive ? "bell.badge.fill" : "bell.badge")
+                        NotificationBadgeIcon(
+                            count: notificationCount,
+                            active: notifCenterActive)
                     }
                     .buttonStyle(.borderless)
                     .foregroundStyle(notifCenterActive ? Color.accentColor : .secondary)

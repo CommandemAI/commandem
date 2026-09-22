@@ -43,6 +43,21 @@ enum NotifKind: String {
     case update, approval, plan, fleet, attention, killed, review, run, message, blocked
 }
 
+struct NotificationDenialRow: Identifiable, Equatable {
+    let id: String
+    let project: String
+    let tool: String
+    let command: String
+    let ts: String
+    /// The always-allow pattern (same derivation the gate card uses).
+    var pattern: String {
+        let f = command.split(separator: " ").map(String.init)
+        guard let first = f.first else { return tool }
+        if (first == "git" || first == "gh"), f.count > 1 { return first + " " + f[1] }
+        return first
+    }
+}
+
 // NotifItem is one thing that wants you, normalized across the folded sources.
 // A pure value type so the merge is unit-testable and the display row is
 // Equatable without carrying any closures.
@@ -60,63 +75,28 @@ struct NotifItem: Identifiable, Equatable {
     let pattern: String?   // approval always-allow pattern, or denial command pattern
 }
 
-struct NotificationCenterView: View {
-    let model: CommandemModel
-    let onOpenProject: (String) -> Void
-    let onOpenReview: (String, Int) -> Void
-    // Fixture seam for the snapshot harness (renders without a live fetch).
-    var preview: [NotifItem]? = nil
+// App-lifetime source of truth for the unified feed. Keeping these slower,
+// subprocess-backed sources outside the pane means the title-bar, menu-bar and
+// Dock badges are correct before Notifications has ever been opened. It also
+// means dismissing/clearing a row changes the pane and every badge together.
+@Observable
+@MainActor
+final class NotificationCenterStore {
+    var inboxItems: [CommandemInbox.Item] = []
+    var denials: [NotificationDenialRow] = []
+    var boardMessages: [CommandemBoard.Message] = []
+    var dismissedDenials: Set<String> = []
+    var dismissedAttention: [String: CommandemProject] = [:]
+    var loading = true
 
-    // Live subprocess-sourced pieces (the model folds are read reactively in the
-    // computed merge). @State so a poll assigns only on change.
-    @State private var inboxItems: [CommandemInbox.Item] = []
-    @State private var denials: [DenialRow] = []
-    @State private var boardMessages: [CommandemBoard.Message] = []
-    /// Blocked rows the user dismissed THIS SESSION. The audit log is
-    /// append-only (a denial happened; the record stands), so dismissal is
-    /// view state -- the row clears without rewriting history, and a fresh
-    /// window shows the recent tail again (phase 139: a lingering denial row
-    /// with no way to clear it is itself a small dead-end).
-    @State private var dismissedDenials: Set<String> = []
-    /// Attention acknowledgements run through the CLI and the stream snapshot
-    /// does not change synchronously. Remember the exact dismissed snapshot so
-    /// the row clears immediately, then forget it once the backend confirms the
-    /// ack (the project leaves attention) or the underlying state changes (the
-    /// project must resurface for the new condition).
-    @State private var dismissedAttention: [String: CommandemProject] = [:]
-    @State private var loading = true
-    @State private var highlight = 0
-    @State private var clearingBoardMessages = false
-    // Coalescing guard: the last time the subprocess sources were fetched, so a
-    // burst of stream-driven refresh requests collapses to one fetch per window.
-    @State private var lastFetch = Date.distantPast
+    @ObservationIgnored private var lastFetch = Date.distantPast
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
 
-    // Poll cadence for subprocess sources. The model folds (approvals /
-    // attention / fleet / update) are already live off the stream; this refreshes
-    // the slower plan/killed/review/run, board, and policy-audit sets.
-    private static let pollInterval: TimeInterval = 25
+    static let pollInterval: TimeInterval = 25
     private static let coalesceWindow: TimeInterval = 2
 
-    struct DenialRow: Identifiable, Equatable {
-        let id: String
-        let project: String
-        let tool: String
-        let command: String
-        let ts: String
-        /// The always-allow pattern (same derivation the gate card uses).
-        var pattern: String {
-            let f = command.split(separator: " ").map(String.init)
-            guard let first = f.first else { return tool }
-            if (first == "git" || first == "gh"), f.count > 1 { return first + " " + f[1] }
-            return first
-        }
-    }
-
-    // The single merged, ranked stream. Computed (not stored) so a change to any
-    // reactive model fold re-renders the list without a subprocess fetch.
-    private var items: [NotifItem] {
-        if let preview { return preview }
-        return Self.merge(
+    func items(model: CommandemModel) -> [NotifItem] {
+        NotificationCenterView.merge(
             inbox: inboxItems,
             approvals: model.pendingApprovals,
             attention: model.attentionProjects,
@@ -128,6 +108,130 @@ struct NotificationCenterView: View {
             updateAvailable: model.updateAvailable)
     }
 
+    func count(model: CommandemModel) -> Int { items(model: model).count }
+
+    /// Start once for the process, independent of whether a window or the
+    /// Notifications pane is visible. The task intentionally shares the app-
+    /// lifetime model/store lifetime and is cancelled when the process exits.
+    func start(model: CommandemModel) {
+        guard pollTask == nil else { return }
+        pollTask = Task { @MainActor [weak self, weak model] in
+            guard let self, let model else { return }
+            await refresh(model: model, force: true)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(Self.pollInterval * 1_000_000_000))
+                guard !Task.isCancelled else { break }
+                await refresh(model: model, force: true)
+            }
+        }
+    }
+
+    func refresh(model: CommandemModel, force: Bool) async {
+        if !force, Date().timeIntervalSince(lastFetch) < Self.coalesceWindow { return }
+        lastFetch = Date()
+        loading = true
+        async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath)
+        async let board = CommandemBoard.unread(commandemPath: model.commandemPath)
+        async let blocked = Self.fetchDenials(commandemPath: model.commandemPath)
+        if let report = await inbox {
+            // Approvals are sourced from the live model because those rows carry
+            // the diff and always-allow pattern; drop the inbox copy to dedupe.
+            inboxItems = report.items.filter { $0.kind != "approval" }
+        }
+        if let unread = await board { boardMessages = unread }
+        if let blocked = await blocked { denials = blocked }
+        loading = false
+    }
+
+    func reconcileAttention(_ current: [CommandemProject]) {
+        let reconciled = NotificationCenterView.reconciledAttentionDismissals(
+            dismissedAttention, current: current)
+        if reconciled != dismissedAttention { dismissedAttention = reconciled }
+    }
+
+    func applyReadIDs(_ ids: Set<String>) {
+        boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+    }
+
+    func markBoardProjectRead(_ project: String) {
+        boardMessages = boardMessages.map { message in
+            var next = message
+            if CommandemBoard.targetProject(for: next) == project { next.read = true }
+            return next
+        }
+    }
+
+    private static func fetchDenials(commandemPath: String?) async -> [NotificationDenialRow]? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                            ["policy", "audit", "-n", "20", "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let rows = obj["audit"] as? [[String: Any]] else { return nil }
+        return rows.compactMap { e in
+            guard (e["decision"] as? String) == "deny" else { return nil }
+            return NotificationDenialRow(
+                id: (e["ts"] as? String ?? "") + (e["preview"] as? String ?? ""),
+                project: e["project"] as? String ?? "",
+                tool: e["tool"] as? String ?? "",
+                command: e["preview"] as? String ?? "",
+                ts: e["ts"] as? String ?? "")
+        }
+    }
+}
+
+// Apple-style unread badge used by every in-app Notifications bell. The Dock
+// uses NSDockTile.badgeLabel, which supplies the same native red count circle.
+struct NotificationBadgeIcon: View {
+    let count: Int
+    let active: Bool
+
+    static func label(for count: Int) -> String {
+        count > 99 ? "99+" : "\(max(0, count))"
+    }
+
+    var body: some View {
+        ZStack {
+            Image(systemName: active ? "bell.fill" : "bell")
+            if count > 0 {
+                Text(Self.label(for: count))
+                    .font(.system(size: 9, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 4)
+                    .frame(minWidth: 16, minHeight: 16)
+                    .background(Capsule().fill(Color.red))
+                    .offset(x: 8, y: -7)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: 28, height: 24)
+        .accessibilityLabel(count > 0
+            ? "Notifications, \(count) items"
+            : "Notifications, no pending items")
+    }
+}
+
+struct NotificationCenterView: View {
+    let model: CommandemModel
+    let onOpenProject: (String) -> Void
+    let onOpenReview: (String, Int) -> Void
+    // Fixture seam for the snapshot harness (renders without a live fetch).
+    var preview: [NotifItem]? = nil
+
+    // Pane-local interaction state; feed/dismissal state lives in the shared
+    // store so every badge and every window sees the same result.
+    @State private var highlight = 0
+    @State private var clearingBoardMessages = false
+
+    typealias DenialRow = NotificationDenialRow
+    private var store: NotificationCenterStore { model.notificationCenter }
+
+    // The single merged, ranked stream. Computed (not stored) so a change to any
+    // reactive model fold re-renders the list without a subprocess fetch.
+    private var items: [NotifItem] {
+        if let preview { return preview }
+        return store.items(model: model)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             toolbar
@@ -135,22 +239,16 @@ struct NotificationCenterView: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task { await poll() }
+        .task {
+            if preview == nil { await store.refresh(model: model, force: true) }
+        }
         .onChange(of: model.attentionProjects) { _, current in
-            let reconciled = Self.reconciledAttentionDismissals(
-                dismissedAttention, current: current)
-            if reconciled != dismissedAttention { dismissedAttention = reconciled }
+            store.reconcileAttention(current)
         }
     }
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            if !items.isEmpty {
-                Text("\(items.count)")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Capsule().fill(Color.secondary.opacity(0.2)))
-            }
             Text("Everything that needs you, most urgent first.")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
@@ -173,7 +271,7 @@ struct NotificationCenterView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if loading && items.isEmpty {
+        if store.loading && items.isEmpty {
             ProgressView("Gathering what needs you...")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if items.isEmpty {
@@ -366,7 +464,7 @@ struct NotificationCenterView: View {
     private func approvePlan(_ it: NotifItem) {
         CommandemDispatch.approveRun(commandemPath: model.commandemPath, runID: it.ref)
         model.flash("Approving run in \(it.project)")
-        inboxItems.removeAll { $0.ref == it.ref }
+        store.inboxItems.removeAll { $0.ref == it.ref }
         reindex()
     }
 
@@ -394,14 +492,14 @@ struct NotificationCenterView: View {
     }
 
     private func dismissDenial(_ it: NotifItem) {
-        dismissedDenials.insert(String(it.id.dropFirst("blocked:".count)))
+        store.dismissedDenials.insert(String(it.id.dropFirst("blocked:".count)))
         model.flash("Dismissed blocked \(it.title.prefix(30))")
     }
 
     private func acknowledgeAttention(_ it: NotifItem, open: Bool) {
         guard let snapshot = model.attentionProjects.first(where: { $0.name == it.project })
         else { return }
-        dismissedAttention[it.project] = snapshot
+        store.dismissedAttention[it.project] = snapshot
         reindex()
         if open { openProject(it.project) }
         let path = model.commandemPath
@@ -418,7 +516,7 @@ struct NotificationCenterView: View {
                 // attention surface stale until an unrelated project event.
                 model.refreshProjectsFromStatus()
             } else {
-                dismissedAttention.removeValue(forKey: it.project)
+                store.dismissedAttention.removeValue(forKey: it.project)
                 model.flash("Couldn't dismiss \(it.project): \(result.combined.prefix(80))")
                 reindex()
             }
@@ -427,6 +525,10 @@ struct NotificationCenterView: View {
 
     private func openMessage(_ it: NotifItem) {
         guard !it.project.isEmpty else { return }
+        // BoardPane durably marks the project's thread read as it opens. Mirror
+        // that expected state immediately so the bell/Dock count clears in the
+        // same interaction; the next poll restores it if the command fails.
+        store.markBoardProjectRead(it.project)
         ChatRegistry.shared.viewState(for: it.project).tab = .board
         openProject(it.project)
     }
@@ -440,7 +542,7 @@ struct NotificationCenterView: View {
             model.flash("Couldn't clear board-message notifications")
             return
         }
-        boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+        store.applyReadIDs(ids)
         model.refreshProjectsFromStatus()
         reindex()
         model.flash(ids.isEmpty
@@ -466,7 +568,7 @@ struct NotificationCenterView: View {
         model.runCaptured(args, path: model.commandemPath,
                           success: "Allowed \(pattern)" + (project.map { " in \($0)" } ?? " everywhere"),
                           failure: "Policy write failed")
-        Task { await loadDenials() }
+        Task { await store.refresh(model: model, force: true) }
     }
 
     // Keep the highlight in range after an optimistic removal.
@@ -476,55 +578,12 @@ struct NotificationCenterView: View {
 
     // MARK: - Fetch
 
-    private func poll() async {
-        await refresh(force: true)
-        while !Task.isCancelled {
-            try? await Task.sleep(nanoseconds: UInt64(Self.pollInterval * 1_000_000_000))
-            if Task.isCancelled { break }
-            await refresh(force: true)
-        }
-    }
-
-    // refresh re-fetches the subprocess-sourced pieces (inbox + board + denials),
-    // coalescing bursts: a non-forced request within the coalesce window is
-    // dropped so a flurry of stream deltas can't spawn a fetch storm.
+    // Refresh the app-lifetime store. A non-forced request inside its coalescing
+    // window is dropped so approval bursts cannot spawn a subprocess storm.
     private func refresh(force: Bool) async {
-        if preview != nil { loading = false; return }
-        if !force, Date().timeIntervalSince(lastFetch) < Self.coalesceWindow { return }
-        lastFetch = Date()
-        loading = true
-        async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath)
-        async let board = CommandemBoard.unread(commandemPath: model.commandemPath)
-        await loadDenials()
-        if let report = await inbox {
-            // Drop the inbox `approval` kind -- approvals are sourced live from
-            // model.pendingApprovals (with the always-allow pattern + diff), so
-            // keeping the JSON copy too would double-count.
-            inboxItems = report.items.filter { $0.kind != "approval" }
-            reindex()
-        }
-        if let unread = await board {
-            boardMessages = unread
-            reindex()
-        }
-        loading = false
-    }
-
-    private func loadDenials() async {
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["policy", "audit", "-n", "20", "--json"])
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let rows = obj["audit"] as? [[String: Any]] else { return }
-        denials = rows.compactMap { e in
-            guard (e["decision"] as? String) == "deny" else { return nil }
-            return DenialRow(
-                id: (e["ts"] as? String ?? "") + (e["preview"] as? String ?? ""),
-                project: e["project"] as? String ?? "",
-                tool: e["tool"] as? String ?? "",
-                command: e["preview"] as? String ?? "",
-                ts: e["ts"] as? String ?? "")
-        }
+        guard preview == nil else { return }
+        await store.refresh(model: model, force: force)
+        reindex()
     }
 
     // MARK: - Merge (pure + testable)
