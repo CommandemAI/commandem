@@ -137,6 +137,21 @@ final class NotificationCenterTests: XCTestCase {
     }
 
     @MainActor
+    func testBoardReadIDsPublishThroughTheSharedStore() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        store.boardMessages = [CommandemBoard.Message(
+            id: "m1", from: "API", to: "Mobile", kind: "handoff",
+            body: "Ready", at: "2026-09-22T10:00:00Z")]
+
+        store.applyReadIDs(["m1"])
+
+        XCTAssertEqual(store.readBoardMessageIDs, ["m1"])
+        XCTAssertTrue(store.boardMessages[0].read,
+                      "every surface must observe the same immediate read transition")
+    }
+
+    @MainActor
     func testSharedStoreCountMatchesUnifiedFeedAndBadgeCapsAt99Plus() {
         let model = CommandemModel()
         model.notificationCenter.forgetAllSeen()
@@ -163,7 +178,7 @@ final class NotificationCenterTests: XCTestCase {
     // MARK: Apple-style Clear All observation state
 
     @MainActor
-    func testClearAllHidesPresentationWithoutMutatingSourceWork() {
+    func testSeenLedgerHidesPresentationWithoutMutatingSourceWork() {
         let (store, defaults, suite) = isolatedStore()
         defer { defaults.removePersistentDomain(forName: suite) }
         let model = CommandemModel()
@@ -317,25 +332,40 @@ extension NotificationCenterTests {
         XCTAssertEqual(blocked.first?.title, "curl x")
     }
 
-    func testHandledAttentionClearsImmediatelyAndChangedStateResurfaces() {
-        let old = Self.attn("demo", urgency: 40, suggest: "checks failing")
+    @MainActor
+    func testSharedAttentionDismissalClearsHomeAndNotificationsTogether() {
+        let model = CommandemModel()
+        let attention = Self.attn("demo", urgency: 40, suggest: "checks failing")
+        model.projects = [attention]
+
+        XCTAssertEqual(model.attentionProjects.map(\.name), ["demo"])
+        XCTAssertEqual(model.notificationCenter.rawItems(model: model)
+            .filter { $0.kind == .attention }.map(\.project), ["demo"])
+
+        model.beginAttentionDismissal(attention)
+
+        XCTAssertTrue(model.attentionProjects.isEmpty,
+                      "Home must read the shared optimistic acknowledgement")
+        XCTAssertTrue(model.notificationCenter.rawItems(model: model)
+            .filter { $0.kind == .attention }.isEmpty,
+                      "Notifications must read the same model-owned acknowledgement")
+    }
+
+    @MainActor
+    func testClearAllTargetsAttentionEvenWhenPreciseRowSuppressesGenericRow() {
+        let attention = Self.attn("demo", urgency: 100, suggest: "approve tool")
+        let approval = ApprovalItem(id: "a1", project: "demo", tool: "Bash",
+                                    preview: "go test ./...", pattern: "go test",
+                                    kind: "approval")
         let items = NotificationCenterView.merge(
-            inbox: [], approvals: [], attention: [old], fleet: [], denials: [],
-            dismissedAttention: ["demo"], updateAvailable: false)
-        XCTAssertTrue(items.isEmpty, "the clicked attention row must leave immediately")
+            inbox: [], approvals: [approval], attention: [attention], fleet: [],
+            denials: [], updateAvailable: false)
 
-        let unchanged = NotificationCenterView.reconciledAttentionDismissals(
-            ["demo": old], current: [old])
-        XCTAssertEqual(unchanged["demo"], old,
-                       "a delayed identical stream snapshot must not flash the row back")
-
-        let changed = Self.attn("demo", urgency: 90, suggest: "new approval")
-        XCTAssertTrue(NotificationCenterView.reconciledAttentionDismissals(
-            ["demo": old], current: [changed]).isEmpty,
-            "a new attention condition must resurface")
-        XCTAssertTrue(NotificationCenterView.reconciledAttentionDismissals(
-            ["demo": old], current: []).isEmpty,
-            "leaving attention confirms the acknowledgement")
+        XCTAssertEqual(items.map(\.kind), [.approval],
+                       "the precise row should continue to suppress the generic duplicate")
+        XCTAssertEqual(NotificationCenterView.attentionClearTargets(
+            items: items, attention: [attention]).map(\.name), ["demo"],
+            "Clear All must still clear the same project's Home attention card")
     }
 
     func testAttentionRevisionTracksConditionNotIncidentalProjectChurn() {
