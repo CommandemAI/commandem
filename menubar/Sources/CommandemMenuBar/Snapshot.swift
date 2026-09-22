@@ -318,6 +318,17 @@ enum Snapshot {
                 Data("commandem-snapshot: rendering \(name)\n".utf8))
         }
 
+        trace("00c-tray-notification-dot")
+        shot("00c-tray-notification-dot", into: dir, size: CGSize(width: 150, height: 54)) {
+            HStack(spacing: 22) {
+                MenuBarMascotIcon(mood: .quiet, pointSize: 14, notificationCount: 3)
+                MenuBarMascotIcon(mood: .working, pointSize: 18, notificationCount: 3)
+                MenuBarMascotIcon(mood: .attention(3), pointSize: 22, notificationCount: 3)
+            }
+            .padding()
+            .background(Color(nsColor: NSColor(white: 0.16, alpha: 1)))
+        }
+
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,
