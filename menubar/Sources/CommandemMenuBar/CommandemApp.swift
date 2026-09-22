@@ -845,7 +845,7 @@ private struct MenuBarLabel: View {
             }
     }
 
-    @ViewBuilder private var menubarIcon: some View {
+    private var menubarIcon: some View {
         // The mascot's FACE as a monochrome template, its expression following
         // the app state (resting quiet, smiling while agents run, wide-eyed on
         // attention, asleep offline). Adaptive, alerts-only: the template
@@ -861,44 +861,65 @@ private struct MenuBarLabel: View {
         // never clips -- but a glyph taller than the bar would be scaled down or
         // cropped by AppKit, so 22 is the ceiling.
         let px = CGFloat(min(max(trayIconSize, 14), 22))
-        let expr = MascotExpr.from(mood)
-        // TWO LAYERS (2026-08-16). The tray glyph had NO antenna at all -- the
-        // whole antenna block was icon-only -- so the mascot's per-expression
-        // status light existed in the Dock and was simply missing from the menu
-        // bar, and the only state signal was tinting the WHOLE face. Now the
-        // template carries face+stalk (still adaptive, still following the menu
-        // bar) and the BULB rides on top in its state colour, .original so the
-        // baked colour survives the template pass.
-        let face = Image(nsImage: MascotFace.image(expr, form: .tray, px: px))
-            .renderingMode(.template)
-        let bulb = Image(nsImage: MascotFace.image(expr, form: .trayBulb, px: px))
-            .renderingMode(.original)
-        // THE TINT SPLIT, decided from snapshots at 14/18/22pt in both
-        // appearances rather than from taste. Two things the pixels showed:
-        // a 46/1024 bulb at 14pt is ~2px and cannot carry an ALARM on its own;
-        // and a full-face tint DESTROYS the bulb (red bulb on a red face is
-        // invisible). So urgency keeps the tint, and everything finer moves to
-        // the bulb -- which is a strict gain, since quiet/working/proud used to
-        // be pixel-identical in the menu bar and now read mint/gold/mint.
-        switch mood {
-        case .quiet, .working, .proud, .waitingInput:
-            // Ambient + "a chat is waiting on you": un-tinted template so it
-            // adapts to the menu bar, with the bulb carrying the distinction
-            // (mint idle/proud, gold working, cyan waiting).
-            ZStack { face; bulb }
-        case .offline:
-            ZStack { face; bulb }.opacity(0.5)
-        case .attention, .approvals, .failed:
-            // Highest urgency only: these must be seen peripherally at 14pt,
-            // where the bulb alone is too small to serve as the alert.
-            ZStack { face.foregroundStyle(mood.tint); bulb }
-        }
+        return MenuBarMascotIcon(
+            mood: mood,
+            pointSize: px,
+            notificationCount: notificationCount)
     }
 
     private func badgeText(_ m: CommandemModel) -> String {
         // The same deduplicated count shown on the in-app bell and Dock.
         let n = m.notificationCenter.count(model: m)
         return n == 0 ? "" : "\(n)"
+    }
+}
+
+// The actual near-the-clock glyph, extracted so the 14/18/22pt notification
+// treatment can be snapshot-tested at its real sizes. The number remains in
+// MenuBarLabel's text; this red dot is the fast peripheral signal the text-only
+// count lacked.
+struct MenuBarMascotIcon: View {
+    let mood: BearMood
+    let pointSize: CGFloat
+    let notificationCount: Int
+
+    static func dotDiameter(for pointSize: CGFloat) -> CGFloat {
+        min(6, max(4.5, pointSize * 0.28))
+    }
+
+    var body: some View {
+        ZStack {
+            mascotLayers
+            if notificationCount > 0 {
+                Circle()
+                    .fill(Color.red)
+                    .overlay(Circle().stroke(Color.white, lineWidth: 0.75))
+                    .frame(width: Self.dotDiameter(for: pointSize),
+                           height: Self.dotDiameter(for: pointSize))
+                    .offset(x: pointSize * 0.34, y: -pointSize * 0.34)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(width: pointSize, height: pointSize)
+    }
+
+    @ViewBuilder private var mascotLayers: some View {
+        let expr = MascotExpr.from(mood)
+        // TWO LAYERS (2026-08-16). The template carries face+stalk and the
+        // original-colour bulb rides on top so macOS can still recolour the
+        // face for the current menu-bar appearance.
+        let face = Image(nsImage: MascotFace.image(expr, form: .tray, px: pointSize))
+            .renderingMode(.template)
+        let bulb = Image(nsImage: MascotFace.image(expr, form: .trayBulb, px: pointSize))
+            .renderingMode(.original)
+        switch mood {
+        case .quiet, .working, .proud, .waitingInput:
+            ZStack { face; bulb }
+        case .offline:
+            ZStack { face; bulb }.opacity(0.5)
+        case .attention, .approvals, .failed:
+            ZStack { face.foregroundStyle(mood.tint); bulb }
+        }
     }
 }
 
