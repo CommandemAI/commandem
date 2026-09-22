@@ -19,6 +19,7 @@ struct RoadmapBoardView: View {
     var previewCards: [CommandemRoadmapBoard.Mission]? = nil
     var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
     var previewSearchText: String? = nil
+    var previewSourceErrors: [String: String]? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
 
@@ -35,6 +36,8 @@ struct RoadmapBoardView: View {
     @State private var committedRefs: Set<String> = []
     @State private var needsYouCount = 0
     @State private var sourceErrors: [String: String] = [:]
+    @State private var loadError: String?
+    @State private var actionOutcome: PlanActionOutcome?
     @State private var searchText = ""
     @State private var searchSelection = 0
     private enum Mode: String, CaseIterable { case table = "Table", board = "Board" }
@@ -133,6 +136,8 @@ struct RoadmapBoardView: View {
                 searchResults
             }
 
+            planStatusLine
+
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
             } else if cards.isEmpty && campaigns.isEmpty {
@@ -211,6 +216,7 @@ struct RoadmapBoardView: View {
                 selectedCardID = previewSearchText == nil ? previewCards.first?.id : nil
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
+                sourceErrors = previewSourceErrors ?? [:]
                 loading = false
                 return
             }
@@ -221,6 +227,44 @@ struct RoadmapBoardView: View {
                 if !working { await refresh() }
             }
         }
+    }
+
+    @ViewBuilder private var planStatusLine: some View {
+        if let outcome = actionOutcome {
+            statusBanner(
+                icon: outcome.succeeded ? "checkmark.circle.fill" : "xmark.octagon.fill",
+                message: outcome.message,
+                color: outcome.succeeded ? StatusPalette.good : StatusPalette.bad,
+                dismiss: { actionOutcome = nil })
+        }
+        if let loadError {
+            statusBanner(icon: "arrow.triangle.2.circlepath.circle.fill",
+                         message: loadError, color: StatusPalette.warn,
+                         dismiss: { self.loadError = nil })
+        } else if !sourceErrors.isEmpty {
+            let details = sourceErrors.sorted { $0.key < $1.key }
+                .map { "\($0.key): \($0.value)" }.joined(separator: " · ")
+            statusBanner(
+                icon: "exclamationmark.triangle.fill",
+                message: "Plan is partial — \(details)", color: StatusPalette.warn,
+                dismiss: nil)
+        }
+    }
+
+    private func statusBanner(icon: String, message: String, color: Color,
+                              dismiss: (() -> Void)?) -> some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: icon)
+            Text(message).lineLimit(2)
+            Spacer()
+            if let dismiss {
+                Button(action: dismiss) { Image(systemName: "xmark") }
+                    .buttonStyle(.plain).help("Dismiss status")
+            }
+        }
+        .font(.caption).foregroundStyle(color)
+        .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+        .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
     @ViewBuilder private var searchResults: some View {
@@ -452,6 +496,7 @@ struct RoadmapBoardView: View {
                             }
                         }
                         .labelsHidden()
+                        .disabled(working)
                 }
                 if let due = card.due, !due.isEmpty {
                     Label("Due \(due)", systemImage: "calendar")
@@ -509,20 +554,48 @@ struct RoadmapBoardView: View {
     }
 
     private func toggleWeek(_ card: CommandemRoadmapBoard.Mission) async {
+        guard !working else { return }
         working = true
         let ref = "\(card.project)#\(card.index)"
-        let flag = committedRefs.contains(ref) ? "--uncommit" : "--commit"
+        let wasCommitted = committedRefs.contains(ref)
+        committedRefs = CommandemRoadmapBoard.replacingCommitment(
+            in: committedRefs, ref: ref, committed: !wasCommitted)
+        recomputeColumns()
+        let flag = wasCommitted ? "--uncommit" : "--commit"
         let result = await CommandemExec.capture(commandemPath: model.commandemPath,
                                                   ["week", flag, ref, "--json"])
-        if result.ok { await refresh() }
-        else { model.flash("Couldn't update Week for \(ref)") }
+        if result.ok {
+            actionOutcome = PlanActionOutcome(
+                succeeded: true,
+                message: wasCommitted ? "Removed \(ref) from this week." : "Committed \(ref) to this week.")
+            await refresh()
+        } else {
+            committedRefs = CommandemRoadmapBoard.replacingCommitment(
+                in: committedRefs, ref: ref, committed: wasCommitted)
+            recomputeColumns()
+            let detail = commandFailureDetail(result)
+            actionOutcome = PlanActionOutcome(
+                succeeded: false, message: "Week update failed for \(ref): \(detail)")
+            model.flash("Couldn't update Week for \(ref)")
+        }
         working = false
     }
 
     private func refresh() async {
         let path = model.commandemPath
         let plan = await CommandemRoadmapBoard.loadPlanSnapshot(commandemPath: path)
-        let fallback = plan == nil ? await CommandemRoadmapBoard.loadSnapshot(commandemPath: path) : nil
+        let fallback = plan == nil
+            ? await CommandemRoadmapBoard.loadSnapshotIfAvailable(commandemPath: path) : nil
+        if plan == nil, fallback == nil {
+            loadError = cards.isEmpty
+                ? "Plan could not load. Check the Commandem CLI and try again."
+                : "Refresh failed. Showing the last successful Plan snapshot."
+            loading = false
+            return
+        }
+        loadError = plan == nil
+            ? "Plan summary is unavailable. Showing roadmap items only; Week and attention context may be missing."
+            : nil
         let loaded = plan?.missions ?? fallback?.missions ?? []
         // The board JSON carries only task counts; fetch the checklist detail
         // (title/done) per project -- in parallel, and only for the projects
@@ -567,10 +640,25 @@ struct RoadmapBoardView: View {
     }
 
     private func move(_ cardID: String, to status: String) async {
-        guard let card = cards.first(where: { $0.id == cardID }), card.status != status else { return }
+        guard !working,
+              let card = cards.first(where: { $0.id == cardID }), card.status != status else { return }
         working = true
+        let priorCards = cards
+        cards = CommandemRoadmapBoard.replacingStatus(in: cards, id: cardID, with: status)
+        recomputeColumns()
         let ok = await CommandemRoadmapBoard.move(commandemPath: model.commandemPath, card: card, to: status)
-        if ok { await refresh() }
+        if ok {
+            actionOutcome = PlanActionOutcome(
+                succeeded: true,
+                message: "Moved \(card.project)#\(card.index) to \(boardLabel(status)).")
+            await refresh()
+        } else {
+            cards = priorCards
+            recomputeColumns()
+            actionOutcome = PlanActionOutcome(
+                succeeded: false,
+                message: "Status update failed for \(card.project)#\(card.index); the previous status was restored.")
+        }
         working = false
     }
 
@@ -646,6 +734,16 @@ struct RoadmapBoardView: View {
         working = false
         model.flash("Queued \(ok)/\(toQueue.count) roadmap mission\(toQueue.count == 1 ? "" : "s") (plan-only)")
     }
+}
+
+private struct PlanActionOutcome: Equatable {
+    let succeeded: Bool
+    let message: String
+}
+
+private func commandFailureDetail(_ result: CommandemExec.Result) -> String {
+    let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+    return detail.isEmpty ? "command exited \(result.exitCode)" : String(detail.prefix(180))
 }
 
 enum RoadmapSearchSelection {
