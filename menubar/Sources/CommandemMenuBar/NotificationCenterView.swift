@@ -1,7 +1,8 @@
 import AppKit
+import CryptoKit
 import SwiftUI
 
-// NotificationCenterView (roadmap phase 138): ONE chronological, urgency-ranked
+// NotificationCenterView (roadmap Mission 138): ONE chronological, urgency-ranked
 // panel folding every scattered inbox into a single inline-actionable stream --
 // the Home console pattern generalized. It invents no new event stream (the
 // constrained-trigger doctrine); every source is already computed by commandem:
@@ -73,6 +74,10 @@ struct NotifItem: Identifiable, Equatable {
     let url: String?       // review items: the PR URL
     let node: String?      // remote Outpost origin, if any
     let pattern: String?   // approval always-allow pattern, or denial command pattern
+    /// Stable source revision not necessarily rendered (for example, the
+    /// installed build date or full attention snapshot). Clear All keys the
+    /// observation, not merely the row's visible copy.
+    var revision: String = ""
 }
 
 // App-lifetime source of truth for the unified feed. Keeping these slower,
@@ -82,6 +87,9 @@ struct NotifItem: Identifiable, Equatable {
 @Observable
 @MainActor
 final class NotificationCenterStore {
+    static let seenDefaultsKey = "commandem.notificationSeenObservations"
+    static let seenLimit = 500
+
     var inboxItems: [CommandemInbox.Item] = []
     var denials: [NotificationDenialRow] = []
     var boardMessages: [CommandemBoard.Message] = []
@@ -89,13 +97,24 @@ final class NotificationCenterStore {
     var dismissedAttention: [String: CommandemProject] = [:]
     var loading = true
 
+    private(set) var seenObservationKeys: Set<String>
+
     @ObservationIgnored private var lastFetch = Date.distantPast
     @ObservationIgnored private var pollTask: Task<Void, Never>?
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored private var seenOrder: [String]
 
     static let pollInterval: TimeInterval = 25
     private static let coalesceWindow: TimeInterval = 2
 
-    func items(model: CommandemModel) -> [NotifItem] {
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        let decoded = Self.decodeSeen(defaults.string(forKey: Self.seenDefaultsKey) ?? "")
+        self.seenOrder = decoded
+        self.seenObservationKeys = Set(decoded)
+    }
+
+    func rawItems(model: CommandemModel) -> [NotifItem] {
         NotificationCenterView.merge(
             inbox: inboxItems,
             approvals: model.pendingApprovals,
@@ -105,7 +124,12 @@ final class NotificationCenterStore {
             denials: denials,
             dismissedAttention: Set(dismissedAttention.keys),
             dismissedDenials: dismissedDenials,
-            updateAvailable: model.updateAvailable)
+            updateAvailable: model.updateAvailable,
+            updateRevision: model.updateObservationRevision)
+    }
+
+    func items(model: CommandemModel) -> [NotifItem] {
+        Self.visibleItems(rawItems(model: model), seen: seenObservationKeys)
     }
 
     func count(model: CommandemModel) -> Int { items(model: model).count }
@@ -133,14 +157,98 @@ final class NotificationCenterStore {
         async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath)
         async let board = CommandemBoard.unread(commandemPath: model.commandemPath)
         async let blocked = Self.fetchDenials(commandemPath: model.commandemPath)
-        if let report = await inbox {
+        let (inboxResult, boardResult, blockedResult) = await (inbox, board, blocked)
+        if let report = inboxResult {
             // Approvals are sourced from the live model because those rows carry
             // the diff and always-allow pattern; drop the inbox copy to dedupe.
             inboxItems = report.items.filter { $0.kind != "approval" }
         }
-        if let unread = await board { boardMessages = unread }
-        if let blocked = await blocked { denials = blocked }
+        if let unread = boardResult { boardMessages = unread }
+        if let blocked = blockedResult { denials = blocked }
+        // Only a complete refresh proves that an observation disappeared.
+        // Partial/offline reads retain seen keys so failures cannot make old
+        // rows look new. Once absent, the same future occurrence may notify.
+        if inboxResult != nil, boardResult != nil, blockedResult != nil {
+            reconcileActive(rawItems(model: model))
+        }
         loading = false
+    }
+
+    /// Mark exactly the currently rendered observation instances seen. Source
+    /// objects remain untouched and continue to exist at their owning surface.
+    @discardableResult
+    func markSeen(_ items: [NotifItem]) -> Set<String> {
+        let keys = Set(items.map(Self.observationKey))
+        let inserted = keys.subtracting(seenObservationKeys)
+        guard !inserted.isEmpty else { return [] }
+        seenOrder.removeAll { inserted.contains($0) }
+        seenOrder.append(contentsOf: inserted.sorted())
+        if seenOrder.count > Self.seenLimit {
+            seenOrder.removeFirst(seenOrder.count - Self.seenLimit)
+        }
+        commitSeenOrder()
+        return inserted
+    }
+
+    /// Undo removes only keys inserted by that Clear All operation, preserving
+    /// observations that were already cleared earlier.
+    func restore(_ keys: Set<String>) {
+        guard !keys.isEmpty else { return }
+        seenOrder.removeAll { keys.contains($0) }
+        commitSeenOrder()
+    }
+
+    /// Forget observations proven absent so an identical later recurrence can
+    /// surface. This is intentionally called only after a complete refresh.
+    func reconcileActive(_ items: [NotifItem]) {
+        let active = Set(items.map(Self.observationKey))
+        let next = seenOrder.filter(active.contains)
+        guard next != seenOrder else { return }
+        seenOrder = next
+        commitSeenOrder()
+    }
+
+    func forgetAllSeen() {
+        guard !seenOrder.isEmpty else { return }
+        seenOrder = []
+        commitSeenOrder()
+    }
+
+    private func commitSeenOrder() {
+        seenObservationKeys = Set(seenOrder)
+        defaults.set(Self.encodeSeen(seenOrder), forKey: Self.seenDefaultsKey)
+    }
+
+    static func observationKey(_ item: NotifItem) -> String {
+        // Hash persisted identity so notification copy/commands never become a
+        // second plaintext history inside UserDefaults.
+        let fields = [item.kind.rawValue, item.id, item.project, item.title,
+                      item.detail, item.ref, item.url ?? "", item.node ?? "",
+                      item.pattern ?? "", item.revision]
+        // JSON length-frames arbitrary user content, avoiding delimiter
+        // collisions while remaining deterministic for an array of strings.
+        let identity = (try? JSONEncoder().encode(fields)) ?? Data()
+        return SHA256.hash(data: identity)
+            .map { String(format: "%02x", $0) }.joined()
+    }
+
+    static func visibleItems(_ items: [NotifItem], seen: Set<String>) -> [NotifItem] {
+        items.filter { !seen.contains(observationKey($0)) }
+    }
+
+    static func decodeSeen(_ raw: String) -> [String] {
+        guard let data = raw.data(using: .utf8),
+              let values = try? JSONDecoder().decode([String].self, from: data)
+        else { return [] }
+        var found = Set<String>()
+        let unique = values.reversed().filter { found.insert($0).inserted }.reversed()
+        return Array(unique.suffix(seenLimit))
+    }
+
+    static func encodeSeen(_ values: [String]) -> String {
+        guard let data = try? JSONEncoder().encode(values),
+              let string = String(data: data, encoding: .utf8) else { return "[]" }
+        return string
     }
 
     func reconcileAttention(_ current: [CommandemProject]) {
@@ -205,8 +313,8 @@ struct NotificationBadgeIcon: View {
         }
         .frame(width: 28, height: 24)
         .accessibilityLabel(count > 0
-            ? "Notifications, \(count) items"
-            : "Notifications, no pending items")
+            ? "Notifications, \(count) new"
+            : "Notifications, no new items")
     }
 }
 
@@ -249,16 +357,18 @@ struct NotificationCenterView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Text("Everything that needs you, most urgent first.")
+            Text("New activity that needs you, most urgent first.")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
-            if items.contains(where: { $0.kind == .message }) {
-                Button("Clear messages") {
-                    Task { await clearBoardMessages() }
-                }
-                .disabled(clearingBoardMessages)
-                .help("Mark every unread board message in the active workspace as read")
-            }
+            Text("\(items.count)")
+                .font(.system(.caption2, design: .rounded).weight(.semibold))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(Capsule().fill(Color.secondary.opacity(0.12)))
+                .accessibilityLabel("\(items.count) new notifications")
+            Button("Clear All") { clearAllNotifications() }
+                .disabled(items.isEmpty)
+                .help("Clear these notifications without changing the underlying work")
             Button {
                 Task { await refresh(force: true) }
             } label: {
@@ -286,9 +396,9 @@ struct NotificationCenterView: View {
             Image(systemName: "checkmark.circle")
                 .font(.largeTitle)
                 .foregroundStyle(StatusPalette.good)
-            Text("You are all caught up")
+            Text("No new notifications")
                 .foregroundStyle(.secondary)
-            Text("Approvals, messages, agent plans, finished runs, PRs, attention, and blocked actions land here.")
+            Text("Cleared work remains available in Approvals, Runs, Monitor, and its owning workspace.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -550,6 +660,20 @@ struct NotificationCenterView: View {
             : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
     }
 
+    /// Apple-style Clear All affects the notification presentation layer only.
+    /// The operation is immediate across this pane and every shared count, and
+    /// the banner offers an exact undo without touching any source lifecycle.
+    private func clearAllNotifications() {
+        let current = items
+        guard !current.isEmpty else { return }
+        let inserted = store.markSeen(current)
+        highlight = 0
+        let count = current.count
+        model.showUndo("Cleared \(count) notification\(count == 1 ? "" : "s")") {
+            store.restore(inserted)
+        }
+    }
+
     // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
     // WHAT/WHY/RISK view), the same viewState().tab = .diff seam InboxView uses.
     private func openChangeSurface(_ it: NotifItem) {
@@ -606,7 +730,8 @@ struct NotificationCenterView: View {
                       denials: [DenialRow],
                       dismissedAttention: Set<String> = [],
                       dismissedDenials: Set<String> = [],
-                      updateAvailable: Bool) -> [NotifItem] {
+                      updateAvailable: Bool,
+                      updateRevision: String = "") -> [NotifItem] {
         var out: [NotifItem] = []
 
         // Update-ready: pinned top.
@@ -615,7 +740,8 @@ struct NotificationCenterView: View {
                 id: "update", kind: .update, urgency: urgencyUpdate, project: "",
                 title: "Update ready",
                 detail: "A newer build is installed. Relaunch to run it.",
-                age: "", ref: "", url: nil, node: nil, pattern: nil))
+                age: "", ref: "", url: nil, node: nil, pattern: nil,
+                revision: updateRevision))
         }
 
         // Tool approvals (live off the stream, with the always-allow pattern).
@@ -658,11 +784,17 @@ struct NotificationCenterView: View {
         covered.formUnion(inbox.map(\.project))
         for p in attention where !covered.contains(p.name)
             && !dismissedAttention.contains(p.name) {
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            let revision = (try? encoder.encode(p)).flatMap {
+                String(data: $0, encoding: .utf8)
+            } ?? ""
             out.append(NotifItem(
                 id: "attention:\(p.name)", kind: .attention, urgency: p.urgency ?? 40,
                 project: p.name,
                 title: p.suggest ?? "Needs attention",
-                detail: "", age: "", ref: p.name, url: nil, node: nil, pattern: nil))
+                detail: "", age: "", ref: p.name, url: nil, node: nil, pattern: nil,
+                revision: revision))
         }
 
         // Board messages use the canonical unread state shared with Home. The

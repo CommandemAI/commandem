@@ -648,6 +648,7 @@ struct CommandemApp: App {
                     // The menu gains a persistent "Relaunch to update" item;
                     // the flash is the one-time announcement.
                     AppUpdateWatch.start {
+                        model.updateObservationRevision = AppUpdateWatch.observationRevision()
                         model.updateAvailable = true
                         model.flash("\u{2191} New build installed. Relaunch to update.")
                     }

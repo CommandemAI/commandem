@@ -6343,4 +6343,27 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Menu-bar follow-up implemented and verified 2026-09-22. Trigger: the exact unread count beside the icon did not make the mascot itself read as an alert surface. Evidence: the menu-bar label rendered mood and count but no notification mark on the icon. Mechanism: the tray's only visual change was text, which is easy to miss near the clock. Change: extracted the mascot into a size-aware view and added a red, white-ringed dot whenever the same unified count is nonzero; the adjacent count remains the precise value. Effect: alert presence is recognizable at a glance without forcing digits into a 14-point icon. Evidence: 12 focused notification tests and the full Swift suite pass; Go registry and roadmap suites pass; the 136-view snapshot catalog rendered, and the dedicated tray fixture was inspected at 14, 18, and 22 points with no face occlusion or clipping. Confidence: high for indicator geometry, unified-count wiring, and regression coverage."
     at = "2026-09-22T10:58:00-04:00"
+
+[[mission]]
+  title = "Separate notification seen state from unresolved work"
+  status = "done"
+  note = "Trigger: the unified badge counts unresolved conditions, making Apple-style Clear All impossible without hiding or mutating work. Evidence: only board messages have durable read state; approvals, plans, reviews, runs, attention, updates, and policy denials are live work objects. Mechanism: notification presentation and source lifecycle are conflated. Change: add a persistent bounded observation layer so Clear All marks the current instances seen without approving, acknowledging, deleting, or marking source data read; changed, new, and genuinely recurring observations resurface. Effect to prove: pane, title-bar, menu-bar, and Dock clear together immediately while every underlying action remains available at its owning surface."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Define stable observation identity and a bounded persistent seen ledger"
+    done = true
+
+  [[mission.task]]
+    title = "Wire Clear All, shared badges, and exact Undo without mutating sources"
+    done = true
+
+  [[mission.task]]
+    title = "Prove changed, new, and recurring resurfacing and inspect the Notifications snapshot"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented and verified 2026-09-22. Trigger: users could not clear the unified Notifications feed because its count represented unresolved source work, while mutating approvals, reviews, runs, or attention would be unsafe. Evidence: only board messages had canonical read state; every other row was a live work object. Mechanism: notification presentation was conflated with source lifecycle. Change: added a persistent, 500-entry seen-observation ledger keyed by SHA-256 hashes of stable source identity and revision; Clear All now clears the pane, title-bar, menu-bar, and Dock counts without altering source work, and offers exact Undo. Age is excluded from identity, while changed copy, changed attention snapshots, later installed builds, new IDs, and observations proven absent before recurring resurface automatically. Partial/offline refreshes never prune the ledger. Privacy: persisted values contain hashes, not notification text or commands. Evidence: 16 focused tests cover non-mutation, exact Undo, persistence, bounds, privacy, changed/new/recurring resurfacing, and age stability; the full Go suite and all 1,474 Swift tests pass with 31 intentional skips; 138 snapshots rendered and 43-notification-center.png was inspected at 620 points with the count, Clear All, refresh, row, and focused action unclipped. Confidence: high for state semantics, shared-count wiring, persistence, and production layout."
+    at = "2026-09-22T18:17:02Z"
 # <<< commandem roadmap <<<
