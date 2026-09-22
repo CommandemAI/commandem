@@ -178,7 +178,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("roadmapBoard", "Roadmap board", "roadmapBoard"),
         .init("agentRuns", "Agent runs", "agents"),
         .init("runner", "Runner control", "runner"),
-        .init("home", "Home (command center)", "home"),
+        .init("home", ProductWorkspace.commandCenter.title, "home"),
         .init("broadcast", "Broadcast across projects", "broadcast"),
         .init("announce", "Announce to active chats", "announce"),
         .init("branchReview", "Review & merge agent branches", "reviewMerge"),
@@ -187,6 +187,7 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("brief", "Standing directives", "brief"),
         .init("health", "Engineering health", "health"),
         .init("monitor", "HTTP monitor", "monitor"),
+        .init("matrix", ProductWorkspace.matrix.title, "allGraph"),
         .init("usage", "Provider usage", "usage"),
         .init("settings", "Settings", "settings"),
         .init("insights", "Activity chart", "insights"),
@@ -223,11 +224,9 @@ struct KBCommandAction: Identifiable, Equatable {
     ]
 
     static let tabs: [KBCommandAction] = {
-        let names = ["Chat", "Files", "Search", "Log", "Activity", "History", "Graph",
-                     "Diff", "Shell", "Config", "Stats", "Actions", "Roadmap", "Board",
-                     "Notes", "Links"]
-        return names.enumerated().map { index, name in
-            KBCommandAction("tab\(name)", "Open \(name) tab", "tab:\(name)",
+        let tabs = ProjectDetailView.Tab.allCases
+        return tabs.enumerated().map { index, tab in
+            KBCommandAction("tab\(tab.rawValue)", "Open \(tab.displayName) tab", "tab:\(tab.rawValue)",
                             index < 9 ? KeyBinding(key: "\(index + 1)", cmd: true) : nil)
         }
     }()

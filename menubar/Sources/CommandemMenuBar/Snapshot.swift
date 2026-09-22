@@ -896,6 +896,11 @@ enum Snapshot {
             }
         }
 
+        shot("20c-matrix", into: dir, size: CGSize(width: 980, height: 680)) {
+            AllSessionsGraphView(commandemPath: nil, preview: gData,
+                                 onSelectProject: { _ in })
+        }
+
         let missionGraph = SessionGraphData(
             nodes: [
                 SessionGraphNode(id: "week-root", title: "Power-worker planning",

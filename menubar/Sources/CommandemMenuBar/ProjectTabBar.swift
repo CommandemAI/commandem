@@ -158,9 +158,9 @@ struct ProjectTabBar: View {
                             toggleHidden(t)
                         } label: {
                             if !Set(TabLayoutPrefs.list(hiddenRaw)).contains(t.rawValue) {
-                                menuCheck(t.rawValue, selected: true)
+                                menuCheck(t.displayName, selected: true)
                             } else {
-                                Text(t.rawValue)
+                                Text(t.displayName)
                             }
                         }
                     }
@@ -210,7 +210,7 @@ struct ProjectTabBar: View {
             let t = g.tabs[0]
             Button { tab = t } label: {
                 HStack(spacing: 0) {
-                    Label(t.rawValue, systemImage: g.icon)
+                    Label(t.displayName, systemImage: g.icon)
                         .imageScale(tabImageScale)
                         .tabLabel(iconsOnly: tabBarIconsOnly)
                     if t == .chat { ChatTabLiveDot(chat: chat) }
@@ -220,27 +220,27 @@ struct ProjectTabBar: View {
             .buttonStyle(.bordered)
             .tint(active ? .accentColor : nil)
             .fixedSize()
-            .help(t.rawValue) // names the icon on hover (esp. in icons-only mode)
+            .help(t.displayName) // names the icon on hover (esp. in icons-only mode)
         } else {
             Menu {
                 ForEach(g.tabs, id: \.self) { t in
                     Button { tab = t } label: {
                         // A checkmark marks the active member inside the menu.
                         if tab == t {
-                            menuCheck(t.rawValue, selected: true)
+                            menuCheck(t.displayName, selected: true)
                         } else {
-                            Text(t.rawValue)
+                            Text(t.displayName)
                         }
                     }
                 }
             } label: {
                 // When a member is active, the menu shows ITS name (so the
                 // toolbar reflects the current view), else the group name.
-                Label(active ? tab.rawValue : g.title, systemImage: g.icon)
+                Label(active ? tab.displayName : g.title, systemImage: g.icon)
                     .fontWeight(active ? .semibold : .regular)
                     .imageScale(tabImageScale)
                     .tabLabel(iconsOnly: tabBarIconsOnly)
-                    .help(active ? tab.rawValue : g.title)
+                    .help(active ? tab.displayName : g.title)
             }
             // DO NOT restore `.menuStyle(.button)` + `.buttonStyle(.bordered)`
             // here. A custom ButtonStyle on a `.button`-styled Menu makes SwiftUI
