@@ -517,8 +517,8 @@ struct HomeFleetFixture {
             detail: "Ready for approval", ref: "run-1", action: "approve --run run-1", url: nil, age: nil, node: nil)
     ]
     var nextaction: [NextActionWidgetRow] = [
-        NextActionWidgetRow(project: "API Server", now: "Add request tracing", phases_done: 4, phases_total: 7),
-        NextActionWidgetRow(project: "Mobile App", now: "Polish navigation", phases_done: 2, phases_total: 5)
+        NextActionWidgetRow(project: "API Server", now: "Add request tracing", missions_done: 4, missions_total: 7),
+        NextActionWidgetRow(project: "Mobile App", now: "Polish navigation", missions_done: 2, missions_total: 5)
     ]
     var stalled: [StalledWidgetRow] = [
         StalledWidgetRow(project: "API Server", owned: true, idle: "12m", model: "claude", suggestion: "Waiting for a nudge"),

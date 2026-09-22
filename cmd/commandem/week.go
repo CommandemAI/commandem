@@ -4,7 +4,7 @@ package main
 // the already-authoritative roadmap, inbox, reminder, receipt, digest, and
 // provider-usage stores in one process. The collectors run concurrently so a
 // slow GitHub inbox fan-out or git digest cannot create the ~11 second
-// subprocess waterfall measured in the phase-505 audit.
+// subprocess waterfall measured in the mission-505 audit.
 
 import (
 	"context"
@@ -44,7 +44,7 @@ type weekReceipt struct {
 type weekCommitment struct {
 	Ref         string    `json:"ref"`
 	Project     string    `json:"project"`
-	Phase       int       `json:"mission"`
+	Mission     int       `json:"mission"`
 	Title       string    `json:"title"`
 	Status      string    `json:"status,omitempty"`
 	CommittedAt time.Time `json:"committed_at"`
@@ -58,23 +58,23 @@ type weekState struct {
 }
 
 type weekSnapshot struct {
-	SchemaVersion int               `json:"schema_version"`
-	Week          string            `json:"week"`
-	GeneratedAt   time.Time         `json:"generated_at"`
-	NeedsYou      []inboxItem       `json:"needs_you"`
-	Committed     []weekCommitment  `json:"committed"`
-	Candidates    []roadmap.Card    `json:"candidates"`
-	Finished      []weekReceipt     `json:"finished"`
-	Reminders     []Reminder        `json:"reminders"`
-	Usage         fleetUsageReport  `json:"usage"`
-	Digest        json.RawMessage   `json:"digest"`
-	SourceMS      map[string]int64  `json:"source_ms"`
-	SourceErrors  map[string]string `json:"source_errors,omitempty"`
+	SchemaVersion int                   `json:"schema_version"`
+	Week          string                `json:"week"`
+	GeneratedAt   time.Time             `json:"generated_at"`
+	NeedsYou      []inboxItem           `json:"needs_you"`
+	Committed     []weekCommitment      `json:"committed"`
+	Candidates    []roadmap.MissionCard `json:"candidates"`
+	Finished      []weekReceipt         `json:"finished"`
+	Reminders     []Reminder            `json:"reminders"`
+	Usage         fleetUsageReport      `json:"usage"`
+	Digest        json.RawMessage       `json:"digest"`
+	SourceMS      map[string]int64      `json:"source_ms"`
+	SourceErrors  map[string]string     `json:"source_errors,omitempty"`
 }
 
 type weekCollectors struct {
 	inbox     func(context.Context, time.Time) []inboxItem
-	roadmap   func() []roadmap.Card
+	roadmap   func() []roadmap.MissionCard
 	reminders func(time.Time) []Reminder
 	usage     func(time.Time) fleetUsageReport
 	digest    func() json.RawMessage
@@ -88,9 +88,9 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 		inbox: func(ctx context.Context, cutoff time.Time) []inboxItem {
 			return gatherInbox(ctx, cutoff, "", false)
 		},
-		roadmap: func() []roadmap.Card {
+		roadmap: func() []roadmap.MissionCard {
 			cards, _ := roadmap.BoardData()
-			out := make([]roadmap.Card, 0, len(cards))
+			out := make([]roadmap.MissionCard, 0, len(cards))
 			for _, card := range cards {
 				if card.Status == "now" || card.Status == "next" {
 					out = append(out, card)
@@ -126,7 +126,7 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 	refsBySession := make(map[sessionKey][]string)
 	seen := make(map[sessionKey]map[string]bool)
 	for _, anchor := range anchors {
-		ref, ok := sessiongraph.NormalizePhaseRef(anchor.Project, anchor.PhaseRef)
+		ref, ok := sessiongraph.NormalizeMissionRef(anchor.Project, anchor.MissionRef)
 		key := sessionKey{anchor.Project, anchor.Session}
 		if !ok || key.project == "" || key.session == "" {
 			continue
@@ -230,19 +230,19 @@ func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 			continue
 		}
 		manifest, err := registry.LoadManifest(config.WorkingDir)
-		if err != nil || item.Phase < 1 || item.Phase > len(manifest.Phases) {
+		if err != nil || item.Mission < 1 || item.Mission > len(manifest.Missions) {
 			item.Missing = true
 			continue
 		}
-		phase := manifest.Phases[item.Phase-1]
-		if phase.Title != item.Title {
-			// Phase indexes are the existing canonical work id. Retain the
+		mission := manifest.Missions[item.Mission-1]
+		if mission.Title != item.Title {
+			// Mission indexes are the existing canonical work id. Retain the
 			// captured title and flag drift instead of silently pointing a
-			// weekly commitment at a different phase after a reorder.
+			// weekly commitment at a different mission after a reorder.
 			item.Missing = true
 			continue
 		}
-		item.Status = phase.Status
+		item.Status = mission.Status
 	}
 	return committed
 }
@@ -268,7 +268,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	snapshot := weekSnapshot{
 		SchemaVersion: weekSchemaVersion,
 		Week:          isoWeekID(now), GeneratedAt: now.UTC(),
-		NeedsYou: []inboxItem{}, Candidates: []roadmap.Card{}, Finished: []weekReceipt{},
+		NeedsYou: []inboxItem{}, Candidates: []roadmap.MissionCard{}, Finished: []weekReceipt{},
 		Committed: []weekCommitment{}, Reminders: []Reminder{}, SourceMS: map[string]int64{}, SourceErrors: map[string]string{},
 	}
 
@@ -306,7 +306,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		snapshot.NeedsYou = []inboxItem{}
 	}
 	if snapshot.Candidates == nil {
-		snapshot.Candidates = []roadmap.Card{}
+		snapshot.Candidates = []roadmap.MissionCard{}
 	}
 	if snapshot.Committed == nil {
 		snapshot.Committed = []weekCommitment{}
@@ -336,7 +336,7 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		if snapshot.Committed[i].Project != snapshot.Committed[j].Project {
 			return snapshot.Committed[i].Project < snapshot.Committed[j].Project
 		}
-		return snapshot.Committed[i].Phase < snapshot.Committed[j].Phase
+		return snapshot.Committed[i].Mission < snapshot.Committed[j].Mission
 	})
 	sort.Slice(snapshot.Finished, func(i, j int) bool {
 		if !snapshot.Finished[i].FinishedAt.Equal(snapshot.Finished[j].FinishedAt) {
@@ -375,12 +375,12 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
-		if ref.N > len(manifest.Phases) {
-			fmt.Fprintf(os.Stderr, "commandem: %s has %d roadmap Missions; Mission %d does not exist.\n", project.Name, len(manifest.Phases), ref.N)
+		if ref.N > len(manifest.Missions) {
+			fmt.Fprintf(os.Stderr, "commandem: %s has %d roadmap Missions; Mission %d does not exist.\n", project.Name, len(manifest.Missions), ref.N)
 			return 2
 		}
-		canonical := roadmap.PhaseRef{Project: project.Name, N: ref.N}
-		commitment := weekCommitment{Ref: canonical.String(), Project: project.Name, Phase: ref.N, Title: manifest.Phases[ref.N-1].Title, CommittedAt: now.UTC()}
+		canonical := roadmap.MissionRef{Project: project.Name, N: ref.N}
+		commitment := weekCommitment{Ref: canonical.String(), Project: project.Name, Mission: ref.N, Title: manifest.Missions[ref.N-1].Title, CommittedAt: now.UTC()}
 		if err := mutateWeekCommitment(isoWeekID(now), commitment, uncommitRef != ""); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1

@@ -24,23 +24,23 @@ final class RoadmapRefTests: XCTestCase {
 
     func testRecognisesTheFormsAnAgentActuallyWrites() {
         XCTAssertEqual(refs("see Mission 4 for details").map(\.1),
-                       [TranscriptDoc.RoadmapRef(phase: 4)])
+                       [TranscriptDoc.RoadmapRef(mission: 4)])
         XCTAssertEqual(refs("Mission 4.2 is the gate").map(\.1),
-                       [TranscriptDoc.RoadmapRef(phase: 4, task: 2)])
+                       [TranscriptDoc.RoadmapRef(mission: 4, task: 2)])
         XCTAssertEqual(refs("see phase 4 for details").map(\.1),
-                       [TranscriptDoc.RoadmapRef(phase: 4)])
+                       [TranscriptDoc.RoadmapRef(mission: 4)])
         XCTAssertEqual(refs("Phase 4.2 is the gate").map(\.1),
-                       [TranscriptDoc.RoadmapRef(phase: 4, task: 2)])
+                       [TranscriptDoc.RoadmapRef(mission: 4, task: 2)])
         XCTAssertEqual(refs("landed in #12").map(\.1),
-                       [TranscriptDoc.RoadmapRef(phase: 12)])
+                       [TranscriptDoc.RoadmapRef(mission: 12)])
         XCTAssertEqual(refs("#12.3 is still open").map(\.1),
-                       [TranscriptDoc.RoadmapRef(phase: 12, task: 3)])
+                       [TranscriptDoc.RoadmapRef(mission: 12, task: 3)])
         XCTAssertEqual(refs("blocked on C2").map(\.1),
-                       [TranscriptDoc.RoadmapRef(milestone: 2)])
+                       [TranscriptDoc.RoadmapRef(campaign: 2)])
         XCTAssertEqual(refs("Campaign 2 is at risk").map(\.1),
-                       [TranscriptDoc.RoadmapRef(milestone: 2)])
+                       [TranscriptDoc.RoadmapRef(campaign: 2)])
         XCTAssertEqual(refs("blocked on M2").map(\.1),
-                       [TranscriptDoc.RoadmapRef(milestone: 2)])
+                       [TranscriptDoc.RoadmapRef(campaign: 2)])
     }
 
     /// DELIBERATELY NARROW. A bare "4.2" is not a reference: version numbers,
@@ -69,9 +69,9 @@ final class RoadmapRefTests: XCTestCase {
     /// URLs round-trip, so what the transcript writes is what the roadmap
     /// reads -- the two halves cannot drift.
     func testURLsRoundTrip() {
-        for ref in [TranscriptDoc.RoadmapRef(phase: 7),
-                    TranscriptDoc.RoadmapRef(phase: 7, task: 3),
-                    TranscriptDoc.RoadmapRef(milestone: 1)] {
+        for ref in [TranscriptDoc.RoadmapRef(mission: 7),
+                    TranscriptDoc.RoadmapRef(mission: 7, task: 3),
+                    TranscriptDoc.RoadmapRef(campaign: 1)] {
             let u = TranscriptDoc.roadmapRefURL(ref)
             XCTAssertNotNil(u)
             XCTAssertEqual(TranscriptDoc.parseRoadmapRef(u!), ref)
@@ -81,10 +81,10 @@ final class RoadmapRefTests: XCTestCase {
     func testLegacyPhaseAndMilestoneURLsStillParse() {
         XCTAssertEqual(
             TranscriptDoc.parseRoadmapRef(URL(string: "commandem-roadmap://phase/7")!),
-            TranscriptDoc.RoadmapRef(phase: 7))
+            TranscriptDoc.RoadmapRef(mission: 7))
         XCTAssertEqual(
             TranscriptDoc.parseRoadmapRef(URL(string: "commandem-roadmap://milestone/2")!),
-            TranscriptDoc.RoadmapRef(milestone: 2))
+            TranscriptDoc.RoadmapRef(campaign: 2))
     }
 
     /// The task NUMBER shown beside a checkbox is the CLI's own addressing:
@@ -92,7 +92,7 @@ final class RoadmapRefTests: XCTestCase {
     /// `tIdx > 0` then `Tasks[tIdx-1]`), and enumerated() is 0-based, so the
     /// +1s are what keep a label from pointing at the neighbouring task.
     func testTaskNumberMatchesCLIAddressing() {
-        XCTAssertEqual(RoadmapView.taskNumber(phase: 0, task: 0), "1.1")
-        XCTAssertEqual(RoadmapView.taskNumber(phase: 3, task: 1), "4.2")
+        XCTAssertEqual(RoadmapView.taskNumber(mission: 0, task: 0), "1.1")
+        XCTAssertEqual(RoadmapView.taskNumber(mission: 3, task: 1), "4.2")
     }
 }

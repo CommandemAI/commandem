@@ -7,7 +7,7 @@ final class WeekViewTests: XCTestCase {
         {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
           "needs_you":[],
-          "committed":[{"ref":"Commandem#505","project":"Commandem","phase":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
           "candidates":[{"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Ship","status":"next"}],
           "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","run_id":"run-week-1","branch":"agent/codex","roadmap_refs":["Commandem#505"],"finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
@@ -35,8 +35,14 @@ final class WeekViewTests: XCTestCase {
                        ["week", "--uncommit", "Commandem#505", "--json"])
     }
 
-    func testWorkDraftCarriesCanonicalPhaseIdentity() {
-        XCTAssertEqual(CommandemWeek.workDraft(project: "Commandem", phase: 505,
+    func testLegacyPhaseCommitmentStillDecodes() throws {
+        let data = Data(#"{"ref":"Commandem#505","project":"Commandem","phase":505,"title":"Week","committed_at":"2026-09-19T12:00:00Z"}"#.utf8)
+        let commitment = try JSONDecoder().decode(CommandemWeek.Commitment.self, from: data)
+        XCTAssertEqual(commitment.mission, 505)
+    }
+
+    func testWorkDraftCarriesCanonicalMissionIdentity() {
+        XCTAssertEqual(CommandemWeek.workDraft(project: "Commandem", mission: 505,
                                                title: "Power-worker planning"),
                        "Let's work on roadmap mission Commandem#505: Power-worker planning.")
         XCTAssertEqual(CommandemWeek.workRef(in:
@@ -48,12 +54,12 @@ final class WeekViewTests: XCTestCase {
         XCTAssertNil(CommandemWeek.workRef(in: "No roadmap reference here."))
     }
 
-    func testPhaseIdentityAcceptsOnlyCanonicalRefs() {
-        let parsed = CommandemWeek.phaseIdentity("API Server#12")
+    func testMissionIdentityAcceptsOnlyCanonicalRefs() {
+        let parsed = CommandemWeek.missionIdentity("API Server#12")
         XCTAssertEqual(parsed?.project, "API Server")
-        XCTAssertEqual(parsed?.phase, 12)
-        XCTAssertNil(CommandemWeek.phaseIdentity("Commandem#0"))
-        XCTAssertNil(CommandemWeek.phaseIdentity("Commandem#05"))
-        XCTAssertNil(CommandemWeek.phaseIdentity("#5"))
+        XCTAssertEqual(parsed?.mission, 12)
+        XCTAssertNil(CommandemWeek.missionIdentity("Commandem#0"))
+        XCTAssertNil(CommandemWeek.missionIdentity("Commandem#05"))
+        XCTAssertNil(CommandemWeek.missionIdentity("#5"))
     }
 }

@@ -1,48 +1,48 @@
 import XCTest
 @testable import CommandemMenuBar
 
-/// Contracts for the roadmap's settled-vs-live split (phase 146): done
-/// phases render as ONE document line each, interactive phases keep rows,
+/// Contracts for the roadmap's settled-vs-live split (mission 146): done
+/// missions render as ONE document line each, interactive missions keep rows,
 /// and the stored 1-based number survives so CLI addressing still works.
 final class RoadmapDoneDocTests: XCTestCase {
 
-    private func phase(_ t: String, _ s: String) -> RoadmapPhase {
-        RoadmapPhase(title: t, status: s, note: nil, milestone: nil, tasks: nil)
+    private func mission(_ t: String, _ s: String) -> RoadmapMission {
+        RoadmapMission(title: t, status: s, note: nil, campaign: nil, tasks: nil)
     }
 
     func testWorkflowSplitSeparatesDoneFromInteractive() {
-        let phases = [phase("a", "done"), phase("b", "now"), phase("c", "later"),
-                      phase("d", "done"), phase("e", "next")]
-        let split = RoadmapView.workflowSplit(phases)
+        let missions = [mission("a", "done"), mission("b", "now"), mission("c", "later"),
+                      mission("d", "done"), mission("e", "next")]
+        let split = RoadmapView.workflowSplit(missions)
         XCTAssertEqual(split.done, [0, 3], "done keeps stored order")
         XCTAssertEqual(split.interactive, [1, 4, 2],
                        "interactive sorts now -> next -> later, stored indices preserved")
     }
 
     func testDoneDocNumbersUseStoredIndices() {
-        let phases = [phase("first", "done"), phase("active", "now"), phase("third", "done")]
-        let doc = RoadmapView.doneDocText(phases, order: [0, 2])
+        let missions = [mission("first", "done"), mission("active", "now"), mission("third", "done")]
+        let doc = RoadmapView.doneDocText(missions, order: [0, 2])
         let s = String(doc.text.characters)
         XCTAssertTrue(s.contains("#1  first"))
         XCTAssertTrue(s.contains("#3  third"),
                       "the stored number survives (roadmap --set N addressing)")
         XCTAssertFalse(s.contains("active"))
-        XCTAssertEqual(s.filter { $0 == "\n" }.count, 1, "one line per done phase")
+        XCTAssertEqual(s.filter { $0 == "\n" }.count, 1, "one line per done mission")
         XCTAssertEqual(doc.hidden, 0)
     }
 
-    // A finished phase's retrospective comments are discoverable in the done
+    // A finished mission's retrospective comments are discoverable in the done
     // list without expanding it (owner: "handle comments and done items"): the
-    // done document carries a 💬<count> badge; a phase with none shows nothing.
+    // done document carries a 💬<count> badge; a mission with none shows nothing.
     func testDoneDocShowsCommentCountBadge() {
-        let withC = RoadmapPhase(title: "shipped", status: "done", note: nil, milestone: nil,
+        let withC = RoadmapMission(title: "shipped", status: "done", note: nil, campaign: nil,
                                  tasks: nil, comments: [RoadmapComment(text: "a", at: nil),
                                                         RoadmapComment(text: "b", at: nil)])
-        let phases = [withC, phase("quiet", "done")]
-        let s = String(RoadmapView.doneDocText(phases, order: [0, 1]).text.characters)
-        XCTAssertTrue(s.contains("\u{1F4AC} 2"), "a done phase with 2 comments shows the count badge")
+        let missions = [withC, mission("quiet", "done")]
+        let s = String(RoadmapView.doneDocText(missions, order: [0, 1]).text.characters)
+        XCTAssertTrue(s.contains("\u{1F4AC} 2"), "a done mission with 2 comments shows the count badge")
         let quietLine = s.split(separator: "\n").first { $0.contains("quiet") }.map(String.init) ?? ""
-        XCTAssertFalse(quietLine.contains("\u{1F4AC}"), "no badge when a phase has no comments")
+        XCTAssertFalse(quietLine.contains("\u{1F4AC}"), "no badge when a mission has no comments")
     }
 
     // The done section shows the 10 most-recent NEWEST-FIRST by default: the
@@ -50,9 +50,9 @@ final class RoadmapDoneDocTests: XCTestCase {
     // default and only show like the 10 more recent"). This pins the contract
     // doneDocText honors both.
     func testDoneDocRendersReversedOrderCappedToRecent() {
-        let phases = (0..<15).map { phase("P\($0)", "done") }
+        let missions = (0..<15).map { mission("P\($0)", "done") }
         let order = Array((0..<15).reversed())     // newest (stored 14) first
-        let doc = RoadmapView.doneDocText(phases, order: order, cap: 10)
+        let doc = RoadmapView.doneDocText(missions, order: order, cap: 10)
         let lines = String(doc.text.characters).split(separator: "\n").map(String.init)
         XCTAssertEqual(lines.count, 10, "capped to the 10 most recent")
         XCTAssertTrue(lines[0].contains("#15"), "newest first (stored index 14 -> #15)")
@@ -62,8 +62,8 @@ final class RoadmapDoneDocTests: XCTestCase {
 
     func testDoneDocCapsTitlesAndCount() {
         let fat = String(repeating: "t", count: 3000)
-        let phases = (0..<400).map { _ in phase(fat, "done") }
-        let doc = RoadmapView.doneDocText(phases, order: Array(phases.indices))
+        let missions = (0..<400).map { _ in mission(fat, "done") }
+        let doc = RoadmapView.doneDocText(missions, order: Array(missions.indices))
         XCTAssertEqual(doc.hidden, 400 - RoadmapView.doneDocCap)
         let firstLine = String(doc.text.characters).split(separator: "\n")[0]
         XCTAssertLessThan(firstLine.count, 300,
@@ -72,17 +72,17 @@ final class RoadmapDoneDocTests: XCTestCase {
     }
 
     func testDoneDocGlyphCarriesStatusColor() {
-        let doc = RoadmapView.doneDocText([phase("x", "done")], order: [0])
+        let doc = RoadmapView.doneDocText([mission("x", "done")], order: [0])
         XCTAssertTrue(doc.text.runs.contains { $0.foregroundColor == StatusPalette.good },
                       "the checkmark carries the done color as an attribute run")
     }
 }
 
-/// Contracts for the open-phase visibility fix (phase 170). The cap was a
-/// silent data-loss bug in the DEFAULT view: phaseRowCap bounded both paths,
+/// Contracts for the open-mission visibility fix (mission 170). The cap was a
+/// silent data-loss bug in the DEFAULT view: missionRowCap bounded both paths,
 /// but "show all" rendered only under the editDone toggle, so a roadmap with
-/// more than 30 open phases hid the remainder with no affordance to reach it
-/// (20 of this repo's own 50 open phases were unreachable). The cap stays --
+/// more than 30 open missions hid the remainder with no affordance to reach it
+/// (20 of this repo's own 50 open missions were unreachable). The cap stays --
 /// revealing 50 heavy rows is the load class under investigation -- so the
 /// reveal is opt-in per view and these pin BOTH halves of that contract.
 final class RoadmapInteractiveSliceTests: XCTestCase {
@@ -95,14 +95,14 @@ final class RoadmapInteractiveSliceTests: XCTestCase {
     }
 
     func testOverCapBoundsPaintAndReportsTheRemainder() {
-        let idx = Array(0..<50)          // the owner's real open-phase count
+        let idx = Array(0..<50)          // the owner's real open-mission count
         let s = RoadmapView.interactiveSlice(idx, showAll: false, cap: 30)
         XCTAssertEqual(s.shown.count, 30, "the cap is still the default paint bound")
         XCTAssertEqual(s.hidden, 20, "and the remainder is REACHABLE, not silently dropped")
         XCTAssertEqual(s.shown, Array(0..<30), "kept in workflow order, stored indices intact")
     }
 
-    func testShowAllRevealsEveryOpenPhase() {
+    func testShowAllRevealsEveryOpenMission() {
         let idx = Array(0..<50)
         let s = RoadmapView.interactiveSlice(idx, showAll: true, cap: 30)
         XCTAssertEqual(s.shown, idx, "opt-in reveal paints all of them")
@@ -115,21 +115,21 @@ final class RoadmapInteractiveSliceTests: XCTestCase {
         XCTAssertEqual(s.hidden, 0, "off-by-one guard: 30 of 30 is not 'more'")
     }
 
-    /// The real shape, end to end: 180 phases / 130 done / 50 open. The done
+    /// The real shape, end to end: 180 missions / 130 done / 50 open. The done
     /// tail must stay on the cheap document path while the open rows are the
     /// only thing the cap governs.
     func testOwnerShapeSplitsAndCapsAsExpected() {
-        var phases: [RoadmapPhase] = []
+        var missions: [RoadmapMission] = []
         for i in 0..<180 {
-            phases.append(RoadmapPhase(title: "p\(i)",
+            missions.append(RoadmapMission(title: "p\(i)",
                                        status: i < 130 ? "done" : "now",
-                                       note: nil, milestone: nil, tasks: nil))
+                                       note: nil, campaign: nil, tasks: nil))
         }
-        let split = RoadmapView.workflowSplit(phases)
+        let split = RoadmapView.workflowSplit(missions)
         XCTAssertEqual(split.done.count, 130)
         XCTAssertEqual(split.interactive.count, 50)
         let s = RoadmapView.interactiveSlice(split.interactive, showAll: false)
-        XCTAssertEqual(s.shown.count, RoadmapView.phaseRowCap)
-        XCTAssertEqual(s.hidden, 50 - RoadmapView.phaseRowCap)
+        XCTAssertEqual(s.shown.count, RoadmapView.missionRowCap)
+        XCTAssertEqual(s.hidden, 50 - RoadmapView.missionRowCap)
     }
 }

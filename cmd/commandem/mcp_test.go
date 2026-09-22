@@ -655,8 +655,8 @@ func TestMCPReadProjectRoadmap(t *testing.T) {
 		t.Fatalf("read roadmap resource errored: %+v", rerr)
 	}
 	var obj struct {
-		Project  string           `json:"project"`
-		Missions []registry.Phase `json:"missions"`
+		Project  string             `json:"project"`
+		Missions []registry.Mission `json:"missions"`
 	}
 	if err := json.Unmarshal([]byte(res.Contents[0].Text), &obj); err != nil {
 		t.Fatalf("roadmap resource not valid JSON: %v", err)

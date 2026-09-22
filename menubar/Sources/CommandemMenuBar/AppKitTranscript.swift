@@ -114,7 +114,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         var actions: ChatRowActions?
         var messages: [CommandemChat.ChatMessage] = []
         var onShowAllHistory: (() -> Void)?
-        /// Tapped a roadmap reference in prose (phase / task / milestone).
+        /// Tapped a roadmap reference in prose (mission / task / campaign).
         /// INFINITE SCROLL, owned HERE rather than in SwiftUI state.
         ///
         /// The first version raised a @State counter on the pane, which

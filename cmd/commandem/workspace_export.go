@@ -33,17 +33,17 @@ type workspaceBundle struct {
 }
 
 type bundleProject struct {
-	Name             string               `json:"name"`
-	WorkingDir       string               `json:"working_dir"`
-	IconEmoji        string               `json:"icon_emoji,omitempty"`
-	Tags             []string             `json:"tags,omitempty"`
-	CheckCommand     string               `json:"check_command,omitempty"`
-	RunCommand       string               `json:"run_command,omitempty"`
-	DeployCommand    string               `json:"deploy_command,omitempty"`
-	Milestones       []registry.Milestone `json:"campaigns,omitempty"`
-	Phases           []registry.Phase     `json:"missions,omitempty"`
-	LegacyMilestones []registry.Milestone `json:"milestones,omitempty"`
-	LegacyPhases     []registry.Phase     `json:"phases,omitempty"`
+	Name            string              `json:"name"`
+	WorkingDir      string              `json:"working_dir"`
+	IconEmoji       string              `json:"icon_emoji,omitempty"`
+	Tags            []string            `json:"tags,omitempty"`
+	CheckCommand    string              `json:"check_command,omitempty"`
+	RunCommand      string              `json:"run_command,omitempty"`
+	DeployCommand   string              `json:"deploy_command,omitempty"`
+	Campaigns       []registry.Campaign `json:"campaigns,omitempty"`
+	Missions        []registry.Mission  `json:"missions,omitempty"`
+	LegacyCampaigns []registry.Campaign `json:"milestones,omitempty"`
+	LegacyMissions  []registry.Mission  `json:"phases,omitempty"`
 }
 
 // workspaceExport gathers the bundle for the named workspace and writes it as
@@ -73,13 +73,13 @@ func workspaceExport(name, output string, memInclude, jsonOnly bool) int {
 			Name: c.Name, WorkingDir: c.WorkingDir, IconEmoji: c.IconEmoji,
 			Tags: c.Tags, CheckCommand: c.CheckCommand,
 			RunCommand: c.RunCommand, DeployCommand: c.DeployCommand,
-			Milestones: c.Milestones, Phases: c.Phases,
+			Campaigns: c.Campaigns, Missions: c.Missions,
 		}
 		// The registry entry may not carry the in-repo roadmap; the manifest is
 		// authoritative for Missions + comment threads. Prefer it when readable.
 		if m, mErr := registry.LoadManifest(c.WorkingDir); mErr == nil {
-			if len(m.Phases) > 0 || len(m.Milestones) > 0 {
-				bp.Milestones, bp.Phases = m.Milestones, m.Phases
+			if len(m.Missions) > 0 || len(m.Campaigns) > 0 {
+				bp.Campaigns, bp.Missions = m.Campaigns, m.Missions
 			}
 		}
 		projects = append(projects, bp)
@@ -161,11 +161,11 @@ func workspaceImport(file string, jsonOnly bool) int {
 	}
 	var registered, roadmaps, skipped []string
 	for _, p := range bundle.Projects {
-		if len(p.Milestones) == 0 {
-			p.Milestones = p.LegacyMilestones
+		if len(p.Campaigns) == 0 {
+			p.Campaigns = p.LegacyCampaigns
 		}
-		if len(p.Phases) == 0 {
-			p.Phases = p.LegacyPhases
+		if len(p.Missions) == 0 {
+			p.Missions = p.LegacyMissions
 		}
 		if p.WorkingDir == "" {
 			continue
@@ -184,9 +184,9 @@ func workspaceImport(file string, jsonOnly bool) int {
 			}
 		}
 		// Roadmap: restore ONLY into an empty roadmap, never clobber existing.
-		if len(p.Phases) > 0 || len(p.Milestones) > 0 {
-			if cur, e := registry.LoadManifest(p.WorkingDir); e == nil && len(cur.Phases) == 0 && len(cur.Milestones) == 0 {
-				if e := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Milestones: p.Milestones, Phases: p.Phases}); e == nil {
+		if len(p.Missions) > 0 || len(p.Campaigns) > 0 {
+			if cur, e := registry.LoadManifest(p.WorkingDir); e == nil && len(cur.Missions) == 0 && len(cur.Campaigns) == 0 {
+				if e := registry.WriteRoadmap(p.WorkingDir, registry.Roadmap{Campaigns: p.Campaigns, Missions: p.Missions}); e == nil {
 					roadmaps = append(roadmaps, p.Name)
 				}
 			}

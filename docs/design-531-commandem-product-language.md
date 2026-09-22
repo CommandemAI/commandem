@@ -33,8 +33,8 @@ The core sentence is:
 | --- | --- | --- |
 | Daily landing workspace | **Command Center** | Home and Needs You |
 | Agents, models, accounts, and nodes | **Fleet** | Available execution resources |
-| Roadmap milestone or goal | **Campaign** | The outcome a sequence of work supports |
-| Roadmap phase | **Mission** | A bounded phase of work toward a Campaign |
+| Roadmap goal | **Campaign** | The outcome a sequence of work supports |
+| Roadmap work unit | **Mission** | A bounded unit of work toward a Campaign |
 | Reusable routing/security/tool configuration | **Loadout** | How a Mission should run |
 | Starting or routing work | **Dispatch** | Queue and run work |
 | Cross-agent relationship view | **Matrix** | Projects, agents, chats, runs, context, and evidence—connected |
@@ -59,6 +59,22 @@ write `[[mission]]`, `[[campaign]]`, and `campaign =`; JSON emits `missions`,
 manifests and old CLI flags remain read/input aliases and migrate on the next
 roadmap write. New chat references use `Mission 4`, `#4`, `Campaign 2`, and
 `C2`; legacy `phase 4`, `milestone 2`, and `M2` references continue to resolve.
+
+### Architecture contract
+
+Mission and Campaign are also the internal domain language, not presentation
+aliases. Go registry and roadmap models, planning snapshots, session anchors,
+Swift desktop models, iOS models, detail sheets, tests, filenames, and new JSON
+writes use Mission/Campaign identifiers end to end. Old phase/milestone names
+exist only at compatibility adapters: deprecated TOML/JSON keys, CLI aliases,
+deep-link hosts, preference keys whose migration would discard user state, and
+tests that pin those legacy inputs. Historical roadmap comments may preserve
+the language originally recorded; they are evidence, not active contracts.
+
+The word `phase` remains valid for an agent run's execution state
+(`queued`, `planning`, `executing`, `done`, and so on). That is a separate state
+machine, not roadmap vocabulary, and renaming it to Mission would collapse two
+different concepts.
 
 ## Navigation treatment
 

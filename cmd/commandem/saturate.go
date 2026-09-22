@@ -16,7 +16,7 @@ import (
 // batch. Package-scoped so the JSON and text paths share it.
 type satProposal struct {
 	Project string  `json:"project"`
-	Phase   string  `json:"mission"`
+	Mission string  `json:"mission"`
 	Status  string  `json:"status"`
 	Task    string  `json:"task"`
 	EstCost float64 `json:"est_cost_usd"`
@@ -51,7 +51,7 @@ type saturationPlan struct {
 
 // computeSaturation reads the weekly headroom, walks the cross-project roadmap
 // (now before next), and sizes a proposal batch to the headroom (capped by -n
-// and by available phases). Read-only: it proposes, it never stages or spends.
+// and by available missions). Read-only: it proposes, it never stages or spends.
 func computeSaturation(group, tag string, limit, runsPerWeek int, avgCost float64) (saturationPlan, error) {
 	headroomPct, headroomSrc := weeklyHeadroom()
 
@@ -60,27 +60,27 @@ func computeSaturation(group, tag string, limit, runsPerWeek int, avgCost float6
 		return saturationPlan{}, err
 	}
 
-	// now-phases first (highest priority), then next-phases. done/later are
+	// now-missions first (highest priority), then next-missions. done/later are
 	// excluded: a saturating worker advances CURRENT work, it does not
-	// resurrect finished phases or pull in speculative ones.
+	// resurrect finished missions or pull in speculative ones.
 	var nows, nexts []satProposal
 	for _, p := range projs {
-		phases := p.Phases
+		missions := p.Missions
 		// The registry entry may not carry the roadmap; the in-repo manifest is
 		// the source of truth. Backfill from it when the entry has none.
-		if len(phases) == 0 && p.WorkingDir != "" {
+		if len(missions) == 0 && p.WorkingDir != "" {
 			if m, err := registry.LoadManifest(p.WorkingDir); err == nil {
-				phases = m.Phases
+				missions = m.Missions
 			}
 		}
-		for _, ph := range phases {
-			pr := satProposal{Project: p.Name, Phase: ph.Title, Status: ph.Status, EstCost: avgCost}
+		for _, mission := range missions {
+			pr := satProposal{Project: p.Name, Mission: mission.Title, Status: mission.Status, EstCost: avgCost}
 			pr.Task = fmt.Sprintf(
 				"Advance the roadmap Mission %q. Make concrete, verifiable progress toward it. "+
 					"When you complete or materially advance it, update the roadmap via `commandem roadmap`. "+
 					"If the Mission is already done or cannot be advanced honestly, say so and stop.",
-				ph.Title)
-			switch ph.Status {
+				mission.Title)
+			switch mission.Status {
 			case "now":
 				nows = append(nows, pr)
 			case "next":
@@ -90,7 +90,7 @@ func computeSaturation(group, tag string, limit, runsPerWeek int, avgCost float6
 	}
 	ordered := append(nows, nexts...)
 
-	// Size the batch to the headroom, capped by -n and by phases available.
+	// Size the batch to the headroom, capped by -n and by missions available.
 	fit := headroomToRuns(headroomPct, runsPerWeek)
 	target := fit
 	capped := "sized to headroom"
@@ -172,7 +172,7 @@ func cmdSaturate(cmd *cobra.Command, args []string) int {
 		len(chosen), len(ordered), plan.Fit, plan.Capped)
 	fmt.Println()
 	for i, c := range chosen {
-		fmt.Printf("  %2d. [%s] %-24s %s (~$%.2f)\n", i+1, c.Status, c.Project, c.Phase, c.EstCost)
+		fmt.Printf("  %2d. [%s] %-24s %s (~$%.2f)\n", i+1, c.Status, c.Project, c.Mission, c.EstCost)
 	}
 	fmt.Printf("\nEstimated batch cost: ~$%.2f (assumes $%.2f/run; a flat-plan heuristic, not an invoice).\n", plan.TotalCost, avgCost)
 

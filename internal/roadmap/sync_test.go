@@ -7,15 +7,15 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-func task(title, state string) registry.PhaseTask {
-	var t registry.PhaseTask
+func task(title, state string) registry.MissionTask {
+	var t registry.MissionTask
 	t.Title = title
 	registry.SetTaskState(&t, state)
 	return t
 }
 
-func fourStateTasks() []registry.PhaseTask {
-	return []registry.PhaseTask{
+func fourStateTasks() []registry.MissionTask {
+	return []registry.MissionTask{
 		task("write the parser", registry.TaskStatePending),
 		task("ship the writer", registry.TaskStateDone),
 		task("decide the flag name", registry.TaskStateAsk),
@@ -23,7 +23,7 @@ func fourStateTasks() []registry.PhaseTask {
 	}
 }
 
-// The load-bearing round-trip: issue-body task list <-> [[phase.task]] states,
+// The load-bearing round-trip: issue-body task list <-> [[mission.task]] states,
 // for ALL FOUR states (GitHub's checkbox only has two; ask/skip ride a hidden
 // marker comment that must survive the trip).
 func TestTaskListRoundTrip(t *testing.T) {
@@ -82,10 +82,10 @@ func TestParseTaskListNoBlock(t *testing.T) {
 }
 
 func TestUpsertTaskBlockPreservesProse(t *testing.T) {
-	orig := UpsertTaskBlock("The note.", []registry.PhaseTask{task("one", registry.TaskStatePending)})
+	orig := UpsertTaskBlock("The note.", []registry.MissionTask{task("one", registry.TaskStatePending)})
 	// A human adds prose on GitHub around the managed block.
 	withProse := "Hand-written intro.\n\n" + orig + "\n\nHand-written outro."
-	updated := UpsertTaskBlock(withProse, []registry.PhaseTask{task("one", registry.TaskStateDone)})
+	updated := UpsertTaskBlock(withProse, []registry.MissionTask{task("one", registry.TaskStateDone)})
 	for _, want := range []string{"Hand-written intro.", "Hand-written outro.", "The note.", "- [x] one"} {
 		if !strings.Contains(updated, want) {
 			t.Errorf("updated body lost %q:\n%s", want, updated)
@@ -108,7 +108,7 @@ func TestUpsertTaskBlockPreservesProse(t *testing.T) {
 // "---" footer, keeping the note -> tasks -> footer reading order.
 func TestUpsertTaskBlockBeforeFooter(t *testing.T) {
 	body := "The note.\n\n---\n" + RenderStatusFooter("now", "")
-	got := UpsertTaskBlock(body, []registry.PhaseTask{task("one", registry.TaskStatePending)})
+	got := UpsertTaskBlock(body, []registry.MissionTask{task("one", registry.TaskStatePending)})
 	iBlock := strings.Index(got, taskBlockStartPrefix)
 	iFooter := strings.Index(got, footerPrefix)
 	if iBlock < 0 || iFooter < 0 || iBlock > iFooter {
@@ -162,13 +162,13 @@ func TestFingerprint(t *testing.T) {
 }
 
 func TestMergeGitHubTasks(t *testing.T) {
-	local := []registry.PhaseTask{
+	local := []registry.MissionTask{
 		task("a", registry.TaskStatePending),
 		task("b", registry.TaskStateAsk),
 		task("dup", registry.TaskStatePending),
 		task("dup", registry.TaskStatePending),
 	}
-	github := []registry.PhaseTask{
+	github := []registry.MissionTask{
 		task("a", registry.TaskStateDone),                // checked on GitHub
 		task("b (edited title)", registry.TaskStateDone), // title drifted -> ignored
 		task("dup", registry.TaskStateDone),              // first dup only
@@ -192,35 +192,35 @@ func TestMergeGitHubTasks(t *testing.T) {
 }
 
 // The conflict policy: THE APP WINS; GitHub-side edits apply only while the
-// phase is untouched since its stamp.
+// mission is untouched since its stamp.
 func TestReconcileConflictPolicy(t *testing.T) {
-	mk := func(status, stamp string, tasks ...registry.PhaseTask) registry.Phase {
-		return registry.Phase{Title: "T", Status: status, Issue: 7, SyncHash: stamp, Tasks: tasks}
+	mk := func(status, stamp string, tasks ...registry.MissionTask) registry.Mission {
+		return registry.Mission{Title: "T", Status: status, Issue: 7, SyncHash: stamp, Tasks: tasks}
 	}
-	openBody := func(tasks ...registry.PhaseTask) string {
+	openBody := func(tasks ...registry.MissionTask) string {
 		return UpsertTaskBlock("note", tasks)
 	}
 
 	t.Run("touched local pushes (app wins) even when GitHub also edited", func(t *testing.T) {
 		// Stamp was taken when the task was pending; locally it became ask
 		// (touched), and on GitHub someone checked it. App wins -> push.
-		stamp := Fingerprint("T", "now", "", []registry.PhaseTask{task("one", registry.TaskStatePending)})
-		ph := mk("now", stamp, task("one", registry.TaskStateAsk))
+		stamp := Fingerprint("T", "now", "", []registry.MissionTask{task("one", registry.TaskStatePending)})
+		mission := mk("now", stamp, task("one", registry.TaskStateAsk))
 		gh := IssueSide{Body: openBody(task("one", registry.TaskStateDone))}
-		act := Reconcile(ph, gh)
+		act := Reconcile(mission, gh)
 		if !act.Push || act.Tasks != nil {
 			t.Errorf("want push with no pull, got %+v", act)
 		}
-		if act.NewStamp != PhaseFingerprint(ph) {
+		if act.NewStamp != MissionFingerprint(mission) {
 			t.Errorf("push stamp = %q, want local fingerprint", act.NewStamp)
 		}
 	})
 
 	t.Run("untouched local pulls GitHub checkbox edits", func(t *testing.T) {
-		ph := mk("now", "", task("one", registry.TaskStatePending))
-		ph.SyncHash = PhaseFingerprint(ph) // untouched since last sync
+		mission := mk("now", "", task("one", registry.TaskStatePending))
+		mission.SyncHash = MissionFingerprint(mission) // untouched since last sync
 		gh := IssueSide{Body: openBody(task("one", registry.TaskStateDone))}
-		act := Reconcile(ph, gh)
+		act := Reconcile(mission, gh)
 		if act.Push {
 			t.Fatalf("untouched phase must not push: %+v", act)
 		}
@@ -233,9 +233,9 @@ func TestReconcileConflictPolicy(t *testing.T) {
 	})
 
 	t.Run("both sides quiet is a no-op", func(t *testing.T) {
-		ph := mk("now", "", task("one", registry.TaskStateDone))
-		ph.SyncHash = PhaseFingerprint(ph)
-		act := Reconcile(ph, IssueSide{Body: openBody(task("one", registry.TaskStateDone))})
+		mission := mk("now", "", task("one", registry.TaskStateDone))
+		mission.SyncHash = MissionFingerprint(mission)
+		act := Reconcile(mission, IssueSide{Body: openBody(task("one", registry.TaskStateDone))})
 		if act.Push || act.Changed {
 			t.Errorf("want no-op, got %+v", act)
 		}
@@ -256,8 +256,8 @@ func TestReconcileConflictPolicy(t *testing.T) {
 	})
 
 	t.Run("closed issue marks an untouched phase done (pull back-compat)", func(t *testing.T) {
-		ph := mk("now", "") // never synced: closed->done still applies (old --pull)
-		act := Reconcile(ph, IssueSide{Closed: true})
+		mission := mk("now", "") // never synced: closed->done still applies (old --pull)
+		act := Reconcile(mission, IssueSide{Closed: true})
 		if act.Push || !act.MarkDone || !act.Changed {
 			t.Errorf("want markdone pull, got %+v", act)
 		}
@@ -267,21 +267,21 @@ func TestReconcileConflictPolicy(t *testing.T) {
 	})
 
 	t.Run("closed issue never reopens and never overrides a touched phase", func(t *testing.T) {
-		// The phase was re-activated locally (touched) while the issue is
+		// The mission was re-activated locally (touched) while the issue is
 		// closed: sync does NOTHING -- no reopen, no pull, stamp untouched.
 		stamp := Fingerprint("T", "done", "", nil)
-		ph := mk("now", stamp)
-		act := Reconcile(ph, IssueSide{Closed: true})
+		mission := mk("now", stamp)
+		act := Reconcile(mission, IssueSide{Closed: true})
 		if act.Push || act.Changed || act.MarkDone || act.NewStamp != "" {
 			t.Errorf("diverged closed issue must be a no-op, got %+v", act)
 		}
 	})
 
 	t.Run("closed issue still merges checkbox edits for an untouched phase", func(t *testing.T) {
-		ph := mk("done", "", task("one", registry.TaskStatePending))
-		ph.SyncHash = PhaseFingerprint(ph)
+		mission := mk("done", "", task("one", registry.TaskStatePending))
+		mission.SyncHash = MissionFingerprint(mission)
 		gh := IssueSide{Closed: true, Body: openBody(task("one", registry.TaskStateDone))}
-		act := Reconcile(ph, gh)
+		act := Reconcile(mission, gh)
 		if act.Push || !act.Changed || len(act.Tasks) != 1 || !act.Tasks[0].Done {
 			t.Errorf("closed-issue checkbox merge missing: %+v", act)
 		}

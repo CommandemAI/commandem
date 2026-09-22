@@ -81,35 +81,35 @@ type CheckSpec struct {
 	Name          string `toml:"name"`
 }
 
-// Phase is one unit of roadmap work in a project's commandem.toml ([[phase]]).
-// Phases are an ordered list; status is one of done|now|next|later. They live
+// Mission is one unit of roadmap work in a project's commandem.toml ([[mission]]).
+// Missions are an ordered list; status is one of done|now|next|later. They live
 // in a managed block at the end of commandem.toml (the brief->CLAUDE.md pattern)
-// so editing them never disturbs the rest of the manifest. A phase SUPPORTS a
-// milestone (Milestone = the goal's title): milestones are the backbone the
-// phases roll up to; a phase supporting no milestone is flagged unaligned.
-type Phase struct {
+// so editing them never disturbs the rest of the manifest. A mission SUPPORTS a
+// campaign (Campaign = the goal's title): campaigns are the backbone the
+// missions roll up to; a mission supporting no campaign is flagged unaligned.
+type Mission struct {
 	Design string `toml:"design,omitempty" json:"design,omitempty"`
 
 	Title  string `toml:"title" json:"title"`
 	Status string `toml:"status" json:"status"`
 	Note   string `toml:"note,omitempty" json:"note,omitempty"`
-	// Milestone is the title of the milestone/goal this phase serves ("" = not
+	// Campaign is the title of the campaign/goal this mission serves ("" = not
 	// yet aligned to one). The link is by title, not index, so reordering
-	// milestones never re-points a phase.
-	Milestone string `toml:"campaign,omitempty" json:"campaign,omitempty"`
-	// LegacyMilestone is accepted only while decoding pre-Mission manifests.
+	// campaigns never re-points a mission.
+	Campaign string `toml:"campaign,omitempty" json:"campaign,omitempty"`
+	// LegacyCampaign is accepted only while decoding pre-Mission manifests.
 	// Writers and JSON output never emit it.
-	LegacyMilestone string `toml:"milestone,omitempty" json:"-"`
-	// Issue is the GitHub issue number this phase was promoted to (0 = none).
-	// The canonical link once a phase is pushed up: GitHub stays the shared
-	// tracker, the phase is the local authoring surface (see the roadmap-PM
+	LegacyCampaign string `toml:"milestone,omitempty" json:"-"`
+	// Issue is the GitHub issue number this mission was promoted to (0 = none).
+	// The canonical link once a mission is pushed up: GitHub stays the shared
+	// tracker, the mission is the local authoring surface (see the roadmap-PM
 	// scope note in CLAUDE.md).
 	Issue int `toml:"issue,omitempty" json:"issue,omitempty"`
-	// SyncHash is the per-phase GitHub-sync stamp next to the canonical Issue
-	// link: roadmap.Fingerprint over the phase's SYNCABLE content (title,
+	// SyncHash is the per-mission GitHub-sync stamp next to the canonical Issue
+	// link: roadmap.Fingerprint over the mission's SYNCABLE content (title,
 	// status, due, task titles+states) at the last successful issue sync. The
 	// conflict policy reads it -- THE APP WINS: a local fingerprint differing
-	// from this stamp means the phase was edited here since the last sync, so
+	// from this stamp means the mission was edited here since the last sync, so
 	// sync PUSHES local state to the issue; GitHub-side checkbox edits apply
 	// back only while the fingerprint still matches (untouched since last
 	// sync). Empty = never synced (the first sync seeds by pushing). An older
@@ -119,45 +119,45 @@ type Phase struct {
 	// SyncedAt is the RFC3339 time of the last successful issue sync
 	// (display/debug only; SyncHash is the load-bearing half of the stamp).
 	SyncedAt string `toml:"synced_at,omitempty" json:"synced_at,omitempty"`
-	// Tasks is the phase's checklist of concrete sub-items ([[phase.task]]).
-	Tasks []PhaseTask `toml:"task,omitempty" json:"tasks,omitempty"`
-	// Due is an optional target date (YYYY-MM-DD) for the phase.
+	// Tasks is the mission's checklist of concrete sub-items ([[mission.task]]).
+	Tasks []MissionTask `toml:"task,omitempty" json:"tasks,omitempty"`
+	// Due is an optional target date (YYYY-MM-DD) for the mission.
 	Due string `toml:"due,omitempty" json:"due,omitempty"`
-	// Comments is a per-phase note THREAD ([[phase.comment]]) -- distinct from
+	// Comments is a per-mission note THREAD ([[mission.comment]]) -- distinct from
 	// the single free-text Note. Local, single-user, append-mostly; survives a
-	// phase reaching "done" (the point of the owner request: comment on
+	// mission reaching "done" (the point of the owner request: comment on
 	// finished work). Additive/omitempty, so an older binary round-trips it.
-	Comments []PhaseComment `toml:"comment,omitempty" json:"comments,omitempty"`
+	Comments []MissionComment `toml:"comment,omitempty" json:"comments,omitempty"`
 }
 
-// PhaseComment is one entry in a phase's comment thread. Text plus an optional
+// MissionComment is one entry in a mission's comment thread. Text plus an optional
 // RFC3339 timestamp; no author (single-user).
-type PhaseComment struct {
+type MissionComment struct {
 	Text string `toml:"text" json:"text"`
 	At   string `toml:"at,omitempty" json:"at,omitempty"`
 }
 
-// MilestoneComment is one entry in a MILESTONE's comment thread
-// ([[milestone.comment]]). Same shape as PhaseComment and deliberately a
+// CampaignComment is one entry in a campaign's comment thread
+// ([[campaign.comment]]). Same shape as MissionComment and deliberately a
 // distinct type rather than a shared one: the two live under different parent
 // tables, and keeping them separate means a future field on one (a GitHub
 // comment id, say) does not silently widen the other's TOML contract.
 //
-// Added 2026-09-07 (owner: "where are comments for milestones"). Until then a
-// milestone's only note field was Why -- a single definition-of-done string,
+// Added 2026-09-07 (owner: "where are comments for campaigns"). Until then a
+// campaign's only note field was Why -- a single definition-of-done string,
 // not a thread -- so there was nowhere to record how a GOAL evolved, while
-// every phase under it could be annotated. The asymmetry was the gap.
-type MilestoneComment struct {
+// every mission under it could be annotated. The asymmetry was the gap.
+type CampaignComment struct {
 	Text string `toml:"text" json:"text"`
 	At   string `toml:"at,omitempty" json:"at,omitempty"`
 }
 
-// Milestone is a top-level GOAL a roadmap is organized around ([[milestone]] in
-// the managed block): a named outcome the phases roll up to. Deliberately
+// Campaign is a top-level GOAL a roadmap is organized around ([[campaign]] in
+// the managed block): a named outcome the missions roll up to. Deliberately
 // tracker-shaped (title + why/definition-of-done + status + optional target
-// date) so it can later map to a GitHub milestone without a schema change --
+// date) so it can later map to a GitHub campaign without a schema change --
 // single-user roadmap-PM, never a multi-user system of record.
-type Milestone struct {
+type Campaign struct {
 	Design string `toml:"design,omitempty" json:"design,omitempty"`
 
 	Title string `toml:"title" json:"title"`
@@ -165,11 +165,11 @@ type Milestone struct {
 	Why    string `toml:"why,omitempty" json:"why,omitempty"`
 	Status string `toml:"status,omitempty" json:"status,omitempty"` // now|next|later|done
 	Due    string `toml:"due,omitempty" json:"due,omitempty"`       // target date (YYYY-MM-DD)
-	// Comments is a per-milestone note THREAD ([[milestone.comment]]),
-	// mirroring Phase.Comments. Distinct from Why: Why states what "done"
+	// Comments is a per-campaign note THREAD ([[campaign.comment]]),
+	// mirroring Mission.Comments. Distinct from Why: Why states what "done"
 	// means, comments record how the goal EVOLVED. Additive + omitempty, so a
 	// manifest written before this field round-trips unchanged.
-	Comments []MilestoneComment `toml:"comment,omitempty" json:"comments,omitempty"`
+	Comments []CampaignComment `toml:"comment,omitempty" json:"comments,omitempty"`
 }
 
 // RoadmapConfig is the per-project [roadmap] preference override.
@@ -177,22 +177,22 @@ type RoadmapConfig struct {
 	Design string `toml:"design,omitempty" json:"design,omitempty"`
 }
 
-// Roadmap is a project's full managed roadmap: the Milestones (goals) and the
-// Phases that support them. It's the value the managed-block writer round-trips.
+// Roadmap is a project's full managed roadmap: the Campaigns (goals) and the
+// Missions that support them. It's the value the managed-block writer round-trips.
 type Roadmap struct {
-	Milestones []Milestone
-	Phases     []Phase
+	Campaigns []Campaign
+	Missions  []Mission
 }
 
-// PhaseTask is one checkable sub-item under a phase.
-type PhaseTask struct {
+// MissionTask is one checkable sub-item under a mission.
+type MissionTask struct {
 	Title string `toml:"title" json:"title"`
 	Done  bool   `toml:"done,omitempty" json:"done,omitempty"`
 	// State extends the checkbox beyond done/not-done (additive, back-compat: an
 	// old manifest with only `done` still loads). Values:
 	//   ""     pending (an ordinary open task)
-	//   "ask"  ask-me: an agent working this phase must STOP here and prompt for
-	//          direction before proceeding (surfaced in the phase prompt).
+	//   "ask"  ask-me: an agent working this mission must STOP here and prompt for
+	//          direction before proceeding (surfaced in the mission prompt).
 	//   "skip" the agent passes over it (excluded from the work it's told to do).
 	// "done" is NOT stored here -- it stays Done=true so existing readers and the
 	// tasks_done/total counts are unchanged. TaskState() collapses the two.
@@ -210,7 +210,7 @@ const (
 
 // TaskState returns the single effective state, collapsing Done and State:
 // done > ask/skip > pending.
-func (t PhaseTask) TaskState() string {
+func (t MissionTask) TaskState() string {
 	if t.Done {
 		return TaskStateDone
 	}
@@ -238,7 +238,7 @@ func NextTaskState(cur string) string {
 }
 
 // SetTaskState applies an effective state, keeping Done and State consistent.
-func SetTaskState(t *PhaseTask, state string) {
+func SetTaskState(t *MissionTask, state string) {
 	switch state {
 	case TaskStateDone:
 		t.Done, t.State = true, ""
@@ -251,27 +251,27 @@ func SetTaskState(t *PhaseTask, state string) {
 	}
 }
 
-// PhaseStatuses is the ordered, opinionated set of phase states.
-var PhaseStatuses = []string{"done", "now", "next", "later"}
+// MissionStatuses is the ordered, opinionated set of mission states.
+var MissionStatuses = []string{"done", "now", "next", "later"}
 
-// phaseDisplayOrder is the WORKFLOW order for reading a roadmap top-to-bottom:
+// missionDisplayOrder is the WORKFLOW order for reading a roadmap top-to-bottom:
 // what's being done now, what's up next, what's deferred, then what's finished.
-// Distinct from PhaseStatuses (the storage/board-column order); this is purely
+// Distinct from MissionStatuses (the storage/board-column order); this is purely
 // for display sorting.
-var phaseDisplayOrder = []string{"now", "next", "later", "done"}
+var missionDisplayOrder = []string{"now", "next", "later", "done"}
 
-// PhaseStatusRank returns a phase status's DISPLAY ordinal (now=0, next=1,
+// MissionStatusRank returns a mission status's DISPLAY ordinal (now=0, next=1,
 // later=2, done=3); an unknown status sorts last. Callers sort a roadmap by
 // this so active work reads first and finished work last -- WITHOUT reordering
-// the stored phases (so the numeric [[phase]] index the CLI/app edit by is
+// the stored missions (so the numeric [[mission]] index the CLI/app edit by is
 // unchanged; sort a copy or an index view, never the manifest).
-func PhaseStatusRank(status string) int {
-	for i, s := range phaseDisplayOrder {
+func MissionStatusRank(status string) int {
+	for i, s := range missionDisplayOrder {
 		if status == s {
 			return i
 		}
 	}
-	return len(phaseDisplayOrder)
+	return len(missionDisplayOrder)
 }
 
 // ProjectConfig is the parsed shape of one TOML in the registry dir.
@@ -304,8 +304,8 @@ type ProjectConfig struct {
 	MemLimitMB           int
 	Tags                 []string
 	PinnedLinks          []string // per-project pinned URLs (docs/dashboards/tickets)
-	Milestones           []Milestone
-	Phases               []Phase
+	Campaigns            []Campaign
+	Missions             []Mission
 	Roadmap              RoadmapConfig
 	RoadmapDoc           string // optional ROADMAP.md companion path (relative to WorkingDir)
 	Attention            AttentionConfig
@@ -319,10 +319,10 @@ type ProjectConfig struct {
 	ConfigPath string
 }
 
-// RoadmapValue returns the config's roadmap as a single value (milestones +
-// phases) -- the shape the managed-block writer round-trips.
+// RoadmapValue returns the config's roadmap as a single value (campaigns +
+// missions) -- the shape the managed-block writer round-trips.
 func (c ProjectConfig) RoadmapValue() Roadmap {
-	return Roadmap{Milestones: c.Milestones, Phases: c.Phases}
+	return Roadmap{Campaigns: c.Campaigns, Missions: c.Missions}
 }
 
 // IsPeriodic returns true if the project uses periodic check mode
@@ -364,10 +364,10 @@ type tomlProject struct {
 	PinnedLinks          []string        `toml:"pinned_links"`
 	Attention            AttentionConfig `toml:"attention"`
 	Agent                string          `toml:"agent"`     // preferred agent CLI for `open` (P1)
-	Campaign             []Milestone     `toml:"campaign"`  // [[campaign]] outcome array
-	Missions             []Phase         `toml:"mission"`   // [[mission]] roadmap array
-	LegacyMilestone      []Milestone     `toml:"milestone"` // deprecated read alias
-	LegacyPhases         []Phase         `toml:"phase"`     // deprecated read alias
+	Campaign             []Campaign      `toml:"campaign"`  // [[campaign]] outcome array
+	Missions             []Mission       `toml:"mission"`   // [[mission]] roadmap array
+	LegacyCampaign       []Campaign      `toml:"milestone"` // deprecated read alias
+	LegacyMissions       []Mission       `toml:"phase"`     // deprecated read alias
 	Roadmap              RoadmapConfig   `toml:"roadmap"`
 	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
 	Forge                string          `toml:"forge"`       // "github" (default) | "none"
@@ -521,7 +521,7 @@ func ToProjects(configs []ProjectConfig) []project.Project {
 // can report progress.
 //
 // Beacon's directory is hard-coded to the local convention
-// (~/Documents/Shared/beacon/projects). When phase 11 absorption
+// (~/Documents/Shared/beacon/projects). When mission 11 absorption
 // completes, this helper becomes the migration script and beacon's
 // projects/ goes away.
 func MigrateFromBeacon() (copied, skipped int, err error) {

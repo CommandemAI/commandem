@@ -401,7 +401,7 @@ struct ActivityEventRow: View, Equatable {
                             Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary)
                         }
                         // Roadmap refs in the title ("Pathem#12") are live
-                        // links to the phase (phase 272; the commandem://
+                        // links to the mission (Mission 272; the commandem://
                         // roadmap deep link the app already routes).
                         Text(ActivityRefLink.attributed(event.title))
                             .font(.caption).foregroundStyle(.secondary)
@@ -505,13 +505,13 @@ struct KindPill: View {
     }
 }
 
-/// Linkifies roadmap phase refs ("<project>#<n>") in feed text (phase 272).
+/// Linkifies roadmap mission refs ("<project>#<n>") in feed text (Mission 272).
 /// Pure + mirrored on Go's roadmap.ParseRef: the LAST '#' splits, the index
 /// must be a positive number, and the link is the commandem://roadmap deep
-/// link CommandemApp.onOpenURL already routes to the phase.
+/// link CommandemApp.onOpenURL already routes to the mission.
 enum ActivityRefLink {
     /// The project-context overload (272 leg 2): commit trailers name a bare
-    /// phase ("Phase: 411" / "Ticket: 7") whose project is the EVENT's, so a
+    /// mission ("Mission: 411" / legacy "Phase: 411" / "Ticket: 7") whose project is the EVENT's, so a
     /// caller that knows the project gets those linked too, on top of the
     /// explicit <project>#<n> refs.
     static func attributed(_ s: String, project: String) -> AttributedString {

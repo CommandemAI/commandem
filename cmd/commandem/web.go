@@ -574,7 +574,7 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 	}
 	cards := roadmap.Board() // the kanban cards for the web board view
 	if cards == nil {
-		cards = []roadmap.Card{}
+		cards = []roadmap.MissionCard{}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{

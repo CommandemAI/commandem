@@ -977,7 +977,7 @@ func TestFleetLifecycle(t *testing.T) {
 // rename-migration corruption: a project whose manifest still carries the legacy
 // "# >>> polaris roadmap" managed block must NOT have its roadmap duplicated on
 // `roadmap --add` (the real bug grew 36 phases to 258). Exercises the full verb
-// path (resolve -> LoadManifest -> WritePhases) against the shipped binary.
+// path (resolve -> LoadManifest -> WriteMissions) against the shipped binary.
 func TestRoadmapLegacyMarkerNoDuplication(t *testing.T) {
 	c := newCLI(t)
 	dir := filepath.Join(c.home, "Code", "legacy")

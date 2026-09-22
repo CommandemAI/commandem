@@ -12,19 +12,19 @@ import XCTest
 /// wedged on twice. An argument is not evidence, and the owner asked the
 /// direct question, so this measures it.
 ///
-/// Scale is the owner's real roadmap: 207 phases, which opens 52 cards
+/// Scale is the owner's real roadmap: 207 missions, which opens 52 cards
 /// (7 now + 31 next + 6 later + 8 of 163 done).
 final class RoadmapLanesProbeTests: XCTestCase {
 
     private static let nowCount = 7, nextCount = 31, laterCount = 6, doneCount = 163
 
-    private func realWorldPhases() -> [RoadmapPhase] {
-        var out: [RoadmapPhase] = []
+    private func realWorldMissions() -> [RoadmapMission] {
+        var out: [RoadmapMission] = []
         func add(_ status: String, _ n: Int) {
             for i in 0..<n {
-                out.append(RoadmapPhase(
-                    title: "Phase \(status) \(i): a realistic roadmap title of the length these actually run to",
-                    status: status, note: nil, milestone: nil,
+                out.append(RoadmapMission(
+                    title: "Mission \(status) \(i): a realistic roadmap title of the length these actually run to",
+                    status: status, note: nil, campaign: nil,
                     tasks: i % 3 == 0 ? [RoadmapTask(title: "a", done: true, state: nil),
                                          RoadmapTask(title: "b", done: false, state: nil)] : nil))
             }
@@ -79,8 +79,8 @@ final class RoadmapLanesProbeTests: XCTestCase {
         // than wedging every commit when machine load or an SDK changes.
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the roadmap-lanes timing probe")
-        let phases = realWorldPhases()
-        let order = Array(phases.indices.filter { phases[$0].status != "done" })
+        let missions = realWorldMissions()
+        let order = Array(missions.indices.filter { missions[$0].status != "done" })
         let steps = 60, delta: CGFloat = 40
 
         var board: [TimeInterval] = [], doc: [TimeInterval] = []
@@ -89,11 +89,11 @@ final class RoadmapLanesProbeTests: XCTestCase {
         // map onto the arm boundary, which is how this session already threw
         // away a day of soak numbers.
         for _ in 0..<3 {
-            let b = scrollPass(ScrollView { RoadmapLanes(phases: phases).padding(8) },
+            let b = scrollPass(ScrollView { RoadmapLanes(missions: missions).padding(8) },
                                steps: steps, delta: delta)
             board.append(b.total); boardMoved += b.moved
             let d = scrollPass(ScrollView {
-                Text(RoadmapView.openDocText(phases, order: order)).padding(8)
+                Text(RoadmapView.openDocText(missions, order: order)).padding(8)
             }, steps: steps, delta: delta)
             doc.append(d.total); docMoved += d.moved
         }
@@ -121,11 +121,11 @@ final class RoadmapLanesProbeTests: XCTestCase {
     }
 
     /// The bound the board's safety argument rests on: whatever the roadmap's
-    /// size, the card count is governed by OPEN phases plus a capped Done. A
-    /// roadmap with 163 done phases must not render 163 cards.
+    /// size, the card count is governed by OPEN missions plus a capped Done. A
+    /// roadmap with 163 done missions must not render 163 cards.
     func testCardCountIsBoundedByOpenWorkNotRoadmapSize() {
-        let phases = realWorldPhases()
-        let done = phases.filter { RoadmapLanes.laneOf($0.status) == "done" }
+        let missions = realWorldMissions()
+        let done = missions.filter { RoadmapLanes.laneOf($0.status) == "done" }
         XCTAssertEqual(done.count, Self.doneCount)
         XCTAssertEqual(RoadmapLanes.visibleDone(done).count, RoadmapLanes.doneCap,
                        "Done must stay capped -- it is the lane that grows without bound")

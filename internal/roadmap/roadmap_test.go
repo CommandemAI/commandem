@@ -9,12 +9,12 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-// mkProject writes a manifest with the given phases into a fresh working dir and
+// mkProject writes a manifest with the given missions into a fresh working dir and
 // registers it, returning the working dir.
-func mkProject(t *testing.T, name, phases string) string {
+func mkProject(t *testing.T, name, missions string) string {
 	t.Helper()
 	wd := t.TempDir()
-	body := fmt.Sprintf("name = %q\nworking_dir = %q\n\n%s", name, wd, phases)
+	body := fmt.Sprintf("name = %q\nworking_dir = %q\n\n%s", name, wd, missions)
 	if err := os.WriteFile(filepath.Join(wd, "commandem.toml"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +40,7 @@ func TestProgress(t *testing.T) {
 func TestRollupAndBoard(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
-	// Active project (has a "now" phase), 1/2 done.
+	// Active project (has a "now" mission), 1/2 done.
 	mkProject(t, "Active", "[[milestone]]\ntitle=\"Launch\"\nstatus=\"now\"\nwhy=\"Reach users\"\n[[phase]]\ntitle=\"done1\"\nstatus=\"done\"\nmilestone=\"Launch\"\n[[phase]]\ntitle=\"go\"\nstatus=\"now\"\nmilestone=\"Launch\"\n")
 	// Idle project (no "now"), 1/1 done -> complete.
 	mkProject(t, "Idle", "[[phase]]\ntitle=\"shipped\"\nstatus=\"done\"\n")
@@ -49,7 +49,7 @@ func TestRollupAndBoard(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("Rollup rows = %d, want 2: %+v", len(rows), rows)
 	}
-	// Active sorts first (has a "now" phase).
+	// Active sorts first (has a "now" mission).
 	if rows[0].Project != "Active" || rows[0].Now != "go" {
 		t.Errorf("row[0] = %+v, want Active/now=go first", rows[0])
 	}
@@ -67,13 +67,13 @@ func TestRollupAndBoard(t *testing.T) {
 			t.Errorf("card index must be 1-based, got %d for %+v", c.Index, c)
 		}
 	}
-	_, milestones := BoardData()
-	if len(milestones) != 1 {
-		t.Fatalf("BoardData milestones = %d, want 1: %+v", len(milestones), milestones)
+	_, campaigns := BoardData()
+	if len(campaigns) != 1 {
+		t.Fatalf("BoardData milestones = %d, want 1: %+v", len(campaigns), campaigns)
 	}
-	got := milestones[0]
+	got := campaigns[0]
 	if got.Project != "Active" || got.Index != 1 || got.Title != "Launch" ||
-		got.PhasesDone != 1 || got.PhasesTotal != 2 {
+		got.MissionsDone != 1 || got.MissionsTotal != 2 {
 		t.Errorf("milestone = %+v, want Active M1 Launch with 1/2 phases done", got)
 	}
 }

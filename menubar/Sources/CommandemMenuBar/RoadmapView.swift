@@ -1,6 +1,6 @@
 import SwiftUI
 
-// RoadmapView is the per-project roadmap: an ordered, editable list of phases
+// RoadmapView is the per-project roadmap: an ordered, editable list of missions
 // (the managed [[mission]] block in the project's commandem.toml), an engineering-
 // health strip (the opinionated best-practices surface: tests / lint / pre-commit
 // / trunk-based), and an on-demand AI "next steps" panel. It is a pure renderer:
@@ -72,11 +72,11 @@ struct ClickToAddField: View {
 
 
 extension RoadmapView {
-    /// The GLANCE document: milestones with real progress bars, phases with
+    /// The GLANCE document: campaigns with real progress bars, missions with
     /// status pills, tasks as glyph lines -- one NSTextView, everything drawn
     /// as an attribute (DecoratedDoc), so the pane that caused the launch
     /// freeze can look good without ever going back to composed rows.
-    static func glanceDoc(phases: [RoadmapPhase], milestones: [RoadmapMilestone],
+    static func glanceDoc(missions: [RoadmapMission], campaigns: [RoadmapCampaign],
                           order: [Int], hiddenOpen: Int, doneCount: Int) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: 12)
@@ -95,7 +95,7 @@ extension RoadmapView {
 
         // THE PULSE LINE, first (owner: the companion "looks like the ugly
         // version"). The full pane leads with in-flight / queued / at-risk /
-        // shipped because that is what a PM reads before any phase title, and
+        // shipped because that is what a PM reads before any mission title, and
         // the companion is the surface actually mounted beside chat all day --
         // so it needed the same answer, not a stripped one.
         //
@@ -105,7 +105,7 @@ extension RoadmapView {
         // launch wedge -- the fix was removing hundreds of VIEWS, not removing
         // design. Decoration was never the expensive part; that is the cost
         // inversion this renderer is built on.
-        let pulse = RoadmapPulse.compute(phases: phases, milestones: milestones)
+        let pulse = RoadmapPulse.compute(missions: missions, campaigns: campaigns)
         do {
             func stat(_ n: Int, _ label: String, _ c: NSColor) {
                 out.append(line("\(n) ", .systemFont(ofSize: 13, weight: .semibold), c))
@@ -136,14 +136,14 @@ extension RoadmapView {
             }
         }
 
-        // MILESTONES -- the goals phases roll up to, each with its progress.
-        // ALL of them: a silent prefix(3) here made six of nine milestones
+        // MILESTONES -- the goals missions roll up to, each with its progress.
+        // ALL of them: a silent prefix(3) here made six of nine campaigns
         // "disappear" (owner, 2026-09-17, more than once) with no data lost.
         // Nine short cards is the short-and-shallow case the document rule
         // allows; a cap must always show a "+N more", never hide.
-        for m in milestones {
+        for m in campaigns {
             let msStart = out.length
-            let done = m.phases_done ?? 0, total = max(1, m.phases_total ?? 0)
+            let done = m.missions_done ?? 0, total = max(1, m.missions_total ?? 0)
             let tint = statusNSColor(m.status ?? "")
             out.append(DocDecor.pill((m.status ?? "now").uppercased(), fill: tint,
                                      textColor: .white))
@@ -151,7 +151,7 @@ extension RoadmapView {
                             .labelColor))
             out.append(NSAttributedString(string: "\n"))
             out.append(DocDecor.bar(CGFloat(done) / CGFloat(total), tint: tint))
-            out.append(line("  \(done)/\(m.phases_total ?? 0)", small, .tertiaryLabelColor, after: 10))
+            out.append(line("  \(done)/\(m.missions_total ?? 0)", small, .tertiaryLabelColor, after: 10))
             out.append(NSAttributedString(string: "\n"))
             DocDecor.applyCard(out,
                                CardDecoration(
@@ -163,7 +163,7 @@ extension RoadmapView {
             ]))
         }
 
-        if !milestones.isEmpty && !order.isEmpty {
+        if !campaigns.isEmpty && !order.isEmpty {
             out.append(line("PHASES", .systemFont(ofSize: 9, weight: .semibold),
                             .tertiaryLabelColor, before: 6, after: 5))
             out.append(NSAttributedString(string: "\n"))
@@ -174,10 +174,10 @@ extension RoadmapView {
         // glance stopped being read-only without mounting a single view --
         // link runs are attributes, so functionality is as free as decoration.
         for idx in order {
-            guard idx < phases.count else { continue }
-            let ph = phases[idx]
-            let st = ph.status ?? "later"
-            // Where this phase's line starts, so the paragraph style can be
+            guard idx < missions.count else { continue }
+            let mission = missions[idx]
+            let st = mission.status ?? "later"
+            // Where this mission's line starts, so the paragraph style can be
             // applied across the WHOLE line below.
             let lineStart = out.length
             let pillRun = NSMutableAttributedString(
@@ -201,8 +201,8 @@ extension RoadmapView {
             // GLANCE: 96 chars is what a scannable row affords, and the full
             // title is one tap away in the editor.
             out.append(NSAttributedString(
-                string: "  " + String(ph.title.prefix(96))
-                    + (ph.title.count > 96 ? "\u{2026}" : ""),
+                string: "  " + String(mission.title.prefix(96))
+                    + (mission.title.count > 96 ? "\u{2026}" : ""),
                 attributes: [.font: body, .foregroundColor: NSColor.labelColor]))
             out.append(NSAttributedString(string: "\n"))
             // The paragraph style must cover the WHOLE line, not just the
@@ -218,7 +218,7 @@ extension RoadmapView {
             titlePara.firstLineHeadIndent = 4
             out.addAttribute(.paragraphStyle, value: titlePara,
                              range: NSRange(location: lineStart, length: out.length - lineStart))
-            for (ti, t) in (ph.tasks ?? []).prefix(4).enumerated() {
+            for (ti, t) in (mission.tasks ?? []).prefix(4).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
                 let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
                 // The GLYPH is the tap target, not the title: a checkbox-sized
@@ -234,7 +234,7 @@ extension RoadmapView {
                 // tabular so a column of them lines up and none of them
                 // compete with the task text.
                 out.append(NSAttributedString(
-                    string: " " + Self.taskNumber(phase: idx, task: ti),
+                    string: " " + Self.taskNumber(mission: idx, task: ti),
                     attributes: [.font: NSFont.monospacedDigitSystemFont(
                                     ofSize: small.pointSize - 1, weight: .regular),
                                  .foregroundColor: NSColor.tertiaryLabelColor]))
@@ -264,7 +264,7 @@ extension RoadmapView {
                                  range: NSRange(location: taskStart,
                                                 length: out.length - taskStart))
             }
-            // CARD the whole phase -- title plus its tasks -- with a status
+            // CARD the whole mission -- title plus its tasks -- with a status
             // stripe down the leading edge. This is the difference the owner
             // named between "modern" and "amateurish": cards and hierarchy,
             // not more views. It is drawn in drawBackground over the damaged
@@ -296,7 +296,7 @@ extension RoadmapView {
         return out
     }
 
-    /// The EDITOR document: every open phase with a status pill, its note, its
+    /// The EDITOR document: every open mission with a status pill, its note, its
     /// tasks, and a per-item action vocabulary -- one NSTextView for a list
     /// that runs to 190 entries.
     ///
@@ -304,7 +304,7 @@ extension RoadmapView {
     /// freeze, so it can never go back to composed rows. Pills and actions are
     /// attributes, so the editor gets richer WITHOUT getting heavier: the
     /// inversion the chat renderer proved and the glance inherited.
-    static func editorDoc(phases: [RoadmapPhase], order: [Int], selected: Int?,
+    static func editorDoc(missions: [RoadmapMission], order: [Int], selected: Int?,
                           style: EditorDocStyle = .init()) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: style.bodySize)
@@ -325,9 +325,9 @@ extension RoadmapView {
         }
 
         for idx in order {
-            guard idx < phases.count else { continue }
-            let ph = phases[idx]
-            let st = ph.status ?? "later"
+            guard idx < missions.count else { continue }
+            let mission = missions[idx]
+            let st = mission.status ?? "later"
             let isSel = idx == selected
             let cardStart = out.length
 
@@ -342,26 +342,26 @@ extension RoadmapView {
             out.append(run("  #\(idx + 1)", .systemFont(ofSize: style.bodySize - 1, weight: .medium),
                            .controlAccentColor, link: glanceLink("mission", idx)))
             // The TITLE opens the PHASE DETAIL (owner: "being able to double
-            // click on a roadmap item to view a more detailed phase"). The
+            // click on a roadmap item to view a more detailed mission"). The
             // NUMBER keeps toggling the inline live row, so the existing
             // affordance is untouched and the two are distinguishable.
-            // Single click, matching the milestone precedent: a link run in a
+            // Single click, matching the campaign precedent: a link run in a
             // document is discoverable where a double-click on text is not.
-            out.append(run("  " + String(ph.title.prefix(280))
-                           + (ph.title.count > 280 ? "\u{2026}" : ""),
+            out.append(run("  " + String(mission.title.prefix(280))
+                           + (mission.title.count > 280 ? "\u{2026}" : ""),
                            isSel ? .systemFont(ofSize: style.bodySize, weight: .semibold) : body,
                            .labelColor, after: 3, link: glanceLink("pdetail", idx)))
-            // Per-phase actions, quiet until you look for them. All four read
+            // Per-mission actions, quiet until you look for them. All four read
             // as ONE cluster of glyphs rather than a word followed by three
             // symbols -- "edit ↑ ↓ ×" made the busiest line on the page look
             // like debug output.
             //
             // The DUE CHIP sits before them: it is information, not an action,
             // and it reads with the title rather than with the controls.
-            if let due = ph.due, let chip = dueChip(due) {
+            if let due = mission.due, let chip = dueChip(due) {
                 out.append(run("  " + chip.text, small, chip.color))
             }
-            if let sync = phaseSyncLabel(ph) {
+            if let sync = missionSyncLabel(mission) {
                 out.append(run("   " + sync, small, .tertiaryLabelColor))
             }
             out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("mission", idx)))
@@ -372,22 +372,22 @@ extension RoadmapView {
             out.append(run("  \u{2197}", small, .tertiaryLabelColor,
                            link: glanceLink("promote", idx)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
-                           link: glanceLink("rmphase", idx)))
+                           link: glanceLink("rmmission", idx)))
             out.append(NSAttributedString(string: "\n"))
 
-            if let note = ph.note, !note.isEmpty {
+            if let note = mission.note, !note.isEmpty {
                 out.append(run(String(note.prefix(style.noteCap))
                                + (note.count > style.noteCap ? "\u{2026}" : ""),
                                small, .secondaryLabelColor, indent: 18, after: 4))
                 out.append(NSAttributedString(string: "\n"))
             }
 
-            for (ti, t) in (ph.tasks ?? []).enumerated() {
+            for (ti, t) in (mission.tasks ?? []).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
                 let color = g.color == .secondary ? NSColor.secondaryLabelColor : NSColor(g.color)
                 out.append(run("    " + docTaskGlyph(t.effectiveState), small, color,
                                indent: 18, link: glanceLink("task", idx, ti)))
-                out.append(run(" " + Self.taskNumber(phase: idx, task: ti),
+                out.append(run(" " + Self.taskNumber(mission: idx, task: ti),
                                NSFont.monospacedDigitSystemFont(ofSize: small.pointSize - 1,
                                                                 weight: .regular),
                                .tertiaryLabelColor, indent: 18))
@@ -396,11 +396,11 @@ extension RoadmapView {
                                link: glanceLink("rmtask", idx, ti)))
                 out.append(NSAttributedString(string: "\n"))
             }
-            // CARD the phase, same decoration the glance uses, so the two
+            // CARD the mission, same decoration the glance uses, so the two
             // roadmap surfaces stop being two visual languages over the same
             // data -- which was the owner's original complaint about this pane
             // and became sharper once the glance got cards first. A SELECTED
-            // phase reads as raised rather than as a different kind of object.
+            // mission reads as raised rather than as a different kind of object.
             DocDecor.applyCard(out,
                                CardDecoration(
                                   fill: NSColor.textBackgroundColor
@@ -431,10 +431,10 @@ extension RoadmapView {
         URL(string: b < 0 ? "commandem://\(action)/\(a)" : "commandem://\(action)/\(a)/\(b)")!
     }
 
-    /// A phase's due date as a short chip plus its urgency colour.
+    /// A mission's due date as a short chip plus its urgency colour.
     ///
     /// The CLI has always accepted `roadmap --set N --due`; the app never
-    /// showed it, so a dated phase looked identical to an undated one and the
+    /// showed it, so a dated mission looked identical to an undated one and the
     /// at-risk count could read zero while work was overdue. Colour follows
     /// the same three bands the board uses: overdue, due soon, and neither.
     static func dueChip(_ due: String, today: Date = Date()) -> (text: String, color: NSColor)? {
@@ -455,14 +455,14 @@ extension RoadmapView {
         return (label, .tertiaryLabelColor)
     }
 
-    /// Every phase aligned to a milestone, grouped by status. Pure so the
+    /// Every mission aligned to a campaign, grouped by status. Pure so the
     /// association + grouping contract is testable without a view
-    /// (MilestoneDetailTests). Phases link to a milestone by TITLE
-    /// (RoadmapPhase.milestone), which is the registry's own model.
-    static func milestonePhases(_ m: RoadmapMilestone, _ phases: [RoadmapPhase])
+    /// (CampaignDetailTests). Missions link to a campaign by TITLE
+    /// (RoadmapMission.campaign), which is the registry's own model.
+    static func campaignMissions(_ m: RoadmapCampaign, _ missions: [RoadmapMission])
         -> (now: [Int], next: [Int], other: [Int], done: [Int]) {
         var now: [Int] = [], nxt: [Int] = [], other: [Int] = [], done: [Int] = []
-        for (i, p) in phases.enumerated() where (p.milestone ?? "") == m.title {
+        for (i, p) in missions.enumerated() where (p.campaign ?? "") == m.title {
             switch p.status {
             case "now":  now.append(i)
             case "next": nxt.append(i)
@@ -474,16 +474,16 @@ extension RoadmapView {
     }
 
     /// The PHASE DETAIL document (owner: "being able to double click on a
-    /// roadmap item to view a more detailed phase"). The list view truncates
+    /// roadmap item to view a more detailed mission"). The list view truncates
     /// hard -- a 280-char title slice, a clipped note, a task COUNT, a comment
-    /// COUNT -- because it has to stay scannable at 190 phases. This is where
+    /// COUNT -- because it has to stay scannable at 190 missions. This is where
     /// the untruncated content lives: the full title and note, every task with
     /// its real state, and the whole comment thread.
     ///
     /// A document, not composed rows, for the same reason as everything else on
-    /// this surface: a phase can carry dozens of tasks and comments.
-    static func phaseDetailDoc(_ p: RoadmapPhase, index: Int,
-                               milestones: [RoadmapMilestone]) -> NSAttributedString {
+    /// this surface: a mission can carry dozens of tasks and comments.
+    static func missionDetailDoc(_ p: RoadmapMission, index: Int,
+                               campaigns: [RoadmapCampaign]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let small = NSFont.systemFont(ofSize: 10)
         let body = NSFont.systemFont(ofSize: 12)
@@ -513,8 +513,8 @@ extension RoadmapView {
 
         var meta: [String] = []
         if let d = p.due, !d.isEmpty { meta.append("due \(d)") }
-        if let m = p.milestone, !m.isEmpty {
-            let n = milestones.firstIndex(where: { $0.title == m }).map { "C\($0 + 1) " } ?? ""
+        if let m = p.campaign, !m.isEmpty {
+            let n = campaigns.firstIndex(where: { $0.title == m }).map { "C\($0 + 1) " } ?? ""
             meta.append("supports \(n)\(m)")
         }
         if !meta.isEmpty {
@@ -588,13 +588,13 @@ extension RoadmapView {
         return out
     }
 
-    /// The MILESTONE DETAIL document (owner: "if i double click on a milestone
-    /// ... view all of the phases associated with it, completed phases
+    /// The MILESTONE DETAIL document (owner: "if i double click on a campaign
+    /// ... view all of the missions associated with it, completed missions
     /// associated with it, and a lot more detail"). A document, not composed
-    /// rows -- a milestone can carry dozens of phases, which is exactly the
+    /// rows -- a campaign can carry dozens of missions, which is exactly the
     /// scrolled-region case the doctrine binds.
-    static func milestoneDetailDoc(_ m: RoadmapMilestone, index: Int,
-                                   phases: [RoadmapPhase]) -> NSAttributedString {
+    static func campaignDetailDoc(_ m: RoadmapCampaign, index: Int,
+                                   missions: [RoadmapMission]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let small = NSFont.systemFont(ofSize: 10)
         let body = NSFont.systemFont(ofSize: 12)
@@ -612,7 +612,7 @@ extension RoadmapView {
         }
 
         let tint = statusNSColor(m.status ?? "")
-        let g = milestonePhases(m, phases)
+        let g = campaignMissions(m, missions)
         let total = g.now.count + g.next.count + g.other.count + g.done.count
 
         // Header: status pill + title.
@@ -630,15 +630,15 @@ extension RoadmapView {
             out.append(NSAttributedString(string: "\n"))
         }
 
-        // Progress from the ACTUAL aligned phases, not the stored counters --
-        // the stored phases_done/total can drift; the phase list cannot.
+        // Progress from the ACTUAL aligned missions, not the stored counters --
+        // the stored missions_done/total can drift; the mission list cannot.
         let doneN = g.done.count
         out.append(DocDecor.bar(total > 0 ? CGFloat(doneN) / CGFloat(total) : 0, tint: tint))
         out.append(line("  \(doneN)/\(total) missions complete", small, .secondaryLabelColor, before: 6))
         out.append(NSAttributedString(string: "\n"))
 
-        // The milestone's own comment thread, above its phases: it is commentary
-        // on the GOAL, not on any one phase under it.
+        // The campaign's own comment thread, above its missions: it is commentary
+        // on the GOAL, not on any one mission under it.
         if let cs = m.comments, !cs.isEmpty {
             out.append(line("COMMENTS  (\(cs.count))",
                             .systemFont(ofSize: 9, weight: .semibold),
@@ -654,9 +654,9 @@ extension RoadmapView {
             }
         }
         // NB the thread is emitted ABOVE this early return on purpose: a
-        // milestone can have comments and no phases yet (a goal recorded before
+        // campaign can have comments and no missions yet (a goal recorded before
         // any work is aligned to it), and returning first dropped the thread
-        // entirely -- caught by testMilestoneCommentThreadRendersInFull.
+        // entirely -- caught by testCampaignCommentThreadRendersInFull.
         if total == 0 {
             out.append(line("No missions are aligned to this campaign yet. Use a mission's campaign chip to align one.",
                             body, .tertiaryLabelColor, before: 10))
@@ -671,7 +671,7 @@ extension RoadmapView {
                             .tertiaryLabelColor, before: 12, after: 4))
             out.append(NSAttributedString(string: "\n"))
             for i in idxs {
-                let p = phases[i]
+                let p = missions[i]
                 let start = out.length
                 out.append(line("#\(i + 1)  " + String(p.title.prefix(70)),
                                 body, .labelColor, indent: 8))
@@ -689,7 +689,7 @@ extension RoadmapView {
                                     .tertiaryLabelColor, indent: 8))
                 }
                 out.append(NSAttributedString(string: "\n"))
-                // Whole entry is a link to that phase, so the detail navigates.
+                // Whole entry is a link to that mission, so the detail navigates.
                 out.addAttribute(.link, value: URL(string: "commandem://mission/\(i)")!,
                                  range: NSRange(location: start, length: out.length - start))
                 DocDecor.applyCard(out,
@@ -727,7 +727,7 @@ extension RoadmapView {
 /// (`lastReassign=second[companion] 7.7s ago (mid-wedge)` on a launch whose
 /// mount landed at +4.7s) -- the pre-registered falsifiable prediction from
 /// build 1220 confirmed. MOUNTING the full RoadmapView beside every chat --
-/// building + laying out its LazyVStack scaffold, milestone rows, and
+/// building + laying out its LazyVStack scaffold, campaign rows, and
 /// interactive machinery -- is what wedges main for 5.5s, probabilistically
 /// with load (a 3.8h-clean run mounted the same view without wedging once).
 /// Scroll conversions, selection removal, and click-to-add each removed a
@@ -735,10 +735,10 @@ extension RoadmapView {
 /// whole tree regardless.
 ///
 /// So the companion stops mounting that tree. A glance beside the chat needs
-/// glance content: the next action and the open phases, as DOCUMENTS -- a
+/// glance content: the next action and the open missions, as DOCUMENTS -- a
 /// header row, one capped Text, one document Text, a done-count line. No
-/// LazyVStack, no ForEach, no milestones section, no TextFields, no
-/// interactive rows. Everything deeper is one click away: any phase link (or
+/// LazyVStack, no ForEach, no campaigns section, no TextFields, no
+/// interactive rows. Everything deeper is one click away: any mission link (or
 /// the expand button) opens the FULL RoadmapView in the primary pane's
 /// Roadmap tab -- which also auto-hides this companion (the existing
 /// tab != .roadmap guard), so glance -> editor is a single motion, and the
@@ -752,30 +752,30 @@ struct RoadmapGlanceView: View {
     /// Hermetic snapshot seam, mirroring RoadmapView's.
     var preview: RoadmapPreview? = nil
 
-    @State private var phases: [RoadmapPhase] = []
-    @State private var milestones: [RoadmapMilestone] = []
+    @State private var missions: [RoadmapMission] = []
+    @State private var campaigns: [RoadmapCampaign] = []
     @State private var nextAction = ""
     @State private var loading = true
     /// Same maintained index as the full pane: bumped where data is ASSIGNED,
     /// so the document memo is keyed in O(1) rather than by re-hashing every
-    /// phase on every render.
+    /// mission on every render.
     @State private var dataGen = 0
     /// mtime of the manifest we last reloaded for (the live-update watch).
     @State private var manifestStamp: Date?
 
-    @State private var newPhase = ""
+    @State private var newMission = ""
     @State private var adding = false
 
-    /// Add a phase from the glance. Lands as `next` -- a thought captured
+    /// Add a mission from the glance. Lands as `next` -- a thought captured
     /// beside the chat is queued work, not current work, and promoting it is
     /// one tap on its pill.
-    private func addPhase() async {
-        let t = newPhase.trimmingCharacters(in: .whitespaces)
+    private func addMission() async {
+        let t = newMission.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
         adding = true
         _ = await CommandemExec.capture(commandemPath: model.commandemPath,
                                         ["roadmap", project, "--add", t, "--status", "next"])
-        newPhase = ""
+        newMission = ""
         adding = false
         await refresh()
     }
@@ -789,12 +789,12 @@ struct RoadmapGlanceView: View {
         await refresh()
     }
 
-    /// Cycle a phase now -> next -> later -> done -> now. The editor offers a
+    /// Cycle a mission now -> next -> later -> done -> now. The editor offers a
     /// picker; a glance wants one tap, and this order is how work moves.
     private func cycleStatus(_ idx: Int) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         let order = ["now", "next", "later", "done"]
-        let cur = phases[idx].status ?? "later"
+        let cur = missions[idx].status ?? "later"
         let nextStatus = order[((order.firstIndex(of: cur) ?? 2) + 1) % order.count]
         _ = await CommandemExec.capture(
             commandemPath: model.commandemPath,
@@ -812,9 +812,9 @@ struct RoadmapGlanceView: View {
               let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
         else { return }
         RoadmapView.roadmapCache.set(project, decoded)
-        if phases != decoded.phases { phases = decoded.phases; dataGen &+= 1 }
-        let ms = decoded.milestones ?? []
-        if milestones != ms { milestones = ms; dataGen &+= 1 }
+        if missions != decoded.missions { missions = decoded.missions; dataGen &+= 1 }
+        let ms = decoded.campaigns ?? []
+        if campaigns != ms { campaigns = ms; dataGen &+= 1 }
     }
 
     var body: some View {
@@ -842,17 +842,17 @@ struct RoadmapGlanceView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(3)
             }
-            if loading && phases.isEmpty {
+            if loading && missions.isEmpty {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, Space.md)
-            } else if phases.isEmpty {
+            } else if missions.isEmpty {
                 Text("No roadmap missions yet. Open the full roadmap to add one.")
                     .font(.caption).foregroundStyle(.secondary)
             } else {
-                let split = RoadmapView.workflowSplit(phases)
+                let split = RoadmapView.workflowSplit(missions)
                 // A GLANCE shows the working set, not the roadmap: the first
-                // dozen open phases in workflow order. The cap is what makes
+                // dozen open missions in workflow order. The cap is what makes
                 // the glance cheap (an uncapped eager document once cost MORE
                 // to mount than the LazyVStack it replaced).
                 let shown = Array(split.interactive.prefix(12))
@@ -862,7 +862,7 @@ struct RoadmapGlanceView: View {
                     // rebuild here is paid on every publish in the app.
                     text: DocMemo.doc("roadmap.glance",
                                       key: RoadmapView.genKey(dataGen, 4, shown.count)) {
-                        RoadmapView.glanceDoc(phases: phases, milestones: milestones,
+                        RoadmapView.glanceDoc(missions: missions, campaigns: campaigns,
                                               order: shown,
                                               hiddenOpen: split.interactive.count - shown.count,
                                               doneCount: split.done.count)
@@ -879,7 +879,7 @@ struct RoadmapGlanceView: View {
                             guard let pi = Int(parts.first ?? "") else { return true }
                             Task { await cycleStatus(pi) }
                         default:
-                            // Anything else (a phase number, a milestone) is a
+                            // Anything else (a mission number, a campaign) is a
                             // request for the full editor.
                             onOpenFull()
                         }
@@ -890,11 +890,11 @@ struct RoadmapGlanceView: View {
             // ADD FROM THE GLANCE. ClickToAddField renders a button at rest,
             // so the glance keeps zero resting text machinery (the mount cost
             // that made the companion the launch wedge) and still lets you
-            // capture a phase the moment you think of it -- which is the whole
+            // capture a mission the moment you think of it -- which is the whole
             // point of a roadmap panel sitting beside the chat.
-            ClickToAddField(placeholder: "Add a mission…", text: $newPhase,
+            ClickToAddField(placeholder: "Add a mission…", text: $newMission,
                             disabled: adding) {
-                Task { await addPhase() }
+                Task { await addMission() }
             }
             .padding(.top, 2)
             Spacer(minLength: 0)
@@ -912,7 +912,7 @@ struct RoadmapGlanceView: View {
                 guard let now, now != manifestStamp else { continue }
                 manifestStamp = now
                 // Someone else wrote the roadmap -- an agent finishing a
-                // phase, a CLI edit, a sync. Drop the cache (keyed by project,
+                // mission, a CLI edit, a sync. Drop the cache (keyed by project,
                 // not content) and reload.
                 RoadmapView.roadmapCache.invalidate(project)
                 await refresh()
@@ -920,16 +920,16 @@ struct RoadmapGlanceView: View {
         }
         .task(id: project) {
             if let preview {
-                phases = preview.phases
-                milestones = preview.milestones
+                missions = preview.missions
+                campaigns = preview.campaigns
                 dataGen &+= 1
                 nextAction = preview.next
                 loading = false
                 return
             }
             if let hit = RoadmapView.roadmapCache.cached(project) {
-                phases = hit.value.phases
-                milestones = hit.value.milestones ?? []
+                missions = hit.value.missions
+                campaigns = hit.value.campaigns ?? []
                 dataGen &+= 1
                 nextAction = (hit.value.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 loading = false
@@ -942,9 +942,9 @@ struct RoadmapGlanceView: View {
                   let decoded = try? JSONDecoder().decode(RoadmapPayload.self, from: data)
             else { return }   // glance: an error is an empty panel, the editor explains
             RoadmapView.roadmapCache.set(project, decoded)
-            if phases != decoded.phases { phases = decoded.phases }
-            let ms = decoded.milestones ?? []
-            if milestones != ms { milestones = ms }
+            if missions != decoded.missions { missions = decoded.missions }
+            let ms = decoded.campaigns ?? []
+            if campaigns != ms { campaigns = ms }
             let next = (decoded.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             if nextAction != next { nextAction = next }
         }
@@ -960,14 +960,14 @@ struct RoadmapView: View {
     // Hermetic preview/snapshot seam: when set, the view renders this fixture
     // instead of shelling the CLI, so the UI-audit harness is deterministic.
     var preview: RoadmapPreview? = nil
-    // Preview-only: pre-select an open phase (stored index) so a snapshot can
-    // exercise the selected-phase live-row / document splice -- the repro for
+    // Preview-only: pre-select an open mission (stored index) so a snapshot can
+    // exercise the selected-mission live-row / document splice -- the repro for
     // the note-overlap bug the owner screenshotted.
     var previewSelect: Int? = nil
 
-    @State private var showAllPhases = false
+    @State private var showAllMissions = false
 
-    @State private var phases: [RoadmapPhase] = []
+    @State private var missions: [RoadmapMission] = []
     /// Runtime switch for the equatable-sections A/B.
     ///
     /// Absolute timings are not comparable across runs on a machine that is
@@ -989,9 +989,9 @@ struct RoadmapView: View {
 
     /// The pane body's stack.
     ///
-    /// Plain, for the same reason the phase stack is (see phaseStack): this
+    /// Plain, for the same reason the mission stack is (see missionStack): this
     /// holds SEVEN section children -- pulse, banner, health, suggestion,
-    /// milestones, phases, doc companion -- not a long list, so laziness buys
+    /// campaigns, missions, doc companion -- not a long list, so laziness buys
     /// nothing and costs the ScrollView a lazy child it cannot size cheaply.
     /// The 2026-08-25 20:28Z wedge still showed 255 samples in
     /// placeSubviews(... nearestVisibleRect:) AFTER the inner stack was
@@ -1007,14 +1007,14 @@ struct RoadmapView: View {
 
     /// A/B seam for the nested-lazy-stack fix (CompanionSlotProbeTests).
     /// Ships false (plain VStack); the probe flips it to measure the old arm.
-    nonisolated(unsafe) static var lazyPhaseStackForTesting = false
+    nonisolated(unsafe) static var lazyMissionStackForTesting = false
 
-    /// The phase section's stack.
+    /// The mission section's stack.
     ///
     /// PLAIN, not lazy -- and the reason it WAS lazy is now obsolete. The
-    /// original: 61 phases x a nested HStack>VStack>HStack row each carrying a
+    /// original: 61 missions x a nested HStack>VStack>HStack row each carrying a
     /// Menu turned sizeThatFits into an exponential blowup, so it was made
-    /// lazy to materialise only visible rows. Since then the phases became
+    /// lazy to materialise only visible rows. Since then the missions became
     /// DOCUMENTS (openDocText / doneDocText / editorDocSegment), so this stack
     /// holds a handful of children rather than sixty rows: the laziness
     /// stopped paying for itself while still costing the nesting.
@@ -1028,8 +1028,8 @@ struct RoadmapView: View {
     /// ScrollViewLayoutComputer, with 1440 of 4032 main samples inside one
     /// flushTransactions.
     @ViewBuilder
-    static func phaseStack<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        if lazyPhaseStackForTesting {
+    static func missionStack<C: View>(@ViewBuilder _ content: () -> C) -> some View {
+        if lazyMissionStackForTesting {
             LazyVStack(alignment: .leading, spacing: Space.sm, content: content)
         } else {
             VStack(alignment: .leading, spacing: Space.sm, content: content)
@@ -1060,14 +1060,14 @@ struct RoadmapView: View {
     /// The roadmap's own scroll proxy, for the pulse strip's jumps.
     @State private var scrollProxy: ScrollViewProxy?
 
-    /// Anchor id for a phase row/segment, so a jump can target one phase.
-    static func anchorID(_ idx: Int) -> String { "phase-\(idx)" }
+    /// Anchor id for a mission row/segment, so a jump can target one mission.
+    static func anchorID(_ idx: Int) -> String { "mission-\(idx)" }
 
     /// Jump to what a pulse stat counts.
     ///
     /// Keys come from RoadmapPulseStrip: now / next / risk / done. Three are
     /// plain status matches. "risk" is NOT a status -- RoadmapPulse.compute
-    /// derives it from DUE DATES across BOTH phases and milestones, so the
+    /// derives it from DUE DATES across BOTH missions and campaigns, so the
     /// jump resolves through the same predicate rather than a status match.
     /// Getting that wrong would land the reader somewhere unrelated to the
     /// number they clicked, which is worse than not being clickable.
@@ -1075,12 +1075,12 @@ struct RoadmapView: View {
         switch key {
         case "risk":
             // Prefer an overdue/at-risk PHASE (there is a row to land on);
-            // milestone-only risk scrolls to the milestones section instead.
-            if let idx = Self.firstAtRiskPhase(phases) {
+            // campaign-only risk scrolls to the campaigns section instead.
+            if let idx = Self.firstAtRiskMission(missions) {
                 select(idx)
             } else {
                 withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
-                    scrollProxy?.scrollTo(Self.milestonesAnchor, anchor: .top)
+                    scrollProxy?.scrollTo(Self.campaignsAnchor, anchor: .top)
                 }
             }
         case "done":
@@ -1089,32 +1089,32 @@ struct RoadmapView: View {
                 scrollProxy?.scrollTo(Self.doneAnchor, anchor: .top)
             }
         default:
-            if let idx = phases.firstIndex(where: { $0.status == key }) { select(idx) }
+            if let idx = missions.firstIndex(where: { $0.status == key }) { select(idx) }
         }
     }
 
-    /// Focus a roadmap reference tapped in chat ("phase 4", "#4.2", "M2").
+    /// Focus a roadmap reference tapped in chat ("mission 4", "#4.2", "M2").
     ///
     /// References are 1-BASED, matching both the pane's own "#4" labels and
     /// the CLI's addressing (`--set 4 --toggle-task 2`), so they convert with
     /// a -1. An out-of-range reference is IGNORED rather than clamped: an
-    /// agent citing "#99" of a 20-phase roadmap is mistaken, and silently
-    /// selecting the last phase would look like agreement.
+    /// agent citing "#99" of a 20-mission roadmap is mistaken, and silently
+    /// selecting the last mission would look like agreement.
     ///
-    /// A TASK reference resolves to its PHASE, because selecting the phase is
-    /// how its checklist becomes visible -- "4.2" opens phase 4, where task 2
+    /// A TASK reference resolves to its PHASE, because selecting the mission is
+    /// how its checklist becomes visible -- "4.2" opens mission 4, where task 2
     /// is. Pinpointing one checkbox would mean splitting the document back
     /// into rows, which is the thing that wedged.
     func focus(_ ref: TranscriptDoc.RoadmapRef) {
-        if let m = ref.milestone {
-            guard m >= 1, m <= milestones.count else { return }
+        if let m = ref.campaign {
+            guard m >= 1, m <= campaigns.count else { return }
             withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
-                scrollProxy?.scrollTo(Self.milestonesAnchor, anchor: .top)
+                scrollProxy?.scrollTo(Self.campaignsAnchor, anchor: .top)
             }
-            detailMilestone = MilestoneRef(index: m - 1)
+            detailCampaign = CampaignRef(index: m - 1)
             return
         }
-        guard let p = ref.phase, p >= 1, p <= phases.count else { return }
+        guard let p = ref.mission, p >= 1, p <= missions.count else { return }
         select(p - 1)
     }
 
@@ -1125,13 +1125,13 @@ struct RoadmapView: View {
         }
     }
 
-    /// The first phase RoadmapPulse would count as at-risk: same rule
+    /// The first mission RoadmapPulse would count as at-risk: same rule
     /// (not done, has a due date, due today-or-past or inside dueSoonDays),
     /// so the stat and the jump can never disagree. Pure + unit-pinned.
-    static func firstAtRiskPhase(_ phases: [RoadmapPhase],
+    static func firstAtRiskMission(_ missions: [RoadmapMission],
                                  today: Date = Date()) -> Int? {
-        phases.firstIndex { ph in
-            guard ph.status != "done", let due = ph.due, !due.isEmpty,
+        missions.firstIndex { mission in
+            guard mission.status != "done", let due = mission.due, !due.isEmpty,
                   let d = RoadmapPulse.isoDayForJump(due) else { return false }
             let days = Calendar.current.dateComponents(
                 [.day], from: Calendar.current.startOfDay(for: today),
@@ -1140,56 +1140,56 @@ struct RoadmapView: View {
         }
     }
 
-    static let milestonesAnchor = "roadmap-milestones"
+    static let campaignsAnchor = "roadmap-campaigns"
     static let doneAnchor = "roadmap-done"
 
-    /// Which phase title is currently an editable TextField (nil = none).
-    /// See PhaseTitleField: idle rows must stay plain Text so the pane does
-    /// not host one AppKit representable per phase.
+    /// Which mission title is currently an editable TextField (nil = none).
+    /// See MissionTitleField: idle rows must stay plain Text so the pane does
+    /// not host one AppKit representable per mission.
     @State private var editingTitleIdx: Int?
-    @State private var milestones: [RoadmapMilestone] = []
+    @State private var campaigns: [RoadmapCampaign] = []
     @State private var nextAction = ""
-    @State private var newMilestone = ""
+    @State private var newCampaign = ""
     @State private var loading = true
     @State private var noManifest = false
     @State private var loadError: String?
     @State private var newTitle = ""
     @State private var busy = false
-    @State private var taskDrafts: [Int: String] = [:]   // per-phase "add task" drafts
-    @State private var commentDrafts: [Int: String] = [:] // per-phase "add comment" drafts
+    @State private var taskDrafts: [Int: String] = [:]   // per-mission "add task" drafts
+    @State private var commentDrafts: [Int: String] = [:] // per-mission "add comment" drafts
     @State private var dueDrafts: [Int: String] = [:]
-    @State private var expandedNotes: Set<Int> = []      // phases whose full note is shown
+    @State private var expandedNotes: Set<Int> = []      // missions whose full note is shown
     // The done tail shows the 10 most-recent (newest first) by default; this
     // reveals the rest for the session (owner: "show like the 10 more recent
     // ... with the option to expand"). The persistent pref below overrides it.
     @State private var showAllDone = false
     // Owner pref: always show the FULL done section (skip the 10-cap).
     @AppStorage("commandem.roadmapAlwaysExpandDone") private var alwaysExpandDone = false
-    // The default number of recent done phases shown before "Show all".
+    // The default number of recent done missions shown before "Show all".
     private static let doneRecentCap = 10
-    // The one phase whose milestone-link popover is open (design (b): a single
+    // The one mission whose campaign-link popover is open (design (b): a single
     // shared presentation instead of a per-row eager Menu adaptor).
     @State private var supportsPickerFor: Int?
     @State private var duePickerFor: Int?
     @State private var syncStatus = ""
-    /// The milestone whose DETAIL sheet is open (owner: "double click on a
-    /// milestone ... view all of the phases associated with it"). Identifiable
+    /// The campaign whose DETAIL sheet is open (owner: "double click on a
+    /// campaign ... view all of the missions associated with it"). Identifiable
     /// wrapper so `.sheet(item:)` drives it -- nil means closed.
-    @State private var detailMilestone: MilestoneRef?
-    /// The phase whose DETAIL sheet is open. Same Identifiable-wrapper pattern
-    /// as detailMilestone -- nil means closed.
-    @State private var detailPhase: PhaseRef?
+    @State private var detailCampaign: CampaignRef?
+    /// The mission whose DETAIL sheet is open. Same Identifiable-wrapper pattern
+    /// as detailCampaign -- nil means closed.
+    @State private var detailMission: MissionRef?
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
     @State private var suggesting = false
     // Control density (Settings > Appearance): sizes the status badges, the
-    // milestone chip, and the per-row action buttons. Observed so a change
+    // campaign chip, and the per-row action buttons. Observed so a change
     // re-renders live; dim() routes through effective() so the snapshot
     // harness's override wins over the stored pref.
     @AppStorage(ControlDensityPrefs.key) private var densityRaw = ControlDensityPrefs.defaultName
-    // The project's ROADMAP.md, surfaced read-only below the phases (the "bridge
-    // both": a markdown roadmap edit shows here without touching the phases).
+    // The project's ROADMAP.md, surfaced read-only below the missions (the "bridge
+    // both": a markdown roadmap edit shows here without touching the missions).
     @State private var doc: RoadmapDoc?
     @State private var docExpanded = false
 
@@ -1240,7 +1240,7 @@ struct RoadmapView: View {
         // reference mailbox.
         //
         // BOTH copies of this loop had landed in the GLANCE, so the live
-        // update shipped in phase 241 never ran in the pane that is actually
+        // update shipped in mission 241 never ran in the pane that is actually
         // the default companion -- the reports it was meant to fix would have
         // persisted here regardless of the memo-generation bug fixed beside
         // it. Found by checking which struct each site was in rather than
@@ -1251,17 +1251,17 @@ struct RoadmapView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: RoadmapManifestWatch.interval)
                 if Task.isCancelled { break }
-                // A reference tapped in chat ("phase 4", "#4.2", "M2") lands
+                // A reference tapped in chat ("mission 4", "#4.2", "M2") lands
                 // in the shared view state. Picked up HERE rather than through
                 // @ObservedObject: this loop already ticks, and observing
                 // ProjectViewState from this view would mean threading it in
                 // just to receive one occasional message.
                 let vs = ChatRegistry.shared.viewState(for: project)
-                // Only consume once the phases are loaded: a focus set BEFORE the
+                // Only consume once the missions are loaded: a focus set BEFORE the
                 // roadmap finished loading (e.g. a commandem://roadmap deep link to
                 // a not-yet-open project) would otherwise be consumed while
-                // phases is empty and silently dropped by focus()'s range guard.
-                if let ref = vs.roadmapFocus, !phases.isEmpty || !milestones.isEmpty {
+                // missions is empty and silently dropped by focus()'s range guard.
+                if let ref = vs.roadmapFocus, !missions.isEmpty || !campaigns.isEmpty {
                     vs.roadmapFocus = nil       // consume: fire once, not per tick
                     focus(ref)
                 }
@@ -1274,8 +1274,8 @@ struct RoadmapView: View {
         }
         .task(id: project) {
             if let preview {
-                phases = preview.phases
-                milestones = preview.milestones
+                missions = preview.missions
+                campaigns = preview.campaigns
                 nextAction = preview.next
                 health = HealthSummary(passed: preview.passed, total: preview.total,
                                        failing: preview.failing)
@@ -1290,7 +1290,7 @@ struct RoadmapView: View {
             // data. Reset the transient per-project drafts here so they don't
             // carry over from the previous project (what .id gave for free).
             newTitle = ""
-            newMilestone = ""
+            newCampaign = ""
             taskDrafts = [:]
             await reload(useCache: true)
         }
@@ -1403,7 +1403,7 @@ struct RoadmapView: View {
     }
 
     private var body_: some View {
-        // LAZY, and this level is the one that matters. phaseList below is
+        // LAZY, and this level is the one that matters. missionList below is
         // already a LazyVStack with a row cap -- and the app still froze here
         // (99% CPU, pane=detail:Roadmap, live sample naming this ScrollView
         // chain). The reason: laziness is defeated by ANY non-lazy ancestor,
@@ -1413,7 +1413,7 @@ struct RoadmapView: View {
         // to materialize all of its rows anyway. The cap bounded the row
         // COUNT while this ancestor kept re-laying out everything each pass.
         //
-        // The rule, now learned twice (see phaseList's own note): a lazy
+        // The rule, now learned twice (see missionList's own note): a lazy
         // container is not a bound unless the whole chain above it is lazy
         // too. Check the ancestors, not just the list.
         Self.bodyStack {
@@ -1422,7 +1422,7 @@ struct RoadmapView: View {
             // It sits ABOVE the suggested next action on purpose -- "what
             // should I do next" is only answerable once you know what is
             // already open.
-            // Also memoized: compute() walks every phase and milestone, and it
+            // Also memoized: compute() walks every mission and campaign, and it
             // ran on every body evaluation for a number that changes only when
             // the roadmap does.
             if Self.section("pulse") {
@@ -1430,26 +1430,26 @@ struct RoadmapView: View {
                 // jump to the associated section"). The strip was already
                 // built with an onFilter hook and nothing ever passed one, so
                 // four obvious affordances sat inert. Each stat now scrolls to
-                // the first phase of that status, or to the section that holds
+                // the first mission of that status, or to the section that holds
                 // it. NOTE the strip is Equatable on `pulse` alone, which is
                 // what makes passing a fresh closure here safe -- the closure
                 // is excluded from == by design (a capturing closure would
                 // make equality always false and the conformance decorative).
                 Self.maybeEquatable(
-                    RoadmapPulseStrip(pulse: Self.memoPulse(phases: phases,
-                                                            milestones: milestones),
+                    RoadmapPulseStrip(pulse: Self.memoPulse(missions: missions,
+                                                            campaigns: campaigns),
                                       onFilter: { key in jump(to: key) }))
             }
             if Self.section("banner") { nextActionBanner }
             if Self.section("health"), let health { healthStrip(health) }
             if Self.section("suggest") { suggestionPanel }
-            if Self.section("milestones") { milestonesSection.id(Self.milestonesAnchor) }
-            if Self.section("phases") { phaseList }
+            if Self.section("campaigns") { campaignsSection.id(Self.campaignsAnchor) }
+            if Self.section("missions") { missionList }
             if Self.section("doc") { docCompanion }
         }
         .padding(14)
         // In-content layout-pass beacon (the 08:10Z coverage gap): the
-        // roadmap pane is the split default since phase 167, and without a
+        // roadmap pane is the split default since mission 167, and without a
         // beacon site its wedge lines read layout=+0/s even when roadmap
         // layout is iterating -- indistinguishable from pure starvation.
         // Inside the scroll content by construction (see LayoutBeaconProbe).
@@ -1465,24 +1465,24 @@ struct RoadmapView: View {
         }
     }
 
-    // MARK: milestones (the roadmap's backbone -- the goals phases roll up to)
+    // MARK: campaigns (the roadmap's backbone -- the goals missions roll up to)
 
-    @ViewBuilder private var milestonesSection: some View {
-        if !milestones.isEmpty || !phases.isEmpty {
+    @ViewBuilder private var campaignsSection: some View {
+        if !campaigns.isEmpty || !missions.isEmpty {
             VStack(alignment: .leading, spacing: Space.sm) {
                 Text("Campaigns").font(.headline)
-                if milestones.isEmpty {
+                if campaigns.isEmpty {
                     Text("No campaigns yet — the outcomes your missions roll up to. Add one to give the roadmap a backbone.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                // ONE document instead of N cards (see milestonesDoc). The
+                // ONE document instead of N cards (see campaignsDoc). The
                 // add-field below stays a view because you type into it.
                 DecoratedDocInlineView(
-                    text: DocMemo.doc("roadmap.milestones",
+                    text: DocMemo.doc("roadmap.campaigns",
                                       key: Self.genKey(dataGen, 1, 0)) {
-                        Self.milestonesDoc(milestones: milestones,
-                                           display: milestoneDisplay,
-                                           phases: phases)
+                        Self.campaignsDoc(campaigns: campaigns,
+                                           display: campaignDisplay,
+                                           missions: missions)
                     },
                     onLink: { url in
                         guard url.scheme == "commandem" else { return false }
@@ -1490,76 +1490,76 @@ struct RoadmapView: View {
                         guard let a = Int(parts.first ?? "") else { return true }
                         switch url.host {
                         case "mstatus":
-                            if a < milestones.count {
-                                Task { await setMilestoneStatus(a, nextStatus(after: milestones[a].status ?? "next")) }
+                            if a < campaigns.count {
+                                Task { await setCampaignStatus(a, nextStatus(after: campaigns[a].status ?? "next")) }
                             }
                         case "mchat":
-                            if a < milestones.count { sendToChat(milestonePrompt(milestones[a])) }
+                            if a < campaigns.count { sendToChat(campaignPrompt(campaigns[a])) }
                         case "mdetail":
-                            if a < milestones.count { detailMilestone = MilestoneRef(index: a) }
+                            if a < campaigns.count { detailCampaign = CampaignRef(index: a) }
                         case "mrm":
-                            pendingDeleteMilestone = a
-                        case "mission", "phase":
+                            pendingDeleteCampaign = a
+                        case "mission", "phase": // legacy deep-link host
                             selectedOpen = a
                         default:
                             return false
                         }
                         return true
                     })
-                if let del = pendingDeleteMilestone, del < milestones.count {
+                if let del = pendingDeleteCampaign, del < campaigns.count {
                     HStack(spacing: Space.sm) {
                         Text("Remove Campaign C\(del + 1)? Its missions become unaligned, not deleted.")
                             .font(.caption)
                         Button("Remove", role: .destructive) {
                             let i = del
-                            pendingDeleteMilestone = nil
-                            Task { await removeMilestone(i) }
+                            pendingDeleteCampaign = nil
+                            Task { await removeCampaign(i) }
                         }
                         .buttonStyle(.borderless).font(.caption)
-                        Button("Cancel") { pendingDeleteMilestone = nil }
+                        Button("Cancel") { pendingDeleteCampaign = nil }
                             .buttonStyle(.borderless).font(.caption)
                     }
                     .padding(6)
                     .background(RoundedRectangle(cornerRadius: Radius.sm)
                         .fill(StatusPalette.bad.opacity(0.12)))
                 }
-                ClickToAddField(placeholder: "Add a campaign…", text: $newMilestone,
-                                disabled: busy) { Task { await addMilestone() } }
+                ClickToAddField(placeholder: "Add a campaign…", text: $newCampaign,
+                                disabled: busy) { Task { await addCampaign() } }
                     .padding(.top, 2)
             }
-            .sheet(item: $detailPhase) { ref in
-                PhaseDetailSheet(
-                    phase: phases[min(ref.index, max(0, phases.count - 1))],
+            .sheet(item: $detailMission) { ref in
+                MissionDetailSheet(
+                    mission: missions[min(ref.index, max(0, missions.count - 1))],
                     index: ref.index,
-                    milestones: milestones,
+                    campaigns: campaigns,
                     project: project,
                     commandemPath: model.commandemPath,
-                    onWorkOnIt: { detailPhase = nil; sendToChat(phasePrompt(ref.index)) },
-                    onClose: { detailPhase = nil })
+                    onWorkOnIt: { detailMission = nil; sendToChat(missionPrompt(ref.index)) },
+                    onClose: { detailMission = nil })
             }
-            .sheet(item: $detailMilestone) { ref in
-                MilestoneDetailSheet(
-                    milestone: milestones[min(ref.index, max(0, milestones.count - 1))],
+            .sheet(item: $detailCampaign) { ref in
+                CampaignDetailSheet(
+                    campaign: campaigns[min(ref.index, max(0, campaigns.count - 1))],
                     index: ref.index,
-                    phases: phases,
-                    onSaveWhy: { why in Task { await setMilestoneWhy(ref.index, why) } },
-                    onOpenPhase: { i in
-                        detailMilestone = nil
+                    missions: missions,
+                    onSaveWhy: { why in Task { await setCampaignWhy(ref.index, why) } },
+                    onOpenMission: { i in
+                        detailCampaign = nil
                         selectedOpen = i
                     },
-                    onClose: { detailMilestone = nil })
+                    onClose: { detailCampaign = nil })
             }
         }
     }
 
     /// Memoized RoadmapPulse. Same reasoning as the documents: derived from
     /// the whole roadmap, changes only when the roadmap does.
-    static func memoPulse(phases: [RoadmapPhase],
-                          milestones: [RoadmapMilestone]) -> RoadmapPulse {
-        let key = docKey(phases: phases, milestones: milestones, order: [], selected: nil)
+    static func memoPulse(missions: [RoadmapMission],
+                          campaigns: [RoadmapCampaign]) -> RoadmapPulse {
+        let key = docKey(missions: missions, campaigns: campaigns, order: [], selected: nil)
         lockPulse.lock(); defer { lockPulse.unlock() }
         if cachedPulseKey == key, let p = cachedPulse { return p }
-        let p = RoadmapPulse.compute(phases: phases, milestones: milestones)
+        let p = RoadmapPulse.compute(missions: missions, campaigns: campaigns)
         cachedPulseKey = key; cachedPulse = p
         return p
     }
@@ -1567,14 +1567,14 @@ struct RoadmapView: View {
     private static var cachedPulseKey: Int?
     private static var cachedPulse: RoadmapPulse?
 
-    /// Which piece of the open-phase editor a document belongs to.
+    /// Which piece of the open-mission editor a document belongs to.
     ///
-    /// The editor renders as up to three pieces -- a document for the phases
+    /// The editor renders as up to three pieces -- a document for the missions
     /// ABOVE the selected one, the live editable row, a document for the ones
     /// BELOW -- and both documents used to go through DocMemo under the SAME
     /// site with a key that did not distinguish them. DocMemo holds one entry
     /// per site by design, so head cached and tail then "hit" and got HEAD'S
-    /// document back: the phases above the selection rendered twice and the
+    /// document back: the missions above the selection rendered twice and the
     /// ones below vanished. Invisible to DocMemoTests, which correctly proves
     /// the memo does what it says -- the defect was in the KEY.
     enum EditorSlot: Int { case head = 0, tail = 1 }
@@ -1587,8 +1587,8 @@ struct RoadmapView: View {
                           count: Int) -> Int {
         // The slot rides in the variant as well as the site, so a future
         // refactor that unifies the sites cannot silently re-introduce the
-        // collision. `count` is the segment's phase count: "Show N more open
-        // phases" grows the slice WITHOUT touching generation or selection,
+        // collision. `count` is the segment's mission count: "Show N more open
+        // missions" grows the slice WITHOUT touching generation or selection,
         // and without the count in the key the memo returned the shorter
         // cached document -- the click did nothing (owner report 2026-09-13;
         // the done path's cap-in-key comment states the rule this missed).
@@ -1598,18 +1598,18 @@ struct RoadmapView: View {
 
     /// Memoized workflowSplit.
     ///
-    /// It walks EVERY phase to bucket interactive-vs-done, and it was being
-    /// called from the body on every published change -- 180 phases of work
+    /// It walks EVERY mission to bucket interactive-vs-done, and it was being
+    /// called from the body on every published change -- 180 missions of work
     /// for a partition that only moves when the roadmap does. Measured in the
-    /// companion slot, the `phases` section cost ~896us with its header and
+    /// companion slot, the `missions` section cost ~896us with its header and
     /// open segment masked off, and this was the walk inside it. Same
     /// reasoning as memoPulse and the document memos: derived from the whole
     /// roadmap, so it is maintained on write rather than recomputed on read.
-    static func memoSplit(_ phases: [RoadmapPhase]) -> (interactive: [Int], done: [Int]) {
-        let key = docKey(phases: phases, milestones: [], order: [], selected: nil)
+    static func memoSplit(_ missions: [RoadmapMission]) -> (interactive: [Int], done: [Int]) {
+        let key = docKey(missions: missions, campaigns: [], order: [], selected: nil)
         lockSplit.lock(); defer { lockSplit.unlock() }
         if cachedSplitKey == key, let v = cachedSplit { return v }
-        let v = workflowSplit(phases)
+        let v = workflowSplit(missions)
         cachedSplitKey = key; cachedSplit = v
         return v
     }
@@ -1621,7 +1621,7 @@ struct RoadmapView: View {
     ///
     /// Cheaper than hashing content, and correct for the same reason a
     /// database index is: the writer maintains it. `variant` carries anything
-    /// that changes the OUTPUT without changing the DATA (the selected phase,
+    /// that changes the OUTPUT without changing the DATA (the selected mission,
     /// which splices a live row into the document).
     static func genKey(_ generation: Int, _ site: Int, _ variant: Int) -> Int {
         var h = Hasher()
@@ -1632,43 +1632,43 @@ struct RoadmapView: View {
     /// A content key for the document memos.
     ///
     /// Covers everything the builders READ, because a missed input shows up as
-    /// a stale document rather than a crash: each phase's identity fields, its
-    /// tasks' states, the ordering, the selection, and the milestone fields.
-    static func docKey(phases: [RoadmapPhase], milestones: [RoadmapMilestone],
+    /// a stale document rather than a crash: each mission's identity fields, its
+    /// tasks' states, the ordering, the selection, and the campaign fields.
+    static func docKey(missions: [RoadmapMission], campaigns: [RoadmapCampaign],
                        order: [Int], selected: Int?, extra: Int = 0) -> Int {
         var h = Hasher()
         h.combine(extra)
         h.combine(selected ?? -1)
         h.combine(order)
-        for p in phases {
+        for p in missions {
             h.combine(p.title); h.combine(p.status)
-            h.combine(p.note ?? ""); h.combine(p.milestone ?? "")
+            h.combine(p.note ?? ""); h.combine(p.campaign ?? "")
             h.combine(p.due ?? ""); h.combine(p.issue ?? 0)
             h.combine(p.sync_hash ?? ""); h.combine(p.synced_at ?? "")
             h.combine(p.comments?.count ?? 0) // so the comment-count badge refreshes
             for t in p.tasks ?? [] { h.combine(t.title); h.combine(t.effectiveState) }
         }
-        for m in milestones {
+        for m in campaigns {
             h.combine(m.title); h.combine(m.status ?? ""); h.combine(m.why ?? "")
-            h.combine(m.due ?? ""); h.combine(m.phases_done ?? -1); h.combine(m.phases_total ?? -1)
+            h.combine(m.due ?? ""); h.combine(m.missions_done ?? -1); h.combine(m.missions_total ?? -1)
         }
         return h.finalize()
     }
 
-    /// The milestones, as ONE decorated document instead of N SwiftUI cards.
+    /// The campaigns, as ONE decorated document instead of N SwiftUI cards.
     ///
-    /// The phase LIST became a document long ago (40.5x); this is the biggest
+    /// The mission LIST became a document long ago (40.5x); this is the biggest
     /// remaining piece of chrome around it, and it was already card-shaped --
     /// a status pill, a title, a progress bar, a note, and two per-row
     /// buttons. Every one of those has a document equivalent that costs
     /// nothing to lay out: pills, bars and cards are painted in
-    /// drawBackground, and buttons become link runs, exactly as the phase
+    /// drawBackground, and buttons become link runs, exactly as the mission
     /// actions did.
     ///
     /// What stays a VIEW is what genuinely needs to be one: the "Add a
-    /// milestone" field, because you type into it.
-    static func milestonesDoc(milestones: [RoadmapMilestone], display: [Int],
-                              phases: [RoadmapPhase]) -> NSAttributedString {
+    /// campaign" field, because you type into it.
+    static func campaignsDoc(campaigns: [RoadmapCampaign], display: [Int],
+                              missions: [RoadmapMission]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let small = NSFont.systemFont(ofSize: 10)
 
@@ -1679,11 +1679,11 @@ struct RoadmapView: View {
         }
 
         for mi in display {
-            guard mi >= 0, mi < milestones.count else { continue }
-            let m = milestones[mi]
+            guard mi >= 0, mi < campaigns.count else { continue }
+            let m = campaigns[mi]
             let st = m.status ?? "next"
             let tint = statusNSColor(st)
-            let done = m.phases_done ?? 0, total = m.phases_total ?? 0
+            let done = m.missions_done ?? 0, total = m.missions_total ?? 0
             let cardStart = out.length
 
             let pill = NSMutableAttributedString(
@@ -1694,9 +1694,9 @@ struct RoadmapView: View {
             out.append(pill)
             out.append(run("  C\(mi + 1)", .systemFont(ofSize: 10, weight: .bold),
                            .controlAccentColor))
-            // The TITLE opens the milestone DETAIL (owner: "if i double click on
-            // a milestone ... view all of the phases associated with it,
-            // completed phases associated with it, and a lot more detail").
+            // The TITLE opens the campaign DETAIL (owner: "if i double click on
+            // a campaign ... view all of the missions associated with it,
+            // completed missions associated with it, and a lot more detail").
             // A link run, so it costs one attribute and no layout -- and it is a
             // SINGLE click, because a document link is already a discoverable
             // affordance where a double-click on text is not.
@@ -1707,7 +1707,7 @@ struct RoadmapView: View {
             if total > 0 {
                 out.append(run("   \(done)/\(total)", small, .tertiaryLabelColor))
             }
-            // Comment-count badge, same vocabulary the phase rows use, so the
+            // Comment-count badge, same vocabulary the mission rows use, so the
             // thread is discoverable from the list rather than only inside the
             // detail sheet.
             if let cs = m.comments, !cs.isEmpty {
@@ -1729,8 +1729,8 @@ struct RoadmapView: View {
                                small, .secondaryLabelColor))
                 out.append(NSAttributedString(string: "\n"))
             }
-            let mine = phases.enumerated().filter {
-                ($0.element.milestone ?? "") == m.title && $0.element.status != "done"
+            let mine = missions.enumerated().filter {
+                ($0.element.campaign ?? "") == m.title && $0.element.status != "done"
             }
             let now = mine.filter { $0.element.status == "now" }
             for item in now.prefix(3) {
@@ -1769,40 +1769,40 @@ struct RoadmapView: View {
         return out
     }
 
-    // milestoneDisplay orders milestone indices by workflow status (now -> next
-    // -> later -> done), keeping the stored index so `--set-milestone N` addresses
+    // campaignDisplay orders campaign indices by workflow status (now -> next
+    // -> later -> done), keeping the stored index so `--set-campaign N` addresses
     // the right one.
-    private var milestoneDisplay: [Int] {
-        milestones.indices.sorted {
-            let ra = statuses.firstIndex(of: milestones[$0].status ?? "") ?? statuses.count
-            let rb = statuses.firstIndex(of: milestones[$1].status ?? "") ?? statuses.count
+    private var campaignDisplay: [Int] {
+        campaigns.indices.sorted {
+            let ra = statuses.firstIndex(of: campaigns[$0].status ?? "") ?? statuses.count
+            let rb = statuses.firstIndex(of: campaigns[$1].status ?? "") ?? statuses.count
             return ra != rb ? ra < rb : $0 < $1
         }
     }
 
-    private func milestoneRow(_ mi: Int) -> some View {
-        let m = milestones[mi]
-        let done = m.phases_done ?? 0
-        let total = m.phases_total ?? 0
+    private func campaignRow(_ mi: Int) -> some View {
+        let m = campaigns[mi]
+        let done = m.missions_done ?? 0
+        let total = m.missions_total ?? 0
         return VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: Space.sm) {
                 // Cycle Button + lazy-adaptor contextMenu, NOT a Menu — same
-                // per-row eager-adaptor cost as the phase rows (see
-                // phaseHeader's note; this section's menus were in the same
+                // per-row eager-adaptor cost as the mission rows (see
+                // missionHeader's note; this section's menus were in the same
                 // 2026-08-09 freeze capture).
-                Button { Task { await setMilestoneStatus(mi, nextStatus(after: m.status ?? "next")) } }
+                Button { Task { await setCampaignStatus(mi, nextStatus(after: m.status ?? "next")) } }
                     label: { statusBadge(m.status ?? "next") }
                     .buttonStyle(.plain)
                     .help("Click to cycle now → next → later → done; right-click to pick directly")
                     .contextMenu {
                         ForEach(statuses, id: \.self) { s in
-                            Button { Task { await setMilestoneStatus(mi, s) } } label: {
+                            Button { Task { await setCampaignStatus(mi, s) } } label: {
                                 menuCheck(s.capitalized, selected: (m.status ?? "") == s)
                             }
                         }
                     }
 
-                // Stable milestone NUMBER (stored index) so phases reference it
+                // Stable campaign NUMBER (stored index) so missions reference it
                 // compactly as "M2" instead of repeating the full title.
                 Text("C\(mi + 1)").font(.caption.monospacedDigit().weight(.bold))
                     .foregroundStyle(Color.accentColor)
@@ -1813,11 +1813,11 @@ struct RoadmapView: View {
                 }
                 rowActionButton("Work on this campaign in \(project)'s chat",
                                 "bubble.left.and.text.bubble.right") {
-                    sendToChat(milestonePrompt(m))
+                    sendToChat(campaignPrompt(m))
                 }
                 rowActionButton("Remove this campaign (its missions become unaligned, not deleted)",
                                 "trash", tint: .red, disabled: busy) {
-                    Task { await removeMilestone(mi) }
+                    Task { await removeCampaign(mi) }
                 }
             }
             if total > 0 {
@@ -1827,27 +1827,27 @@ struct RoadmapView: View {
                 Text(why).font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            milestoneWork(m.title)
+            campaignWork(m.title)
         }
         .padding(Space.sm)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
                        in: RoundedRectangle(cornerRadius: Radius.sm))
     }
 
-    /// The work actually moving under this milestone.
+    /// The work actually moving under this campaign.
     ///
-    /// The roadmap stored `phase.milestone` from the beginning and never
-    /// showed it, so goals and work sat in two disconnected lists: a milestone
-    /// said "1/2" and you had to scan the phase list to learn WHICH one. A PM
-    /// reads a roadmap as goal then supporting work, so the in-flight phases
+    /// The roadmap stored `mission.campaign` from the beginning and never
+    /// showed it, so goals and work sat in two disconnected lists: a campaign
+    /// said "1/2" and you had to scan the mission list to learn WHICH one. A PM
+    /// reads a roadmap as goal then supporting work, so the in-flight missions
     /// are named right here, and the queued count follows as a number (naming
     /// everything would just rebuild the flat list inside each card).
     ///
-    /// Silent when a milestone has nothing open -- an empty "0 in flight" line
+    /// Silent when a campaign has nothing open -- an empty "0 in flight" line
     /// on every card is noise, and the progress bar already says done.
-    @ViewBuilder private func milestoneWork(_ title: String) -> some View {
-        let mine = phases.enumerated().filter {
-            ($0.element.milestone ?? "") == title && $0.element.status != "done"
+    @ViewBuilder private func campaignWork(_ title: String) -> some View {
+        let mine = missions.enumerated().filter {
+            ($0.element.campaign ?? "") == title && $0.element.status != "done"
         }
         let now = mine.filter { $0.element.status == "now" }
         let queued = mine.count - now.count
@@ -1877,7 +1877,7 @@ struct RoadmapView: View {
     }
 
     // docCompanion renders the project's ROADMAP.md read-only, collapsed by
-    // default so it never crowds the editable phases. This is the "bridge both":
+    // default so it never crowds the editable missions. This is the "bridge both":
     // editing the markdown roadmap (in the repo or by an agent) shows up here.
     @ViewBuilder private var docCompanion: some View {
         if let doc {
@@ -1969,44 +1969,44 @@ struct RoadmapView: View {
         }
     }
 
-    // MARK: phases
+    // MARK: missions
 
-    // Open phases (now/next) always render; the long tail of done ones is
+    // Open missions (now/next) always render; the long tail of done ones is
     // what the cap trims -- so the pane stays useful, not merely small.
-    static let phaseRowCap = 30
-    /// Done phases the document paints before noting the rest.
+    static let missionRowCap = 30
+    /// Done missions the document paints before noting the rest.
     static let doneDocCap = 300
 
     /// The settled-vs-live split, applied to the roadmap (2026-08-13 10:34Z
-    /// field wedge; the transcript's own invention ported home): DONE phases
+    /// field wedge; the transcript's own invention ported home): DONE missions
     /// -- the overwhelming majority of a mature roadmap, ~135 of this repo's
     /// 148 -- are SETTLED display, not interaction, so they render as ONE
     /// Text over an AttributedString (status glyph + stored number + the
     /// 280-capped title per line) instead of one stacked row each. The
     /// interactive handful (now/next/later: title edit, status cycle, task
     /// checklists, move/remove) keeps SwiftUI rows. Affordances on done
-    /// phases (rename, reopen, move, remove, note expand) live behind the
-    /// "Edit done phases" toggle, which restores the full row path.
-    static func workflowSplit(_ phases: [RoadmapPhase]) -> (interactive: [Int], done: [Int]) {
+    /// missions (rename, reopen, move, remove, note expand) live behind the
+    /// "Edit done missions" toggle, which restores the full row path.
+    static func workflowSplit(_ missions: [RoadmapMission]) -> (interactive: [Int], done: [Int]) {
         let order = ["now", "next", "later", "done"]
-        let idx = phases.indices.sorted {
-            let ra = order.firstIndex(of: phases[$0].status) ?? order.count
-            let rb = order.firstIndex(of: phases[$1].status) ?? order.count
+        let idx = missions.indices.sorted {
+            let ra = order.firstIndex(of: missions[$0].status) ?? order.count
+            let rb = order.firstIndex(of: missions[$1].status) ?? order.count
             return ra != rb ? ra < rb : $0 < $1
         }
-        return (idx.filter { phases[$0].status != "done" },
-                idx.filter { phases[$0].status == "done" })
+        return (idx.filter { missions[$0].status != "done" },
+                idx.filter { missions[$0].status == "done" })
     }
 
     /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
-    /// per phase; the stored 1-based number stays visible so the CLI address
+    /// per mission; the stored 1-based number stays visible so the CLI address
     /// ("roadmap --set N") survives the compression.
-    static func doneDocText(_ phases: [RoadmapPhase], order: [Int],
+    static func doneDocText(_ missions: [RoadmapMission], order: [Int],
                             cap: Int = doneDocCap) -> (text: AttributedString, hidden: Int) {
         var out = AttributedString()
         var first = true
         for idx in order.prefix(cap) {
-            guard idx < phases.count else { continue }
+            guard idx < missions.count else { continue }
             if !first { out += AttributedString("\n") }
             first = false
             var glyph = AttributedString("\u{2713} ")
@@ -2015,16 +2015,16 @@ struct RoadmapView: View {
             var num = AttributedString("#\(idx + 1)  ")
             num.foregroundColor = .secondary
             out += num
-            let title = phases[idx].title
+            let title = missions[idx].title
             var t = AttributedString(String(title.prefix(280))
                                      + (title.count > 280 ? "\u{2026}" : ""))
             t.foregroundColor = .secondary
             out += t
-            // Comment-count badge: a finished phase's retrospective notes were
+            // Comment-count badge: a finished mission's retrospective notes were
             // invisible in the done list until you opened View details (owner:
             // "handle comments and done items"). Now the count shows inline, so
             // you can see which shipped work has discussion attached.
-            if let cs = phases[idx].comments, !cs.isEmpty {
+            if let cs = missions[idx].comments, !cs.isEmpty {
                 var badge = AttributedString("   \u{1F4AC} \(cs.count)")
                 badge.foregroundColor = .secondary
                 out += badge
@@ -2037,46 +2037,46 @@ struct RoadmapView: View {
     /// that leaves hidden.
     ///
     /// Extracted and unit-pinned because the cap without an escape hatch was a
-    /// silent data-visibility bug: `phaseRowCap` bounds BOTH paths, but the
+    /// silent data-visibility bug: `missionRowCap` bounds BOTH paths, but the
     /// "show all" affordance used to render only inside the `editDone` branch.
-    /// A roadmap with more than 30 open phases therefore painted 30 and gave
+    /// A roadmap with more than 30 open missions therefore painted 30 and gave
     /// the user no way to reach the rest without entering an edit mode -- 20 of
-    /// this repo's own 50 open phases were unreachable in the normal view.
+    /// this repo's own 50 open missions were unreachable in the normal view.
     ///
     /// The cap REMAINS the default paint bound on purpose. Revealing 50 open
     /// rows (each a title field, status control, note and task checklist) is
     /// precisely the load class the AX-wedge investigation is measuring, so the
-    /// reveal is opt-in PER VIEW: `showAllPhases` is @State, so it resets on
+    /// reveal is opt-in PER VIEW: `showAllMissions` is @State, so it resets on
     /// every remount rather than becoming a new persistent default.
     static func interactiveSlice(_ interactive: [Int], showAll: Bool,
-                                 cap: Int = phaseRowCap) -> (shown: [Int], hidden: Int) {
+                                 cap: Int = missionRowCap) -> (shown: [Int], hidden: Int) {
         if showAll || interactive.count <= cap { return (interactive, 0) }
         return (Array(interactive.prefix(cap)), interactive.count - cap)
     }
 
     @State private var editDone = false
 
-    /// Phase 1 of the standing "scrolled regions get documents" rule, applied
+    /// Mission 1 of the standing "scrolled regions get documents" rule, applied
     /// to the roadmap (COMMANDEM_ROADMAP_DOC, default OFF until its probe
     /// passes).
     ///
     /// WHY THIS PANE. Measured at matched scroll distance
     /// (RoadmapDocProbeTests, scroll match 1.00): 50 interactive SwiftUI rows
-    /// cost 66401us per pass against 1518us for the same phases rendered as
+    /// cost 66401us per pass against 1518us for the same missions rendered as
     /// ONE document -- 43.7x, no distributional overlap. Confirmed in the
     /// field by a pane-to-pane comparison on the SAME build (2026-08-17): the
     /// roadmap froze while scrolling, the chat pane -- already a TextKit
     /// document -- did not.
     ///
     /// The precedent is already in this file: `doneDocText` renders the done
-    /// tail through one Text. This extends it to the OPEN phases, keeping a
-    /// live SwiftUI row for the SELECTED phase only, which is the same
+    /// tail through one Text. This extends it to the OPEN missions, keeping a
+    /// live SwiftUI row for the SELECTED mission only, which is the same
     /// interaction shape `editDone` established here.
     ///
     /// AFFORDANCE COST, owner-approved with this stated: toggling a task
-    /// checkbox on a NON-SELECTED phase becomes two interactions (select, then
+    /// checkbox on a NON-SELECTED mission becomes two interactions (select, then
     /// toggle) instead of one. Everything editable today stays editable on the
-    /// selected phase.
+    /// selected mission.
     /// DEFAULT ON as of the probe passing (40.5x at matched scroll, 703 tests
     /// green, snapshots read). Set COMMANDEM_ROADMAP_DOC=0 to fall back to
     /// live rows -- an escape hatch, not the shipped path. A flag the owner
@@ -2085,19 +2085,19 @@ struct RoadmapView: View {
         ProcessInfo.processInfo.commandemEnv("ROADMAP_DOC") != "0"
     }
 
-    /// The phase whose live row is mounted. nil = none selected, so the whole
+    /// The mission whose live row is mounted. nil = none selected, so the whole
     /// open list is document text.
     @State private var selectedOpen: Int?
-    /// Phase awaiting delete confirmation from a document link.
-    @State private var pendingDeletePhase: Int?
-    @State private var pendingPromotePhase: Int?
-    @State private var pendingDeleteMilestone: Int?
-    /// DATA GENERATION -- bumped wherever phases/milestones are ASSIGNED, and
+    /// Mission awaiting delete confirmation from a document link.
+    @State private var pendingDeleteMission: Int?
+    @State private var pendingPromoteMission: Int?
+    @State private var pendingDeleteCampaign: Int?
+    /// DATA GENERATION -- bumped wherever missions/campaigns are ASSIGNED, and
     /// used as the document memo's key.
     ///
     /// The first memo hashed content on every render to decide whether to
     /// rebuild. That is far cheaper than rebuilding, but it still walks every
-    /// phase, every note and every task on every render -- O(n) work to answer
+    /// mission, every note and every task on every render -- O(n) work to answer
     /// a question the app already knows the answer to. The owner put it
     /// plainly: keep an index and update it when something changes.
     ///
@@ -2106,37 +2106,38 @@ struct RoadmapView: View {
     /// O(1). The safety property to preserve when adding a fifth: assign and
     /// bump together, or the pane shows a stale document.
     @State private var dataGen = 0
-    enum PhaseView: String { case list, board }
-    @AppStorage("commandem.roadmapPhaseView") private var phaseViewRaw = PhaseView.list.rawValue
-    private var phaseView: PhaseView {
-        get { PhaseView(rawValue: phaseViewRaw) ?? .list }
-        nonmutating set { phaseViewRaw = newValue.rawValue }
+    enum MissionView: String { case list, board }
+    // Preserve the historical preference key so upgrades retain the selection.
+    @AppStorage("commandem.roadmapPhaseView") private var missionViewRaw = MissionView.list.rawValue
+    private var missionView: MissionView {
+        get { MissionView(rawValue: missionViewRaw) ?? .list }
+        nonmutating set { missionViewRaw = newValue.rawValue }
     }
 
-    /// Open (now/next/later) phases as ONE document, excluding whichever phase
+    /// Open (now/next/later) missions as ONE document, excluding whichever mission
     /// is currently mounted as a live row.
     ///
-    /// Preserves, deliberately, everything the row shows READ-ONLY: the phase
+    /// Preserves, deliberately, everything the row shows READ-ONLY: the mission
     /// NUMBER (so `commandem roadmap --set N` addressing stays visible), the
-    /// status glyph and colour, the title (280-char slice, the cap phase 147
+    /// status glyph and colour, the title (280-char slice, the cap mission 147
     /// added after 3.4KB titles wedged this pane), the note preview, and each
     /// task's state glyph, due date, and last successful GitHub issue sync.
     ///
     /// Each Mission's number is a LINK RUN (commandem://mission/N) so a click
     /// selects it and mounts the live row -- the DiffDoc Stage/Discard
     /// precedent, which is how a document keeps per-item actions.
-    static func openDocText(_ phases: [RoadmapPhase], order: [Int],
+    static func openDocText(_ missions: [RoadmapMission], order: [Int],
                             selected: Int? = nil) -> AttributedString {
         var out = AttributedString()
         var first = true
         for idx in order {
-            guard idx < phases.count, idx != selected else { continue }
+            guard idx < missions.count, idx != selected else { continue }
             if !first { out += AttributedString("\n") }
             first = false
-            let ph = phases[idx]
+            let mission = missions[idx]
 
-            var glyph = AttributedString(statusGlyph(ph.status) + " ")
-            glyph.foregroundColor = statusDocColor(ph.status)
+            var glyph = AttributedString(statusGlyph(mission.status) + " ")
+            glyph.foregroundColor = statusDocColor(mission.status)
             out += glyph
 
             // THE WHOLE TITLE LINE IS THE TAP TARGET, not just the number.
@@ -2146,7 +2147,7 @@ struct RoadmapView: View {
             // number keeps its accent (it is the `--set N` addressing, and it
             // reads as the affordance); the title keeps PRIMARY colour with an
             // explicit foregroundColor, so widening the target does not turn
-            // thirty phase titles blue.
+            // thirty mission titles blue.
             let target = URL(string: "commandem://mission/\(idx)")
             var num = AttributedString("#\(idx + 1)")
             num.foregroundColor = .accentColor
@@ -2156,40 +2157,40 @@ struct RoadmapView: View {
             gap.link = target
             out += gap
 
-            let title = ph.title
+            let title = mission.title
             var titleRun = AttributedString(String(title.prefix(280))
                                             + (title.count > 280 ? "\u{2026}" : ""))
             titleRun.foregroundColor = .primary
             titleRun.link = target
             out += titleRun
-            if let due = ph.due, let chip = dueChip(due) {
+            if let due = mission.due, let chip = dueChip(due) {
                 var dueRun = AttributedString("   " + chip.text)
                 dueRun.foregroundColor = Color(chip.color)
                 out += dueRun
             }
-            if let sync = phaseSyncLabel(ph) {
+            if let sync = missionSyncLabel(mission) {
                 var syncRun = AttributedString("   " + sync)
                 syncRun.foregroundColor = .secondary
                 out += syncRun
             }
-            // Comment-count badge (see doneDocText): surfaces which phases have
+            // Comment-count badge (see doneDocText): surfaces which missions have
             // discussion without expanding them.
-            if let cs = ph.comments, !cs.isEmpty {
+            if let cs = mission.comments, !cs.isEmpty {
                 var badge = AttributedString("   \u{1F4AC} \(cs.count)")
                 badge.foregroundColor = .secondary
                 out += badge
             }
 
-            if let note = ph.note, !note.isEmpty {
+            if let note = mission.note, !note.isEmpty {
                 var n = AttributedString("\n    " + String(note.prefix(200))
                                          + (note.count > 200 ? "\u{2026}" : ""))
                 n.foregroundColor = .secondary
                 out += n
             }
-            for (ti, t) in (ph.tasks ?? []).enumerated() {
+            for (ti, t) in (mission.tasks ?? []).enumerated() {
                 let g = taskStateGlyph(t.effectiveState)
                 // THE CHECKBOX IS ITS OWN TARGET. This is the affordance the
-                // document conversion first cost (toggle a task on a phase you
+                // document conversion first cost (toggle a task on a mission you
                 // have not selected) handed back WITHOUT a second interaction:
                 // the glyph carries its own link run, so one click cycles the
                 // task exactly like the live row's button does. The TITLE is
@@ -2200,7 +2201,7 @@ struct RoadmapView: View {
                 box.foregroundColor = g.color == .secondary ? .secondary : g.color
                 box.link = URL(string: "commandem://task/\(idx)/\(ti)")
                 out += box
-                var num = AttributedString(" " + Self.taskNumber(phase: idx, task: ti))
+                var num = AttributedString(" " + Self.taskNumber(mission: idx, task: ti))
                 num.foregroundColor = Color.secondary.opacity(0.75)
                 out += num
                 var label = AttributedString(" " + String(t.title.prefix(120)))
@@ -2212,9 +2213,9 @@ struct RoadmapView: View {
     }
 
     /// A task's address, exactly as the CLI and an agent name it: `4.2` is
-    /// phase 4, task 2.
+    /// mission 4, task 2.
     ///
-    /// OWNER (2026-08-21): "if claude is referring to phases by numbers like
+    /// OWNER (2026-08-21): "if claude is referring to missions by numbers like
     /// 4.1 4.2 etc should we have the number indicated right after the
     /// checkboxes?" -- yes, and the reason it is worth doing is that the
     /// numbers are not decorative. `commandem roadmap <p> --set 4
@@ -2226,17 +2227,17 @@ struct RoadmapView: View {
     /// Both indices arrive 0-based from `enumerated()`, hence the +1s; getting
     /// that wrong would produce a label that looks authoritative and points at
     /// the neighbouring task.
-    static func taskNumber(phase idx: Int, task ti: Int) -> String {
+    static func taskNumber(mission idx: Int, task ti: Int) -> String {
         "\(idx + 1).\(ti + 1)"
     }
 
-    /// Splits the open order around the selected phase so the live row can be
+    /// Splits the open order around the selected mission so the live row can be
     /// spliced IN POSITION. Pure, so the ordering contract is testable without
     /// mounting a view -- a selection must never reorder the roadmap.
     ///
     /// A `selected` that is not in `order` (it scrolled out from under the
     /// cap, or "show all" collapsed) degrades to the all-document case rather
-    /// than dropping a phase.
+    /// than dropping a mission.
     static func openDocSplit(_ order: [Int], selected: Int?)
         -> (head: [Int], selected: Int?, tail: [Int]) {
         guard let sel = selected, let cut = order.firstIndex(of: sel) else {
@@ -2274,32 +2275,32 @@ struct RoadmapView: View {
     }
 
     private var cappedOrder: [Int] {
-        showAllPhases || displayOrder.count <= Self.phaseRowCap
-            ? displayOrder : Array(displayOrder.prefix(Self.phaseRowCap))
+        showAllMissions || displayOrder.count <= Self.missionRowCap
+            ? displayOrder : Array(displayOrder.prefix(Self.missionRowCap))
     }
 
-    private var phaseList: some View {
+    private var missionList: some View {
         // LAZY, not a plain VStack. This pane FROZE the app (main pegged at 100%,
         // caught by the HANG watchdog as pane=detail:Roadmap): a plain VStack
         // builds AND measures every row up front, and under a ScrollView's
-        // unbounded height proposal, 61 phases x a nested HStack>VStack>HStack
+        // unbounded height proposal, 61 missions x a nested HStack>VStack>HStack
         // row (each carrying a Menu) turned sizeThatFits into an exponential
         // blowup -- the captured stack was ~684 sizeThatFits / 621 StackLayout
         // frames deep. LazyVStack materializes only the visible rows, so the
         // cost scales with the viewport instead of with roadmap size (which
-        // grows without bound as phases are recorded).
-        Self.phaseStack {
-            if Self.section("phases.header") {
-                // Equatable LEAF (== on phaseView): the header was rebuilt
+        // grows without bound as missions are recorded).
+        Self.missionStack {
+            if Self.section("missions.header") {
+                // Equatable LEAF (== on missionView): the header was rebuilt
                 // inline on EVERY model publish -- ~230us/tick in the companion
                 // slot (CompanionSlotProbeTests) even after the Picker->buttons
                 // cut, because a body-inline HStack re-lays each tick. Wrapped
                 // like pulse/banner, it re-renders only when the selected view
                 // changes, not on a token/data tick.
                 Self.maybeEquatable(
-                    RoadmapPhaseHeader(phaseView: phaseView,
-                                       onSelect: { phaseView = $0 }))
-                if phases.contains(where: { ($0.issue ?? 0) > 0 }) {
+                    RoadmapMissionHeader(missionView: missionView,
+                                       onSelect: { missionView = $0 }))
+                if missions.contains(where: { ($0.issue ?? 0) > 0 }) {
                     HStack(spacing: Space.sm) {
                         Button {
                             Task { await syncIssues() }
@@ -2307,36 +2308,36 @@ struct RoadmapView: View {
                             Label("Sync GitHub issues", systemImage: "arrow.triangle.2.circlepath")
                         }
                         .buttonStyle(.borderless).font(.caption).disabled(busy)
-                        Text(syncStatus.isEmpty ? Self.syncSummary(phases) : syncStatus)
+                        Text(syncStatus.isEmpty ? Self.syncSummary(missions) : syncStatus)
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
             }
-            if phaseView == .board {
-                RoadmapLanes(phases: phases,
+            if missionView == .board {
+                RoadmapLanes(missions: missions,
                              onCycle: { i in Task { await cycleStatusInEditor(i) } },
                              onOpen: { i in
-                                 phaseView = .list
+                                 missionView = .list
                                  selectedOpen = i
                              },
                              onSetStatus: { i, status in
                                  Task { await setStatus(i, status) }
                              })
-            } else if phases.isEmpty {
+            } else if missions.isEmpty {
                 Text("No missions yet — add the first one below.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             // The settled-vs-live split (see workflowSplit's doc): rows for
             // the interactive handful, ONE document for the done tail. The
             // row cap still bounds the row path (relevant mostly under the
-            // "Edit done phases" toggle, which restores rows for everything).
-            let split = Self.memoSplit(phases)
+            // "Edit done missions" toggle, which restores rows for everything).
+            let split = Self.memoSplit(missions)
             if editDone {
-                if displayOrder.count > Self.phaseRowCap && !showAllPhases {
+                if displayOrder.count > Self.missionRowCap && !showAllMissions {
                     Button {
-                        showAllPhases = true
+                        showAllMissions = true
                     } label: {
-                        Label("Showing \(Self.phaseRowCap) of \(displayOrder.count) missions — show all",
+                        Label("Showing \(Self.missionRowCap) of \(displayOrder.count) missions — show all",
                               systemImage: "chevron.down")
                             .font(.caption)
                     }
@@ -2348,36 +2349,36 @@ struct RoadmapView: View {
                         .buttonStyle(.borderless).font(.caption)
                 }
                 ForEach(cappedOrder, id: \.self) { idx in
-                    phaseRow(idx)
+                    missionRow(idx)
                 }
             } else {
-                let slice = Self.interactiveSlice(split.interactive, showAll: showAllPhases)
-                if let del = pendingDeletePhase, del < phases.count {
+                let slice = Self.interactiveSlice(split.interactive, showAll: showAllMissions)
+                if let del = pendingDeleteMission, del < missions.count {
                     HStack(spacing: Space.sm) {
                         Text("Delete Mission #\(del + 1)?").font(.caption)
                         Button("Delete", role: .destructive) {
                             let i = del
-                            pendingDeletePhase = nil
+                            pendingDeleteMission = nil
                             Task { await remove(i) }
                         }
                         .buttonStyle(.borderless).font(.caption)
-                        Button("Cancel") { pendingDeletePhase = nil }
+                        Button("Cancel") { pendingDeleteMission = nil }
                             .buttonStyle(.borderless).font(.caption)
                     }
                     .padding(6)
                     .background(RoundedRectangle(cornerRadius: Radius.sm)
                         .fill(StatusPalette.bad.opacity(0.12)))
                 }
-                if let pro = pendingPromotePhase, pro < phases.count {
+                if let pro = pendingPromoteMission, pro < missions.count {
                     HStack(spacing: Space.sm) {
                         Text("Create a GitHub issue for #\(pro + 1)?").font(.caption)
                         Button("Create issue") {
                             let i = pro
-                            pendingPromotePhase = nil
+                            pendingPromoteMission = nil
                             Task { await promote(i) }
                         }
                         .buttonStyle(.borderless).font(.caption)
-                        Button("Cancel") { pendingPromotePhase = nil }
+                        Button("Cancel") { pendingPromoteMission = nil }
                             .buttonStyle(.borderless).font(.caption)
                     }
                     .padding(6)
@@ -2385,9 +2386,9 @@ struct RoadmapView: View {
                         .fill(StatusPalette.info.opacity(0.12)))
                 }
                 if Self.docModeEnabled {
-                    // DECORATED DOCUMENT PATH. The open phases render as ONE
+                    // DECORATED DOCUMENT PATH. The open missions render as ONE
                     // NSTextView with status pills and a per-item action
-                    // vocabulary; only the SELECTED phase keeps a live SwiftUI
+                    // vocabulary; only the SELECTED mission keeps a live SwiftUI
                     // row, spliced IN POSITION because this list is
                     // workflow-sorted (now -> next -> later) and selecting must
                     // not silently reorder the roadmap under the reader.
@@ -2397,11 +2398,11 @@ struct RoadmapView: View {
                     // does not have to: pills and per-item links are attributes,
                     // so the editor gets richer without getting heavier.
                     let seg = Self.openDocSplit(slice.shown, selected: selectedOpen)
-                    if Self.section("phases.open") {
-                        if Self.section("phases.open.docs") {
+                    if Self.section("missions.open") {
+                        if Self.section("missions.open.docs") {
                             if !seg.head.isEmpty {
                                 // The segment is ONE document, so it carries
-                                // the anchor of every phase inside it via its
+                                // the anchor of every mission inside it via its
                                 // first index -- a jump to any of them lands
                                 // on the segment, which is as precise as a
                                 // document can be without splitting it back
@@ -2410,16 +2411,16 @@ struct RoadmapView: View {
                                     .id(seg.head.first.map(Self.anchorID) ?? "seg-head")
                             }
                         }
-                        if Self.section("phases.open.row"), let sel = seg.selected {
-                            phaseRow(sel).id(Self.anchorID(sel))
+                        if Self.section("missions.open.row"), let sel = seg.selected {
+                            missionRow(sel).id(Self.anchorID(sel))
                         }
-                        if Self.section("phases.open.docs") {
+                        if Self.section("missions.open.docs") {
                             if !seg.tail.isEmpty { editorDocSegment(seg.tail, slot: .tail) }
                         }
                     }
                 } else {
                     ForEach(slice.shown, id: \.self) { idx in
-                        phaseRow(idx)
+                        missionRow(idx)
                     }
                 }
                 // The escape hatch the capped normal path was missing. Same
@@ -2428,14 +2429,14 @@ struct RoadmapView: View {
                 // for "bounded by default, one click to the rest".
                 if slice.hidden > 0 {
                     Button {
-                        showAllPhases = true
+                        showAllMissions = true
                     } label: {
                         Label("Show \(slice.hidden) more open mission\(slice.hidden == 1 ? "" : "s")",
                               systemImage: "chevron.down")
                             .font(.caption)
                     }
                     .buttonStyle(.borderless)
-                    .help("Painting \(Self.phaseRowCap) of \(split.interactive.count) open missions. Showing all is per-view and resets when the pane reloads.")
+                    .help("Painting \(Self.missionRowCap) of \(split.interactive.count) open missions. Showing all is per-view and resets when the pane reloads.")
                 }
                 if !split.done.isEmpty {
                     // NEWEST FIRST (owner: "show done in descending order by
@@ -2449,7 +2450,7 @@ struct RoadmapView: View {
                     // Memoized; the cap is part of the key so expanding rebuilds.
                     let docPair = DocMemo.pair("roadmap.done",
                                                key: Self.genKey(dataGen, 3, cap)) {
-                        Self.doneDocText(phases, order: doneOrder, cap: cap)
+                        Self.doneDocText(missions, order: doneOrder, cap: cap)
                     }
                     HStack(spacing: Space.sm) {
                         Text("Done (\(split.done.count))").font(.headline)
@@ -2490,30 +2491,30 @@ struct RoadmapView: View {
                 }
             }
             ClickToAddField(placeholder: "Add a mission…", text: $newTitle,
-                            disabled: busy) { Task { await addPhase() } }
+                            disabled: busy) { Task { await addMission() } }
                 .padding(.top, 2)
         }
     }
 
-    // displayOrder lists the phase indices in WORKFLOW order -- now, then next,
+    // displayOrder lists the mission indices in WORKFLOW order -- now, then next,
     // then later, then done -- so active work reads first and finished work last.
     // It returns the ORIGINAL stored indices (with the index as a stable
-    // tiebreaker, since Swift's sort isn't guaranteed stable), so phaseRow still
-    // edits the right phase: only the display order changes, never the mapping
+    // tiebreaker, since Swift's sort isn't guaranteed stable), so missionRow still
+    // edits the right mission: only the display order changes, never the mapping
     // the `--set N` / move / remove commands rely on.
     private var displayOrder: [Int] {
-        phases.indices.sorted {
-            let ra = statuses.firstIndex(of: phases[$0].status) ?? statuses.count
-            let rb = statuses.firstIndex(of: phases[$1].status) ?? statuses.count
+        missions.indices.sorted {
+            let ra = statuses.firstIndex(of: missions[$0].status) ?? statuses.count
+            let rb = statuses.firstIndex(of: missions[$1].status) ?? statuses.count
             return ra != rb ? ra < rb : $0 < $1
         }
     }
 
-    /// One document segment of the open-phase list, carrying the link handler
-    /// that makes a phase number tappable. Link runs are how a document keeps
+    /// One document segment of the open-mission list, carrying the link handler
+    /// that makes a mission number tappable. Link runs are how a document keeps
     /// per-item actions (the DiffDoc Stage/Discard precedent): clicking a
-    /// phase number mounts its live row, clicking it again collapses back.
-    /// One segment of the editor's phase list, with every per-item action
+    /// mission number mounts its live row, clicking it again collapses back.
+    /// One segment of the editor's mission list, with every per-item action
     /// routed. Same CLI verbs the row controls used, so the two paths cannot
     /// drift on what a click does.
     private func editorDocSegment(_ order: [Int], slot: Self.EditorSlot) -> some View {
@@ -2522,7 +2523,7 @@ struct RoadmapView: View {
                               key: Self.editorKey(generation: dataGen,
                                                   selected: selectedOpen, slot: slot,
                                                   count: order.count)) {
-                Self.editorDoc(phases: phases, order: order, selected: selectedOpen)
+                Self.editorDoc(missions: missions, order: order, selected: selectedOpen)
             },
             onLink: { url in
                 guard url.scheme == "commandem" else { return false }
@@ -2530,10 +2531,10 @@ struct RoadmapView: View {
                 guard let a = Int(parts.first ?? "") else { return true }
                 let b = parts.count > 1 ? Int(parts[1]) : nil
                 switch url.host {
-                case "mission", "phase":
+                case "mission", "phase": // legacy deep-link host
                     selectedOpen = (selectedOpen == a) ? nil : a
                 case "pdetail":
-                    if a < phases.count { detailPhase = PhaseRef(index: a) }
+                    if a < missions.count { detailMission = MissionRef(index: a) }
                 case "status":
                     Task { await cycleStatusInEditor(a) }
                 case "task":
@@ -2543,25 +2544,25 @@ struct RoadmapView: View {
                 case "up":
                     Task { await move(a, max(0, a - 1)) }
                 case "down":
-                    Task { await move(a, min(phases.count - 1, a + 1)) }
+                    Task { await move(a, min(missions.count - 1, a + 1)) }
                 case "chat":
                     // The row control had this and the document did not, which
                     // is most of what "the features we had before" meant: the
-                    // per-phase actions moved BEHIND selection when the list
-                    // became a document, so at a glance every phase looked
+                    // per-mission actions moved BEHIND selection when the list
+                    // became a document, so at a glance every mission looked
                     // like it had lost them. Link runs are attributes, so
                     // putting them back costs no layout at all.
-                    sendToChat(phasePrompt(a))
+                    sendToChat(missionPrompt(a))
                 case "promote":
                     // `roadmap --promote N` exists in the CLI and had no UI at
                     // all -- an adversarial-audit gap, not a regression.
                     // Outward-facing (it creates a GitHub issue), so it
                     // confirms rather than firing on a stray click.
-                    pendingPromotePhase = a
-                case "rmphase":
+                    pendingPromoteMission = a
+                case "rmmission":
                     // Deletion CONFIRMS. The row control did, and a link run
                     // must not become a quieter path to the same destruction.
-                    pendingDeletePhase = a
+                    pendingDeleteMission = a
                 default:
                     return false
                 }
@@ -2570,11 +2571,11 @@ struct RoadmapView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// `roadmap --promote N`: create a GitHub issue from the phase and link it,
+    /// `roadmap --promote N`: create a GitHub issue from the mission and link it,
     /// with its checklist rendered as a task list. Outward-facing, so the
     /// caller confirms first and --yes is passed only after that confirmation.
     private func promote(_ idx: Int) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--promote", "\(idx + 1)", "--yes"])
         busy = false
@@ -2583,14 +2584,14 @@ struct RoadmapView: View {
 
     /// now -> next -> later -> done, the same one-tap cycle the glance uses.
     private func cycleStatusInEditor(_ idx: Int) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         let order = ["now", "next", "later", "done"]
-        let cur = phases[idx].status ?? "later"
+        let cur = missions[idx].status ?? "later"
         await setStatus(idx, order[((order.firstIndex(of: cur) ?? 2) + 1) % order.count])
     }
 
     private func openDocSegment(_ order: [Int]) -> some View {
-        Text(Self.openDocText(phases, order: order))
+        Text(Self.openDocText(missions, order: order))
             .font(.callout)
             // NO .textSelection here, and it is load-bearing (2026-08-19).
             // The 04:11Z wedge sample -- the first with a mechanism our code
@@ -2601,20 +2602,20 @@ struct RoadmapView: View {
             // re-enters layout via a font-driven intrinsic-size invalidation.
             // This view is the roadmap COMPANION mounted beside every chat, so
             // its overlays were billed to pane=detail:Chat for weeks. The
-            // affordance loss (drag-select across the phase list) is real and
-            // accepted; tap a phase number for its live row when text must be
+            // affordance loss (drag-select across the mission list) is real and
+            // accepted; tap a mission number for its live row when text must be
             // copied.
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .environment(\.openURL, OpenURLAction { url in
                 guard url.scheme == "commandem" else { return .systemAction }
-                if (url.host == "mission" || url.host == "phase"),
+                if (url.host == "mission" || url.host == "mission"),
                    let i = Int(url.lastPathComponent) {
                     selectedOpen = (selectedOpen == i) ? nil : i
                     return .handled
                 }
                 if url.host == "task" {
-                    // commandem://task/<phase>/<task> -- the same cycleTask the
+                    // commandem://task/<mission>/<task> -- the same cycleTask the
                     // live row's checkbox calls, so the two paths cannot drift
                     // on what a click does or on the busy guard.
                     let parts = url.pathComponents.filter { $0 != "/" }
@@ -2627,19 +2628,19 @@ struct RoadmapView: View {
             })
     }
 
-    private func phaseRow(_ idx: Int) -> some View {
+    private func missionRow(_ idx: Int) -> some View {
         // Census site: the knob validation for COMMANDEM_ROADMAP_DOC reads
-        // this. Under the document path only the SELECTED phase mounts a row,
-        // so PhaseRow should collapse from ~50 evals to 0-or-1. A flag that
+        // this. Under the document path only the SELECTED mission mounts a row,
+        // so MissionRow should collapse from ~50 evals to 0-or-1. A flag that
         // did not actually remove the rows would show up here as an unchanged
         // count -- the check two earlier sweeps in this campaign died for want
         // of.
-        let _ = RenderWatch.tick("PhaseRow")
-        // Each row is keyed to its status color (bar + tint + border) so phases
+        let _ = RenderWatch.tick("MissionRow")
+        // Each row is keyed to its status color (bar + tint + border) so missions
         // are distinguishable at a glance -- the workflow-sorted list reads as
         // colored bands (now/next/later/done) instead of one undifferentiated
         // gray stack.
-        let sc = statusColor(phases[idx].status)
+        let sc = statusColor(missions[idx].status)
         // FLATTENED. The status bar was an HStack sibling, which added a stack
         // level to every row; as an overlay it costs no layout depth and looks
         // identical. Depth is what hurts here: a freeze capture on the Roadmap
@@ -2648,7 +2649,7 @@ struct RoadmapView: View {
         // is depth x rows, not row count, so removing one level removes it
         // from all 30 rendered rows at once.
         return VStack(alignment: .leading, spacing: 6) {
-            phaseHeader(idx)
+            missionHeader(idx)
             taskList(idx)
             commentList(idx)
             if selectedOpen == idx {
@@ -2669,19 +2670,19 @@ struct RoadmapView: View {
         // for the entire thing, only over the numbers and the >"). The row had
         // no onHover at all, so only its sub-controls (the #N tooltip, the
         // status button, the action glyphs) reacted. The hover state lives in
-        // PhaseCardBackground -- a per-ROW local @State, never a shared
-        // hoveredPhase on the pane -- because the render doctrine forbids
+        // MissionCardBackground -- a per-ROW local @State, never a shared
+        // hoveredMission on the pane -- because the render doctrine forbids
         // cross-row hover state (a shared var read by every card re-renders all
         // 30 on each mouse move). This keeps the single-secondary-measure
         // background the comment above depends on: still ONE ZStack, one
         // .background, no new layout container.
-        .background { PhaseCardBackground(color: sc) }
+        .background { MissionCardBackground(color: sc) }
     }
 
     @ViewBuilder private func designSection(_ idx: Int) -> some View {
-        let phase = phases[idx]
-        if let path = phase.design_resolved, !path.isEmpty {
-            RoadmapDesignSection(phase: phase, approve: {
+        let mission = missions[idx]
+        if let path = mission.design_resolved, !path.isEmpty {
+            RoadmapDesignSection(mission: mission, approve: {
                 Task {
                     let result = await run(["roadmap", project, "--set", "\(idx + 1)", "--approve-design"])
                     if result.ok { await reload() }
@@ -2693,14 +2694,14 @@ struct RoadmapView: View {
                 } else {
                     openFileInVSCode(path) { model.flash($0) }
                 }
-            }, details: { detailPhase = PhaseRef(index: idx) })
+            }, details: { detailMission = MissionRef(index: idx) })
         }
     }
 
-    private func phaseHeader(_ idx: Int) -> some View {
+    private func missionHeader(_ idx: Int) -> some View {
         HStack(spacing: Space.sm) {
             // NOT a Menu. The per-row status Menu was ~30 eagerly-built AppKit
-            // pop-up adaptors (one per rendered phase), each re-syncing its
+            // pop-up adaptors (one per rendered mission), each re-syncing its
             // item list WITH per-item accessibility-text resolution on every
             // pane evaluation — the 2026-08-09 freeze capture
             // (stall-detail:Roadmap) put 244 samples in
@@ -2712,33 +2713,33 @@ struct RoadmapView: View {
             // Right-click builds its VIEW VALUES eagerly too (measured — see
             // MenuLazinessProbeTests), but materializes NO AppKit adaptor
             // while closed, so the per-item AX cost class cannot run.
-            Button { Task { await setStatus(idx, nextStatus(after: phases[idx].status)) } }
-                label: { statusBadge(phases[idx].status) }
+            Button { Task { await setStatus(idx, nextStatus(after: missions[idx].status)) } }
+                label: { statusBadge(missions[idx].status) }
                 .buttonStyle(.plain)
                 .help("Click to cycle now → next → later → done; right-click to pick directly")
                 .contextMenu {
                     ForEach(statuses, id: \.self) { s in
                         Button { Task { await setStatus(idx, s) } } label: {
-                            menuCheck(s.capitalized, selected: phases[idx].status == s)
+                            menuCheck(s.capitalized, selected: missions[idx].status == s)
                         }
                     }
                 }
 
-            // The stored 1-based phase number -- the stable address the CLI
-            // (`roadmap --set N`) and conversation ("phase 38") use. Reads
+            // The stored 1-based mission number -- the stable address the CLI
+            // (`roadmap --set N`) and conversation ("mission 38") use. Reads
             // out-of-sequence in the workflow-sorted list by design.
             Text("#\(idx + 1)").font(.caption2.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 .help("Mission \(idx + 1): edit via `commandem roadmap --set \(idx + 1)`")
             VStack(alignment: .leading, spacing: 1) {
-                PhaseTitleField(title: idx < phases.count ? phases[idx].title : "",
+                MissionTitleField(title: idx < missions.count ? missions[idx].title : "",
                                 isEditing: editingTitleIdx == idx,
                                 onBeginEdit: { editingTitleIdx = idx }) { t in
                     editingTitleIdx = nil
                     Task { await commitTitle(idx, t) }
                 }
-                if let note = phases[idx].note, !note.isEmpty {
-                    // Clamp the description: a phase note is often a paragraph
+                if let note = missions[idx].note, !note.isEmpty {
+                    // Clamp the description: a mission note is often a paragraph
                     // of decision history (some run 1000+ chars), which turned
                     // the roadmap into a wall of text and buried the title +
                     // checklist. Show one line by default; tap to expand, full
@@ -2755,11 +2756,11 @@ struct RoadmapView: View {
                         .lineLimit(expandedNotes.contains(idx) ? nil : 1)
                         .truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: expandedNotes.contains(idx))
-                        // Capped like the title tooltip (phase 147): a
+                        // Capped like the title tooltip (mission 147): a
                         // paragraph-length note re-registered in full per
                         // row update is the same unbounded-attach class.
-                        .help(String(note.prefix(PhaseTitleField.titleTooltipCap))
-                              + (note.count > PhaseTitleField.titleTooltipCap ? " …" : ""))
+                        .help(String(note.prefix(MissionTitleField.titleTooltipCap))
+                              + (note.count > MissionTitleField.titleTooltipCap ? " …" : ""))
                         .contentShape(Rectangle())
                         .onTapGesture {
                             if expandedNotes.contains(idx) { expandedNotes.remove(idx) }
@@ -2769,9 +2770,9 @@ struct RoadmapView: View {
             }
             Spacer(minLength: 4)
 
-            // Comment-count badge: which phases carry discussion, at a glance,
+            // Comment-count badge: which missions carry discussion, at a glance,
             // without expanding the row (owner: "handle comments and done items").
-            if let cs = idx < phases.count ? phases[idx].comments : nil, !cs.isEmpty {
+            if let cs = idx < missions.count ? missions[idx].comments : nil, !cs.isEmpty {
                 HStack(spacing: 2) {
                     Image(systemName: "text.bubble.fill")
                     Text("\(cs.count)").monospacedDigit()
@@ -2784,19 +2785,19 @@ struct RoadmapView: View {
             }
             supportsChip(idx)
             dueChipControl(idx)
-            if let sync = Self.phaseSyncLabel(phases[idx]) {
+            if let sync = Self.missionSyncLabel(missions[idx]) {
                 Text(sync).font(.caption2).foregroundStyle(.tertiary)
-                    .help(Self.phaseSyncHelp(phases[idx]))
+                    .help(Self.missionSyncHelp(missions[idx]))
             }
             rowActionButton("Work on this mission in \(project)'s chat",
                             "bubble.left.and.text.bubble.right") {
-                sendToChat(phasePrompt(idx))
+                sendToChat(missionPrompt(idx))
             }
             rowActionButton("Move up", "chevron.up", disabled: busy || idx == 0) {
                 Task { await move(idx, idx - 1) }
             }
             rowActionButton("Move down", "chevron.down",
-                            disabled: busy || idx == phases.count - 1) {
+                            disabled: busy || idx == missions.count - 1) {
                 Task { await move(idx, idx + 1) }
             }
             rowActionButton("Remove this mission", "trash", tint: .red, disabled: busy) {
@@ -2806,7 +2807,7 @@ struct RoadmapView: View {
     }
 
     @ViewBuilder private func dueChipControl(_ idx: Int) -> some View {
-        let current = phases[idx].due ?? ""
+        let current = missions[idx].due ?? ""
         Button {
             dueDrafts[idx] = current
             duePickerFor = (duePickerFor == idx) ? nil : idx
@@ -2853,26 +2854,26 @@ struct RoadmapView: View {
             }
     }
 
-    // supportsChip shows (and edits) which milestone a phase serves -- the link
+    // supportsChip shows (and edits) which campaign a mission serves -- the link
     // that makes the roadmap read like an essay. Tapping opens a one-at-a-time
-    // popover picker; hidden when there are no milestones to link to.
+    // popover picker; hidden when there are no campaigns to link to.
     //
     // NOT a Menu (the third per-row eager pop-up adaptor in the 2026-08-09
-    // freeze capture), and NOT a cycle Button either: milestones are a
+    // freeze capture), and NOT a cycle Button either: campaigns are a
     // data-driven list, so cycling would shell one manifest WRITE per click
     // just to walk past entries. A Button + .popover keeps direct selection
     // with zero closed-state AppKit machinery; the shared `supportsPickerFor`
     // @State means at most ONE picker exists at a time (the task's design (b)).
     @ViewBuilder private func supportsChip(_ idx: Int) -> some View {
-        if !milestones.isEmpty {
-            let current = phases[idx].milestone ?? ""
+        if !campaigns.isEmpty {
+            let current = missions[idx].campaign ?? ""
             Button {
                 supportsPickerFor = (supportsPickerFor == idx) ? nil : idx
             } label: {
-                // COMPACT: show the milestone NUMBER ("M2"), not the full title
-                // -- the full title in a per-phase capsule was what broke the row
-                // formatting. The name is in the tooltip + the milestones section.
-                let num = milestones.firstIndex { $0.title == current }.map { $0 + 1 }
+                // COMPACT: show the campaign NUMBER ("M2"), not the full title
+                // -- the full title in a per-mission capsule was what broke the row
+                // formatting. The name is in the tooltip + the campaigns section.
+                let num = campaigns.firstIndex { $0.title == current }.map { $0 + 1 }
                 Text(current.isEmpty ? "—" : (num.map { "C\($0)" } ?? "C?"))
                     .font(.system(size: dim(12), weight: .semibold).monospacedDigit()).lineLimit(1)
                     .padding(.horizontal, dim(7)).padding(.vertical, dim(3))
@@ -2894,7 +2895,7 @@ struct RoadmapView: View {
                     }
                     .buttonStyle(.borderless)
                     Divider()
-                    ForEach(milestones, id: \.title) { m in
+                    ForEach(campaigns, id: \.title) { m in
                         Button { supportsPickerFor = nil; Task { await setSupports(idx, m.title) } } label: {
                             menuCheck(m.title, selected: current == m.title)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -2908,17 +2909,17 @@ struct RoadmapView: View {
         }
     }
 
-    // taskList renders the phase's checklist: toggleable checkboxes + an add
+    // taskList renders the mission's checklist: toggleable checkboxes + an add
     // field. Each edit shells `roadmap --set N --toggle-task/-add-task` and
     // reloads, so the polaris.toml stays the source of truth.
     @ViewBuilder private func taskList(_ idx: Int) -> some View {
-        let tasks = phases[idx].tasks ?? []
-        // Only ACTIVE or explicitly-expanded phases lay out their tasks. Each
+        let tasks = missions[idx].tasks ?? []
+        // Only ACTIVE or explicitly-expanded missions lay out their tasks. Each
         // task is a nested HStack inside a VStack inside a ForEach -- three
         // more levels per row, on rows nobody reads at a glance. A roadmap of
-        // 110 phases spends that depth on `later`/`done` work by default.
+        // 110 missions spends that depth on `later`/`done` work by default.
         // Collapsed rows show the count, so nothing becomes invisible.
-        let status = phases[idx].status ?? ""
+        let status = missions[idx].status ?? ""
         let active = status == "now" || status == "next"
         let expanded = expandedNotes.contains(idx)
         if !tasks.isEmpty, !active, !expanded {
@@ -2934,7 +2935,7 @@ struct RoadmapView: View {
                 let g = taskStateGlyph(st)
                 HStack(spacing: 6) {
                     // Click cycles pending -> done -> ask -> skip. The glyph shows
-                    // the state: ? (orange) = an agent working this phase stops
+                    // the state: ? (orange) = an agent working this mission stops
                     // and prompts here; - (dim) = agents skip it.
                     Button { Task { await cycleTask(idx, t) } } label: {
                         Image(systemName: g.symbol).foregroundStyle(g.color)
@@ -2976,16 +2977,16 @@ struct RoadmapView: View {
         Binding(get: { taskDrafts[idx] ?? "" }, set: { taskDrafts[idx] = $0 })
     }
 
-    // The per-phase COMMENT thread (owner: "what about comments for them" --
-    // done phases). Only the SELECTED phase mounts a row, so this lays out for
-    // at most one phase at a time -- the bounded case the row-cost doctrine
+    // The per-mission COMMENT thread (owner: "what about comments for them" --
+    // done missions). Only the SELECTED mission mounts a row, so this lays out for
+    // at most one mission at a time -- the bounded case the row-cost doctrine
     // allows. Each edit shells `roadmap --set N --add-comment/--rm-comment`.
     @ViewBuilder private func commentList(_ idx: Int) -> some View {
-        let comments = phases[idx].comments ?? []
+        let comments = missions[idx].comments ?? []
         VStack(alignment: .leading, spacing: 3) {
             if !comments.isEmpty {
                 Text("Comments").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-                // Cap the painted count; a phase with a long thread shows the
+                // Cap the painted count; a mission with a long thread shows the
                 // most recent, oldest elided (a read cap, like the note cap).
                 let cap = 12
                 let shown = comments.count > cap ? Array(comments.suffix(cap)) : comments
@@ -3113,10 +3114,10 @@ struct RoadmapView: View {
         return statuses[(i + 1) % statuses.count]
     }
 
-    // statusColor is the single source of truth for a phase/milestone status
-    // color, shared by the badge and the phase-row banding. "next" is orange so
+    // statusColor is the single source of truth for a mission/campaign status
+    // color, shared by the badge and the mission-row banding. "next" is orange so
     // it's clearly distinct from "later" (both were gray before, which is what
-    // made adjacent phases indistinguishable).
+    // made adjacent missions indistinguishable).
     private func statusColor(_ status: String) -> Color {
         switch status {
         case "done": return .green
@@ -3139,10 +3140,10 @@ struct RoadmapView: View {
             .contentShape(Capsule())
     }
 
-    // (titleBinding is gone: it wrote phases[idx].title on EVERY keystroke,
-    // and `phases` is read by displayOrder + all ~30 rows -- so typing one
+    // (titleBinding is gone: it wrote missions[idx].title on EVERY keystroke,
+    // and `missions` is read by displayOrder + all ~30 rows -- so typing one
     // character in a title re-measured the whole pane per keystroke, a
-    // driver of the 2026-08-09 detail:Roadmap wedge. PhaseTitleField below
+    // driver of the 2026-08-09 detail:Roadmap wedge. MissionTitleField below
     // keeps the draft in its own @State and commits on submit.)
 
     // MARK: CLI
@@ -3193,27 +3194,27 @@ struct RoadmapView: View {
     // applyPayload copies a decoded roadmap into the view state -- but ONLY
     // the fields that actually changed (2026-08-13 10:34Z field wedge): the
     // reload cycle (remount cache-refresh, the 60s-debounced autosync read,
-    // every mutation) reassigned `phases` even when byte-identical, and a
-    // phases reassign re-evaluates + re-lays-out EVERY row -- ~148 of them
+    // every mutation) reassigned `missions` even when byte-identical, and a
+    // missions reassign re-evaluates + re-lays-out EVERY row -- ~148 of them
     // with paragraph notes, serviced synchronously inside whatever outer
     // transaction is running (the wedge's was a composer keystroke;
-    // PhaseTitleField x23 in the census was this reload's re-render). An
+    // MissionTitleField x23 in the census was this reload's re-render). An
     // unchanged roadmap must cost nothing.
     private func applyPayload(_ p: RoadmapPayload) {
         // BUMP THE GENERATION, or nothing you fetched reaches the screen.
         //
         // `dataGen` is the document memo's key (genKey/editorKey). This
         // function updated the DATA and left the generation alone, so every
-        // memoized document -- milestones, the open-phase editor, the done
+        // memoized document -- campaigns, the open-mission editor, the done
         // tail -- kept serving its previous build. The visible result is that
         // a refetch appears to do nothing, which is exactly the two reports
         // that led here: "the reload button doesn't seem to be working", and
-        // phases completed by an agent never moving to done. The glance's
+        // missions completed by an agent never moving to done. The glance's
         // loader has always bumped it (see refresh()); this one never did.
         var changed = false
-        if phases != p.phases { phases = p.phases; changed = true }
-        let ms = p.milestones ?? []
-        if milestones != ms { milestones = ms; changed = true }
+        if missions != p.missions { missions = p.missions; changed = true }
+        let ms = p.campaigns ?? []
+        if campaigns != ms { campaigns = ms; changed = true }
         let next = (p.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         if nextAction != next { nextAction = next; changed = true }
         if doc != p.doc { doc = p.doc; changed = true }
@@ -3222,7 +3223,7 @@ struct RoadmapView: View {
 
     private func loadHealth() async {
         // Health is the expensive audit; serve it from a longer-TTL cache so a
-        // phase edit (or a tab re-open) doesn't re-run it every time. It
+        // mission edit (or a tab re-open) doesn't re-run it every time. It
         // self-corrects within the fresh window; the header Reload forces it.
         if let hit = Self.healthCache.cached(project) {
             health = hit.value
@@ -3237,7 +3238,7 @@ struct RoadmapView: View {
         Self.healthCache.set(project, summary)
     }
 
-    private func addPhase() async {
+    private func addMission() async {
         let t = newTitle.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
         busy = true
@@ -3248,7 +3249,7 @@ struct RoadmapView: View {
     }
 
     private func setStatus(_ idx: Int, _ s: String) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         busy = true
         let result = await run(["roadmap", project, "--set", "\(idx + 1)", "--status", s])
         busy = false
@@ -3257,9 +3258,9 @@ struct RoadmapView: View {
     }
 
     private func commitTitle(_ idx: Int, _ newTitle: String) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         let t = newTitle.trimmingCharacters(in: .whitespaces)
-        guard !t.isEmpty, t != phases[idx].title else { return }
+        guard !t.isEmpty, t != missions[idx].title else { return }
         busy = true
         _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--title", t])
         busy = false
@@ -3267,7 +3268,7 @@ struct RoadmapView: View {
     }
 
     private func move(_ idx: Int, _ to: Int) async {
-        guard idx < phases.count, to >= 0, to < phases.count else { return }
+        guard idx < missions.count, to >= 0, to < missions.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--move", "\(idx + 1)", "--to", "\(to + 1)"])
         busy = false
@@ -3275,7 +3276,7 @@ struct RoadmapView: View {
     }
 
     private func remove(_ idx: Int) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--rm", "\(idx + 1)"])
         busy = false
@@ -3304,12 +3305,12 @@ struct RoadmapView: View {
         model.flash("Drafted in \(project) chat — review and send")
     }
 
-    private func phasePrompt(_ idx: Int) -> String {
-        guard idx < phases.count else { return "" }
-        let p = phases[idx]
+    private func missionPrompt(_ idx: Int) -> String {
+        guard idx < missions.count else { return "" }
+        let p = missions[idx]
         var s = "Let's work on the roadmap mission: \(p.title)."
         if let n = p.note, !n.isEmpty { s += " (\(n))" }
-        if let m = p.milestone, !m.isEmpty { s += " It supports the campaign \"\(m)\"." }
+        if let m = p.campaign, !m.isEmpty { s += " It supports the campaign \"\(m)\"." }
         let all = p.tasks ?? []
         // Remaining = open tasks that aren't skipped or ask-me.
         let open = all.filter { $0.effectiveState == "pending" }.map { $0.title }
@@ -3327,59 +3328,59 @@ struct RoadmapView: View {
         return s
     }
 
-    private func milestonePrompt(_ m: RoadmapMilestone) -> String {
+    private func campaignPrompt(_ m: RoadmapCampaign) -> String {
         var s = "Let's make progress on the campaign \"\(m.title)\"."
         if let w = m.why, !w.isEmpty { s += " Goal: \(w)." }
         return s
     }
 
-    // MARK: milestone edits (shell the roadmap verb)
+    // MARK: campaign edits (shell the roadmap verb)
 
-    private func addMilestone() async {
-        let t = newMilestone.trimmingCharacters(in: .whitespaces)
+    private func addCampaign() async {
+        let t = newCampaign.trimmingCharacters(in: .whitespaces)
         guard !t.isEmpty else { return }
         busy = true
         _ = await run(["roadmap", project, "--add-campaign", t, "--status", "next"])
-        newMilestone = ""
+        newCampaign = ""
         busy = false
         await reload()
     }
 
-    private func setMilestoneStatus(_ mi: Int, _ s: String) async {
-        guard mi < milestones.count else { return }
+    private func setCampaignStatus(_ mi: Int, _ s: String) async {
+        guard mi < campaigns.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--set-campaign", "\(mi + 1)", "--status", s])
         busy = false
         await reload()
     }
 
-    private func setMilestoneWhy(_ mi: Int, _ why: String) async {
-        guard mi < milestones.count else { return }
+    private func setCampaignWhy(_ mi: Int, _ why: String) async {
+        guard mi < campaigns.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--set-campaign", "\(mi + 1)", "--why", why])
         busy = false
         await reload()
     }
 
-    private func removeMilestone(_ mi: Int) async {
-        guard mi < milestones.count else { return }
+    private func removeCampaign(_ mi: Int) async {
+        guard mi < campaigns.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--rm-campaign", "\(mi + 1)"])
         busy = false
         await reload()
     }
 
-    // setSupports links (or, with "", clears) phase idx's milestone.
-    private func setSupports(_ idx: Int, _ milestone: String) async {
-        guard idx < phases.count else { return }
+    // setSupports links (or, with "", clears) mission idx's campaign.
+    private func setSupports(_ idx: Int, _ campaign: String) async {
+        guard idx < missions.count else { return }
         busy = true
-        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--supports", milestone])
+        _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--supports", campaign])
         busy = false
         await reload()
     }
 
     private func setDue(_ idx: Int, _ due: String) async {
-        guard idx < phases.count else { return }
+        guard idx < missions.count else { return }
         busy = true
         _ = await run(["roadmap", project, "--set", "\(idx + 1)", "--due", due])
         busy = false
@@ -3399,8 +3400,8 @@ struct RoadmapView: View {
         return text.isEmpty ? "Sync failed" : String(text.prefix(240))
     }
 
-    static func syncSummary(_ phases: [RoadmapPhase]) -> String {
-        let linked = phases.filter { ($0.issue ?? 0) > 0 }
+    static func syncSummary(_ missions: [RoadmapMission]) -> String {
+        let linked = missions.filter { ($0.issue ?? 0) > 0 }
         let stamps = linked.compactMap(\.synced_at).filter { !$0.isEmpty }.sorted()
         guard !stamps.isEmpty else { return "Linked missions have not synced yet" }
         let missing = linked.count - stamps.count
@@ -3408,17 +3409,17 @@ struct RoadmapView: View {
         return "Last successful sync \(shortSyncStamp(stamps.last!))\(suffix)"
     }
 
-    static func phaseSyncLabel(_ phase: RoadmapPhase) -> String? {
-        guard let issue = phase.issue, issue > 0 else { return nil }
-        guard let stamp = phase.synced_at, !stamp.isEmpty else {
+    static func missionSyncLabel(_ mission: RoadmapMission) -> String? {
+        guard let issue = mission.issue, issue > 0 else { return nil }
+        guard let stamp = mission.synced_at, !stamp.isEmpty else {
             return "#\(issue) · never synced"
         }
         return "#\(issue) · synced \(shortSyncStamp(stamp))"
     }
 
-    static func phaseSyncHelp(_ phase: RoadmapPhase) -> String {
-        guard let issue = phase.issue, issue > 0 else { return "" }
-        guard let stamp = phase.synced_at, !stamp.isEmpty else {
+    static func missionSyncHelp(_ mission: RoadmapMission) -> String {
+        guard let issue = mission.issue, issue > 0 else { return "" }
+        guard let stamp = mission.synced_at, !stamp.isEmpty else {
             return "GitHub issue #\(issue) has not completed a sync yet"
         }
         return "GitHub issue #\(issue) last completed a sync at \(stamp)"
@@ -3431,11 +3432,11 @@ struct RoadmapView: View {
 
 // MARK: - decode shapes
 
-// RoadmapPhase mirrors the Go registry.Phase JSON (title/status/note/milestone).
+// RoadmapMission mirrors the Go registry.Mission JSON (title/status/note/campaign).
 // title is var so the row TextField can edit it locally before the commit
-// shells out. milestone is the title of the goal this phase supports ("" = not
+// shells out. campaign is the title of the goal this mission supports ("" = not
 // aligned to one).
-struct RoadmapPhase: Codable, Hashable {
+struct RoadmapMission: Codable, Hashable {
     var design: String?
     var design_resolved: String?
     var design_status: String?
@@ -3445,26 +3446,26 @@ struct RoadmapPhase: Codable, Hashable {
     var title: String
     var status: String
     var note: String?
-    var milestone: String?
+    var campaign: String?
     var tasks: [RoadmapTask]?
     /// Optional target date (YYYY-MM-DD). Additive decode: the CLI has always
-    /// emitted registry.Phase's `due` (omitempty) and this model never read it,
+    /// emitted registry.Mission's `due` (omitempty) and this model never read it,
     /// so `roadmap --set N --due` was writable from the CLI and invisible in
     /// the app -- the gap the 2026-08-20 audit found and mis-reported as fixed.
     var due: String?
     var issue: Int?
     var sync_hash: String?
     var synced_at: String?
-    /// Per-phase comment THREAD (additive decode: the CLI emits registry.Phase's
-    /// `comments` omitempty). Distinct from `note`; survives a phase reaching
+    /// Per-mission comment THREAD (additive decode: the CLI emits registry.Mission's
+    /// `comments` omitempty). Distinct from `note`; survives a mission reaching
     /// done, which is the point -- comment on finished work.
     var comments: [RoadmapComment]?
 }
 
-extension RoadmapPhase {
+extension RoadmapMission {
     private enum CodingKeys: String, CodingKey {
         case design, design_resolved, design_status, design_body, design_truncated
-        case title, status, note, campaign, milestone, tasks, due, issue
+        case title, status, note, campaign, legacyCampaign = "milestone", tasks, due, issue
         case sync_hash, synced_at, comments
     }
 
@@ -3478,8 +3479,8 @@ extension RoadmapPhase {
         title = try c.decode(String.self, forKey: .title)
         status = try c.decode(String.self, forKey: .status)
         note = try c.decodeIfPresent(String.self, forKey: .note)
-        milestone = try c.decodeIfPresent(String.self, forKey: .campaign)
-            ?? c.decodeIfPresent(String.self, forKey: .milestone)
+        campaign = try c.decodeIfPresent(String.self, forKey: .campaign)
+            ?? c.decodeIfPresent(String.self, forKey: .legacyCampaign)
         tasks = try c.decodeIfPresent([RoadmapTask].self, forKey: .tasks)
         due = try c.decodeIfPresent(String.self, forKey: .due)
         issue = try c.decodeIfPresent(Int.self, forKey: .issue)
@@ -3498,7 +3499,7 @@ extension RoadmapPhase {
         try c.encode(title, forKey: .title)
         try c.encode(status, forKey: .status)
         try c.encodeIfPresent(note, forKey: .note)
-        try c.encodeIfPresent(milestone, forKey: .campaign)
+        try c.encodeIfPresent(campaign, forKey: .campaign)
         try c.encodeIfPresent(tasks, forKey: .tasks)
         try c.encodeIfPresent(due, forKey: .due)
         try c.encodeIfPresent(issue, forKey: .issue)
@@ -3541,22 +3542,22 @@ func taskStateGlyph(_ s: String) -> (symbol: String, color: Color, strike: Bool)
     }
 }
 
-// RoadmapMilestone mirrors the Go milestoneView JSON: a goal + its computed
-// supporting-phase progress.
-/// Identifies which phase's detail sheet is open.
-struct PhaseRef: Identifiable, Hashable {
+// RoadmapCampaign mirrors the Go campaign view JSON: a goal + its computed
+// supporting-mission progress.
+/// Identifies which mission's detail sheet is open.
+struct MissionRef: Identifiable, Hashable {
     let index: Int
     var id: Int { index }
 }
 
-/// Identifies which milestone's detail sheet is open. A wrapper because
+/// Identifies which campaign's detail sheet is open. A wrapper because
 /// `.sheet(item:)` needs Identifiable and a bare Int is not.
-struct MilestoneRef: Identifiable, Hashable {
+struct CampaignRef: Identifiable, Hashable {
     let index: Int
     var id: Int { index }
 }
 
-struct RoadmapMilestone: Codable, Hashable {
+struct RoadmapCampaign: Codable, Hashable {
     var design: String?
     var design_resolved: String?
     var design_status: String?
@@ -3567,21 +3568,21 @@ struct RoadmapMilestone: Codable, Hashable {
     var why: String?
     var status: String?
     var due: String?
-    var phases_done: Int?
-    var phases_total: Int?
+    var missions_done: Int?
+    var missions_total: Int?
     /// Per-Campaign comment thread ([[campaign.comment]]), added 2026-09-07
-    /// (owner: "where are comments for milestones"). Additive decode, mirroring
-    /// RoadmapPhase.comments -- a manifest without one decodes to nil.
+    /// (owner: "where are comments for campaigns"). Additive decode, mirroring
+    /// RoadmapMission.comments -- a manifest without one decodes to nil.
     /// Distinct from `why`: why states what done MEANS, comments record how the
     /// goal evolved.
     var comments: [RoadmapComment]?
 }
 
-extension RoadmapMilestone {
+extension RoadmapCampaign {
     private enum CodingKeys: String, CodingKey {
         case design, design_resolved, design_status, design_body, design_truncated
         case title, why, status, due, missions_done, missions_total
-        case phases_done, phases_total, comments
+        case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total", comments
     }
 
     init(from decoder: Decoder) throws {
@@ -3595,10 +3596,10 @@ extension RoadmapMilestone {
         why = try c.decodeIfPresent(String.self, forKey: .why)
         status = try c.decodeIfPresent(String.self, forKey: .status)
         due = try c.decodeIfPresent(String.self, forKey: .due)
-        phases_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
-            ?? c.decodeIfPresent(Int.self, forKey: .phases_done)
-        phases_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
-            ?? c.decodeIfPresent(Int.self, forKey: .phases_total)
+        missions_done = try c.decodeIfPresent(Int.self, forKey: .missions_done)
+            ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsDone)
+        missions_total = try c.decodeIfPresent(Int.self, forKey: .missions_total)
+            ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsTotal)
         comments = try c.decodeIfPresent([RoadmapComment].self, forKey: .comments)
     }
 
@@ -3613,32 +3614,32 @@ extension RoadmapMilestone {
         try c.encodeIfPresent(why, forKey: .why)
         try c.encodeIfPresent(status, forKey: .status)
         try c.encodeIfPresent(due, forKey: .due)
-        try c.encodeIfPresent(phases_done, forKey: .missions_done)
-        try c.encodeIfPresent(phases_total, forKey: .missions_total)
+        try c.encodeIfPresent(missions_done, forKey: .missions_done)
+        try c.encodeIfPresent(missions_total, forKey: .missions_total)
         try c.encodeIfPresent(comments, forKey: .comments)
     }
 }
 
 private struct RoadmapPayload: Decodable {
     let project: String
-    let milestones: [RoadmapMilestone]?
+    let campaigns: [RoadmapCampaign]?
     let next: String?
-    let phases: [RoadmapPhase]
+    let missions: [RoadmapMission]
     let doc: RoadmapDoc?
 
     private enum CodingKeys: String, CodingKey {
         case project, campaigns, missions, next, doc
-        case milestones, phases // legacy CLI compatibility
+        case legacyCampaigns = "milestones", legacyMissions = "phases"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decode(String.self, forKey: .project)
-        milestones = try c.decodeIfPresent([RoadmapMilestone].self, forKey: .campaigns)
-            ?? c.decodeIfPresent([RoadmapMilestone].self, forKey: .milestones)
+        campaigns = try c.decodeIfPresent([RoadmapCampaign].self, forKey: .campaigns)
+            ?? c.decodeIfPresent([RoadmapCampaign].self, forKey: .legacyCampaigns)
         next = try c.decodeIfPresent(String.self, forKey: .next)
-        phases = try c.decodeIfPresent([RoadmapPhase].self, forKey: .missions)
-            ?? c.decodeIfPresent([RoadmapPhase].self, forKey: .phases) ?? []
+        missions = try c.decodeIfPresent([RoadmapMission].self, forKey: .missions)
+            ?? c.decodeIfPresent([RoadmapMission].self, forKey: .legacyMissions) ?? []
         doc = try c.decodeIfPresent(RoadmapDoc.self, forKey: .doc)
     }
 }
@@ -3650,15 +3651,15 @@ struct RoadmapDoc: Codable, Hashable {
 }
 
 // RoadmapPreview is the hermetic fixture for the UI-audit harness: a set of
-// phases plus a pre-computed health summary, so a snapshot renders deterministic
+// missions plus a pre-computed health summary, so a snapshot renders deterministic
 // content without a CLI subprocess.
 struct RoadmapPreview {
-    let phases: [RoadmapPhase]
+    let missions: [RoadmapMission]
     let passed: Int
     let total: Int
     let failing: [HealthSummary.Failing]
     var docContent: String? = nil
-    var milestones: [RoadmapMilestone] = []
+    var campaigns: [RoadmapCampaign] = []
     var next: String = ""
 }
 
@@ -3735,27 +3736,27 @@ struct HealthSummary {
     }
 }
 
-// Local-draft phase title field: typing edits @State HERE, so a keystroke
-// invalidates one field instead of `phases` (which displayOrder + every row
+// Local-draft mission title field: typing edits @State HERE, so a keystroke
+// invalidates one field instead of `missions` (which displayOrder + every row
 // reads -- a full 30-row re-measure per keystroke, a driver of the
 // 2026-08-09 detail:Roadmap wedge). Commits on submit; an external reload
 // (title changed by the CLI underneath) reseeds the draft.
-/// A phase title that is only a REAL TextField while it is being edited.
+/// A mission title that is only a REAL TextField while it is being edited.
 ///
 /// Every SwiftUI TextField is an AppKit NSTextField behind a
 /// PlatformViewRepresentableAdaptor, and a representable runs updateNSView on
 /// every update of the view that hosts it. This pane renders one row per
-/// phase, and commandem's own roadmap is 142 phases -- so the roadmap
+/// mission, and commandem's own roadmap is 142 missions -- so the roadmap
 /// companion, which sits open beside the chat by DEFAULT, kept 142 live AppKit
 /// text fields updating in lockstep. That adaptor chain dominated every freeze
 /// sample of the 2026-08-11 campaign (608 samples in one), and the attribution
-/// finally named the view outright: "views=PhaseTitleField x13".
+/// finally named the view outright: "views=MissionTitleField x13".
 ///
 /// Idle rows are now plain Text, which lays out with no representable at all.
 /// Clicking a title swaps that ONE row to a TextField and focuses it, so
 /// editing behaves as before -- the cost is paid for the row you are editing
 /// instead of for all 142 you are not.
-private struct PhaseTitleField: View {
+private struct MissionTitleField: View {
     /// Max chars the idle title TYPESETS. Layout cost, not storage: the full
     /// title stays in the manifest and the edit field.
     static let titleDisplayCap = 280
@@ -3772,7 +3773,7 @@ private struct PhaseTitleField: View {
     @State private var draft = ""
     @FocusState private var focused: Bool
     var body: some View {
-        let _ = RenderWatch.tick("PhaseTitleField")
+        let _ = RenderWatch.tick("MissionTitleField")
         Group {
             if isEditing {
                 TextField("Mission title", text: $draft)
@@ -3783,9 +3784,9 @@ private struct PhaseTitleField: View {
                     .onAppear { draft = title; focused = true }
             } else {
                 // SLICED + LINE-LIMITED, and this is load-bearing, not
-                // cosmetic. The TextField -> Text conversion (phase 143)
+                // cosmetic. The TextField -> Text conversion (mission 143)
                 // traded a single-line CLIPPING control for WRAPPING text --
-                // and this repo's own roadmap carries phase titles up to
+                // and this repo's own roadmap carries mission titles up to
                 // 3,445 chars (twenty over 1KB), so 146 rows typeset
                 // multi-kilobyte strings on every layout re-proposal: the
                 // 2026-08-12 09:24 instant freeze (open app -> open roadmap
@@ -3804,7 +3805,7 @@ private struct PhaseTitleField: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .contentShape(Rectangle())
                     .onTapGesture { onBeginEdit() }
-                    // The tooltip is CAPPED too (phase 147). .help(title) was
+                    // The tooltip is CAPPED too (mission 147). .help(title) was
                     // the last per-row consumer of the FULL multi-KB string:
                     // every row update re-registers its NSToolTip with the
                     // whole title, and a hover would typeset it into one
@@ -3833,39 +3834,39 @@ private struct PhaseTitleField: View {
 /// parent body evaluation would make equality always false and the conformance
 /// decorative, which is precisely how this optimization fails silently
 /// elsewhere in this project. The closure is a dispatch channel, not state.
-// RoadmapPhaseHeader: the "Phases" title + list/board switcher as an Equatable
-// LEAF (== on phaseView) so a model publish that doesn't change the selected
+// RoadmapMissionHeader: the "Missions" title + list/board switcher as an Equatable
+// LEAF (== on missionView) so a model publish that doesn't change the selected
 // view skips it -- the header was ~230us/tick when rebuilt inline in the body
-// (phases.header in CompanionSlotProbeTests), even after the Picker->buttons
+// (missions.header in CompanionSlotProbeTests), even after the Picker->buttons
 // cut, because a body-inline HStack re-lays every tick. Two buttons, NOT a
 // segmented Picker: a Picker is an AppKitPopUpAdaptor doing uncached CFBundle
 // label lookups on each pass, the cost this pane has bottomed out in before.
-struct RoadmapPhaseHeader: View, Equatable {
-    let phaseView: RoadmapView.PhaseView
-    var onSelect: (RoadmapView.PhaseView) -> Void
+struct RoadmapMissionHeader: View, Equatable {
+    let missionView: RoadmapView.MissionView
+    var onSelect: (RoadmapView.MissionView) -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.phaseView == b.phaseView }
+    static func == (a: Self, b: Self) -> Bool { a.missionView == b.missionView }
 
     var body: some View {
         HStack(spacing: Space.sm) {
             Text("Missions").font(.headline)
             Spacer(minLength: Space.sm)
             HStack(spacing: 2) {
-                ForEach([RoadmapView.PhaseView.list, .board], id: \.self) { v in
+                ForEach([RoadmapView.MissionView.list, .board], id: \.self) { v in
                     Button { onSelect(v) } label: {
                         Image(systemName: v == .list
                               ? "list.bullet"
                               : "square.grid.3x1.below.line.grid.1x2")
                             .frame(width: 34, height: 18)
                             .background(RoundedRectangle(cornerRadius: Radius.sm)
-                                .fill(phaseView == v
+                                .fill(missionView == v
                                       ? Color.secondary.opacity(0.22)
                                       : Color.clear))
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(v == .list ? "List view" : "Board view")
-                    .accessibilityAddTraits(phaseView == v ? [.isSelected] : [])
+                    .accessibilityAddTraits(missionView == v ? [.isSelected] : [])
                 }
             }
             .help("List edits missions; Board shows them as status lanes")
@@ -3898,8 +3899,8 @@ struct RoadmapNextActionRow: View, Equatable {
             Image(systemName: "arrow.right.circle.fill").foregroundStyle(Color.accentColor)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Next").font(.caption2.bold()).foregroundStyle(.secondary)
-                // CAPPED (phase 147): `next` embeds a phase title VERBATIM, so
-                // a multi-KB title would otherwise bypass PhaseTitleField's
+                // CAPPED (mission 147): `next` embeds a mission title VERBATIM, so
+                // a multi-KB title would otherwise bypass MissionTitleField's
                 // 280-char cap here -- always mounted, at the top of the
                 // companion, typeset in full each pass. Display-only: the
                 // button still sends the full text to chat.
@@ -3923,15 +3924,15 @@ struct RoadmapNextActionRow: View, Equatable {
 }
 
 
-/// Watching the manifest, so a phase completed by someone else appears.
+/// Watching the manifest, so a mission completed by someone else appears.
 ///
-/// OWNER REPORT (2026-08-21): "when a project completes phases in real-time,
+/// OWNER REPORT (2026-08-21): "when a project completes missions in real-time,
 /// why aren't they updated in the roadmap and moved to completed?" Because
 /// nothing was watching. The pane loaded on mount and on YOUR edits; an AGENT
-/// writing the manifest from a chat turn -- which is how phases actually get
+/// writing the manifest from a chat turn -- which is how missions actually get
 /// completed here, given the standing directive to keep the roadmap current --
 /// left a stale page until a manual Reload or a project switch. The reported
-/// symptom is the exact one: a phase flips to done in the file and stays in
+/// symptom is the exact one: a mission flips to done in the file and stays in
 /// the open list on screen.
 ///
 /// A single stat() per tick is what the render doctrine explicitly tolerates,
@@ -3961,14 +3962,14 @@ enum RoadmapManifestWatch {
     }
 }
 
-/// The phase card's background band + fill + border, with a PER-ROW hover
+/// The mission card's background band + fill + border, with a PER-ROW hover
 /// highlight. Owns its own `hovered` @State so a mouse move over one card
-/// re-renders only THAT card -- never a shared `hoveredPhase` on the pane,
+/// re-renders only THAT card -- never a shared `hoveredMission` on the pane,
 /// which the render doctrine forbids (a shared hover var read by every row
 /// re-renders all 30 cards on each transition). Still ONE ZStack / one
 /// `.background` / no new layout container, so the single-secondary-measure
-/// property the phaseRow comment depends on is preserved.
-private struct PhaseCardBackground: View {
+/// property the missionRow comment depends on is preserved.
+private struct MissionCardBackground: View {
     let color: Color
     @State private var hovered = false
     var body: some View {

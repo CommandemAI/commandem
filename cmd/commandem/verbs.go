@@ -120,8 +120,8 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	}
 	pattern := args[0]
 
-	// A phase ref (<project>#<n>) is commandem's canonical work id: open it to
-	// that project's Roadmap tab, at the phase, in the running app (launching it
+	// A mission ref (<project>#<n>) is commandem's canonical work id: open it to
+	// that project's Roadmap tab, at the mission, in the running app (launching it
 	// if needed). Only a target with a literal '#' + a trailing number takes
 	// this path, so ordinary project patterns are untouched.
 	if ref, ok := roadmap.ParseRef(pattern); ok {
@@ -130,7 +130,7 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 			return code
 		}
 		// Deep-link with the CANONICAL name (ref.Project may be a prefix/substring).
-		canonical := roadmap.PhaseRef{Project: match.Name, N: ref.N}
+		canonical := roadmap.MissionRef{Project: match.Name, N: ref.N}
 		if err := actions.OpenAppURL(canonical.DeepLink()); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: could not open the app (%v)\n", err)
 			return 1

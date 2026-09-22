@@ -180,7 +180,7 @@ func CapDesignBody(body string) (string, bool) {
 }
 
 // DesignInfo is the computed JSON contract. It belongs to the read view, not
-// the registry's persisted phase/milestone schema, and cannot be written back
+// the registry's persisted mission/campaign schema, and cannot be written back
 // to commandem.toml by the roadmap writer.
 type DesignInfo struct {
 	// DesignStatus is none (no doc linked or found), draft, or approved.
@@ -190,19 +190,19 @@ type DesignInfo struct {
 	DesignTruncated bool   `json:"design_truncated,omitempty"`
 }
 
-type PhaseView struct {
-	registry.Phase
+type MissionView struct {
+	registry.Mission
 	DesignInfo
 }
 
-type MilestoneView struct {
-	registry.Milestone
+type CampaignView struct {
+	registry.Campaign
 	DesignInfo
 }
 
 // designInfo is the LIST-view slice: status + resolved path, no body. The
 // whole-roadmap --json is read by the app on every tab open across ~500
-// phases; inlining every design body there would make it megabytes under the
+// missions; inlining every design body there would make it megabytes under the
 // auto preference. The body rides only on `roadmap --design N --json`
 // (DesignInfoWithBody), one item at a time.
 func designInfo(wd, kind, link string, index int, docs []string) DesignInfo {
@@ -226,21 +226,21 @@ func DesignInfoWithBody(wd, kind, link string, index int) (DesignInfo, error) {
 
 // Resolve before display sorting/merging so convention filenames always use
 // authored indices and shared designs resolve in their source repository.
-// docs/ is listed ONCE per view, not once per phase.
-func PhaseViews(wd string, phases []registry.Phase) []PhaseView {
+// docs/ is listed ONCE per view, not once per mission.
+func MissionViews(wd string, missions []registry.Mission) []MissionView {
 	docs := listDesignDocs(wd)
-	out := make([]PhaseView, 0, len(phases))
-	for i, p := range phases {
-		out = append(out, PhaseView{p, designInfo(wd, "mission", p.Design, i+1, docs)})
+	out := make([]MissionView, 0, len(missions))
+	for i, p := range missions {
+		out = append(out, MissionView{p, designInfo(wd, "mission", p.Design, i+1, docs)})
 	}
 	return out
 }
 
-func MilestoneViews(wd string, milestones []registry.Milestone) []MilestoneView {
+func CampaignViews(wd string, campaigns []registry.Campaign) []CampaignView {
 	docs := listDesignDocs(wd)
-	out := make([]MilestoneView, 0, len(milestones))
-	for i, m := range milestones {
-		out = append(out, MilestoneView{m, designInfo(wd, "campaign", m.Design, i+1, docs)})
+	out := make([]CampaignView, 0, len(campaigns))
+	for i, m := range campaigns {
+		out = append(out, CampaignView{m, designInfo(wd, "campaign", m.Design, i+1, docs)})
 	}
 	return out
 }
@@ -287,14 +287,14 @@ func ScaffoldDesign(wd, kind string, index int, title string) (string, error) {
 	return link, closeErr
 }
 
-func GateDesign(wd string, phase *registry.Phase, index int, force bool) error {
-	d, err := ReadDesign(wd, phase.Design, index)
+func GateDesign(wd string, mission *registry.Mission, index int, force bool) error {
+	d, err := ReadDesign(wd, mission.Design, index)
 	if err == nil && d.Status == "approved" {
 		return nil
 	}
 	if !force {
 		return fmt.Errorf("Mission %d design is missing or draft; review it and run --set %d --approve-design before --status now (or use --force)", index, index)
 	}
-	phase.Comments = append(phase.Comments, registry.PhaseComment{Text: "moved to now with an unapproved design (--force)", At: time.Now().UTC().Format(time.RFC3339)})
+	mission.Comments = append(mission.Comments, registry.MissionComment{Text: "moved to now with an unapproved design (--force)", At: time.Now().UTC().Format(time.RFC3339)})
 	return nil
 }

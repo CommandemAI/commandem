@@ -9,10 +9,10 @@ struct PaletteCommand: Identifiable {
     let action: () -> Void
 }
 
-// Fleet roadmap cards are decoded once when the palette opens. Keeping this
+// Fleet roadmap missions are decoded once when the palette opens. Keeping this
 // transport type separate from the view makes the CLI contract testable and
 // avoids coupling Quick Open to the full roadmap-board view model.
-struct PaletteRoadmapCard: Decodable, Equatable {
+struct PaletteRoadmapMission: Decodable, Equatable {
     let project: String
     let index: Int
     let title: String
@@ -20,13 +20,13 @@ struct PaletteRoadmapCard: Decodable, Equatable {
 }
 
 private struct PaletteRoadmapPayload: Decodable {
-    let cards: [PaletteRoadmapCard]
+    let missions: [PaletteRoadmapMission]
 
-    private enum CodingKeys: String, CodingKey { case missions, cards }
+    private enum CodingKeys: String, CodingKey { case missions, legacyMissions = "cards" }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        cards = try c.decodeIfPresent([PaletteRoadmapCard].self, forKey: .missions)
-            ?? c.decodeIfPresent([PaletteRoadmapCard].self, forKey: .cards) ?? []
+        missions = try c.decodeIfPresent([PaletteRoadmapMission].self, forKey: .missions)
+            ?? c.decodeIfPresent([PaletteRoadmapMission].self, forKey: .legacyMissions) ?? []
     }
 }
 
@@ -40,7 +40,7 @@ struct CommandPaletteView: View {
     @Binding var selection: String?
     var appCommands: [PaletteCommand] = []
     var onOpenSession: ((String, String, String) -> Void)?
-    var onOpenRoadmapPhase: ((String, Int) -> Void)?
+    var onOpenRoadmapMission: ((String, Int) -> Void)?
     var onOpenRun: ((CommandemAgentRuns.Run) -> Void)?
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -49,7 +49,7 @@ struct CommandPaletteView: View {
     @State private var convItems: [Item] = []  // conversation-search hits (? scope)
     @State private var convSearching = false
     @State private var convTask: Task<Void, Never>? = nil
-    @State private var roadmapCards: [PaletteRoadmapCard] = []
+    @State private var roadmapMissions: [PaletteRoadmapMission] = []
     @State private var agentRuns: [CommandemAgentRuns.Run] = []
     @FocusState private var focused: Bool
 
@@ -84,8 +84,8 @@ struct CommandPaletteView: View {
         }
     }
 
-    static func decodeRoadmapCards(_ data: Data) -> [PaletteRoadmapCard] {
-        (try? JSONDecoder().decode(PaletteRoadmapPayload.self, from: data).cards) ?? []
+    static func decodeRoadmapMissions(_ data: Data) -> [PaletteRoadmapMission] {
+        (try? JSONDecoder().decode(PaletteRoadmapPayload.self, from: data).missions) ?? []
     }
 
     // approvalItems + appItems are the high-signal head shared by BOTH the
@@ -173,13 +173,13 @@ struct CommandPaletteView: View {
             out.append(Item(title: "Go to \(n)", hint: "project") { selection = n })
             out += projectVerbItems(n)
         }
-        out += roadmapCards.map { card in
-            Item(title: "Roadmap \(card.project) #\(card.index): \(card.title)",
-                 hint: "mission · \(card.status)") {
-                if let onOpenRoadmapPhase {
-                    onOpenRoadmapPhase(card.project, card.index)
+        out += roadmapMissions.map { mission in
+            Item(title: "Roadmap \(mission.project) #\(mission.index): \(mission.title)",
+                 hint: "mission · \(mission.status)") {
+                if let onOpenRoadmapMission {
+                    onOpenRoadmapMission(mission.project, mission.index)
                 } else {
-                    selection = card.project
+                    selection = mission.project
                 }
             }
         }
@@ -396,7 +396,7 @@ struct CommandPaletteView: View {
         async let runs = CommandemAgentRuns.list(commandemPath: model.commandemPath)
         let (boardResult, loadedRuns) = await (board, runs)
         if boardResult.ok, let data = boardResult.output.data(using: .utf8) {
-            roadmapCards = Self.decodeRoadmapCards(data)
+            roadmapMissions = Self.decodeRoadmapMissions(data)
         }
         agentRuns = loadedRuns
     }

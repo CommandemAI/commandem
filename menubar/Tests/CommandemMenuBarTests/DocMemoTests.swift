@@ -38,9 +38,9 @@ final class DocMemoTests: XCTestCase {
     }
 
     func testSitesDoNotCollide() {
-        _ = DocMemo.doc("milestones", key: 1) { self.doc("M") }
-        let phases = DocMemo.doc("phases", key: 1) { self.doc("P") }
-        XCTAssertEqual(phases.string, "P", "same key, different surface -- must not share an entry")
+        _ = DocMemo.doc("campaigns", key: 1) { self.doc("M") }
+        let missions = DocMemo.doc("missions", key: 1) { self.doc("P") }
+        XCTAssertEqual(missions.string, "P", "same key, different surface -- must not share an entry")
     }
 
     func testThePairVariantCachesAndInvalidatesToo() {
@@ -55,49 +55,49 @@ final class DocMemoTests: XCTestCase {
 
     // MARK: the key must cover everything the builders read
 
-    private func phase(_ title: String, _ status: String, note: String? = nil,
-                       milestone: String? = nil, tasks: [RoadmapTask]? = nil) -> RoadmapPhase {
-        RoadmapPhase(title: title, status: status, note: note, milestone: milestone, tasks: tasks)
+    private func mission(_ title: String, _ status: String, note: String? = nil,
+                       campaign: String? = nil, tasks: [RoadmapTask]? = nil) -> RoadmapMission {
+        RoadmapMission(title: title, status: status, note: note, campaign: campaign, tasks: tasks)
     }
 
     /// Each of these is a field a builder RENDERS. If any is missing from the
     /// key, editing it leaves the old document on screen -- the exact failure
     /// this cache risks, and it would look like the app ignoring you.
     func testEveryRenderedFieldChangesTheKey() {
-        let base = [phase("Title", "now", note: "n", milestone: "M",
+        let base = [mission("Title", "now", note: "n", campaign: "M",
                           tasks: [RoadmapTask(title: "t", done: false, state: nil)])]
-        let ms = [RoadmapMilestone(title: "M", why: "w", status: "now", due: "2026-01-01",
-                                   phases_done: 1, phases_total: 2)]
-        let k = RoadmapView.docKey(phases: base, milestones: ms, order: [0], selected: nil)
+        let ms = [RoadmapCampaign(title: "M", why: "w", status: "now", due: "2026-01-01",
+                                   missions_done: 1, missions_total: 2)]
+        let k = RoadmapView.docKey(missions: base, campaigns: ms, order: [0], selected: nil)
 
         let cases: [(String, Int)] = [
-            ("title", RoadmapView.docKey(phases: [phase("Other", "now", note: "n", milestone: "M",
+            ("title", RoadmapView.docKey(missions: [mission("Other", "now", note: "n", campaign: "M",
                                                         tasks: base[0].tasks)],
-                                         milestones: ms, order: [0], selected: nil)),
-            ("status", RoadmapView.docKey(phases: [phase("Title", "next", note: "n", milestone: "M",
+                                         campaigns: ms, order: [0], selected: nil)),
+            ("status", RoadmapView.docKey(missions: [mission("Title", "next", note: "n", campaign: "M",
                                                          tasks: base[0].tasks)],
-                                          milestones: ms, order: [0], selected: nil)),
-            ("note", RoadmapView.docKey(phases: [phase("Title", "now", note: "changed", milestone: "M",
+                                          campaigns: ms, order: [0], selected: nil)),
+            ("note", RoadmapView.docKey(missions: [mission("Title", "now", note: "changed", campaign: "M",
                                                        tasks: base[0].tasks)],
-                                        milestones: ms, order: [0], selected: nil)),
-            ("milestone", RoadmapView.docKey(phases: [phase("Title", "now", note: "n", milestone: "Z",
+                                        campaigns: ms, order: [0], selected: nil)),
+            ("campaign", RoadmapView.docKey(missions: [mission("Title", "now", note: "n", campaign: "Z",
                                                             tasks: base[0].tasks)],
-                                             milestones: ms, order: [0], selected: nil)),
+                                             campaigns: ms, order: [0], selected: nil)),
             ("task state", RoadmapView.docKey(
-                phases: [phase("Title", "now", note: "n", milestone: "M",
+                missions: [mission("Title", "now", note: "n", campaign: "M",
                                tasks: [RoadmapTask(title: "t", done: true, state: nil)])],
-                milestones: ms, order: [0], selected: nil)),
-            ("selection", RoadmapView.docKey(phases: base, milestones: ms, order: [0], selected: 0)),
-            ("order", RoadmapView.docKey(phases: base, milestones: ms, order: [], selected: nil)),
-            ("milestone status", RoadmapView.docKey(
-                phases: base,
-                milestones: [RoadmapMilestone(title: "M", why: "w", status: "done", due: "2026-01-01",
-                                              phases_done: 1, phases_total: 2)],
+                campaigns: ms, order: [0], selected: nil)),
+            ("selection", RoadmapView.docKey(missions: base, campaigns: ms, order: [0], selected: 0)),
+            ("order", RoadmapView.docKey(missions: base, campaigns: ms, order: [], selected: nil)),
+            ("campaign status", RoadmapView.docKey(
+                missions: base,
+                campaigns: [RoadmapCampaign(title: "M", why: "w", status: "done", due: "2026-01-01",
+                                              missions_done: 1, missions_total: 2)],
                 order: [0], selected: nil)),
-            ("milestone progress", RoadmapView.docKey(
-                phases: base,
-                milestones: [RoadmapMilestone(title: "M", why: "w", status: "now", due: "2026-01-01",
-                                              phases_done: 2, phases_total: 2)],
+            ("campaign progress", RoadmapView.docKey(
+                missions: base,
+                campaigns: [RoadmapCampaign(title: "M", why: "w", status: "now", due: "2026-01-01",
+                                              missions_done: 2, missions_total: 2)],
                 order: [0], selected: nil)),
         ]
         for (what, other) in cases {
@@ -107,10 +107,10 @@ final class DocMemoTests: XCTestCase {
     }
 
     func testIdenticalContentKeysIdentically() {
-        let a = [phase("T", "now", note: "n")]
-        let b = [phase("T", "now", note: "n")]
-        XCTAssertEqual(RoadmapView.docKey(phases: a, milestones: [], order: [0], selected: nil),
-                       RoadmapView.docKey(phases: b, milestones: [], order: [0], selected: nil),
+        let a = [mission("T", "now", note: "n")]
+        let b = [mission("T", "now", note: "n")]
+        XCTAssertEqual(RoadmapView.docKey(missions: a, campaigns: [], order: [0], selected: nil),
+                       RoadmapView.docKey(missions: b, campaigns: [], order: [0], selected: nil),
                        "unchanged content must HIT the cache -- otherwise the memo buys nothing")
     }
 }

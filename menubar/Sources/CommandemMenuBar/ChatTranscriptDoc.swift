@@ -763,8 +763,8 @@ enum TranscriptDoc {
                     attributedString: resolveInline(MarkdownText.inlineMarkdown(s), base: style.body))
                 // PROSE ONLY: a "#4" inside a code fence or a table cell is
                 // far more likely to be a literal than a roadmap reference.
-                linkRoadmapRefs(pr)   // bare #4 / phase 4 -> current project
-                linkPhaseRefs(pr)     // <project>#4 -> that project (cross-project)
+                linkRoadmapRefs(pr)   // bare #4 / mission 4 -> current project
+                linkMissionRefs(pr)   // <project>#4 -> that project (cross-project)
                 pr.addAttribute(.paragraphStyle, value: para(spacing: 7),
                                 range: NSRange(location: 0, length: pr.length))
                 out.append(pr)
@@ -1354,17 +1354,17 @@ enum TranscriptDoc {
     static let roadmapRefPattern = try? NSRegularExpression(
         pattern: #"(?<![\w#])(?:(?:[Pp]hases?|[Mm]issions?)\s+#?(\d{1,3})(?:\.(\d{1,3}))?|#(\d{1,3})(?:\.(\d{1,3}))?|(?:(?:[Cc]ampaigns?|[Mm]ilestones?)\s+#?|\b[CMcm])(\d{1,2})\b)"#)
 
-    /// A parsed reference. Internal field names preserve the storage contract;
-    /// in product language, `phase` is a Mission and `milestone` is a Campaign.
+    /// A parsed reference. Legacy phase/milestone spellings remain accepted by
+    /// the parser, while the in-memory contract uses Mission/Campaign names.
     struct RoadmapRef: Equatable {
-        var phase: Int?
+        var mission: Int?
         var task: Int?
-        var milestone: Int?
+        var campaign: Int?
     }
 
     static func roadmapRefURL(_ r: RoadmapRef) -> URL? {
-        if let m = r.milestone { return URL(string: "commandem-roadmap://campaign/\(m)") }
-        guard let p = r.phase else { return nil }
+        if let m = r.campaign { return URL(string: "commandem-roadmap://campaign/\(m)") }
+        guard let p = r.mission else { return nil }
         if let t = r.task { return URL(string: "commandem-roadmap://task/\(p)/\(t)") }
         return URL(string: "commandem-roadmap://mission/\(p)")
     }
@@ -1374,12 +1374,12 @@ enum TranscriptDoc {
         let parts = url.pathComponents.filter { $0 != "/" }
         switch url.host {
         case "campaign", "milestone":
-            return parts.first.flatMap(Int.init).map { RoadmapRef(milestone: $0) }
+            return parts.first.flatMap(Int.init).map { RoadmapRef(campaign: $0) }
         case "mission", "phase":
-            return parts.first.flatMap(Int.init).map { RoadmapRef(phase: $0) }
+            return parts.first.flatMap(Int.init).map { RoadmapRef(mission: $0) }
         case "task":
             guard parts.count >= 2, let p = Int(parts[0]), let t = Int(parts[1]) else { return nil }
-            return RoadmapRef(phase: p, task: t)
+            return RoadmapRef(mission: p, task: t)
         default: return nil
         }
     }
@@ -1390,7 +1390,7 @@ enum TranscriptDoc {
     /// fence or an action run must not be hijacked, and a fence is exactly
     /// where "#4" is likely to mean something else entirely.
     // The registered project names, snapshotted by the model (projects.didSet)
-    // so the static doc builder can validate a <project>#<n> phase ref without
+    // so the static doc builder can validate a <project>#<n> mission ref without
     // threading the registry through build(). Lock-guarded: read on the build
     // thread, written on the main thread. Display-only, like copyPayloads.
     private static let projNamesLock = NSLock()
@@ -1400,18 +1400,18 @@ enum TranscriptDoc {
         set { projNamesLock.lock(); _knownProjectNames = newValue; projNamesLock.unlock() }
     }
 
-    // <project>#<n> -- commandem's canonical CROSS-project phase id (vs the bare
+    // <project>#<n> -- commandem's canonical CROSS-project mission id (vs the bare
     // "#4"/"mission 4" above, which is the CURRENT project). A word before the '#'
     // distinguishes it, so the two patterns never overlap.
-    static let phaseRefPattern = try? NSRegularExpression(
+    static let missionRefPattern = try? NSRegularExpression(
         pattern: #"(?<![\w#/])([A-Za-z][\w.-]{0,40})#(\d{1,4})\b"#)
 
     // Linkify <project>#<n> where <project> is a REGISTERED project, to the
     // commandem://roadmap deep link (cross-project; opens that project's Roadmap
-    // tab + phase N). Clicks fall through to the OS -> the app's onOpenURL, so no
+    // tab + mission N). Clicks fall through to the OS -> the app's onOpenURL, so no
     // click-handler wiring is needed here. Unknown names are left as plain text.
-    static func linkPhaseRefs(_ out: NSMutableAttributedString) {
-        guard let re = phaseRefPattern else { return }
+    static func linkMissionRefs(_ out: NSMutableAttributedString) {
+        guard let re = missionRefPattern else { return }
         let known = knownProjectNames
         guard !known.isEmpty else { return }
         let full = NSRange(location: 0, length: out.length)
@@ -1456,9 +1456,9 @@ enum TranscriptDoc {
                 return Int(text[rr])
             }
             var ref = RoadmapRef()
-            if let ms = grp(5) { ref.milestone = ms }
-            else if let p = grp(1) { ref.phase = p; ref.task = grp(2) }
-            else if let p = grp(3) { ref.phase = p; ref.task = grp(4) }
+            if let ms = grp(5) { ref.campaign = ms }
+            else if let p = grp(1) { ref.mission = p; ref.task = grp(2) }
+            else if let p = grp(3) { ref.mission = p; ref.task = grp(4) }
             guard ref != RoadmapRef() else { return }
             hits.append((m.range, ref))
         }

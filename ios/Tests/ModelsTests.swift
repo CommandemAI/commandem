@@ -89,8 +89,8 @@ final class ModelsTests: XCTestCase {
         let data = Data(#"{"projects":[{"project":"p","phases_done":1,"phases_total":2}],"active":0,"phases_done":1,"phases_total":2,"cards":[{"project":"p","working_dir":"/tmp/p","index":2,"title":"Next","status":"next"}]}"#.utf8)
         let roadmap = try JSONDecoder().decode(RoadmapResponse.self, from: data)
         XCTAssertNil(roadmap.projects[0].now)
-        XCTAssertNil(roadmap.cards[0].tasksTotal)
-        XCTAssertEqual(roadmap.cards[0].id, "p\u{1f}2")
+        XCTAssertNil(roadmap.missions[0].tasksTotal)
+        XCTAssertEqual(roadmap.missions[0].id, "p\u{1f}2")
     }
 
     func testStatusResponseDecodesWireJSON() throws {

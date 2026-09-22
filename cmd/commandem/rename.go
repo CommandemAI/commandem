@@ -13,7 +13,7 @@ import (
 )
 
 // cmdRename renames a registered project: `commandem rename <pattern> <new-name>`.
-// The registry entry is rewritten in place (roadmap phases + comments preserved),
+// The registry entry is rewritten in place (roadmap missions + comments preserved),
 // its group memberships are updated, and ack/snooze state keyed by the old name
 // is migrated. The in-repo manifest's `name` field is synced to match (so a
 // later repoint/re-add can't resurrect the old name as a duplicate entry).

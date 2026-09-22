@@ -77,8 +77,8 @@ struct ProjectDetail: Codable, Hashable {
 struct RoadmapProject: Codable, Identifiable, Hashable {
     let project: String
     let now: String?
-    let phasesDone: Int
-    let phasesTotal: Int
+    let missionsDone: Int
+    let missionsTotal: Int
     var id: String { project }
 
 }
@@ -86,29 +86,29 @@ struct RoadmapProject: Codable, Identifiable, Hashable {
 extension RoadmapProject {
     private enum CodingKeys: String, CodingKey {
         case project, now, missionsDone = "missions_done", missionsTotal = "missions_total"
-        case phasesDone = "phases_done", phasesTotal = "phases_total"
+        case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         project = try c.decode(String.self, forKey: .project)
         now = try c.decodeIfPresent(String.self, forKey: .now)
-        phasesDone = try c.decodeIfPresent(Int.self, forKey: .missionsDone)
-            ?? c.decode(Int.self, forKey: .phasesDone)
-        phasesTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
-            ?? c.decode(Int.self, forKey: .phasesTotal)
+        missionsDone = try c.decodeIfPresent(Int.self, forKey: .missionsDone)
+            ?? c.decode(Int.self, forKey: .legacyMissionsDone)
+        missionsTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
+            ?? c.decode(Int.self, forKey: .legacyMissionsTotal)
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(project, forKey: .project)
         try c.encodeIfPresent(now, forKey: .now)
-        try c.encode(phasesDone, forKey: .missionsDone)
-        try c.encode(phasesTotal, forKey: .missionsTotal)
+        try c.encode(missionsDone, forKey: .missionsDone)
+        try c.encode(missionsTotal, forKey: .missionsTotal)
     }
 }
 
-struct RoadmapCard: Codable, Identifiable, Hashable {
+struct RoadmapMission: Codable, Identifiable, Hashable {
     let project: String
     let index: Int
     let title: String
@@ -135,39 +135,39 @@ struct RoadmapCard: Codable, Identifiable, Hashable {
 struct RoadmapResponse: Codable, Equatable {
     let projects: [RoadmapProject]
     let active: Int
-    let phasesDone: Int
-    let phasesTotal: Int
-    let cards: [RoadmapCard]
+    let missionsDone: Int
+    let missionsTotal: Int
+    let missions: [RoadmapMission]
 
 }
 
 extension RoadmapResponse {
     private enum CodingKeys: String, CodingKey {
         case projects, active, missions
-        case cards // legacy server compatibility
+        case legacyMissions = "cards" // legacy server compatibility
         case missionsDone = "missions_done", missionsTotal = "missions_total"
-        case phasesDone = "phases_done", phasesTotal = "phases_total"
+        case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         projects = try c.decode([RoadmapProject].self, forKey: .projects)
         active = try c.decode(Int.self, forKey: .active)
-        phasesDone = try c.decodeIfPresent(Int.self, forKey: .missionsDone)
-            ?? c.decode(Int.self, forKey: .phasesDone)
-        phasesTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
-            ?? c.decode(Int.self, forKey: .phasesTotal)
-        cards = try c.decodeIfPresent([RoadmapCard].self, forKey: .missions)
-            ?? c.decodeIfPresent([RoadmapCard].self, forKey: .cards) ?? []
+        missionsDone = try c.decodeIfPresent(Int.self, forKey: .missionsDone)
+            ?? c.decode(Int.self, forKey: .legacyMissionsDone)
+        missionsTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
+            ?? c.decode(Int.self, forKey: .legacyMissionsTotal)
+        missions = try c.decodeIfPresent([RoadmapMission].self, forKey: .missions)
+            ?? c.decodeIfPresent([RoadmapMission].self, forKey: .legacyMissions) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
         try c.encode(projects, forKey: .projects)
         try c.encode(active, forKey: .active)
-        try c.encode(phasesDone, forKey: .missionsDone)
-        try c.encode(phasesTotal, forKey: .missionsTotal)
-        try c.encode(cards, forKey: .missions)
+        try c.encode(missionsDone, forKey: .missionsDone)
+        try c.encode(missionsTotal, forKey: .missionsTotal)
+        try c.encode(missions, forKey: .missions)
     }
 }
 

@@ -2,33 +2,33 @@ import SwiftUI
 import AppKit
 
 /// The MILESTONE DETAIL sheet (owner, 2026-09-06: "if i double click on a
-/// milestone that i should be able to view all of the phases associated with
-/// it, completed phases associated with it, and a lot more detail").
+/// campaign that i should be able to view all of the missions associated with
+/// it, completed missions associated with it, and a lot more detail").
 ///
-/// The body is ONE document (RoadmapView.milestoneDetailDoc) rather than a
-/// ForEach of composed rows: a milestone can carry dozens of phases, which is
-/// exactly the scrolled-region case the render doctrine binds. Each phase entry
-/// is a link run, so clicking one closes the sheet and selects that phase --
+/// The body is ONE document (RoadmapView.campaignDetailDoc) rather than a
+/// ForEach of composed rows: a campaign can carry dozens of missions, which is
+/// exactly the scrolled-region case the render doctrine binds. Each mission entry
+/// is a link run, so clicking one closes the sheet and selects that mission --
 /// per-row navigation without per-row views.
-struct MilestoneDetailSheet: View {
-    let milestone: RoadmapMilestone
+struct CampaignDetailSheet: View {
+    let campaign: RoadmapCampaign
     let index: Int
-    let phases: [RoadmapPhase]
+    let missions: [RoadmapMission]
     var onSaveWhy: (String) -> Void
-    var onOpenPhase: (Int) -> Void
+    var onOpenMission: (Int) -> Void
     var onClose: () -> Void
     @State private var whyDraft: String
 
-    init(milestone: RoadmapMilestone, index: Int, phases: [RoadmapPhase],
+    init(campaign: RoadmapCampaign, index: Int, missions: [RoadmapMission],
          onSaveWhy: @escaping (String) -> Void,
-         onOpenPhase: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
-        self.milestone = milestone
+         onOpenMission: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
+        self.campaign = campaign
         self.index = index
-        self.phases = phases
+        self.missions = missions
         self.onSaveWhy = onSaveWhy
-        self.onOpenPhase = onOpenPhase
+        self.onOpenMission = onOpenMission
         self.onClose = onClose
-        _whyDraft = State(initialValue: milestone.why ?? "")
+        _whyDraft = State(initialValue: campaign.why ?? "")
     }
 
     var body: some View {
@@ -58,7 +58,7 @@ struct MilestoneDetailSheet: View {
                     Button("Save definition") {
                         onSaveWhy(whyDraft.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
-                    .disabled(whyDraft == (milestone.why ?? ""))
+                    .disabled(whyDraft == (campaign.why ?? ""))
                 }
             }
             .padding(.horizontal, 16).padding(.vertical, 10)
@@ -66,13 +66,13 @@ struct MilestoneDetailSheet: View {
             Divider()
 
             DecoratedDocView(
-                text: RoadmapView.milestoneDetailDoc(milestone, index: index, phases: phases),
+                text: RoadmapView.campaignDetailDoc(campaign, index: index, missions: missions),
                 onLink: { url in
                     guard url.scheme == "commandem",
-                          url.host == "mission" || url.host == "phase",
+                          url.host == "mission" || url.host == "mission",
                           let i = Int(url.pathComponents.filter({ $0 != "/" }).first ?? "")
                     else { return false }
-                    onOpenPhase(i)
+                    onOpenMission(i)
                     return true
                 })
         }

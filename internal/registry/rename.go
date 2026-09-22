@@ -15,7 +15,7 @@ import (
 
 // RenameProject renames a registered project. It rewrites the `name` field of
 // the project's registry entry IN PLACE (a comment-preserving line edit, not a
-// marshal-and-overwrite) so the roadmap phases, agent, [[check]] array, and any
+// marshal-and-overwrite) so the roadmap missions, agent, [[check]] array, and any
 // hand-written comments survive -- Register() is deliberately NOT used here
 // because its tomlProject omits the roadmap/agent fields and would drop them.
 // The entry file is then moved to the new slug, and every group membership that
@@ -185,7 +185,7 @@ func NormalizeManifestWorkingDir(repoPath string) (bool, error) {
 // SetProjectIcon sets (or clears, when emoji is empty) a registered project's
 // icon_emoji -- the avatar the sidebar/snapshot shows (custom image > emoji >
 // monogram). Like RenameProject it's a comment-preserving line edit of the
-// registry entry, NOT a Register() rewrite, so the roadmap phases + comments
+// registry entry, NOT a Register() rewrite, so the roadmap missions + comments
 // survive. The in-repo manifest is left alone.
 func SetProjectIcon(name, emoji string) error {
 	emoji = strings.TrimSpace(emoji)

@@ -1225,10 +1225,10 @@ struct CommandemWindowView: View {
     /// What changed, in order:
     ///  - CompanionSlotProbeTests measures the pane IN THIS SLOT (the real
     ///    DraggableSplit), reproducing in 0.755s what needed a 90s soak.
-    ///  - A per-section bisect put 90% of the cost in `phases`, and +1582us of
+    ///  - A per-section bisect put 90% of the cost in `missions`, and +1582us of
     ///    that in its HEADER -- the segmented Picker, an AppKitPopUpAdaptor
     ///    doing uncached CFBundle lookups every pass. Two plain Buttons: ~59us.
-    ///  - workflowSplit walked every phase from the body each change; memoized.
+    ///  - workflowSplit walked every mission from the body each change; memoized.
     ///  - 3238us -> 1463us per published change.
     ///  - THE SOAK, which is what actually licenses this:
     ///    COMMANDEM_SOAK_SECOND=roadmap COMMANDEM_COMPANION_FULL=1, the
@@ -1379,7 +1379,7 @@ struct CommandemWindowView: View {
             // COMPANION A/B (2026-08-20). The glance exists because mounting
             // the FULL RoadmapView here wedged launches -- proven causally by
             // the deferral experiment, which moved the wedge with the mount.
-            // Since then the pane's phase list AND its milestones became
+            // Since then the pane's mission list AND its campaigns became
             // documents and its mount fell 2.8x -> 1.6x against the glance, so
             // the question "can the companion just BE the full pane?" is now
             // an empirical one, and it was answered.
@@ -1718,20 +1718,20 @@ struct CommandemWindowView: View {
             WeekView(model: model, onOpenProject: { project in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 model.navigate(to: project, reason: "opened from Week")
-            }, onOpenPhase: { project, phase in
+            }, onOpenMission: { project, mission in
                 let state = chatRegistry.viewState(for: project)
                 state.tab = .roadmap
-                state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: phase)
+                state.roadmapFocus = TranscriptDoc.RoadmapRef(mission: mission)
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
-                model.navigate(to: project, reason: "opened Week phase")
-            }, onWorkPhase: { project, phase, title in
+                model.navigate(to: project, reason: "opened Week mission")
+            }, onWorkMission: { project, mission, title in
                 let state = chatRegistry.viewState(for: project)
                 state.tab = .chat
                 chatRegistry.chat(for: project).pendingDraft = CommandemWeek.workDraft(
-                    project: project, phase: phase, title: title)
+                    project: project, mission: mission, title: title)
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
-                model.navigate(to: project, reason: "worked on Week phase")
-                model.flash("Drafted \(project)#\(phase) in chat — review and send")
+                model.navigate(to: project, reason: "worked on Week mission")
+                model.flash("Drafted \(project)#\(mission) in chat — review and send")
             }, onOpenReceipt: { runID in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 openReceipts(filter: runID)
@@ -2428,11 +2428,11 @@ struct CommandemWindowView: View {
                     selection = project
                     ChatRegistry.shared.viewState(for: project)
                         .selectSession(sessionID, agent: provider)
-                }, onOpenRoadmapPhase: { project, phase in
+                }, onOpenRoadmapMission: { project, mission in
                     selection = project
                     let state = ChatRegistry.shared.viewState(for: project)
                     state.tab = .roadmap
-                    state.roadmapFocus = TranscriptDoc.RoadmapRef(phase: phase)
+                    state.roadmapFocus = TranscriptDoc.RoadmapRef(mission: mission)
                 }, onOpenRun: { run in
                     selection = run.project
                     if run.isTerminal {

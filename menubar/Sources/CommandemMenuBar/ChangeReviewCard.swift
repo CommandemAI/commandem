@@ -29,7 +29,7 @@ struct ChangeCardData: Equatable {
     var statSummary = ""      // "5 files changed, 120 insertions(+), ..."
     var statFiles = ""        // per-file stat block (rendered as one Text)
     var whyRun = ""           // latest agent-run receipt line for this project
-    var whyPhase = ""         // the roadmap phase currently "now"
+    var whyMission = ""       // the roadmap mission currently "now"
     var checksLine = ""       // check results summary from the live snapshot
     var guardrails = ""       // receipt-derived: worktree/caps/floor line
     /// Cross-project blast radius: which OTHER registered projects depend on
@@ -161,7 +161,7 @@ struct ChangeReviewCard: View {
                                 : "Loading\u{2026}",
                             detail: data.statFiles)
                 CardSection(title: "Why",
-                            body: [data.whyRun, data.whyPhase]
+                            body: [data.whyRun, data.whyMission]
                                 .filter { !$0.isEmpty }
                                 .joined(separator: "\n"),
                             emptyText: "No linked run or active roadmap mission.")
@@ -354,11 +354,11 @@ struct ChangeReviewCard: View {
             commandemPath: model.commandemPath, ["roadmap", project, "--json"])
         if rm.ok, let obj = try? JSONSerialization.jsonObject(
             with: Data(rm.output.utf8)) as? [String: Any] {
-            let phases = (obj["missions"] as? [[String: Any]])
+            let missions = (obj["missions"] as? [[String: Any]])
                 ?? (obj["phases"] as? [[String: Any]]) ?? []
-            if let now = phases.first(where: { ($0["status"] as? String) == "now" }),
+            if let now = missions.first(where: { ($0["status"] as? String) == "now" }),
                let title = now["title"] as? String {
-                d.whyPhase = "Roadmap now: \(String(title.prefix(140)))"
+                d.whyMission = "Roadmap now: \(String(title.prefix(140)))"
             }
         }
         d.loaded = true

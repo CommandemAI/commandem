@@ -6085,6 +6085,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     done = true
 
   [[mission.task]]
+    title = "Make Mission and Campaign canonical across domain models, storage adapters, planning, session anchors, and native clients"
+    done = true
+
+  [[mission.task]]
     title = "Roll out Command Center, Matrix, Monitor, Experiments, and Replay consistently"
 
   [[mission.comment]]
@@ -6110,6 +6114,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-22 brief-idempotence follow-up. Trigger: syncing the canonical vocabulary into the managed agent guides created a docs(brief): sync commit, whose post-commit hook immediately captured that generated commit as a new lesson and made all three guides stale again. Evidence: a second brief dry run rotated that sync commit into Lessons from your own history. Mechanism: generated brief output fed back into its own memory input. Change: generated docs(brief): sync commits are no longer captured or rendered as lessons; the renderer filters already-captured legacy entries before applying its three-lesson cap. Effect to verify: two consecutive brief runs are idempotent and substantive lessons remain visible."
     at = "2026-09-22T00:05:00-04:00"
+
+  [[mission.comment]]
+    text = "2026-09-22 end-to-end architecture completion. Trigger: the owner required the Mission/Campaign language to be consistent in the whole framework, not only UI labels and outward JSON. Evidence: exported Go and native types still exposed Phase/Milestone names; planning, Week, Saturate, palette, and session-graph seams retained the parallel vocabulary; session anchors still wrote phase_ref. Mechanism: compatibility names had leaked past boundary adapters into current domain code, making the architecture contradict the product contract. Change: Mission/Campaign are now canonical across registry and roadmap domain models, CLI/planning/export paths, session anchors, macOS and iOS types, source filenames, and tests. Legacy phase/milestone keys and references survive only as explicit input/decode adapters; fresh writes emit mission_ref and Mission/Campaign fields. Agent execution phase remains deliberately distinct because it represents queued/planning/executing lifecycle state, not roadmap work. Effect: current code and serialized output use one vocabulary while existing projects, links, and snapshots remain readable. Verification: the complete Go suite passes; the macOS suite passes 1,454 tests with 31 intentional skips and zero failures; iOS passes 47 tests with zero failures; 134 snapshots rendered, and Roadmap, Campaign detail, Week, and Plan were visually inspected without regression. Confidence is high for local architecture and backward-read compatibility; live heterogeneous-project migration remains observable through the retained adapters."
+    at = "2026-09-22T00:07:59-04:00"
 
 [[mission]]
   design = "docs/design-532-account-profile-loadouts.md"

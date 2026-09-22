@@ -1,6 +1,8 @@
 package sessiongraph
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -13,9 +15,9 @@ func TestNormalizeAndAttachRoadmapRefs(t *testing.T) {
 	}{
 		{"P#12", true}, {"Other#12", false}, {"P#0", false}, {"P#01", false}, {"P#x", false}, {"#12", false},
 	} {
-		_, got := NormalizePhaseRef("P", tc.ref)
+		_, got := NormalizeMissionRef("P", tc.ref)
 		if got != tc.want {
-			t.Errorf("NormalizePhaseRef(P, %q) ok=%v want %v", tc.ref, got, tc.want)
+			t.Errorf("NormalizeMissionRef(P, %q) ok=%v want %v", tc.ref, got, tc.want)
 		}
 	}
 
@@ -24,33 +26,64 @@ func TestNormalizeAndAttachRoadmapRefs(t *testing.T) {
 		{ID: "s2", Project: "P", Source: "claude"},
 	}}
 	AttachRoadmapRefs(&g, []Anchor{
-		{Project: "P", Session: "s1", Source: "codex", PhaseRef: "P#12"},
-		{Project: "P", Session: "s1", Source: "codex", PhaseRef: "P#12"},  // append-only duplicate
-		{Project: "P", Session: "s1", Source: "claude", PhaseRef: "P#13"}, // wrong provider
-		{Project: "P", Session: "missing", PhaseRef: "P#14"},              // no phantom node
+		{Project: "P", Session: "s1", Source: "codex", MissionRef: "P#12"},
+		{Project: "P", Session: "s1", Source: "codex", MissionRef: "P#12"},  // append-only duplicate
+		{Project: "P", Session: "s1", Source: "claude", MissionRef: "P#13"}, // wrong provider
+		{Project: "P", Session: "missing", MissionRef: "P#14"},              // no phantom node
 	})
-	if len(g.Nodes[0].PhaseRefs) != 1 || g.Nodes[0].PhaseRefs[0] != "P#12" {
-		t.Fatalf("s1 roadmap refs = %v, want [P#12]", g.Nodes[0].PhaseRefs)
+	if len(g.Nodes[0].MissionRefs) != 1 || g.Nodes[0].MissionRefs[0] != "P#12" {
+		t.Fatalf("s1 roadmap refs = %v, want [P#12]", g.Nodes[0].MissionRefs)
 	}
-	if len(g.Nodes[1].PhaseRefs) != 0 || len(g.Nodes) != 2 {
+	if len(g.Nodes[1].MissionRefs) != 0 || len(g.Nodes) != 2 {
 		t.Fatalf("anchors crossed source or created a node: %+v", g.Nodes)
 	}
 }
 
 func TestRoadmapAnchorRoundTrip(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	if err := RecordAnchor(Anchor{Project: "P", Session: "s1", Source: "codex", PhaseRef: "P#7"}); err != nil {
+	if err := RecordAnchor(Anchor{Project: "P", Session: "s1", Source: "codex", MissionRef: "P#7"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := RecordAnchor(Anchor{Project: "P", Session: "", PhaseRef: "P#8"}); err == nil {
+	if err := RecordAnchor(Anchor{Project: "P", Session: "", MissionRef: "P#8"}); err == nil {
 		t.Fatal("empty session should be rejected")
 	}
 	got, err := LoadAnchors()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].PhaseRef != "P#7" || got[0].Session != "s1" || got[0].CreatedAt.IsZero() {
+	if len(got) != 1 || got[0].MissionRef != "P#7" || got[0].Session != "s1" || got[0].CreatedAt.IsZero() {
 		t.Fatalf("anchors = %+v", got)
+	}
+}
+
+func TestLegacyPhaseAnchorReadsButCanonicalWriteUsesMissionRef(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := os.MkdirAll(filepath.Dir(anchorPath()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	legacy := `{"project":"P","session":"s1","source":"codex","phase_ref":"P#7"}` + "\n"
+	if err := os.WriteFile(anchorPath(), []byte(legacy), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	anchors, err := LoadAnchors()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(anchors) != 1 || anchors[0].MissionRef != "P#7" || anchors[0].LegacyMissionRef != "" {
+		t.Fatalf("legacy anchor = %+v, want canonical MissionRef P#7", anchors)
+	}
+	if err := RecordAnchor(anchors[0]); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(anchorPath())
+	if err != nil {
+		t.Fatal(err)
+	}
+	lines := strings.Split(strings.TrimSpace(string(raw)), "\n")
+	if len(lines) != 2 || !strings.Contains(lines[1], `"mission_ref":"P#7"`) ||
+		strings.Contains(lines[1], `"phase_ref"`) {
+		t.Fatalf("canonical anchor write = %q", lines)
 	}
 }
 

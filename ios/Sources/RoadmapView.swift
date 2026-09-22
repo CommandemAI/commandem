@@ -2,7 +2,7 @@ import SwiftUI
 
 // RoadmapView is the phone-sized answer to "what is in flight across the
 // fleet?" It renders the existing read-only /api/roadmap contract and keeps
-// phase detail one tap away without duplicating roadmap policy on-device.
+// mission detail one tap away without duplicating roadmap policy on-device.
 struct RoadmapView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
@@ -22,21 +22,21 @@ struct RoadmapView: View {
                                 HStack {
                                     Text("\(roadmap.active) active project\(roadmap.active == 1 ? "" : "s")")
                                     Spacer()
-                                    Text("\(roadmap.phasesDone) / \(roadmap.phasesTotal) missions")
+                                    Text("\(roadmap.missionsDone) / \(roadmap.missionsTotal) missions")
                                         .foregroundStyle(.secondary)
                                 }
-                                ProgressView(value: Double(roadmap.phasesDone),
-                                             total: Double(max(roadmap.phasesTotal, 1)))
+                                ProgressView(value: Double(roadmap.missionsDone),
+                                             total: Double(max(roadmap.missionsTotal, 1)))
                             }
                         }
-                        phaseSection("Now", status: "now", roadmap: roadmap)
-                        phaseSection("Next", status: "next", roadmap: roadmap)
+                        missionSection("Now", status: "now", roadmap: roadmap)
+                        missionSection("Next", status: "next", roadmap: roadmap)
                         Section("Projects") {
                             ForEach(roadmap.projects) { project in
                                 NavigationLink {
                                     ProjectRoadmapView(
                                         project: project,
-                                        cards: roadmap.cards.filter { $0.project == project.project })
+                                        missions: roadmap.missions.filter { $0.project == project.project })
                                 } label: {
                                     RoadmapProjectRow(project: project)
                                 }
@@ -72,11 +72,11 @@ struct RoadmapView: View {
     }
 
     @ViewBuilder
-    private func phaseSection(_ title: String, status: String, roadmap: RoadmapResponse) -> some View {
-        let cards = roadmap.cards.filter { $0.status == status }
-        if !cards.isEmpty {
-            Section("\(title) (\(cards.count))") {
-                ForEach(cards) { RoadmapCardRow(card: $0, showProject: true) }
+    private func missionSection(_ title: String, status: String, roadmap: RoadmapResponse) -> some View {
+        let missions = roadmap.missions.filter { $0.status == status }
+        if !missions.isEmpty {
+            Section("\(title) (\(missions.count))") {
+                ForEach(missions) { RoadmapMissionRow(mission: $0, showProject: true) }
             }
         }
     }
@@ -107,14 +107,14 @@ private struct RoadmapProjectRow: View {
             HStack {
                 Text(project.project).fontWeight(.semibold)
                 Spacer()
-                Text("\(project.phasesDone)/\(project.phasesTotal)")
+                Text("\(project.missionsDone)/\(project.missionsTotal)")
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let now = project.now, !now.isEmpty {
                 Label(now, systemImage: "bolt.fill")
                     .font(.caption).foregroundStyle(StatusPalette.info(theme: mobileTheme)).lineLimit(2)
             }
-            ProgressView(value: Double(project.phasesDone), total: Double(max(project.phasesTotal, 1)))
+            ProgressView(value: Double(project.missionsDone), total: Double(max(project.missionsTotal, 1)))
         }
         .padding(.vertical, 3)
     }
@@ -122,16 +122,16 @@ private struct RoadmapProjectRow: View {
 
 private struct ProjectRoadmapView: View {
     let project: RoadmapProject
-    let cards: [RoadmapCard]
+    let missions: [RoadmapMission]
 
     var body: some View {
         List {
             Section("Progress") { RoadmapProjectRow(project: project) }
             ForEach(["now", "next", "later", "done"], id: \.self) { status in
-                let matching = cards.filter { $0.status == status }
+                let matching = missions.filter { $0.status == status }
                 if !matching.isEmpty {
                     Section(status.capitalized) {
-                        ForEach(matching) { RoadmapCardRow(card: $0, showProject: false) }
+                        ForEach(matching) { RoadmapMissionRow(mission: $0, showProject: false) }
                     }
                 }
             }
@@ -142,33 +142,33 @@ private struct ProjectRoadmapView: View {
     }
 }
 
-private struct RoadmapCardRow: View {
-    let card: RoadmapCard
+private struct RoadmapMissionRow: View {
+    let mission: RoadmapMission
     let showProject: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .firstTextBaseline) {
-                Text("#\(card.index)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                Text(card.title).fontWeight(.medium)
+                Text("#\(mission.index)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                Text(mission.title).fontWeight(.medium)
             }
-            if showProject { Text(card.project).font(.caption).foregroundStyle(.secondary) }
-            if let note = card.note, !note.isEmpty {
+            if showProject { Text(mission.project).font(.caption).foregroundStyle(.secondary) }
+            if let note = mission.note, !note.isEmpty {
                 Text(note).font(.caption).foregroundStyle(.secondary).lineLimit(3)
             }
             HStack(spacing: 10) {
-                if let total = card.tasksTotal, total > 0 {
-                    Label("\(card.tasksDone ?? 0)/\(total)", systemImage: "checklist")
+                if let total = mission.tasksTotal, total > 0 {
+                    Label("\(mission.tasksDone ?? 0)/\(total)", systemImage: "checklist")
                 }
-                if let due = card.due, !due.isEmpty {
+                if let due = mission.due, !due.isEmpty {
                     Label(due, systemImage: "calendar")
                 }
-                if let issue = card.issue, issue > 0 {
+                if let issue = mission.issue, issue > 0 {
                     Label("#\(issue)", systemImage: "number")
                 }
             }
             .font(.caption2).foregroundStyle(.secondary)
-            if let comment = card.lastComment, !comment.isEmpty {
+            if let comment = mission.lastComment, !comment.isEmpty {
                 Label(comment, systemImage: "text.bubble")
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
             }

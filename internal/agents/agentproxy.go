@@ -49,7 +49,7 @@ func (r *sessionRoadmapRecorder) enqueue(raw string) {
 	if r == nil {
 		return
 	}
-	ref, _ := sessiongraph.NormalizePhaseRef(r.project, raw)
+	ref, _ := sessiongraph.NormalizeMissionRef(r.project, raw)
 	r.mu.Lock()
 	r.pending = append(r.pending, ref)
 	r.mu.Unlock()
@@ -69,18 +69,18 @@ func (r *sessionRoadmapRecorder) complete(session string, succeeded bool) {
 	r.mu.Unlock()
 	if succeeded && ref != "" && strings.TrimSpace(session) != "" {
 		_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
-			Project: r.project, Session: session, Source: r.source, PhaseRef: ref,
+			Project: r.project, Session: session, Source: r.source, MissionRef: ref,
 		})
 	}
 }
 
 func recordSessionRoadmap(project, session, source, raw string) {
-	ref, ok := sessiongraph.NormalizePhaseRef(project, raw)
+	ref, ok := sessiongraph.NormalizeMissionRef(project, raw)
 	if !ok || strings.TrimSpace(session) == "" {
 		return
 	}
 	_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
-		Project: project, Session: session, Source: source, PhaseRef: ref,
+		Project: project, Session: session, Source: source, MissionRef: ref,
 	})
 }
 

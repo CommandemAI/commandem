@@ -384,7 +384,7 @@ enum Snapshot {
         shot("19-terminal", into: dir, size: CGSize(width: 720, height: 560)) {
             ShellTab(project: "API Server", workingDir: "/Users/dev/api-server", model: m)
         }
-        // Notes pane (phase 287): the per-project scratchpad. Renders the
+        // Notes pane (mission 287): the per-project scratchpad. Renders the
         // composer bar + (empty-state under the harness, no CLI data) so a
         // layout regression is eyeballable.
         trace("26-notes")
@@ -555,7 +555,7 @@ enum Snapshot {
         {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
           "needs_you":[{"kind":"plan","urgency":70,"project":"Pathem","title":"Approve the parser migration plan","ref":"run-7","action":"approve --run run-7"}],
-          "committed":[{"ref":"Commandem#505","project":"Commandem","phase":505,"title":"Power-worker planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
           "candidates":[
             {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
             {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
@@ -572,8 +572,8 @@ enum Snapshot {
         """#.utf8))
         trace("06d-week")
         shot("06d-week", into: dir, size: CGSize(width: 980, height: 760)) {
-            WeekView(model: m, onOpenProject: { _ in }, onOpenPhase: { _, _ in },
-                     onWorkPhase: { _, _, _ in },
+            WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
+                     onWorkMission: { _, _, _ in },
                      onOpenReceipt: { _ in },
                      preview: weekFixture)
         }
@@ -621,7 +621,7 @@ enum Snapshot {
                          model: m)
         }
 
-        // Split (side-by-side) diff: the one-Text columns (phase 146; the
+        // Split (side-by-side) diff: the one-Text columns (mission 146; the
         // per-cell row grid was the 2026-08-13 detail:Diff wedge class).
         trace("10b-diff-split")
         shot("10b-diff-split", into: dir, size: CGSize(width: 860, height: 400)) {
@@ -680,7 +680,7 @@ enum Snapshot {
         }
 
         shot("07b-sidebar-compact", into: dir, size: CGSize(width: 58, height: 700)) {
-            // Phase 109 P1: Cmd-B retains an icons-only project rail instead
+            // Mission 109 P1: Cmd-B retains an icons-only project rail instead
             // of erasing navigation. Exercise each signal that must survive
             // the density change: avatar, status, terminal, and unread count.
             List {
@@ -702,7 +702,7 @@ enum Snapshot {
         }
 
         shot("07c-sidebar-activity", into: dir, size: CGSize(width: 58, height: 700)) {
-            // Phase 109 P2: this is the exact rail used in CommandemWindow.
+            // Mission 109 P2: this is the exact rail used in CommandemWindow.
             // The live harness drives all five assembled destinations, while
             // this isolated shot makes the layer-hosted sidebar pixels visible
             // without Screen Recording permission.
@@ -773,7 +773,7 @@ enum Snapshot {
 
                 ## Missions
 
-                | Phase | Status |
+                | Mission | Status |
                 |-------|:------:|
                 | Groups | done |
                 | Charts | now |
@@ -885,7 +885,7 @@ enum Snapshot {
             }
         }
 
-        let phaseGraph = SessionGraphData(
+        let missionGraph = SessionGraphData(
             nodes: [
                 SessionGraphNode(id: "week-root", title: "Power-worker planning",
                                  root: true, source: "codex", account: "work", project: "Commandem",
@@ -898,9 +898,9 @@ enum Snapshot {
             ],
             edges: [SessionGraphEdge(parent: "week-root", child: "week-child",
                                      kind: "handoff", weight: nil)])
-        shot("20b-session-phase-links", into: dir, size: CGSize(width: 720, height: 420)) {
+        shot("20b-session-mission-links", into: dir, size: CGSize(width: 720, height: 420)) {
             SessionGraphView(project: "Commandem", commandemPath: nil,
-                             onOpenSession: { _, _, _ in }, preview: phaseGraph)
+                             onOpenSession: { _, _, _ in }, preview: missionGraph)
         }
         trace("26d-spoken-turn-controls")
         shot("26d-spoken-turn-controls", into: dir, size: CGSize(width: 720, height: 150)) {
@@ -913,25 +913,25 @@ enum Snapshot {
             .padding()
         }
 
-        // Roadmap: phases (mixed status), the engineering-health strip (a B grade
-        // with a couple of failing-check chips), and the add-phase row. Rendered
+        // Roadmap: missions (mixed status), the engineering-health strip (a B grade
+        // with a couple of failing-check chips), and the add-mission row. Rendered
         // from an injected fixture so it's hermetic (no CLI subprocess).
         trace("21-roadmap")
         let rmPreview = RoadmapPreview(
-            phases: [
-                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs", milestone: "Ship publicly",
+            missions: [
+                RoadmapMission(title: "Core CLI + status/dispatch", status: "done", note: "~80 verbs", campaign: "Ship publicly",
                              comments: [RoadmapComment(text: "shipped clean; one follow-up filed", at: nil),
                                         RoadmapComment(text: "verb surface stabilized at ~80", at: nil)]),
-                RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", milestone: "Prove the moat"),
-                RoadmapPhase(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: mission notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", milestone: "Ship publicly",
+                RoadmapMission(title: "Agent runtime (conductor v2)", status: "done", note: "P1-P6", campaign: "Prove the moat"),
+                RoadmapMission(title: "Editable per-project roadmaps", status: "now", note: "A deliberately long note to exercise the description clamp: mission notes often carry a paragraph of decision history, roots, and incident references (some run past 1000 characters), which used to render unclamped and bury the title + checklist under a wall of text. This must show one line by default, expanding on tap.", campaign: "Ship publicly",
                              due: "2026-09-18", issue: 279,
                              sync_hash: "snapshot-fixture", synced_at: "2026-09-14T12:00:00Z",
                              comments: [RoadmapComment(text: "kicked off; see #279", at: nil),
                                         RoadmapComment(text: "CLI + persistence landed", at: nil),
                                         RoadmapComment(text: "UI badge next", at: nil)]),
-                RoadmapPhase(title: "Roadmap campaigns in digest", status: "next", note: nil, milestone: "Prove the moat",
+                RoadmapMission(title: "Roadmap campaigns in digest", status: "next", note: nil, campaign: "Prove the moat",
                              comments: [RoadmapComment(text: "deferred pending digest rework", at: nil)]),
-                RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
+                RoadmapMission(title: "Cross-project roadmap rollup", status: "later", note: nil),
             ],
             passed: 7, total: 9,
             failing: [
@@ -940,92 +940,92 @@ enum Snapshot {
                 .init(name: "coverage", label: "coverage",
                       message: "no coverage report found", warn: true),
             ],
-            milestones: [
+            campaigns: [
                 .init(title: "Ship publicly", why: "OSS/GitHub launch — the growth channel",
-                      status: "now", due: "2026-09-01", phases_done: 1, phases_total: 2),
+                      status: "now", due: "2026-09-01", missions_done: 1, missions_total: 2),
                 .init(title: "Prove the moat", why: "cross-project fleet + guardrails no single-repo agent can copy",
-                      status: "next", due: nil, phases_done: 1, phases_total: 2),
+                      status: "next", due: nil, missions_done: 1, missions_total: 2),
             ],
             next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\").")
         shot("21-roadmap", into: dir, size: CGSize(width: 560, height: 700)) {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
-        // Milestone detail now owns the editable definition-of-done field.
-        // Render the sheet directly so its editor and the phase document below
+        // Campaign detail now owns the editable definition-of-done field.
+        // Render the sheet directly so its editor and the mission document below
         // it are both checked without opening an interactive presentation.
-        trace("21h-milestone-detail")
-        shot("21h-milestone-detail", into: dir, size: CGSize(width: 620, height: 560)) {
-            MilestoneDetailSheet(
-                milestone: rmPreview.milestones[0], index: 0, phases: rmPreview.phases,
-                onSaveWhy: { _ in }, onOpenPhase: { _ in }, onClose: {})
+        trace("21h-campaign-detail")
+        shot("21h-campaign-detail", into: dir, size: CGSize(width: 620, height: 560)) {
+            CampaignDetailSheet(
+                campaign: rmPreview.campaigns[0], index: 0, missions: rmPreview.missions,
+                onSaveWhy: { _ in }, onOpenMission: { _ in }, onClose: {})
         }
 
-        // The done-phases DOCUMENT (phase 146 settled-vs-live split): a
+        // The done-missions DOCUMENT (mission 146 settled-vs-live split): a
         // mature roadmap's shape -- a handful of interactive rows above ONE
-        // document of finished phases (glyph + stored number + capped title).
+        // document of finished missions (glyph + stored number + capped title).
         trace("21b-roadmap-done-doc")
         shot("21b-roadmap-done-doc", into: dir, size: CGSize(width: 560, height: 620)) {
             let done = (1...18).map { i in
-                RoadmapPhase(title: "Shipped wave \(i): the honest one-line record of what landed and what was traded",
-                             status: "done", note: nil, milestone: nil)
+                RoadmapMission(title: "Shipped wave \(i): the honest one-line record of what landed and what was traded",
+                             status: "done", note: nil, campaign: nil)
             }
             let preview = RoadmapPreview(
-                phases: done + [
-                    RoadmapPhase(title: "Field wedge close-out (rates measured)", status: "now",
-                                 note: "the active work", milestone: nil,
+                missions: done + [
+                    RoadmapMission(title: "Field wedge close-out (rates measured)", status: "now",
+                                 note: "the active work", campaign: nil,
                                  tasks: [RoadmapTask(title: "baseline rate", done: true),
                                          RoadmapTask(title: "fix + rate again", done: false)]),
-                    RoadmapPhase(title: "Release bar: quiet week", status: "next", note: nil),
+                    RoadmapMission(title: "Release bar: quiet week", status: "next", note: nil),
                 ],
                 passed: 8, total: 9, failing: [],
                 next: "Finish \"Field wedge close-out\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview)
         }
 
-        // The SELECTED-phase splice (overlap repro, owner screenshot 2026-09-03):
-        // a mid-list open phase is pre-selected, so its live phaseRow is spliced
-        // BETWEEN two editorDocSegment documents whose phases carry long, wrapping
+        // The SELECTED-mission splice (overlap repro, owner screenshot 2026-09-03):
+        // a mid-list open mission is pre-selected, so its live missionRow is spliced
+        // BETWEEN two editorDocSegment documents whose missions carry long, wrapping
         // notes -- the exact shape where the selected row's note overlapped the
         // adjacent document's note. Narrow (companion width) on purpose.
         trace("21g-roadmap-selected-splice")
         shot("21g-roadmap-selected-splice", into: dir, size: CGSize(width: 360, height: 1150)) {
-            var phases = (0..<6).map { i in
-                RoadmapPhase(title: "Open mission \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
+            var missions = (0..<6).map { i in
+                RoadmapMission(title: "Open mission \(i): voice commands (transcript to verb, cost-first routing) with a title long enough to wrap",
                              status: i < 3 ? "now" : "next",
                              note: "decision \(i): a paragraph of decision history, roots, and incident references long enough to wrap across several lines and stress the document segment's measured height, which is exactly where the note overlap appeared in the field.",
-                             milestone: nil)
+                             campaign: nil)
             }
-            // The selected phase carries a linked design (phase 488): the live
+            // The selected mission carries a linked design (mission 488): the live
             // row shows the STRIP only (pill + Read/Approve/Open), never the
             // body -- the body is the detail sheet's document.
-            phases[2].design = "docs/design-3-voice-commands.md"
-            phases[2].design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
-            phases[2].design_status = "draft"
-            let preview = RoadmapPreview(phases: phases, passed: 8, total: 9, failing: [],
+            missions[2].design = "docs/design-3-voice-commands.md"
+            missions[2].design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
+            missions[2].design_status = "draft"
+            let preview = RoadmapPreview(missions: missions, passed: 8, total: 9, failing: [],
                                          next: "Finish \"Open mission 0\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview, previewSelect: 2)
         }
 
-        // The phase DETAIL sheet with a design body (phase 488): one document,
+        // The mission DETAIL sheet with a design body (mission 488): one document,
         // the design rendered after the comment thread with its status pill.
-        trace("21h-roadmap-phase-detail-design")
-        shot("21h-roadmap-phase-detail-design", into: dir, size: CGSize(width: 620, height: 560)) {
-            var p = RoadmapPhase(title: "Voice commands: transcript to verb, cost-first routing",
+        trace("21h-roadmap-mission-detail-design")
+        shot("21h-roadmap-mission-detail-design", into: dir, size: CGSize(width: 620, height: 560)) {
+            var p = RoadmapMission(title: "Voice commands: transcript to verb, cost-first routing",
                                  status: "now",
                                  note: "Trigger: owner ask. Evidence: the composer already carries the transcript.",
-                                 milestone: nil)
+                                 campaign: nil)
             p.design = "docs/design-3-voice-commands.md"
             p.design_resolved = "/Users/dev/commandem/docs/design-3-voice-commands.md"
             p.design_status = "approved"
             p.design_body = "# Voice commands\n\n## Trigger\nOwner ask 2026-09-17.\n\n## Mechanism\nThe transcript is routed through the same verb resolver as typed input.\n\n## Verify gate\nA fixture transcript resolves to `commandem open`.\n"
-            return PhaseDetailSheet(phase: p, index: 2, milestones: [], onWorkOnIt: {}, onClose: {})
+            return MissionDetailSheet(mission: p, index: 2, campaigns: [], onWorkOnIt: {}, onClose: {})
         }
 
-        // The OPEN-phase overflow banner (phase 170). phaseRowCap bounds the
+        // The OPEN-mission overflow banner (mission 170). missionRowCap bounds the
         // painted rows in the default view, but "show all" used to render only
         // under the editDone toggle -- so a roadmap with more than 30 open
-        // phases silently hid the remainder (20 of this repo's own 50 were
+        // missions silently hid the remainder (20 of this repo's own 50 were
         // unreachable). This fixture is the OWNER'S REAL SHAPE (50 open rows
         // with paragraph notes), so the banner is exercised on the size that
         // produced the bug rather than a toy one.
@@ -1034,16 +1034,16 @@ enum Snapshot {
         // normal-height frame clips the very thing this case exists to show.
         shot("21c-roadmap-open-overflow", into: dir, size: CGSize(width: 560, height: 4200)) {
             let open = (1...50).map { i in
-                RoadmapPhase(title: "Open mission \(i): the decision record this row carries, long enough to exercise the title clamp the way the real manifest does",
+                RoadmapMission(title: "Open mission \(i): the decision record this row carries, long enough to exercise the title clamp the way the real manifest does",
                              status: i <= 18 ? "now" : (i <= 44 ? "next" : "later"),
                              note: "decision history: what the sample showed, which mechanism was confirmed, and what was traded.",
-                             milestone: nil)
+                             campaign: nil)
             }
             let done = (1...130).map { i in
-                RoadmapPhase(title: "Shipped wave \(i)", status: "done", note: nil, milestone: nil)
+                RoadmapMission(title: "Shipped wave \(i)", status: "done", note: nil, campaign: nil)
             }
             let preview = RoadmapPreview(
-                phases: open + done,
+                missions: open + done,
                 passed: 8, total: 9, failing: [],
                 next: "Finish \"Open mission 1\".")
             return RoadmapView(project: "Commandem", model: m, preview: preview)
@@ -1055,7 +1055,7 @@ enum Snapshot {
         }
 
         // The IN-PANE lanes (distinct from 23-roadmap-board, which is the
-        // cross-project overlay): a project's own phases as status columns.
+        // cross-project overlay): a project's own missions as status columns.
         // The REAL feed view (chips, counts, curation fold), not hand-built
         // rows: the customization surface appeared in no snapshot before.
         trace("36b-feed-customizable")
@@ -1082,27 +1082,27 @@ enum Snapshot {
 
         trace("21f-roadmap-lanes")
         shot("21f-roadmap-lanes", into: dir, size: CGSize(width: 900, height: 420)) {
-            RoadmapLanes(phases: [
-                RoadmapPhase(title: "Editable per-project roadmaps", status: "now",
-                             note: nil, milestone: "Ship publicly",
+            RoadmapLanes(missions: [
+                RoadmapMission(title: "Editable per-project roadmaps", status: "now",
+                             note: nil, campaign: "Ship publicly",
                              tasks: [RoadmapTask(title: "a", done: true, state: nil),
                                      RoadmapTask(title: "b", done: false, state: nil)]),
-                RoadmapPhase(title: "Persona-scoped floor hardness", status: "now", note: nil),
-                RoadmapPhase(title: "v1.0 release gates", status: "now", note: nil),
-                RoadmapPhase(title: "Skills pillar", status: "now", note: nil),
-                RoadmapPhase(title: "Minor-edit parity", status: "now", note: nil),
-                RoadmapPhase(title: "Residual soak wedge at detail:Diff", status: "now", note: nil),
-                RoadmapPhase(title: "Group missions under their campaign", status: "next", note: nil),
-                RoadmapPhase(title: "Roadmap campaigns in digest", status: "next", note: nil),
-                RoadmapPhase(title: "Cross-project roadmap rollup", status: "later", note: nil),
-                RoadmapPhase(title: "Core CLI + status/dispatch", status: "done", note: nil),
-                RoadmapPhase(title: "Agent runtime (conductor v2)", status: "done", note: nil),
+                RoadmapMission(title: "Persona-scoped floor hardness", status: "now", note: nil),
+                RoadmapMission(title: "v1.0 release gates", status: "now", note: nil),
+                RoadmapMission(title: "Skills pillar", status: "now", note: nil),
+                RoadmapMission(title: "Minor-edit parity", status: "now", note: nil),
+                RoadmapMission(title: "Residual soak wedge at detail:Diff", status: "now", note: nil),
+                RoadmapMission(title: "Group missions under their campaign", status: "next", note: nil),
+                RoadmapMission(title: "Roadmap campaigns in digest", status: "next", note: nil),
+                RoadmapMission(title: "Cross-project roadmap rollup", status: "later", note: nil),
+                RoadmapMission(title: "Core CLI + status/dispatch", status: "done", note: nil),
+                RoadmapMission(title: "Agent runtime (conductor v2)", status: "done", note: nil),
             ])
             .padding()
         }
 
         trace("23-roadmap-board")
-        let boardCards: [CommandemRoadmapBoard.Card] = [
+        let boardCards: [CommandemRoadmapBoard.Mission] = [
             .init(project: "commandem", workingDir: "", index: 3, title: "Roadmap PM board", status: "now", note: "kanban + list", issue: 142, tasksDone: 2, tasksTotal: 3, due: "2026-08-01"),
             .init(project: "web", workingDir: "", index: 2, title: "Fuzzy search", status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "api", workingDir: "", index: 4, title: "Retry race", status: "next", note: "backoff + jitter", issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
@@ -1125,14 +1125,14 @@ enum Snapshot {
         }
 
         trace("23b-roadmap-search")
-        let boardMilestones: [CommandemRoadmapBoard.Milestone] = [
+        let boardCampaigns: [CommandemRoadmapBoard.Campaign] = [
             .init(project: "commandem", workingDir: "", index: 1,
                   title: "Ship publicly", status: "now", why: "A trustworthy v1.0",
-                  due: "2026-09-30", phasesDone: 3, phasesTotal: 5),
+                  due: "2026-09-30", missionsDone: 3, missionsTotal: 5),
         ]
         shot("23b-roadmap-search", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
-                             previewMilestones: boardMilestones,
+                             previewCampaigns: boardCampaigns,
                              previewSearchText: "commandem", previewTasks: boardTasks)
         }
 
@@ -1438,7 +1438,7 @@ enum Snapshot {
             ])
         }
 
-        // Chat steering + sidecar (phases 29/30): a user bubble delivered
+        // Chat steering + sidecar (missions 29/30): a user bubble delivered
         // mid-turn (the accent "steering" caption), and the three sidecar
         // states -- pending (spinner), answered, and an inline "busy" error.
         // Rendered as raw ChatMessageRows (no chat proxy needed).
@@ -1482,7 +1482,7 @@ enum Snapshot {
             .padding(Space.md)
         }
 
-        // The TextKit SETTLED-transcript document (phase 146 endgame): the
+        // The TextKit SETTLED-transcript document (mission 146 endgame): the
         // role-labeled turns, a tool one-liner, syntax-colored code, the
         // mono table grid, a folded long message, and the New divider -- the
         // shapes settled history renders without SwiftUI rows.
@@ -1673,14 +1673,14 @@ enum Snapshot {
         // rendering is reviewable.
         trace("21e-roadmap-glance")
         shot("21e-roadmap-glance", into: dir, size: CGSize(width: 420, height: 560)) {
-            var phases: [RoadmapPhase] = []
+            var missions: [RoadmapMission] = []
             for i in 0..<40 {
                 let status = i < 20 ? "done" : (i < 28 ? "now" : (i < 36 ? "next" : "later"))
-                phases.append(RoadmapPhase(
+                missions.append(RoadmapMission(
                     // Every third title runs LONG, because the owner's real
                     // roadmap does and the short-title fixture hid a wrapping
                     // bug for weeks: a long title wrapped back to column zero
-                    // under the status pill, so one phase read as three
+                    // under the status pill, so one mission read as three
                     // unrelated rows. A fixture that cannot produce the field's
                     // shape cannot gate it.
                     title: i % 3 == 0
@@ -1688,24 +1688,24 @@ enum Snapshot {
                         : "Mission \(i): the honest one-line record of what landed",
                     status: status,
                     note: "decision history: what the sample showed and what was traded",
-                    milestone: nil,
+                    campaign: nil,
                     tasks: status == "now" ? [RoadmapTask(title: "first task", done: true),
                                               RoadmapTask(title: "second task")] : nil))
             }
             return RoadmapGlanceView(
                 project: "commandem", model: m, onClose: {}, onOpenFull: {},
                 preview: RoadmapPreview(
-                    phases: phases, passed: 8, total: 9, failing: [],
-                    milestones: [
-                        RoadmapMilestone(title: "Ship publicly", why: nil, status: "now",
-                                         due: nil, phases_done: 3, phases_total: 5),
-                        RoadmapMilestone(title: "Prove the moat", why: nil, status: "next",
-                                         due: nil, phases_done: 1, phases_total: 4),
+                    missions: missions, passed: 8, total: 9, failing: [],
+                    campaigns: [
+                        RoadmapCampaign(title: "Ship publicly", why: nil, status: "now",
+                                         due: nil, missions_done: 3, missions_total: 5),
+                        RoadmapCampaign(title: "Prove the moat", why: nil, status: "next",
+                                         due: nil, missions_done: 1, missions_total: 4),
                     ],
                     next: "Finish the field-wedge close-out."))
         }
 
-        // The TextKit hunk-staging document (phase 146 detail:Diff endgame):
+        // The TextKit hunk-staging document (mission 146 detail:Diff endgame):
         // per-hunk header lines with [Stage]/[Discard] link runs + colored
         // diff lines, ONE view for the whole budgeted list.
         trace("10c-diff-hunk-doc")
@@ -1980,7 +1980,7 @@ enum Snapshot {
             ])
         }
 
-        // The unified notification center (phase 138): one ranked, inline-
+        // The unified notification center (mission 138): one ranked, inline-
         // actionable stream folding every source. Fixture-populated so the
         // harness never shells commandem (preview skips the .task fetch).
         trace("43-notification-center")
@@ -2025,7 +2025,7 @@ enum Snapshot {
             ])
         }
 
-        // Phase 153: the check-findings bar (fixture findings -> jump chips).
+        // Mission 153: the check-findings bar (fixture findings -> jump chips).
         // Document-seam polish #1: the live streaming tail styled as a SETTLED
         // assistant turn (header + bare text, NO gray bubble -- the doc's
         // fill:.clear treatment), so the seam doesn't change chrome at settle.
@@ -2045,14 +2045,14 @@ enum Snapshot {
             ]) { _ in }
         }
 
-        // Phase 144: the tag-release sheet (fixture context; the .task loads
+        // Mission 144: the tag-release sheet (fixture context; the .task loads
         // run real git against cwd-less state and settle to placeholders).
         trace("46-tag-release")
         shot("46-tag-release", into: dir, size: CGSize(width: 480, height: 300)) {
             TagReleaseSheet(project: "beacon", workingDir: "/tmp/nonexistent-fixture") { _ in }
         }
 
-        // Phase 385: the full-table window content -- the wide-table browse
+        // Mission 385: the full-table window content -- the wide-table browse
         // path (its own two-axis scroller + copy-as-markdown).
         trace("45-full-table")
         shot("45-full-table", into: dir, size: CGSize(width: 720, height: 340)) {
@@ -2067,7 +2067,7 @@ enum Snapshot {
                 ]))
         }
 
-        // Phase 382: the run-observability timeline document (lanes by kind,
+        // Mission 382: the run-observability timeline document (lanes by kind,
         // receipt join, grade badges) with fixture rows -- the doc builder is
         // pure, so the snapshot needs no subprocess.
         trace("44-run-timeline")
@@ -2096,7 +2096,7 @@ enum Snapshot {
             .padding()
         }
 
-        // The review-shaped change surface (phase 167): the card that now
+        // The review-shaped change surface (mission 167): the card that now
         // leads the Diff tab, fixture-populated (the harness never shells
         // commandem; fixture skips the .task loads by construction).
         var changeCardData = ChangeCardData()
@@ -2104,7 +2104,7 @@ enum Snapshot {
         changeCardData.statSummary = "5 files changed, 214 insertions(+), 38 deletions(-)"
         changeCardData.statFiles = " internal/rules/urgency.go     | 61 +++++--\n internal/rules/urgency_test.go | 88 ++++++++++\n cmd/commandem/status.go        | 41 +++--"
         changeCardData.whyRun = "Agent run: tighten the urgency tie-break so approvals outrank stalls (done)"
-        changeCardData.whyPhase = "Roadmap now: Attention precision benchmark (B7)"
+        changeCardData.whyMission = "Roadmap now: Attention precision benchmark (B7)"
         changeCardData.checksLine = "FAILING: go_test"
         changeCardData.guardrails = "Run guardrails: worktree-isolated (cm/urgency-fix) \u{00B7} turns 14 \u{00B7} cost $1.20"
         changeCardData.loaded = true
@@ -2182,7 +2182,7 @@ enum Snapshot {
                     .padding(.horizontal, 8)
             }.padding(12)
         }
-        // 53: the LOCAL agent picker state (phase 412) -- an open-source
+        // 53: the LOCAL agent picker state (mission 412) -- an open-source
         // model selected, quota-free by construction (no quota indicator).
         trace("53-local-provider-picker")
         shot("53-local-provider-picker", into: dir, size: CGSize(width: 560, height: 100)) {
@@ -2190,7 +2190,7 @@ enum Snapshot {
                                model: .constant("qwen3:8b"))
                 .padding(12)
         }
-        // Phase 441: Claude and Codex now render through the same compact-chip,
+        // Mission 441: Claude and Codex now render through the same compact-chip,
         // threshold-color, and detail-row components. Keep them together in one
         // fixture so a future provider-specific restyle is visible immediately.
         trace("55-provider-usage-parity")
@@ -2226,7 +2226,7 @@ enum Snapshot {
             }
             .padding(16)
         }
-        // Phase 443: chat checkout routing. Both states share a row so the
+        // Mission 443: chat checkout routing. Both states share a row so the
         // branch label and compact Land/main controls stay visually reviewable.
         trace("57-chat-quota-hold")
         shot("57-chat-quota-hold", into: dir, size: CGSize(width: 720, height: 120)) {
@@ -2305,7 +2305,7 @@ enum Snapshot {
             ConnectPhonePanel(model: m, preview: true)
         }
 
-        // Phase 455: one manager owns provider/model curation and makes the
+        // Mission 455: one manager owns provider/model curation and makes the
         // global -> per-project inheritance boundary explicit.
         trace("58b-agent-model-manager-roles")
         shot("58b-agent-model-manager-roles", into: dir, size: CGSize(width: 860, height: 900)) {

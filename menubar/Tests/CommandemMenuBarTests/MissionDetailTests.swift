@@ -1,15 +1,15 @@
 import XCTest
 @testable import CommandemMenuBar
 
-/// The phase LIST truncates hard so it stays scannable at ~190 phases (280-char
+/// The mission LIST truncates hard so it stays scannable at ~190 missions (280-char
 /// title slice, clipped note, task/comment COUNTS). The detail sheet exists to
 /// undo exactly that, so these pin that nothing arrives truncated.
-final class PhaseDetailTests: XCTestCase {
+final class MissionDetailTests: XCTestCase {
 
-    private func phase(_ t: String, status: String = "now", note: String? = nil,
-                       milestone: String? = nil, tasks: [RoadmapTask]? = nil,
-                       due: String? = nil, comments: [RoadmapComment]? = nil) -> RoadmapPhase {
-        RoadmapPhase(title: t, status: status, note: note, milestone: milestone,
+    private func mission(_ t: String, status: String = "now", note: String? = nil,
+                       campaign: String? = nil, tasks: [RoadmapTask]? = nil,
+                       due: String? = nil, comments: [RoadmapComment]? = nil) -> RoadmapMission {
+        RoadmapMission(title: t, status: status, note: note, campaign: campaign,
                      tasks: tasks, due: due, comments: comments)
     }
 
@@ -17,18 +17,18 @@ final class PhaseDetailTests: XCTestCase {
     /// must appear in full.
     func testFullTitleIsNotTruncated() {
         let long = String(repeating: "A", count: 400)
-        let doc = RoadmapView.phaseDetailDoc(phase(long), index: 0, milestones: []).string
+        let doc = RoadmapView.missionDetailDoc(mission(long), index: 0, campaigns: []).string
         XCTAssertTrue(doc.contains(long), "detail truncated the title it exists to show")
     }
 
     func testShowsNoteTasksAndCommentsInFull() {
-        let p = phase("t", note: "the full note body",
+        let p = mission("t", note: "the full note body",
                       tasks: [RoadmapTask(title: "done one", done: true, state: nil),
                               RoadmapTask(title: "pending one", done: false, state: nil)],
                       comments: [RoadmapComment(text: "first remark", at: "2026-09-01"),
                                  RoadmapComment(text: "second remark", at: nil)])
-        let doc = RoadmapView.phaseDetailDoc(p, index: 4, milestones: []).string
-        XCTAssertTrue(doc.contains("#5"), "1-based phase number missing: \(doc)")
+        let doc = RoadmapView.missionDetailDoc(p, index: 4, campaigns: []).string
+        XCTAssertTrue(doc.contains("#5"), "1-based mission number missing: \(doc)")
         XCTAssertTrue(doc.contains("the full note body"))
         XCTAssertTrue(doc.contains("TASKS  (1/2)"), "task progress wrong: \(doc)")
         XCTAssertTrue(doc.contains("done one") && doc.contains("pending one"))
@@ -37,27 +37,27 @@ final class PhaseDetailTests: XCTestCase {
                       "comment thread not shown in full")
     }
 
-    /// The milestone a phase supports resolves to its M-number.
-    func testResolvesTheSupportedMilestoneNumber() {
-        let ms = [RoadmapMilestone(title: "Alpha", why: nil, status: nil, due: nil,
-                                   phases_done: nil, phases_total: nil),
-                  RoadmapMilestone(title: "Ship v1", why: nil, status: nil, due: nil,
-                                   phases_done: nil, phases_total: nil)]
-        let doc = RoadmapView.phaseDetailDoc(phase("t", milestone: "Ship v1"),
-                                             index: 0, milestones: ms).string
+    /// The campaign a mission supports resolves to its M-number.
+    func testResolvesTheSupportedCampaignNumber() {
+        let ms = [RoadmapCampaign(title: "Alpha", why: nil, status: nil, due: nil,
+                                   missions_done: nil, missions_total: nil),
+                  RoadmapCampaign(title: "Ship v1", why: nil, status: nil, due: nil,
+                                   missions_done: nil, missions_total: nil)]
+        let doc = RoadmapView.missionDetailDoc(mission("t", campaign: "Ship v1"),
+                                             index: 0, campaigns: ms).string
         XCTAssertTrue(doc.contains("supports C2 Ship v1"), doc)
     }
 
-    func testEmptyPhaseExplainsItselfRatherThanRenderingBlank() {
-        let doc = RoadmapView.phaseDetailDoc(phase("bare"), index: 0, milestones: []).string
+    func testEmptyMissionExplainsItselfRatherThanRenderingBlank() {
+        let doc = RoadmapView.missionDetailDoc(mission("bare"), index: 0, campaigns: []).string
         XCTAssertTrue(doc.contains("No note, tasks or comments"), doc)
     }
 
     /// Task STATE (ask/skip), not just the done bool, must be distinguishable.
     func testTaskStatesAreDistinguished() {
-        let p = phase("t", tasks: [RoadmapTask(title: "a", done: false, state: "ask"),
+        let p = mission("t", tasks: [RoadmapTask(title: "a", done: false, state: "ask"),
                                    RoadmapTask(title: "s", done: false, state: "skip")])
-        let doc = RoadmapView.phaseDetailDoc(p, index: 0, milestones: []).string
+        let doc = RoadmapView.missionDetailDoc(p, index: 0, campaigns: []).string
         XCTAssertTrue(doc.contains("a") && doc.contains("s"))
         XCTAssertTrue(doc.contains("TASKS  (0/2)"), doc)
     }

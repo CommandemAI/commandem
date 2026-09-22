@@ -57,21 +57,21 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 		turns, _ = claude.Transcript(sess[0].Path, 16)
 	}
 
-	phases, seedVia := seedRoadmapFromTranscript(turns, name, model)
+	missions, seedVia := seedRoadmapFromTranscript(turns, name, model)
 
 	manifestExists := fileExists(filepath.Join(abs, registry.ManifestName)) ||
 		fileExists(filepath.Join(abs, registry.LegacyManifestName))
 	already := isRegistered(abs)
 
 	if jsonOut && dryRun {
-		return emitJSON(adoptPlan(abs, name, branch, sessionID, seedVia, phases, manifestExists, already, true))
+		return emitJSON(adoptPlan(abs, name, branch, sessionID, seedVia, missions, manifestExists, already, true))
 	}
 	if dryRun {
-		printAdoptPlan(abs, name, branch, sessionID, seedVia, phases, manifestExists, already, true)
+		printAdoptPlan(abs, name, branch, sessionID, seedVia, missions, manifestExists, already, true)
 		return 0
 	}
 
-	// Apply. Scaffold an in-repo commandem.toml if missing (WritePhases needs it),
+	// Apply. Scaffold an in-repo commandem.toml if missing (WriteMissions needs it),
 	// register in the central registry, then write the seeded roadmap block.
 	if !manifestExists {
 		if werr := writeAdoptManifest(abs, name); werr != nil {
@@ -83,26 +83,26 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: register: %v\n", rerr)
 		return 1
 	}
-	if len(phases) > 0 {
-		if perr := registry.WritePhases(abs, phases); perr != nil {
+	if len(missions) > 0 {
+		if perr := registry.WriteMissions(abs, missions); perr != nil {
 			fmt.Fprintf(os.Stderr, "commandem: seed roadmap: %v\n", perr)
 			return 1
 		}
 	}
 
 	if jsonOut {
-		return emitJSON(adoptPlan(abs, name, branch, sessionID, seedVia, phases, manifestExists, already, false))
+		return emitJSON(adoptPlan(abs, name, branch, sessionID, seedVia, missions, manifestExists, already, false))
 	}
-	printAdoptPlan(abs, name, branch, sessionID, seedVia, phases, manifestExists, already, false)
+	printAdoptPlan(abs, name, branch, sessionID, seedVia, missions, manifestExists, already, false)
 	return 0
 }
 
 // seedRoadmapFromTranscript derives a small starter roadmap from a conversation.
 // It asks a cost-first model (on-device/local preferred, or an explicit --model)
-// for a few imperative next-step phases; with no free model or on any error it
-// falls back to a single "now" phase from the first user prompt. Returns the
-// phases and a short "via" label for the summary. Empty transcript -> no phases.
-func seedRoadmapFromTranscript(turns []claude.Turn, name, model string) ([]registry.Phase, string) {
+// for a few imperative next-step missions; with no free model or on any error it
+// falls back to a single "now" mission from the first user prompt. Returns the
+// missions and a short "via" label for the summary. Empty transcript -> no missions.
+func seedRoadmapFromTranscript(turns []claude.Turn, name, model string) ([]registry.Mission, string) {
 	if len(turns) == 0 {
 		return nil, "no conversation found"
 	}
@@ -118,19 +118,19 @@ func seedRoadmapFromTranscript(turns []claude.Turn, name, model string) ([]regis
 		prov = p
 	}
 	if prov == nil {
-		return heuristicPhases(turns), "heuristic (no free model)"
+		return heuristicMissions(turns), "heuristic (no free model)"
 	}
 
 	prompt := buildAdoptSeedPrompt(turns, name, llm.InputCharBudget(prov, 512))
 	out, qerr := prov.Query(prompt, 400)
 	if qerr != nil {
-		return heuristicPhases(turns), "heuristic (" + prov.Name() + " failed)"
+		return heuristicMissions(turns), "heuristic (" + prov.Name() + " failed)"
 	}
-	phases := parseSeedPhases(out)
-	if len(phases) == 0 {
-		return heuristicPhases(turns), "heuristic (" + prov.Name() + " returned none)"
+	missions := parseSeedMissions(out)
+	if len(missions) == 0 {
+		return heuristicMissions(turns), "heuristic (" + prov.Name() + " returned none)"
 	}
-	return phases, prov.Name()
+	return missions, prov.Name()
 }
 
 // adoptPlaceholderRE matches the bracketed tool placeholders the transcript
@@ -177,11 +177,11 @@ func buildAdoptSeedPrompt(turns []claude.Turn, name string, charBudget int) stri
 
 var adoptListPrefixRE = regexp.MustCompile(`^\s*(?:[-*#•]+\s+|\d{1,3}[.)]\s+)`)
 
-// parseSeedPhases turns a model's line-per-title output into phases, assigning
+// parseSeedMissions turns a model's line-per-title output into missions, assigning
 // workflow statuses: the first (most-urgent) is "now", then "next", the rest
 // "later" -- so an adopted mid-flight project opens with a current focus.
-func parseSeedPhases(out string) []registry.Phase {
-	var phases []registry.Phase
+func parseSeedMissions(out string) []registry.Mission {
+	var missions []registry.Mission
 	seen := map[string]bool{}
 	for _, raw := range strings.Split(out, "\n") {
 		line := adoptListPrefixRE.ReplaceAllString(strings.TrimSpace(raw), "")
@@ -198,24 +198,24 @@ func parseSeedPhases(out string) []registry.Phase {
 			continue
 		}
 		seen[key] = true
-		phases = append(phases, registry.Phase{Title: line, Status: seedStatus(len(phases))})
-		if len(phases) >= 5 {
+		missions = append(missions, registry.Mission{Title: line, Status: seedStatus(len(missions))})
+		if len(missions) >= 5 {
 			break
 		}
 	}
-	return phases
+	return missions
 }
 
-// heuristicPhases is the zero-model fallback: one "now" phase capturing the
+// heuristicMissions is the zero-model fallback: one "now" mission capturing the
 // goal from the first user message, so an adopted project isn't roadmap-empty.
-func heuristicPhases(turns []claude.Turn) []registry.Phase {
+func heuristicMissions(turns []claude.Turn) []registry.Mission {
 	for _, t := range turns {
 		if t.Role != "user" {
 			continue
 		}
 		g := clipTitle(cleanTurn(t.Text), 60)
 		if len([]rune(g)) >= 8 { // skip acks / placeholder-only turns
-			return []registry.Phase{{Title: g, Status: "now"}}
+			return []registry.Mission{{Title: g, Status: "now"}}
 		}
 	}
 	return nil
@@ -270,7 +270,7 @@ func isRegistered(abs string) bool {
 	return false
 }
 
-// writeAdoptManifest writes a minimal in-repo commandem.toml (WritePhases appends
+// writeAdoptManifest writes a minimal in-repo commandem.toml (WriteMissions appends
 // the managed roadmap block after it). Comments hint at the mode fields.
 func writeAdoptManifest(dir, name string) error {
 	content := fmt.Sprintf(`name = %q
@@ -284,7 +284,7 @@ func writeAdoptManifest(dir, name string) error {
 	return os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(content), 0o644)
 }
 
-func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []registry.Phase, manifestExists, already, dry bool) {
+func printAdoptPlan(abs, name, branch, sessionID, seedVia string, missions []registry.Mission, manifestExists, already, dry bool) {
 	verb := "Adopted"
 	if dry {
 		verb = "Would adopt"
@@ -306,9 +306,9 @@ func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []regis
 	if !manifestExists {
 		fmt.Printf("  commandem.toml: %s\n", ternary(dry, "would create", "created"))
 	}
-	if len(phases) > 0 {
-		fmt.Printf("  roadmap (%d Missions):\n", len(phases))
-		for _, p := range phases {
+	if len(missions) > 0 {
+		fmt.Printf("  roadmap (%d Missions):\n", len(missions))
+		for _, p := range missions {
 			fmt.Printf("    [%s] %s\n", p.Status, p.Title)
 		}
 	} else {
@@ -321,14 +321,14 @@ func printAdoptPlan(abs, name, branch, sessionID, seedVia string, phases []regis
 	}
 }
 
-func adoptPlan(abs, name, branch, sessionID, seedVia string, phases []registry.Phase, manifestExists, already, dry bool) map[string]any {
+func adoptPlan(abs, name, branch, sessionID, seedVia string, missions []registry.Mission, manifestExists, already, dry bool) map[string]any {
 	return map[string]any{
 		"project":          name,
 		"working_dir":      abs,
 		"branch":           branch,
 		"session_id":       sessionID,
 		"seed_via":         seedVia,
-		"missions":         phases,
+		"missions":         missions,
 		"registered":       !already,
 		"manifest_created": !manifestExists,
 		"dry_run":          dry,

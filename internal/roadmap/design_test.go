@@ -63,20 +63,20 @@ func TestRoadmapDesignDistinctLinksSurviveWriter(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := registry.Roadmap{
-		Phases:     []registry.Phase{{Title: "Same", Design: "a.md"}, {Title: "Same", Design: "b.md"}},
-		Milestones: []registry.Milestone{{Title: "Same", Design: "a.md"}, {Title: "Same", Design: "b.md"}},
+		Missions:  []registry.Mission{{Title: "Same", Design: "a.md"}, {Title: "Same", Design: "b.md"}},
+		Campaigns: []registry.Campaign{{Title: "Same", Design: "a.md"}, {Title: "Same", Design: "b.md"}},
 	}
 	if err := registry.WriteRoadmap(wd, r); err != nil {
 		t.Fatal(err)
 	}
 	cfg, err := registry.LoadManifest(wd)
-	if err != nil || len(cfg.Phases) != 2 || len(cfg.Milestones) != 2 {
+	if err != nil || len(cfg.Missions) != 2 || len(cfg.Campaigns) != 2 {
 		t.Fatalf("lost distinct designs: %+v %v", cfg, err)
 	}
 }
 
-// Phase N and milestone N must never resolve to each other's convention doc,
-// and the list view must not inline bodies (the app decodes ~500 phases per
+// Mission N and campaign N must never resolve to each other's convention doc,
+// and the list view must not inline bodies (the app decodes ~500 missions per
 // tab open; bodies ride on the per-item read only).
 func TestDesignConventionsAreDisjointAndListHasNoBody(t *testing.T) {
 	wd := t.TempDir()
@@ -102,7 +102,7 @@ func TestDesignConventionsAreDisjointAndListHasNoBody(t *testing.T) {
 	if err != nil || filepath.Base(m.Resolved) != filepath.Base(ml) {
 		t.Fatalf("milestone 7 resolved %q (%v), want %s", m.Resolved, err, ml)
 	}
-	views := PhaseViews(wd, make([]registry.Phase, 7))
+	views := MissionViews(wd, make([]registry.Mission, 7))
 	if views[6].DesignBody != "" || views[6].DesignStatus != "draft" || views[6].DesignResolved == "" {
 		t.Fatalf("list view must carry status+path and no body: %+v", views[6].DesignInfo)
 	}

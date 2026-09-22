@@ -29,7 +29,7 @@ final class BarDecoration: NSObject {
     }
 }
 
-/// A CARD: a rounded, filled panel drawn behind a whole phase or milestone.
+/// A CARD: a rounded, filled panel drawn behind a whole mission or campaign.
 ///
 /// This is what makes a document look like a designed list rather than a text
 /// dump, and it costs nothing to lay out -- exactly the chat transcript's
@@ -253,7 +253,7 @@ final class DecoratedLayoutManager: NSLayoutManager {
         //
         // Fragments span the container, so taking width from them keeps every
         // card the same width and stacked as a column (used rects hug the text,
-        // which drew milestone cards narrow and phase cards ragged -- visibly
+        // which drew campaign cards narrow and mission cards ragged -- visibly
         // wrong the moment it rendered).
         //
         // But a fragment rect INCLUDES the paragraph's spacing (both
@@ -361,7 +361,7 @@ struct DecoratedDocView: NSViewRepresentable {
 ///
 /// WHY BOTH EXIST. DecoratedDocView owns its scrolling and is right when the
 /// document IS the pane (the glance). An editor is a form -- health card,
-/// milestones, phases, add fields -- with ONE outer scroller, and nesting a
+/// campaigns, missions, add fields -- with ONE outer scroller, and nesting a
 /// second one inside it gives a clipped box with its own scrollbar (caught in
 /// the render). This variant answers a height instead, from a per-width cache
 /// over usedRect: the cheap sizeThatFits that made the settled transcript
@@ -396,10 +396,10 @@ struct DecoratedDocInlineView: NSViewRepresentable {
         // Room for CARD decorations. A card is drawn from the line-fragment
         // rect and insets outward for its leading status stripe, so a
         // zero-inset container clipped the stripe and jammed the text against
-        // it -- visible the moment milestones became a document.
+        // it -- visible the moment campaigns became a document.
         //
         // THE TOP INSET IS NOT COSMETIC (owner, 2026-08-21: "the top row of
-        // the first milestone is clipped... same for the first phase in list
+        // the first campaign is clipped... same for the first mission in list
         // view"). A card insets OUTWARD by 1pt and strokes 1pt centred on that
         // path, so it paints ~1.5pt above the first line fragment -- and the
         // first fragment starts at y=0, so with a 2pt inset the card's top
@@ -486,7 +486,7 @@ struct DecoratedDocInlineView: NSViewRepresentable {
     /// (DocHeightTests) rather than only observable as a layout artifact.
     ///
     /// THE BUG THIS FIXES (owner, three reports; finally localized 2026-09-07
-    /// from a screenshot showing open phases drawn ON TOP of the "Done (287)"
+    /// from a screenshot showing open missions drawn ON TOP of the "Done (287)"
     /// header and its rows). makeNSView sets textContainerInset = (8, 6), and
     /// the old measurement ignored it in BOTH dimensions, each error
     /// UNDER-reporting the height:
@@ -515,9 +515,9 @@ struct DecoratedDocInlineView: NSViewRepresentable {
 /// A one-entry-per-site memo for built documents.
 ///
 /// The roadmap rebuilt its ENTIRE attributed string on every body evaluation:
-/// editorDoc, milestonesDoc and glanceDoc were all called inline in the view.
-/// Measured cost of that (2026-08-20 bisection): ~71us per phase per tick, so
-/// ~13.5ms on a 190-phase roadmap, EVERY re-render -- scrolling included.
+/// editorDoc, campaignsDoc and glanceDoc were all called inline in the view.
+/// Measured cost of that (2026-08-20 bisection): ~71us per mission per tick, so
+/// ~13.5ms on a 190-mission roadmap, EVERY re-render -- scrolling included.
 ///
 /// A roadmap is not chat. It changes when you edit it, a couple of times an
 /// hour, and is otherwise fixed; paying to rebuild it continuously is pure

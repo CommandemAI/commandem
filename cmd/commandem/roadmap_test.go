@@ -9,7 +9,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-func phaseTitles(ps []registry.Phase) string {
+func missionTitles(ps []registry.Mission) string {
 	var b strings.Builder
 	for _, p := range ps {
 		b.WriteString(p.Title)
@@ -17,11 +17,11 @@ func phaseTitles(ps []registry.Phase) string {
 	return b.String()
 }
 
-func TestMovePhase(t *testing.T) {
-	mk := func(s string) []registry.Phase {
-		out := make([]registry.Phase, len(s))
+func TestMoveMission(t *testing.T) {
+	mk := func(s string) []registry.Mission {
+		out := make([]registry.Mission, len(s))
 		for i := range s {
-			out[i] = registry.Phase{Title: string(s[i])}
+			out[i] = registry.Mission{Title: string(s[i])}
 		}
 		return out
 	}
@@ -37,8 +37,8 @@ func TestMovePhase(t *testing.T) {
 		{"ABC", 1, 1, "ABC"}, // no-op
 	}
 	for _, c := range cases {
-		if got := phaseTitles(movePhase(mk(c.start), c.from, c.to)); got != c.want {
-			t.Errorf("movePhase(%s, %d, %d) = %s, want %s", c.start, c.from, c.to, got, c.want)
+		if got := missionTitles(moveMission(mk(c.start), c.from, c.to)); got != c.want {
+			t.Errorf("moveMission(%s, %d, %d) = %s, want %s", c.start, c.from, c.to, got, c.want)
 		}
 	}
 }
@@ -96,13 +96,13 @@ func TestProgressBar(t *testing.T) {
 }
 
 func TestRoadmapMemoryQuery(t *testing.T) {
-	phases := []registry.Phase{
+	missions := []registry.Mission{
 		{Title: "Done thing", Status: "done"},
 		{Title: "Current work", Status: "now"},
 		{Title: "Next A", Status: "next"},
 		{Title: "Later stuff", Status: "later"},
 	}
-	q := roadmapMemoryQuery("MyProj", phases)
+	q := roadmapMemoryQuery("MyProj", missions)
 	for _, want := range []string{"MyProj", "Current work", "Next A"} {
 		if !strings.Contains(q, want) {
 			t.Errorf("query %q missing %q", q, want)
@@ -112,7 +112,7 @@ func TestRoadmapMemoryQuery(t *testing.T) {
 		t.Errorf("query should exclude done/later phases: %q", q)
 	}
 	// No active (now/next) phases -> empty query (nothing to seed on).
-	if got := roadmapMemoryQuery("X", []registry.Phase{{Title: "a", Status: "done"}}); got != "" {
+	if got := roadmapMemoryQuery("X", []registry.Mission{{Title: "a", Status: "done"}}); got != "" {
 		t.Errorf("no active phases should yield empty query, got %q", got)
 	}
 }
@@ -174,10 +174,10 @@ func TestRoadmapNextAction(t *testing.T) {
 		{
 			name: "active milestone with a now phase",
 			road: registry.Roadmap{
-				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
-				Phases: []registry.Phase{
-					{Title: "Docs", Status: "now", Milestone: "Ship"},
-					{Title: "Later", Status: "later", Milestone: "Ship"},
+				Campaigns: []registry.Campaign{{Title: "Ship", Status: "now"}},
+				Missions: []registry.Mission{
+					{Title: "Docs", Status: "now", Campaign: "Ship"},
+					{Title: "Later", Status: "later", Campaign: "Ship"},
 				},
 			},
 			want: `Finish "Docs" (supports "Ship")`,
@@ -185,15 +185,15 @@ func TestRoadmapNextAction(t *testing.T) {
 		{
 			name: "active milestone with only a next phase",
 			road: registry.Roadmap{
-				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
-				Phases:     []registry.Phase{{Title: "Kickoff", Status: "next", Milestone: "Ship"}},
+				Campaigns: []registry.Campaign{{Title: "Ship", Status: "now"}},
+				Missions:  []registry.Mission{{Title: "Kickoff", Status: "next", Campaign: "Ship"}},
 			},
 			want: `Start "Kickoff" (supports "Ship")`,
 		},
 		{
 			name: "active milestone with no phases",
 			road: registry.Roadmap{
-				Milestones: []registry.Milestone{{Title: "Ship", Status: "now"}},
+				Campaigns: []registry.Campaign{{Title: "Ship", Status: "now"}},
 			},
 			want: "has no Missions",
 		},
@@ -208,10 +208,10 @@ func TestRoadmapNextAction(t *testing.T) {
 	}
 }
 
-// TestResolveMilestoneRef: numeric index, exact title, substring, and a
+// TestResolveCampaignRef: numeric index, exact title, substring, and a
 // verbatim keep for a not-yet-created milestone.
-func TestResolveMilestoneRef(t *testing.T) {
-	ms := []registry.Milestone{{Title: "Ship publicly"}, {Title: "Prove the moat"}}
+func TestResolveCampaignRef(t *testing.T) {
+	ms := []registry.Campaign{{Title: "Ship publicly"}, {Title: "Prove the moat"}}
 	cases := map[string]string{
 		"2":             "Prove the moat",
 		"Ship publicly": "Ship publicly",
@@ -220,18 +220,18 @@ func TestResolveMilestoneRef(t *testing.T) {
 		"Future goal":   "Future goal", // unmatched -> kept verbatim
 	}
 	for in, want := range cases {
-		if got := resolveMilestoneRef(in, ms); got != want {
-			t.Errorf("resolveMilestoneRef(%q) = %q, want %q", in, got, want)
+		if got := resolveCampaignRef(in, ms); got != want {
+			t.Errorf("resolveCampaignRef(%q) = %q, want %q", in, got, want)
 		}
 	}
 }
 
-func TestMergeSharedPhasesLayersLocalBeneathDedup(t *testing.T) {
-	base := []registry.Phase{{Title: "Shared A"}, {Title: "Shared B"}}
+func TestMergeSharedMissionsLayersLocalBeneathDedup(t *testing.T) {
+	base := []registry.Mission{{Title: "Shared A"}, {Title: "Shared B"}}
 	// A member that duplicated the base plus one of its own.
-	local := []registry.Phase{{Title: "Shared A"}, {Title: "Shared B"}, {Title: "Local C"}}
-	got := mergeSharedPhases(base, local)
-	if titles := phaseTitles(got); titles != "Shared AShared BLocal C" {
+	local := []registry.Mission{{Title: "Shared A"}, {Title: "Shared B"}, {Title: "Local C"}}
+	got := mergeSharedMissions(base, local)
+	if titles := missionTitles(got); titles != "Shared AShared BLocal C" {
 		t.Fatalf("merge = %q; want base then local-only (deduped by title)", titles)
 	}
 	// local_phase_count derivation: display - base.
@@ -239,31 +239,31 @@ func TestMergeSharedPhasesLayersLocalBeneathDedup(t *testing.T) {
 		t.Fatalf("local count = %d; want 1", lc)
 	}
 	// No sharing (empty base) is identity.
-	if got := mergeSharedPhases(nil, local); len(got) != 3 {
+	if got := mergeSharedMissions(nil, local); len(got) != 3 {
 		t.Fatalf("empty base = %d phases; want 3 (identity)", len(got))
 	}
 	// Title match is case/space-insensitive so a cosmetically-different copy
 	// still collapses.
-	base2 := []registry.Phase{{Title: "Ship It"}}
-	local2 := []registry.Phase{{Title: "  ship it  "}, {Title: "Only Mine"}}
-	if titles := phaseTitles(mergeSharedPhases(base2, local2)); titles != "Ship ItOnly Mine" {
+	base2 := []registry.Mission{{Title: "Ship It"}}
+	local2 := []registry.Mission{{Title: "  ship it  "}, {Title: "Only Mine"}}
+	if titles := missionTitles(mergeSharedMissions(base2, local2)); titles != "Ship ItOnly Mine" {
 		t.Fatalf("case/space dedup failed: %q", titles)
 	}
 }
 
-func TestMergeSharedMilestonesDedup(t *testing.T) {
-	base := []registry.Milestone{{Title: "M1"}}
-	local := []registry.Milestone{{Title: "M1"}, {Title: "M2"}}
-	got := mergeSharedMilestones(base, local)
+func TestMergeSharedCampaignsDedup(t *testing.T) {
+	base := []registry.Campaign{{Title: "M1"}}
+	local := []registry.Campaign{{Title: "M1"}, {Title: "M2"}}
+	got := mergeSharedCampaigns(base, local)
 	if len(got) != 2 || got[0].Title != "M1" || got[1].Title != "M2" {
 		t.Fatalf("merge milestones = %+v; want [M1 M2]", got)
 	}
 }
 
-func TestSortPhasesForJSON(t *testing.T) {
+func TestSortMissionsForJSON(t *testing.T) {
 	// Authored order: statuses deliberately NOT in workflow order, titles NOT
 	// alphabetical, so each mode produces a distinct, checkable result.
-	authored := []registry.Phase{
+	authored := []registry.Mission{
 		{Title: "Charlie", Status: "done"},
 		{Title: "Alpha", Status: "next"},
 		{Title: "Bravo", Status: "now"},
@@ -286,15 +286,15 @@ func TestSortPhasesForJSON(t *testing.T) {
 		{"status", "BravoAlphaDeltaCharlie"},
 	}
 	for _, c := range cases {
-		got := phaseTitles(sortPhasesForJSON(authored, c.mode))
+		got := missionTitles(sortMissionsForJSON(authored, c.mode))
 		if got != c.want {
-			t.Errorf("sortPhasesForJSON(mode=%q) = %q; want %q", c.mode, got, c.want)
+			t.Errorf("sortMissionsForJSON(mode=%q) = %q; want %q", c.mode, got, c.want)
 		}
 	}
 
 	// Invariant: the caller's slice is never reordered (a copy is sorted), so
 	// the manifest order the CLI edits phases by 1-indexed position is intact.
-	if got := phaseTitles(authored); got != "CharlieAlphaBravoDelta" {
-		t.Fatalf("sortPhasesForJSON mutated its input: authored is now %q", got)
+	if got := missionTitles(authored); got != "CharlieAlphaBravoDelta" {
+		t.Fatalf("sortMissionsForJSON mutated its input: authored is now %q", got)
 	}
 }

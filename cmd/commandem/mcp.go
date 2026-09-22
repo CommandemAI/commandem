@@ -1555,8 +1555,8 @@ func mcpRoadmapRollupResource() any {
 	return map[string]any{"projects": rows, "done": done, "total": total, "active": active}
 }
 
-// mcpProjectRoadmapResource returns one project's full roadmap (milestones +
-// phases with tasks) from its in-repo manifest. An unresolvable project name is
+// mcpProjectRoadmapResource returns one project's full roadmap (campaigns +
+// missions with tasks) from its in-repo manifest. An unresolvable project name is
 // a -32602 invalid-params, so a client gets a clear error rather than silence.
 func mcpProjectRoadmapResource(project string) (any, *rpcError) {
 	cfg, code := resolveConfig(project)
@@ -1568,22 +1568,22 @@ func mcpProjectRoadmapResource(project string) (any, *rpcError) {
 		// No in-repo manifest is a valid empty roadmap, not an error.
 		return map[string]any{
 			"project":   cfg.Name,
-			"campaigns": []registry.Milestone{},
-			"missions":  []registry.Phase{},
+			"campaigns": []registry.Campaign{},
+			"missions":  []registry.Mission{},
 		}, nil
 	}
-	milestones := manifest.Milestones
-	if milestones == nil {
-		milestones = []registry.Milestone{}
+	campaigns := manifest.Campaigns
+	if campaigns == nil {
+		campaigns = []registry.Campaign{}
 	}
-	phases := manifest.Phases
-	if phases == nil {
-		phases = []registry.Phase{}
+	missions := manifest.Missions
+	if missions == nil {
+		missions = []registry.Mission{}
 	}
 	return map[string]any{
 		"project":   cfg.Name,
-		"campaigns": milestones,
-		"missions":  phases,
+		"campaigns": campaigns,
+		"missions":  missions,
 	}, nil
 }
 

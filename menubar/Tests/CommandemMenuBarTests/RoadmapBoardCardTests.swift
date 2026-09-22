@@ -24,8 +24,8 @@ final class RoadmapBoardCardTests: XCTestCase {
         }
         """#.data(using: .utf8)!
         let got = try XCTUnwrap(CommandemRoadmapBoard.decodePlanSnapshot(json))
-        XCTAssertEqual(got.cards.first?.id, "Commandem\t521")
-        XCTAssertEqual(got.milestones.first?.title, "Ship")
+        XCTAssertEqual(got.missions.first?.id, "Commandem\t521")
+        XCTAssertEqual(got.campaigns.first?.title, "Ship")
         XCTAssertEqual(got.committed.first?.ref, "Commandem#521")
         XCTAssertEqual(got.needsYouCount, 1)
         XCTAssertEqual(got.sourceMS["roadmaps"], 12)
@@ -34,24 +34,24 @@ final class RoadmapBoardCardTests: XCTestCase {
 
 
     private func card(_ project: String, _ index: Int, _ title: String,
-                      status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Card {
+                      status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Mission {
         .init(project: project, workingDir: "/tmp/\(project)", index: index,
               title: title, status: status, note: note, issue: nil,
               tasksDone: nil, tasksTotal: nil, due: nil)
     }
 
-    private func milestone(_ project: String, _ index: Int, _ title: String,
-                           why: String? = nil) -> CommandemRoadmapBoard.Milestone {
+    private func campaign(_ project: String, _ index: Int, _ title: String,
+                           why: String? = nil) -> CommandemRoadmapBoard.Campaign {
         .init(project: project, workingDir: "/tmp/\(project)", index: index,
               title: title, status: "now", why: why, due: nil,
-              phasesDone: 1, phasesTotal: 3)
+              missionsDone: 1, missionsTotal: 3)
     }
 
-    func testBoardSearchFindsPhaseAddressAndCombinesTerms() {
+    func testBoardSearchFindsMissionAddressAndCombinesTerms() {
         let cards = [
             card("Commandem", 455, "Unified agent settings"),
             card("Commandem", 456, "Readable thinking updates"),
-            card("Beacon", 455, "Unrelated phase"),
+            card("Beacon", 455, "Unrelated mission"),
         ]
 
         XCTAssertEqual(CommandemRoadmapBoard.cards(cards, in: "done", matching: "Commandem #455")
@@ -60,7 +60,7 @@ final class RoadmapBoardCardTests: XCTestCase {
             .map(\.index), [456])
     }
 
-    func testBoardSortsNewestPhaseFirstWithinEachProject() {
+    func testBoardSortsNewestMissionFirstWithinEachProject() {
         let cards = [
             card("Commandem", 12, "Old"),
             card("Beacon", 8, "Beacon"),
@@ -71,44 +71,44 @@ final class RoadmapBoardCardTests: XCTestCase {
             .map(\.title), ["Beacon", "Current", "Old"])
     }
 
-    func testJumpSearchIncludesPhasesAndMilestones() {
-        let phases = [
+    func testJumpSearchIncludesMissionsAndCampaigns() {
+        let missions = [
             card("Commandem", 455, "Unified agent settings"),
             card("Beacon", 12, "Ship notifications"),
         ]
-        let milestones = [
-            milestone("Commandem", 2, "Ship v1.0", why: "Reach users"),
-            milestone("Beacon", 1, "Reliable alerts"),
+        let campaigns = [
+            campaign("Commandem", 2, "Ship v1.0", why: "Reach users"),
+            campaign("Beacon", 1, "Reliable alerts"),
         ]
 
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Commandem C2"),
-            [.init(kind: .milestone, project: "Commandem", index: 2,
+            cards: missions, campaigns: campaigns, query: "Commandem C2"),
+            [.init(kind: .campaign, project: "Commandem", index: 2,
                    title: "Ship v1.0", status: "now", detail: "Reach users")])
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Commandem C2").first?.roadmapRef,
-            TranscriptDoc.RoadmapRef(milestone: 2))
+            cards: missions, campaigns: campaigns, query: "Commandem C2").first?.roadmapRef,
+            TranscriptDoc.RoadmapRef(campaign: 2))
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "#455").first?.kind, .phase)
+            cards: missions, campaigns: campaigns, query: "#455").first?.kind, .mission)
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "#455").first?.roadmapRef,
-            TranscriptDoc.RoadmapRef(phase: 455))
+            cards: missions, campaigns: campaigns, query: "#455").first?.roadmapRef,
+            TranscriptDoc.RoadmapRef(mission: 455))
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Reach users").first?.address, "C2")
+            cards: missions, campaigns: campaigns, query: "Reach users").first?.address, "C2")
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "Commandem M2").first?.kind, .milestone,
-            "legacy milestone addresses remain searchable")
+            cards: missions, campaigns: campaigns, query: "Commandem M2").first?.kind, .campaign,
+            "legacy campaign addresses remain searchable")
     }
 
     func testExactAddressRanksFirst() {
-        let phases = [
+        let missions = [
             card("A", 2, "M2 migration"),
             card("B", 2, "Other"),
         ]
-        let milestones = [milestone("Z", 2, "Launch")]
+        let campaigns = [campaign("Z", 2, "Launch")]
 
         XCTAssertEqual(CommandemRoadmapBoard.search(
-            cards: phases, milestones: milestones, query: "C2").first?.kind, .milestone)
+            cards: missions, campaigns: campaigns, query: "C2").first?.kind, .campaign)
     }
 
     func testKeyboardSelectionClampsToVisibleResults() {

@@ -20,25 +20,25 @@ import (
 )
 
 // Progress summarizes one project's roadmap from its in-repo manifest: the
-// first "now" phase title, and done/total phase counts. total==0 means the
+// first "now" mission title, and done/total mission counts. total==0 means the
 // project has no roadmap. Pure over registry.LoadManifest.
-func Progress(workingDir string) (nowPhase string, done, total int) {
+func Progress(workingDir string) (nowMission string, done, total int) {
 	cfg, err := registry.LoadManifest(workingDir)
 	if err != nil {
 		return "", 0, 0
 	}
-	total = len(cfg.Phases)
-	for _, ph := range cfg.Phases {
-		switch ph.Status {
+	total = len(cfg.Missions)
+	for _, mission := range cfg.Missions {
+		switch mission.Status {
 		case "done":
 			done++
 		case "now":
-			if nowPhase == "" {
-				nowPhase = ph.Title
+			if nowMission == "" {
+				nowMission = mission.Title
 			}
 		}
 	}
-	return nowPhase, done, total
+	return nowMission, done, total
 }
 
 // RollupRow is one project's roadmap state in the cross-project rollup.
@@ -50,7 +50,7 @@ type RollupRow struct {
 }
 
 // Rollup gathers every registered project's roadmap state, sorted active-first
-// (has a "now" phase), then least-complete first (most work remaining = most in
+// (has a "now" mission), then least-complete first (most work remaining = most in
 // flight), then name. Returns the rows plus aggregate done/total/active counts.
 func Rollup() (rows []RollupRow, done, total, active int) {
 	configs, err := registry.Load()
@@ -84,9 +84,9 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 	return rows, done, total, active
 }
 
-// Card is one phase of one project as a kanban card. The 1-based Index lets a
+// MissionCard is one mission of one project as a kanban card. The 1-based Index lets a
 // drag write back straight through `commandem roadmap <project> --set N`.
-type Card struct {
+type MissionCard struct {
 	Project    string `json:"project"`
 	WorkingDir string `json:"working_dir"`
 	Index      int    `json:"index"`
@@ -97,86 +97,86 @@ type Card struct {
 	TasksDone  int    `json:"tasks_done,omitempty"`
 	TasksTotal int    `json:"tasks_total,omitempty"`
 	Due        string `json:"due,omitempty"`
-	// The NEWEST comment on the phase's thread, additive (phase 289): the
-	// home surface features recent phase comments, which otherwise live only
+	// The NEWEST comment on the mission's thread, additive (mission 289): the
+	// home surface features recent mission comments, which otherwise live only
 	// in the roadmap detail. Text only here -- the full thread stays behind
 	// `roadmap <p> --json`.
 	LastComment   string `json:"last_comment,omitempty"`
 	LastCommentAt string `json:"last_comment_at,omitempty"`
 }
 
-// MilestoneCard is the searchable cross-project identity of one milestone.
+// CampaignCard is the searchable cross-project identity of one campaign.
 // It is additive to the board wire contract: older clients keep reading cards,
-// while newer clients can jump directly to a project's M<n> detail.
-type MilestoneCard struct {
-	Project     string `json:"project"`
-	WorkingDir  string `json:"working_dir"`
-	Index       int    `json:"index"`
-	Title       string `json:"title"`
-	Status      string `json:"status"`
-	Why         string `json:"why,omitempty"`
-	Due         string `json:"due,omitempty"`
-	PhasesDone  int    `json:"missions_done,omitempty"`
-	PhasesTotal int    `json:"missions_total,omitempty"`
+// while newer clients can jump directly to a project's C<n> detail.
+type CampaignCard struct {
+	Project       string `json:"project"`
+	WorkingDir    string `json:"working_dir"`
+	Index         int    `json:"index"`
+	Title         string `json:"title"`
+	Status        string `json:"status"`
+	Why           string `json:"why,omitempty"`
+	Due           string `json:"due,omitempty"`
+	MissionsDone  int    `json:"missions_done,omitempty"`
+	MissionsTotal int    `json:"missions_total,omitempty"`
 }
 
-// BoardData returns the phases and milestones across every registered project
-// in one registry pass. The board renders phases as kanban cards; milestones
+// BoardData returns the missions and campaigns across every registered project
+// in one registry pass. The board renders missions as kanban cards; campaigns
 // ride beside them as searchable jump targets.
-func BoardData() ([]Card, []MilestoneCard) {
+func BoardData() ([]MissionCard, []CampaignCard) {
 	configs, err := registry.Load()
 	if err != nil {
 		return nil, nil
 	}
-	var cards []Card
-	var milestones []MilestoneCard
+	var cards []MissionCard
+	var campaigns []CampaignCard
 	for _, c := range configs {
 		cfg, err := registry.LoadManifest(c.WorkingDir)
 		if err != nil {
 			continue
 		}
-		for i, m := range cfg.Milestones {
+		for i, m := range cfg.Campaigns {
 			done, total := 0, 0
-			for _, ph := range cfg.Phases {
-				if ph.Milestone != m.Title {
+			for _, mission := range cfg.Missions {
+				if mission.Campaign != m.Title {
 					continue
 				}
 				total++
-				if ph.Status == "done" {
+				if mission.Status == "done" {
 					done++
 				}
 			}
-			milestones = append(milestones, MilestoneCard{
+			campaigns = append(campaigns, CampaignCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
 				Index: i + 1, Title: m.Title, Status: m.Status, Why: m.Why, Due: m.Due,
-				PhasesDone: done, PhasesTotal: total,
+				MissionsDone: done, MissionsTotal: total,
 			})
 		}
-		for i, ph := range cfg.Phases {
+		for i, mission := range cfg.Missions {
 			done := 0
-			for _, t := range ph.Tasks {
+			for _, t := range mission.Tasks {
 				if t.Done {
 					done++
 				}
 			}
-			card := Card{
+			card := MissionCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
-				Index: i + 1, Title: ph.Title, Status: ph.Status, Note: ph.Note, Issue: ph.Issue,
-				TasksDone: done, TasksTotal: len(ph.Tasks), Due: ph.Due,
+				Index: i + 1, Title: mission.Title, Status: mission.Status, Note: mission.Note, Issue: mission.Issue,
+				TasksDone: done, TasksTotal: len(mission.Tasks), Due: mission.Due,
 			}
-			if n := len(ph.Comments); n > 0 {
-				card.LastComment = ph.Comments[n-1].Text
-				card.LastCommentAt = ph.Comments[n-1].At
+			if n := len(mission.Comments); n > 0 {
+				card.LastComment = mission.Comments[n-1].Text
+				card.LastCommentAt = mission.Comments[n-1].At
 			}
 			cards = append(cards, card)
 		}
 	}
-	return cards, milestones
+	return cards, campaigns
 }
 
-// Board preserves the original phase-only API used by the web and MCP
+// Board preserves the original mission-only API used by the web and MCP
 // surfaces. The CLI's --board JSON envelope calls BoardData directly.
-func Board() []Card {
+func Board() []MissionCard {
 	cards, _ := BoardData()
 	return cards
 }

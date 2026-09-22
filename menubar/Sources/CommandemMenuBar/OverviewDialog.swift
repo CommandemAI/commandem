@@ -136,7 +136,7 @@ struct OverviewView: View {
                     // Quota worker: turn unused weekly allowance into a
                     // reviewable batch of roadmap work (button-triggered; no
                     // spawn on home open). Sits between the live fleet and the
-                    // roadmap glance -- it turns roadmap phases into fleet runs.
+                    // roadmap glance -- it turns roadmap missions into fleet runs.
                     HomeSaturatePanel(model: model)
 
                     // Lightweight roadmap glance (load-once rollup + Now lane).

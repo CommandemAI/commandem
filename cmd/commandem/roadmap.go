@@ -23,7 +23,7 @@ import (
 
 // roadmapDocInfo is the project's ROADMAP.md surfaced READ-ONLY alongside the
 // structured [[mission]] entries -- the "bridge both" so a markdown roadmap edit
-// shows in the app without touching (or being clobbered by) the phases.
+// shows in the app without touching (or being clobbered by) the missions.
 type roadmapDocInfo struct {
 	Path    string `json:"path"`    // path relative to the working dir
 	Content string `json:"content"` // markdown (capped)
@@ -76,13 +76,13 @@ func roadmapDocOverride(workingDir string) string {
 
 // cmdRoadmap lists/edits a project's roadmap Missions (stored as a managed
 // [[mission]] block in its in-repo commandem.toml) and, with --suggest, asks an
-// LLM for the next steps given the phases + engineering health. Edits are
-// 1-indexed and write back via registry.WritePhases (managed block; the rest of
+// LLM for the next steps given the missions + engineering health. Edits are
+// 1-indexed and write back via registry.WriteMissions (managed block; the rest of
 // the manifest is preserved).
 func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if len(args) == 0 {
 		jsonOut, _ := cmd.Flags().GetBool("json")
-		// --board: every phase across every project as kanban cards (the data
+		// --board: every mission across every project as kanban cards (the data
 		// behind the app/web roadmap board). Otherwise the cross-project rollup.
 		if board, _ := cmd.Flags().GetBool("board"); board {
 			return roadmapBoardOutput(jsonOut)
@@ -98,34 +98,34 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		// No in-repo commandem.toml. If the project has a ROADMAP.md, still surface
 		// it (the read-only "bridge both" companion) for --json rather than
-		// erroring -- so a markdown roadmap with no structured phases still shows.
+		// erroring -- so a markdown roadmap with no structured missions still shows.
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 			if doc := findRoadmapDoc(wd, roadmapDocOverride(wd)); doc != nil {
-				return emitJSON(map[string]any{"project": p.Name, "missions": []registry.Phase{}, "doc": doc})
+				return emitJSON(map[string]any{"project": p.Name, "missions": []registry.Mission{}, "doc": doc})
 			}
 		}
 		fmt.Fprintf(os.Stderr, "commandem: %v (a roadmap needs a commandem.toml -- run `commandem init` in the project)\n", err)
 		return 1
 	}
-	phases := cfg.Phases
-	milestones := cfg.Milestones
+	missions := cfg.Missions
+	campaigns := cfg.Campaigns
 
 	// Group-shared roadmap (LAYERED): if this project shares a group's
-	// roadmap_source, the source's phases are the shared BASE. Reads MERGE the
-	// base beneath this project's own (local) phases; WRITES stay on this
-	// project's manifest, so a member adds its own phases without touching the
+	// roadmap_source, the source's missions are the shared BASE. Reads MERGE the
+	// base beneath this project's own (local) missions; WRITES stay on this
+	// project's manifest, so a member adds its own missions without touching the
 	// shared base -- edit that on the source project directly. Base is loaded
 	// read-only here; the merge happens just before rendering.
-	var sharedBasePhases []registry.Phase
-	var sharedBaseMilestones []registry.Milestone
+	var sharedBaseMissions []registry.Mission
+	var sharedBaseCampaigns []registry.Campaign
 	sharedSource := ""
 	sharedWorkingDir := ""
 	if src, shared, serr := registry.RoadmapSourceFor(p.Name); serr == nil && shared {
 		if sp, _ := resolveProject(src); sp != nil {
 			if scfg, e := registry.LoadManifest(sp.WorkingDir); e == nil {
 				sharedSource = sp.Name
-				sharedBasePhases = scfg.Phases
-				sharedBaseMilestones = scfg.Milestones
+				sharedBaseMissions = scfg.Missions
+				sharedBaseCampaigns = scfg.Campaigns
 				sharedWorkingDir = sp.WorkingDir
 			}
 		}
@@ -149,11 +149,11 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	why, _ := cmd.Flags().GetString("why")
 	supports, _ := cmd.Flags().GetString("supports")
 
-	// GitHub issue interop: promote a phase to an issue, sync app-side edits
+	// GitHub issue interop: promote a mission to an issue, sync app-side edits
 	// through to the linked issues (app wins), or pull GitHub-side state back.
-	// All terminal (they write via WritePhases, which preserves milestones).
+	// All terminal (they write via WriteMissions, which preserves campaigns).
 	if promoteIdx > 0 {
-		return promotePhaseToIssue(wd, cfg.Name, phases, promoteIdx, yes)
+		return promoteMissionToIssue(wd, cfg.Name, missions, promoteIdx, yes)
 	}
 	if pull {
 		return runRoadmapSync(wd, cfg.Name, roadmapSyncPullOnly)
@@ -179,17 +179,17 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	if cmd.Flags().Changed("design") && setIdx == 0 && mi == 0 && addTitle == "" {
 		n, err := strconv.Atoi(design)
-		if err != nil || n < 1 || n > len(phases) {
+		if err != nil || n < 1 || n > len(missions) {
 			return failDesign(fmt.Errorf("--design wants a Mission number, or a path with --set N/--set-campaign N"))
 		}
 		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
-			info, err := roadmap.DesignInfoWithBody(wd, "mission", phases[n-1].Design, n)
+			info, err := roadmap.DesignInfoWithBody(wd, "mission", missions[n-1].Design, n)
 			if err != nil && info.DesignResolved == "" {
 				return failDesign(err)
 			}
 			return emitJSON(map[string]any{"mission": n, "design": info})
 		}
-		d, err := roadmap.ReadDesign(wd, phases[n-1].Design, n)
+		d, err := roadmap.ReadDesign(wd, missions[n-1].Design, n)
 		if err != nil {
 			return failDesign(err)
 		}
@@ -204,40 +204,40 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	mutated := false
 
-	// Milestone authoring (independent of the phase edits below).
+	// Campaign authoring (independent of the mission edits below).
 	mt, _ := cmd.Flags().GetString("add-campaign")
 	if strings.TrimSpace(mt) == "" {
 		mt, _ = cmd.Flags().GetString("add-milestone")
 	}
 	if strings.TrimSpace(mt) != "" {
 		due, _ := cmd.Flags().GetString("due")
-		milestones = append(milestones, registry.Milestone{
+		campaigns = append(campaigns, registry.Campaign{
 			Title:  strings.TrimSpace(mt),
 			Why:    strings.TrimSpace(why),
 			Status: normStatus(status, "next"),
 			Due:    due,
 		})
-		i := len(milestones) - 1
+		i := len(campaigns) - 1
 		if preference != "off" {
-			link, err := roadmap.ScaffoldDesign(wd, "campaign", i+1, milestones[i].Title)
+			link, err := roadmap.ScaffoldDesign(wd, "campaign", i+1, campaigns[i].Title)
 			if err != nil {
 				return failDesign(err)
 			}
-			milestones[i].Design = link
+			campaigns[i].Design = link
 		}
 		mutated = true
 	}
 	if mi > 0 {
 		i := mi - 1
-		if i >= len(milestones) {
-			fmt.Fprintf(os.Stderr, "commandem: no Campaign %d (have %d).\n", mi, len(milestones))
+		if i >= len(campaigns) {
+			fmt.Fprintf(os.Stderr, "commandem: no Campaign %d (have %d).\n", mi, len(campaigns))
 			return 1
 		}
 		if cmd.Flags().Changed("design") {
-			milestones[i].Design = design
+			campaigns[i].Design = design
 		}
 		if approveDesign {
-			if err := roadmap.ApproveDesignKind(wd, "campaign", milestones[i].Design, mi); err != nil {
+			if err := roadmap.ApproveDesignKind(wd, "campaign", campaigns[i].Design, mi); err != nil {
 				return failDesign(err)
 			}
 		}
@@ -247,40 +247,40 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 				nt, _ = cmd.Flags().GetString("milestone-title")
 			}
 			if nt = strings.TrimSpace(nt); nt != "" {
-				old := milestones[i].Title
-				milestones[i].Title = nt
-				// Re-point supporting phases so the link survives the rename.
-				for j := range phases {
-					if phases[j].Milestone == old {
-						phases[j].Milestone = nt
+				old := campaigns[i].Title
+				campaigns[i].Title = nt
+				// Re-point supporting missions so the link survives the rename.
+				for j := range missions {
+					if missions[j].Campaign == old {
+						missions[j].Campaign = nt
 					}
 				}
 			}
 		}
 		if cmd.Flags().Changed("why") {
-			milestones[i].Why = strings.TrimSpace(why)
+			campaigns[i].Why = strings.TrimSpace(why)
 		}
 		if cmd.Flags().Changed("status") {
-			milestones[i].Status = normStatus(status, milestones[i].Status)
+			campaigns[i].Status = normStatus(status, campaigns[i].Status)
 		}
 		if cmd.Flags().Changed("due") {
 			due, _ := cmd.Flags().GetString("due")
-			milestones[i].Due = due
+			campaigns[i].Due = due
 		}
-		// Comment thread on this milestone, mirroring the phase thread (owner:
-		// "where are comments for milestones"). Works on a DONE milestone too,
+		// Comment thread on this campaign, mirroring the mission thread (owner:
+		// "where are comments for campaigns"). Works on a DONE campaign too,
 		// which is the point: a goal's record of how it evolved outlives it.
 		if addC, _ := cmd.Flags().GetString("add-comment"); addC != "" {
-			milestones[i].Comments = append(milestones[i].Comments, registry.MilestoneComment{
+			campaigns[i].Comments = append(campaigns[i].Comments, registry.CampaignComment{
 				Text: addC, At: time.Now().UTC().Format(time.RFC3339)})
 		}
 		if rmC, _ := cmd.Flags().GetInt("rm-comment"); rmC > 0 {
-			if rmC > len(milestones[i].Comments) {
+			if rmC > len(campaigns[i].Comments) {
 				fmt.Fprintf(os.Stderr, "commandem: Campaign %d has no comment %d.\n", mi, rmC)
 				return 1
 			}
-			milestones[i].Comments = append(milestones[i].Comments[:rmC-1],
-				milestones[i].Comments[rmC:]...)
+			campaigns[i].Comments = append(campaigns[i].Comments[:rmC-1],
+				campaigns[i].Comments[rmC:]...)
 		}
 		mutated = true
 	}
@@ -290,147 +290,147 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	if mi := rmCampaign; mi > 0 {
 		i := mi - 1
-		if i >= len(milestones) {
-			fmt.Fprintf(os.Stderr, "commandem: no Campaign %d (have %d).\n", mi, len(milestones))
+		if i >= len(campaigns) {
+			fmt.Fprintf(os.Stderr, "commandem: no Campaign %d (have %d).\n", mi, len(campaigns))
 			return 1
 		}
-		gone := milestones[i].Title
-		milestones = append(milestones[:i], milestones[i+1:]...)
-		for j := range phases { // orphan, don't delete, the supporting phases
-			if phases[j].Milestone == gone {
-				phases[j].Milestone = ""
+		gone := campaigns[i].Title
+		campaigns = append(campaigns[:i], campaigns[i+1:]...)
+		for j := range missions { // orphan, don't delete, the supporting missions
+			if missions[j].Campaign == gone {
+				missions[j].Campaign = ""
 			}
 		}
 		mutated = true
 	}
 
-	// Phase edits (exclusive: add XOR set XOR rm XOR move).
+	// Mission edits (exclusive: add XOR set XOR rm XOR move).
 	switch {
 	case addTitle != "":
 		due, _ := cmd.Flags().GetString("due")
-		ph := registry.Phase{Title: addTitle, Status: normStatus(status, "next"), Note: note, Due: due}
+		mission := registry.Mission{Title: addTitle, Status: normStatus(status, "next"), Note: note, Due: due}
 		if cmd.Flags().Changed("supports") {
-			ph.Milestone = resolveMilestoneRef(supports, milestones)
+			mission.Campaign = resolveCampaignRef(supports, campaigns)
 		}
-		ph.Design = design
-		if preference != "off" && ph.Design == "" {
-			link, err := roadmap.ScaffoldDesign(wd, "mission", len(phases)+1, ph.Title)
+		mission.Design = design
+		if preference != "off" && mission.Design == "" {
+			link, err := roadmap.ScaffoldDesign(wd, "mission", len(missions)+1, mission.Title)
 			if err != nil {
 				return failDesign(err)
 			}
-			ph.Design = link
+			mission.Design = link
 		}
-		if preference == "approve" && ph.Status == "now" {
-			if err := roadmap.GateDesign(wd, &ph, len(phases)+1, force); err != nil {
+		if preference == "approve" && mission.Status == "now" {
+			if err := roadmap.GateDesign(wd, &mission, len(missions)+1, force); err != nil {
 				return failDesign(err)
 			}
 		}
-		phases = append(phases, ph)
+		missions = append(missions, mission)
 		mutated = true
 	case setIdx > 0:
 		i := setIdx - 1
-		if i >= len(phases) {
-			fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", setIdx, len(phases))
+		if i >= len(missions) {
+			fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", setIdx, len(missions))
 			return 1
 		}
 		if cmd.Flags().Changed("design") {
-			phases[i].Design = design
+			missions[i].Design = design
 		}
 		if approveDesign {
-			if err := roadmap.ApproveDesign(wd, phases[i].Design, setIdx); err != nil {
+			if err := roadmap.ApproveDesign(wd, missions[i].Design, setIdx); err != nil {
 				return failDesign(err)
 			}
 		}
 		if preference == "approve" && cmd.Flags().Changed("status") && normStatus(status, "") == "now" {
-			if err := roadmap.GateDesign(wd, &phases[i], setIdx, force); err != nil {
+			if err := roadmap.GateDesign(wd, &missions[i], setIdx, force); err != nil {
 				return failDesign(err)
 			}
 		}
 		if cmd.Flags().Changed("status") {
-			phases[i].Status = normStatus(status, phases[i].Status)
+			missions[i].Status = normStatus(status, missions[i].Status)
 		}
 		if cmd.Flags().Changed("title") && title != "" {
-			phases[i].Title = title
+			missions[i].Title = title
 		}
 		if cmd.Flags().Changed("note") {
-			phases[i].Note = note
+			missions[i].Note = note
 		}
 		if cmd.Flags().Changed("due") {
 			due, _ := cmd.Flags().GetString("due")
-			phases[i].Due = due
+			missions[i].Due = due
 		}
 		if cmd.Flags().Changed("supports") {
-			phases[i].Milestone = resolveMilestoneRef(supports, milestones)
+			missions[i].Campaign = resolveCampaignRef(supports, campaigns)
 		}
-		// Task sub-items on this phase.
+		// Task sub-items on this mission.
 		if addTask, _ := cmd.Flags().GetString("add-task"); addTask != "" {
-			phases[i].Tasks = append(phases[i].Tasks, registry.PhaseTask{Title: addTask})
+			missions[i].Tasks = append(missions[i].Tasks, registry.MissionTask{Title: addTask})
 		}
 		if tIdx, _ := cmd.Flags().GetInt("toggle-task"); tIdx > 0 {
-			if tIdx > len(phases[i].Tasks) {
-				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, tIdx, len(phases[i].Tasks))
+			if tIdx > len(missions[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, tIdx, len(missions[i].Tasks))
 				return 1
 			}
-			phases[i].Tasks[tIdx-1].Done = !phases[i].Tasks[tIdx-1].Done
+			missions[i].Tasks[tIdx-1].Done = !missions[i].Tasks[tIdx-1].Done
 		}
 		// --cycle-task M advances task M through pending -> done -> ask -> skip
 		// (the app's checkbox click); --task-state "M=state" sets it explicitly.
 		if cIdx, _ := cmd.Flags().GetInt("cycle-task"); cIdx > 0 {
-			if cIdx > len(phases[i].Tasks) {
-				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, cIdx, len(phases[i].Tasks))
+			if cIdx > len(missions[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d (have %d).\n", setIdx, cIdx, len(missions[i].Tasks))
 				return 1
 			}
-			t := &phases[i].Tasks[cIdx-1]
+			t := &missions[i].Tasks[cIdx-1]
 			registry.SetTaskState(t, registry.NextTaskState(t.TaskState()))
 		}
 		if ts, _ := cmd.Flags().GetString("task-state"); ts != "" {
 			mIdx, state, ok := parseTaskState(ts)
-			if !ok || mIdx < 1 || mIdx > len(phases[i].Tasks) {
-				fmt.Fprintf(os.Stderr, "commandem: --task-state wants \"M=state\" (state: pending|done|ask|skip), M in 1..%d.\n", len(phases[i].Tasks))
+			if !ok || mIdx < 1 || mIdx > len(missions[i].Tasks) {
+				fmt.Fprintf(os.Stderr, "commandem: --task-state wants \"M=state\" (state: pending|done|ask|skip), M in 1..%d.\n", len(missions[i].Tasks))
 				return 2
 			}
-			registry.SetTaskState(&phases[i].Tasks[mIdx-1], state)
+			registry.SetTaskState(&missions[i].Tasks[mIdx-1], state)
 		}
-		// Comment thread on this phase (works on done phases too -- the point
+		// Comment thread on this mission (works on done missions too -- the point
 		// of the feature: comment on finished work).
 		if addComment, _ := cmd.Flags().GetString("add-comment"); addComment != "" {
-			phases[i].Comments = append(phases[i].Comments, registry.PhaseComment{
+			missions[i].Comments = append(missions[i].Comments, registry.MissionComment{
 				Text: addComment, At: time.Now().UTC().Format(time.RFC3339)})
 		}
 		if rmC, _ := cmd.Flags().GetInt("rm-comment"); rmC > 0 {
-			if rmC > len(phases[i].Comments) {
+			if rmC > len(missions[i].Comments) {
 				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no comment %d.\n", setIdx, rmC)
 				return 1
 			}
-			phases[i].Comments = append(phases[i].Comments[:rmC-1], phases[i].Comments[rmC:]...)
+			missions[i].Comments = append(missions[i].Comments[:rmC-1], missions[i].Comments[rmC:]...)
 		}
 		if rmTask, _ := cmd.Flags().GetInt("rm-task"); rmTask > 0 {
-			if rmTask > len(phases[i].Tasks) {
+			if rmTask > len(missions[i].Tasks) {
 				fmt.Fprintf(os.Stderr, "commandem: Mission %d has no task %d.\n", setIdx, rmTask)
 				return 1
 			}
-			phases[i].Tasks = append(phases[i].Tasks[:rmTask-1], phases[i].Tasks[rmTask:]...)
+			missions[i].Tasks = append(missions[i].Tasks[:rmTask-1], missions[i].Tasks[rmTask:]...)
 		}
 		mutated = true
 	case rmIdx > 0:
 		i := rmIdx - 1
-		if i >= len(phases) {
+		if i >= len(missions) {
 			fmt.Fprintf(os.Stderr, "commandem: no Mission %d.\n", rmIdx)
 			return 1
 		}
-		phases = append(phases[:i], phases[i+1:]...)
+		missions = append(missions[:i], missions[i+1:]...)
 		mutated = true
 	case moveIdx > 0 && toIdx > 0:
 		from, to := moveIdx-1, toIdx-1
-		if from >= len(phases) || to >= len(phases) {
-			fmt.Fprintf(os.Stderr, "commandem: move out of range (have %d Missions).\n", len(phases))
+		if from >= len(missions) || to >= len(missions) {
+			fmt.Fprintf(os.Stderr, "commandem: move out of range (have %d Missions).\n", len(missions))
 			return 1
 		}
-		phases = movePhase(phases, from, to)
+		missions = moveMission(missions, from, to)
 		mutated = true
 	}
 
-	road := registry.Roadmap{Milestones: milestones, Phases: phases}
+	road := registry.Roadmap{Campaigns: campaigns, Missions: missions}
 	if mutated {
 		if err := registry.WriteRoadmap(wd, road); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: write roadmap: %v\n", err)
@@ -443,7 +443,7 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	// plain read (the app's roadmap tab open shells `roadmap <p> --json`)
 	// re-syncs occasionally, debounced. Never blocks or errors this command.
 	if !suggest {
-		maybeAutoSyncRoadmap(wd, cfg.Name, phases, mutated)
+		maybeAutoSyncRoadmap(wd, cfg.Name, missions, mutated)
 	}
 
 	if suggest {
@@ -451,32 +451,32 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 
 	// Compose the DISPLAY roadmap: the shared base (from the group source)
-	// beneath this project's own phases, deduped by title so an initial forked
+	// beneath this project's own missions, deduped by title so an initial forked
 	// copy collapses into the base instead of doubling. Writes above already
 	// landed on this project's own manifest; only the rendered view merges.
-	displayPhases, displayMilestones := phases, milestones
+	displayMissions, displayCampaigns := missions, campaigns
 	localCount := 0
 	if sharedSource != "" {
-		displayPhases = mergeSharedPhases(sharedBasePhases, phases)
-		displayMilestones = mergeSharedMilestones(sharedBaseMilestones, milestones)
-		localCount = len(displayPhases) - len(sharedBasePhases)
+		displayMissions = mergeSharedMissions(sharedBaseMissions, missions)
+		displayCampaigns = mergeSharedCampaigns(sharedBaseCampaigns, campaigns)
+		localCount = len(displayMissions) - len(sharedBaseMissions)
 	}
-	displayRoad := registry.Roadmap{Milestones: displayMilestones, Phases: displayPhases}
+	displayRoad := registry.Roadmap{Campaigns: displayCampaigns, Missions: displayMissions}
 
 	if jsonOut {
 		// Computed design metadata is a JSON read view, separate from the
 		// registry values used by the comment-preserving writer.
-		ph := roadmap.PhaseViews(wd, phases)
-		designs := roadmap.MilestoneViews(wd, milestones)
+		mission := roadmap.MissionViews(wd, missions)
+		designs := roadmap.CampaignViews(wd, campaigns)
 		if sharedSource != "" {
-			ph = mergeSharedItems(roadmap.PhaseViews(sharedWorkingDir, sharedBasePhases), ph,
-				func(p roadmap.PhaseView) string { return p.Title })
-			designs = mergeSharedItems(roadmap.MilestoneViews(sharedWorkingDir, sharedBaseMilestones), designs,
-				func(m roadmap.MilestoneView) string { return m.Title })
+			mission = mergeSharedItems(roadmap.MissionViews(sharedWorkingDir, sharedBaseMissions), mission,
+				func(p roadmap.MissionView) string { return p.Title })
+			designs = mergeSharedItems(roadmap.CampaignViews(sharedWorkingDir, sharedBaseCampaigns), designs,
+				func(m roadmap.CampaignView) string { return m.Title })
 		}
 		sortMode, _ := cmd.Flags().GetString("sort")
-		ph = sortPhaseItems(ph, sortMode, func(p roadmap.PhaseView) registry.Phase { return p.Phase })
-		ms := milestoneViews(displayMilestones, displayPhases)
+		mission = sortMissionItems(mission, sortMode, func(p roadmap.MissionView) registry.Mission { return p.Mission })
+		ms := campaignViews(displayCampaigns, displayMissions)
 		for i := range ms {
 			ms[i].DesignInfo = designs[i].DesignInfo
 		}
@@ -484,11 +484,11 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		out := map[string]any{
 			"project":   cfg.Name,
 			"campaigns": ms,
-			"missions":  ph,
+			"missions":  mission,
 			"next":      roadmapNextAction(displayRoad),
 		}
 		if sharedSource != "" {
-			// Additive: names the shared source and how many trailing phases are
+			// Additive: names the shared source and how many trailing missions are
 			// THIS project's own, so a client can section shared vs local.
 			out["shared_source"] = sharedSource
 			out["local_mission_count"] = localCount
@@ -511,17 +511,17 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-// mergeSharedPhases layers a project's own phases beneath a shared base: the
-// base first, then local phases whose title isn't already in the base (so an
+// mergeSharedMissions layers a project's own missions beneath a shared base: the
+// base first, then local missions whose title isn't already in the base (so an
 // initial forked copy collapses into the base rather than doubling).
-func mergeSharedPhases(base, local []registry.Phase) []registry.Phase {
-	return mergeSharedItems(base, local, func(p registry.Phase) string { return p.Title })
+func mergeSharedMissions(base, local []registry.Mission) []registry.Mission {
+	return mergeSharedItems(base, local, func(p registry.Mission) string { return p.Title })
 }
 
-// mergeSharedMilestones layers a project's own milestones beneath a shared
-// base, deduped by title -- the milestone analog of mergeSharedPhases.
-func mergeSharedMilestones(base, local []registry.Milestone) []registry.Milestone {
-	return mergeSharedItems(base, local, func(m registry.Milestone) string { return m.Title })
+// mergeSharedCampaigns layers a project's own campaigns beneath a shared
+// base, deduped by title -- the campaign analog of mergeSharedMissions.
+func mergeSharedCampaigns(base, local []registry.Campaign) []registry.Campaign {
+	return mergeSharedItems(base, local, func(m registry.Campaign) string { return m.Title })
 }
 
 // Use the same merge for persisted items and their computed JSON views.
@@ -539,26 +539,26 @@ func mergeSharedItems[T any](base, local []T, title func(T) string) []T {
 	return out
 }
 
-// resolveMilestoneRef turns a --supports value into a stored milestone title.
-// Empty clears the link. A bare number selects milestone N (1-indexed). Text
-// matches an existing milestone by exact title, then case-insensitive
-// substring; an unmatched string is kept verbatim, so you can link a phase to a
-// milestone you're about to add (the render nests it once the titles agree).
-func resolveMilestoneRef(ref string, milestones []registry.Milestone) string {
+// resolveCampaignRef turns a --supports value into a stored campaign title.
+// Empty clears the link. A bare number selects campaign N (1-indexed). Text
+// matches an existing campaign by exact title, then case-insensitive
+// substring; an unmatched string is kept verbatim, so you can link a mission to a
+// campaign you're about to add (the render nests it once the titles agree).
+func resolveCampaignRef(ref string, campaigns []registry.Campaign) string {
 	ref = strings.TrimSpace(ref)
 	if ref == "" {
 		return ""
 	}
-	if n, err := strconv.Atoi(ref); err == nil && n >= 1 && n <= len(milestones) {
-		return milestones[n-1].Title
+	if n, err := strconv.Atoi(ref); err == nil && n >= 1 && n <= len(campaigns) {
+		return campaigns[n-1].Title
 	}
-	for _, m := range milestones {
+	for _, m := range campaigns {
 		if strings.EqualFold(m.Title, ref) {
 			return m.Title
 		}
 	}
 	low := strings.ToLower(ref)
-	for _, m := range milestones {
+	for _, m := range campaigns {
 		if strings.Contains(strings.ToLower(m.Title), low) {
 			return m.Title
 		}
@@ -566,30 +566,30 @@ func resolveMilestoneRef(ref string, milestones []registry.Milestone) string {
 	return ref
 }
 
-// milestoneView is a milestone plus its supporting-phase progress -- the shape
-// the app/web roadmap and `--json` render. The embedded Milestone's fields
+// campaignView is a campaign plus its supporting-mission progress -- the shape
+// the app/web roadmap and `--json` render. The embedded Campaign's fields
 // (title/why/status/due) flatten into the JSON object.
-type milestoneView struct {
-	registry.Milestone
+type campaignView struct {
+	registry.Campaign
 	roadmap.DesignInfo
-	PhasesDone  int `json:"missions_done"`
-	PhasesTotal int `json:"missions_total"`
+	MissionsDone  int `json:"missions_done"`
+	MissionsTotal int `json:"missions_total"`
 }
 
-// milestoneViews attaches each milestone's supporting-phase progress.
-func milestoneViews(milestones []registry.Milestone, phases []registry.Phase) []milestoneView {
-	out := make([]milestoneView, 0, len(milestones))
-	for _, m := range milestones {
-		d, t := milestoneProgress(m.Title, phases)
-		out = append(out, milestoneView{Milestone: m, PhasesDone: d, PhasesTotal: t})
+// campaignViews attaches each campaign's supporting-mission progress.
+func campaignViews(campaigns []registry.Campaign, missions []registry.Mission) []campaignView {
+	out := make([]campaignView, 0, len(campaigns))
+	for _, m := range campaigns {
+		d, t := campaignProgress(m.Title, missions)
+		out = append(out, campaignView{Campaign: m, MissionsDone: d, MissionsTotal: t})
 	}
 	return out
 }
 
-// milestoneProgress counts done/total phases supporting a milestone title.
-func milestoneProgress(title string, phases []registry.Phase) (done, total int) {
-	for _, p := range phases {
-		if p.Milestone == title {
+// campaignProgress counts done/total missions supporting a campaign title.
+func campaignProgress(title string, missions []registry.Mission) (done, total int) {
+	for _, p := range missions {
+		if p.Campaign == title {
 			total++
 			if p.Status == "done" {
 				done++
@@ -599,34 +599,34 @@ func milestoneProgress(title string, phases []registry.Phase) (done, total int) 
 	return done, total
 }
 
-// milestoneDisplayOrderIdx sorts milestone indices into workflow order (now ->
-// next -> later -> done), keeping each milestone's stored index for addressing.
-func milestoneDisplayOrderIdx(ms []registry.Milestone) []int {
+// campaignDisplayOrderIdx sorts campaign indices into workflow order (now ->
+// next -> later -> done), keeping each campaign's stored index for addressing.
+func campaignDisplayOrderIdx(ms []registry.Campaign) []int {
 	idx := make([]int, len(ms))
 	for i := range idx {
 		idx[i] = i
 	}
 	sort.SliceStable(idx, func(a, b int) bool {
-		return registry.PhaseStatusRank(ms[idx[a]].Status) < registry.PhaseStatusRank(ms[idx[b]].Status)
+		return registry.MissionStatusRank(ms[idx[a]].Status) < registry.MissionStatusRank(ms[idx[b]].Status)
 	})
 	return idx
 }
 
 // roadmapNextAction names the single highest-leverage next step -- the proactive
-// core: which milestone to push, and the concrete phase that moves it. Purely
+// core: which campaign to push, and the concrete mission that moves it. Purely
 // deterministic (no LLM, no spend); `--suggest` is the richer model-backed
-// sibling. The ladder: no milestones -> define the goals; an active milestone
-// with a "now"/"next" phase -> that phase; a milestone with no phases -> add
+// sibling. The ladder: no campaigns -> define the goals; an active campaign
+// with a "now"/"next" mission -> that mission; a campaign with no missions -> add
 // one; everything done -> decide the next goal.
 func roadmapNextAction(r registry.Roadmap) string {
-	if len(r.Milestones) == 0 {
+	if len(r.Campaigns) == 0 {
 		return "Define the Campaigns this roadmap is working toward (roadmap --add-campaign \"...\")."
 	}
-	m := activeMilestone(r.Milestones)
+	m := activeCampaign(r.Campaigns)
 	if m == nil {
 		return "Every Campaign is done. Decide the next outcome, or archive the roadmap."
 	}
-	supporting := phasesFor(m.Title, r.Phases)
+	supporting := missionsFor(m.Title, r.Missions)
 	if len(supporting) == 0 {
 		return fmt.Sprintf("Campaign %q has no Missions -- add one that moves it (roadmap --add \"...\" --supports %q --status now).", m.Title, m.Title)
 	}
@@ -639,15 +639,15 @@ func roadmapNextAction(r registry.Roadmap) string {
 	return fmt.Sprintf("All Missions for %q are done -- mark the Campaign done, or add the remaining work.", m.Title)
 }
 
-// activeMilestone picks the milestone to push: an explicit "now", else the
+// activeCampaign picks the campaign to push: an explicit "now", else the
 // earliest-due unfinished, else the first non-done in author order.
-func activeMilestone(ms []registry.Milestone) *registry.Milestone {
+func activeCampaign(ms []registry.Campaign) *registry.Campaign {
 	for i := range ms {
 		if ms[i].Status == "now" {
 			return &ms[i]
 		}
 	}
-	var best *registry.Milestone
+	var best *registry.Campaign
 	var bestDue time.Time
 	for i := range ms {
 		if ms[i].Status == "done" {
@@ -672,31 +672,31 @@ func activeMilestone(ms []registry.Milestone) *registry.Milestone {
 	return nil
 }
 
-func phasesFor(title string, phases []registry.Phase) []registry.Phase {
-	var out []registry.Phase
-	for _, p := range phases {
-		if p.Milestone == title {
+func missionsFor(title string, missions []registry.Mission) []registry.Mission {
+	var out []registry.Mission
+	for _, p := range missions {
+		if p.Campaign == title {
 			out = append(out, p)
 		}
 	}
 	return out
 }
 
-func firstWithStatus(phases []registry.Phase, status string) *registry.Phase {
-	for i := range phases {
-		if phases[i].Status == status {
-			return &phases[i]
+func firstWithStatus(missions []registry.Mission, status string) *registry.Mission {
+	for i := range missions {
+		if missions[i].Status == status {
+			return &missions[i]
 		}
 	}
 	return nil
 }
 
 // renderRoadmapText prints the roadmap organized around its goals: each
-// milestone (its why + progress) with the phases supporting it nested beneath,
-// then any unaligned phases (flagged -- work that isn't tied to a goal), and
+// campaign (its why + progress) with the missions supporting it nested beneath,
+// then any unaligned missions (flagged -- work that isn't tied to a goal), and
 // finally the proactive next action.
 func renderRoadmapText(name string, r registry.Roadmap) {
-	if len(r.Milestones) == 0 && len(r.Phases) == 0 {
+	if len(r.Campaigns) == 0 && len(r.Missions) == 0 {
 		fmt.Printf("%s: no roadmap yet. Start with a Campaign and a Mission:\n"+
 			"  commandem roadmap %q --add-campaign \"first outcome\" --status now\n"+
 			"  commandem roadmap %q --add \"first Mission\" --status now --supports \"first outcome\"\n", name, name, name)
@@ -704,11 +704,11 @@ func renderRoadmapText(name string, r registry.Roadmap) {
 	}
 	fmt.Printf("Roadmap for %s\n", name)
 
-	if len(r.Milestones) > 0 {
+	if len(r.Campaigns) > 0 {
 		fmt.Printf("\nCampaigns:\n")
-		for _, mi := range milestoneDisplayOrderIdx(r.Milestones) {
-			m := r.Milestones[mi]
-			done, total := milestoneProgress(m.Title, r.Phases)
+		for _, mi := range campaignDisplayOrderIdx(r.Campaigns) {
+			m := r.Campaigns[mi]
+			done, total := campaignProgress(m.Title, r.Missions)
 			line := fmt.Sprintf("  %d. %s %s", mi+1, statusMark(m.Status), m.Title)
 			if total > 0 {
 				line += fmt.Sprintf("  %s %d/%d", progressBar(done, total, 8), done, total)
@@ -720,36 +720,36 @@ func renderRoadmapText(name string, r registry.Roadmap) {
 			if w := strings.TrimSpace(m.Why); w != "" {
 				fmt.Printf("       why: %s\n", w)
 			}
-			printPhaseLines(r.Phases, func(p registry.Phase) bool { return p.Milestone == m.Title }, "       ")
+			printMissionLines(r.Missions, func(p registry.Mission) bool { return p.Campaign == m.Title }, "       ")
 		}
 	}
 
-	// Phases that support no (existing) milestone -- work not tied to a goal.
-	unaligned := func(p registry.Phase) bool {
-		if strings.TrimSpace(p.Milestone) == "" {
+	// Missions that support no (existing) campaign -- work not tied to a goal.
+	unaligned := func(p registry.Mission) bool {
+		if strings.TrimSpace(p.Campaign) == "" {
 			return true
 		}
-		for _, m := range r.Milestones {
-			if m.Title == p.Milestone {
+		for _, m := range r.Campaigns {
+			if m.Title == p.Campaign {
 				return false
 			}
 		}
-		return true // links a milestone that no longer exists
+		return true // links a campaign that no longer exists
 	}
 	anyUnaligned := false
-	for _, p := range r.Phases {
+	for _, p := range r.Missions {
 		if unaligned(p) {
 			anyUnaligned = true
 			break
 		}
 	}
 	if anyUnaligned {
-		if len(r.Milestones) == 0 {
+		if len(r.Campaigns) == 0 {
 			fmt.Printf("\nMissions:\n")
 		} else {
 			fmt.Printf("\nUnaligned Missions (not supporting any Campaign):\n")
 		}
-		printPhaseLines(r.Phases, unaligned, "  ")
+		printMissionLines(r.Missions, unaligned, "  ")
 	}
 
 	if na := roadmapNextAction(r); na != "" {
@@ -757,12 +757,12 @@ func renderRoadmapText(name string, r registry.Roadmap) {
 	}
 }
 
-// printPhaseLines prints the phases matching keep, in workflow order, each
+// printMissionLines prints the missions matching keep, in workflow order, each
 // keeping its STORED 1-based index (so --set N still addresses them); indent
-// prefixes every line so a nested phase reads under its milestone.
-func printPhaseLines(phases []registry.Phase, keep func(registry.Phase) bool, indent string) {
-	for _, i := range phaseDisplayOrderIdx(phases) {
-		p := phases[i]
+// prefixes every line so a nested mission reads under its campaign.
+func printMissionLines(missions []registry.Mission, keep func(registry.Mission) bool, indent string) {
+	for _, i := range missionDisplayOrderIdx(missions) {
+		p := missions[i]
 		if !keep(p) {
 			continue
 		}
@@ -787,60 +787,60 @@ func printPhaseLines(phases []registry.Phase, keep func(registry.Phase) bool, in
 	}
 }
 
-// phaseDisplayOrderIdx returns the phase indices sorted into workflow display
+// missionDisplayOrderIdx returns the mission indices sorted into workflow display
 // order (now -> next -> later -> done), stable within a status so equal-status
-// phases keep their authored order. It returns INDICES (not phases) so callers
-// preserve each phase's stored position for edit addressing.
-func phaseDisplayOrderIdx(phases []registry.Phase) []int {
-	idx := make([]int, len(phases))
+// missions keep their authored order. It returns INDICES (not missions) so callers
+// preserve each mission's stored position for edit addressing.
+func missionDisplayOrderIdx(missions []registry.Mission) []int {
+	idx := make([]int, len(missions))
 	for i := range idx {
 		idx[i] = i
 	}
 	sort.SliceStable(idx, func(a, b int) bool {
-		return registry.PhaseStatusRank(phases[idx[a]].Status) <
-			registry.PhaseStatusRank(phases[idx[b]].Status)
+		return registry.MissionStatusRank(missions[idx[a]].Status) <
+			registry.MissionStatusRank(missions[idx[b]].Status)
 	})
 	return idx
 }
 
-// sortPhasesForJSON returns a COPY of phases ordered per the `roadmap --json
+// sortMissionsForJSON returns a COPY of missions ordered per the `roadmap --json
 // --sort` mode: "name" (case-insensitive by title), "status" (workflow rank
 // now->next->later->done, stable within a status), or "order" (the authored/
 // stored order -- the default, unchanged). An unknown/empty mode falls back to
 // "order". It sorts a COPY so the caller's slice (and the manifest order the
-// CLI/app edit phases by 1-indexed position) is never reordered.
-func sortPhasesForJSON(phases []registry.Phase, mode string) []registry.Phase {
-	return sortPhaseItems(phases, mode, func(p registry.Phase) registry.Phase { return p })
+// CLI/app edit missions by 1-indexed position) is never reordered.
+func sortMissionsForJSON(missions []registry.Mission, mode string) []registry.Mission {
+	return sortMissionItems(missions, mode, func(p registry.Mission) registry.Mission { return p })
 }
 
-func sortPhaseItems[T any](items []T, mode string, phase func(T) registry.Phase) []T {
+func sortMissionItems[T any](items []T, mode string, mission func(T) registry.Mission) []T {
 	out := append([]T{}, items...)
 	switch strings.ToLower(strings.TrimSpace(mode)) {
 	case "name":
 		sort.SliceStable(out, func(a, b int) bool {
-			return strings.ToLower(phase(out[a]).Title) < strings.ToLower(phase(out[b]).Title)
+			return strings.ToLower(mission(out[a]).Title) < strings.ToLower(mission(out[b]).Title)
 		})
 	case "status":
 		sort.SliceStable(out, func(a, b int) bool {
-			return registry.PhaseStatusRank(phase(out[a]).Status) < registry.PhaseStatusRank(phase(out[b]).Status)
+			return registry.MissionStatusRank(mission(out[a]).Status) < registry.MissionStatusRank(mission(out[b]).Status)
 		})
 	}
 	return out
 }
 
-// movePhase relocates the phase at index from to index to, shifting the others,
+// moveMission relocates the mission at index from to index to, shifting the others,
 // and returns the reordered slice. Both indices must be in range (the caller
 // bounds-checks). Extracted from cmdRoadmap so the index math is unit-tested.
-func movePhase(phases []registry.Phase, from, to int) []registry.Phase {
-	ph := phases[from]
-	phases = append(phases[:from], phases[from+1:]...)
-	rest := append([]registry.Phase{ph}, phases[to:]...)
-	return append(phases[:to], rest...)
+func moveMission(missions []registry.Mission, from, to int) []registry.Mission {
+	mission := missions[from]
+	missions = append(missions[:from], missions[from+1:]...)
+	rest := append([]registry.Mission{mission}, missions[to:]...)
+	return append(missions[:to], rest...)
 }
 
 func normStatus(s, fallback string) string {
 	s = strings.ToLower(strings.TrimSpace(s))
-	for _, v := range registry.PhaseStatuses {
+	for _, v := range registry.MissionStatuses {
 		if s == v {
 			return s
 		}
@@ -884,17 +884,17 @@ func statusMark(s string) string {
 }
 
 // suggestRoadmap asks the LLM for prioritized next steps given the roadmap
-// (milestones/goals + phases) and the project's engineering-health checks. It is
-// told to reason from the goals down, so the advice serves the milestones rather
-// than being a flat phase to-do list.
+// (campaigns/goals + missions) and the project's engineering-health checks. It is
+// told to reason from the goals down, so the advice serves the campaigns rather
+// than being a flat mission to-do list.
 func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model string) int {
-	phases := road.Phases
+	missions := road.Missions
 	var sb strings.Builder
 	sb.WriteString(fmt.Sprintf("You are advising on the next steps for the coding project %q.\n\n", cfg.Name))
-	if len(road.Milestones) > 0 {
+	if len(road.Campaigns) > 0 {
 		sb.WriteString("Campaigns (status = done|now|next|later; every Mission should serve one):\n")
-		for _, m := range road.Milestones {
-			d, tot := milestoneProgress(m.Title, phases)
+		for _, m := range road.Campaigns {
+			d, tot := campaignProgress(m.Title, missions)
 			sb.WriteString(fmt.Sprintf("- [%s] %s (%d/%d Missions done)", m.Status, m.Title, d, tot))
 			if w := strings.TrimSpace(m.Why); w != "" {
 				sb.WriteString(" -- " + w)
@@ -906,17 +906,17 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 		}
 		sb.WriteString("\n")
 	}
-	if len(phases) > 0 {
+	if len(missions) > 0 {
 		sb.WriteString("Roadmap Missions (status = done|now|next|later; -> names the Campaign it supports):\n")
-		for _, ph := range phases {
-			sb.WriteString(fmt.Sprintf("- [%s] %s", ph.Status, ph.Title))
-			if ph.Milestone != "" {
-				sb.WriteString(" -> " + ph.Milestone)
+		for _, mission := range missions {
+			sb.WriteString(fmt.Sprintf("- [%s] %s", mission.Status, mission.Title))
+			if mission.Campaign != "" {
+				sb.WriteString(" -> " + mission.Campaign)
 			} else {
 				sb.WriteString(" -> (unaligned)")
 			}
-			if ph.Note != "" {
-				sb.WriteString(" -- " + ph.Note)
+			if mission.Note != "" {
+				sb.WriteString(" -- " + mission.Note)
 			}
 			sb.WriteString("\n")
 		}
@@ -934,7 +934,7 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 	// informed by how you solved similar things in OTHER repos, not generic
 	// advice. Reference-only framing; degrades silently when memory is empty.
 	seededFrom := 0
-	if q := roadmapMemoryQuery(cfg.Name, phases); q != "" {
+	if q := roadmapMemoryQuery(cfg.Name, missions); q != "" {
 		if seed, n := buildMemorySeed(q, 4); n > 0 {
 			sb.WriteString("\n" + seed)
 			seededFrom = n
@@ -970,13 +970,13 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 }
 
 // roadmapMemoryQuery builds a memory-search query from a project's LIVE roadmap
-// work -- the "now" phase plus the first "next" titles -- so buildMemorySeed
+// work -- the "now" mission plus the first "next" titles -- so buildMemorySeed
 // surfaces lessons relevant to what's actually in flight, not the whole history.
-func roadmapMemoryQuery(project string, phases []registry.Phase) string {
+func roadmapMemoryQuery(project string, missions []registry.Mission) string {
 	var parts []string
-	for _, ph := range phases {
-		if ph.Status == "now" || ph.Status == "next" {
-			parts = append(parts, ph.Title)
+	for _, mission := range missions {
+		if mission.Status == "now" || mission.Status == "next" {
+			parts = append(parts, mission.Title)
 		}
 		if len(parts) >= 3 {
 			break
@@ -990,24 +990,24 @@ func roadmapMemoryQuery(project string, phases []registry.Phase) string {
 
 // roadmapRollup renders a cross-project view of every registered project's
 // roadmap -- the command-center answer to "what's in flight everywhere": each
-// project's current "now" phase + done/total progress, projects with active work
+// project's current "now" mission + done/total progress, projects with active work
 // first. `commandem roadmap` with no project pattern. The gathering + sort live
 // in internal/roadmap (shared with digest, the web endpoint, and the MCP tool).
 func roadmapRollup(jsonOut bool) int {
-	rows, totalDone, totalPhases, active := roadmap.Rollup()
+	rows, totalDone, totalMissions, active := roadmap.Rollup()
 	// Scope to the active workspace (Rollup loads the full registry; the digest/
 	// web consumers keep the unscoped Rollup, only this verb filters). Recompute
 	// the totals over the members. nil = no workspace = no-op.
 	if members := workspace.MemberNames(); members != nil {
 		kept := rows[:0]
-		totalDone, totalPhases, active = 0, 0, 0
+		totalDone, totalMissions, active = 0, 0, 0
 		for _, r := range rows {
 			if !members[r.Project] {
 				continue
 			}
 			kept = append(kept, r)
 			totalDone += r.Done
-			totalPhases += r.Total
+			totalMissions += r.Total
 			if r.Now != "" {
 				active++
 			}
@@ -1020,7 +1020,7 @@ func roadmapRollup(jsonOut bool) int {
 			"projects":       rows,
 			"active":         active,
 			"missions_done":  totalDone,
-			"missions_total": totalPhases,
+			"missions_total": totalMissions,
 		})
 	}
 
@@ -1045,7 +1045,7 @@ func roadmapRollup(jsonOut bool) int {
 		}
 		fmt.Println(line)
 	}
-	fmt.Printf("\n%d project(s) with active work; %d/%d Missions done overall.\n", active, totalDone, totalPhases)
+	fmt.Printf("\n%d project(s) with active work; %d/%d Missions done overall.\n", active, totalDone, totalMissions)
 	return 0
 }
 
@@ -1053,7 +1053,7 @@ func roadmapRollup(jsonOut bool) int {
 // status-grouped text view for the terminal. The card list is built in
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
-	cards, milestones := roadmap.BoardData()
+	cards, campaigns := roadmap.BoardData()
 	// Scope the cross-project board to the ACTIVE workspace (the menubar Home's
 	// roadmap kanban reads this). nil members = no workspace = no-op;
 	// --all-workspaces bypasses via ActiveName.
@@ -1065,29 +1065,29 @@ func roadmapBoardOutput(jsonOut bool) int {
 			}
 		}
 		cards = kept
-		keptMilestones := milestones[:0]
-		for _, m := range milestones {
+		keptCampaigns := campaigns[:0]
+		for _, m := range campaigns {
 			if members[m.Project] {
-				keptMilestones = append(keptMilestones, m)
+				keptCampaigns = append(keptCampaigns, m)
 			}
 		}
-		milestones = keptMilestones
+		campaigns = keptCampaigns
 	}
 	if jsonOut {
 		if cards == nil {
-			cards = []roadmap.Card{}
+			cards = []roadmap.MissionCard{}
 		}
-		if milestones == nil {
-			milestones = []roadmap.MilestoneCard{}
+		if campaigns == nil {
+			campaigns = []roadmap.CampaignCard{}
 		}
-		return emitJSON(map[string]any{"missions": cards, "campaigns": milestones})
+		return emitJSON(map[string]any{"missions": cards, "campaigns": campaigns})
 	}
 	if len(cards) == 0 {
 		fmt.Println("No project roadmaps yet. Add Missions with `commandem roadmap <project> --add \"...\"`.")
 		return 0
 	}
-	for _, st := range registry.PhaseStatuses {
-		var col []roadmap.Card
+	for _, st := range registry.MissionStatuses {
+		var col []roadmap.MissionCard
 		for _, c := range cards {
 			if c.Status == st {
 				col = append(col, c)
@@ -1104,19 +1104,19 @@ func roadmapBoardOutput(jsonOut bool) int {
 	return 0
 }
 
-// promotePhaseToIssue creates a GitHub issue from a phase (`gh issue create`
-// in the repo) and stores the issue number back on the phase -- the local
+// promoteMissionToIssue creates a GitHub issue from a mission (`gh issue create`
+// in the repo) and stores the issue number back on the mission -- the local
 // authoring surface pushing up to the shared tracker. Outward-facing: confirms
 // unless yes.
-func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, idx int, yes bool) int {
+func promoteMissionToIssue(workingDir, project string, missions []registry.Mission, idx int, yes bool) int {
 	i := idx - 1
-	if i < 0 || i >= len(phases) {
-		fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", idx, len(phases))
+	if i < 0 || i >= len(missions) {
+		fmt.Fprintf(os.Stderr, "commandem: no Mission %d (have %d).\n", idx, len(missions))
 		return 1
 	}
-	ph := phases[i]
-	if ph.Issue > 0 {
-		fmt.Printf("Mission %d is already linked to issue #%d.\n", idx, ph.Issue)
+	mission := missions[i]
+	if mission.Issue > 0 {
+		fmt.Printf("Mission %d is already linked to issue #%d.\n", idx, mission.Issue)
 		return 0
 	}
 	if _, err := exec.LookPath("gh"); err != nil {
@@ -1124,7 +1124,7 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 		return 1
 	}
 	if !yes {
-		fmt.Printf("Create a GitHub issue from Mission %d %q in %s? [y/N] ", idx, ph.Title, project)
+		fmt.Printf("Create a GitHub issue from Mission %d %q in %s? [y/N] ", idx, mission.Title, project)
 		if !confirmYes() {
 			fmt.Println("Not created.")
 			return 0
@@ -1133,16 +1133,16 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 	// Compose note -> managed task checklist -> status footer via the same
 	// upserts sync uses, so the issue body's shape is identical either way and
 	// GitHub renders the [[mission.task]] items as a native task list.
-	body := strings.TrimSpace(ph.Note)
+	body := strings.TrimSpace(mission.Note)
 	if body == "" {
 		body = "(no description)"
 	}
-	body = roadmap.UpsertTaskBlock(body, ph.Tasks)
-	body = roadmap.UpsertStatusFooter(body, ph.Status, ph.Due)
+	body = roadmap.UpsertTaskBlock(body, mission.Tasks)
+	body = roadmap.UpsertStatusFooter(body, mission.Status, mission.Due)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	c := exec.CommandContext(ctx, "gh", "issue", "create", "--title", ph.Title, "--body", body)
+	c := exec.CommandContext(ctx, "gh", "issue", "create", "--title", mission.Title, "--body", body)
 	c.Dir = workingDir
 	out, err := c.Output()
 	if err != nil {
@@ -1155,13 +1155,13 @@ func promotePhaseToIssue(workingDir, project string, phases []registry.Phase, id
 		fmt.Fprintf(os.Stderr, "commandem: created the issue but couldn't parse its number from %q.\n", url)
 		return 1
 	}
-	phases[i].Issue = num
+	missions[i].Issue = num
 	// Stamp the sync fingerprint next to the link: the issue now mirrors this
-	// exact state, so GitHub-side checkbox edits can pull back until the phase
+	// exact state, so GitHub-side checkbox edits can pull back until the mission
 	// is next touched locally (the app-wins conflict policy).
-	phases[i].SyncHash = roadmap.PhaseFingerprint(phases[i])
-	phases[i].SyncedAt = time.Now().Format(time.RFC3339)
-	if err := registry.WritePhases(workingDir, phases); err != nil {
+	missions[i].SyncHash = roadmap.MissionFingerprint(missions[i])
+	missions[i].SyncedAt = time.Now().Format(time.RFC3339)
+	if err := registry.WriteMissions(workingDir, missions); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: link write: %v\n", err)
 		return 1
 	}

@@ -7,7 +7,7 @@ import XCTest
 /// WHY THIS EXISTS. The full pane was defaulted on twice and froze the owner
 /// twice, both times argued from `TickCostProbeTests`, which hosts RoadmapView
 /// ALONE in one NSHostingView. That probe was not wrong -- DocMemo really did
-/// make per-tick cost flat with phase count (2427us at 0, 2685us at 120) --
+/// make per-tick cost flat with mission count (2427us at 0, 2685us at 120) --
 /// it was answering a different question. The companion never lives alone: it
 /// is `second()` inside DraggableSplit, which is
 ///
@@ -75,10 +75,10 @@ final class CompanionSlotProbeTests: XCTestCase {
     }
 
     /// The field composition: a big roadmap with many INTERACTIVE rows. Only
-    /// `done` phases go through the cheap document; now/next/later rows lay
+    /// `done` missions go through the cheap document; now/next/later rows lay
     /// out for real, which is the load the soak's own seeder calls out.
-    static func fixture(phases: Int) -> RoadmapPreview {
-        RoadmapGlanceProbeTests.fixture(phaseCount: phases)
+    static func fixture(missions: Int) -> RoadmapPreview {
+        RoadmapGlanceProbeTests.fixture(phaseCount: missions)
     }
 
     /// WHICH section costs it. One arm per section, each with that section
@@ -88,14 +88,14 @@ final class CompanionSlotProbeTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
-        let fx = Self.fixture(phases: 180)
-        let all = ["pulse", "banner", "health", "suggest", "milestones", "doc",
-                   // `phases` dominates, so it is bisected too: the header
-                   // (title + the segmented Picker) against the open-phase
+        let fx = Self.fixture(missions: 180)
+        let all = ["pulse", "banner", "health", "suggest", "campaigns", "doc",
+                   // `missions` dominates, so it is bisected too: the header
+                   // (title + the segmented Picker) against the open-mission
                    // segment (documents + the one live row).
-                   "phases", "phases+phases.header",
-                   "phases+phases.open+phases.open.docs",
-                   "phases+phases.open+phases.open.row"]
+                   "missions", "missions+missions.header",
+                   "missions+missions.open+missions.open.docs",
+                   "missions+missions.open+missions.open.row"]
         defer { RoadmapView.sectionMaskForTesting = nil }
 
         // INTERLEAVED, not batched. Running each arm's three reps back to back
@@ -139,7 +139,7 @@ final class CompanionSlotProbeTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
-        let fx = Self.fixture(phases: 180)
+        let fx = Self.fixture(missions: 180)
         DecoratedDocInlineView.makeCountForTesting = 0
         DecoratedDocInlineView.sizeHitsForTesting = 0
         DecoratedDocInlineView.sizeMissesForTesting = 0
@@ -172,11 +172,11 @@ final class CompanionSlotProbeTests: XCTestCase {
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
         defer { RoadmapView.sectionMaskForTesting = nil }
-        RoadmapView.sectionMaskForTesting = ["phases", "phases.open", "phases.open.docs"]
+        RoadmapView.sectionMaskForTesting = ["missions", "missions.open", "missions.open.docs"]
 
         var out: [(Int, Int)] = []
         for n in [20, 180] {
-            let fx = Self.fixture(phases: n)
+            let fx = Self.fixture(missions: n)
             var reps: [TimeInterval] = []
             for _ in 0..<3 {
                 reps.append(tickPass({ i in
@@ -187,7 +187,7 @@ final class CompanionSlotProbeTests: XCTestCase {
             out.append((n, us(reps.min() ?? 0)))
         }
         let small = out[0].1, big = out[1].1
-        print("doc-scaling: 20 phases=\(small)us  180 phases=\(big)us  "
+        print("doc-scaling: 20 missions=\(small)us  180 missions=\(big)us  "
               + "ratio=\(String(format: "%.2f", Double(big) / Double(max(small, 1))))x")
         XCTAssertGreaterThan(small, 0, "probe measured nothing")
     }
@@ -209,7 +209,7 @@ final class CompanionSlotProbeTests: XCTestCase {
             let s = NSMutableAttributedString()
             for i in 0..<120 {
                 s.append(NSAttributedString(
-                    string: "phase \(i): a line of roadmap text that wraps at pane width\n",
+                    string: "mission \(i): a line of roadmap text that wraps at pane width\n",
                     attributes: [.font: NSFont.systemFont(ofSize: 12)]))
             }
             return s
@@ -250,7 +250,7 @@ final class CompanionSlotProbeTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
-        let fx = Self.fixture(phases: 180)
+        let fx = Self.fixture(missions: 180)
         defer { RoadmapView.equatableSectionsForTesting = true }
 
         var on: [TimeInterval] = [], off: [TimeInterval] = []
@@ -282,7 +282,7 @@ final class CompanionSlotProbeTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
-        let fx = Self.fixture(phases: 180)
+        let fx = Self.fixture(missions: 180)
         defer { RoadmapView.expandScrollForTesting = true }
 
         var fixed: [TimeInterval] = [], bare: [TimeInterval] = []
@@ -333,16 +333,16 @@ final class CompanionSlotProbeTests: XCTestCase {
     /// The FIELD-CENSUS fixture: the shape of the roadmap the owner actually
     /// freezes on, not the shape the harnesses had been seeding.
     ///
-    /// Every prior fixture was ~180 phases with 130+ done -- and `done` phases
+    /// Every prior fixture was ~180 missions with 130+ done -- and `done` missions
     /// render as ONE cheap document, so those fixtures exercised the pane's
     /// cheapest path at scale while the field runs its most expensive path at
     /// small scale. MIDS Capstone (census 2026-08-21, the roadmap on screen in
-    /// every wedge): 19 phases of which SEVENTEEN are interactive (3 now,
+    /// every wedge): 19 missions of which SEVENTEEN are interactive (3 now,
     /// 8 next, 6 later, 2 done), 71 tasks across the now/next checklists,
-    /// 7 milestones, fat notes (max 1127 chars, ~5.9KB total), a 137-char
+    /// 7 campaigns, fat notes (max 1127 chars, ~5.9KB total), a 137-char
     /// next-action, and a 28KB ROADMAP.md (inert while collapsed).
     static func fieldFixture() -> RoadmapPreview {
-        var phases: [RoadmapPhase] = []
+        var missions: [RoadmapMission] = []
         let note = String(repeating: "a clause of decision history and incident references; ", count: 20) // ~1.1KB
         let statuses = Array(repeating: "now", count: 3) + Array(repeating: "next", count: 8)
                      + Array(repeating: "later", count: 6) + Array(repeating: "done", count: 2)
@@ -350,38 +350,38 @@ final class CompanionSlotProbeTests: XCTestCase {
         for (i, st) in statuses.enumerated() {
             let tn = (st == "now" || st == "next") ? min(7, taskLeft) : 0
             taskLeft -= tn
-            phases.append(RoadmapPhase(
-                title: "Phase \(i): a realistically wordy title naming the deliverable and its gate",
+            missions.append(RoadmapMission(
+                title: "Mission \(i): a realistically wordy title naming the deliverable and its gate",
                 status: st,
                 note: i < 5 ? note : String(note.prefix(300)),
-                milestone: "Milestone \(i % 7 + 1) with a real title",
+                campaign: "Campaign \(i % 7 + 1) with a real title",
                 tasks: tn > 0 ? (0..<tn).map { RoadmapTask(title: "task \($0) with a wrapping clause", done: $0 % 3 == 0, state: nil) } : nil,
                 due: i % 4 == 0 ? "2026-09-0\(i % 9 + 1)" : nil))
         }
-        let ms = (1...7).map { RoadmapMilestone(title: "Milestone \($0) with a real title",
+        let ms = (1...7).map { RoadmapCampaign(title: "Campaign \($0) with a real title",
                                                 why: "because it gates the release",
                                                 status: $0 <= 2 ? "done" : ($0 == 3 ? "now" : "next"),
                                                 due: $0 == 3 ? "2026-09-08" : nil,
-                                                phases_done: 1, phases_total: 3) }
-        return RoadmapPreview(phases: phases, passed: 7, total: 9,
+                                                missions_done: 1, missions_total: 3) }
+        return RoadmapPreview(missions: missions, passed: 7, total: 9,
                               failing: [.init(name: "trunk_based", label: "trunk based",
                                               message: "long-lived branch detected", warn: true),
                                         .init(name: "coverage", label: "coverage",
                                               message: "no coverage config", warn: true)],
                               docContent: String(repeating: "## a heading\nroadmap prose that never renders while collapsed\n", count: 470),
-                              milestones: ms,
+                              campaigns: ms,
                               next: "Finish \"Editable per-project roadmaps\" (supports \"Ship publicly\") and verify the app-first sync gate")
     }
 
     /// The probe, re-run on the field shape. If THIS explodes where the
-    /// 180-phase fixture idles, the harness gap is named: composition, not
+    /// 180-mission fixture idles, the harness gap is named: composition, not
     /// scale.
     func testFieldShapeCostInTheRealSlot() throws {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
         let fx = Self.fieldFixture()
-        let old = Self.fixture(phases: 180)
+        let old = Self.fixture(missions: 180)
 
         var field: [TimeInterval] = [], synth: [TimeInterval] = []
         for _ in 0..<5 {
@@ -395,7 +395,7 @@ final class CompanionSlotProbeTests: XCTestCase {
             }, ticks: 12))
         }
         let f = us(field.sorted()[field.count / 2]), sy = us(synth.sorted()[synth.count / 2])
-        print("field-shape: field-census=\(f)us  180-phase-synth=\(sy)us  "
+        print("field-shape: field-census=\(f)us  180-mission-synth=\(sy)us  "
               + "ratio=\(String(format: "%.1f", Double(f) / Double(max(sy, 1))))x "
               + "load=\(String(format: "%.2f", Self.loadPerCore()))/core")
         XCTAssertGreaterThan(f, 0)
@@ -490,13 +490,13 @@ final class CompanionSlotProbeTests: XCTestCase {
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
         let fx = Self.fieldFixture()
-        defer { RoadmapView.lazyPhaseStackForTesting = false }
+        defer { RoadmapView.lazyMissionStackForTesting = false }
 
         var plain: [TimeInterval] = [], lazyArm: [TimeInterval] = []
         var pMoved: CGFloat = 0, lMoved: CGFloat = 0
         for _ in 0..<5 {
             for useLazy in [false, true] {
-                RoadmapView.lazyPhaseStackForTesting = useLazy
+                RoadmapView.lazyMissionStackForTesting = useLazy
                 let r = scrollPass(
                     Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx) },
                     steps: 80, delta: 60)
@@ -545,13 +545,13 @@ final class CompanionSlotProbeTests: XCTestCase {
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
         let fx = Self.fieldFixture()
-        defer { RoadmapView.lazyPhaseStackForTesting = false }
+        defer { RoadmapView.lazyMissionStackForTesting = false }
 
         var plain: [TimeInterval] = [], lazyArm: [TimeInterval] = []
         var plainMount: [TimeInterval] = [], lazyMount: [TimeInterval] = []
         for _ in 0..<7 {
             for useLazy in [false, true] {
-                RoadmapView.lazyPhaseStackForTesting = useLazy
+                RoadmapView.lazyMissionStackForTesting = useLazy
                 let t0 = CFAbsoluteTimeGetCurrent()
                 let h = NSHostingView(rootView: AnyView(
                     Slot { RoadmapView(project: "probe", model: m, onClose: {}, preview: fx) }))
@@ -577,7 +577,7 @@ final class CompanionSlotProbeTests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["COMMANDEM_PROBES"] == "1",
                           "set COMMANDEM_PROBES=1 to run the companion-slot probe")
         let m = CommandemModel()
-        let fx = Self.fixture(phases: 180)
+        let fx = Self.fixture(missions: 180)
         let ticks = 12
 
         // PAIRED reps, and deliberately NOT waiting for a quiet machine.
@@ -616,7 +616,7 @@ final class CompanionSlotProbeTests: XCTestCase {
         // AN ABSOLUTE BOUND, NOT A RATIO AGAINST THE GLANCE. The first version
         // of this gate demanded full < 3x glance, and that was the wrong shape
         // of question: the glance is ONE document, while the full pane draws a
-        // pulse strip, a next-action banner, a health strip, milestones and an
+        // pulse strip, a next-action banner, a health strip, campaigns and an
         // editor. It will never be within 3x and does not need to be -- a
         // ratio against a deliberately minimal surface measures how much MORE
         // the pane draws, not whether it wedges.

@@ -30,10 +30,10 @@ type digestProject struct {
 	AttentionHits int     `json:"attention_hits"`
 	// Roadmap + deploy activity (composed from the in-repo [[mission]] block and
 	// the deploy receipts). Zero values omit from JSON + the text render.
-	RoadmapNow  string `json:"roadmap_now,omitempty"`
-	PhasesDone  int    `json:"missions_done,omitempty"`
-	PhasesTotal int    `json:"missions_total,omitempty"`
-	Deploys     int    `json:"deploys,omitempty"`
+	RoadmapNow    string `json:"roadmap_now,omitempty"`
+	MissionsDone  int    `json:"missions_done,omitempty"`
+	MissionsTotal int    `json:"missions_total,omitempty"`
+	Deploys       int    `json:"deploys,omitempty"`
 }
 
 type digestReport struct {
@@ -47,7 +47,7 @@ type digestReport struct {
 	TotalDeploys int `json:"total_deploys"`
 	ActiveCount  int `json:"active_count"`
 	// Cross-project roadmap rollup (across ALL projects with a roadmap, not just
-	// the active ones): phases done / total, and how many have a "now" phase.
+	// the active ones): missions done / total, and how many have a "now" mission.
 	RoadmapDone   int `json:"roadmap_missions_done"`
 	RoadmapTotal  int `json:"roadmap_missions_total"`
 	RoadmapActive int `json:"roadmap_active"`
@@ -202,13 +202,13 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 
 		branch := gitCurrentBranch(c.WorkingDir)
 		attnHits := countAttentionHits(c.Name, since)
-		nowPhase, pDone, pTotal := roadmap.Progress(c.WorkingDir)
+		nowMission, pDone, pTotal := roadmap.Progress(c.WorkingDir)
 		deploys := deploysSince(c.Name, since)
 
 		// Roadmap rollup accumulates across ALL projects with a roadmap.
 		rep.RoadmapDone += pDone
 		rep.RoadmapTotal += pTotal
-		if nowPhase != "" {
+		if nowMission != "" {
 			rep.RoadmapActive++
 		}
 
@@ -222,9 +222,9 @@ func cmdDigest(cmd *cobra.Command, args []string) int {
 			Branch:        branch,
 			EstimatedH:    hours,
 			AttentionHits: attnHits,
-			RoadmapNow:    nowPhase,
-			PhasesDone:    pDone,
-			PhasesTotal:   pTotal,
+			RoadmapNow:    nowMission,
+			MissionsDone:  pDone,
+			MissionsTotal: pTotal,
 			Deploys:       deploys,
 		}
 		rep.Projects = append(rep.Projects, dp)
@@ -297,8 +297,8 @@ func renderDigestText(rep digestReport, since, now time.Time) string {
 		if p.Branch != "" {
 			fmt.Fprintf(&b, "  Branch: %s\n", p.Branch)
 		}
-		if p.PhasesTotal > 0 {
-			line := fmt.Sprintf("  Roadmap: %d/%d Missions done", p.PhasesDone, p.PhasesTotal)
+		if p.MissionsTotal > 0 {
+			line := fmt.Sprintf("  Roadmap: %d/%d Missions done", p.MissionsDone, p.MissionsTotal)
 			if p.RoadmapNow != "" {
 				line += ", now: " + p.RoadmapNow
 			}

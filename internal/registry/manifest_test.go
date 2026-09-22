@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-func TestRoadmapTrailingCommentDoesNotPrecedePhaseArray(t *testing.T) {
+func TestRoadmapTrailingCommentDoesNotPrecedeMissionArray(t *testing.T) {
 	dir := t.TempDir()
-	writePhasesFixture(t, dir)
-	r := Roadmap{Phases: []Phase{{Title: "research", Status: "now"}}}
+	writeMissionsFixture(t, dir)
+	r := Roadmap{Missions: []Mission{{Title: "research", Status: "now"}}}
 	if err := WriteRoadmap(dir, r); err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +28,7 @@ func TestRoadmapTrailingCommentDoesNotPrecedePhaseArray(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteRoadmap(dir, Roadmap{Phases: cfg.Phases}); err != nil {
+	if err := WriteRoadmap(dir, Roadmap{Missions: cfg.Missions}); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(p)
@@ -358,7 +358,7 @@ url = "https://example.com/"
 	}
 }
 
-// TestLoadManifestForgeAndHooks pins phase-122 parsing: the `forge` scalar and
+// TestLoadManifestForgeAndHooks pins mission-122 parsing: the `forge` scalar and
 // the `[hooks]` per-hook *bool table decode off the manifest, and absent =
 // zero (nil hooks, empty forge), which the effective-posture resolver treats as
 // today's defaults.
@@ -495,24 +495,24 @@ func TestSlug(t *testing.T) {
 	}
 }
 
-// TestMilestoneCommentsRoundTrip pins the [[milestone.comment]] thread added
-// 2026-09-07 (owner: "where are comments for milestones"). Until then a
-// milestone's only note was Why -- a single definition-of-done string, not a
-// thread -- so a GOAL could not be annotated while every phase under it could.
-func TestMilestoneCommentsRoundTrip(t *testing.T) {
+// TestCampaignCommentsRoundTrip pins the [[campaign.comment]] thread added
+// 2026-09-07 (owner: "where are comments for campaigns"). Until then a
+// campaign's only note was Why -- a single definition-of-done string, not a
+// thread -- so a GOAL could not be annotated while every mission under it could.
+func TestCampaignCommentsRoundTrip(t *testing.T) {
 	dir := t.TempDir()
-	writePhasesFixture(t, dir)
+	writeMissionsFixture(t, dir)
 	r := Roadmap{
-		Milestones: []Milestone{{
+		Campaigns: []Campaign{{
 			Title:  "Ship v1",
 			Why:    "friends and family",
 			Status: "now",
-			Comments: []MilestoneComment{
+			Comments: []CampaignComment{
 				{Text: "scope cut to F&F", At: "2026-09-07T00:00:00Z"},
 				{Text: "second thought"},
 			},
 		}},
-		Phases: []Phase{{Title: "a phase", Status: "now", Milestone: "Ship v1"}},
+		Missions: []Mission{{Title: "a phase", Status: "now", Campaign: "Ship v1"}},
 	}
 	if err := WriteRoadmap(dir, r); err != nil {
 		t.Fatal(err)
@@ -521,10 +521,10 @@ func TestMilestoneCommentsRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Milestones) != 1 {
-		t.Fatalf("want 1 milestone, got %d", len(cfg.Milestones))
+	if len(cfg.Campaigns) != 1 {
+		t.Fatalf("want 1 milestone, got %d", len(cfg.Campaigns))
 	}
-	got := cfg.Milestones[0].Comments
+	got := cfg.Campaigns[0].Comments
 	if len(got) != 2 {
 		t.Fatalf("comment thread lost: %+v", got)
 	}
@@ -534,33 +534,33 @@ func TestMilestoneCommentsRoundTrip(t *testing.T) {
 	if got[1].Text != "second thought" || got[1].At != "" {
 		t.Errorf("comment 2 mangled (omitempty At): %+v", got[1])
 	}
-	if len(cfg.Phases) != 1 || cfg.Phases[0].Milestone != "Ship v1" {
-		t.Errorf("phases disturbed: %+v", cfg.Phases)
+	if len(cfg.Missions) != 1 || cfg.Missions[0].Campaign != "Ship v1" {
+		t.Errorf("missions disturbed: %+v", cfg.Missions)
 	}
 }
 
-// TestDedupeMilestonesKeepsDistinctThreads: two milestones identical except for
+// TestDedupeCampaignsKeepsDistinctThreads: two campaigns identical except for
 // their comment thread are NOT duplicates. Collapsing them would silently
 // destroy one thread, so the thread is part of dedupe identity.
-func TestDedupeMilestonesKeepsDistinctThreads(t *testing.T) {
-	in := []Milestone{
-		{Title: "M", Why: "w", Status: "now", Comments: []MilestoneComment{{Text: "one"}}},
-		{Title: "M", Why: "w", Status: "now", Comments: []MilestoneComment{{Text: "two"}}},
-		{Title: "M", Why: "w", Status: "now", Comments: []MilestoneComment{{Text: "one"}}},
+func TestDedupeCampaignsKeepsDistinctThreads(t *testing.T) {
+	in := []Campaign{
+		{Title: "M", Why: "w", Status: "now", Comments: []CampaignComment{{Text: "one"}}},
+		{Title: "M", Why: "w", Status: "now", Comments: []CampaignComment{{Text: "two"}}},
+		{Title: "M", Why: "w", Status: "now", Comments: []CampaignComment{{Text: "one"}}},
 	}
-	if out := dedupeMilestones(in); len(out) != 2 {
+	if out := dedupeCampaigns(in); len(out) != 2 {
 		t.Fatalf("want 2 (true duplicate collapsed, distinct threads kept), got %d: %+v",
 			len(out), out)
 	}
 }
 
-// TestMilestoneWithoutCommentsEmitsNothing: the field is additive + omitempty,
-// so a milestone with no thread must not grow an empty table in the manifest.
-func TestMilestoneWithoutCommentsEmitsNothing(t *testing.T) {
+// TestCampaignWithoutCommentsEmitsNothing: the field is additive + omitempty,
+// so a campaign with no thread must not grow an empty table in the manifest.
+func TestCampaignWithoutCommentsEmitsNothing(t *testing.T) {
 	dir := t.TempDir()
-	writePhasesFixture(t, dir)
+	writeMissionsFixture(t, dir)
 	if err := WriteRoadmap(dir, Roadmap{
-		Milestones: []Milestone{{Title: "Bare", Why: "w", Status: "next", Due: "2026-10-01"}},
+		Campaigns: []Campaign{{Title: "Bare", Why: "w", Status: "next", Due: "2026-10-01"}},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestMilestoneWithoutCommentsEmitsNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(cfg.Milestones) != 1 || cfg.Milestones[0].Comments != nil {
-		t.Fatalf("absent thread should stay nil, got %+v", cfg.Milestones[0])
+	if len(cfg.Campaigns) != 1 || cfg.Campaigns[0].Comments != nil {
+		t.Fatalf("absent thread should stay nil, got %+v", cfg.Campaigns[0])
 	}
 }

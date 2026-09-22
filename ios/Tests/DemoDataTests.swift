@@ -7,7 +7,7 @@ import XCTest
 final class DemoDataTests: XCTestCase {
     func testRoadmapAndFreshProjectDemoFixturesAreUseful() {
         XCTAssertFalse(DemoData.roadmap.projects.isEmpty)
-        XCTAssertTrue(DemoData.roadmap.cards.contains { $0.status == "now" })
+        XCTAssertTrue(DemoData.roadmap.missions.contains { $0.status == "now" })
         XCTAssertFalse(DemoData.projectDetail(name: "commandem").checks.isEmpty)
     }
 

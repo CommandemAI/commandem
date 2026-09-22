@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
-/// ROADMAP rows-vs-document probe (phase 171).
+/// ROADMAP rows-vs-document probe (mission 171).
 ///
 /// FIELD EVIDENCE THIS TESTS. On 2026-08-17 the owner scrolled both panes on
 /// the SAME build (`COMMANDEM_APPKIT_CHAT` default OFF, so both were pure
@@ -12,15 +12,15 @@ import XCTest
 /// AppKit-vs-SwiftUI; it is WHAT SITS IN THE SCROLLED REGION:
 ///
 ///   chat scrolled region:    one TextKit `TranscriptDoc` + ~6 SwiftUI rows  -> survived
-///   roadmap scrolled region: `doneDocText` for 130 done phases, but FIFTY
+///   roadmap scrolled region: `doneDocText` for 130 done missions, but FIFTY
 ///                            interactive SwiftUI rows (18 now + 26 next +
 ///                            6 later), each with header, status control,
 ///                            note and task checklist                        -> wedged
 ///
 /// The proposed change follows the precedent ALREADY IN THIS FILE:
-/// `doneDocText` renders 130 done phases through ONE `Text`. Extend it so the
+/// `doneDocText` renders 130 done missions through ONE `Text`. Extend it so the
 /// non-interactive parts of now/next/later render through the document too,
-/// keeping a live SwiftUI row only for the phase being edited (`editDone` is
+/// keeping a live SwiftUI row only for the mission being edited (`editDone` is
 /// the established interaction precedent in this exact view).
 ///
 /// This probe measures whether that is worth doing, matched-scroll, before any
@@ -30,7 +30,7 @@ final class RoadmapDocProbeTests: XCTestCase {
 
     private static let interactiveRows = 50   // the owner's real census
 
-    /// A faithful reproduction of `RoadmapView.phaseRow`'s ARCHITECTURE:
+    /// A faithful reproduction of `RoadmapView.missionRow`'s ARCHITECTURE:
     /// VStack(header, taskList) + two paddings + a ZStack background carrying
     /// three shapes. Depth x rows is the cost this pane's own comments name.
     private struct RowsArm: View {
@@ -86,8 +86,8 @@ final class RoadmapDocProbeTests: XCTestCase {
         }
     }
 
-    /// The proposed shape: the same phases as ONE document, following
-    /// `doneDocText`'s existing pattern, plus ONE live row for the phase being
+    /// The proposed shape: the same missions as ONE document, following
+    /// `doneDocText`'s existing pattern, plus ONE live row for the mission being
     /// edited (the `editDone` precedent).
     private struct DocArm: View {
         let n: Int
@@ -118,7 +118,7 @@ final class RoadmapDocProbeTests: XCTestCase {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(doc).font(.caption)
                         .fixedSize(horizontal: false, vertical: true)
-                    // The ONE live row: the phase currently being edited.
+                    // The ONE live row: the mission currently being edited.
                     HStack(spacing: 6) {
                         Text("#1").font(.caption2)
                         Text("editing this phase").font(.callout)

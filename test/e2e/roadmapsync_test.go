@@ -61,7 +61,7 @@ func readFileOr(t *testing.T, path string) string {
 
 // roadmapJSON decodes the slice of `roadmap <p> --json` these checks assert on.
 type roadmapJSON struct {
-	Phases []struct {
+	Missions []struct {
 		Title    string `json:"title"`
 		Status   string `json:"status"`
 		Issue    int    `json:"issue"`
@@ -145,14 +145,14 @@ func TestRoadmapGitHubSync(t *testing.T) {
 		t.Errorf("sync did not pull the checkbox edit:\n%s", out)
 	}
 	st := c.roadmapState(t, "alpha")
-	if len(st.Phases) != 1 || len(st.Phases[0].Tasks) != 2 {
+	if len(st.Missions) != 1 || len(st.Missions[0].Tasks) != 2 {
 		t.Fatalf("unexpected roadmap shape: %+v", st)
 	}
-	if !st.Phases[0].Tasks[0].Done {
-		t.Errorf("GitHub-side check not reflected locally: %+v", st.Phases[0].Tasks[0])
+	if !st.Missions[0].Tasks[0].Done {
+		t.Errorf("GitHub-side check not reflected locally: %+v", st.Missions[0].Tasks[0])
 	}
-	if st.Phases[0].Tasks[1].State != "ask" {
-		t.Errorf("ask state lost in the round-trip: %+v", st.Phases[0].Tasks[1])
+	if st.Missions[0].Tasks[1].State != "ask" {
+		t.Errorf("ask state lost in the round-trip: %+v", st.Missions[0].Tasks[1])
 	}
 
 	// App-wins conflict: the app marks task 2 done while GitHub tries to
@@ -172,8 +172,8 @@ func TestRoadmapGitHubSync(t *testing.T) {
 		}
 	}
 	st = c.roadmapState(t, "alpha")
-	if !st.Phases[0].Tasks[0].Done || !st.Phases[0].Tasks[1].Done {
-		t.Errorf("GitHub-side revert overrode local state: %+v", st.Phases[0].Tasks)
+	if !st.Missions[0].Tasks[0].Done || !st.Missions[0].Tasks[1].Done {
+		t.Errorf("GitHub-side revert overrode local state: %+v", st.Missions[0].Tasks)
 	}
 
 	// Marking the phase done pushes through and closes the issue.
