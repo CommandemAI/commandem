@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
-// Tests for the unified notification center (phase 138): the pure merge that
+// Tests for the unified notification center (Mission 138): the pure merge that
 // folds every source into ONE ranked stream, and the Equatable row boundary
 // (the same contract PaneRowBoundaryTests pins -- a row whose value data did
 // not change compares equal, so the poll/stream churn can skip its body).
@@ -42,6 +42,22 @@ final class NotificationCenterTests: XCTestCase {
     static func denial(_ command: String) -> NotificationCenterView.DenialRow {
         NotificationCenterView.DenialRow(id: command, project: "demo", tool: "Bash",
                                          command: command, ts: "2026-09-10T04:11:00Z")
+    }
+
+    static func notif(_ id: String, title: String = "Needs review",
+                      age: String = "1m", revision: String = "") -> NotifItem {
+        NotifItem(id: id, kind: .review, urgency: 60, project: "demo",
+                  title: title, detail: "Open pull request", age: age, ref: id,
+                  url: "https://example.com/\(id)", node: nil, pattern: nil,
+                  revision: revision)
+    }
+
+    @MainActor
+    func isolatedStore() -> (NotificationCenterStore, UserDefaults, String) {
+        let suite = "NotificationCenterTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return (NotificationCenterStore(defaults: defaults), defaults, suite)
     }
 
     // MARK: merge ranking
@@ -121,6 +137,8 @@ final class NotificationCenterTests: XCTestCase {
     @MainActor
     func testSharedStoreCountMatchesUnifiedFeedAndBadgeCapsAt99Plus() {
         let model = CommandemModel()
+        model.notificationCenter.forgetAllSeen()
+        defer { model.notificationCenter.forgetAllSeen() }
         model.notificationCenter.inboxItems = [
             Self.inboxItem(kind: "plan", urgency: 70, project: "demo", ref: "r1")
         ]
@@ -138,6 +156,90 @@ final class NotificationCenterTests: XCTestCase {
                        "opening a board must clear its unread badge immediately")
         XCTAssertEqual(NotificationBadgeIcon.label(for: 3), "3")
         XCTAssertEqual(NotificationBadgeIcon.label(for: 128), "99+")
+    }
+
+    // MARK: Apple-style Clear All observation state
+
+    @MainActor
+    func testClearAllHidesPresentationWithoutMutatingSourceWork() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel()
+        store.inboxItems = [
+            Self.inboxItem(kind: "review", urgency: 60, project: "demo", ref: "42")
+        ]
+
+        let raw = store.rawItems(model: model)
+        XCTAssertEqual(raw.count, 1)
+        let inserted = store.markSeen(raw)
+
+        XCTAssertTrue(store.items(model: model).isEmpty,
+                      "Clear All must clear the presentation immediately")
+        XCTAssertEqual(store.inboxItems.count, 1,
+                       "Clear All must not approve, delete, or mutate source work")
+        store.restore(inserted)
+        XCTAssertEqual(store.items(model: model).count, 1,
+                       "Undo must restore the exact cleared observation")
+    }
+
+    @MainActor
+    func testChangedObservationResurfacesButAgeAloneDoesNot() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let original = Self.notif("42", age: "1m", revision: "build-1")
+        store.markSeen([original])
+
+        XCTAssertTrue(NotificationCenterStore.visibleItems(
+            [Self.notif("42", age: "9m", revision: "build-1")],
+            seen: store.seenObservationKeys).isEmpty,
+            "time passing alone must not turn cleared work into new activity")
+        XCTAssertEqual(NotificationCenterStore.visibleItems(
+            [Self.notif("42", title: "Review updated", age: "9m", revision: "build-1")],
+            seen: store.seenObservationKeys).count, 1,
+            "changed work must resurface")
+        XCTAssertEqual(NotificationCenterStore.visibleItems(
+            [Self.notif("42", age: "9m", revision: "build-2")],
+            seen: store.seenObservationKeys).count, 1,
+            "a new hidden source revision must resurface even with identical copy")
+    }
+
+    @MainActor
+    func testAbsentObservationCanNotifyAgainAndUndoPreservesEarlierClears() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let earlier = Self.notif("earlier")
+        let current = Self.notif("current")
+        store.markSeen([earlier])
+        let currentKeys = store.markSeen([current])
+        store.restore(currentKeys)
+
+        XCTAssertTrue(NotificationCenterStore.visibleItems(
+            [earlier], seen: store.seenObservationKeys).isEmpty,
+            "Undo must preserve notifications cleared by an earlier operation")
+        XCTAssertEqual(NotificationCenterStore.visibleItems(
+            [current], seen: store.seenObservationKeys).count, 1)
+
+        store.reconcileActive([])
+        XCTAssertEqual(NotificationCenterStore.visibleItems(
+            [earlier], seen: store.seenObservationKeys).count, 1,
+            "an observation proven absent must notify if it genuinely recurs")
+    }
+
+    @MainActor
+    func testSeenLedgerPersistsHashesAndIsBounded() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        for index in 0..<(NotificationCenterStore.seenLimit + 12) {
+            store.markSeen([Self.notif("private-command-\(index)")])
+        }
+
+        let persisted = defaults.string(forKey: NotificationCenterStore.seenDefaultsKey) ?? ""
+        XCTAssertFalse(persisted.contains("private-command"),
+                       "notification content must not be persisted in plaintext")
+        XCTAssertEqual(store.seenObservationKeys.count, NotificationCenterStore.seenLimit)
+        let restored = NotificationCenterStore(defaults: defaults)
+        XCTAssertEqual(restored.seenObservationKeys, store.seenObservationKeys,
+                       "the seen layer must survive app relaunch")
     }
 
     @MainActor
@@ -183,7 +285,7 @@ final class NotificationCenterTests: XCTestCase {
 }
 
 extension NotificationCenterTests {
-    // Phase 139: a dismissed denial clears from the merged feed (view state
+    // Mission 139: a dismissed denial clears from the merged feed (view state
     // only -- the audit log is append-only and untouched); undismissed
     // denials stay. The third action on a blocked row, so a denial is never
     // a lingering wall: Allow here / Allow everywhere / Dismiss.

@@ -65,9 +65,12 @@ final class CommandemModel {
     var toast: String? = nil
 
     /// A newer build is installed than the one running (see AppUpdateWatch).
-    /// Flips false -> true at most once per process, so observing it costs
-    /// nothing in steady state.
+    /// Flips false -> true once per process; a newer installed build advances
+    /// updateObservationRevision so a cleared notification can surface again.
     var updateAvailable = false
+    /// Installed-build identity used by the Notifications seen layer. A later
+    /// build is a new observation even though the visible row copy is the same.
+    var updateObservationRevision = ""
 
     /// A pending request to open a file in the detail's second pane (set by a
     /// file-link tap via FileLinkOpen, consumed + cleared by CommandemWindow).

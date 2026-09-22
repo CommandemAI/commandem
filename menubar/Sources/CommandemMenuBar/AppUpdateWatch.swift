@@ -67,13 +67,15 @@ enum AppUpdateWatch {
     /// they look at the app rather than never.
     @MainActor
     static func recheck(_ model: CommandemModel) {
-        guard !model.updateAvailable else { return }
         let launched = ProcessInfo.processInfo.systemUptime
         _ = launched  // (uptime unused; kept for future logging)
         guard let installed = AppRelaunch.installedBuildDate(),
               installed > processStart else { return }
+        let revision = observationRevision(installed)
+        guard !model.updateAvailable || model.updateObservationRevision != revision else { return }
         note("recheck found a newer build: installed=" +
              ISO8601DateFormatter().string(from: installed))
+        model.updateObservationRevision = revision
         model.updateAvailable = true
         model.flash("\u{2191} New build installed. Relaunch to update.")
     }
@@ -87,4 +89,13 @@ enum AppUpdateWatch {
     }
 
     static func installedBuildDate() -> Date? { AppRelaunch.installedBuildDate() }
+
+    static func observationRevision() -> String {
+        observationRevision(installedBuildDate())
+    }
+
+    static func observationRevision(_ installed: Date?) -> String {
+        guard let installed else { return "installed-build" }
+        return String(Int(installed.timeIntervalSince1970))
+    }
 }
