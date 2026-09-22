@@ -269,6 +269,25 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", mp, err)
 	}
+	// Validate the CURRENT file before deriving a replacement from it. A parse
+	// failure used to look like an empty roadmap to best-effort callers, which
+	// could then turn a read error into a successful destructive write. Also
+	// reject a multi-item shrink: every interactive roadmap mutation removes at
+	// most one mission or campaign, so dropping two or more identities in one
+	// rewrite is evidence of a truncated/stale read, not a user edit. This is the
+	// runtime counterpart to the repository's commit-time roadmap shrink guard.
+	before, err := roadmapForRewriteGuard(raw)
+	if err != nil {
+		return fmt.Errorf("validate existing roadmap (original preserved): %w", err)
+	}
+	if dropped := len(before.Missions) - len(r.Missions); dropped > 1 {
+		return fmt.Errorf("refusing roadmap rewrite that would drop %d Missions at once (%d -> %d); original preserved",
+			dropped, len(before.Missions), len(r.Missions))
+	}
+	if dropped := len(before.Campaigns) - len(r.Campaigns); dropped > 1 {
+		return fmt.Errorf("refusing roadmap rewrite that would drop %d Campaigns at once (%d -> %d); original preserved",
+			dropped, len(before.Campaigns), len(r.Campaigns))
+	}
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
@@ -300,6 +319,65 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 		return fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
 	}
 	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
+}
+
+// roadmapForRewriteGuard decodes only the roadmap identities needed by the
+// destructive-write guard. Canonical arrays win over legacy aliases exactly as
+// LoadManifest specifies; de-duplication makes historical duplicate blocks a
+// repairable input rather than a false shrink alarm.
+func roadmapForRewriteGuard(raw []byte) (Roadmap, error) {
+	source := string(raw)
+	// When a managed block exists, it is the authoritative roadmap. Historical
+	// corruption can leave stray arrays elsewhere in the manifest; counting
+	// those would make the safety guard fight the writer's self-healing cleanup.
+	// Aggregate every complete current/legacy block, then de-duplicate. This
+	// matches stripManagedBlock's migration support without letting a later
+	// truncated block hide identities preserved in an earlier one.
+	var blocks []string
+	for _, family := range [...]struct{ start, end string }{
+		{missionBlockStartPrefix, missionBlockEnd},
+		{legacyMissionBlockStartPrefix, legacyMissionBlockEnd},
+	} {
+		remaining := source
+		for {
+			start := strings.Index(remaining, family.start)
+			if start < 0 {
+				break
+			}
+			relEnd := strings.Index(remaining[start:], family.end)
+			if relEnd < 0 {
+				break
+			}
+			end := start + relEnd + len(family.end)
+			blocks = append(blocks, remaining[start:end])
+			remaining = remaining[end:]
+		}
+	}
+	if len(blocks) == 0 {
+		blocks = []string{source}
+	}
+	var campaigns []Campaign
+	var missions []Mission
+	for _, block := range blocks {
+		var tp tomlProject
+		if _, err := toml.Decode(block, &tp); err != nil {
+			return Roadmap{}, err
+		}
+		blockCampaigns := tp.Campaign
+		if len(blockCampaigns) == 0 {
+			blockCampaigns = tp.LegacyCampaign
+		}
+		blockMissions := tp.Missions
+		if len(blockMissions) == 0 {
+			blockMissions = tp.LegacyMissions
+		}
+		campaigns = append(campaigns, blockCampaigns...)
+		missions = append(missions, blockMissions...)
+	}
+	return Roadmap{
+		Campaigns: dedupeCampaigns(campaigns),
+		Missions:  dedupeMissions(missions),
+	}, nil
 }
 
 // stripManagedBlock removes EVERY previously-written missions block (current or

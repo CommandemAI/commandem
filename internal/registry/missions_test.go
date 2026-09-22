@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"bytes"
 	"os"
 	"path/filepath"
 	"strings"
@@ -270,6 +271,83 @@ func TestWriteMissionsEmptyIsByteClean(t *testing.T) {
 	after, _ := os.ReadFile(filepath.Join(dir, ManifestName))
 	if strings.TrimRight(string(after), "\n") != strings.TrimRight(string(orig), "\n") {
 		t.Fatalf("add+remove not byte-clean:\norig:\n%q\nafter:\n%q", orig, after)
+	}
+}
+
+func TestWriteRoadmapRefusesMultiItemShrink(t *testing.T) {
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+	want := Roadmap{
+		Campaigns: []Campaign{{Title: "C1"}, {Title: "C2"}, {Title: "C3"}},
+		Missions: []Mission{
+			{Title: "M1", Status: "done"},
+			{Title: "M2", Status: "now"},
+			{Title: "M3", Status: "next"},
+		},
+	}
+	if err := WriteRoadmap(dir, want); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, ManifestName)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = WriteRoadmap(dir, Roadmap{})
+	if err == nil || !strings.Contains(err.Error(), "refusing roadmap rewrite") {
+		t.Fatalf("multi-item shrink error = %v, want refusal", err)
+	}
+	after, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !bytes.Equal(after, before) {
+		t.Fatal("refused roadmap shrink changed the manifest")
+	}
+}
+
+func TestWriteRoadmapRefusesMalformedSource(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, ManifestName)
+	broken := []byte("name = \"demo\"\n[[mission]\ntitle = \"broken\"\n")
+	if err := os.WriteFile(path, broken, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := WriteRoadmap(dir, Roadmap{Missions: []Mission{{Title: "replacement", Status: "now"}}})
+	if err == nil || !strings.Contains(err.Error(), "validate existing roadmap") {
+		t.Fatalf("malformed-source error = %v, want validation failure", err)
+	}
+	after, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if !bytes.Equal(after, broken) {
+		t.Fatal("malformed-source refusal changed the manifest")
+	}
+}
+
+func TestWriteRoadmapGuardCountsEveryManagedBlock(t *testing.T) {
+	dir := t.TempDir()
+	fixture := "name = \"demo\"\n\n" +
+		missionBlockStart + "\n[[mission]]\ntitle = \"A\"\nstatus = \"now\"\n" + missionBlockEnd + "\n\n" +
+		legacyMissionBlockStartPrefix + " >>>\n[[phase]]\ntitle = \"B\"\nstatus = \"next\"\n[[phase]]\ntitle = \"C\"\nstatus = \"later\"\n" + legacyMissionBlockEnd + "\n"
+	path := filepath.Join(dir, ManifestName)
+	if err := os.WriteFile(path, []byte(fixture), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	err := WriteRoadmap(dir, Roadmap{Missions: []Mission{{Title: "C", Status: "later"}}})
+	if err == nil || !strings.Contains(err.Error(), "drop 2 Missions") {
+		t.Fatalf("multi-block shrink error = %v, want all managed blocks counted", err)
+	}
+	after, readErr := os.ReadFile(path)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(after) != fixture {
+		t.Fatal("multi-block shrink refusal changed the manifest")
 	}
 }
 
