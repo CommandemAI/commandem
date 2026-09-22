@@ -140,6 +140,13 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(NotificationBadgeIcon.label(for: 128), "99+")
     }
 
+    @MainActor
+    func testMenuBarNotificationDotStaysLegibleAcrossSupportedIconSizes() {
+        XCTAssertEqual(MenuBarMascotIcon.dotDiameter(for: 14), 4.5)
+        XCTAssertEqual(MenuBarMascotIcon.dotDiameter(for: 18), 5.04, accuracy: 0.001)
+        XCTAssertEqual(MenuBarMascotIcon.dotDiameter(for: 22), 6)
+    }
+
     // MARK: denial pattern derivation
 
     func testDenialPatternTakesTwoTokensForGitGh() {
