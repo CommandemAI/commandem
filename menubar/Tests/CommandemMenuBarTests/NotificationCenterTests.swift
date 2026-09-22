@@ -101,6 +101,23 @@ final class NotificationCenterTests: XCTestCase {
                        "an awaiting-approval fleet run must sort above a failed one")
     }
 
+    func testUnreadBoardMessagesJoinFeedAndReadMessagesStayCleared() {
+        let unread = CommandemBoard.Message(
+            id: "m1", from: "API Server", to: "Mobile App", kind: "handoff",
+            body: "Retry contract is ready", at: "2026-09-21T18:00:00Z")
+        var read = CommandemBoard.Message(
+            id: "m2", from: "Mobile App", to: "all", kind: "status",
+            body: "Verified", at: "2026-09-21T17:00:00Z")
+        read.read = true
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [], attention: [], fleet: [], board: [unread, read],
+            denials: [], updateAvailable: false)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items.first?.kind, .message)
+        XCTAssertEqual(items.first?.project, "Mobile App")
+        XCTAssertEqual(items.first?.ref, "m1")
+    }
+
     // MARK: denial pattern derivation
 
     func testDenialPatternTakesTwoTokensForGitGh() {

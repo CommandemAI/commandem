@@ -86,6 +86,8 @@ final class BoardDocTests: XCTestCase {
     }
 
     func testFleetClearUsesUnreadMarkReadContract() {
+        XCTAssertEqual(CommandemBoard.unreadArgs,
+                       ["board", "--unread", "--json"])
         XCTAssertEqual(CommandemBoard.markAllReadArgs,
                        ["board", "--unread", "--mark-read", "--json"])
     }
@@ -99,5 +101,20 @@ final class BoardDocTests: XCTestCase {
         XCTAssertFalse(updated[0].read)
         XCTAssertTrue(updated[1].read)
         XCTAssertTrue(updated[2].read)
+    }
+
+    func testMessageTargetRoutesOwnerAndBroadcastNotesToSender() {
+        let inbound = CommandemBoard.Message(
+            id: "in", from: "API Server", to: "you", kind: "note",
+            body: "ready", at: "2026-09-21T18:00:00Z")
+        let broadcast = CommandemBoard.Message(
+            id: "all", from: "Mobile App", to: "all", kind: "status",
+            body: "verified", at: "2026-09-21T18:00:00Z")
+        let addressed = CommandemBoard.Message(
+            id: "to", from: "API Server", to: "Mobile App", kind: "handoff",
+            body: "ship", at: "2026-09-21T18:00:00Z")
+        XCTAssertEqual(CommandemBoard.targetProject(for: inbound), "API Server")
+        XCTAssertEqual(CommandemBoard.targetProject(for: broadcast), "Mobile App")
+        XCTAssertEqual(CommandemBoard.targetProject(for: addressed), "Mobile App")
     }
 }

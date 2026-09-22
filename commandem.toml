@@ -5880,7 +5880,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   design = "docs/design-523-clear-notifications.md"
   title = "Clear all cross-project board-message notifications"
   status = "done"
-  note = "Correction from same-session field evidence: the requested notifications are unread cross-project message-board notes in Home's Messages card, not rows in the unified notification center. The first implementation targeted the wrong store and hid ordinary attention/run notifications. Its local ledger was restored and source reverted. Home Messages now clears unread state through the workspace-aware board --unread --mark-read --json operation, preserves history, refreshes badges, and reports a write failure instead of pretending success."
+  note = "Correction from same-session field evidence: the requested notifications are unread cross-project message-board notes, and the owner expects them in both Home Messages and the unified Notifications view. The first implementation targeted ordinary attention/run notifications with a private dismissal store. That ledger was restored and source reverted. Both entry points now display or clear the canonical workspace board read state, so clearing preserves history, refreshes badges, and never hides unrelated notifications."
   issue = 0
 
   [[mission.task]]
@@ -5895,6 +5895,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Verify board history preservation, immediate badge updates, tests, and Home snapshot"
     done = true
 
+  [[mission.task]]
+    title = "Fold unread board messages into the unified Notifications feed"
+    done = true
+
+  [[mission.task]]
+    title = "Expose the shared durable clear action in Notifications and verify its snapshot"
+    done = true
+
   [[mission.comment]]
     text = "Implemented and verified 2026-09-21. The notification toolbar now has Clear all with an explicit confirmation that underlying work is unchanged. Dismissals persist locally across refresh and relaunch, are bounded to 500 observations, and include title/detail so changed evidence under the same source identity resurfaces. Evidence: 11 focused notification tests and reset-key completeness pass; the full Swift suite passes 1,445 tests with 31 intentional skips; all 129 snapshots rendered; 43-notification-center.png was visually inspected at 620x520 and the control fits without clipping. Confidence: high for bulk dismissal, persistence, changed-signal resurfacing, and layout; the action deliberately does not resolve approvals/runs/reviews."
     at = "2026-09-21T11:34:49Z"
@@ -5906,6 +5914,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Corrected and verified 2026-09-21. The unified notification-center Clear all and its dismissal ledger were reverted, and the ledger value from the installed build was removed so ordinary notifications resurfaced. Home Messages now exposes Clear all, invokes board --unread --mark-read --json in the active workspace, updates only the returned identities, and refreshes project status for sidebar badges. The JSON CLI path now persists before emitting success, closing a discovered false-success case. Evidence: focused board Swift tests pass; the hermetic CLI end-to-end test proves unread -> returned-and-marked -> no unread while history remains; the full menubar gate passes 1,445 tests with 31 intentional skips; all snapshots rendered and 32-home-fleet.png was visually inspected at 1280x640 with the control visible and unclipped. Confidence is high without mutating the owner's four live unread messages."
     at = "2026-09-21T18:12:00Z"
+
+  [[mission.comment]]
+    text = "Notification parity completed 2026-09-22 after recovering the idle follow-up from a stale workbench without importing its legacy Phase/Milestone roadmap schema. The unified pane now polls board --unread --json beside its other slow sources, folds unread messages into the ranked stream, opens the relevant sender/recipient Board tab, and exposes Clear messages in both the toolbar and focused-message actions. Clear uses the same durable workspace mark-read adapter as Home; ordinary notification rows remain untouched. Evidence: 19 focused board/notification tests pass on current main; the originating implementation's complete menubar gate and 620-point Notifications snapshot passed before transplant. The current commit gate will rerun the complete suite and snapshot catalog."
+    at = "2026-09-22T10:12:00-04:00"
 
 [[mission]]
   title = "Aggregate named-account chat history and GNN"

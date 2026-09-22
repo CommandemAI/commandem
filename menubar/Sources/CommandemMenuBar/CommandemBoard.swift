@@ -60,6 +60,20 @@ enum CommandemBoard {
         return rep.messages.count
     }
 
+    // The unified Notifications pane reads the same workspace-scoped unread
+    // set that Clear all will mark. Keeping this command shape beside the clear
+    // command prevents the two surfaces from silently disagreeing about scope.
+    static let unreadArgs = ["board", "--unread", "--json"]
+
+    static func unread(commandemPath: String?) async -> [Message]? {
+        let r = await CommandemExec.capture(
+            commandemPath: commandemPath, unreadArgs)
+        guard r.ok, let data = r.output.data(using: .utf8),
+              let rep = decodeJSON(Report.self, from: data, context: "board-unread-fleet")
+        else { return nil }
+        return rep.messages
+    }
+
     // The Home Messages card's fleet-wide clear operation. The Go verb owns
     // active-workspace scoping and durable read state; returning the exact ids
     // lets Home update only what the CLI actually marked instead of pretending
@@ -82,5 +96,17 @@ enum CommandemBoard {
             if ids.contains(next.id) { next.read = true }
             return next
         }
+    }
+
+    // A broadcast or owner-addressed note belongs to the sender's board. A
+    // project-addressed note belongs to the recipient's board. nil means the
+    // owner posted an unscoped note, for which there is no project to open.
+    static func targetProject(for message: Message) -> String? {
+        let recipient = message.to.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+        if recipient == "all" || ["you", "me", "owner", "self"].contains(recipient) {
+            return message.sender == "you" ? nil : message.sender
+        }
+        return recipient.isEmpty ? nil : message.to
     }
 }
