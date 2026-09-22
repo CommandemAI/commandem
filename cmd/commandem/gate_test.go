@@ -1,0 +1,102 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+func TestGateValidateResolvePreflightAndShow(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	projectRoot := filepath.Join(home, "project")
+	if err := os.MkdirAll(projectRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(registry.Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	registration := "name = \"GateFixture\"\nworking_dir = \"" + projectRoot + "\"\n"
+	if err := os.WriteFile(filepath.Join(registry.Dir(), "gatefixture.toml"), []byte(registration), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fixture := []byte("control\n")
+	fixturePath := filepath.Join(projectRoot, "fixtures", "control.txt")
+	if err := os.MkdirAll(filepath.Dir(fixturePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fixturePath, fixture, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fixtureHash := sha256.Sum256(fixture)
+	exit := 0
+	contract := gatecontract.GateContract{
+		Format: gatecontract.ContractFormat, SchemaVersion: 1, ID: "default", Title: "CLI gate",
+		Project: "GateFixture", Goal: "Exercise the Gate CLI", Aggregation: gatecontract.AggregateAll,
+		FailurePolicy: gatecontract.FailureStop, MutationPolicy: gatecontract.MutationPolicy{Change: []string{"**"}},
+		Limitations: []string{"The fixture is synthetic."},
+		Provenance:  gatecontract.Provenance{Source: gatecontract.ProvenanceUserAuthored, Reviewed: true},
+		Claims: []gatecontract.CompletionClaim{{
+			ID: "cli-works", Statement: "The CLI preserves and preflights the contract.",
+			Evidence: []gatecontract.EvidenceRequirement{{ID: "output", Kind: gatecontract.EvidenceTest, Description: "Command exit"}},
+			Checks: []gatecontract.GateCheck{{
+				ID: "control", Kind: gatecontract.CheckCommand, EvidenceIDs: []string{"output"},
+				Command: "test \"$COMMANDEM_GATE_CONTROL\" = positive", WorkingDirectory: ".", TimeoutSeconds: 5,
+				Expected:        gatecontract.CheckExpectation{ExitCode: &exit},
+				NegativeControl: &gatecontract.ControlSpec{Fixture: "fixtures/control.txt", FixtureSHA256: hex.EncodeToString(fixtureHash[:]), Expected: gatecontract.ControlRed},
+				PositiveControl: &gatecontract.ControlSpec{Fixture: "fixtures/control.txt", FixtureSHA256: hex.EncodeToString(fixtureHash[:]), Expected: gatecontract.ControlGreen},
+			}},
+		}},
+	}
+	path := filepath.Join(projectRoot, filepath.FromSlash(gatecontract.ProjectGateDirectory), "default.json")
+	if err := gatecontract.Save(path, contract); err != nil {
+		t.Fatal(err)
+	}
+
+	if code, out := execVerb(t, "gate", "validate", "GateFixture", "--json"); code != 0 || !strings.Contains(out, `"readiness": "draft"`) {
+		t.Fatalf("validate code=%d output=%s", code, out)
+	}
+	if code, out := execVerb(t, "gate", "resolve", "GateFixture", "--json"); code != 0 || !strings.Contains(out, `"revision": "sha256:`) {
+		t.Fatalf("resolve code=%d output=%s", code, out)
+	}
+	if code, out := execVerb(t, "gate", "preflight", "GateFixture", "--json"); code != 0 {
+		t.Fatalf("preflight code=%d output=%s", code, out)
+	} else {
+		var result gateCLIResult
+		if err := json.Unmarshal([]byte(out), &result); err != nil {
+			t.Fatal(err)
+		}
+		if result.Readiness != gatecontract.ReadinessPreflighted || !result.Written || result.Preflight == nil || result.Preflight.Status != gatecontract.PreflightPassed {
+			t.Fatalf("preflight result = %#v", result)
+		}
+	}
+	if code, out := execVerb(t, "gate", "show", "GateFixture", "--json"); code != 0 || !strings.Contains(out, `"preflight"`) {
+		t.Fatalf("show code=%d output=%s", code, out)
+	}
+}
+
+func TestGateRefusesProjectMismatchAndOutsideFile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	projectRoot := filepath.Join(home, "project")
+	if err := os.MkdirAll(projectRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(registry.Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	registration := "name = \"Selected\"\nworking_dir = \"" + projectRoot + "\"\n"
+	if err := os.WriteFile(filepath.Join(registry.Dir(), "selected.toml"), []byte(registration), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "gate", "show", "Selected", "--file", "../outside.json"); code == 0 || !strings.Contains(out, "must stay inside") {
+		t.Fatalf("outside file code=%d output=%s", code, out)
+	}
+}

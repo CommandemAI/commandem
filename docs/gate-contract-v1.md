@@ -7,6 +7,12 @@ The normative Go model is `internal/gatecontract`. Cross-layer compatibility
 fixtures live in `testdata/gate` and must be consumed by every adapter rather
 than re-declared as UI-only types.
 
+Project-owned contracts live under `.commandem/gates/<id>.json`; `default.json`
+is selected automatically, as is the only JSON contract in that directory.
+`commandem gate show|validate|resolve|preflight <project>` is the canonical CLI
+surface. `--file` may select another path inside the project, but traversal or
+an external absolute path is refused.
+
 ## Envelopes
 
 A contract uses `format: commandem.gate.contract` and `schema_version: 1`. A
@@ -44,6 +50,15 @@ state. Artifact, diff, and manual-review checks use their corresponding typed
 expectation. Control fixtures are content-addressed. A passed preflight is only
 coherent when its recorded negative and positive observations equal the
 outcomes frozen in the contract.
+
+During preflight an executable check receives `COMMANDEM_GATE_CONTROL`
+(`negative` or `positive`), `COMMANDEM_GATE_FIXTURE` (the verified local
+fixture path), and `COMMANDEM_GATE_CHECK_ID`. Output is secret-redacted,
+content-addressed, and capped at 4096 bytes in the contract. Timeouts, missing
+commands, unreadable fixtures, and fixture-hash drift are infrastructure
+errors; an observed control outcome that differs from the frozen expectation
+is a behavioral preflight failure. Preflight updates only the derived
+`revision` and `preflight` fields, preserving unknown additive JSON fields.
 
 ## Result states
 

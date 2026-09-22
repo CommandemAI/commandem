@@ -1,6 +1,6 @@
 # Mission design: evidence-backed Gate Composer
 
-Status: v1 shared contract foundation frozen; CLI, runner, receipt, and UI adapters pending
+Status: v1 shared contract and CLI/preflight shipped; runner, receipt, and UI adapters pending
 
 Foundation reference: `docs/gate-contract-v1.md`. The provider-neutral Go
 model lives in `internal/gatecontract`; versioned cross-layer fixtures live in
@@ -199,6 +199,14 @@ run green.
 6. Add Monitor signals and the receipt evidence inspector for rejected,
    tampered, vacuous, inconclusive, and infrastructure outcomes.
 
+Items 1 and 2 are shipped. Project-owned contracts live in
+`.commandem/gates/<id>.json`; `commandem gate show|validate|resolve|preflight`
+is the canonical non-agent lifecycle surface. Preflight content-addresses
+fixtures and outputs, distinguishes behavioral control failure from
+infrastructure failure, refuses project-path and symlink escapes, preserves
+unknown additive JSON fields, and uses a compare-and-swap write so an authored
+edit racing the check cannot receive stale evidence.
+
 ## Acceptance evidence
 
 - A generic build/test gate that passes on an unchanged repository is visibly
@@ -219,8 +227,6 @@ run green.
 
 ## Decisions still editable
 
-- Whether contracts live inline in `commandem.toml` or as referenced,
-  repository-owned files with hashes in the manifest.
 - Whether manual-review claims may coexist with unattended claims in the first
   schema or wait for a later revision.
 - Which negative control is mandatory for existing projects whose baseline is
