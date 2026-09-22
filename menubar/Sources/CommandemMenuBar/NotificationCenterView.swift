@@ -28,17 +28,19 @@ import SwiftUI
 //                                 "stale build ran nine hours" incident)
 //   - `commandem policy audit`  : recently-blocked actions -> the no-dead-ends
 //                                 Allow-here / Allow-everywhere offers
+//   - `commandem board --unread`: workspace-scoped cross-project messages; the
+//                                 same durable read state Home displays/clears
 //
 // Hosted as a SUPER-PANE over the panes (CommandemWindow.notificationCenterSuperPane),
 // the same host as Home/Settings -- NOT a modal sheet. Rows are composed EQUATABLE
 // child structs (the inbox is the deliberate DOCUMENT exception in CLAUDE.md:
 // per-row identity + inline actions ARE the affordance, so it is NOT converted to
-// a TextKit document like the sidebar). Only the `inbox --json` fetch is a
-// subprocess, so it polls on open + a modest interval + a manual refresh, NEVER
-// per stream tick; the model-sourced folds re-render reactively for free.
+// a TextKit document like the sidebar). The subprocess-backed inbox, board, and
+// policy-audit sources poll together on open + a modest interval + a manual
+// refresh, NEVER per stream tick. The model-sourced folds re-render reactively.
 
 enum NotifKind: String {
-    case update, approval, plan, fleet, attention, killed, review, run, blocked
+    case update, approval, plan, fleet, attention, killed, review, run, message, blocked
 }
 
 // NotifItem is one thing that wants you, normalized across the folded sources.
@@ -69,6 +71,7 @@ struct NotificationCenterView: View {
     // computed merge). @State so a poll assigns only on change.
     @State private var inboxItems: [CommandemInbox.Item] = []
     @State private var denials: [DenialRow] = []
+    @State private var boardMessages: [CommandemBoard.Message] = []
     /// Blocked rows the user dismissed THIS SESSION. The audit log is
     /// append-only (a denial happened; the record stands), so dismissal is
     /// view state -- the row clears without rewriting history, and a fresh
@@ -83,13 +86,14 @@ struct NotificationCenterView: View {
     @State private var dismissedAttention: [String: CommandemProject] = [:]
     @State private var loading = true
     @State private var highlight = 0
-    // Coalescing guard: the last time the inbox subprocess was fetched, so a
+    @State private var clearingBoardMessages = false
+    // Coalescing guard: the last time the subprocess sources were fetched, so a
     // burst of stream-driven refresh requests collapses to one fetch per window.
     @State private var lastFetch = Date.distantPast
 
-    // Poll cadence for the inbox subprocess. The model folds (approvals /
-    // attention / fleet / update) are already live off the stream; this only
-    // refreshes the plan/killed/review/run set, which changes slowly.
+    // Poll cadence for subprocess sources. The model folds (approvals /
+    // attention / fleet / update) are already live off the stream; this refreshes
+    // the slower plan/killed/review/run, board, and policy-audit sets.
     private static let pollInterval: TimeInterval = 25
     private static let coalesceWindow: TimeInterval = 2
 
@@ -117,6 +121,7 @@ struct NotificationCenterView: View {
             approvals: model.pendingApprovals,
             attention: model.attentionProjects,
             fleet: model.fleetAttention,
+            board: boardMessages,
             denials: denials,
             dismissedAttention: Set(dismissedAttention.keys),
             dismissedDenials: dismissedDenials,
@@ -149,6 +154,13 @@ struct NotificationCenterView: View {
             Text("Everything that needs you, most urgent first.")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
+            if items.contains(where: { $0.kind == .message }) {
+                Button("Clear messages") {
+                    Task { await clearBoardMessages() }
+                }
+                .disabled(clearingBoardMessages)
+                .help("Mark every unread board message in the active workspace as read")
+            }
             Button {
                 Task { await refresh(force: true) }
             } label: {
@@ -178,7 +190,7 @@ struct NotificationCenterView: View {
                 .foregroundStyle(StatusPalette.good)
             Text("You are all caught up")
                 .foregroundStyle(.secondary)
-            Text("Approvals, agent plans, finished runs, PRs, attention, and blocked actions land here.")
+            Text("Approvals, messages, agent plans, finished runs, PRs, attention, and blocked actions land here.")
                 .font(.caption)
                 .foregroundStyle(.tertiary)
                 .multilineTextAlignment(.center)
@@ -257,6 +269,11 @@ struct NotificationCenterView: View {
                 Button("Dismiss") { acknowledgeAttention(it, open: false) }
                 Button("Open") { acknowledgeAttention(it, open: true) }
                     .buttonStyle(.borderedProminent)
+            case .message:
+                Button("Clear messages") { Task { await clearBoardMessages() } }
+                if !it.project.isEmpty {
+                    Button("Open board") { openMessage(it) }.buttonStyle(.borderedProminent)
+                }
             case .killed, .run:
                 Button("Open project") { openProject(it.project) }
                 Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
@@ -309,6 +326,7 @@ struct NotificationCenterView: View {
         case .review: openReviewWorkspace(it)
         case .fleet: openProject(it.project)
         case .attention: acknowledgeAttention(it, open: true)
+        case .message: openMessage(it)
         case .killed, .run: openChangeSurface(it)
         case .blocked: policyAllow(it.pattern ?? "", project: it.project)
         }
@@ -407,6 +425,29 @@ struct NotificationCenterView: View {
         }
     }
 
+    private func openMessage(_ it: NotifItem) {
+        guard !it.project.isEmpty else { return }
+        ChatRegistry.shared.viewState(for: it.project).tab = .board
+        openProject(it.project)
+    }
+
+    private func clearBoardMessages() async {
+        guard !clearingBoardMessages else { return }
+        clearingBoardMessages = true
+        defer { clearingBoardMessages = false }
+        guard let ids = await CommandemBoard.markAllRead(commandemPath: model.commandemPath)
+        else {
+            model.flash("Couldn't clear board-message notifications")
+            return
+        }
+        boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+        model.refreshProjectsFromStatus()
+        reindex()
+        model.flash(ids.isEmpty
+            ? "No unread board messages"
+            : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
+    }
+
     // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
     // WHAT/WHY/RISK view), the same viewState().tab = .diff seam InboxView uses.
     private func openChangeSurface(_ it: NotifItem) {
@@ -444,7 +485,7 @@ struct NotificationCenterView: View {
         }
     }
 
-    // refresh re-fetches the subprocess-sourced pieces (inbox + denials),
+    // refresh re-fetches the subprocess-sourced pieces (inbox + board + denials),
     // coalescing bursts: a non-forced request within the coalesce window is
     // dropped so a flurry of stream deltas can't spawn a fetch storm.
     private func refresh(force: Bool) async {
@@ -453,12 +494,17 @@ struct NotificationCenterView: View {
         lastFetch = Date()
         loading = true
         async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath)
+        async let board = CommandemBoard.unread(commandemPath: model.commandemPath)
         await loadDenials()
         if let report = await inbox {
             // Drop the inbox `approval` kind -- approvals are sourced live from
             // model.pendingApprovals (with the always-allow pattern + diff), so
             // keeping the JSON copy too would double-count.
             inboxItems = report.items.filter { $0.kind != "approval" }
+            reindex()
+        }
+        if let unread = await board {
+            boardMessages = unread
             reindex()
         }
         loading = false
@@ -490,12 +536,14 @@ struct NotificationCenterView: View {
     static let urgencyApproval = 100
     static let urgencyFleetAwaiting = 70
     static let urgencyFleetFailed = 50
+    static let urgencyMessage = 35
     static let urgencyBlocked = 30
 
     static func merge(inbox: [CommandemInbox.Item],
                       approvals: [ApprovalItem],
                       attention: [CommandemProject],
                       fleet: [FleetAttnItem],
+                      board: [CommandemBoard.Message] = [],
                       denials: [DenialRow],
                       dismissedAttention: Set<String> = [],
                       dismissedDenials: Set<String> = [],
@@ -556,6 +604,20 @@ struct NotificationCenterView: View {
                 project: p.name,
                 title: p.suggest ?? "Needs attention",
                 detail: "", age: "", ref: p.name, url: nil, node: nil, pattern: nil))
+        }
+
+        // Board messages use the canonical unread state shared with Home. The
+        // merge still filters read rows defensively so a successful clear can
+        // update cached values synchronously without waiting for the next poll.
+        for message in board where !message.read {
+            let target = CommandemBoard.targetProject(for: message) ?? ""
+            let route = "\(message.sender) → \(message.to)"
+            let kind = message.kind == "note" ? route : "\(route) · \(message.kind)"
+            out.append(NotifItem(
+                id: "message:\(message.id)", kind: .message, urgency: urgencyMessage,
+                project: target, title: message.body, detail: kind,
+                age: String(message.at.prefix(16)), ref: message.id,
+                url: nil, node: nil, pattern: nil))
         }
 
         // Recently-blocked denials: the no-dead-ends offers, at the bottom.
@@ -663,6 +725,7 @@ struct NotifRow: View, Equatable {
         case .killed: return "KILLED"
         case .review: return "REVIEW"
         case .run: return "RUN"
+        case .message: return "MESSAGE"
         case .blocked: return "BLOCKED"
         }
     }
@@ -677,6 +740,7 @@ struct NotifRow: View, Equatable {
         case .killed: return "xmark.octagon.fill"
         case .review: return "arrow.triangle.pull"
         case .run: return "bolt.horizontal.circle"
+        case .message: return "envelope.fill"
         case .blocked: return "nosign"
         }
     }
@@ -689,7 +753,7 @@ struct NotifRow: View, Equatable {
         case .plan, .killed, .blocked: return StatusPalette.warn
         case .fleet: return item.urgency >= NotificationCenterView.urgencyFleetAwaiting
             ? StatusPalette.warn : StatusPalette.bad
-        case .review, .update: return StatusPalette.info
+        case .review, .update, .message: return StatusPalette.info
         case .run: return .secondary
         }
     }
