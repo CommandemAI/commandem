@@ -56,6 +56,7 @@ struct ImagePaneView: View {
     @State private var analyzing = false
     @State private var analysis: String?
     @State private var analysisFailed = false
+    @State private var saveError: String?
 
     var body: some View {
         VStack(spacing: 0) {
@@ -75,6 +76,12 @@ struct ImagePaneView: View {
             preview
         }
         .task(id: url) { await load() }
+        .alert("Couldn't save image", isPresented: Binding(
+            get: { saveError != nil }, set: { if !$0 { saveError = nil } })) {
+            Button("OK") { saveError = nil }
+        } message: {
+            Text(saveError ?? "Unknown error")
+        }
     }
 
     private var header: some View {
@@ -88,6 +95,11 @@ struct ImagePaneView: View {
             }
             .buttonStyle(.borderless).help("Reveal in Finder")
             .accessibilityLabel("Reveal in Finder")
+            Button { saveCopy() } label: {
+                Image(systemName: "square.and.arrow.down")
+            }
+            .buttonStyle(.borderless).help("Save a Copy…")
+            .accessibilityLabel("Save a copy of image")
             Button { analyze() } label: {
                 if analyzing { ProgressView().controlSize(.small) }
                 else { Image(systemName: "sparkles") }
@@ -141,6 +153,20 @@ struct ImagePaneView: View {
             let text = (res.ok ? res.output : res.combined)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             analysis = text.isEmpty ? (res.ok ? "(no output)" : "the analyze command failed") : text
+        }
+    }
+
+    private func saveCopy() {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = url.lastPathComponent
+        guard panel.runModal() == .OK, let destination = panel.url else { return }
+        do {
+            if FileManager.default.fileExists(atPath: destination.path) {
+                try FileManager.default.removeItem(at: destination)
+            }
+            try FileManager.default.copyItem(at: url, to: destination)
+        } catch {
+            saveError = error.localizedDescription
         }
     }
 }

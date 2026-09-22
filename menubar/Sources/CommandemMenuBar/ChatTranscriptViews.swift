@@ -68,6 +68,54 @@ struct ChatRowActions {
     /// Optional so inert fixtures and non-window surfaces do not grow audio
     /// behavior merely by constructing a row action bundle.
     var readAloud: ((String) -> Void)? = nil
+    /// Open a tool-result image in Commandem's existing image pane.
+    var openImage: ((URL) -> Void)? = nil
+}
+
+private struct ToolResultImagePreview: View {
+    let reference: ChatImageReference
+    let open: (URL) -> Void
+    @State private var image: NSImage?
+    @State private var failed = false
+
+    var body: some View {
+        Group {
+            if let image {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Button { open(reference.localURL) } label: {
+                        Image(nsImage: image)
+                            .resizable().scaledToFit()
+                            .frame(maxWidth: 320, maxHeight: 200, alignment: .leading)
+                            .clipShape(RoundedRectangle(cornerRadius: Radius.sm))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Open tool image in image pane")
+                    HStack(spacing: Space.xs) {
+                        Text(reference.mediaType.replacingOccurrences(of: "image/", with: "").uppercased())
+                        Text(ByteCountFormatter.string(fromByteCount: Int64(reference.sizeBytes),
+                            countStyle: .file))
+                        Spacer()
+                        Button("Open in pane") { open(reference.localURL) }
+                            .buttonStyle(.borderless)
+                    }
+                    .font(.caption2).foregroundStyle(.secondary)
+                }
+            } else if failed {
+                Label("[image] Image unavailable", systemImage: "photo.badge.exclamationmark")
+                    .font(.caption).foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: Space.xs) {
+                    ProgressView().controlSize(.small)
+                    Text("Loading image…").font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: reference) {
+            let url = reference.localURL
+            let loaded = await Task.detached(priority: .utility) { NSImage(contentsOf: url) }.value
+            if let loaded { image = loaded } else { failed = true }
+        }
+    }
 }
 
 // ChatMessageRow renders ONE transcript row -- a user/assistant/system
@@ -454,14 +502,29 @@ struct ChatMessageRow: View, Equatable {
             .buttonStyle(.plain)
             .accessibilityLabel("Tool: \(message.toolName), \(hasResult ? (declinedQuestion ? "asked a question" : (showError ? "failed" : "succeeded")) : "running")")
             .accessibilityHint(expanded ? "Collapse to hide output" : "Expand to show output")
-            if expanded, let r = message.toolResult {
+            if expanded, message.toolResult != nil || !message.toolImages.isEmpty {
                 ScrollView {
-                    Text(r.isEmpty ? "(no output)" : r)
-                        .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
-                        .textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        let displayText = Self.toolResultDisplayText(
+                            message.toolResult ?? "", hasImages: !message.toolImages.isEmpty)
+                        if !displayText.isEmpty {
+                            Text(displayText)
+                                .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        } else if message.toolImages.isEmpty {
+                            Text("(no output)")
+                                .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
+                        }
+                        ForEach(message.toolImages) { ref in
+                            ToolResultImagePreview(reference: ref) { url in
+                                actions.openImage?(url)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                .frame(maxHeight: 220)  // bounded-scroller: toolResult ingest-capped at 8KB (CommandemChat), user-expanded one row at a time
+                .frame(maxHeight: 360)  // bounded: text is 8KB and images are 4 x 8MB max Go-side
                 .padding(Space.sm)
                 .themedSurface(.inset, fallback: Color.secondary.opacity(0.08),
                                in: RoundedRectangle(cornerRadius: Radius.sm))
@@ -473,6 +536,16 @@ struct ChatMessageRow: View, Equatable {
                 : (Surface.elevated.color ?? Color.secondary.opacity(0.05))),
             in: RoundedRectangle(cornerRadius: Radius.md))
         .opacity(message.historical ? 0.85 : 1)
+    }
+
+    /// Remove only standalone compatibility markers once richer references are
+    /// present. Literal prose containing "[image]" remains untouched.
+    static func toolResultDisplayText(_ text: String, hasImages: Bool) -> String {
+        guard hasImages else { return text }
+        return text.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { $0.trimmingCharacters(in: .whitespaces) != "[image]" }
+            .joined(separator: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // Apple-Messages-style bubbles: the user is a solid accent bubble
@@ -1272,7 +1345,13 @@ struct ChatTranscriptView: View, Equatable {
     /// The index splitting the displayed window into [settled doc | live
     /// SwiftUI rows]. 0 = no doc (short transcripts keep full affordances).
     static func settledSplit(_ displayed: [CommandemChat.ChatMessage]) -> Int {
-        max(0, displayed.count - liveTailCount)
+        let normal = max(0, displayed.count - liveTailCount)
+        // Image previews are interactive SwiftUI rows. Keep the earliest visible
+        // image-bearing result and everything after it out of the monolithic
+        // TextKit document; once it leaves the bounded display window, the normal
+        // six-row performance path resumes automatically.
+        let firstImage = displayed.firstIndex { !$0.toolImages.isEmpty } ?? displayed.count
+        return min(normal, firstImage)
     }
 
     // fastFirstPaint clamps the FIRST painted frame after a project switch to
@@ -1776,6 +1855,9 @@ extension ChatPaneView {
             },
             readAloud: { text in
                 SpeechPlaybackController.shared.speak(text)
+            },
+            openImage: { url in
+                model.openImageRequest = url
             })
     }
 
