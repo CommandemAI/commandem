@@ -111,6 +111,28 @@ final class CommandemMonitorTests: XCTestCase {
         XCTAssertEqual(CommandemMonitor.sourceRoute(for: service), .project("Web"))
     }
 
+    func testIndividualReferencesRouteToTheirExactCanonicalSurface() throws {
+        let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                                from: Data(observeJSON.utf8))
+        let approval = try XCTUnwrap(snapshot.signals.first { $0.id == "approval:a1" })
+        let approvalRef = try XCTUnwrap(approval.references.first)
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: approvalRef, project: approval.project),
+                       .approvals)
+
+        let node = try XCTUnwrap(snapshot.signals.first { $0.id == "node:lab" })
+        let nodeRef = try XCTUnwrap(node.references.first)
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: nodeRef, project: node.project),
+                       .externalURL("https://lab.test"))
+
+        let unknown = CommandemMonitor.Reference(kind: "trace", id: "t1", url: nil)
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: unknown, project: "Web"), .unavailable,
+                       "unknown references must not silently route to a project")
+        let emptyReceipt = CommandemMonitor.Reference(kind: "receipt", id: "   ", url: nil)
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: emptyReceipt, project: "Web"), .unavailable)
+        let projectRef = CommandemMonitor.Reference(kind: "project", id: "Web", url: nil)
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: projectRef, project: "  "), .unavailable)
+    }
+
     func testDecodeReportWithResults() throws {
         let json = """
         {

@@ -695,7 +695,7 @@ enum Snapshot {
           "sources":{
             "approvals":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":1,"count":1},
             "capacity":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:35:00Z","duration_ms":2810,"count":1},
-            "fleet":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":5001,"count":1},
+            "fleet":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":5001,"count":1,"error":"studio timed out; other nodes remain current"},
             "health":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:45:00Z","duration_ms":2,"count":0},
             "notifications":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":3,"count":0},
             "receipts":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":2,"count":0},
@@ -1176,7 +1176,9 @@ enum Snapshot {
             ],
         ]
         shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
-            RoadmapBoardView(model: m, previewCards: boardCards, previewTasks: boardTasks)
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewSourceErrors: ["usage": "quota probe unavailable; roadmap data remains current"],
+                             previewTasks: boardTasks)
         }
 
         trace("23b-roadmap-search")
