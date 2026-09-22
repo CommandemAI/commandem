@@ -179,7 +179,7 @@ struct ModeMenu: View {
         DeferredMenu(title: "Tools: \(ChatModePrefs.providerLabel(mode, agent: agent))",
                      accessibilityLabel: "Tool-permission mode: \(ChatModePrefs.providerLabel(mode, agent: agent))",
                      contextItems: onOpenSettings.map { openSettings in
-                         { [.init(title: "Agent Settings…", action: openSettings)] }
+                         { [.init(title: "Security Settings…", action: openSettings)] }
                      }) {
             ChatModePrefs.modes(for: agent).map { m in
                 DeferredMenu.Item(

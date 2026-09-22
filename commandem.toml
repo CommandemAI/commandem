@@ -6152,4 +6152,32 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Implemented and verified 2026-09-21. Settings now starts with a grouped Agents & Work cluster, followed by Workspace and App & Devices. Agents owns identity, the directly named Accounts & Models manager, provider/model/account/project defaults, routing fallbacks, safety, unattended-run defaults, and directives. Chat owns conversation behavior, prompts, message wording, and rendering; Appearance owns conversation visuals; Layout owns companion geometry. Agent/account/model contextual actions now route to Agents, while stable raw destination IDs remain unchanged. Evidence: focused routing/reset contracts pass; the full Swift suite passes 1,450 tests with 31 intentional skips and zero failures; all 133 snapshots rendered; Agents, Chat, Appearance, and Layout were visually inspected at normal Settings dimensions without clipping; the optimized release app built, architecture-checked, and signed. Confidence: high for destination routing, persistence compatibility, ownership, search vocabulary, and layout."
     at = "2026-09-21T23:51:48Z"
+
+[[phase]]
+  design = "docs/design-534-security-settings-destination.md"
+  title = "Promote security and policy to a first-class Settings destination"
+  status = "done"
+  note = "Trigger: after the Settings ownership reorganization, the owner observed there was still no Security category. Evidence: fleet policy, elevated access, hard-floor overrides, autonomy, approval posture, and standing directives remained a subsection of Agents. Mechanism: execution resources and the rules governing all resources were conflated. Change: add a stable Security destination, move policy and trust controls there, move search ownership, and route permission-mode shortcuts to it. Effect to prove: Security is directly discoverable without opening Agents and no preference data migrates."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Add the Security destination and search vocabulary without changing existing route IDs"
+    done = true
+
+  [[phase.task]]
+    title = "Move policy, permissions, autonomy, restart posture, and directives out of Agents"
+    done = true
+
+  [[phase.task]]
+    title = "Route permission-mode contextual access to Security"
+    done = true
+
+  [[phase.task]]
+    title = "Verify focused contracts, Security snapshot, full suite, and release build"
+    done = true
+
+  [[phase.comment]]
+    text = "Implemented and verified 2026-09-21. Security is now a first-class Settings destination with its own shield entry. It owns fleet policy, per-tool elevated approval, hard-floor overrides, guarded-auto autonomy, restart posture, and standing directives; Agents now remains scoped to identity, accounts/models, routing, and unattended-run defaults. The chat permission-mode control routes to Security, while account/model controls continue routing to Agents. All existing preference keys and destination IDs remain unchanged; only the additive security route was introduced. Evidence: focused route/reset tests pass; the full Swift suite passes 1,450 tests with 31 intentional skips and zero failures; all 134 snapshots rendered; Security and the reduced Agents page were visually inspected without clipping; the optimized release app built, architecture-checked, and signed. Confidence: high for discovery, ownership boundaries, contextual routing, persistence compatibility, and layout."
+    at = "2026-09-22T00:08:54Z"
 # <<< commandem roadmap <<<

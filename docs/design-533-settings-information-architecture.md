@@ -17,8 +17,10 @@ control happened to be implemented rather than look under the object it changes.
 
 Every setting belongs to the most stable object it changes:
 
-- **Agents** owns provider identities, account profiles, models, routing,
-  permissions, autonomy, unattended-run defaults, and standing directives.
+- **Agents** owns provider identities, account profiles, models, routing, and
+  unattended-run defaults.
+- **Security** owns policy, permissions, autonomy, hard-floor overrides,
+  approval posture, and standing directives.
 - **Loadouts** owns reusable cross-cutting execution configurations.
 - **Chat** owns conversation behavior, reusable prompts, message wording, and
   transcript rendering behavior.
@@ -42,6 +44,7 @@ directly and names account management in its visible button.
 ## Acceptance
 
 - Account/profile/model controls are visible on Agents without opening Chat.
+- Security is a first-class destination rather than a subsection of Agents.
 - Chat contains no provider identity, account, model, fallback, or visual-style
   configuration.
 - Appearance contains conversation visuals; Layout contains companion geometry.
