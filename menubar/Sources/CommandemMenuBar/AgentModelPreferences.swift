@@ -177,7 +177,7 @@ struct AgentModelSettingsView: View {
         let _ = preferenceRevision
         VStack(spacing: 0) {
             HStack {
-                Label("Agents, accounts & models", systemImage: "cpu")
+                Label("Profiles, agents & models", systemImage: "person.crop.circle")
                     .font(.headline)
                 Spacer()
                 Picker("Defaults", selection: $scopeProject) {
@@ -403,7 +403,7 @@ struct AgentModelSettingsView: View {
     }
 
     private var agentAccountsSection: some View {
-        GroupBox("\(ChatAgentPrefs.label(selectedAgent)) account") {
+        GroupBox("\(ChatAgentPrefs.label(selectedAgent)) profiles") {
             VStack(alignment: .leading, spacing: 10) {
                 Picker(isGlobal ? "Default account" : "Account for \(scopeProject)",
                        selection: Binding(get: {
@@ -421,7 +421,7 @@ struct AgentModelSettingsView: View {
                     if !isGlobal { Text("Inherited (\(AgentAccountPrefs.global(agent: selectedAgent)))").tag("") }
                     ForEach(agentAccounts) { Text($0.name).tag($0.name) }
                 }
-                Button("Manage accounts & sign-in…") { showAgentAccounts = true }
+                Button("Manage profiles…") { showAgentAccounts = true }
                 Text("Each profile uses the agent's documented state root, keeping authentication, conversations, settings, and provider metadata separate.")
                     .font(.caption).foregroundStyle(.secondary)
             }

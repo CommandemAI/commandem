@@ -352,6 +352,8 @@ struct CommandemWindowView: View {
     @State private var showPalette = false
     @State private var showUsage = false
     @Environment(\.openSettings) private var openSettings
+    @State private var showProfileManager = false
+    @State private var showLoadoutManager = false
     @State private var showAgents = false
     @State private var showBrief = false
     @State private var showRunner = false
@@ -867,7 +869,14 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: "HTTP monitor") { showMonitor = true },
             PaletteCommand(title: "Provider usage") { showUsage = true },
-            PaletteCommand(title: "Settings (default model, appearance)") { showSettingsPane() },
+            PaletteCommand(title: "Configure Profiles") { showProfileManager = true },
+            PaletteCommand(title: "Configure Loadouts") { showLoadoutManager = true },
+            PaletteCommand(title: "Configure Security") {
+                UserDefaults.standard.set(SettingsSection.security.rawValue,
+                                          forKey: "commandem.settingsTab")
+                showSettingsPane()
+            },
+            PaletteCommand(title: "All Settings") { showSettingsPane() },
             PaletteCommand(title: "Activity chart") { showInsights = true },
             PaletteCommand(title: "Activity log") { showActivity = true },
             PaletteCommand(title: "Tool approvals") { showApprovals = true },
@@ -2060,12 +2069,35 @@ struct CommandemWindowView: View {
                 Image(systemName: "chart.bar")
             }
             .help("Provider usage and subscription quota")
-            Button {
-                showSettingsPane()
+            Menu {
+                Button {
+                    showProfileManager = true
+                } label: {
+                    Text(ConfigurationDestination.profiles.title)
+                }
+                Button {
+                    showLoadoutManager = true
+                } label: {
+                    Text(ConfigurationDestination.loadouts.title)
+                }
+                Button {
+                    UserDefaults.standard.set(SettingsSection.security.rawValue,
+                                              forKey: "commandem.settingsTab")
+                    showSettingsPane()
+                } label: {
+                    Text(ConfigurationDestination.security.title)
+                }
+                Divider()
+                Button {
+                    showSettingsPane()
+                } label: {
+                    Text(ConfigurationDestination.allSettings.title + "…")
+                }
             } label: {
                 Image(systemName: "gearshape")
             }
-            .help("Settings: default model, appearance, launch at login")
+            .menuStyle(.borderlessButton).fixedSize()
+            .help("Configure profiles, Loadouts, Security, and app settings")
             Menu {
                 Button { openNotificationCenter() } label: {
                     Label("Notifications (needs you, approvals, blocked)", systemImage: "bell.badge")
@@ -2412,6 +2444,14 @@ struct CommandemWindowView: View {
             }
             .sheet(isPresented: $showUsage) {
                 UsageView(model: model, initialProvider: preferredUsageProvider)
+            }
+            .sheet(isPresented: $showProfileManager) {
+                AgentModelSettingsView(projects: model.projects.map(\.name),
+                                       commandemPath: model.commandemPath)
+            }
+            .sheet(isPresented: $showLoadoutManager) {
+                WorkModesManagerView(projects: model.projects.map(\.name),
+                                     commandemPath: model.commandemPath)
             }
             .sheet(isPresented: $showAllGraph) {
                 AllSessionsGraphView(commandemPath: model.commandemPath) { proj in
@@ -2958,7 +2998,16 @@ struct CommandemWindowView: View {
             case "manageGroups": showManageGroups = true
             case "shortcuts": showShortcuts = true
             case "help": showHelp = true
-            case "settings": showSettingsPane()
+            case ConfigurationDestination.profiles.windowCommand:
+                showProfileManager = true
+            case ConfigurationDestination.loadouts.windowCommand:
+                showLoadoutManager = true
+            case ConfigurationDestination.security.windowCommand:
+                UserDefaults.standard.set(SettingsSection.security.rawValue,
+                                          forKey: "commandem.settingsTab")
+                showSettingsPane()
+            case ConfigurationDestination.allSettings.windowCommand, "settings":
+                showSettingsPane()
             case "notifications": openNotificationCenter()
             case "week": openWeek()
             case "missionControl": openHome()

@@ -82,7 +82,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[milestone]]
   title = "Ship v1.0 (public open-source release)"
   why = "DECISION (2026-09-11, reversing the 2026-09-06 friends-and-family call): this IS a public open-source release. The channel is OSS via GitHub (as the main Positioning section always said). The repo stays PRIVATE until ready -- flipping it public needs the owner explicit go-ahead, and the API key is rotated before any public announce. Trust matters (it runs agents on users machines) and so do correctness + easy install; the public-audience pressure is back on."
-  status = "now"
+  status = "done"
 
 [[milestone]]
   title = "Prove the cross-project moat"
@@ -6180,4 +6180,32 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[phase.comment]]
     text = "Implemented and verified 2026-09-21. Security is now a first-class Settings destination with its own shield entry. It owns fleet policy, per-tool elevated approval, hard-floor overrides, guarded-auto autonomy, restart posture, and standing directives; Agents now remains scoped to identity, accounts/models, routing, and unattended-run defaults. The chat permission-mode control routes to Security, while account/model controls continue routing to Agents. All existing preference keys and destination IDs remain unchanged; only the additive security route was introduced. Evidence: focused route/reset tests pass; the full Swift suite passes 1,450 tests with 31 intentional skips and zero failures; all 134 snapshots rendered; Security and the reduced Agents page were visually inspected without clipping; the optimized release app built, architecture-checked, and signed. Confidence: high for discovery, ownership boundaries, contextual routing, persistence compatibility, and layout."
     at = "2026-09-22T00:08:54Z"
+
+[[phase]]
+  design = "docs/design-535-configuration-access.md"
+  title = "Make Profiles, Loadouts, Security, and Settings directly accessible"
+  status = "now"
+  note = "Trigger: the configuration objects now have coherent ownership, but access remains inconsistent across the window toolbar, tray, macOS menu bar, and command palette. Evidence: the gear opens only generic Settings, the tray still advertises a single Claude account, and its quick-settings submenu has no full-Settings route. Mechanism: entry-point drift forces users to remember host-specific paths instead of selecting the object they want to configure. Change: add stable direct routes for Profiles, Loadouts, Security, and All Settings across every high-traffic menu while preserving route IDs and provider-owned state. Effect to prove: the full editors are one action away, vocabulary is consistent, and eager menus add no render debt."
+  milestone = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[phase.task]]
+    title = "Define stable Profile, Loadout, Security, and Settings destinations without migrating route IDs"
+    done = true
+
+  [[phase.task]]
+    title = "Add direct configuration access to the toolbar, tray, macOS menu bar, and palette"
+    done = true
+
+  [[phase.task]]
+    title = "Align Profile-oriented labels and retain clearly scoped legacy Claude actions"
+    done = true
+
+  [[phase.task]]
+    title = "Verify route contracts, render guards, snapshots, full suite, and release build"
+    done = true
+
+  [[phase.comment]]
+    text = "Implemented and verified 2026-09-21. Profiles, Loadouts, Security, and All Settings now form one stable configuration vocabulary. The window-toolbar gear, tray, native Configure menu, and command palette expose direct routes; Profiles and Loadouts open their full managers in one action, Security opens its owned Settings destination, and All Settings preserves the last destination. The tray now advertises Profiles & Loadouts instead of a single Claude account, retains default-provider sign-in/logout in an explicitly scoped submenu, and puts Open All Settings above its quick controls. The Settings sidebar now uses the concise Profiles label and the Profile manager consistently names profiles, routing, agents, and models. Existing Settings IDs and preference data remain unchanged. Evidence: focused route, provider-copy, reset, and eager-menu render guards pass; the full Swift suite exits successfully; all 134 snapshots rendered; Profiles, Loadouts, and the Profile manager were visually inspected at normal dimensions without truncation; the optimized release app built, architecture-checked, and signed. Confidence: high for route behavior, naming consistency, compatibility, menu render cost, and visible layout."
+    at = "2026-09-22T00:45:34Z"
 # <<< commandem roadmap <<<
