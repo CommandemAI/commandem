@@ -5984,13 +5984,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 [[mission]]
   design = "docs/design-525-evidence-backed-gate-composer.md"
   title = "Evidence-backed Gate Composer: define proof before dispatch"
-  status = "next"
+  status = "now"
   note = "Trigger: the guarded runner accepts an opaque verifier command and receipts report coarse outcomes, so an operator cannot reconstruct which completion claim was tested, whether protected inputs changed, or what remains unproven. Mechanism: definition of done is implicit at dispatch and loses structure before receipt emission. Change: introduce a frozen, preflighted GateContract and explicit claim-level GateResult shared by Plan, execution, receipts, evidence bundles, and Monitor. Effect to prove: vacuous, tampered, stale, inconclusive, and infrastructure-failed verification remain distinct end to end; no positive product claim is assumed before the controlled experiment."
   campaign = "Make unattended execution provably safe"
   issue = 0
 
   [[mission.task]]
     title = "Freeze the shared GateContract and GateResult schema with tolerant fixtures"
+    done = true
 
   [[mission.task]]
     title = "Add CLI show, validate, preflight, and resolve operations"
@@ -6006,6 +6007,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Verify vacuous, tampered, stale, inconclusive, infrastructure, and legacy states end to end"
+
+  [[mission.comment]]
+    text = "2026-09-22 foundation slice complete. Trigger/evidence: the guarded runner's flat verifier fields could not identify a completion claim, its supporting evidence, the exact authored check, or the limits of a pass; a legacy green result therefore could not safely be called evidence-backed. Mechanism: no shared versioned vocabulary existed across Plan, execution, receipts, evidence, and Monitor, and preflight evidence had no immutable authored revision to bind to. Change: added the provider-neutral internal/gatecontract v1 model for GateContract, GatePreflight, and GateResult; canonical contract/check/check-set SHA-256 revisions; structured validation and readiness; typed passed/rejected/tampered/vacuous/inconclusive/infrastructure-error outcomes; safe legacy/unknown-contract projection; and shared contract, preflight, result, and legacy JSON fixtures. Older readers tolerate additive fields, while the v1 canonicalizer refuses future schemas rather than hashing dropped fields. Effect: tests prove authored edits stale preflight, attaching preflight does not mutate the authored revision, a falsely passed negative control is invalid, future additions decode without unsafe re-hashing, and legacy success remains inconclusive. Confidence: focused package tests, full Go suite including e2e, go vet ./..., go build ./cmd/commandem, and git diff --check pass. CLI, runner, receipt, Plan, and Monitor adapters remain explicitly open tasks. No UI changed, so no screenshot claim applies."
+    at = "2026-09-22T21:36:23Z"
 
 [[mission]]
   design = "docs/design-526-receipt-comprehension-experiment.md"

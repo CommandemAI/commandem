@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "contract_id": "named-account-history",
+  "contract_revision": "sha256:c12cacc89c20d9ae92c4090d43a001e6fb7d8ff0e514bb1a5a4ec57ff27132c3",
+  "check_set_hash": "sha256:a6f71151eaf71c67b353213de85ca9626ff0c99e218b5184bad9146493f93484",
+  "status": "passed",
+  "base_revision": "46831504",
+  "started_at": "2026-09-22T15:01:00Z",
+  "finished_at": "2026-09-22T15:01:02Z",
+  "checks": [
+    {
+      "claim_id": "history-enumerates-accounts",
+      "check_id": "named-account-test",
+      "check_hash": "sha256:385d3ec86ab103b4ca63a84e9b4188b344681ee76feb9595f3474d01af723898",
+      "negative": {
+        "fixture": "testdata/gate/controls/history-missing-account.json",
+        "fixture_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "expected": "red",
+        "observed": "red",
+        "exit_code": 1,
+        "duration_ms": 910,
+        "output_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "output_excerpt": "expected named account session to be present"
+      },
+      "positive": {
+        "fixture": "testdata/gate/controls/history-all-accounts.json",
+        "fixture_sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "expected": "green",
+        "observed": "green",
+        "exit_code": 0,
+        "duration_ms": 880,
+        "output_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        "output_excerpt": "ok"
+      }
+    }
+  ],
+  "protected_inputs": [
+    {
+      "kind": "test",
+      "path": "internal/sources/codex/source_test.go",
+      "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+    }
+  ]
+}

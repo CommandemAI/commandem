@@ -1,6 +1,10 @@
-# Phase 525 design: evidence-backed Gate Composer
+# Mission design: evidence-backed Gate Composer
 
-Status: product contract drafted; implementation pending
+Status: v1 shared contract foundation frozen; CLI, runner, receipt, and UI adapters pending
+
+Foundation reference: `docs/gate-contract-v1.md`. The provider-neutral Go
+model lives in `internal/gatecontract`; versioned cross-layer fixtures live in
+`testdata/gate`.
 
 ## Trigger and evidence
 
@@ -24,9 +28,10 @@ Field evidence shows why that is insufficient:
   branch, cost, and duration, but not the individual claims the gate was meant
   to establish.
 
-Phase 503's controlled contrast measures generic versus deliverable-specific
-verification. This design does not assume that result in advance. It makes both
-gate shapes explicit and preserves enough evidence to learn which works.
+The controlled contrast experiment measures generic versus
+deliverable-specific verification. This design does not assume that result in
+advance. It makes both gate shapes explicit and preserves enough evidence to
+learn which works.
 
 ## Product boundary
 
@@ -38,7 +43,7 @@ The composer is a structured editor over the existing guarded execution path.
 Its first release compiles a reviewed contract into the current verifier and
 receipt mechanisms. It does not introduce a second runner.
 
-Gate contracts belong to projects and phases, not to a hosted Commandem
+Gate contracts belong to projects and Missions, not to a hosted Commandem
 service. A person may reuse a reviewed contract through a Mission, but the
 project remains authoritative for commands and artifacts. Plan attaches and
 reviews contracts. Monitor observes their execution. Receipts preserve their
@@ -64,8 +69,8 @@ Before an unattended run starts, a reviewer must be able to answer:
 Introduce a versioned `GateContract` with a stable ID and immutable revision
 hash. The exact storage syntax remains editable, but the semantic contract is:
 
-- `id`, `schema_version`, human title, owning project, and optional phase or
-  Mission reference;
+- `id`, `schema_version`, human title, owning project, and optional Mission
+  reference;
 - a short goal statement and one or more **completion claims**;
 - for each claim, required artifacts or observations and one or more checks;
 - check kind (`command`, `artifact`, `diff`, `test`, or `manual-review`), command
@@ -109,7 +114,7 @@ The product must never render `draft` or stale-preflight contracts as safe.
 
 ## Composer interaction
 
-The primary composer lives in Plan's selected-phase inspector because the
+The primary composer lives in Plan's selected-Mission inspector because the
 completion contract is part of deciding how work should run. The same editor
 may be opened from a Mission or dispatch sheet.
 
@@ -125,12 +130,12 @@ The form is ordered by causal meaning:
 
 Advanced shell details remain available, but the default view leads with the
 claim and evidence. Commandem may suggest a starting contract from the project
-`check_command`, phase text, and existing tests. A suggestion is always a
+`check_command`, Mission text, and existing tests. A suggestion is always a
 `draft`; no model-generated verifier becomes armed without visible review and
 successful preflight.
 
-The dispatch review shows the resolved contract revision and any project,
-Mission, or phase override. It refuses unattended execution when the selected
+The dispatch review shows the resolved contract revision and any project or
+Mission override. It refuses unattended execution when the selected
 contract is missing, stale, or failed preflight unless the user explicitly
 chooses the existing force/ungated path. That exception is prominent in the
 receipt and never called verified.
@@ -168,7 +173,7 @@ same result rather than inventing another interpretation.
 ## Integration with Plan and Monitor
 
 Plan adds Gate readiness (`missing`, `draft`, `preflighted`, `stale`, `failed`)
-as a computed column/filter. A phase may attach a contract revision, preview
+as a computed column/filter. A Mission may attach a contract revision, preview
 its claims, preflight it, and dispatch only through the existing guarded path.
 Scenario review includes gate attachment/revision changes because they change
 the definition of done, not merely presentation.
@@ -222,4 +227,3 @@ run green.
   already green and has no known deficient fixture.
 - Whether a contract can be reused across projects only through a Mission or
   through a separately importable template with explicit re-preflight.
-

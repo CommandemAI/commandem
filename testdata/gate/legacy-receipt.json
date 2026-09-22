@@ -1,0 +1,8 @@
+{
+  "task": "Run the verifier",
+  "reason": "completed",
+  "verify_fails": 0,
+  "tests_restored": 0,
+  "vacuous_verify": false,
+  "graded": "pass"
+}
