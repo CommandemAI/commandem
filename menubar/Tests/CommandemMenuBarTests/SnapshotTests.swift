@@ -55,6 +55,7 @@ final class SnapshotTests: XCTestCase {
         // NSHostingView render and is covered by 01+03+07
         // individually (see the comment in Snapshot.swift).
         let expected = [
+            "00d-thinking-updates.png",
             "01-overview.png",
             "03-detail.png",
             "04-command-palette.png",

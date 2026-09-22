@@ -796,19 +796,60 @@ enum LiveTextCap {
 }
 
 /// Shared presentation contract for live and settled reasoning rows. Thinking
-/// is intentionally italic rather than a miniature Markdown document. Some
-/// providers still wrap their summaries in Markdown bold markers, so remove
-/// only complete, non-empty strong-emphasis pairs for display. Stored
-/// transcripts remain byte-exact; unmatched and literal stars stay visible.
+/// is intentionally italic rather than a miniature Markdown document. Codex
+/// exposes consecutive progress updates as separate, fully bold Markdown
+/// paragraphs; after removing the markers those used to look like unrelated
+/// prose. Preserve that provider-authored structure as a compact bullet list,
+/// while a single summary stays prose. Stored transcripts remain byte-exact,
+/// existing lists and fenced code stay intact, and unmatched/literal stars
+/// remain visible.
 enum ThinkingPresentation {
     static let title = "Thinking"
 
     static func text(_ text: String) -> String {
-        text.replacingOccurrences(
+        let paragraphs = text.components(separatedBy: "\n\n")
+        if paragraphs.count > 1 {
+            let summaries = paragraphs.compactMap(completeStrongSummary)
+            if summaries.count == paragraphs.count {
+                return summaries.map { "• \($0)" }.joined(separator: "\n")
+            }
+        }
+
+        var insideFence: Character?
+        return text.split(separator: "\n", omittingEmptySubsequences: false).map { rawLine in
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if let fence = fenceMarker(trimmed), insideFence == nil || insideFence == fence {
+                insideFence = insideFence == nil ? fence : nil
+                return line
+            }
+            guard insideFence == nil else { return line }
+            return stripStrongMarkers(line)
+        }.joined(separator: "\n")
+    }
+
+    private static func completeStrongSummary(_ paragraph: String) -> String? {
+        guard !paragraph.contains("\n"),
+              paragraph.hasPrefix("**"), paragraph.hasSuffix("**"),
+              paragraph.count > 4 else { return nil }
+        let inner = String(paragraph.dropFirst(2).dropLast(2))
+        guard inner.first?.isWhitespace == false,
+              inner.last?.isWhitespace == false else { return nil }
+        return inner
+    }
+
+    private static func stripStrongMarkers(_ line: String) -> String {
+        line.replacingOccurrences(
             of: #"\*\*(?=\S)(.+?)(?<=\S)\*\*"#,
             with: "$1",
             options: .regularExpression
         )
+    }
+
+    private static func fenceMarker(_ trimmedLine: String) -> Character? {
+        if trimmedLine.hasPrefix("```") { return "`" }
+        if trimmedLine.hasPrefix("~~~") { return "~" }
+        return nil
     }
 }
 
