@@ -437,6 +437,11 @@ enum Snapshot {
         shot("26-settings-pane", into: dir, size: CGSize(width: 640, height: 560)) {
             SettingsWindowView(model: m)
         }
+        UserDefaults.standard.set("security", forKey: "commandem.settingsTab")
+        trace("26a-settings-security")
+        shot("26a-settings-security", into: dir, size: CGSize(width: 640, height: 900)) {
+            SettingsWindowView(model: m)
+        }
         // Pin each reorganized owner: conversation behavior remains in Chat,
         // conversation visuals belong to Appearance, and companion geometry
         // belongs to Layout. These renders keep the categories from drifting

@@ -6,6 +6,7 @@ import SwiftUI
 enum SettingsSection: String, CaseIterable {
     case agents
     case loadouts = "work-modes"
+    case security
     case chat = "chat-defaults"
     case audio
     case appearance
@@ -22,6 +23,7 @@ enum SettingsSection: String, CaseIterable {
         case .mobile: "Mobile"
         case .agents: "Agents"
         case .loadouts: "Loadouts"
+        case .security: "Security"
         case .appearance: "Appearance"
         case .layout: "Layout"
         case .projects: "Projects"
@@ -37,6 +39,7 @@ enum SettingsSection: String, CaseIterable {
         case .mobile: "iphone"
         case .agents: "cpu"
         case .loadouts: "slider.horizontal.3"
+        case .security: "shield.lefthalf.filled"
         case .appearance: "paintbrush"
         case .layout: "rectangle.split.3x1"
         case .projects: "folder"
@@ -183,8 +186,10 @@ struct SettingsWindowView: View {
                    "qr", "camera", "remote", "remote access", "connect", "revoke"],
         "agents": ["agent", "agents", "provider", "account", "accounts", "profile", "model",
                    "effort", "routing", "default", "fallback", "rate limit", "name", "identity",
-                   "security", "autonomy", "elevated", "override", "power", "auto-continue",
-                   "unattended", "role", "directive", "brief", "floor", "guardrail", "approve"],
+                   "auto-continue", "unattended", "role"],
+        "security": ["security", "policy", "permissions", "safety", "autonomy", "elevated",
+                     "override", "power", "directive", "privacy", "secrets", "brief", "floor",
+                     "guardrail", "approve", "approval", "hard floor"],
         "work-modes": ["work", "mode", "loadout", "loadouts", "mission", "profile", "persona", "focus", "context", "orchestrator",
                        "routing", "role", "account", "bundle", "plugin", "recipe", "mcp"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light", "font",
@@ -203,7 +208,7 @@ struct SettingsWindowView: View {
         SettingsSection.allCases.map { ($0.rawValue, $0.title, $0.icon) }
 
     private static let settingsGroups: [(title: String, sections: [SettingsSection])] = [
-        ("Agents & Work", [.agents, .loadouts, .chat, .audio]),
+        ("Agents & Work", [.agents, .loadouts, .security, .chat, .audio]),
         ("Workspace", [.appearance, .layout, .projects]),
         ("App & Devices", [.mobile, .keyboard, .system]),
     ]
@@ -307,7 +312,7 @@ struct SettingsWindowView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             }
-            if showsTab("agents") { Section("Safety & permissions") {
+            if showsTab("security") { Section("Safety & permissions") {
                 // Fleet policy: the editable never/ask-first/allowed rules the
                 // Go core enforces on every agent run. The editor is a SHEET
                 // (a pure view over `commandem policy --json` + add/rm).
@@ -701,7 +706,7 @@ struct SettingsWindowView: View {
                 AutoContinueSettingsSection()
             }
             }
-            if showsTab("agents") { Section("Standing directives") {
+            if showsTab("security") { Section("Standing directives") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Agent rules (fleet-wide)")
