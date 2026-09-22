@@ -238,6 +238,15 @@ type GatePreflight struct {
 	FinishedAt       time.Time                `json:"finished_at"`
 	Checks           []PreflightCheck         `json:"checks"`
 	ProtectedInputs  []ProtectedInputSnapshot `json:"protected_inputs,omitempty"`
+	Diagnostics      []PreflightDiagnostic    `json:"diagnostics,omitempty"`
+}
+
+type PreflightDiagnostic struct {
+	Path    string `json:"path,omitempty"`
+	ClaimID string `json:"claim_id,omitempty"`
+	CheckID string `json:"check_id,omitempty"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 type PreflightCheck struct {
@@ -260,10 +269,13 @@ type ControlEvidence struct {
 }
 
 type ProtectedInputSnapshot struct {
-	Kind     ProtectedInputKind `json:"kind"`
-	Path     string             `json:"path,omitempty"`
-	Revision string             `json:"revision,omitempty"`
-	SHA256   string             `json:"sha256,omitempty"`
+	Kind           ProtectedInputKind `json:"kind"`
+	Path           string             `json:"path,omitempty"`
+	Revision       string             `json:"revision,omitempty"`
+	SHA256         string             `json:"sha256,omitempty"`
+	ExpectedSHA256 string             `json:"expected_sha256,omitempty"`
+	Status         InputStatus        `json:"status,omitempty"`
+	Detail         string             `json:"detail,omitempty"`
 }
 
 // GateResult retains claim and check identity so a receipt can explain which

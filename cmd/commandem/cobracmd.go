@@ -177,7 +177,7 @@ var verbGroupID = map[string]string{
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "week": "status", "plan": "status", "cost": "status", "tokens": "status", "projects": "status",
+	"digest": "status", "week": "status", "plan": "status", "gate": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -1124,6 +1124,15 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Plan snapshot.")
 			}, cmdPlan),
+		leafCobra("gate <show|validate|resolve|preflight> <project>",
+			"Inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",
+			func(fs *pflag.FlagSet) {
+				fs.String("id", "", "Contract id under .commandem/gates (default.json or the only contract when omitted).")
+				fs.String("file", "", "Project-relative contract path; overrides --id.")
+				fs.Bool("json", false, "Emit machine-readable JSON (show preserves unknown additive fields).")
+				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
+				fs.Bool("no-write", false, "Run preflight without saving its evidence into the contract.")
+			}, cmdGate),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {

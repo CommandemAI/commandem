@@ -1,0 +1,198 @@
+package gatecontract
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestPreflightRunsFrozenControlsAndProtectedInputs(t *testing.T) {
+	root := t.TempDir()
+	fixture := []byte("controlled input\n")
+	fixtureHash := sha256.Sum256(fixture)
+	protected := []byte("protected\n")
+	protectedHash := sha256.Sum256(protected)
+	writeTestFile(t, filepath.Join(root, "fixtures", "case.txt"), fixture)
+	writeTestFile(t, filepath.Join(root, "checks", "gate_test.go"), protected)
+	contract := preflightContract(hex.EncodeToString(fixtureHash[:]))
+	contract.ProtectedInputs = []ProtectedInput{{
+		Kind: ProtectedTest, Path: "checks/gate_test.go", SHA256: hex.EncodeToString(protectedHash[:]),
+	}}
+	contract, err := contract.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runner := func(_ context.Context, _ string, _ GateCheck, _ string, control string) CommandExecution {
+		exit := 0
+		if control == "negative" {
+			exit = 1
+		}
+		return CommandExecution{ExitCode: exit, Output: []byte(control), Duration: 10 * time.Millisecond}
+	}
+	result := Preflight(context.Background(), contract, root, time.Now(), runner)
+	if result.Status != PreflightPassed {
+		t.Fatalf("status = %q, diagnostics = %#v", result.Status, result.Diagnostics)
+	}
+	if len(result.Checks) != 1 || result.Checks[0].Negative.Observed != ControlRed || result.Checks[0].Positive.Observed != ControlGreen {
+		t.Fatalf("control evidence = %#v", result.Checks)
+	}
+	if len(result.ProtectedInputs) != 1 || result.ProtectedInputs[0].Status != InputUnchanged {
+		t.Fatalf("protected snapshots = %#v", result.ProtectedInputs)
+	}
+	if issues := ValidatePreflight(contract, result); len(issues) != 0 {
+		t.Fatalf("preflight validation: %v", issues)
+	}
+}
+
+func TestPreflightDistinguishesBehavioralMismatchAndInfrastructure(t *testing.T) {
+	root := t.TempDir()
+	fixture := []byte("fixture\n")
+	sum := sha256.Sum256(fixture)
+	writeTestFile(t, filepath.Join(root, "fixtures", "case.txt"), fixture)
+	contract := preflightContract(hex.EncodeToString(sum[:]))
+	contract, err := contract.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	greenOnly := func(_ context.Context, _ string, _ GateCheck, _ string, _ string) CommandExecution {
+		return CommandExecution{ExitCode: 0}
+	}
+	behavioral := Preflight(context.Background(), contract, root, time.Now(), greenOnly)
+	if behavioral.Status != PreflightFailed || behavioral.Checks[0].Negative.Observed != ControlGreen {
+		t.Fatalf("behavioral mismatch = %#v", behavioral)
+	}
+
+	timedOut := func(_ context.Context, _ string, _ GateCheck, _ string, _ string) CommandExecution {
+		return CommandExecution{ExitCode: -1, TimedOut: true}
+	}
+	infrastructure := Preflight(context.Background(), contract, root, time.Now(), timedOut)
+	if infrastructure.Status != PreflightInfrastructureError || infrastructure.Checks[0].Negative.Observed != ControlInfrastructureError {
+		t.Fatalf("infrastructure result = %#v", infrastructure)
+	}
+}
+
+func TestContractPathSelectionAndContainment(t *testing.T) {
+	root := t.TempDir()
+	gateDir := filepath.Join(root, filepath.FromSlash(ProjectGateDirectory))
+	writeTestFile(t, filepath.Join(gateDir, "release.json"), []byte("{}"))
+	path, err := ContractPath(root, "", "")
+	wantPath, _ := filepath.EvalSymlinks(filepath.Join(gateDir, "release.json"))
+	if err != nil || path != wantPath {
+		t.Fatalf("single contract path = %q, %v", path, err)
+	}
+	writeTestFile(t, filepath.Join(gateDir, "other.json"), []byte("{}"))
+	if _, err := ContractPath(root, "", ""); err == nil {
+		t.Fatal("multiple contracts did not require --id")
+	}
+	if _, err := ContractPath(root, "../outside", ""); err == nil {
+		t.Fatal("unsafe id was accepted")
+	}
+	if _, err := ContractPath(root, "", "../outside.json"); err == nil {
+		t.Fatal("outside explicit path was accepted")
+	}
+}
+
+func TestContractPathRejectsSymlinkEscape(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".commandem"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(root, filepath.FromSlash(ProjectGateDirectory))); err != nil {
+		t.Fatal(err)
+	}
+	writeTestFile(t, filepath.Join(outside, "release.json"), []byte("{}"))
+	if _, err := ContractPath(root, "release", ""); err == nil {
+		t.Fatal("symlinked gate directory escaped the project")
+	}
+}
+
+func TestSavePreflightPreservesUnknownAdditiveFields(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "contract.json")
+	contract := preflightContract(strings.Repeat("a", 64))
+	var err error
+	contract, err = contract.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(contract)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := strings.Replace(string(encoded), `"goal":`, `"future_root":{"enabled":true},"goal":`, 1)
+	raw = strings.Replace(raw, `"statement":`, `"future_nested":"keep","statement":`, 1)
+	writeTestFile(t, path, []byte(raw))
+	contract.Preflight = &GatePreflight{SchemaVersion: 1, Status: PreflightPassed}
+	if err := SavePreflight(path, contract); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"future_root"`, `"future_nested"`, contract.Revision, `"preflight"`} {
+		if !strings.Contains(string(updated), want) {
+			t.Fatalf("updated contract lost %s:\n%s", want, updated)
+		}
+	}
+}
+
+func TestSavePreflightRefusesConcurrentAuthoredEdit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "contract.json")
+	contract := preflightContract(strings.Repeat("a", 64))
+	contract, err := contract.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(path, contract); err != nil {
+		t.Fatal(err)
+	}
+	preflighted := contract
+	preflighted.Preflight = &GatePreflight{SchemaVersion: 1, Status: PreflightPassed}
+	contract.Title = "Edited while preflight ran"
+	if err := Save(path, contract); err != nil {
+		t.Fatal(err)
+	}
+	if err := SavePreflight(path, preflighted); err == nil || !strings.Contains(err.Error(), "changed during preflight") {
+		t.Fatalf("concurrent edit error = %v", err)
+	}
+}
+
+func preflightContract(fixtureHash string) GateContract {
+	exit := 0
+	return GateContract{
+		Format: ContractFormat, SchemaVersion: SchemaVersion, ID: "release", Title: "Release gate",
+		Project: "Example", Goal: "Prove the release check", Aggregation: AggregateAll,
+		FailurePolicy: FailureStop, Limitations: []string{"Does not prove production availability."},
+		Provenance:     Provenance{Source: ProvenanceUserAuthored, Reviewed: true},
+		MutationPolicy: MutationPolicy{Change: []string{"**"}},
+		Claims: []CompletionClaim{{
+			ID: "release-check", Statement: "The release check passes.",
+			Evidence: []EvidenceRequirement{{ID: "check-output", Kind: EvidenceTest, Description: "Bounded check output"}},
+			Checks: []GateCheck{{
+				ID: "check", Kind: CheckCommand, EvidenceIDs: []string{"check-output"},
+				Command: "./check", WorkingDirectory: ".", TimeoutSeconds: 30,
+				Expected:        CheckExpectation{ExitCode: &exit},
+				NegativeControl: &ControlSpec{Fixture: "fixtures/case.txt", FixtureSHA256: fixtureHash, Expected: ControlRed},
+				PositiveControl: &ControlSpec{Fixture: "fixtures/case.txt", FixtureSHA256: fixtureHash, Expected: ControlGreen},
+			}},
+		}},
+	}
+}
+
+func writeTestFile(t *testing.T, path string, data []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
