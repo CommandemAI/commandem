@@ -6093,11 +6093,19 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     done = true
 
   [[mission.task]]
+    title = "Polish the Thinking box with canonical casing and italic summary presentation"
+    done = true
+
+  [[mission.task]]
     title = "Roll out Command Center, Matrix, Monitor, Experiments, and Replay consistently"
 
   [[mission.comment]]
     text = "2026-09-21 owner naming decision: keep Monitor and Experiments literal. Monitor spans services, providers, approvals, gates, and runs beyond the Fleet; Experiments must remain comfortable reporting null or inconclusive results, while Proof Lab implies an outcome. Command + Proof remains the narrative, not a requirement to brand every destination."
     at = "2026-09-21T22:35:12Z"
+
+  [[mission.comment]]
+    text = "2026-09-22 Thinking presentation polish. Trigger: the owner screenshot showed lowercase `thinking` and literal Codex `**summary**` delimiters inside the reasoning box. Evidence: both live and settled thinking renderers already selected italic typography but bypassed Markdown parsing, so the stored delimiters leaked into the UI; Conversation Appearance exposed visibility and icon controls but not formatting. Mechanism: provider Markdown was displayed as plain text despite the component's existing italic design. Change: capitalize the visible Thinking label and strip only complete, non-empty strong-emphasis pairs in a shared display-only transform used by both renderers, preserving stored transcripts and unmatched/literal stars. Verification is covered by focused presentation and TextKit typography assertions plus the transcript/snapshot suite."
+    at = "2026-09-22T09:51:16-04:00"
 
   [[mission.comment]]
     text = "2026-09-21 owner naming decision: Matrix replaces Command Graph/Connections as the user-facing relationship view. Use Matrix without 'The' to avoid film-franchise and protocol confusion; retain a plain subtitle during onboarding and empty states. Typed structural, evidentiary, inferred, and measured edges preserve the causal boundary."

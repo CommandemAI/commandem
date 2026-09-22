@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import CommandemMenuBar
 
@@ -63,6 +64,31 @@ final class TranscriptToolRunTests: XCTestCase {
                                        policy: .init(canRetry: false, expanded: [],
                                                      expandedTools: [long.id]))
         XCTAssertTrue(open.string.contains("FINAL-CONCLUSION"), "arrowhead expands in place")
+    }
+
+    func testThinkingPresentationUsesItalicTextWithoutRawBoldMarkers() {
+        let stored = "**Inspecting the parser**\n\n**Designing the fix**"
+        XCTAssertEqual(ThinkingPresentation.title, "Thinking")
+        XCTAssertEqual(ThinkingPresentation.text(stored),
+                       "Inspecting the parser\n\nDesigning the fix")
+        XCTAssertEqual(ThinkingPresentation.text("literal **** separator"),
+                       "literal **** separator", "literal stars are not guessed away")
+        XCTAssertEqual(ThinkingPresentation.text("unclosed **marker"),
+                       "unclosed **marker", "incomplete Markdown remains visible")
+
+        let thought = msg("thinking", stored)
+        let rendered = TranscriptDoc.build(
+            [msg("user", "go"), thought, msg("assistant", "ok")],
+            style: style,
+            newMarker: nil,
+            policy: .init(canRetry: false, expanded: [], expandedTools: [])
+        )
+        XCTAssertTrue(rendered.string.contains("Inspecting the parser"))
+        XCTAssertFalse(rendered.string.contains("**"), "settled rows hide Markdown delimiters")
+        let range = (rendered.string as NSString).range(of: "Inspecting the parser")
+        let font = rendered.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont
+        XCTAssertTrue(font?.fontDescriptor.symbolicTraits.contains(.italic) == true,
+                      "thinking summaries render as italics")
     }
 
     @MainActor func testLiveThinkingCommitsIntoHistoryBeforeTheReply() {

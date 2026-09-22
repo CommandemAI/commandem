@@ -403,7 +403,8 @@ enum TranscriptDoc {
                 if let link { a[.link] = link }
                 return NSAttributedString(string: s, attributes: a)
             }
-            let overPreview = m.text.count > thinkingPreviewCap
+            let displayText = ThinkingPresentation.text(m.text)
+            let overPreview = displayText.count > thinkingPreviewCap
             out.append(thinkRun("\u{2733} Thinking"))
             if overPreview {
                 out.append(thinkRun(expandedTool ? "  \u{25B4}" : "  \u{25BE}",
@@ -416,7 +417,7 @@ enum TranscriptDoc {
                 .paragraphStyle: para(spacing: 2),
             ]
             if expandedTool || !overPreview {
-                let slice = DisplaySlice.head(m.text, cap: DisplaySlice.rowCap)
+                let slice = DisplaySlice.head(displayText, cap: DisplaySlice.rowCap)
                 out.append(NSAttributedString(string: String(slice.shown) + "\n", attributes: bodyAttrs))
                 if slice.hidden > 0 {
                     out.append(chrome("… +\(slice.hidden) more chars\n",
@@ -425,9 +426,9 @@ enum TranscriptDoc {
             } else {
                 // Preview slices at a word boundary near the cap so the
                 // visible thought reads as prose, not a mid-word chop.
-                var cut = m.text.index(m.text.startIndex, offsetBy: thinkingPreviewCap)
-                if let sp = m.text[..<cut].lastIndex(of: " ") { cut = sp }
-                out.append(NSAttributedString(string: String(m.text[..<cut]) + " \u{2026}\n",
+                var cut = displayText.index(displayText.startIndex, offsetBy: thinkingPreviewCap)
+                if let sp = displayText[..<cut].lastIndex(of: " ") { cut = sp }
+                out.append(NSAttributedString(string: String(displayText[..<cut]) + " \u{2026}\n",
                                               attributes: bodyAttrs))
             }
 

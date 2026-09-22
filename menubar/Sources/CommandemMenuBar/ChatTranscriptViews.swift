@@ -795,6 +795,23 @@ enum LiveTextCap {
     }
 }
 
+/// Shared presentation contract for live and settled reasoning rows. Thinking
+/// is intentionally italic rather than a miniature Markdown document. Some
+/// providers still wrap their summaries in Markdown bold markers, so remove
+/// only complete, non-empty strong-emphasis pairs for display. Stored
+/// transcripts remain byte-exact; unmatched and literal stars stay visible.
+enum ThinkingPresentation {
+    static let title = "Thinking"
+
+    static func text(_ text: String) -> String {
+        text.replacingOccurrences(
+            of: #"\*\*(?=\S)(.+?)(?<=\S)\*\*"#,
+            with: "$1",
+            options: .regularExpression
+        )
+    }
+}
+
 struct ChatThinkingIndicator: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text == rhs.text && lhs.provider == rhs.provider
@@ -805,10 +822,11 @@ struct ChatThinkingIndicator: View, Equatable {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.xs) {
-            Label("thinking", systemImage: "brain")
+            Label(ThinkingPresentation.title, systemImage: "brain")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            let t = LiveTextCap.tail(CommandemChat.readableThinkingText(text, provider: provider))
+            let readable = CommandemChat.readableThinkingText(text, provider: provider)
+            let t = LiveTextCap.tail(ThinkingPresentation.text(readable))
             if t.hidden > 0 {
                 Text("… earlier thinking hidden (\(t.hidden) chars)")
                     .font(.caption2).foregroundStyle(.tertiary)
