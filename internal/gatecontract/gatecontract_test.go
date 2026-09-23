@@ -223,3 +223,32 @@ func hasIssue(issues ValidationIssues, path, code string) bool {
 	}
 	return false
 }
+
+func TestReadinessNeedsReview(t *testing.T) {
+	contract, err := DecodeContract(fixture(t, "contract-needs-review-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := ValidateContract(contract); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	if got := contract.Readiness(time.Now(), 0); got != ReadinessNeedsReview {
+		t.Fatalf("draft readiness = %s", got)
+	}
+	contract, err = contract.WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preflight, err := DecodePreflight(fixture(t, "preflight-v1.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	preflight.ContractRevision = contract.Revision
+	contract.Preflight = &preflight
+	if issues := ValidatePreflight(contract, preflight); len(issues) != 0 {
+		t.Fatal(issues)
+	}
+	if got := contract.Readiness(preflight.FinishedAt, 0); got != ReadinessNeedsReview {
+		t.Fatalf("passing evidence readiness = %s", got)
+	}
+}

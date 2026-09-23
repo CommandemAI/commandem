@@ -66,7 +66,32 @@ func TestGateValidateResolvePreflightAndShow(t *testing.T) {
 	if code, out := execVerb(t, "gate", "resolve", "GateFixture", "--json"); code != 0 || !strings.Contains(out, `"revision": "sha256:`) {
 		t.Fatalf("resolve code=%d output=%s", code, out)
 	}
-	if code, out := execVerb(t, "gate", "preflight", "GateFixture", "--json"); code != 0 {
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, flags := range [][]string{nil, {"--json"}, {"--no-write"}, {"--apply", "--no-write"}} {
+		args := append([]string{"gate", "preflight", "GateFixture"}, flags...)
+		code, out := execVerb(t, args...)
+		if code != 0 {
+			t.Fatalf("dry preflight %v: code=%d output=%s", flags, code, out)
+		}
+		if len(flags) == 0 && !strings.Contains(out, "nothing was written") {
+			t.Fatalf("missing dry-run disclosure: %s", out)
+		}
+		if strings.Contains(strings.Join(flags, " "), "--no-write") && !strings.Contains(out, "deprecated") {
+			t.Fatalf("missing deprecation note: %s", out)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || string(after) != string(before) {
+			t.Fatalf("dry preflight changed contract: %v", err)
+		}
+		entries, err := os.ReadDir(filepath.Dir(path))
+		if err != nil || len(entries) != 1 {
+			t.Fatalf("dry preflight changed gate directory: %v, %v", entries, err)
+		}
+	}
+	if code, out := execVerb(t, "gate", "preflight", "GateFixture", "--apply", "--json"); code != 0 {
 		t.Fatalf("preflight code=%d output=%s", code, out)
 	} else {
 		var result gateCLIResult
@@ -80,6 +105,22 @@ func TestGateValidateResolvePreflightAndShow(t *testing.T) {
 	if code, out := execVerb(t, "gate", "show", "GateFixture", "--json"); code != 0 || !strings.Contains(out, `"preflight"`) {
 		t.Fatalf("show code=%d output=%s", code, out)
 	}
+	contract.Provenance.Reviewed = false
+	if err := gatecontract.Save(path, contract); err != nil {
+		t.Fatal(err)
+	}
+	before, err = os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "gate", "preflight", "GateFixture", "--apply", "--json"); code == 0 || !strings.Contains(out, "needs_review") {
+		t.Fatalf("unreviewed preflight code=%d output=%s", code, out)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("unreviewed preflight changed contract: %v", err)
+	}
+
 }
 
 func TestGateRefusesProjectMismatchAndOutsideFile(t *testing.T) {

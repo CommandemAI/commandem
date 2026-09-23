@@ -404,6 +404,9 @@ func (c GateContract) Readiness(now time.Time, maxAge time.Duration) Readiness {
 	if c.ID == "" {
 		return ReadinessMissing
 	}
+	if !c.Provenance.Reviewed {
+		return ReadinessNeedsReview
+	}
 	revision, err := c.ComputeRevision()
 	if err != nil || c.Revision == "" {
 		return ReadinessDraft

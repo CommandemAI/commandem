@@ -24,7 +24,7 @@ type gateCLIResult struct {
 	Contract         *gatecontract.GateContract    `json:"contract,omitempty"`
 	Preflight        *gatecontract.GatePreflight   `json:"preflight,omitempty"`
 	Issues           gatecontract.ValidationIssues `json:"issues"`
-	Written          bool                          `json:"written,omitempty"`
+	Written          bool                          `json:"written"`
 }
 
 func cmdGate(cmd *cobra.Command, args []string) int {
@@ -73,7 +73,7 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 	case "validate":
 		return emitGateResult(cmd, result, len(issues) == 0)
 	case "resolve":
-		if len(issues) != 0 {
+		if len(result.Issues) != 0 {
 			return emitGateResult(cmd, result, false)
 		}
 		resolved, resolveErr := contract.WithRevision()
@@ -85,7 +85,15 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 		result.Readiness = resolved.Readiness(time.Now(), maxAge)
 		return emitGateResult(cmd, result, true)
 	case "preflight":
-		if len(issues) != 0 {
+		noWrite, _ := cmd.Flags().GetBool("no-write")
+		apply, _ := cmd.Flags().GetBool("apply")
+		if cmd.Flags().Changed("no-write") {
+			fmt.Fprintln(os.Stderr, "commandem: --no-write is deprecated; preflight now defaults to no writes (use --apply to save evidence).")
+		}
+		if !contract.Provenance.Reviewed {
+			result.Issues = append(result.Issues, gatecontract.ValidationIssue{Path: "/provenance/reviewed", Code: "needs_review", Message: "review the contract before preflight"})
+		}
+		if len(result.Issues) != 0 {
 			return emitGateResult(cmd, result, false)
 		}
 		resolved, resolveErr := contract.WithRevision()
@@ -100,8 +108,7 @@ func cmdGate(cmd *cobra.Command, args []string) int {
 		result.Contract = &resolved
 		result.Preflight = &preflight
 		result.Readiness = resolved.Readiness(time.Now(), maxAge)
-		noWrite, _ := cmd.Flags().GetBool("no-write")
-		if !noWrite {
+		if apply && !noWrite {
 			if saveErr := gatecontract.SavePreflight(path, resolved); saveErr != nil {
 				result.Issues = append(result.Issues, gatecontract.ValidationIssue{Path: "/", Code: "write", Message: saveErr.Error()})
 				return emitGateResult(cmd, result, false)
@@ -166,6 +173,9 @@ func emitGateResult(cmd *cobra.Command, result gateCLIResult, ok bool) int {
 			if result.Written {
 				fmt.Println("  saved preflight evidence")
 			}
+		}
+		if result.Action == "preflight" && !result.Written {
+			fmt.Println("  nothing was written; use --apply to save preflight evidence")
 		}
 		for _, validation := range result.Issues {
 			fmt.Printf("  - %s: %s [%s]\n", validation.Path, validation.Message, validation.Code)
