@@ -64,6 +64,15 @@ final class NotificationCenterTests: XCTestCase {
 
     // MARK: merge ranking
 
+    // 2026-09-22 audit F1: the app-lifetime badge poll spawned `inbox --json`
+    // every 25 s, a 7.5 s `gh` fan-out. The background cadence must pass
+    // --no-prs; an on-demand pane refresh keeps the PR items.
+    func testBackgroundPollSkipsPRFanOut() {
+        XCTAssertFalse(NotificationCenterStore.backgroundIncludesPRs)
+        XCTAssertEqual(CommandemInbox.arguments(includePRs: false), ["inbox", "--json", "--no-prs"])
+        XCTAssertEqual(CommandemInbox.arguments(includePRs: true), ["inbox", "--json"])
+    }
+
     func testUpdatePinnedTopThenUrgencyOrder() {
         let items = NotificationCenterView.merge(
             inbox: [Self.inboxItem(kind: "plan", urgency: 70, project: "p1", ref: "r1"),

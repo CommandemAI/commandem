@@ -28,8 +28,15 @@ enum CommandemInbox {
         let total: Int
     }
 
-    static func fetch(commandemPath: String?) async -> Report? {
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["inbox", "--json"])
+    /// `inbox --json` fans out `gh` across every registered repo to find PRs
+    /// awaiting review (measured 7.5 s on a 40-repo registry vs 0.04 s with
+    /// `--no-prs`). A background badge poll must never pay that on a tick.
+    static func arguments(includePRs: Bool) -> [String] {
+        includePRs ? ["inbox", "--json"] : ["inbox", "--json", "--no-prs"]
+    }
+
+    static func fetch(commandemPath: String?, includePRs: Bool = true) async -> Report? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath, arguments(includePRs: includePRs))
         guard let data = r.output.data(using: .utf8) else { return nil }
         return decodeJSON(Report.self, from: data, context: "inbox")
     }

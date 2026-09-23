@@ -118,6 +118,9 @@ final class NotificationCenterStore {
     @ObservationIgnored var onPresentationChange: (() -> Void)?
 
     static let pollInterval: TimeInterval = 25
+    /// The app-lifetime poll only badges a count; the PR fan-out runs when the
+    /// pane refreshes on demand (2026-09-22 audit F1).
+    static let backgroundIncludesPRs = false
     private static let coalesceWindow: TimeInterval = 2
 
     init(defaults: UserDefaults = .standard) {
@@ -153,20 +156,20 @@ final class NotificationCenterStore {
         guard pollTask == nil else { return }
         pollTask = Task { @MainActor [weak self, weak model] in
             guard let self, let model else { return }
-            await refresh(model: model, force: true)
+            await refresh(model: model, force: true, includePRs: Self.backgroundIncludesPRs)
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: UInt64(Self.pollInterval * 1_000_000_000))
                 guard !Task.isCancelled else { break }
-                await refresh(model: model, force: true)
+                await refresh(model: model, force: true, includePRs: Self.backgroundIncludesPRs)
             }
         }
     }
 
-    func refresh(model: CommandemModel, force: Bool) async {
+    func refresh(model: CommandemModel, force: Bool, includePRs: Bool = true) async {
         if !force, Date().timeIntervalSince(lastFetch) < Self.coalesceWindow { return }
         lastFetch = Date()
         loading = true
-        async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath)
+        async let inbox = CommandemInbox.fetch(commandemPath: model.commandemPath, includePRs: includePRs)
         async let board = CommandemBoard.unread(commandemPath: model.commandemPath)
         async let blocked = Self.fetchDenials(commandemPath: model.commandemPath)
         let (inboxResult, boardResult, blockedResult) = await (inbox, board, blocked)
