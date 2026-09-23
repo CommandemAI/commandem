@@ -38,6 +38,7 @@ import (
 	"github.com/CommandemAI/commandem/internal/incognito"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/policy"
+	"github.com/CommandemAI/commandem/internal/privacyreceipt"
 	"github.com/CommandemAI/commandem/internal/reseed"
 	"github.com/CommandemAI/commandem/internal/sources/claude"
 	"github.com/CommandemAI/commandem/internal/store"
@@ -438,7 +439,11 @@ type ChatOpts struct {
 	// Incognito disables Commandem-owned conversational persistence and asks a
 	// verified provider adapter not to persist its session. Unsupported
 	// providers refuse instead of silently degrading.
-	Incognito     bool
+	Incognito bool
+	// PrivacyMode distinguishes ordinary Incognito retention from Strict
+	// Privacy, which also requires a local or no-training Profile at the
+	// provider-neutral Data Use Gate. Empty means standard for compatibility.
+	PrivacyMode   string
 	incognitoRoot string
 	// PrivacyAcknowledged records a human's explicit approval of a reviewable
 	// Data Use Gate decision. It is never honored for Unattended launches.
@@ -1436,8 +1441,22 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		}
 		opts.incognitoRoot = privateSession.Root()
 		defer func() {
-			if err := privateSession.EndAndPurge(); err != nil {
-				retErr = errors.Join(retErr, fmt.Errorf("incognito End & Purge: %w", err))
+			purgeErr := privateSession.EndAndPurge()
+			decision, rule := "purged", "verified End and Purge removed the ephemeral artifact inventory"
+			retention := opts.PrivacyMode
+			if retention == "" {
+				retention = "incognito"
+			}
+			if purgeErr != nil {
+				decision, rule = "purge_failed", "End and Purge could not verify artifact deletion"
+				retErr = errors.Join(retErr, fmt.Errorf("incognito End & Purge: %w", purgeErr))
+			}
+			if err := privacyreceipt.Append(privacyreceipt.Receipt{
+				TriggerKind: "incognito_end", Project: opts.Project, Provider: "claude", Account: opts.Account,
+				Posture: "not_re_evaluated", Retention: retention,
+				Decision: decision, Rule: rule,
+			}); err != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("incognito purge receipt: %w", err))
 			}
 		}()
 	}
