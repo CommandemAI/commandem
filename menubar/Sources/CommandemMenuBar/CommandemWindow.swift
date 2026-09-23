@@ -366,6 +366,7 @@ struct CommandemWindowView: View {
     @State private var showHealth = false
     @State private var showMonitor = false
 	@State private var showExperiments = false
+	@State private var showAutomations = false
     // The unified notification center (phase 138) is hosted as a SUPER-PANE
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
@@ -871,6 +872,7 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
             PaletteCommand(title: "Engineering health") { showHealth = true },
             PaletteCommand(title: ProductWorkspace.monitor.title) { showMonitor = true },
+            PaletteCommand(title: ProductWorkspace.automations.title) { showAutomations = true },
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
                 showAllGraph = true
             },
@@ -2139,6 +2141,9 @@ struct CommandemWindowView: View {
                 Button { showMonitor = true } label: {
                     Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
                 }
+                Button { showAutomations = true } label: {
+                    Text(ProductWorkspace.automations.title)
+                }
                 Button { showAllGraph = true } label: {
                     Text(ProductWorkspace.matrix.title)
                 }
@@ -2521,6 +2526,9 @@ struct CommandemWindowView: View {
             }
 			.sheet(isPresented: $showExperiments) {
 				ExperimentsView(model: model)
+			}
+			.sheet(isPresented: $showAutomations) {
+				AutomationsView(model: model)
 			}
             .sheet(isPresented: $showApprovals) {
                 ApprovalsInboxView(model: model)
@@ -3010,6 +3018,7 @@ struct CommandemWindowView: View {
             case "health": showHealth = true
             case "monitor": showMonitor = true
 			case "experiments": showExperiments = true
+			case "automations": showAutomations = true
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "inbox": showInbox = true

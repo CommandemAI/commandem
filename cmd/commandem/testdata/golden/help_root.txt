@@ -161,6 +161,7 @@ Registry & hygiene:
   workspace              Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.
 
 Channels & servers:
+  automations            Versioned triggers, schedules, effects, quota posture, and exact-revision history.
   control                HTTP control surface (loopback-only, bearer-token, read-only verbs).
   mcp                    Attach ANY MCP server to a project (`mcp add|ls|rm <project>`), or run commandem's own MCP server over stdio (bare; --install-desktop wires Claude Desktop).
   node                   Run the Outpost: this binary headless on your own always-on box (VPS/home server) -- hosts web + runner, clones repos, BYO subscription. Works with your Mac closed.
