@@ -19,6 +19,7 @@ enum ReplayDoc {
         let truncated: Bool?
         let dropped: Int?
         let comparison: Comparison?
+        let context_manifest_ref: String?
     }
     struct Run: Decodable { let run_id: String; let project: String; let phase: String }
     struct Ref: Decodable, Equatable { let kind: String; let id: String; let url: String? }
@@ -144,6 +145,7 @@ struct ReplayView: View {
     @State private var mode: ReplayDoc.ViewMode = .timeline
     @State private var compareRunID: String
     @State private var loading = false
+    @State private var contextTarget: (owner: String, turn: Int)?
 
     init(model: CommandemModel, runID: String, compareRunID: String? = nil,
          previewSnapshot: ReplayDoc.Snapshot? = nil) {
@@ -207,6 +209,9 @@ struct ReplayView: View {
                                 NSPasteboard.general.setString("\(ref.kind):\(ref.id)", forType: .string)
                                 model.flash("Copied source identity")
                             }
+                            if ref.kind == "context_manifest", let target = contextTarget(from: ref.id) {
+                                Button("Open Context inspector") { contextTarget = target }
+                            }
                         }
                     } else {
                         Text("Select an event in the Replay document.").foregroundStyle(.secondary)
@@ -218,6 +223,11 @@ struct ReplayView: View {
         .frame(minWidth: 860, idealWidth: 1040, minHeight: 520, idealHeight: 680)
         .onChange(of: mode) { _ in rebuild() }
         .task { if previewSnapshot == nil { await load() } }
+        .sheet(isPresented: Binding(get: { contextTarget != nil }, set: { if !$0 { contextTarget = nil } })) {
+            if let target = contextTarget {
+                ContextInspectorView(model: model, owner: target.owner, turn: target.turn)
+            }
+        }
     }
 
     private func rebuild() {
@@ -242,5 +252,11 @@ struct ReplayView: View {
             selectedEventID = decoded.events.first?.id
         }
         rebuild()
+    }
+
+    private func contextTarget(from value: String) -> (owner: String, turn: Int)? {
+        let pieces = value.split(separator: "/", omittingEmptySubsequences: true)
+        guard pieces.count >= 2, let turn = Int(pieces.last!) else { return nil }
+        return (pieces.dropLast().joined(separator: "/"), turn)
     }
 }

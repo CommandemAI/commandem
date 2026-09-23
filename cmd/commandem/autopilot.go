@@ -642,9 +642,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// the first turn -- the one that sets the run's frame -- ran bare. Appended
 	// to the PROMPT only; the recorded goal/receipt stays the user's text.
 	promptGoal := goal + "\n" + strings.TrimSpace(continuation.HonestClause())
+	var stateSeed string
+	var memoryCapture memorySeedCapture
 	if useSeed {
-		stateSeed := buildStateSeed(cfg)
-		memorySeed, n := buildMemorySeed(goal, 5)
+		stateSeed = buildStateSeed(cfg)
+		memoryCapture = buildMemorySeedTrace(goal, 3, 7)
+		memorySeed, n := memoryCapture.Text, len(memoryCapture.Delivered)
 		var prefix strings.Builder
 		if stateSeed != "" {
 			prefix.WriteString(stateSeed)
@@ -663,6 +666,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	} else if useWorktree {
 		promptGoal += "\nDo not run git commit yourself. Commandem owns the isolated worktree and will run the repository hooks and commit your changes after the run; finish by reporting the completed work."
 	}
+	contextSeq := 0
+	turn = withContextCapture(turn, binding, turnContextCapture{
+		RunID: func() string { return runIDSlot }, Project: cfg.Name, WorkingDir: runDir,
+		FirstTask: goal, FirstPrompt: promptGoal, StateSeed: stateSeed, Memory: memoryCapture,
+		Sequence: &contextSeq,
+	})
 
 	runStart := time.Now()
 	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)

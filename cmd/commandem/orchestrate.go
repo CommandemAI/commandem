@@ -465,6 +465,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 		hooks.Escalate = roleEscalation(*cfg, w.Dir, verifyCmd, memLimit, allowWeb, allowList, binding.Account)
 		workerGoal := readOnlyGoal(st.Task, readOnly)
+		contextSeq := 0
+		turn = withContextCapture(turn, binding, turnContextCapture{
+			RunID: func() string { return rec.RunID }, Project: cfg.Name, WorkingDir: w.Dir,
+			FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
+		})
 		out := autopilot.Run(ctx, autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
@@ -1140,8 +1145,14 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				}
 			}
 			hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow, binding.Account)
+			workerGoal := readOnlyGoal(st.Task, o.readOnly)
+			contextSeq := 0
+			turn = withContextCapture(turn, binding, turnContextCapture{
+				RunID: func() string { return rec.RunID }, Project: p.Name, WorkingDir: w.Dir,
+				FirstTask: st.Task, FirstPrompt: workerGoal, Sequence: &contextSeq,
+			})
 			out := autopilot.Run(ctx, autopilot.Config{
-				Goal: readOnlyGoal(st.Task, o.readOnly), MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
+				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
 			applyLimitOutcome(rec, out.Err, limitRule)
 			var readOnlyDivergence []string

@@ -534,6 +534,9 @@ final class CommandemChat {
     }
     var permissionCommandemPath: String? { lastStartArgs?.commandemPath }
     private var approvalConversationID = UUID().uuidString
+    /// Stable Commandem-owned identity used by approvals and context manifests.
+    /// Provider session ids may change during fallback or resume; this id does not.
+    var contextOwnerID: String { approvalConversationID }
     private var lastStartArgs: StartArgs?
     private var sessionPreferenceKey: String {
         let base = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
