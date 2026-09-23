@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -669,6 +671,34 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		})
 		return true
 	}
+	var gateResult *gatecontract.GateResult
+	if run.GateContract != nil {
+		statusCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
+		statusCmd.Dir = runDir
+		statusOut, statusErr := statusCmd.Output()
+		if statusErr != nil {
+			run.Phase = agents.Failed
+			run.Reason = "gate-infrastructure-error"
+			run.Err = "gate could not inspect worktree diff: " + statusErr.Error()
+			_ = store.PutRun(run)
+			logf("run %s: %s", run.RunID, run.Err)
+			return true
+		}
+		result := gatecontract.Evaluate(ctx, *run.GateContract, runDir, run.RunID, len(bytes.TrimSpace(statusOut)) > 0, nil)
+		gateResult = &result
+		if result.Status != gatecontract.ResultPassed {
+			run.Phase = agents.Failed
+			run.Reason = "gate-" + string(result.Status)
+			run.Err = "evidence-backed gate " + string(result.Status)
+			_ = store.PutRun(run)
+			logf("run %s: gate %s revision %s -> %s", run.RunID, result.ContractID, result.ContractRevision, result.Status)
+			_ = agents.AppendReceipt(agents.Receipt{Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
+				Kind: "runner", Model: run.Model, Reason: run.Reason, DurationS: durS, CostUSD: execCost,
+				RunID: run.RunID, SessionID: sessionID, Gate: gateResult})
+			return true
+		}
+		logf("run %s: gate %s passed %d claim(s)", run.RunID, result.ContractID, len(result.Claims))
+	}
 	// Verify gate: per-task VerifyCmd takes precedence over the global flag.
 	if effectiveVerify != "" {
 		vc := exec.CommandContext(ctx, "sh", "-c", effectiveVerify)
@@ -720,6 +750,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		Reason: "done", DurationS: durS, CostUSD: execCost,
 		FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
+		Gate: gateResult,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return true

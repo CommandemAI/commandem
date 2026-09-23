@@ -28,6 +28,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/monitor"
 	"github.com/Scarcrux/commandem/internal/rules"
@@ -226,6 +227,7 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		return nil, err
 	}
 	var out []observeSignal
+	quotaIndex := make(map[string]int)
 	for _, run := range store.ListRuns() {
 		if run == nil {
 			continue
@@ -244,9 +246,16 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 			severity = "healthy"
 		}
 		evidence := "queue phase " + string(run.Phase)
-		if run.Reason == "quota_exhausted" {
+		if run.Reason == "quota_exhausted" || run.Phase == agents.WaitingQuota {
 			severity = "critical"
-			evidence = "Profile " + run.Account + " exhausted provider quota"
+			if run.Phase == agents.WaitingQuota {
+				severity = "warning"
+			}
+			window := run.QuotaWindow
+			if window == "" {
+				window = "unknown"
+			}
+			evidence = "Profile " + run.Account + " exhausted " + window + " provider quota"
 			if run.QuotaResetAt != "" {
 				evidence += "; reset " + run.QuotaResetAt
 			}
@@ -260,13 +269,29 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		if run.Err != "" {
 			evidence += ": " + secrets.Apply(run.Err)
 		}
-		out = append(out, observeSignal{
+		signal := observeSignal{
 			ID: "run:" + run.RunID, Source: "runs", Kind: "run", State: string(run.Phase), Severity: severity,
 			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: now.Add(observeSourceTTL("runs")),
 			Project: run.Project, Agent: run.Agent, Provider: run.Agent, Account: run.Account,
 			Node: run.Node, CorrelationKey: "project:" + run.Project,
 			References: signalRefs(observeReference{Kind: "run", ID: run.RunID}), Actions: actions,
-		})
+		}
+		if run.Reason == "quota_exhausted" || run.Phase == agents.WaitingQuota {
+			window := run.QuotaWindow
+			if window == "" {
+				window = "unknown"
+			}
+			key := run.Agent + ":" + run.Account + ":" + window + ":" + run.QuotaResetAt
+			signal.ID = "quota:" + key
+			signal.Kind = "quota"
+			signal.CorrelationKey = "quota:" + run.Agent + ":" + run.Account + ":" + window
+			if i, ok := quotaIndex[key]; ok {
+				out[i] = signal
+				continue
+			}
+			quotaIndex[key] = len(out)
+		}
+		out = append(out, signal)
 	}
 	return out, nil
 }
@@ -282,7 +307,7 @@ func observeRunActions(run *agents.AgentRun) []string {
 		}
 	case agents.AwaitingApproval, agents.Planned:
 		actions = append(actions, "approve", "stop")
-	case agents.Queued, agents.Planning, agents.Executing, agents.Running:
+	case agents.Queued, agents.Planning, agents.Executing, agents.Running, agents.WaitingQuota:
 		actions = append(actions, "stop")
 	}
 	return actions
@@ -517,6 +542,17 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 		if receipt.VacuousVerify || receipt.TestsRestored > 0 {
 			state, severity = "integrity-warning", "critical"
 		}
+		if receipt.Gate != nil {
+			state = "gate-" + string(receipt.Gate.Status)
+			switch receipt.Gate.Status {
+			case gatecontract.ResultPassed:
+				severity = "healthy"
+			case gatecontract.ResultInconclusive:
+				severity = "warning"
+			default:
+				severity = "critical"
+			}
+		}
 		if receipt.Reason == "quota_exhausted" {
 			state, severity = "quota_exhausted", "critical"
 		} else if receipt.FailoverFrom != "" {
@@ -541,9 +577,15 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 		if receipt.GradeDetail != "" {
 			evidence = receipt.GradeDetail
 		}
+		if receipt.Gate != nil {
+			evidence = fmt.Sprintf("gate %s %s: %d claim(s); revision %s", receipt.Gate.ContractID, receipt.Gate.Status, len(receipt.Gate.Claims), receipt.Gate.ContractRevision)
+		}
 		refs := signalRefs(observeReference{Kind: "receipt", ID: id})
 		if receipt.RunID != "" {
 			refs = append(refs, observeReference{Kind: "run", ID: receipt.RunID})
+		}
+		if receipt.Gate != nil {
+			refs = append(refs, observeReference{Kind: "contract", ID: receipt.Gate.ContractRevision})
 		}
 		out = append(out, observeSignal{
 			ID: "receipt:" + id, Source: "receipts", Kind: "receipt", State: state, Severity: severity,

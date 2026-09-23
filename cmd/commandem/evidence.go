@@ -8,6 +8,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
@@ -24,12 +25,13 @@ type evidenceDecision struct {
 }
 
 type runEvidenceBundle struct {
-	SchemaVersion   int                `json:"schema_version"`
-	GeneratedAt     time.Time          `json:"generated_at"`
-	Run             agents.AgentRun    `json:"run"`
-	Receipt         *agents.Receipt    `json:"receipt,omitempty"`
-	PolicyDecisions []evidenceDecision `json:"policy_decisions"`
-	Bus             []a2a.LedgerEntry  `json:"bus"`
+	SchemaVersion   int                      `json:"schema_version"`
+	GeneratedAt     time.Time                `json:"generated_at"`
+	Run             agents.AgentRun          `json:"run"`
+	Receipt         *agents.Receipt          `json:"receipt,omitempty"`
+	Gate            *gatecontract.GateResult `json:"gate,omitempty"`
+	PolicyDecisions []evidenceDecision       `json:"policy_decisions"`
+	Bus             []a2a.LedgerEntry        `json:"bus"`
 }
 
 func cmdEvidence(cmd *cobra.Command, args []string) int {
@@ -70,6 +72,9 @@ func cmdEvidence(cmd *cobra.Command, args []string) int {
 		Receipt:         receipt,
 		PolicyDecisions: evidenceDecisionsFor(*run, readEvidenceDecisions()),
 		Bus:             busEventsFor(*run, a2a.Ledger(500)),
+	}
+	if receipt != nil {
+		bundle.Gate = receipt.Gate
 	}
 	if bundle.Bus == nil {
 		bundle.Bus = []a2a.LedgerEntry{}

@@ -1,6 +1,7 @@
 # Mission design: evidence-backed Gate Composer
 
-Status: v1 shared contract and CLI/preflight shipped; runner, receipt, and UI adapters pending
+Status: v1 contract, CLI/preflight, runner, receipt/evidence, and Monitor
+projection shipped; Plan composer and full end-to-end state matrix pending
 
 Foundation reference: `docs/gate-contract-v1.md`. The provider-neutral Go
 model lives in `internal/gatecontract`; versioned cross-layer fixtures live in
@@ -199,13 +200,23 @@ run green.
 6. Add Monitor signals and the receipt evidence inspector for rejected,
    tampered, vacuous, inconclusive, and infrastructure outcomes.
 
-Items 1 and 2 are shipped. Project-owned contracts live in
+Items 1 through 4 and the Monitor signal projection from item 6 are shipped.
+Project-owned contracts live in
 `.commandem/gates/<id>.json`; `commandem gate show|validate|resolve|preflight`
 is the canonical non-agent lifecycle surface. Preflight content-addresses
 fixtures and outputs, distinguishes behavioral control failure from
 infrastructure failure, refuses project-path and symlink escapes, preserves
 unknown additive JSON fields, and uses a compare-and-swap write so an authored
 edit racing the check cannot receive stale evidence.
+
+`enqueue --gate <id>` now accepts only a resolved, reviewed, preflight-ready
+contract and freezes its full definition and revision onto the queued run. The
+runner evaluates the frozen copy in the completed worktree and writes the same
+typed `GateResult` into the receipt and evidence bundle; Monitor projects that
+result without reinterpreting it. A broad dispatch that cannot preserve a
+single exact contract is refused. The remaining product work is the Plan
+composer/readiness UI and a product-level fixture covering every result state
+from dispatch through inspection.
 
 ## Acceptance evidence
 

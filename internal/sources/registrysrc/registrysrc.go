@@ -101,7 +101,7 @@ func runPriority(p agents.Phase) int {
 	switch p {
 	case agents.AwaitingApproval, agents.Killed:
 		return 4
-	case agents.Planning, agents.Executing:
+	case agents.Planning, agents.Executing, agents.WaitingQuota:
 		return 3
 	case agents.Queued:
 		return 2

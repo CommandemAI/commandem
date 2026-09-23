@@ -264,3 +264,19 @@ running run's behavior; the next run reads the new rule).
   `failover = ["account:b"]` it continues on `b`.
 - Editing the rule while a run is parked does not change that run's
   action (pin test).
+
+### Implementation boundary, 2026-09-23
+
+The versioned resolver, settings/project/session precedence, per-window
+actions, source attribution, and stable revision pin are implemented.
+`commandem limits` and `limits test` expose the effective decision without
+spend. Runs and receipts retain the chosen action, rule source/revision,
+window, and reset, while Monitor deduplicates by provider/Profile/window/reset.
+
+`--wait-quota` currently executes on the autopilot path: it enters
+`waiting_quota`, persists the reset, holds no provider child while parked, is
+killable, and resumes once under a fake clock. The research wrapper reuses the
+same reset discipline. Orchestrate/conduct/nudge/runner parity, execution of
+the `queue` action, the chat settings control, and the ordered
+account/model/provider chain with Privacy-gate refusal are still pending; the
+existing one-Profile declared fallback remains the only shipped failover.

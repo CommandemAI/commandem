@@ -19,6 +19,7 @@ enum AgentPhase: String, CaseIterable {
     case planned
     case awaitingApproval = "awaiting-approval"
     case executing
+    case waitingQuota = "waiting_quota"
     case executed
     case running
     case done
@@ -33,7 +34,7 @@ enum AgentPhase: String, CaseIterable {
     static let terminal: Set<AgentPhase> = [.done, .failed, .killed]
 
     /// In-flight phases: a worker is actively running this run.
-    static let inFlight: Set<AgentPhase> = [.planning, .executing, .running]
+    static let inFlight: Set<AgentPhase> = [.planning, .executing, .waitingQuota, .running]
 
     /// True when a raw phase string (from the wire) is in `set`. Unknown
     /// or nil phases match nothing.

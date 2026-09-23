@@ -32,7 +32,7 @@ func paletteMatch(title: String, query: String) -> Bool {
 /// rather than silently falling through to .secondary.
 func agentPhaseColor(_ phase: String) -> Color {
     switch AgentPhase(rawValue: phase) {
-    case .planning, .executing, .running: return .blue
+    case .planning, .executing, .waitingQuota, .running: return .blue
     case .awaitingApproval, .planned: return .orange
     case .done: return StatusPalette.good
     case .failed, .killed: return StatusPalette.bad

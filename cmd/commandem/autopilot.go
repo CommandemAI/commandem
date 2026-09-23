@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/capbroker"
 	"github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/readonlyrun"
@@ -24,6 +25,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/steer"
 	"github.com/Scarcrux/commandem/internal/strutil"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
 	"github.com/spf13/cobra"
@@ -70,6 +72,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	capPatterns, _ := cmd.Flags().GetStringArray("cap")
 	capUses, _ := cmd.Flags().GetInt("cap-uses")
 	capTTL, _ := cmd.Flags().GetDuration("cap-ttl")
+	onLimit, _ := cmd.Flags().GetString("on-limit")
+	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
 
 	if len(args) < 2 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem autopilot [flags] <pattern> <goal...>")
@@ -78,6 +82,21 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	cfg, code := resolveConfig(args[0])
 	if cfg == nil {
 		return code
+	}
+	prefs, prefsErr := support.LoadPreferences()
+	if prefsErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem: limits:", prefsErr)
+		return 1
+	}
+	limitSession := limitpolicy.Session{OnExhausted: onLimit}
+	if cmd.Flags().Changed("wait-quota") {
+		limitSession.OnExhausted = string(limitpolicy.Wait)
+		limitSession.WaitMax = waitQuota.String()
+	}
+	limitRule, limitErr := limitpolicy.Resolve(prefs.Limits, cfg.Limits, limitSession)
+	if limitErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem: limits:", limitErr)
+		return 2
 	}
 	if !cmd.Flags().Changed("agent") {
 		agentName = ""
@@ -454,6 +473,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			fallbackAccount: binding.FallbackAccount, model: model, effort: effort})
 	if rec != nil {
 		runIDSlot = rec.RunID
+		rec.LimitRuleRevision = limitRule.Revision
+		rec.LimitRuleSource = limitRule.Sources["on_exhausted"]
+		_ = agentStore.PutRun(rec)
 		fmt.Printf("commandem: run id %s (steer --run / kill --run address it).\n", rec.RunID)
 		// Layer the per-run brake: `kill --run <id>` moves the record to a
 		// terminal phase in another process; polling it between turns stops
@@ -461,7 +483,15 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		prevStop := hooks.ShouldStop
 		hooks.ShouldStop = func() bool { return prevStop() || runHalted(rec.RunID) }
 	}
-	turn, failover := withDeclaredFailover(binding,
+	turnBinding := binding
+	// Preserve the already-shipped explicit role fallback when no limit policy
+	// was configured. Once any scope names an action, that frozen action owns
+	// the decision and can deliberately suppress failover.
+	if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
+		turnBinding.FallbackAccount = ""
+		turnBinding.fallbackHome = ""
+	}
+	turn, failover := withDeclaredFailover(turnBinding,
 		func(active roleRow) autopilot.TurnFunc {
 			return roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList)
 		},
@@ -476,6 +506,32 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			return agentStore.PutRun(rec)
 		},
 		func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) })
+	quotaResumePhase := agents.Executing
+	turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
+		ShouldStop: func() bool { return agents.StopRequested() || (rec != nil && runHalted(rec.RunID)) },
+		OnWait: func(resetAt, window, source string) error {
+			if rec == nil || agentStore == nil {
+				return fmt.Errorf("queue record unavailable")
+			}
+			quotaResumePhase = rec.Phase
+			rec.Phase = agents.WaitingQuota
+			rec.QuotaResetAt = resetAt
+			rec.QuotaWindow = window
+			rec.WaitingUntil = resetAt
+			rec.LimitAction = string(limitpolicy.Wait)
+			rec.LimitRuleSource = source
+			return agentStore.PutRun(rec)
+		},
+		OnResume: func() error {
+			if rec == nil || agentStore == nil {
+				return fmt.Errorf("queue record unavailable")
+			}
+			rec.Phase = quotaResumePhase
+			rec.WaitingUntil = ""
+			return agentStore.PutRun(rec)
+		},
+		Log: func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) },
+	})
 
 	// --cap (phase 136): mint hard-floor grants via a live human ceremony at
 	// SPAWN, start the per-run broker, and export its socket into the env the
@@ -593,6 +649,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		rec.FallbackAccount = failover.FallbackAccount
 		rec.FailoverFrom = failover.FailoverFrom
 		rec.QuotaResetAt = firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt)
+		if out.Err != nil {
+			rec.QuotaWindow = agents.QuotaWindowOf(out.Err)
+			action, source := limitRule.ActionFor(limitpolicy.Window(rec.QuotaWindow))
+			rec.LimitAction, rec.LimitRuleSource = string(action), source
+		}
 		res := orchestrate.SubResult{Reason: out.Reason}
 		if out.Err != nil {
 			res.Err = out.Err.Error()
@@ -666,8 +727,17 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		FallbackAccount: failover.FallbackAccount,
 		FailoverFrom:    failover.FailoverFrom,
 		QuotaResetAt:    firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt),
-		MCPTools:        agents.MCPToolsForSession(out.SessionID),
-		Project:         cfg.Name, Task: goal, Kind: "autopilot", Model: model,
+		QuotaWindow: func() string {
+			if out.Err != nil {
+				return agents.QuotaWindowOf(out.Err)
+			}
+			return ""
+		}(),
+		LimitAction:       recLimitAction(rec),
+		LimitRuleSource:   recLimitSource(rec, limitRule),
+		LimitRuleRevision: limitRule.Revision,
+		MCPTools:          agents.MCPToolsForSession(out.SessionID),
+		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
@@ -729,6 +799,20 @@ func autopilotSucceeded(reason string) bool {
 	default:
 		return false
 	}
+}
+
+func recLimitAction(rec *agents.AgentRun) string {
+	if rec == nil {
+		return ""
+	}
+	return rec.LimitAction
+}
+
+func recLimitSource(rec *agents.AgentRun, rule limitpolicy.Resolved) string {
+	if rec != nil && rec.LimitRuleSource != "" {
+		return rec.LimitRuleSource
+	}
+	return rule.Sources["on_exhausted"]
 }
 
 // presentDivergedWorktree preserves a rejected inspection run for review even

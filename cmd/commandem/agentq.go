@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
@@ -213,6 +214,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	tag, _ := cmd.Flags().GetString("tag")
 	group, _ := cmd.Flags().GetString("group")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	gateID, _ := cmd.Flags().GetString("gate")
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -225,6 +227,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	// positional then; all args are the task). Plan-only, so it spends nothing
 	// until you start the runner.
 	if tag != "" || group != "" {
+		if gateID != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --gate requires one project so its frozen revision is unambiguous")
+			return 2
+		}
 		if len(args) < 1 {
 			fmt.Fprintln(os.Stderr, "commandem: usage: commandem enqueue --group <g> <task...>")
 			return 2
@@ -249,6 +255,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	// still resolves locally (the colon alone doesn't hijack it).
 	if nodeName, project, ok := fleet.SplitRunID(args[0]); ok {
 		if n, found := fleet.FindNode(nodeName); found {
+			if gateID != "" {
+				fmt.Fprintln(os.Stderr, "commandem: --gate is not yet carried by the fleet-node enqueue contract; refusing to drop it")
+				return 2
+			}
 			if cmd.Flags().Changed("account") {
 				fmt.Fprintln(os.Stderr, "commandem: --account for fleet-node enqueue is not supported until the node dispatch contract carries Profiles; refusing to drop it")
 				return 2
@@ -277,6 +287,31 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	task := strings.Join(args[1:], " ")
+	gateRevision := ""
+	var frozenGate *gatecontract.GateContract
+	if gateID != "" {
+		gatePath, pathErr := gatecontract.ContractPath(cfg.WorkingDir, gateID, "")
+		if pathErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: gate:", pathErr)
+			return 2
+		}
+		contract, loadErr := gatecontract.Load(gatePath)
+		if loadErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: gate:", loadErr)
+			return 2
+		}
+		resolved, resolveErr := contract.WithRevision()
+		if resolveErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: gate:", resolveErr)
+			return 2
+		}
+		if resolved.Readiness(time.Now(), 24*time.Hour) != gatecontract.ReadinessPreflighted {
+			fmt.Fprintf(os.Stderr, "commandem: gate %q is %s; review and preflight it before queueing\n", gateID, resolved.Readiness(time.Now(), 24*time.Hour))
+			return 2
+		}
+		gateRevision = resolved.Revision
+		frozenGate = &resolved
+	}
 	runAgent, runAccount := "", ""
 	if cmd.Flags().Changed("account") {
 		row := executionRole(resolveRunRole(*cfg, role, "", model))
@@ -299,19 +334,20 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
-		Agent:      runAgent,
-		Account:    runAccount,
-		Role:       string(role),
-		RunID:      agents.NewRunID(),
-		Project:    cfg.Name,
-		Task:       task,
-		Mode:       mode,
-		Model:      model,
-		Effort:     effort,
-		Phase:      agents.Queued,
-		Unattended: true,
-		EnqueuedAt: time.Now().UTC(),
-		VerifyCmd:  verifyCmd,
+		Agent:          runAgent,
+		Account:        runAccount,
+		Role:           string(role),
+		RunID:          agents.NewRunID(),
+		Project:        cfg.Name,
+		Task:           task,
+		Mode:           mode,
+		Model:          model,
+		Effort:         effort,
+		Phase:          agents.Queued,
+		Unattended:     true,
+		EnqueuedAt:     time.Now().UTC(),
+		VerifyCmd:      verifyCmd,
+		GateContractID: gateID, GateContractRevision: gateRevision, GateContract: frozenGate,
 	}
 	if err := agentStore.PutRun(r); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: enqueue failed: %v\n", err)
@@ -528,7 +564,7 @@ func queueOnce(jsonOut, prune bool) int {
 			rj := runJSON{AgentRun: r}
 			if r.Node != "" {
 				rj.Live = remoteLive[r.RunID] // remote live comes over the wire
-			} else if r.Phase == agents.Planning || r.Phase == agents.Executing {
+			} else if r.Phase == agents.Planning || r.Phase == agents.Executing || r.Phase == agents.WaitingQuota {
 				rj.Live = liveActivityPlain(dirByName[r.Project])
 			}
 			enriched[i] = rj
@@ -558,7 +594,7 @@ func queueOnce(jsonOut, prune bool) int {
 	// Group by phase, ordered queued -> in-flight -> terminal.
 	order := []agents.Phase{
 		agents.Queued, agents.Planning, agents.AwaitingApproval,
-		agents.Executing, agents.Done, agents.Failed, agents.Killed,
+		agents.Executing, agents.WaitingQuota, agents.Done, agents.Failed, agents.Killed,
 	}
 	byPhase := map[agents.Phase][]*agents.AgentRun{}
 	for _, r := range runs {
@@ -602,7 +638,7 @@ func queueOnce(jsonOut, prune bool) int {
 				if act := remoteLive[r.RunID]; act != "" {
 					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
 				}
-			} else if ph == agents.Planning || ph == agents.Executing {
+			} else if ph == agents.Planning || ph == agents.Executing || ph == agents.WaitingQuota {
 				if act := liveActivity(dirByName[r.Project]); act != "" {
 					fmt.Printf("  %s  %s\n", strings.Repeat(" ", len(r.RunID)), act)
 				}

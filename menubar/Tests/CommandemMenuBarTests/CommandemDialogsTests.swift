@@ -50,7 +50,7 @@ final class CommandemDialogsTests: XCTestCase {
     }
 
     func testAgentPhaseColorLivePhases() {
-        for phase in ["planning", "executing", "running"] {
+        for phase in ["planning", "executing", "waiting_quota", "running"] {
             XCTAssertEqual(agentPhaseColor(phase), .blue,
                            "\(phase) should be blue")
         }

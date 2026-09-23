@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/roles"
 )
 
@@ -18,6 +20,83 @@ import (
 type dispatchAccount struct {
 	Name string
 	Home string
+}
+
+type quotaWaitHooks struct {
+	Now        func() time.Time
+	Wait       func(context.Context, time.Duration) bool
+	ShouldStop func() bool
+	OnWait     func(resetAt, window, source string) error
+	OnResume   func() error
+	Log        func(string)
+}
+
+// withQuotaWait parks at a completed turn boundary. It never holds a project
+// lock or provider process: the refused turn has already exited. The frozen
+// rule is a value captured at authorization, so later settings edits cannot
+// change this run's action.
+func withQuotaWait(base autopilot.TurnFunc, rule limitpolicy.Resolved, hooks quotaWaitHooks) autopilot.TurnFunc {
+	if hooks.Now == nil {
+		hooks.Now = time.Now
+	}
+	if hooks.Wait == nil {
+		hooks.Wait = func(ctx context.Context, d time.Duration) bool {
+			timer := time.NewTimer(d)
+			defer timer.Stop()
+			tick := time.NewTicker(time.Second)
+			defer tick.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return false
+				case <-timer.C:
+					return true
+				case <-tick.C:
+					if hooks.ShouldStop != nil && hooks.ShouldStop() {
+						return false
+					}
+				}
+			}
+		}
+	}
+	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+		result, session, cost, err := base(ctx, task, resumeID)
+		_, _, resetAt, exhausted := agents.QuotaDetails(err)
+		if !exhausted {
+			return result, session, cost, err
+		}
+		window := agents.QuotaWindowOf(err)
+		action, source := rule.ActionFor(limitpolicy.Window(window))
+		if action != limitpolicy.Wait || resetAt == "" {
+			return result, session, cost, err
+		}
+		reset, parseErr := time.Parse(time.RFC3339, resetAt)
+		remaining := reset.Sub(hooks.Now())
+		if parseErr != nil || remaining <= 0 || remaining > rule.WaitDuration() {
+			return result, session, cost, err
+		}
+		if hooks.OnWait != nil {
+			if persistErr := hooks.OnWait(resetAt, window, source); persistErr != nil {
+				return result, session, cost, persistErr
+			}
+		}
+		if hooks.Log != nil {
+			hooks.Log(fmt.Sprintf("quota %s window exhausted; parked until %s (%s rule)", window, resetAt, source))
+		}
+		if !hooks.Wait(ctx, remaining) {
+			return result, session, cost, err
+		}
+		if hooks.OnResume != nil {
+			if persistErr := hooks.OnResume(); persistErr != nil {
+				return result, session, cost, persistErr
+			}
+		}
+		if hooks.Log != nil {
+			hooks.Log("quota reset reached; resuming the refused turn")
+		}
+		retryResult, retrySession, retryCost, retryErr := base(ctx, task, resumeID)
+		return retryResult, retrySession, cost + retryCost, retryErr
+	}
 }
 
 // resolveDispatchAccount fails before spawn for an unknown Profile. Supported

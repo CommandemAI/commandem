@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"sort"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 )
 
 // ErrTerminalRun is returned by PutRun when it refuses to overwrite a run
@@ -45,7 +47,7 @@ func ReconcileStaleRuns(s *Store) error {
 func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now time.Time) error {
 	return s.mutate(func() error {
 		for _, r := range s.runs {
-			inFlight := r.Phase == Planning || r.Phase == Executing
+			inFlight := r.Phase == Planning || r.Phase == Executing || r.Phase == WaitingQuota
 			if !inFlight || r.PID <= 0 {
 				continue
 			}
@@ -92,21 +94,29 @@ type AgentRun struct {
 	// FallbackAccount is the only alternate identity this run is authorized to
 	// use. FailoverFrom is set before that alternate process starts, making an
 	// identity switch visible even if the process crashes mid-turn.
-	FallbackAccount string `json:"fallback_account,omitempty"`
-	FailoverFrom    string `json:"failover_from,omitempty"`
-	QuotaResetAt    string `json:"quota_reset_at,omitempty"`
-	Role            string `json:"role,omitempty"`
-	RunID           string `json:"run_id"`
-	Project         string `json:"project"`
-	Task            string `json:"task"`
-	Mode            string `json:"mode,omitempty"`
-	Model           string `json:"model,omitempty"`
-	Effort          string `json:"effort,omitempty"`
-	Phase           Phase  `json:"phase"`
-	Plan            string `json:"plan,omitempty"`
-	Reason          string `json:"reason,omitempty"`
-	Err             string `json:"err,omitempty"`
-	Unattended      bool   `json:"unattended,omitempty"`
+	FallbackAccount      string                     `json:"fallback_account,omitempty"`
+	FailoverFrom         string                     `json:"failover_from,omitempty"`
+	QuotaResetAt         string                     `json:"quota_reset_at,omitempty"`
+	QuotaWindow          string                     `json:"quota_window,omitempty"`
+	LimitAction          string                     `json:"limit_action,omitempty"`
+	LimitRuleSource      string                     `json:"limit_rule_source,omitempty"`
+	LimitRuleRevision    string                     `json:"limit_rule_revision,omitempty"`
+	WaitingUntil         string                     `json:"waiting_until,omitempty"`
+	GateContractID       string                     `json:"gate_contract_id,omitempty"`
+	GateContractRevision string                     `json:"gate_contract_revision,omitempty"`
+	GateContract         *gatecontract.GateContract `json:"gate_contract,omitempty"`
+	Role                 string                     `json:"role,omitempty"`
+	RunID                string                     `json:"run_id"`
+	Project              string                     `json:"project"`
+	Task                 string                     `json:"task"`
+	Mode                 string                     `json:"mode,omitempty"`
+	Model                string                     `json:"model,omitempty"`
+	Effort               string                     `json:"effort,omitempty"`
+	Phase                Phase                      `json:"phase"`
+	Plan                 string                     `json:"plan,omitempty"`
+	Reason               string                     `json:"reason,omitempty"`
+	Err                  string                     `json:"err,omitempty"`
+	Unattended           bool                       `json:"unattended,omitempty"`
 	// Kind tags where the run came from: "conduct" | "orchestrate" for a
 	// cross-project fleet worker (registered by runAcrossProjects so the
 	// dispatch is queue-visible); empty for enqueue/ask-originated runs.
@@ -226,7 +236,7 @@ func (s *Store) ClaimQueuedBatch(limit, pid int, procStarted string) ([]*AgentRu
 			if run.Phase == Queued {
 				queued = append(queued, run)
 			}
-			if run.Phase == Planning || run.Phase == Executing {
+			if run.Phase == Planning || run.Phase == Executing || run.Phase == WaitingQuota {
 				blockedProjects[run.Project] = struct{}{}
 			}
 		}

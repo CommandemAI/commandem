@@ -7,16 +7,56 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func TestResolveDispatchAccountRefusesUnknownBeforeSpawn(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	if _, err := resolveDispatchAccount("codex", "missing"); err == nil {
 		t.Fatal("unknown account accepted")
+	}
+}
+
+func TestQuotaWaitPersistsBeforeWaitingAndResumesOnce(t *testing.T) {
+	base := time.Date(2026, 9, 23, 10, 0, 0, 0, time.UTC)
+	rule, err := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{}, limitpolicy.Session{OnExhausted: "wait", WaitMax: "2h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	turn := func(context.Context, string, string) (string, string, float64, error) {
+		calls++
+		if calls == 1 {
+			return "", "", .1, agents.ClassifyQuotaError("codex", "work", errors.New("5-hour usage limit; resets at 2026-09-23T11:00:00Z"))
+		}
+		return "done", "session", .2, nil
+	}
+	var events []string
+	wrapped := withQuotaWait(turn, rule, quotaWaitHooks{
+		Now: func() time.Time { return base },
+		Wait: func(_ context.Context, d time.Duration) bool {
+			events = append(events, "wait:"+d.String())
+			return true
+		},
+		OnWait: func(reset, window, source string) error {
+			events = append(events, "park:"+window+":"+source+":"+reset)
+			return nil
+		},
+		OnResume: func() error { events = append(events, "resume"); return nil },
+	})
+	result, session, cost, err := wrapped(context.Background(), "task", "")
+	if err != nil || result != "done" || session != "session" || cost < .299 || cost > .301 {
+		t.Fatalf("result = %q %q %.1f %v", result, session, cost, err)
+	}
+	want := "park:five_hour:session:2026-09-23T11:00:00Z,wait:1h0m0s,resume"
+	if got := strings.Join(events, ","); got != want {
+		t.Fatalf("events = %s, want %s", got, want)
 	}
 }
 

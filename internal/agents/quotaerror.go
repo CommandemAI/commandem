@@ -16,6 +16,7 @@ import (
 type QuotaExhaustedError struct {
 	Provider string
 	Account  string
+	Window   string
 	ResetAt  string
 	Detail   string
 }
@@ -65,8 +66,33 @@ func ClassifyQuotaError(provider, account string, err error) error {
 	return &QuotaExhaustedError{
 		Provider: provider,
 		Account:  account,
+		Window:   quotaWindow(detail),
 		ResetAt:  quotaResetAt(detail, time.Now()),
 		Detail:   detail,
+	}
+}
+
+// QuotaWindow returns the provider window identity carried by a typed refusal.
+// Unknown is explicit so Monitor can deduplicate without guessing by timestamp.
+func QuotaWindowOf(err error) string {
+	var q *QuotaExhaustedError
+	if errors.As(err, &q) && q.Window != "" {
+		return q.Window
+	}
+	return "unknown"
+}
+
+func quotaWindow(detail string) string {
+	lower := strings.ToLower(detail)
+	switch {
+	case strings.Contains(lower, "5-hour") || strings.Contains(lower, "5 hour") || strings.Contains(lower, "five-hour"):
+		return "five_hour"
+	case strings.Contains(lower, "7-day") || strings.Contains(lower, "7 day") || strings.Contains(lower, "weekly"):
+		return "seven_day"
+	case strings.Contains(lower, "daily") || strings.Contains(lower, "per day"):
+		return "daily"
+	default:
+		return "unknown"
 	}
 }
 

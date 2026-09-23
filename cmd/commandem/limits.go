@@ -1,0 +1,133 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"sort"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+type limitsCLIResult struct {
+	SchemaVersion int                  `json:"schema_version"`
+	Project       string               `json:"project,omitempty"`
+	Rule          limitpolicy.Resolved `json:"rule"`
+	Simulation    *limitSimulation     `json:"simulation,omitempty"`
+}
+
+type limitSimulation struct {
+	Window  string             `json:"window"`
+	Agent   string             `json:"agent,omitempty"`
+	Account string             `json:"account,omitempty"`
+	Action  limitpolicy.Action `json:"action"`
+	Source  string             `json:"source"`
+	Then    limitpolicy.Action `json:"then"`
+	Summary string             `json:"summary"`
+}
+
+func cmdLimits(cmd *cobra.Command, args []string) int {
+	test := len(args) > 0 && args[0] == "test"
+	if test {
+		args = args[1:]
+	}
+	if len(args) > 1 || (test && len(args) != 1) {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem limits [<project>] | commandem limits test <project> --window five_hour")
+		return 2
+	}
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: limits:", err)
+		return 1
+	}
+	var projectName string
+	var projectLimits support.LimitsConfig
+	if len(args) == 1 {
+		p, code := resolveProject(args[0])
+		if code != 0 {
+			return code
+		}
+		projectName = p.Name
+		configs, loadErr := registry.Load()
+		if loadErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: limits:", loadErr)
+			return 1
+		}
+		for _, cfg := range configs {
+			if cfg.Name == p.Name {
+				projectLimits = cfg.Limits
+				break
+			}
+		}
+	}
+	onLimit, _ := cmd.Flags().GetString("on-limit")
+	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
+	session := limitpolicy.Session{OnExhausted: onLimit}
+	if cmd.Flags().Changed("wait-quota") {
+		session.OnExhausted = string(limitpolicy.Wait)
+		session.WaitMax = waitQuota.String()
+	}
+	rule, err := limitpolicy.Resolve(prefs.Limits, projectLimits, session)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: limits:", err)
+		return 2
+	}
+	result := limitsCLIResult{SchemaVersion: 1, Project: projectName, Rule: rule}
+	if test {
+		window, _ := cmd.Flags().GetString("window")
+		window = strings.TrimSpace(window)
+		if window == "" {
+			window = string(limitpolicy.Unknown)
+		}
+		action, source := rule.ActionFor(limitpolicy.Window(window))
+		agent, _ := cmd.Flags().GetString("agent")
+		account, _ := cmd.Flags().GetString("account")
+		summary := fmt.Sprintf("%s window", window)
+		if agent != "" {
+			summary += " on " + agent
+			if account != "" {
+				summary += "/" + account
+			}
+		}
+		summary += fmt.Sprintf(" -> %s (%s rule)", action, source)
+		if action == limitpolicy.Wait {
+			summary += " up to " + rule.WaitMax
+		}
+		summary += "; then " + string(rule.Then)
+		result.Simulation = &limitSimulation{Window: window, Agent: agent, Account: account, Action: action, Source: source, Then: rule.Then, Summary: summary}
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if jsonOut {
+		return emitJSON(result)
+	}
+	if projectName == "" {
+		fmt.Println("Limits · all projects")
+	} else {
+		fmt.Println("Limits · " + projectName)
+	}
+	fmt.Printf("  on exhausted  %-9s  (%s)\n", rule.OnExhausted, rule.Sources["on_exhausted"])
+	fmt.Printf("  wait max      %-9s  (%s)\n", rule.WaitMax, rule.Sources["wait_max"])
+	fmt.Printf("  then          %-9s  (%s)\n", rule.Then, rule.Sources["then"])
+	fmt.Printf("  notify        %-9t  (%s)\n", rule.Notify, rule.Sources["notify"])
+	if len(rule.Failover) > 0 {
+		fmt.Printf("  failover      %s  (%s)\n", strings.Join(rule.Failover, " -> "), rule.Sources["failover"])
+	}
+	windows := make([]string, 0, len(rule.Windows))
+	for window := range rule.Windows {
+		windows = append(windows, window)
+	}
+	sort.Strings(windows)
+	for _, window := range windows {
+		action := rule.Windows[window]
+		fmt.Printf("  %-13s %-9s  (%s)\n", window, action, rule.Sources["windows."+window])
+	}
+	fmt.Println("  revision      " + rule.Revision)
+	if result.Simulation != nil {
+		fmt.Println("\n  " + result.Simulation.Summary)
+	}
+	return 0
+}

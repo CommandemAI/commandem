@@ -257,7 +257,13 @@ func trunc(s string, n int) string {
 // carries only the summary; this collects every user/model turn from the
 // newest snapshot. Missing gemini install / no matching project -> nil.
 func SearchSessions(workingDir string) ([]sessiongraph.ConvSession, error) {
-	root, ok := geminiHome()
+	return SearchSessionsAt("", workingDir)
+}
+
+// SearchSessionsAt reads full conversation turns from one explicit account
+// root without mutating GEMINI_CLI_HOME in the process.
+func SearchSessionsAt(profileHome, workingDir string) ([]sessiongraph.ConvSession, error) {
+	root, ok := geminiHomeAt(profileHome)
 	if !ok {
 		return nil, nil
 	}

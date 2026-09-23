@@ -242,7 +242,7 @@ struct AgentsView: View {
             AgentPhase.matches($0.phase, AgentPhase.needsApproval)
         }
         let executing = runs.filter {
-            AgentPhase.matches($0.phase, [.executing, .running])
+            AgentPhase.matches($0.phase, [.executing, .waitingQuota, .running])
         }
         let done = runs.filter {
             AgentPhase.matches($0.phase, AgentPhase.terminal)

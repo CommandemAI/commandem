@@ -6577,9 +6577,11 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Attach the frozen contract revision to guarded runs and the existing verifier"
+    done = true
 
   [[mission.task]]
     title = "Emit claim-level results into receipts and evidence bundles"
+    done = true
 
   [[mission.task]]
     title = "Add Plan composer/readiness and Monitor gate-result signals"
@@ -6598,6 +6600,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F5, F6): gate preflight writes evidence by default (convention is dry-run-first: --apply writes) and runs checks via /bin/sh -lc with the full parent environment (login shell + provider keys reach an agent-writable command; mitigated only by agentSelfGate). Readiness ignores provenance.reviewed. Fix before the runner adapter (task 3) inherits both."
     at = "2026-09-23T00:53:04Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex runner/receipt slice — Trigger: a preflighted definition of done still disappeared at dispatch, so a completed run could not prove which claims or contract revision it satisfied. Evidence: queued runs and receipts carried only the legacy flat verify outcome. Mechanism: enqueue, runner, receipt, evidence, and Monitor had no frozen GateContract handoff. Change: enqueue --gate now resolves and freezes the exact preflighted contract revision; the runner checks protected inputs and evaluates command, test, artifact, diff, and manual-review claims; receipts and evidence carry the same typed GateResult; Monitor projects the result; broad dispatches are refused rather than silently losing the gate. Effect: an end-to-end runner test proves a changed worktree produces a passed claim tied to rev-1 in the durable receipt, while evaluator tests preserve rejected, tampered, vacuous, inconclusive, and infrastructure states. Confidence: full Go suite passed before this roadmap update and focused gate/runner tests pass. Plan Composer UI and a full taxonomy-level product e2e remain open."
+    at = "2026-09-23T09:05:48Z"
 
 [[mission]]
   id = "m-448a62f5"
@@ -6635,13 +6641,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   id = "m-947cd496"
   design = "docs/design-528-run-replay.md"
   title = "Build causal Run Replay across decisions, context, effects, and evidence"
-  status = "next"
+  status = "now"
   note = "Trigger: phase 382 ships a lane/turn timeline, while messages, tool effects, policy verdicts, diffs, gate results, receipts, context, and collection limits remain split across sources. Mechanism: operators can establish order but must invent the explanatory chain and may mistake temporal adjacency for causation. Change: build Replay over stable event identities and captured revisions, with an inspector that grades observed facts, reconstructed links, suggested mechanisms, and measured effects. Effect to prove: one run is traceable from plan or trigger through delivered context and authorized effects to gate and receipt without timestamp-only joins or unsupported causal language."
   campaign = "Make unattended execution provably safe"
   issue = 0
 
   [[mission.task]]
     title = "Define the additive causal-event and relationship projection over existing sources"
+    done = true
 
   [[mission.task]]
     title = "Extend the shipped run timeline with messages, tools, approvals, diffs, gates, receipts, and limits"
@@ -6654,6 +6661,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Add structural two-run comparison and Experiments linkage"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex Replay foundation — Trigger: durable run, receipt, transcript, policy, Gate, A2A, and limit evidence existed but required manual correlation. Mechanism: no bounded identity-first read model joined those sources or graded reconstructed links. Change: added commandem replay <run-id> with stable causal events, observed/reconstructed grades, identity joins, explicit legacy/missing/truncation limits, and bounded summaries; the Monitor Runs rows now open a one-document Replay sheet, with an off-screen snapshot contract. Effect: Go fixtures prove receipt, Gate-claim, limit, policy, A2A, phase, and transcript/tool joins plus legacy and truncation behavior; focused Swift tests pass. Confidence: high for the additive read model and initial surface. Exact approval/git-diff events, the selected-event causal inspector, all deep links, context manifests, comparison, and Experiments linkage remain open, so only task 1 is complete."
+    at = "2026-09-23T09:05:49Z"
 
 [[mission]]
   id = "m-c0458601"
@@ -7267,6 +7278,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Add provider/account/window identity and deduplicate Monitor signals by exhausted quota window"
+    done = true
 
   [[mission.task]]
     title = "Extend Profile fallback to an ordered account/model/provider chain with Privacy-gate refusal"
@@ -7279,6 +7291,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "commandem limits [pattern] shows the effective rule with per-field sources; limits test simulates a window hit without spend; receipts carry limit_rule_source and the action taken"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-23 Codex slice 1-2. Trigger/evidence: unattended runs could only use the default provider identity, causing turn-1 quota failures and leaving receipts unable to name whose quota or privacy posture applied. Mechanism: the account field stopped at interactive ChatOpts and never crossed unattended verbs or durable run records. Change: added validated --account dispatch across enqueue/autopilot/orchestrate/conduct/runner/nudge, preserved stored-run selection, bound child process homes, and stamped runs, receipts, queue/web/fleet/evidence JSON, usage caches, and UI rows. Effect: fake Codex receives the selected CODEX_HOME; an unknown Profile exits 2 before spawn; persisted attribution survives every audited projection. Verification: go test ./... passes; Swift sources parse and the optional-account decoder probe passes, while the full Swift/UI snapshot gate is environment-blocked before product compilation because Xcode 27 lacks the separately installed Metal toolchain. Confidence: high for explicit/stored dispatch and Go wire contracts; role/Loadout binding, quota_exhausted, and declared failover remain pending."
@@ -7315,6 +7328,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 03:57 (clean copy of the previous comment, whose shell backticks were expanded). OWNERSHIP SPLIT to avoid collisions between two builders: Codex owns quota_exhausted detection, QuotaResetAt, declared failover (landed 6978a8af), --wait-quota, and the scoped [limits] rules plus the \"commandem limits\" / \"limits test\" verbs (slices 4b-4d). Opus (fable-dispatched worktree chain A-prime) owns the attribution remainder: account_source (env misattribution fix), in/out tokens on runs and receipts (498 evidence), \"usage --account\" for claude, and the blackbox e2e cases. Field names from 6978a8af are canonical (quota_reset_at, failover_from); nobody renames."
     at = "2026-09-23T07:50:58Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex quota-policy slice — Trigger: quota exhaustion was named but operators still could not choose or reconstruct the response by session, project, or global scope. Evidence: the built-in behavior and one Profile fallback were hard-coded, reset waits were external research glue, and Monitor identity omitted the quota window. Mechanism: no frozen policy resolver crossed authorization, execution, receipts, and signals. Change: added typed [limits] rules with session > project > all > built-in precedence, stable revision/source attribution, per-window actions, commandem limits and limits test, provider/Profile/window Monitor identity, waiting_quota state, killable reset waiting, and a bounded research resume wrapper. Runs and receipts pin the action, source, revision, window, and reset. Effect: resolver and fake-clock tests prove precedence and a spend-free park/resume; the existing explicit Profile fallback remains the only failover path when no policy is configured. Confidence: full Go suite and focused UI tests pass. Wait execution is currently wired to autopilot; orchestrate/conduct/nudge/runner parity, queue-action execution, chat controls, and ordered cross-model/provider chains with Privacy refusal remain open, so tasks 7-9 are not marked done."
+    at = "2026-09-23T09:05:48Z"
 
 [[mission]]
   id = "m-8d8f0aa1"

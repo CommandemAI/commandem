@@ -185,6 +185,23 @@ type Preferences struct {
 	// not write nested tables (scalar keys only), so toggle these by hand or
 	// via a project manifest.
 	Hooks HooksPref `json:"hooks,omitempty" toml:"hooks,omitempty"`
+
+	// Limits is the fleet-wide quota-exhaustion policy. Project manifests and
+	// per-dispatch flags may override it; the effective rule is frozen on a run
+	// before provider execution.
+	Limits LimitsConfig `json:"limits,omitempty" toml:"limits,omitempty"`
+}
+
+// LimitsConfig is shared by settings.toml and project manifests. Empty fields
+// mean "inherit". Notify is a pointer so explicit false remains distinguishable
+// from an absent value during field-by-field precedence resolution.
+type LimitsConfig struct {
+	OnExhausted string            `json:"on_exhausted,omitempty" toml:"on_exhausted,omitempty"`
+	WaitMax     string            `json:"wait_max,omitempty" toml:"wait_max,omitempty"`
+	Failover    []string          `json:"failover,omitempty" toml:"failover,omitempty"`
+	Then        string            `json:"then,omitempty" toml:"then,omitempty"`
+	Notify      *bool             `json:"notify,omitempty" toml:"notify,omitempty"`
+	Windows     map[string]string `json:"windows,omitempty" toml:"windows,omitempty"`
 }
 
 // HooksPref mirrors registry.HooksConfig for the GLOBAL settings.toml `[hooks]`

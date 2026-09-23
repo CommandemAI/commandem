@@ -3,9 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"os"
+	"os/exec"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -50,5 +53,58 @@ func TestRunnerReceiptSessionID(t *testing.T) {
 				t.Fatalf("receipt lost turn metadata: %+v", r)
 			}
 		})
+	}
+}
+
+func TestRunnerReceiptCarriesEvaluatedGate(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	dir := t.TempDir()
+	git := exec.Command("git", "init", "--quiet")
+	git.Dir = dir
+	if out, err := git.CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v: %s", err, out)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "gate-receipt-test", WorkingDir: dir}); err != nil {
+		t.Fatal(err)
+	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	contract := &gatecontract.GateContract{
+		Format: gatecontract.ContractFormat, SchemaVersion: gatecontract.SchemaVersion,
+		ID: "release", Revision: "rev-1", Project: "gate-receipt-test",
+		Aggregation: gatecontract.AggregateAll,
+		Claims: []gatecontract.CompletionClaim{{
+			ID: "changed", Statement: "the worker produced a reviewable change",
+			Checks: []gatecontract.GateCheck{{
+				ID: "diff", Kind: gatecontract.CheckDiff,
+				Expected: gatecontract.CheckExpectation{DiffState: gatecontract.DiffChanged},
+			}},
+		}},
+	}
+	run := &agents.AgentRun{RunID: "gate-receipt-run", Project: "gate-receipt-test", Task: "test", Phase: agents.Planning,
+		GateContractID: contract.ID, GateContractRevision: contract.Revision, GateContract: contract}
+	plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
+		return "plan", 0, nil
+	}
+	executeTurn := func(context.Context, string, string, string, string, string, int) (string, string, float64, error) {
+		if err := os.WriteFile(dir+"/deliverable.txt", []byte("evidence\n"), 0o644); err != nil {
+			return "", "", 0, err
+		}
+		return "output", "gate-session", 0.25, nil
+	}
+	if !runnerExecuteClaimedWithTurns(context.Background(), store, run, t.Logf, true, false, "", plan, executeTurn) {
+		t.Fatal("run not accounted")
+	}
+	receipts, err := agents.RecentReceipts(10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(receipts) != 1 || receipts[0].Gate == nil {
+		t.Fatalf("gate result missing from receipt: %+v", receipts)
+	}
+	if receipts[0].Gate.Status != gatecontract.ResultPassed || receipts[0].Gate.ContractRevision != "rev-1" {
+		t.Fatalf("unexpected gate result: %+v", receipts[0].Gate)
 	}
 }

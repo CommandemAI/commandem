@@ -1,7 +1,8 @@
 # Mission 528 design: Run Replay, first slice
 
-Status: first-slice specification (fable, 2026-09-22); Codex implementation
-pending. Parent contract: `docs/design-527-causal-analysis-workspaces.md`
+Status: causal read-model foundation and initial Runs-pane sheet shipped
+(Codex, 2026-09-23); causal inspector and remaining entry points pending.
+Parent contract: `docs/design-527-causal-analysis-workspaces.md`
 (the shared event projection and causal-claim boundary; this doc does not
 restate them). Mission numbers here are as of 2026-09-22; see
 `docs/design-stable-mission-identity.md`.
@@ -143,3 +144,24 @@ NOT in the first slice.
 Compare Replay, `suggested` mechanisms, any LLM narration, context manifest
 capture (mission 531), and Experiments linkage (mission 529 consumes
 `run_id`; Replay does not know about cells).
+
+## Implementation record
+
+`commandem replay <run-id> [--json] [--max-events N]` now joins the durable
+run and receipt with Gate claims, pinned limit decisions, policy-window
+decisions, A2A entries, phases, and available transcript/tool events. It emits
+only `observed` and `reconstructed` grades, clips summaries, bounds the event
+count, and exposes legacy, missing-source, and truncation limits instead of
+filling gaps with prose.
+
+Transcript lookup is Profile-aware for Claude, Codex, and Gemini. Claude's
+normalized trace supplies tool/result identities; Codex and Gemini currently
+supply message turns and emit an explicit `provider_tool_trace_unavailable`
+limit rather than fabricating tool relationships from prose.
+
+The Monitor Runs rows open a one-document `ReplayDoc` sheet on demand; no
+Replay subprocess runs on a poll tick. Fixtures cover the identity joins,
+legacy limitations, and truncation, and `44c-replay` is the first visual
+contract. Approval and git-diff events, the selected-event causal inspector,
+the remaining deep-link entry points, context manifests, two-run comparison,
+and Experiments linkage remain deliberately open.

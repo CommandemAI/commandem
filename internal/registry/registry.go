@@ -318,6 +318,7 @@ type ProjectConfig struct {
 	// Hooks is the per-project standing on/off posture for the distributed
 	// enforcement hooks. A nil field means "inherit global, else enabled".
 	Hooks      HooksConfig
+	Limits     support.LimitsConfig
 	ConfigPath string
 }
 
@@ -345,35 +346,36 @@ type tomlProject struct {
 	RolesTasks        map[string]string `toml:"roles_tasks"`
 	Roles             map[string]string `toml:"roles"`
 
-	Name                 string          `toml:"name"`
-	WorkingDir           string          `toml:"working_dir"`
-	IconEmoji            string          `toml:"icon_emoji"`
-	CheckCommand         string          `toml:"check_command"`
-	CheckIntervalMinutes int             `toml:"check_interval_minutes"`
-	ProcessPattern       string          `toml:"process_pattern"`
-	LogGlob              string          `toml:"log_glob"`
-	CompletionMarker     string          `toml:"completion_marker"`
-	ProgressRegex        string          `toml:"progress_regex"`
-	ProgressTotal        int             `toml:"progress_total"`
-	QueueFile            string          `toml:"queue_file"`
-	RunCommand           string          `toml:"run_command"`
-	DeployCommand        string          `toml:"deploy_command"`
-	HealthURL            string          `toml:"health_url"`
-	Checks               []CheckSpec     `toml:"check"` // [[check]] array
-	LinksCheckCommand    string          `toml:"links_check_command"`
-	MemLimitMB           int             `toml:"mem_limit_mb"`
-	Tags                 []string        `toml:"tags"`
-	PinnedLinks          []string        `toml:"pinned_links"`
-	Attention            AttentionConfig `toml:"attention"`
-	Agent                string          `toml:"agent"`     // preferred agent CLI for `open` (P1)
-	Campaign             []Campaign      `toml:"campaign"`  // [[campaign]] outcome array
-	Missions             []Mission       `toml:"mission"`   // [[mission]] roadmap array
-	LegacyCampaign       []Campaign      `toml:"milestone"` // deprecated read alias
-	LegacyMissions       []Mission       `toml:"phase"`     // deprecated read alias
-	Roadmap              RoadmapConfig   `toml:"roadmap"`
-	RoadmapDoc           string          `toml:"roadmap_doc"` // markdown roadmap companion (path)
-	Forge                string          `toml:"forge"`       // "github" (default) | "none"
-	Hooks                HooksConfig     `toml:"hooks"`       // [hooks] per-hook standing posture
+	Name                 string               `toml:"name"`
+	WorkingDir           string               `toml:"working_dir"`
+	IconEmoji            string               `toml:"icon_emoji"`
+	CheckCommand         string               `toml:"check_command"`
+	CheckIntervalMinutes int                  `toml:"check_interval_minutes"`
+	ProcessPattern       string               `toml:"process_pattern"`
+	LogGlob              string               `toml:"log_glob"`
+	CompletionMarker     string               `toml:"completion_marker"`
+	ProgressRegex        string               `toml:"progress_regex"`
+	ProgressTotal        int                  `toml:"progress_total"`
+	QueueFile            string               `toml:"queue_file"`
+	RunCommand           string               `toml:"run_command"`
+	DeployCommand        string               `toml:"deploy_command"`
+	HealthURL            string               `toml:"health_url"`
+	Checks               []CheckSpec          `toml:"check"` // [[check]] array
+	LinksCheckCommand    string               `toml:"links_check_command"`
+	MemLimitMB           int                  `toml:"mem_limit_mb"`
+	Tags                 []string             `toml:"tags"`
+	PinnedLinks          []string             `toml:"pinned_links"`
+	Attention            AttentionConfig      `toml:"attention"`
+	Agent                string               `toml:"agent"`     // preferred agent CLI for `open` (P1)
+	Campaign             []Campaign           `toml:"campaign"`  // [[campaign]] outcome array
+	Missions             []Mission            `toml:"mission"`   // [[mission]] roadmap array
+	LegacyCampaign       []Campaign           `toml:"milestone"` // deprecated read alias
+	LegacyMissions       []Mission            `toml:"phase"`     // deprecated read alias
+	Roadmap              RoadmapConfig        `toml:"roadmap"`
+	RoadmapDoc           string               `toml:"roadmap_doc"` // markdown roadmap companion (path)
+	Forge                string               `toml:"forge"`       // "github" (default) | "none"
+	Hooks                HooksConfig          `toml:"hooks"`       // [hooks] per-hook standing posture
+	Limits               support.LimitsConfig `toml:"limits"`      // [limits] quota-exhaustion policy
 }
 
 // Dir returns commandem's project registry directory:
@@ -487,6 +489,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			RolesEnforceEdits:    tp.RolesEnforceEdits,
 			RolesReadCapLines:    tp.RolesReadCapLines,
 			RolesTasks:           tp.RolesTasks,
+			Limits:               tp.Limits,
 			ConfigPath:           path,
 		})
 	}
