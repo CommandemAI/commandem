@@ -133,6 +133,24 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 	return result, nil
 }
 
+// ScanText applies the same local, content-free detection contract to one
+// in-memory payload. Launch gates use it for prompts before any bytes are sent
+// to a provider. The returned findings identify only category/kind/line; the
+// input and matched values are never retained.
+func ScanText(text string, policy ProjectPolicy) (ScanResult, error) {
+	result := ScanResult{SchemaVersion: 1, Counts: map[string]int{}, Findings: []Finding{}}
+	if err := policy.Validate(); err != nil {
+		return result, err
+	}
+	patterns := make([]*regexp.Regexp, 0, len(policy.SensitivePatterns))
+	for _, raw := range policy.SensitivePatterns {
+		patterns = append(patterns, regexp.MustCompile(raw))
+	}
+	result.BytesScanned = int64(len(text))
+	scanText(&result, text, "prompt", patterns)
+	return result, nil
+}
+
 func collectFiles(root, start string, files *[]string) error {
 	return filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {

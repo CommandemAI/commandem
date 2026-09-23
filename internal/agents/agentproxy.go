@@ -417,6 +417,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 // to the client, and return the session id to resume next turn. The session id
 // is stamped onto the turn's result event so the client tracks it.
 func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
+	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
+		return "", err
+	}
 	release, err := acquireAgentTurnSlot(ctx, agent.Name(), opts, emit)
 	if err != nil {
 		return "", err

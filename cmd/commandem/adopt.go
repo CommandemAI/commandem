@@ -57,7 +57,7 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 		turns, _ = claude.Transcript(sess[0].Path, 16)
 	}
 
-	missions, seedVia := seedRoadmapFromTranscript(turns, name, model)
+	missions, seedVia := seedRoadmapFromTranscript(turns, name, abs, model)
 
 	manifestExists := fileExists(filepath.Join(abs, registry.ManifestName)) ||
 		fileExists(filepath.Join(abs, registry.LegacyManifestName))
@@ -102,7 +102,7 @@ func cmdAdopt(cmd *cobra.Command, args []string) int {
 // for a few imperative next-step missions; with no free model or on any error it
 // falls back to a single "now" mission from the first user prompt. Returns the
 // missions and a short "via" label for the summary. Empty transcript -> no missions.
-func seedRoadmapFromTranscript(turns []claude.Turn, name, model string) ([]registry.Mission, string) {
+func seedRoadmapFromTranscript(turns []claude.Turn, name, workingDir, model string) ([]registry.Mission, string) {
 	if len(turns) == 0 {
 		return nil, "no conversation found"
 	}
@@ -120,6 +120,7 @@ func seedRoadmapFromTranscript(turns []claude.Turn, name, model string) ([]regis
 	if prov == nil {
 		return heuristicMissions(turns), "heuristic (no free model)"
 	}
+	prov = llm.WithPrivacyContext(prov, llm.QueryOptions{Project: name, WorkingDir: workingDir})
 
 	prompt := buildAdoptSeedPrompt(turns, name, llm.InputCharBudget(prov, 512))
 	out, qerr := prov.Query(prompt, 400)
