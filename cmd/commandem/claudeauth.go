@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -125,23 +126,32 @@ func claudeAuthStatus(now time.Time) claudeAuthHealth {
 //	                          on an account setting we cannot read, with separate
 //	                          safety-review and explicit-opt-in exceptions.
 //
-// NB the "none" case (no env credential) is the COMMON one -- an interactive
-// `claude` login is a subscription, i.e. consumer terms too. It must warn.
-const trainingOptOutURL = "https://claude.ai/settings/data-privacy-controls"
-
 // claudeTrainingPosture reports (status, detail, fix) for the training-data
 // question. status is one of depOK / depWarn.
 func claudeTrainingPosture() (status, detail, fix string) {
+	return claudeTrainingPostureAt(time.Now())
+}
+
+func claudeTrainingPostureAt(now time.Time) (status, detail, fix string) {
+	productFamily, authFamily := "consumer", "subscription"
 	switch kind, _ := claudeAuthCredential(); kind {
 	case "api_key":
-		return depOK,
-			"ANTHROPIC_API_KEY = commercial terms: inputs and outputs are not used to train models by default (explicit feedback/opt-in exceptions apply)",
-			""
-	default: // "oauth" (subscription token) or "none" (interactive claude login)
-		return depWarn,
-			"subscription auth = consumer terms: Commandem CANNOT verify whether this account allows chats and coding sessions to improve Claude",
-			"check Model Improvement at " + trainingOptOutURL + ", or use an ANTHROPIC_API_KEY (commercial terms; no training by default)"
+		productFamily, authFamily = "commercial", "api_key"
 	}
+	posture := privacydata.Evaluate("anthropic", productFamily, authFamily, now)
+	if posture.Reason == "policy_evidence_expired" {
+		return depWarn,
+			"Anthropic data-use posture = unknown: bundled policy evidence expired (registry " + posture.RegistryRevision + ")",
+			"review the first-party policy source and update Commandem's provider-policy registry"
+	}
+	if posture.Status == privacydata.StatusVerifiedNoTraining {
+		return depOK,
+			"ANTHROPIC_API_KEY = commercial terms: inputs and outputs are not used to train models by default (explicit feedback/opt-in exceptions apply; registry " + posture.RegistryRevision + ")",
+			""
+	}
+	return depWarn,
+		"subscription auth = consumer terms: Commandem CANNOT verify whether this account allows chats and coding sessions to improve Claude (registry " + posture.RegistryRevision + ")",
+		"check Model Improvement at " + posture.SettingsURL + ", or use an ANTHROPIC_API_KEY (commercial terms; no training by default)"
 }
 
 // warnIfTrainedOn prints the consumer-terms uncertainty at node startup. The

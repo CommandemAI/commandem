@@ -2,7 +2,7 @@
 
 Mission ID: `m-3724e00d`
 
-Status: design complete; implementation pending
+Status: implementing
 
 Scope: Data Use Gate + Incognito, with a Strict Privacy preset
 
@@ -316,6 +316,24 @@ Privacy suite remains a mandatory system gate.
    End & Purge, crash recovery, and provider support matrix.
 5. **Integrated suite:** Loadout presets/schedules, Dock menu, receipts,
    Monitor/Replay/Notification integration, and polished snapshots.
+
+## Implementation record
+
+The Anthropic correctness baseline is implemented in registry revision
+`2026-09-23.1`. `internal/privacy/provider_postures.json` is the shipped data
+source; it records product/auth family, posture, first-party evidence URL and
+revision, the observed fact, review time, retention caveats, settings URL, and
+an expiry. The loader validates identities, statuses, evidence completeness,
+timestamps, HTTPS sources, and revision agreement. Unknown identities and
+expired or invalid evidence fail closed to `unknown`.
+
+`doctor` and the node startup disclosure now derive their Anthropic result from
+that registry. Consumer subscription auth remains `unknown` because Commandem
+cannot inspect Model Improvement; commercial API auth is
+`verified_no_training` only while its qualified first-party evidence is
+current. Tests pin both decisions, the expiry downgrade, unrecognized-family
+behavior, and defensive registry reads. OpenAI, Gemini, and local baselines are
+still to be added before Profile binding begins.
 
 ## Acceptance gates
 

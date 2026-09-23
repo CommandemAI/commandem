@@ -7192,6 +7192,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Replace the static Claude warning with a versioned provider posture registry"
+    done = true
 
   [[mission.task]]
     title = "Bind verified, attested, eligible, and unknown data-use posture to Profiles"
@@ -7222,6 +7223,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 Codex correctness baseline — Trigger: fable found the README/node/doctor consumer warning asserted a universal training default the current first-party policy does not state. Evidence: Anthropic's 2026-03-16 consumer page says chats and coding sessions may be used when the user chooses to allow it, when safety review applies, or on explicit opt-in; Commandem cannot read the Model Improvement setting. Mechanism: credential family was being treated as proof of an unread account toggle. Change: consumer auth now renders unknown with a direct settings link; commercial/API wording says no training by default with explicit feedback/opt-in exceptions; README retains the conditional five-year caveat without implying it applies universally. Verification: TestClaudeTrainingPosture passes and a source guard finds none of the convicted BY DEFAULT claims. Confidence: high for the corrected Anthropic disclosure as of the cited policy revision; the versioned multi-provider registry and Profile attestations remain open."
     at = "2026-09-23T07:50:09Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex registry slice — Trigger: corrected prose alone would drift again and could not prove why a posture was green, unknown, or stale. Evidence: the Anthropic facts still lived as conditionals and strings in claudeauth.go with no source revision or expiry. Mechanism: policy evidence had no durable data contract. Change: added versioned embedded provider_postures.json plus a validating internal/privacy evaluator; doctor/node now derive Anthropic consumer unknown and qualified commercial verified_no_training from registry revision 2026-09-23.1, while expired, invalid, or unrecognized evidence fails closed to unknown. Effect: posture output names its registry revision and commercial evidence automatically downgrades after 2026-12-22 unless reviewed. Verification: focused privacy/doctor tests and vet pass, including expiry, unknown-family, source, and defensive-copy gates. Confidence: high for the two Anthropic facts and fail-closed mechanics; OpenAI/Gemini/local registry entries and Profile attestations remain pending."
+    at = "2026-09-23T07:59:18Z"
 
 [[mission]]
   id = "m-bfbfcd7e"
