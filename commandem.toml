@@ -7404,7 +7404,7 @@ unit_kind = "task"
   id = "m-bfbfcd7e"
   design = "docs/design-profile-aware-dispatch.md"
   title = "Profile-aware dispatch: --account on unattended verbs, account on runs and receipts, explicit quota failover"
-  status = "now"
+  status = "done"
   note = "Trigger: 2026-09-22 three unattended Codex chains died on turn 1 at the default profile's usage limit while an isolated profile had headroom; reaching it required exporting CODEX_HOME by hand. Evidence: autopilot/orchestrate/conduct/runner/nudge/enqueue have no --account; ChatOpts.Account exists for chat only; AgentRun and Receipt record no account, so receipts cannot name whose quota was spent or which data-use posture applied. Mechanism: the adapters already honor opts.Account via the profile home env; no unattended verb sets it and nothing durable carries it. Change: --account with explicit resolution order (flag > stored run > Loadout/role binding > global default, unknown refused at dispatch), account stamped on runs/receipts/queue/evidence/usage, Loadout per-provider account + declared fallback, quota exhaustion as an explicit quota_exhausted reason with account + reset time, failover only when declared and recorded. Ordered AHEAD of Privacy suite slice 2 (posture is per Profile; the gate needs the account)."
   issue = 0
 
@@ -7414,6 +7414,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Stamp account on AgentRun, Receipt, queue/evidence JSON, and usage attribution"
+    done = true
 
   [[mission.task]]
     title = "Bind accounts per provider in roles and Loadouts with a declared fallback"
@@ -7425,6 +7426,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Verify env, receipt, refusal, and failover with fake providers (e2e + unit)"
+    done = true
 
   [[mission.task]]
     title = "Add provider/account/window identity and deduplicate Monitor signals by exhausted quota window"
@@ -7497,6 +7499,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-23 fable audit of the 10/10 closure: OVERCLAIMED, reopened (tasks 2 and 5 back to pending). Verified real: --account on the unattended verbs, account on runs/receipts, the [limits] resolver with per-field sources and revision pin, the waiting_quota phase, an ordered chain with the privacy skip. Missing against the design: account_source (an env-selected profile still receipts as default; dispatch_account.go:150-166), in/out tokens on receipts, usage --account for claude (usage.go:519 exits 2), any blackbox e2e (the quota/failover proofs are in-process fakes), per-provider detection fixtures (quotaerror.go:56-63 is seven substrings; claude rate_limit_event blocked never converts; one codex fixture), failover only at turn 1 (withOrderedFailover/withDeclaredFailover bail when resumeID != empty, :283/:371) rather than any turn boundary, no session chain narrowing (limitpolicy.Session has only OnExhausted/WaitMax), no limits test golden. Opus branch e3e54709 already holds account_source + tokentally.go; an Opus continuation finishes the remainder."
     at = "2026-09-23T15:45:43Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 audit remainder LANDED by Opus (f6b984fe, 9 turns, $14.28; all eight named tests + test/e2e/dispatch_account_test.go pass out of sandbox): account_source flag|run|role|global|env (an env-selected profile is no longer recorded as default), in/out tokens on runs and receipts (tokentally), usage --account for claude, one quota detection table with claude/codex/gemini fixtures, failover at any turn boundary with failover_from/to, session chains may only narrow the project chain (undeclared link refused, exit 2), limits test golden. Re-closed 10/10."
+    at = "2026-09-23T16:01:27Z"
 
 [[mission]]
   id = "m-8d8f0aa1"
