@@ -289,6 +289,12 @@ final class CommandemModel {
         didSet { refreshNotificationCount() }
     }
 
+    // Monitor's optional stream lane. It is populated only by the app's
+    // `stream --monitor` child; the workspace retains one-shot polling as its
+    // base-generation mismatch and process-recovery path.
+    var monitorSnapshot: CommandemMonitor.Snapshot? = nil
+    var monitorTransitions: [CommandemMonitor.Transition] = []
+
     // Remote execution-surface (Outpost fleet node) runs that need YOU --
     // failed or awaiting-approval, folded into the SAME attention view as
     // local work (S4). Rides the stream's `snapshot` event under the additive

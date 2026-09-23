@@ -1680,7 +1680,7 @@ struct CommandemCommands: Commands {
             Group {
                 Button("Agent Runs…") { run("agents") }
                 Button("Queue Runner…") { run("runner") }
-                Button("Run Monitor…") { run("runMonitor") }
+                Button("Agent Runs in " + ProductWorkspace.monitor.title + "…") { run("monitor:runs") }
                 Button("Receipts…") { run("receipts") }
                 Button(ProductWorkspace.commandCenter.title + "…") { run("commandCenter") }
             }
@@ -1707,7 +1707,7 @@ struct CommandemCommands: Commands {
         CommandMenu("Tools") {
             Group {
                 Button("Usage") { run("usage") }
-                Button("Health") { run("health") }
+                Button("Health in " + ProductWorkspace.monitor.title) { run("monitor:projects") }
                 Button(ProductWorkspace.monitor.title) { run("monitor") }
 				Button(ProductWorkspace.experiments.title + "…") { run("experiments") }
 				Button(ProductWorkspace.automations.title + "…") { run("automations") }

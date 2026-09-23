@@ -804,6 +804,7 @@ func projectStateSummary(p project.Project) string {
 func cmdStream(cmd *cobra.Command, _ []string) int {
 	intervalStr, _ := cmd.Flags().GetString("interval")
 	listen, _ := cmd.Flags().GetString("listen")
+	includeMonitor, _ := cmd.Flags().GetBool("monitor")
 
 	interval, err := time.ParseDuration(intervalStr)
 	if err != nil {
@@ -853,7 +854,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 	}
 
 	if listen == "" {
-		_ = streamConn(ctx, os.Stdout, interval)
+		_ = streamConnOptions(ctx, os.Stdout, interval, includeMonitor)
 		return 0
 	}
 
@@ -891,7 +892,7 @@ func cmdStream(cmd *cobra.Command, _ []string) int {
 			// and block the write forever -- pinning this goroutine, its
 			// watcher, and the fd until restart. A write timeout instead
 			// ends streamConn, firing the defers (c.Close + watcher.Close).
-			_ = streamConn(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval)
+			_ = streamConnOptions(ctx, &deadlineConnWriter{c: c, timeout: 30 * time.Second}, interval, includeMonitor)
 		}(conn)
 	}
 }
@@ -923,6 +924,10 @@ func (d *deadlineConnWriter) Write(p []byte) (int, error) {
 // checkouts, and index updates surface within ~1s instead of waiting
 // for the next poll tick.
 func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error {
+	return streamConnOptions(ctx, w, interval, false)
+}
+
+func streamConnOptions(ctx context.Context, w io.Writer, interval time.Duration, includeMonitor bool) error {
 	enc := stream.NewEncoder(w)
 	enc.Hello()
 
@@ -953,6 +958,12 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 	}
 	st.attention = attentionSet(snap.Projects, state, now)
 	st.apprSig = emitApprovals(enc, "") // initial inbox snapshot
+	if includeMonitor {
+		monitorSnapshot := gatherObserve(ctx, time.Now(), defaultObserveCollectors(50))
+		enc.MonitorSnapshot(monitorSnapshot.Generation, monitorSnapshot)
+		st.monitorSnapshot = &monitorSnapshot
+		st.monitorAt = time.Now()
+	}
 
 	// Start filesystem watcher on all project .git/index files. When
 	// any mtime changes, invalidate the cache and signal watchCh so
@@ -983,7 +994,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			return nil
 		case <-watchCh:
 			// Filesystem change detected -- fetch immediately.
-			st, err = streamTick(ctx, enc, st)
+			st, err = streamTickOptions(ctx, enc, st, includeMonitor)
 			if err != nil {
 				return err
 			}
@@ -992,7 +1003,7 @@ func streamConn(ctx context.Context, w io.Writer, interval time.Duration) error 
 			// after the watch-triggered one).
 			ticker.Reset(interval)
 		case <-ticker.C:
-			st, err = streamTick(ctx, enc, st)
+			st, err = streamTickOptions(ctx, enc, st, includeMonitor)
 			if err != nil {
 				return err
 			}
@@ -1010,13 +1021,15 @@ const snapshotKeepalive = 15 * time.Second
 // last attention set and the approvals/snapshot dedup signatures plus
 // the time of the last snapshot emit (for the keepalive floor).
 type streamState struct {
-	attention  map[string]struct{}
-	apprSig    string
-	snapSig    string
-	snapAt     time.Time
-	fleetItems []fleetAttnItem // cached fleet/surface attention (throttled pull)
-	fleetSig   string
-	fleetAt    time.Time
+	attention       map[string]struct{}
+	apprSig         string
+	snapSig         string
+	snapAt          time.Time
+	fleetItems      []fleetAttnItem // cached fleet/surface attention (throttled pull)
+	fleetSig        string
+	fleetAt         time.Time
+	monitorSnapshot *observeSnapshot
+	monitorAt       time.Time
 }
 
 // fleetPullInterval throttles the stream's fleet-node network pull: the tick
@@ -1134,6 +1147,12 @@ func shouldEmitSnapshot(sig string, st streamState, now time.Time) bool {
 // for nothing. Returns the updated state, or a non-nil error if the
 // encoder's writer failed (dropped client).
 func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (streamState, error) {
+	return streamTickOptions(ctx, enc, st, false)
+}
+
+const monitorStreamInterval = 30 * time.Second
+
+func streamTickOptions(ctx context.Context, enc *stream.Encoder, st streamState, includeMonitor bool) (streamState, error) {
 	next, ferr := snapshot.FetchFresh(ctx)
 	if ferr != nil {
 		if ctx.Err() != nil {
@@ -1195,6 +1214,17 @@ func streamTick(ctx context.Context, enc *stream.Encoder, st streamState) (strea
 	}
 	st.attention = cur
 	st.apprSig = emitApprovals(enc, st.apprSig)
+	if includeMonitor && (st.monitorSnapshot == nil || time.Since(st.monitorAt) >= monitorStreamInterval) {
+		nextMonitor := gatherObserve(ctx, time.Now(), defaultObserveCollectors(50))
+		if st.monitorSnapshot == nil {
+			enc.MonitorSnapshot(nextMonitor.Generation, nextMonitor)
+		} else {
+			delta := diffObserve(*st.monitorSnapshot, nextMonitor)
+			enc.MonitorDelta(delta)
+		}
+		st.monitorSnapshot = &nextMonitor
+		st.monitorAt = time.Now()
+	}
 	if err := enc.Err(); err != nil {
 		return st, err
 	}
