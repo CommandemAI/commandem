@@ -237,8 +237,8 @@ final class TranscriptDocTests: XCTestCase {
         var withImage = many
         withImage[3].toolImages = [ChatImageReference(
             id: "img", path: "/tmp/image.png", mediaType: "image/png", sizeBytes: 42)]
-        XCTAssertEqual(ChatTranscriptView.settledSplit(withImage), 3,
-            "the earliest visible image row stays on the interactive SwiftUI path")
+        XCTAssertEqual(ChatTranscriptView.settledSplit(withImage), ChatTranscriptView.settledSplit(many),
+            "image presence does not extend the interactive SwiftUI tail")
     }
 
     /// REGRESSION (2026-08-15): the transcript body reads `displayed[split]`

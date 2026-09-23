@@ -73,3 +73,25 @@ settled-renderer seam. The deterministic `30d-chat-tool-image` fixture covers a
 visible QR-like PNG plus a missing reference at the real chat-row width. The
 claim boundary remains: providers that emit only an opaque string still show
 the fallback and cannot supply recoverable bytes.
+
+## Audit F3 correction: document thumbnails
+
+The interactive-row exception above was a performance regression: an early
+image moved every subsequent message in the visible window out of TextKit.
+The settled/live split now depends only on the normal live-tail rule. Image
+results break folded tool runs and render linked NSTextAttachment thumbnails
+inside the document, with a four-image render cap and a visible missing-file
+fallback. The attachment's file link uses the existing open-file affordance
+(system Preview for images); full-size decoding remains an explicit action.
+
+Both the document and streaming tail use ImageIO thumbnail decoding with a
+512-pixel maximum edge. A locked, 16-entry path-and-declared-file-size cache
+shares decodes; the large text-fragment cache bypasses image messages so it
+cannot retain evicted thumbnails. Visible documents still own their displayed
+attachments. These bounds apply to thumbnail dimensions and cache retention,
+not total process memory or a measured scroll-speed improvement.
+
+TranscriptImageTests exercises a generated 4000 x 3000 PNG, split invariance,
+attachment count and link routing, TextKit layout, missing files, cache reuse,
+and the per-result render cap. ChatMessageRowTests and TranscriptDocTests
+cover the existing invalidation and document behavior.

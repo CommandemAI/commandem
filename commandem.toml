@@ -6038,6 +6038,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F3): settledSplit = min(normal, firstImage) drops every message after the first image onto the composed-row path (up to ~59 rows of the 60-message window) and holds full-resolution NSImages in @State. Keep the document path: NSTextAttachment thumbnail in TranscriptDoc, downsampled and cached by hash. Reopen if the owner wants it tracked as a task."
     at = "2026-09-23T00:53:03Z"
 
+  [[mission.comment]]
+    text = "Audit F3 follow-up in progress: the first image previously moved all following messages onto SwiftUI rows and decoded full-size NSImages. Replacing that exception with bounded TextKit thumbnail attachments and a shared 16-entry cache; focused image tests pass."
+    at = "2026-09-23T01:46:24Z"
+
+  [[mission.comment]]
+    text = "Audit F3 verified: settledSplit is independent of images; ImageIO creates max-512-pixel thumbnails shared by a bounded 16-entry path+size cache, and settled results use linked NSTextAttachments instead of extending the SwiftUI tail. Image results remain visible between folded tool runs; originals open through the existing file affordance. TranscriptImageTests passed 5/5 including TextKit layout and link routing; ChatMessageRowTests plus TranscriptDocTests passed 35/35. No full-process memory or scroll-rate claim. Commandem owns the commit."
+    at = "2026-09-23T01:47:34Z"
+
 [[mission]]
   id = "m-ce4c5275"
   design = "docs/design-510-mobile-all-agent-history.md"

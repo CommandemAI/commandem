@@ -261,7 +261,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        let base = "\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
+        let base = "\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
@@ -284,6 +284,11 @@ enum TranscriptDoc {
 
     static func fragment(_ m: CommandemChat.ChatMessage, style: Style,
                          grouped: Bool = false) -> NSAttributedString {
+        // The small thumbnail cache owns image reuse; the 2,000 text-fragment
+        // cache must not retain thousands of attachments after eviction.
+        if !m.toolImages.isEmpty {
+            return buildFragment(m, style: style, grouped: grouped)
+        }
         let key = fragmentKey(m, style: style, grouped: grouped)
         fragLock.lock()
         if let hit = fragCache[key] { fragLock.unlock(); return hit }
@@ -368,6 +373,7 @@ enum TranscriptDoc {
                                    link: linkURL(action: "tool", message: m.id)))
             }
             out.append(toolRun("  \(mark)\n"))
+            TranscriptImage.append(m.toolImages, to: out)
             // EXPANDED tool result: the affordance the settled document used to
             // drop ("no in-place expansion in the settled region"). A link run
             // gives it back, and the output is capped like every other text
@@ -1681,9 +1687,10 @@ enum TranscriptDoc {
         var out: [Int: UUID] = [:]
         var i = 0
         while i < messages.count {
-            guard messages[i].role == "tool" else { i += 1; continue }
+            guard messages[i].role == "tool", messages[i].toolImages.isEmpty else { i += 1; continue }
             var j = i + 1
-            while j < messages.count, messages[j].role == "tool", j != boundary { j += 1 }
+            while j < messages.count, messages[j].role == "tool",
+                  messages[j].toolImages.isEmpty, j != boundary { j += 1 }
             if j - i >= toolRunFoldThreshold {
                 let head = messages[i].id
                 for k in i..<j { out[k] = head }
@@ -1833,6 +1840,7 @@ enum TranscriptDoc {
             h.combine(m.id)
             h.combine(m.text.count)
             h.combine(m.toolResult?.count ?? -1)
+            h.combine(m.toolImages)
             h.combine(m.queued); h.combine(m.steering)
             h.combine(m.sidecarAnswer?.count ?? -1)
         }
