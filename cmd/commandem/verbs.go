@@ -78,6 +78,8 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	usePathem, _ := cmd.Flags().GetBool("pathem")
 	agentFlag, _ := cmd.Flags().GetString("agent")
 	listAgents, _ := cmd.Flags().GetBool("list-agents")
+	cloudTask, _ := cmd.Flags().GetString("cloud")
+	useTeleport, _ := cmd.Flags().GetBool("teleport")
 
 	// --list-agents is a readout mode: print the registry + availability and
 	// exit (no project pattern needed).
@@ -107,6 +109,17 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	}
 	if useClaude {
 		agentFlag = "claude"
+	}
+	// --cloud and --teleport pick a REMOTE target (Anthropic's cloud
+	// infrastructure, not any local dispatch primitive), so neither combines
+	// with any other --open target, with each other, or with --agent.
+	if cloudTask != "" && useTeleport {
+		fmt.Fprintln(os.Stderr, "commandem: --cloud and --teleport are mutually exclusive.")
+		return 2
+	}
+	if (cloudTask != "" || useTeleport) && (count > 0 || agentFlag != "") {
+		fmt.Fprintln(os.Stderr, "commandem: --cloud/--teleport don't combine with --claude/--code/--terminal/--pathem/--agent.")
+		return 2
 	}
 
 	if len(args) < 1 {
@@ -152,6 +165,13 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	match, code := resolveProject(pattern)
 	if match == nil {
 		return code
+	}
+
+	if cloudTask != "" {
+		return actions.OpenCloud(match.WorkingDir, match.Name, cloudTask)
+	}
+	if useTeleport {
+		return actions.OpenTeleport(match.WorkingDir, match.Name)
 	}
 
 	// --print: emit the shell one-liner (`cd <dir> && exec <agent>`) to stdout

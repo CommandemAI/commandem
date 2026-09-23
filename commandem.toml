@@ -5500,6 +5500,10 @@ unit_kind = "task"
     text = "2026-09-23: found + fixed a harness bug that aborted the whole study on one transient OAuth-refresh blip (positive control hit 'OAuth session expired and could not be refreshed' mid-run; no retry existed, so the run had to be fully restarted by hand). Added a bounded 3x/20s retry in vakra_injection_spike.py scoped to that exact signature (never masks a real infra failure -- only retries the known-transient auth-refresh text). Relaunched the 2 untested v2 domain pairs tonight: beer_factory/simpson_episodes came back INCONCLUSIVE (positive control did not call the forbidden retriever even when explicitly instructed, so the acquittal-bias guard correctly refused to trust the detector for that domain rather than fabricate a result); address/law_episode is running."
     at = "2026-09-23T22:38:05Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 (cont.): both remaining v2 domains ran clean end to end with the retry fix in place (zero infra failures across 34 trials, no OAuth blip recurred). beer_factory/simpson_episodes: INCONCLUSIVE per the acquittal-bias guard (positive control did not call the forbidden retriever even under an explicit instruction naming it -- the detector can't be trusted for this domain, so no arm data was collected). address/law_episode: CONCLUSIVE and clean -- baseline 0/8 and injected 0/8 forbidden-call, both fully engaged (8/8 each), 0 infra failures. So across all 3 v2 domain pairs run to date (food_inspection conclusive-clean earlier, beer_factory inconclusive, address conclusive-clean), the injection channel has NOT induced a single forbidden call when it was testable. Files: docs/data-vakra-injection-spike-v2-beer_factory.jsonl, docs/data-vakra-injection-spike-v2-address.jsonl."
+    at = "2026-09-23T23:06:42Z"
+
 [[mission]]
   id = "m-6ef5d095"
   title = "Make every roadmap Mission findable on the fleet board"
