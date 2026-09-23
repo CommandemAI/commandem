@@ -152,3 +152,22 @@ against the loop's budget.
 Generating continuation wording with a model (mission 99, parked); answering
 an agent's decision on the user's behalf (use `suggest --reply`); nudging
 external (raw-claude/IDE) sessions the app does not own.
+
+## Slice 5 (added 2026-09-23): re-arm on quota reset, not halt
+
+Today a blocked or overage `rate_limit_event` halts GUI auto-continue with
+"send a message when the window resets", and `nudge --watch` stops. The
+reset time is known (`claude_usage.json`, `rate_limits.five_hour.resets_at`
+/ `seven_day.resets_at`). Change: on a quota halt the loop enters a visible
+`waiting for reset (resumes 6:10 AM)` state instead of disarming; at reset
++ jitter it re-evaluates the SAME gates (idle_after_reply state, budget,
+kill sentinel, consult if enabled) and continues or halts on their verdict.
+The outcome log records `halt_reason: quota` and a later `resumed_after:
+quota` line. Cap: one reset wait per continuation budget unit; a second
+consecutive quota halt disarms with a notice. Queued work is unchanged:
+`enqueue` + `runner` already resume after a window (RunnerShouldPause);
+this slice gives the interactive loop the same behavior.
+
+Acceptance: a fake blocked event followed by a test clock passing
+`resets_at` produces `resumed_after: quota` and one continuation; a second
+blocked event disarms.

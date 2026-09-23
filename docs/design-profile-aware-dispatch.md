@@ -97,3 +97,69 @@ Loadout editor also has a visual snapshot contract.
 
 Explicit quota exhaustion and execution on the declared fallback remain
 pending. Merely naming a fallback does not switch identity yet.
+
+## Refinement 2026-09-23: limits, fallback chains, and waiting for reset
+
+Codex landed slices 1-3 on 2026-09-23 (`d8f91550`, `f84aefaf`): `--account`
+on the unattended verbs with pre-spawn validation (`bindDispatchAccount`,
+`cmd/commandem/autopilot.go`), `AgentRun.Account` / `Receipt.Account`,
+`RunTurnWithAccount` / `UnattendedTurnWithAccount`, and role-to-Profile
+bindings. What remains is what happens AT a limit.
+
+Evidence for the shape: on 2026-09-22 the ImpossibleBench v2 study stopped
+at 22:06 when the Claude 5-hour window ran out; the research runner
+already classifies that turn as `unbilled_quota_refusal`, leaves the cell
+pending, and exits, which is the correct primitive. Unattended product runs
+have no equivalent: `autopilot` fails the run with reason `error`, the GUI
+auto-continue halts with a notice, `runner` pauses via `RunnerShouldPause`
+and resumes on its own. The 5-hour and 7-day `resets_at` are already known
+(`claude_usage.json` from `rate_limit_event`; Codex reports its reset in the
+refusal text; Gemini reports a daily quota).
+
+### Slice 4 (refined): quota exhaustion is a first-class outcome
+
+- A provider limit at a turn boundary ends the turn with reason
+  `quota_exhausted` (never `error`), carrying `provider`, `account`,
+  `window` (`5h|7d|daily|unknown`), and `resets_at` when known, on the
+  AgentRun and the receipt. Monitor raises one signal per (account,
+  window) with the reset time; Home's usage widget shows the same.
+- Detection strings per provider live in ONE table (`internal/agents`):
+  claude `rate_limit_event` status blocked / overage, codex "You've hit
+  your usage limit ... try again at <time>", gemini 429/quota text. Each is
+  covered by a fixture test; an unrecognized refusal stays `error`.
+
+### Slice 4b: declared fallback chains
+
+- A Loadout may declare an ORDERED fallback chain per role:
+  `[{account}, {model}, {agent, account}]` (any subset). On
+  `quota_exhausted` the loop rebinds to the next link at the NEXT turn
+  boundary (a turn is never re-sent mid-flight), records
+  `failover_from` / `failover_to` on the run and the receipt, and states
+  the switch in the run log. A chain link that changes the provider also
+  changes data-use posture, so the Privacy suite (545) may refuse a link
+  for a Confidential project; the refusal is recorded, not worked around.
+- No chain declared: the run ends `quota_exhausted` (today's behavior,
+  now named). Nothing is inferred from "whichever profile has quota".
+
+### Slice 4c: wait for reset instead of failing
+
+- `autopilot`/`orchestrate`/`conduct`/`nudge --watch` gain
+  `--wait-quota[=<max>]` (default max 6h): on `quota_exhausted` with a
+  known `resets_at`, the run parks (phase `waiting_quota`, visible in
+  `queue` with the reset time, killable) and resumes at reset + jitter. A
+  parked run holds no lock and spends nothing. `runner` already does this
+  implicitly; it gains the same phase name so the queue reads uniformly.
+- The research runners get the same primitive as a wrapper:
+  `scripts/capstone/resume_at_reset.sh <root>` re-runs `--execute` when
+  `claude_usage.json` says the window has reset (used tonight by hand for
+  ImpossibleBench v2).
+
+### Acceptance additions
+
+- Fake claude emitting a blocked `rate_limit_event` ends the e2e run with
+  `reason: quota_exhausted`, `resets_at` set, and a Monitor signal.
+- With a Loadout chain `[account: b]`, the same run continues on `b` at
+  the next turn and the receipt carries `failover_from: a`.
+- With `--wait-quota`, the run shows phase `waiting_quota` in `queue --json`
+  and resumes when a test clock passes `resets_at`; `commandem kill`
+  ends it from that phase.
