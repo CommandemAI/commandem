@@ -417,7 +417,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	binding := runnerRole(*cfg, run, autoExec)
 	binding = executionRole(binding)
 	var accountErr error
-	binding, accountErr = bindDispatchAccount(binding, run.Account)
+	binding, accountErr = bindStoredDispatchAccount(binding, run.Account)
 	if accountErr != nil {
 		run.Phase = agents.Failed
 		run.Err = accountErr.Error()

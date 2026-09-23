@@ -22,6 +22,9 @@ import (
 type Receipt struct {
 	Role    string `json:"role,omitempty"`
 	Account string `json:"account,omitempty"`
+	// AccountSource is flag|role|stored|env|default: how the Profile above
+	// was selected. Additive/omitempty.
+	AccountSource string `json:"account_source,omitempty"`
 	// FallbackAccount names the only pre-authorized alternate Profile.
 	// FailoverFrom is non-empty only when that identity switch occurred;
 	// QuotaResetAt is the provider-reported exhausted window in RFC3339 UTC.
@@ -44,9 +47,14 @@ type Receipt struct {
 	CostUSD           float64                  `json:"cost_usd,omitempty"`
 	DurationS         int                      `json:"duration_s,omitempty"`
 	VerifyFails       int                      `json:"verify_fails,omitempty"`
-	Branch            string                   `json:"branch,omitempty"`    // worktree branch, if isolated
-	DiffStat          string                   `json:"diff_stat,omitempty"` // git --shortstat, if isolated
-	Lifted            string                   `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
+	// InTokens / OutTokens are the run's token totals summed across turns
+	// from the provider result events. Additive/omitempty; zero when the
+	// provider reported no usage.
+	InTokens  int64  `json:"in_tokens,omitempty"`
+	OutTokens int64  `json:"out_tokens,omitempty"`
+	Branch    string `json:"branch,omitempty"`    // worktree branch, if isolated
+	DiffStat  string `json:"diff_stat,omitempty"` // git --shortstat, if isolated
+	Lifted    string `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
 	// Join keys (additive): RunID ties a receipt to its queue-visible
 	// AgentRun; SessionID to the claude session transcript on disk. Together
 	// they let the run-level LABEL (reason/cost/turns) join to its per-turn

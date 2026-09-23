@@ -91,6 +91,11 @@ type AgentRun struct {
 	// It is resolved and validated before a provider process starts so queue,
 	// privacy, and usage surfaces never have to infer an identity afterward.
 	Account string `json:"account,omitempty"`
+	// AccountSource records HOW that Profile was selected --
+	// flag|role|stored|env|default -- so attribution never has to guess
+	// whether "default" meant the provider default or a Profile the parent
+	// environment had already bound. Additive/omitempty.
+	AccountSource string `json:"account_source,omitempty"`
 	// FallbackAccount is the only alternate identity this run is authorized to
 	// use. FailoverFrom is set before that alternate process starts, making an
 	// identity switch visible even if the process crashes mid-turn.
@@ -132,7 +137,12 @@ type AgentRun struct {
 	// holder.ProcStarted pattern in lock.go. Empty for legacy runs
 	// (omitempty); reconcileStale treats empty as stale so old runs
 	// self-heal on first read.
-	ProcStarted    string    `json:"proc_started,omitempty"`
+	ProcStarted string `json:"proc_started,omitempty"`
+	// InTokens / OutTokens are the run's token totals summed across turns
+	// from each provider's result event (claude stream-json usage; the
+	// codex/gemini result events). Additive/omitempty: a provider that
+	// reports no usage leaves them zero.
+	InTokens       int64     `json:"in_tokens,omitempty"`
 	OutTokens      int64     `json:"out_tokens,omitempty"`
 	EnqueuedAt     time.Time `json:"enqueued_at"`
 	StartedAt      time.Time `json:"started_at,omitempty"`

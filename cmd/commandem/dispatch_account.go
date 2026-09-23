@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -142,11 +144,77 @@ func resolveDispatchAccount(agent, requested string) (dispatchAccount, error) {
 	return dispatchAccount{Name: profile.Name, Home: profile.RuntimeHome(agent)}, nil
 }
 
+// Account selection sources, most specific first. They are the durable
+// attribution answer to "whose quota paid for this run, under whose data-use
+// posture" -- a question account alone cannot answer once the inherited
+// "default" can mean either the provider default or a Profile the parent
+// environment already selected.
+const (
+	accountSourceFlag    = "flag"
+	accountSourceRole    = "role"
+	accountSourceStored  = "stored"
+	accountSourceEnv     = "env"
+	accountSourceDefault = "default"
+)
+
+// envSelectedAccount names the Profile the PARENT environment already bound,
+// if any. resolveDispatchAccount reports such a run as the inherited
+// "default" because that is the Profile record it resolved; the provider
+// environment variable is what actually chose the credential namespace. When
+// it points at a home agentaccount knows, that Profile's name is the honest
+// attribution; when it points somewhere unmanaged, the identity is still not
+// the provider default, so it is recorded as "env" rather than mislabeled.
+func envSelectedAccount(agent, home string) (string, bool) {
+	if strings.TrimSpace(home) == "" {
+		return "", false
+	}
+	provider, err := agentaccount.ProviderFor(agent)
+	if err != nil || strings.TrimSpace(os.Getenv(provider.Environment)) == "" {
+		return "", false
+	}
+	profiles, err := agentaccount.List(agent)
+	if err == nil {
+		for _, p := range profiles {
+			if strings.EqualFold(p.Name, agentaccount.DefaultName) {
+				continue
+			}
+			if sameHome(p.Home, home) {
+				return p.Name, true
+			}
+		}
+	}
+	return accountSourceEnv, true
+}
+
+func sameHome(a, b string) bool {
+	clean := func(v string) string {
+		v = filepath.Clean(strings.TrimSpace(v))
+		if resolved, err := filepath.EvalSymlinks(v); err == nil {
+			return filepath.Clean(resolved)
+		}
+		return v
+	}
+	return clean(a) == clean(b)
+}
+
 func bindDispatchAccount(row roleRow, requested string) (roleRow, error) {
+	return bindDispatchAccountFrom(row, requested, accountSourceFlag)
+}
+
+// bindStoredDispatchAccount binds the Profile a QUEUED run already recorded.
+// It is the same resolution with a different provenance label: the selection
+// was made when the run was enqueued, not by the flag on this invocation.
+func bindStoredDispatchAccount(row roleRow, stored string) (roleRow, error) {
+	return bindDispatchAccountFrom(row, stored, accountSourceStored)
+}
+
+func bindDispatchAccountFrom(row roleRow, requested, requestedSource string) (roleRow, error) {
 	primary := strings.TrimSpace(requested)
 	explicit := primary != ""
+	fromRole := false
 	if primary == "" {
 		primary = row.Account
+		fromRole = primary != ""
 	}
 	selected, err := resolveDispatchAccount(row.Agent, primary)
 	if err != nil {
@@ -154,6 +222,20 @@ func bindDispatchAccount(row roleRow, requested string) (roleRow, error) {
 	}
 	row.Account = selected.Name
 	row.accountHome = selected.Home
+	switch {
+	case selected.Name == "":
+		row.AccountSource = ""
+	case explicit:
+		row.AccountSource = requestedSource
+	case fromRole:
+		row.AccountSource = accountSourceRole
+	default:
+		row.AccountSource = accountSourceDefault
+		if name, ok := envSelectedAccount(row.Agent, selected.Home); ok {
+			row.Account = name
+			row.AccountSource = accountSourceEnv
+		}
+	}
 	if row.FallbackAccount != "" {
 		fallback, err := resolveDispatchAccount(row.Agent, row.FallbackAccount)
 		if err != nil {
