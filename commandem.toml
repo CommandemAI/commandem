@@ -7270,6 +7270,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-23 owner ask: rules for what happens when a limit is reached, by session/project/all. Specified as slice 4d in the design: a [limits] table (on_exhausted wait|failover|queue|stop, wait_max, an ordered declared failover chain, then, notify, per-window overrides) with precedence session > project > all > built-in resolved once at run authorization, session rules may only narrow a project chain, and an inspectable commandem limits / limits test surface. Built-in stays today's behavior (stop + notify) so nothing changes until a rule is written."
     at = "2026-09-23T07:42:24Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 fable audit of Codex slices 1-3 (d8f91550, f84aefaf): CONFIRMED resolution order explicit > role > default with pre-spawn refusal (exit 2, no spawn); --account on all six verbs; account stamped on runs/receipts/queue/evidence; role and Loadout bindings with declared fallback and NO silent switching. Gaps, fix-first order: (1) an env-selected profile (CODEX_HOME set, --account empty) is recorded as account=default, undermining the 498/545 evidence chain; (2) usage read path ignores account for claude (usage.go:519, statusline.go:311 hardcode default) so attribution is half-shipped; (3) the app's global-default rung exists only in Swift UserDefaults, Go never reads it; (4) no blackbox e2e, zero account keys seen in live queue/receipts yet; (5) tokens absent on receipts; (6) codex has no usage-limit classification anywhere. Opus chain A (dispatched 03:43) builds account_source, tokens on receipts, the quota_exhausted detection table, usage --account for claude, and the e2e cases; chain B follows with failover chains, --wait-quota, and scoped limit rules."
+    at = "2026-09-23T07:43:44Z"
+
 [[mission]]
   id = "m-8d8f0aa1"
   design = "docs/design-stuck-aware-auto-continue.md"
