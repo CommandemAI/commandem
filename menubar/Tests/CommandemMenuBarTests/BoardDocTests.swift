@@ -92,6 +92,19 @@ final class BoardDocTests: XCTestCase {
                        ["board", "--unread", "--mark-read", "--json"])
     }
 
+    func testUnreadWireMessageDecodesOmittedFalseAndDefaultFields() throws {
+        // Matches Go's board.Message JSON tags: false/empty fields use
+        // `omitempty`, so an unread owner note has no read/from/kind keys.
+        let data = Data(#"{"id":"board-1","to":"demo","body":"ready","at":"2026-09-23T14:00:00Z"}"#.utf8)
+        let message = try JSONDecoder().decode(CommandemBoard.Message.self,
+                                               from: data)
+
+        XCTAssertEqual(message.id, "board-1")
+        XCTAssertEqual(message.from, "")
+        XCTAssertEqual(message.kind, "note")
+        XCTAssertFalse(message.read)
+    }
+
     func testFleetClearMarksOnlyReturnedMessageIDs() {
         let first = msg("alpha", "beta", "first")
         let second = msg("gamma", "beta", "second")
