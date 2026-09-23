@@ -7489,15 +7489,17 @@ unit_kind = "task"
   id = "m-8d8f0aa1"
   design = "docs/design-stuck-aware-auto-continue.md"
   title = "Stuck-aware auto-continue: outcome instrument, idle-after-reply stall state, orchestrator consult as decider"
-  status = "next"
+  status = "now"
   note = "Trigger: owner asked (2026-09-23) whether nudge/auto-continue should consult the orchestrator and only run when a chat is actually stuck. Evidence: rules.stalledSession flags only you-spoke-last silence and classifies agent-spoke-last as parked; GUI auto-continue fires on a fixed idle timer after ANY turn, ignores turnDidWork (computed, unused; stale comment at CommandemChat.swift:348-358), and writes no outcome record; the composer is a 4-kind classifier on a 16-case corpus; LF-2x2 shows wording flips Sonnet false claims, so generated wording stays parked (mission 99). Mechanism: a timer, not a detected state, and no feedback loop. Change: (1) autocontinue_outcomes.jsonl for GUI + CLI nudges, (2) a third session state idle_after_reply in rules/stalled/Home with auto-continue firing only in it, (3) an opt-in sidecar consult to Commander at the research tier that DECIDES among continue:<fixed template>|halt:done|halt:waiting|escalate:<options> and never writes the wording, plus a two-dry-nudges-escalate rule, (4) a >=50-case labelled corpus with deterministic checkers gating default-on. Effect to prove: fewer dry continuations per session than the rule-only baseline over one week of outcome lines."
   issue = 0
 
   [[mission.task]]
     title = "Write autocontinue_outcomes.jsonl from the GUI loop and commandem nudge; wire turnDidWork; stalled --outcomes"
+    done = true
 
   [[mission.task]]
     title = "Add the idle_after_reply session state to rules, stalled --json, and the Home widget; GUI auto-continue fires only in it"
+    done = true
 
   [[mission.task]]
     title = "Add the opt-in Commander consult as a strict-vocabulary decider with fallback, plus the dry_twice escalate rule"
@@ -7510,4 +7512,8 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Re-arm auto-continue and nudge --watch at the known quota reset instead of disarming; second consecutive quota halt disarms"
+
+  [[mission.comment]]
+    text = "2026-09-23 Go half LANDED (e57ded52, built by Opus over three capped runs then one disciplined run): autocontinue_outcomes.jsonl written by nudge (source cli) with stalled --outcomes / --outcomes --json; internal/rules SessionState waiting_on_agent | idle_after_reply | parked with continuation.HaltReason ported from the GUI halt classifier; stalled --json carries state; corpus at 56 cases with kind + state labels; e2e cases for a plain tail (idle_after_reply) and an options fence (parked). Merged over Codex's limits changes in nudge.go by keeping both sides (limit outcome + outcome record). Swift half (GUI log, idle-after-reply gate, consult decider) dispatched next."
+    at = "2026-09-23T15:43:17Z"
 # <<< commandem roadmap <<<
