@@ -23,6 +23,11 @@ func roleFixture(t *testing.T, roleConfig string) string {
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	t.Setenv("COMMANDEM_PLUGIN", "")
 	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	// Provider homes are process-wide dispatch inputs. Keep role fixtures
+	// independent of whichever named Profile launched the test process.
+	t.Setenv("CODEX_HOME", "")
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	t.Setenv("GEMINI_CLI_HOME", "")
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte("name = \"role-fixture\"\n"+roleConfig), 0600); err != nil {
 		t.Fatal(err)
