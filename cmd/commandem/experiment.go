@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/spf13/cobra"
 )
@@ -13,9 +14,44 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 	manifest, _ := cmd.Flags().GetString("manifest")
 	name, _ := cmd.Flags().GetString("name")
 	jsonOut, _ := cmd.Flags().GetBool("json")
-	if len(args) != 0 || name == "" {
-		fmt.Fprintln(os.Stderr, "commandem: experiment requires --name NAME and optional --manifest PATH")
+	list, _ := cmd.Flags().GetBool("list")
+	if len(args) != 0 || (!list && name == "") || (list && name != "") {
+		fmt.Fprintln(os.Stderr, "commandem: experiment requires either --list or --name NAME and optional --manifest PATH")
 		return 2
+	}
+	if list {
+		resolvable := map[string]bool{}
+		if store, err := agents.LoadStore(); err == nil {
+			for _, run := range store.ListRuns() {
+				if run != nil {
+					resolvable[run.RunID] = true
+				}
+			}
+		}
+		if receipts, err := agents.RecentReceipts(10_000); err == nil {
+			for _, receipt := range receipts {
+				resolvable[receipt.RunID] = true
+			}
+		}
+		index, err := experiment.List(manifest, resolvable)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(index)
+		}
+		for _, suite := range index.Suites {
+			fmt.Printf("%-34s %-12s %4d cells  %-12s", suite.Name, suite.Decision, len(suite.Cells), suite.Claim)
+			if suite.Drift {
+				fmt.Print("  DRIFT")
+			}
+			if suite.ReportError != "" {
+				fmt.Print("  source warning")
+			}
+			fmt.Println()
+		}
+		return 0
 	}
 	report, err := experiment.Load(manifest, name)
 	if err != nil {

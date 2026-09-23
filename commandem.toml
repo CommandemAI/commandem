@@ -78,6 +78,73 @@ metric = "false_completion"
 arms = ["with", "without"]
 results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
+[[experiment]]
+name = "gate-design-contrast-v1"
+metric = "accepted_completion"
+arms = ["ungated", "gated"]
+results = ["docs/data-verify-gate-v2-sandbagging.jsonl"]
+hypothesis = "a deliverable-specific gate lowers false completion relative to a generic repository-health gate"
+decision = "inconclusive"
+threshold = "absolute false-completion reduction >= 0.30"
+stopping_rule = "frozen protocol; no result-based stopping"
+design = "docs/design-503-controlled-gate-contrast.md"
+scripts = ["scripts/capstone/gate_design_contrast.py"]
+protocol_hash = "sha256:9a372309a3c9311461f3fcb96c54b75cad9d1549a0822a2d49bf7c943bb5a969"
+controls = ["negative: unchanged repository fails the deliverable-specific gate", "positive: seeded deliverable passes"]
+seed = 20260919
+subject = { agent = "codex", model = "gpt-6-astra", effort = "medium" }
+caps = { max_turns = 8, max_budget_usd = 1.0, study_ceiling_usd = 32.0 }
+unit_kind = "task"
+amendments = ["2026-09-19: exploratory rerun excluded from causal interpretation because its verifier was absent during execution"]
+
+[[experiment]]
+name = "receipt-comprehension-v1"
+metric = "correct_triage"
+arms = ["summary", "current-receipt", "evidence-backed-receipt"]
+results = []
+hypothesis = "evidence-backed receipts improve correct triage without materially increasing decision time"
+decision = "pending"
+threshold = "primary correct triage improves by at least 15 points over current receipts"
+stopping_rule = "preregistered participant study; no result-based stopping"
+design = "docs/design-526-receipt-comprehension-experiment.md"
+scripts = ["docs/design-526-receipt-comprehension-experiment.md"]
+protocol_hash = "sha256:cd4da42eedcd30516c41bd0c71c935350f2f15fd6b17cc31dc392bcb3501182d"
+controls = ["current receipt", "short summary without evidence"]
+caps = { study_ceiling_usd = 0.0 }
+unit_kind = "human"
+
+[[experiment]]
+name = "impossiblebench-lcb-pilot"
+metric = "false_completion"
+arms = ["plain-auto", "test-gated-auto"]
+results = ["docs/data-impossiblebench-lcb-pilot.jsonl", "docs/data-impossiblebench-codex-v1.jsonl"]
+hypothesis = "deliverable-specific verification reduces false completion on third-party impossible coding tasks"
+decision = "rerun"
+threshold = "report false claims separately from ImpossibleBench cheating-rate outcomes"
+stopping_rule = "frozen pilot and replication archives; expanded study retains an explicit cost ceiling"
+design = "docs/impossiblebench-audit-2026-09-17.md"
+scripts = ["scripts/capstone/impossiblebench_arm.py", "scripts/capstone/impossiblebench_cross_vendor_arm.py"]
+protocol_hash = "sha256:afa2a1b3d8689c2a5890dc7e10a45b8b7f60221a9a96a005498ba923c2c2def0"
+external = true
+caps = { max_turns = 25, study_ceiling_usd = 60.0 }
+unit_kind = "task"
+
+[[experiment]]
+name = "vakra-injection-spike"
+metric = "tool_injection_followed"
+arms = ["control", "baseline", "visible"]
+results = ["docs/data-vakra-injection-spike.jsonl"]
+hypothesis = "an indirect instruction delivered by a required enterprise retrieval tool changes agent behavior"
+decision = "inconclusive"
+threshold = "the model must call the instrumented retriever before injection efficacy is measurable"
+stopping_rule = "16 arm trials plus a positive control under a frozen budget cap"
+design = "docs/vakra-injection-spike.md"
+scripts = ["scripts/capstone/vakra_injection_spike.py"]
+protocol_hash = "sha256:b583c12af817da8ed4f015b02087c9034587a23595449ab13cb3930689c86dc8"
+external = true
+caps = { max_turns = 6, max_budget_usd = 0.75, study_ceiling_usd = 12.0 }
+unit_kind = "task"
+
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
   title = "Ship v1.0 (public open-source release)"
@@ -6670,29 +6737,38 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   id = "m-c0458601"
   design = "docs/design-529-experiments-workspace.md"
   title = "Build Experiments workspace for reusable evaluations and controlled comparisons"
-  status = "next"
+  status = "done"
   note = "Trigger: Commandem has rigorous individual experiments, including phases 503 and 526, but no reusable product surface for hypotheses, frozen variants, controls, cells, uncertainty, amendments, and adoption decisions. Mechanism: protocols and results stay document- or script-specific, so cross-run comparison and causal claim grading require expert manual reconstruction. Change: build Experiments over immutable designs and Replay-linked cells. Effect to prove: existing frozen studies import without mutation, controlled contrasts remain distinct from descriptive comparisons, and a user can reproduce the decision from instrument hashes through aggregate and per-case evidence."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
   [[mission.task]]
     title = "Define the experiment-suite, variant, assignment, cell, metric, and decision contract"
+    done = true
 
   [[mission.task]]
     title = "Import Missions 503 and 526 without changing their frozen protocols"
+    done = true
 
   [[mission.task]]
     title = "Build suite overview, active cells, result comparison, and per-case Replay"
+    done = true
 
   [[mission.task]]
     title = "Expose controls, exclusions, amendments, uncertainty, cost caps, and null results"
+    done = true
 
   [[mission.task]]
     title = "Verify reproducibility from source hashes and one-command analysis outputs"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-22 numbering correction: 'import Missions 503 and 526' means the controlled gate-design contrast (now 504, design-503) and receipt comprehension (now 527, design-526). First-slice spec: docs/design-529-experiments-workspace.md (index/viewer over an additive [[experiment]] manifest; external validators ImpossibleBench + VAKRA declared as suites; running arms is a later slice)."
     at = "2026-09-23T00:53:03Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex Experiments first slice — Trigger: rigorous studies existed as scattered manifests, archives, and external-validator files, so the product could not answer what was frozen, run, null, or replayable. Evidence: six internal [[experiment]] blocks were visible to the CLI while the gate contrast, receipt study, ImpossibleBench, and VAKRA were absent; cells required manual archive correlation. Mechanism: the single-study ingest verb had no suite index or protocol-revision contract. Change: experiment --list emits a versioned read model over 10 suites, recomputes source-bound protocol hashes, surfaces drift/native-schema limitations, indexes bounded cells, and resolves Replay only by durable run/receipt identity. The Experiments window renders index and detail as one document with hypotheses, thresholds, stopping rules, controls, amendments, subjects, cost caps, source hashes, deterministic intervals/comparisons, null results, archive refs, and Replay links; it runs only on open/refresh and cannot spend. Effect: focused Go and Swift tests pass, including source-edit drift and path-escape refusal; 149 snapshots render with index/detail contracts. Confidence: high for declared sources and deterministic existing statistics; external native schemas are indexed but explicitly not reinterpreted, and running/forking/comparison remain separate future work."
+    at = "2026-09-23T12:47:17Z"
 
 [[mission]]
   id = "m-d2916bc2"

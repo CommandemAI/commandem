@@ -1,7 +1,7 @@
 # Mission 529 design: Experiments workspace, first slice
 
-Status: first-slice specification (fable, 2026-09-22); Codex implementation
-pending. Parent contract: `docs/design-527-causal-analysis-workspaces.md`.
+Status: first-slice index and viewer implemented (Codex, 2026-09-23).
+Parent contract: `docs/design-527-causal-analysis-workspaces.md`.
 Mission numbers as of 2026-09-22 (the gate-contrast study is mission 504,
 receipt comprehension is 527; see `docs/design-stable-mission-identity.md`).
 
@@ -141,3 +141,20 @@ consumes; it spends nothing.
 
 Running arms from the app, Fork-as-experiment (mission 531), Compare
 Replay, and any statistic beyond what `internal/experiment` computes today.
+
+## Implementation record
+
+`commandem experiment --list [--json]` now emits a versioned, read-only
+index over every declared suite. It verifies the frozen protocol revision over
+declared scripts and results, reports drift without hiding the suite, retains
+native-validator parse limitations, indexes cells, and emits an Open Replay URL
+only when a durable run or receipt identity resolves. Unresolved and external
+cells retain their source path as an archive reference.
+
+The manifest declares the controlled gate contrast, the preregistered but
+unrun receipt-comprehension study, ImpossibleBench, and VAKRA alongside the six
+existing internal suites. The Experiments window renders the suite index and
+detail as one bounded document, including hypotheses, thresholds, stopping
+rules, controls, amendments, subject/cost caps, Wilson intervals, exact paired
+comparisons, source hashes, null/not-run states, and per-cell Replay links. It
+loads only on open and explicit refresh; it cannot execute a study or spend.
