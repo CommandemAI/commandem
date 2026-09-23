@@ -53,14 +53,7 @@ func ClassifyQuotaError(provider, account string, err error) error {
 	}
 	detail := err.Error()
 	lower := strings.ToLower(detail)
-	quota := strings.Contains(lower, "usage limit") ||
-		strings.Contains(lower, "quota exhausted") ||
-		strings.Contains(lower, "quota exceeded") ||
-		strings.Contains(lower, "quota is unavailable") ||
-		strings.Contains(lower, "rate limit exceeded") ||
-		strings.Contains(lower, "too many requests") ||
-		strings.Contains(lower, "no credits remaining")
-	if !quota {
+	if !quotaMarked(lower) {
 		return err
 	}
 	return &QuotaExhaustedError{
@@ -70,6 +63,38 @@ func ClassifyQuotaError(provider, account string, err error) error {
 		ResetAt:  quotaResetAt(detail, time.Now()),
 		Detail:   detail,
 	}
+}
+
+// quotaMarkers is the ONE table every provider's refusal is matched against.
+// It is a single table on purpose: three providers reach this function and a
+// marker known for one of them (gemini's bare 429 / RESOURCE_EXHAUSTED) was
+// previously recorded as telemetry for that provider alone, so the same
+// exhaustion produced a typed refusal on codex and an untyped failure on
+// gemini. Markers are lowercase substrings; add a provider's wording here
+// rather than branching on the provider, so the classification stays uniform.
+var quotaMarkers = []string{
+	"usage limit",          // claude (and the converted blocked rate_limit_event)
+	"quota exhausted",      //
+	"quota exceeded",       // codex / gemini
+	"quota is unavailable", //
+	"rate limit exceeded",  //
+	"too many requests",    // HTTP 429, spelled out
+	"no credits remaining", //
+	"resource_exhausted",   // gemini gRPC status
+}
+
+// quotaStatus429 matches gemini's bare status code, which it surfaces without
+// any of the prose above. Anchored on word boundaries so an unrelated number
+// (a line offset, a hash fragment) cannot be read as exhaustion.
+var quotaStatus429 = regexp.MustCompile(`\b429\b`)
+
+func quotaMarked(lower string) bool {
+	for _, marker := range quotaMarkers {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return quotaStatus429.MatchString(lower)
 }
 
 // QuotaWindow returns the provider window identity carried by a typed refusal.

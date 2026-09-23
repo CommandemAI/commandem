@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "project": "golden-fixture",
+  "rule": {
+    "on_exhausted": "failover",
+    "wait_max": "2h",
+    "failover": [
+      "account:work",
+      "agent:codex@work"
+    ],
+    "then": "queue",
+    "notify": false,
+    "windows": {
+      "seven_day": "wait"
+    },
+    "sources": {
+      "failover": "project",
+      "notify": "project",
+      "on_exhausted": "project",
+      "then": "project",
+      "wait_max": "project",
+      "windows.seven_day": "project"
+    },
+    "revision": "sha256:52b330c198f8799af7fa09d159415c6db75e662e57e06bd100744935496f001e"
+  },
+  "simulation": {
+    "window": "five_hour",
+    "agent": "claude",
+    "account": "work",
+    "action": "failover",
+    "source": "project",
+    "then": "queue",
+    "summary": "five_hour window on claude/work -\u003e failover (project rule); then queue"
+  }
+}
