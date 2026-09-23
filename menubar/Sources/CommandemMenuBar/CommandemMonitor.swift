@@ -49,15 +49,75 @@ enum CommandemMonitor {
     // ISODateCache parses them only when a row is rendered or classified.
     struct Snapshot: Decodable, Equatable {
         let schemaVersion: Int
+        let generation: String?
         let generatedAt: String
         let signals: [Signal]
         let sources: [String: SourceStatus]
 
         enum CodingKeys: String, CodingKey {
-            case signals, sources
+            case generation, signals, sources
             case schemaVersion = "schema_version"
             case generatedAt = "generated_at"
         }
+    }
+
+    struct Delta: Decodable, Equatable {
+        let schemaVersion: Int
+        let baseGeneration: String
+        let generation: String
+        let generatedAt: String
+        let upsert: [Signal]
+        let remove: [String]
+        let sources: [String: SourceStatus]
+
+        enum CodingKeys: String, CodingKey {
+            case generation, upsert, remove, sources
+            case schemaVersion = "schema_version"
+            case baseGeneration = "base_generation"
+            case generatedAt = "generated_at"
+        }
+    }
+
+    struct Transition: Identifiable, Equatable {
+        let id: String
+        let generation: String
+        let operation: String
+        let signalID: String
+        let kind: String
+        let correlationKey: String?
+        let observedAt: String
+    }
+
+    static func applying(_ delta: Delta, to snapshot: Snapshot) -> Snapshot? {
+        guard delta.schemaVersion == snapshot.schemaVersion,
+              let generation = snapshot.generation,
+              generation == delta.baseGeneration else { return nil }
+        var byID = Dictionary(uniqueKeysWithValues: snapshot.signals.map { ($0.id, $0) })
+        for id in delta.remove { byID.removeValue(forKey: id) }
+        for signal in delta.upsert { byID[signal.id] = signal }
+        let rank = ["critical": 0, "warning": 1, "info": 2, "healthy": 3]
+        let signals = byID.values.sorted {
+            let left = rank[$0.severity] ?? 4, right = rank[$1.severity] ?? 4
+            if left != right { return left < right }
+            if $0.observedAt != $1.observedAt { return $0.observedAt > $1.observedAt }
+            return $0.id < $1.id
+        }
+        return Snapshot(schemaVersion: snapshot.schemaVersion, generation: delta.generation,
+                        generatedAt: delta.generatedAt, signals: signals, sources: delta.sources)
+    }
+
+    static func transitions(for delta: Delta) -> [Transition] {
+        let changed = delta.upsert.map {
+            Transition(id: delta.generation + ":upsert:" + $0.id, generation: delta.generation,
+                       operation: "upsert", signalID: $0.id, kind: $0.kind,
+                       correlationKey: $0.correlationKey, observedAt: $0.observedAt)
+        }
+        let removed = delta.remove.map {
+            Transition(id: delta.generation + ":remove:" + $0, generation: delta.generation,
+                       operation: "remove", signalID: $0, kind: "unknown",
+                       correlationKey: nil, observedAt: delta.generatedAt)
+        }
+        return changed + removed
     }
 
     struct Signal: Decodable, Identifiable, Equatable {
@@ -217,8 +277,8 @@ enum CommandemMonitor {
             switch scope {
             case .all: scopeMatch = true
             case .action: scopeMatch = signal.severity == "critical" || signal.severity == "warning"
-            case .runs: scopeMatch = signal.kind == "run"
-            case .providers: scopeMatch = signal.kind == "capacity"
+            case .runs: scopeMatch = signal.source == "runs"
+            case .providers: scopeMatch = signal.kind == "capacity" || signal.kind == "quota"
             case .privacy: scopeMatch = signal.kind == "privacy" || signal.source == "privacy"
             case .fleet: scopeMatch = signal.kind == "node" || signal.source == "fleet"
             case .services: scopeMatch = signal.kind == "service"
@@ -234,7 +294,8 @@ enum CommandemMonitor {
                 case .failed: match = signal.state == "failed"
                 case .offline: match = signal.kind == "node" && signal.state == "offline"
                 case .down: match = signal.kind == "service" && signal.state == "down"
-                case .limited: match = signal.kind == "capacity" && ["limited", "constrained"].contains(signal.state)
+                case .limited: match = signal.kind == "quota" ||
+                    (signal.kind == "capacity" && ["limited", "constrained"].contains(signal.state))
                 case .stale: match = signal.isStale(at: now)
                 }
                 guard match else { return false }

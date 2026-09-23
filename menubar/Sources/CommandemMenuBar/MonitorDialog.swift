@@ -8,6 +8,7 @@ struct MonitorView: View {
     let model: CommandemModel
     var previewSnapshot: CommandemMonitor.Snapshot? = nil
     var previewSelectedID: String? = nil
+    var initialScope: CommandemMonitor.Scope? = nil
     var onOpenRuns: (() -> Void)? = nil
     var onOpenApprovals: (() -> Void)? = nil
     var onOpenReceipt: ((String) -> Void)? = nil
@@ -27,6 +28,7 @@ struct MonitorView: View {
     @State private var pendingAction: CommandemMonitor.ActionPlan?
     @State private var actionInFlight: String?
     @State private var actionOutcome: MonitorActionOutcome?
+    @State private var rerouteSignal: CommandemMonitor.Signal?
     @AppStorage("commandem.monitor.scope") private var scopeRaw = CommandemMonitor.Scope.all.rawValue
 
     private var scope: CommandemMonitor.Scope {
@@ -95,6 +97,7 @@ struct MonitorView: View {
         }
         .frame(minWidth: 980, idealWidth: 1180, minHeight: 570, idealHeight: 680)
         .task {
+            if let initialScope { scopeRaw = initialScope.rawValue }
             if let previewSnapshot {
                 snapshot = previewSnapshot
                 // The visual contract exercises the densest guarded-action
@@ -106,7 +109,13 @@ struct MonitorView: View {
                 rebuildProjection()
                 return
             }
-            await refresh()
+            if let streamed = model.monitorSnapshot {
+                snapshot = streamed; loading = false
+                selectedID = streamed.signals.first?.id
+                rebuildProjection()
+            } else {
+                await refresh()
+            }
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 30_000_000_000)
                 if Task.isCancelled { break }
@@ -116,6 +125,12 @@ struct MonitorView: View {
         .onChange(of: scopeRaw) { _ in rebuildProjection() }
         .onChange(of: quickFilterRaw) { _ in rebuildProjection() }
         .onChange(of: selectedID) { _ in rebuildDocument() }
+        .onChange(of: model.monitorSnapshot) { streamed in
+            guard previewSnapshot == nil, let streamed, streamed != snapshot else { return }
+            snapshot = streamed; loading = false; lastError = nil
+            rebuildProjection()
+            if selectedID == nil { selectedID = streamed.signals.first?.id }
+        }
         .task(id: searchText) {
             do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
             guard committedQuery != searchText else { return }
@@ -130,6 +145,12 @@ struct MonitorView: View {
                     ? .destructive(Text(plan.title)) { Task { await execute(plan) } }
                     : .default(Text(plan.title)) { Task { await execute(plan) } },
                 secondaryButton: .cancel())
+        }
+        .sheet(item: $rerouteSignal) { signal in
+            MonitorRerouteSheet(model: model, signal: signal) { outcome in
+                actionOutcome = outcome
+                Task { await refresh() }
+            }
         }
     }
 
@@ -441,9 +462,29 @@ struct MonitorView: View {
                 }
                 inspectorSection("CAUSE") {
                     if let key = signal.correlationKey, !key.isEmpty {
-                        Text("Cause unknown. The source supplied correlation key \(key); shared identity can relate symptoms but does not prove a mechanism.")
+                        let related = allSignals.filter { $0.id != signal.id && $0.correlationKey == key }
+                        Text("Cause unknown. Deterministic rule: \(correlationRule(key)). Shared identity relates \(related.count + 1) signal\(related.isEmpty ? "" : "s") but does not prove a mechanism.")
+                        Text(key).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        ForEach(related.prefix(6)) { item in
+                            Button { selectedID = item.id; rebuildDocument() } label: {
+                                Text("\(item.state) · \(item.summary)").font(.caption).lineLimit(1)
+                            }.buttonStyle(.plain)
+                        }
                     } else {
                         Text("Cause unknown. No deterministic correlation key was supplied.")
+                    }
+                }
+                let transitions = model.monitorTransitions.filter {
+                    $0.signalID == signal.id || ($0.correlationKey != nil && $0.correlationKey == signal.correlationKey)
+                }
+                if !transitions.isEmpty {
+                    inspectorSection("RAW TRANSITIONS") {
+                        ForEach(transitions.suffix(8).reversed()) { transition in
+                            Text("\(transition.operation) · \(transition.signalID) · \(transition.observedAt)")
+                                .font(.caption2.monospaced()).textSelection(.enabled)
+                        }
+                        Text("Ordered stream events; removal records recovery without deleting prior evidence.")
+                            .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
                 inspectorSection("FRESHNESS") {
@@ -497,7 +538,8 @@ struct MonitorView: View {
                         let plans = CommandemMonitor.actionPlans(
                             for: signal, snoozeDuration: SnoozePrefs.defaultDuration)
                             .filter { $0.action != .open }
-                        if plans.isEmpty {
+                        let canReroute = signal.actions.contains(CommandemMonitor.ActionID.reroute.rawValue)
+                        if plans.isEmpty && !canReroute {
                             Text("No executable action has enough target information.")
                                 .font(.caption2).foregroundStyle(.secondary)
                         } else {
@@ -518,6 +560,19 @@ struct MonitorView: View {
                                 .tint(plan.destructive ? StatusPalette.bad : nil)
                                 .disabled(actionInFlight != nil)
                                 .help(plan.detail)
+                            }
+                            if canReroute {
+                                Button { rerouteSignal = signal } label: {
+                                    HStack {
+                                        Image(systemName: actionIcon(.reroute))
+                                        Text("Reroute…")
+                                        Spacer()
+                                        Text(signal.account ?? "Profile")
+                                            .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                    }.frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .buttonStyle(.bordered)
+                                .help("Choose an explicit destination Profile and stage a new queued run. Nothing starts until the runner.")
                             }
                         }
                         Text("Mutations preview the exact target, use existing guarded commands, and report success or failure before Monitor refreshes.")
@@ -651,6 +706,7 @@ struct MonitorView: View {
         loading = true
         let next = await CommandemMonitor.fetchSnapshot(commandemPath: model.commandemPath)
         if let next {
+            if model.monitorSnapshot != next { model.monitorSnapshot = next }
             if next != snapshot { snapshot = next; rebuildProjection() }
             if selectedID == nil { selectedID = next.signals.first?.id }
             lastError = nil
@@ -661,9 +717,92 @@ struct MonitorView: View {
     }
 }
 
-private struct MonitorActionOutcome: Equatable {
+private func correlationRule(_ key: String) -> String {
+    if key.hasPrefix("quota:") { return "same provider Profile and quota window" }
+    if key.hasPrefix("node:") { return "same execution node" }
+    if key.hasPrefix("approval:") { return "same approval identity" }
+    if key.hasPrefix("privacy:") { return "same project, provider, and Profile privacy decision" }
+    if key.hasPrefix("project:") { return "same project identity" }
+    return "exact source-supplied identity"
+}
+
+struct MonitorActionOutcome: Equatable {
     let succeeded: Bool
     let message: String
+}
+
+private struct MonitorRerouteSheet: View {
+    struct AccountIndex: Decodable { let agent: String; let accounts: [Account] }
+    struct Account: Decodable, Identifiable { let name: String; let managed: Bool; var id: String { name } }
+
+    let model: CommandemModel
+    let signal: CommandemMonitor.Signal
+    let onComplete: (MonitorActionOutcome) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var accounts: [Account] = []
+    @State private var selected = ""
+    @State private var loading = true
+    @State private var errorText: String?
+    @State private var applying = false
+
+    private var provider: String { signal.agent ?? signal.provider ?? "" }
+    private var runID: String { signal.references.first(where: { $0.kind == "run" })?.id ?? "" }
+    private var sourceAccount: String {
+        let account = signal.account?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return account.isEmpty ? "default" : account
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            Label("Reroute queued retry", systemImage: "arrow.triangle.branch").font(.title2.bold())
+            Text("Source run \(runID) used \(provider)/\(sourceAccount). Choose the exact destination Profile. This stages a new run for review; it does not start execution.")
+                .foregroundStyle(.secondary).textSelection(.enabled)
+            if loading { ProgressView("Loading \(provider) Profiles…") }
+            else if let errorText { Text(errorText).foregroundStyle(StatusPalette.bad) }
+            else if accounts.isEmpty { Text("No alternate Profiles are configured for this provider.").foregroundStyle(.secondary) }
+            else {
+                Picker("Destination Profile", selection: $selected) {
+                    ForEach(accounts) { account in Text(account.name + (account.managed ? " · isolated" : "")).tag(account.name) }
+                }
+                Text("Result: retry --run \(runID) --account \(selected)").font(.caption.monospaced()).foregroundStyle(.secondary)
+            }
+            HStack {
+                Spacer()
+                Button("Cancel") { dismiss() }
+                Button("Stage Reroute") { Task { await apply() } }
+                    .buttonStyle(.borderedProminent).disabled(selected.isEmpty || applying)
+            }
+        }
+        .padding().frame(width: 520)
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard !provider.isEmpty, !runID.isEmpty else { errorText = "This signal has no provider or source-run identity."; loading = false; return }
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                                  ["account", "--agent", provider, "list", "--json"])
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let decoded = try? JSONDecoder().decode(AccountIndex.self, from: data) else {
+            errorText = result.combined.isEmpty ? "Profiles could not be loaded." : result.combined
+            loading = false; return
+        }
+        accounts = decoded.accounts.filter { $0.name.caseInsensitiveCompare(sourceAccount) != .orderedSame }
+        selected = accounts.first?.name ?? ""
+        loading = false
+    }
+
+    private func apply() async {
+        applying = true
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                                  ["retry", "--run", runID, "--account", selected, "--json"])
+        applying = false
+        if result.ok {
+            dismiss()
+            onComplete(MonitorActionOutcome(succeeded: true, message: "Reroute staged for \(runID) on \(provider)/\(selected); nothing starts until the runner."))
+        } else {
+            errorText = result.combined.isEmpty ? "Reroute failed with exit \(result.exitCode)." : result.combined
+        }
+    }
 }
 
 func monitorAge(_ ts: String, now: Date = Date()) -> String {
@@ -695,6 +834,7 @@ private func kindIcon(_ kind: String) -> String {
     case "approval": return "person.crop.circle.badge.exclamationmark"
     case "node": return "network"
     case "capacity": return "gauge.with.dots.needle.67percent"
+    case "quota": return "gauge.with.dots.needle.67percent"
     case "service": return "antenna.radiowaves.left.and.right"
     case "project-health": return "cross.case"
     case "message": return "message"

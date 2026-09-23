@@ -16,6 +16,7 @@ package main
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"os"
 	"sort"
@@ -80,9 +81,20 @@ type observeSourceStatus struct {
 
 type observeSnapshot struct {
 	SchemaVersion int                            `json:"schema_version"`
+	Generation    string                         `json:"generation"`
 	GeneratedAt   time.Time                      `json:"generated_at"`
 	Signals       []observeSignal                `json:"signals"`
 	Sources       map[string]observeSourceStatus `json:"sources"`
+}
+
+type observeDelta struct {
+	SchemaVersion  int                            `json:"schema_version"`
+	BaseGeneration string                         `json:"base_generation"`
+	Generation     string                         `json:"generation"`
+	GeneratedAt    time.Time                      `json:"generated_at"`
+	Upsert         []observeSignal                `json:"upsert"`
+	Remove         []string                       `json:"remove"`
+	Sources        map[string]observeSourceStatus `json:"sources"`
 }
 
 type observeCollector func(context.Context, time.Time) ([]observeSignal, error)
@@ -229,7 +241,50 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 		}
 		return out.Signals[i].ID < out.Signals[j].ID
 	})
+	out.Generation = observeGeneration(out)
 	return out
+}
+
+func observeGeneration(snapshot observeSnapshot) string {
+	b, _ := json.Marshal(struct {
+		Signals []observeSignal                `json:"signals"`
+		Sources map[string]observeSourceStatus `json:"sources"`
+	}{snapshot.Signals, snapshot.Sources})
+	sum := sha256.Sum256(b)
+	return fmt.Sprintf("sha256:%x", sum[:])
+}
+
+func diffObserve(previous, next observeSnapshot) observeDelta {
+	before := make(map[string]observeSignal, len(previous.Signals))
+	for _, signal := range previous.Signals {
+		before[signal.ID] = signal
+	}
+	after := make(map[string]observeSignal, len(next.Signals))
+	upsert := make([]observeSignal, 0)
+	for _, signal := range next.Signals {
+		after[signal.ID] = signal
+		old, ok := before[signal.ID]
+		oldJSON, _ := json.Marshal(old)
+		newJSON, _ := json.Marshal(signal)
+		if !ok || string(oldJSON) != string(newJSON) {
+			upsert = append(upsert, signal)
+		}
+	}
+	remove := make([]string, 0)
+	for id := range before {
+		if _, ok := after[id]; !ok {
+			remove = append(remove, id)
+		}
+	}
+	sort.Strings(remove)
+	if upsert == nil {
+		upsert = []observeSignal{}
+	}
+	if remove == nil {
+		remove = []string{}
+	}
+	return observeDelta{SchemaVersion: next.SchemaVersion, BaseGeneration: previous.Generation,
+		Generation: next.Generation, GeneratedAt: next.GeneratedAt, Upsert: upsert, Remove: remove, Sources: next.Sources}
 }
 
 func signalTime(primary, fallback time.Time) time.Time {
@@ -341,6 +396,9 @@ func observeRunActions(run *agents.AgentRun) []string {
 		// records because their original dispatcher owns the missing context.
 		if run.Kind == "" && run.Node == "" {
 			actions = append(actions, "retry")
+			if run.Reason == "quota_exhausted" && run.Agent != "" {
+				actions = append(actions, "reroute")
+			}
 		}
 	case agents.AwaitingApproval, agents.Planned:
 		actions = append(actions, "approve", "stop")
