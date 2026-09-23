@@ -1,0 +1,155 @@
+package privacygate
+
+import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// seamStatus records, per model-spawning source file, WHY provider bytes may
+// leave from it. The 2026-09-23 audit found two spawn paths nobody had ever
+// reasoned about (the usage probe and the Gemini ACP transport) because no
+// artifact enumerated the seams at all. This table is that artifact: a new
+// spawn site fails this test until its status is recorded here.
+type seamStatus struct {
+	gated  bool
+	reason string
+}
+
+var spawnSeams = map[string]seamStatus{
+	// Gated: these create the provider process that carries user context.
+	"internal/agents/agents.go": {gated: true,
+		reason: "headless claude turn; privacyPreflight runs before spawn"},
+	"internal/agents/chat.go": {gated: true,
+		reason: "persistent claude proxy; gated at spawn and again per user payload"},
+	"internal/agents/agentproxy.go": {gated: true,
+		reason: "codex/gemini/local resume-per-turn adapters; gated per turn"},
+	"internal/llm/llm.go": {gated: true,
+		reason: "eval/review provider CLIs and HTTP calls; gated before each query"},
+	"cmd/commandem/autotriage.go": {gated: true,
+		reason: "auto-triage sends project context; gated before spawn"},
+
+	// Allowlisted: reached only through a gated path, or carries no project
+	// context at all. Each entry states the fact that makes it safe.
+	"internal/agents/realusage.go": {
+		reason: "subscription usage probe; a fixed argv with no project context or prompt"},
+	"internal/agents/geminiacp.go": {
+		reason: "ACP transport reached only from the gated agentproxy turn path"},
+	"internal/actions/actions.go": {
+		reason: "commandem open hands the user their own terminal; Commandem sends no payload"},
+	"cmd/commandem/clis.go": {
+		reason: "CLI --version health checkup; no project context"},
+	"cmd/commandem/doctor.go": {
+		reason: "availability/auth preflight; no project context"},
+	"cmd/commandem/account.go": {
+		reason: "auth status and login; no project context"},
+	"cmd/commandem/model.go": {
+		reason: "login status and model listing; no project context"},
+}
+
+var (
+	binRefPattern  = regexp.MustCompile(`\b(claudebin|codexbin|geminibin|antigravitybin)\.`)
+	spawnPattern   = regexp.MustCompile(`\bexec\.Command(Context)?\(`)
+	gatePattern    = regexp.MustCompile(`privacygate\.Check|privacyPreflight`)
+	skippedDirName = map[string]bool{".git": true, ".build": true, "node_modules": true, "testdata": true}
+)
+
+func repoRoot(t *testing.T) string {
+	t.Helper()
+	dir, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for {
+		if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+			return dir
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			t.Fatal("could not locate repository root")
+		}
+		dir = parent
+	}
+}
+
+// TestPrivacyGateSeamCoverage fails when a new provider spawn appears that is
+// neither gated nor explicitly allowlisted with a reason.
+func TestPrivacyGateSeamCoverage(t *testing.T) {
+	root := repoRoot(t)
+	found := map[string]string{}
+	for _, top := range []string{"internal", "cmd"} {
+		base := filepath.Join(root, top)
+		err := filepath.WalkDir(base, func(path string, entry fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if entry.IsDir() {
+				if skippedDirName[entry.Name()] {
+					return filepath.SkipDir
+				}
+				return nil
+			}
+			if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
+				return nil
+			}
+			data, readErr := os.ReadFile(path)
+			if readErr != nil {
+				return nil
+			}
+			body := string(data)
+			if !binRefPattern.MatchString(body) || !spawnPattern.MatchString(body) {
+				return nil
+			}
+			rel, relErr := filepath.Rel(root, path)
+			if relErr != nil {
+				return nil
+			}
+			found[filepath.ToSlash(rel)] = body
+			return nil
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(found) == 0 {
+		t.Fatal("seam discovery found nothing; the detector is broken, not the code")
+	}
+
+	var ungoverned []string
+	for rel, body := range found {
+		status, known := spawnSeams[rel]
+		if !known {
+			ungoverned = append(ungoverned, rel+" (new provider spawn: gate it, or add an allowlist reason)")
+			continue
+		}
+		if strings.TrimSpace(status.reason) == "" {
+			ungoverned = append(ungoverned, rel+" (allowlisted with no reason)")
+			continue
+		}
+		if status.gated && !gatePattern.MatchString(body) {
+			ungoverned = append(ungoverned, rel+" (declared gated but calls no gate)")
+		}
+		if !status.gated && gatePattern.MatchString(body) {
+			ungoverned = append(ungoverned, rel+" (calls the gate but is recorded as allowlisted)")
+		}
+	}
+	sort.Strings(ungoverned)
+	if len(ungoverned) > 0 {
+		t.Fatalf("ungoverned model-spawning seams:\n  %s", strings.Join(ungoverned, "\n  "))
+	}
+
+	var stale []string
+	for rel := range spawnSeams {
+		if _, ok := found[rel]; !ok {
+			stale = append(stale, rel)
+		}
+	}
+	sort.Strings(stale)
+	if len(stale) > 0 {
+		t.Fatalf("spawnSeams names files that no longer spawn a provider: %s", strings.Join(stale, ", "))
+	}
+}

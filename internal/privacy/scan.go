@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -89,8 +90,12 @@ func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResul
 				}
 			}
 		}
-	} else if err := collectFiles(root, root, &files); err != nil {
-		return result, err
+	} else {
+		collected, err := collectProjectFiles(root)
+		if err != nil {
+			return result, err
+		}
+		files = collected
 	}
 	sort.Strings(files)
 	files = compactStrings(files)
@@ -151,6 +156,64 @@ func ScanText(text string, policy ProjectPolicy) (ScanResult, error) {
 	return result, nil
 }
 
+// collectProjectFiles enumerates the files a scan may read. In a git
+// repository the source of truth is `git ls-files`, so the scan sees exactly
+// the tracked working set: .gitignore is honored by construction, and
+// untracked scratch trees (.claude/worktrees, .build, node_modules, DerivedData)
+// can never consume the budget. A non-git directory falls back to a bounded
+// walk with the same directory exclusions.
+func collectProjectFiles(root string) ([]string, error) {
+	if tracked, ok := gitTrackedFiles(root); ok {
+		return tracked, nil
+	}
+	var files []string
+	if err := collectFiles(root, root, &files); err != nil {
+		return nil, err
+	}
+	return files, nil
+}
+
+// skippedScanDirs are never scanned even when a walk is used. They hold build
+// products and agent worktrees, not project source; a worktree in particular
+// contains a full second copy of the repository and silently exhausted the
+// scan budget before this exclusion existed.
+var skippedScanDirs = map[string]bool{
+	".git": true, ".claude": true, ".build": true, "build": true,
+	"DerivedData": true, "node_modules": true, "vendor": true,
+}
+
+func gitTrackedFiles(root string) ([]string, bool) {
+	if _, err := exec.LookPath("git"); err != nil {
+		return nil, false
+	}
+	cmd := exec.Command("git", "-C", root, "ls-files", "-z", "--cached", "--exclude-standard")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, false
+	}
+	files := make([]string, 0, 256)
+	for _, raw := range strings.Split(string(out), "\x00") {
+		rel := filepath.ToSlash(strings.TrimSpace(raw))
+		if rel == "" || rel == "." {
+			continue
+		}
+		if excludedScanPath(rel) {
+			continue
+		}
+		files = append(files, rel)
+	}
+	return files, true
+}
+
+func excludedScanPath(rel string) bool {
+	for _, segment := range strings.Split(rel, "/") {
+		if skippedScanDirs[segment] {
+			return true
+		}
+	}
+	return false
+}
+
 func collectFiles(root, start string, files *[]string) error {
 	return filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -163,8 +226,7 @@ func collectFiles(root, start string, files *[]string) error {
 			return nil
 		}
 		if entry.IsDir() {
-			name := entry.Name()
-			if path != start && (name == ".git" || name == ".build" || name == "build" || name == "DerivedData" || name == "node_modules") {
+			if path != start && skippedScanDirs[entry.Name()] {
 				return filepath.SkipDir
 			}
 			return nil
@@ -173,7 +235,7 @@ func collectFiles(root, start string, files *[]string) error {
 			return nil
 		}
 		rel, relErr := filepath.Rel(root, path)
-		if relErr == nil && rel != "." {
+		if relErr == nil && rel != "." && !excludedScanPath(filepath.ToSlash(rel)) {
 			*files = append(*files, filepath.ToSlash(rel))
 		}
 		return nil

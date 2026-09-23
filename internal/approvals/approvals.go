@@ -62,6 +62,11 @@ type Entry struct {
 	// elevated | override), so a surface can suppress standing grants on
 	// per-call-only cards (floor/elevated) the way the chat card does.
 	Kind string `json:"kind,omitempty"`
+	// ArgsHash replaces Preview/Diff for an incognito session: the pending
+	// approval must still be answerable and auditable, but its arguments are
+	// conversational content that Incognito promises not to retain on disk.
+	ArgsHash  string `json:"args_hash,omitempty"`
+	Incognito bool   `json:"incognito,omitempty"`
 }
 
 // Dir is the registry directory: ~/Library/Application Support/commandem/approvals/.
