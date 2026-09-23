@@ -69,10 +69,11 @@ func TestTokenAgeThresholdOverride(t *testing.T) {
 // commercial terms, while BOTH a subscription token AND the common "no env
 // credential" case leave the provider-owned consumer setting unknown.
 func TestClaudeTrainingPosture(t *testing.T) {
+	current := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
 	// API key -> commercial terms, certain, no warning.
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-key")
-	if st, detail, fix := claudeTrainingPosture(); st != depOK ||
+	if st, detail, fix := claudeTrainingPostureAt(current); st != depOK ||
 		!strings.Contains(strings.ToLower(detail), "not used to train") || fix != "" {
 		t.Errorf("api_key posture = (%q,%q,%q), want ok/not-trained/no-fix", st, detail, fix)
 	}
@@ -80,7 +81,7 @@ func TestClaudeTrainingPosture(t *testing.T) {
 	// Subscription token -> consumer terms, warn, and it must ADMIT we can't verify.
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-abc")
-	st, detail, fix := claudeTrainingPosture()
+	st, detail, fix := claudeTrainingPostureAt(current)
 	if st != depWarn || strings.Contains(detail, "BY DEFAULT") ||
 		!strings.Contains(detail, "CANNOT verify") || !strings.Contains(fix, "data-privacy-controls") {
 		t.Errorf("oauth posture = (%q,%q,%q), want warn + unknown setting + settings url", st, detail, fix)
@@ -89,8 +90,15 @@ func TestClaudeTrainingPosture(t *testing.T) {
 	// No env credential (interactive claude login) is STILL a subscription --
 	// the common case -- so it must warn identically, not silently pass.
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
-	st2, detail2, _ := claudeTrainingPosture()
+	st2, detail2, _ := claudeTrainingPostureAt(current)
 	if st2 != depWarn || detail2 != detail {
 		t.Errorf("no-credential posture = (%q,%q), want the same consumer warning as oauth", st2, detail2)
+	}
+
+	// Stale policy facts fail closed even for an otherwise verified credential family.
+	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-key")
+	st3, detail3, fix3 := claudeTrainingPostureAt(time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC))
+	if st3 != depWarn || !strings.Contains(detail3, "evidence expired") || fix3 == "" {
+		t.Errorf("expired posture = (%q,%q,%q), want warning + refresh action", st3, detail3, fix3)
 	}
 }
