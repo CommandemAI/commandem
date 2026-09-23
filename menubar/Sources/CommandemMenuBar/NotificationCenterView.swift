@@ -119,6 +119,11 @@ final class NotificationCenterStore {
     @ObservationIgnored private var cachedPreferenceSignature = ""
     @ObservationIgnored private weak var cachedModel: CommandemModel?
     @ObservationIgnored private(set) var visibilityHashCount = 0
+    // Native delivery is edge-triggered. The first complete refresh establishes
+    // a baseline so launching Commandem cannot replay the whole unread inbox;
+    // later complete refreshes announce only genuinely new observations.
+    @ObservationIgnored private var nativeBaselineEstablished = false
+    @ObservationIgnored private var nativeKnownObservationKeys: Set<String> = []
     /// Bridges this nested store back to CommandemModel's explicit badge
     /// projection. MenuBarExtra and Dock live in separate SwiftUI graphs; an
     /// implicit nested-observation dependency was not a reliable invalidation
@@ -238,7 +243,9 @@ final class NotificationCenterStore {
         // Partial/offline reads retain seen keys so failures cannot make old
         // rows look new. Once absent, the same future occurrence may notify.
         if inboxResult != nil, boardResult != nil, blockedResult != nil {
-            reconcileActive(rawItems(model: model))
+            let active = rawItems(model: model)
+            reconcileActive(active)
+            deliverNewNativeItems(active)
         }
         loading = false
         onPresentationChange?()
@@ -311,6 +318,44 @@ final class NotificationCenterStore {
 
     static func visibleItems(_ items: [NotifItem], seen: Set<String>) -> [NotifItem] {
         items.filter { !seen.contains(observationKey($0)) }
+    }
+
+    /// Approvals and project-attention episodes already have immediate stream
+    /// producers, while completed runs have ProgressWatch. Everything else is
+    /// discovered by this store, so it is delivered here exactly once per
+    /// active observation instead of inventing another poller or ledger.
+    static let independentlyDeliveredKinds: Set<NotifKind> = [
+        .approval, .attention, .run, .system,
+    ]
+
+    static func nativeAnnouncementCandidates(_ items: [NotifItem],
+                                             known: Set<String>) -> [NotifItem] {
+        items.filter {
+            !independentlyDeliveredKinds.contains($0.kind)
+                && !known.contains(observationKey($0))
+        }
+    }
+
+    private func deliverNewNativeItems(_ active: [NotifItem]) {
+        let keys = Set(active.map(Self.observationKey))
+        guard nativeBaselineEstablished else {
+            nativeBaselineEstablished = true
+            nativeKnownObservationKeys = keys
+            return
+        }
+        let candidates = Self.nativeAnnouncementCandidates(
+            active, known: nativeKnownObservationKeys)
+        nativeKnownObservationKeys = keys
+        for item in candidates {
+            let scope = item.project.isEmpty ? "" : " · \(item.project)"
+            let body = item.detail.isEmpty ? item.title : "\(item.title)\n\(item.detail)"
+            NotificationManager.shared.post(
+                kind: item.kind,
+                title: item.kind.settingsTitle + scope,
+                body: body,
+                identifier: "commandem-feed:\(Self.observationKey(item))",
+                project: item.project)
+        }
     }
 
     static func decodeSeen(_ raw: String) -> [String] {
