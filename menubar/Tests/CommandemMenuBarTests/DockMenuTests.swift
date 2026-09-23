@@ -40,4 +40,36 @@ final class DockMenuTests: XCTestCase {
     func testEmptyProjects() {
         XCTAssertTrue(SnapshotDelegate.dockMenuEntries([]).isEmpty)
     }
+
+    func testLoadoutEntriesPreserveOrderAndActiveSelection() {
+        let loadouts = [
+            WorkMode(id: "focus", name: "Focus"),
+            WorkMode(id: "review", name: "Release Review"),
+        ]
+        let entries = SnapshotDelegate.dockLoadoutEntries(loadouts, activeID: "review")
+        XCTAssertEqual(entries.map(\.id), ["focus", "review"])
+        XCTAssertEqual(entries.map(\.name), ["Focus", "Release Review"])
+        XCTAssertEqual(entries.map(\.active), [false, true])
+    }
+
+    @MainActor
+    func testDockMenuExposesOperationalSwitchingAndConfiguration() throws {
+        let delegate = SnapshotDelegate()
+        let model = CommandemModel()
+        SnapshotDelegate.dockModel = model
+        defer { SnapshotDelegate.dockModel = nil }
+        let menu = try XCTUnwrap(delegate.applicationDockMenu(NSApplication.shared))
+
+        XCTAssertNotNil(menu.items.first(where: { $0.title.hasPrefix("Notifications") }))
+        let profiles = try XCTUnwrap(menu.item(withTitle: "Profiles")?.submenu)
+        XCTAssertEqual(profiles.items.prefix(3).map(\.title), ["Claude", "Codex", "Gemini"])
+        XCTAssertNotNil(profiles.item(withTitle: "Manage Profiles…"))
+
+        let loadouts = try XCTUnwrap(menu.item(withTitle: "Loadouts")?.submenu)
+        for builtIn in WorkModeStore.builtIns {
+            XCTAssertNotNil(loadouts.item(withTitle: builtIn.name))
+        }
+        XCTAssertNotNil(loadouts.item(withTitle: "Manage Loadouts…"))
+        XCTAssertNotNil(menu.item(withTitle: "Open Commandem Window"))
+    }
 }
