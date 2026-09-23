@@ -7290,6 +7290,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-23 related outcome found while dispatching Opus: agents.MaxBudgetUSD is a fixed \"5\" passed to every claude child as --max-budget-usd, and a turn that hits it is reported by claude as an error, so autopilot ends the run as reason=error after that single turn (547's first Opus run: 1 turn, $5.14, work committed to its branch but the loop stopped). Fold into slice 4's outcome table: budget_exhausted is a named, CONTINUABLE turn outcome (the work done in the turn is kept; the loop continues if its own budget allows) distinct from quota_exhausted, and the per-turn cap should be a documented setting (settings.toml / --turn-budget-usd) with 5 as the default."
     at = "2026-09-23T07:49:02Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 03:55 OWNERSHIP SPLIT to avoid collisions (two builders active): Codex owns quota_exhausted detection, QuotaResetAt, declared failover (landed 6978a8af), --wait-quota, and the scoped [limits] rules +  (slices 4b-4d). Opus (fable-dispatched, worktree chain A-prime) owns the attribution remainder: account_source (env misattribution fix), in/out tokens on runs and receipts (498 evidence),  for claude, and the blackbox e2e cases. Field names from 6978a8af are canonical (quota_reset_at, failover_from); nobody renames."
+    at = "2026-09-23T07:50:23Z"
+
 [[mission]]
   id = "m-8d8f0aa1"
   design = "docs/design-stuck-aware-auto-continue.md"
