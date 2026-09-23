@@ -358,6 +358,10 @@ func Urgency(p project.Project) int {
 		return 100 // blocked mid-turn on your Allow/Deny -- most urgent
 	case stalledSession(p, now):
 		return 90 // mid-work, needs a push
+	case idleAfterReply(p, now):
+		// Below waiting_on_agent on purpose: this is the AGENT's silence
+		// after finishing a step, not yours. It needs a nudge, not an answer.
+		return 85
 	case monitorDown(p):
 		return 80 // a service is down
 	case linksBroken(p):
@@ -523,6 +527,14 @@ func baseBucket(p project.Project) string {
 	if stalledSession(p, time.Now()) {
 		return BucketAttention
 	}
+	// The agent finished a step and nothing moved -- the shape auto-continue
+	// targets. Narrower than the old "parked" class that flooded attention:
+	// it requires a standing goal, a stamped tail that is neither a question
+	// nor an options fence nor a done declaration, and idle past the tiered
+	// window. Absent inputs mean parked, so this can only fire on evidence.
+	if idleAfterReply(p, time.Now()) {
+		return BucketAttention
+	}
 	// Checked before periodic/long-run state so a quiet project with a
 	// pending review still surfaces.
 	if reviewRequested(p) {
@@ -587,6 +599,13 @@ func Suggest(p project.Project) string {
 			return fmt.Sprintf("session stalled %s - `commandem nudge %s` to continue it (or reopen the chat)", ago, p.Name)
 		}
 		return fmt.Sprintf("session idle %s mid-task - `commandem chat %s` to adopt (see `commandem stalled`)", ago, p.Name)
+	}
+	if idleAfterReply(p, time.Now()) {
+		ago := CompactSince(stallElapsed(p, time.Now()))
+		if p.Claude != nil && p.Claude.OwnedSession != "" {
+			return fmt.Sprintf("agent idle %s after its last reply - `commandem nudge %s` to continue it", ago, p.Name)
+		}
+		return fmt.Sprintf("agent idle %s after its last reply - `commandem chat %s` to pick it up", ago, p.Name)
 	}
 	if monitorDown(p) {
 		return fmt.Sprintf("service is down (check deployment) - `commandem monitor --history %s`", p.Name)
@@ -712,6 +731,9 @@ func Hash(p project.Project) string {
 	// Stalled folds in as a BOOLEAN (never the elapsed time), so a non-stalled
 	// project's hash stays byte-identical, a stalled ack holds across ticks, and
 	// it auto-invalidates the moment the session un-stalls (you reply / it runs).
+	if idleAfterReply(p, time.Now()) {
+		fmt.Fprint(h, "idle_after_reply\n")
+	}
 	if stalledSession(p, time.Now()) {
 		fmt.Fprint(h, "stalled\n")
 	}
