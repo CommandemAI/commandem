@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/board"
 	"github.com/Scarcrux/commandem/internal/cache"
+	"github.com/Scarcrux/commandem/internal/continuation"
 	"github.com/Scarcrux/commandem/internal/links"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/monitor"
@@ -429,8 +430,44 @@ func mergeStallInputs(projects []project.Project) {
 			p.Claude.LastRole = role
 			p.Claude.LastTurnAt = ts
 			p.Claude.LastModel = model
+			// idle_after_reply (rules.SessionState) needs the agent's parting
+			// WORDS, which no stat-only source carries. Stamp them only when
+			// the agent spoke last AND the session is idle past the smallest
+			// window anything can be flagged at -- so the extra bounded
+			// seek-read is paid for the handful of candidates that could
+			// actually change state, never on the hot path.
+			if role == "assistant" && idle >= rules.MinStallWindow() {
+				p.Claude.StandingGoal, p.Claude.LastAssistantTail = tailInputs(path)
+			}
 		}
 	}
+}
+
+// tailInputs reads the standing goal (the last REAL human message) and the
+// clipped tail of the agent's newest reply from a transcript. Bounded by
+// claude.TailTurns' seek-read (sessions run 100MB+) and by continuation.Tail's
+// classifier window, so nothing here scales with session size.
+//
+// "Real human message" excludes two impostors the live preview once surfaced
+// as the standing request: tool results, which transcripts carry as user-role
+// turns rendered "[tool_result]", and auto-continue markers, which start "⟳".
+// Same rule as `commandem nudge`'s composer.
+func tailInputs(path string) (goal, tail string) {
+	turns := claude.TailTurns(path, 40)
+	for i := len(turns) - 1; i >= 0; i-- {
+		tn := turns[i]
+		if goal == "" && tn.Role == "user" && !strings.HasPrefix(tn.Text, "⟳") &&
+			!(strings.HasPrefix(tn.Text, "[") && strings.HasSuffix(strings.TrimSpace(tn.Text), "]")) {
+			goal = tn.Text
+		}
+		if tail == "" && tn.Role == "assistant" {
+			tail = continuation.Tail(tn.Text)
+		}
+		if goal != "" && tail != "" {
+			break
+		}
+	}
+	return goal, tail
 }
 
 // mergeMonitorState populates project.MonitorInfo on each project that

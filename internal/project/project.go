@@ -230,6 +230,20 @@ type ClaudeStatus struct {
 	// boundary). This is the single ownership signal for rules.Suggest, the
 	// `stalled` verb, and `nudge`.
 	OwnedSession string `json:"owned_session,omitempty"`
+	// LastAssistantTail is the CLIPPED tail (<= continuation.Tail's window) of
+	// the agent's newest reply, stamped only for a project inside the stall
+	// band whose agent spoke last. It is the one input the stat-only snapshot
+	// cannot derive: rules.SessionState needs to know whether the agent's
+	// parting words were a question, an options fence, or an ordinary
+	// mid-task statement. Empty when not stamped -- and an empty tail is
+	// treated as "unknown", never as evidence, so an unstamped project can
+	// never be flagged idle_after_reply.
+	LastAssistantTail string `json:"last_assistant_tail,omitempty"`
+	// StandingGoal is the last REAL human message in the session (tool
+	// results and auto-continue markers skipped), stamped alongside the tail.
+	// A session with no standing goal has nothing to continue TOWARD, so it
+	// is parked rather than idle_after_reply.
+	StandingGoal string `json:"standing_goal,omitempty"`
 }
 
 // AgentStatus is the per-project view of a phase-15b headless Claude

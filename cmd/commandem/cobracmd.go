@@ -1033,6 +1033,8 @@ func subcommands() []*cobra.Command {
 			"List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("outcomes", false, "Print the auto-continue outcome log instead (one line per continuation sent).")
+				fs.IntP("n", "n", 20, "With --outcomes: how many recent lines to show.")
 			}, cmdStalled)),
 		withProjectCompletion(leafCobra("context [flags] <pattern> \"<query>\"",
 			"Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).",
