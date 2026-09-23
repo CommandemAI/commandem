@@ -106,6 +106,31 @@ func TestSearchSessionsFullTurns(t *testing.T) {
 	}
 }
 
+func TestSearchSessionsAtKeepsNamedProfileIsolated(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("CODEX_HOME", "")
+	profileHome := t.TempDir()
+	wd := filepath.Join(home, "Code", "proj")
+	dir := filepath.Join(profileHome, "sessions", "2026", "09", "23")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"timestamp":"2026-09-23T10:00:00Z","type":"session_meta","payload":{"id":"named","cwd":"` + wd + `"}}
+{"timestamp":"2026-09-23T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"named profile turn"}}
+`
+	if err := os.WriteFile(filepath.Join(dir, "rollout-named.jsonl"), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SearchSessionsAt(profileHome, wd)
+	if err != nil || len(got) != 1 || got[0].ID != "named" {
+		t.Fatalf("named Profile search = %+v, %v", got, err)
+	}
+	if defaultGot, err := SearchSessions(wd); err != nil || len(defaultGot) != 0 {
+		t.Fatalf("default Profile leaked named history: %+v, %v", defaultGot, err)
+	}
+}
+
 func TestModernResponseMessagesFeedGraphAndSearch(t *testing.T) {
 	wd := "/fixture/modern"
 	raw := `{"timestamp":"2026-09-21T10:00:00Z","type":"session_meta","payload":{"id":"modern","cwd":"/fixture/modern"}}

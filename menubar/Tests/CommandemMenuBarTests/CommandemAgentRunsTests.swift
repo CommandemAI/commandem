@@ -19,7 +19,7 @@ final class CommandemAgentRunsTests: XCTestCase {
     }
 
     func testIsAwaitingApprovalRejectsOtherPhases() {
-        for phase in ["queued", "planning", "executing", "running",
+        for phase in ["queued", "planning", "executing", "waiting_quota", "running",
                       "done", "failed", "killed"] {
             XCTAssertFalse(run(phase: phase).isAwaitingApproval,
                            "phase \(phase) is not awaiting-approval")
@@ -27,7 +27,7 @@ final class CommandemAgentRunsTests: XCTestCase {
     }
 
     func testIsInFlightCoversLiveRuns() {
-        for phase in ["planning", "executing", "running"] {
+        for phase in ["planning", "executing", "waiting_quota", "running"] {
             XCTAssertTrue(run(phase: phase).isInFlight,
                           "phase \(phase) should be in-flight")
         }
@@ -50,7 +50,7 @@ final class CommandemAgentRunsTests: XCTestCase {
 
     func testIsTerminalExcludesActiveAndQueued() {
         for phase in ["queued", "awaiting-approval", "planned",
-                      "planning", "executing", "running"] {
+                      "planning", "executing", "waiting_quota", "running"] {
             XCTAssertFalse(run(phase: phase).isTerminal,
                            "phase \(phase) is not terminal")
         }

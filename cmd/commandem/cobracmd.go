@@ -173,11 +173,11 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "observe": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "week": "status", "plan": "status", "gate": "status", "cost": "status", "tokens": "status", "projects": "status",
+	"digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -495,6 +495,7 @@ func subcommands() []*cobra.Command {
 				fs.String("tag", "", "Queue the task for every project with this tag (no <pattern> then).")
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
+				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
 			}, cmdEnqueue)),
 		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
 			func(fs *pflag.FlagSet) {
@@ -560,6 +561,8 @@ func subcommands() []*cobra.Command {
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
 				fs.String("agent", "", "Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).")
 				fs.String("account", "", "Named provider Profile (empty = inherited default; unknown names fail before spawn).")
+				fs.String("on-limit", "", "This run only: wait, failover, queue, or stop when provider quota is exhausted.")
+				fs.Duration("wait-quota", 6*time.Hour, "This run only: park for a known quota reset, up to this duration.")
 				fs.String("model", "", "Model override (empty = role binding or the explicit agent default).")
 				fs.String("effort", "", "Reasoning effort for the chosen agent (empty = its default).")
 				fs.String("continue", "", "Custom continuation prompt (default nudges toward the goal).")
@@ -1147,6 +1150,22 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
 			}, cmdGate),
+		leafCobra("replay <run-id>",
+			"Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the versioned replay read model.")
+				fs.Int("max-events", 2000, "Maximum projected events (1-50000).")
+			}, cmdReplay),
+		withProjectCompletion(leafCobra("limits [test] [<project>]",
+			"Show the effective quota-limit rule and each field's source, or simulate a quota window without spending.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("window", "unknown", "With test: five_hour, seven_day, daily, or unknown.")
+				fs.String("agent", "", "With test: provider identity to display.")
+				fs.String("account", "", "With test: Profile identity to display.")
+				fs.String("on-limit", "", "Session override: wait, failover, queue, or stop.")
+				fs.Duration("wait-quota", 6*time.Hour, "Session override: wait for a known reset, at most this long.")
+			}, cmdLimits)),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {

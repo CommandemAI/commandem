@@ -96,7 +96,7 @@ func stallWindowForModel(model string) time.Duration {
 // inFlightAgent reports whether an agent run is actively in motion, so the
 // session is making progress and is NOT stalled.
 func inFlightAgent(p project.Project) bool {
-	return phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.Queued)
+	return phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.WaitingQuota, agents.Queued)
 }
 
 // stallElapsed is how long the session has been stalled-eligible (0 if the
@@ -308,7 +308,7 @@ func AgentTag(p project.Project) string {
 		return ""
 	}
 	switch agents.Phase(p.Agent.Phase) {
-	case agents.Running, agents.Planning, agents.Executing:
+	case agents.Running, agents.Planning, agents.Executing, agents.WaitingQuota:
 		ago := "?"
 		if !p.Agent.UpdatedAt.IsZero() {
 			ago = CompactSince(time.Since(p.Agent.UpdatedAt))
@@ -544,7 +544,7 @@ func baseBucket(p project.Project) string {
 	}
 	// queued or in-flight (planning/running/executing) is in motion —
 	// active, not actionable yet.
-	if phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.Queued) {
+	if phaseIs(p, agents.Running, agents.Planning, agents.Executing, agents.WaitingQuota, agents.Queued) {
 		return BucketActive
 	}
 	if p.IsPeriodic {

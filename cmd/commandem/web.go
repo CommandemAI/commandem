@@ -536,7 +536,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 			// registry working-dir map (same enrichment as `commandem queue
 			// --json` -- reuses liveActivityPlain, no second implementation).
 			switch run.Phase {
-			case agents.Queued, agents.Planning, agents.Executing:
+			case agents.Queued, agents.Planning, agents.Executing, agents.WaitingQuota:
 				rj.Live = liveActivityPlain(dirByName[run.Project])
 			}
 			resp.Runs = append(resp.Runs, rj)

@@ -262,7 +262,7 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 	}
 	for _, run := range []*agents.AgentRun{
 		{RunID: "exhausted", Project: "P", Task: "first", Agent: "codex", Account: "work",
-			Phase: agents.Failed, Reason: "quota_exhausted", QuotaResetAt: "2026-09-23T14:30:00Z", EnqueuedAt: now},
+			Phase: agents.Failed, Reason: "quota_exhausted", QuotaWindow: "five_hour", QuotaResetAt: "2026-09-23T14:30:00Z", EnqueuedAt: now},
 		{RunID: "failed-over", Project: "P", Task: "second", Agent: "codex", Account: "personal",
 			FallbackAccount: "personal", FailoverFrom: "work", Phase: agents.Done, Reason: "verified", EnqueuedAt: now},
 	} {
@@ -278,7 +278,7 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 	for _, signal := range signals {
 		byID[signal.ID] = signal
 	}
-	if got := byID["run:exhausted"]; got.Severity != "critical" || got.Provider != "codex" ||
+	if got := byID["quota:codex:work:five_hour:2026-09-23T14:30:00Z"]; got.Severity != "critical" || got.Provider != "codex" ||
 		got.Account != "work" || !strings.Contains(got.Evidence, "14:30") {
 		t.Fatalf("exhausted signal = %+v", got)
 	}

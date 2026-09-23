@@ -11,6 +11,7 @@
     "planned",
     "awaiting-approval",
     "executing",
+    "waiting_quota",
     "executed",
     "running",
     "done",

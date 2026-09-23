@@ -16,6 +16,7 @@ struct RunMonitorView: View {
     // the runs list CHANGES (finished runs churn slowly; no per-tick spawn).
     @State private var timelineDoc: AttributedString = AttributedString()
     @State private var timelineHidden = 0
+    @State private var replayRunID: String?
 
     private var inFlight: [AgentRunJSON] { runs.filter { $0.isInFlight } }
     private var pending: [AgentRunJSON] { runs.filter { $0.isPending } }
@@ -69,7 +70,8 @@ struct RunMonitorView: View {
                             sectionHeader("In flight")
                             ForEach(inFlight) { r in
                                 AgentRunRow(run: r, live: true,
-                                            onKill: { Task { await kill(r) } })
+                                            onKill: { Task { await kill(r) } },
+                                            onReplay: { replayRunID = r.run_id })
                                     .equatable()
                             }
                         }
@@ -77,7 +79,8 @@ struct RunMonitorView: View {
                             sectionHeader("Queued / awaiting approval")
                             ForEach(pending) { r in
                                 AgentRunRow(run: r, live: false,
-                                            onKill: { Task { await kill(r) } })
+                                            onKill: { Task { await kill(r) } },
+                                            onReplay: { replayRunID = r.run_id })
                                     .equatable()
                             }
                         }
@@ -88,6 +91,9 @@ struct RunMonitorView: View {
             }
         }
         .frame(minWidth: 600, idealWidth: 720, minHeight: 420, idealHeight: 520)
+        .sheet(isPresented: Binding(get: { replayRunID != nil }, set: { if !$0 { replayRunID = nil } })) {
+            if let replayRunID { ReplayView(model: model, runID: replayRunID) }
+        }
         .task {
             // Poll every 2s; assign only on change so an unchanged tick is a
             // no-op (the render-storm lesson: don't invalidate on every poll).
@@ -169,6 +175,7 @@ struct AgentRunRow: View, Equatable {
     let run: AgentRunJSON
     let live: Bool
     let onKill: () -> Void
+    var onReplay: (() -> Void)? = nil
 
     // Test-only body-eval probe (PaneRowBoundaryTests): nil in production,
     // one static nil-check per body eval (same cost class as RenderWatch).
@@ -196,6 +203,9 @@ struct AgentRunRow: View, Equatable {
                 if let t = r.out_tokens, t > 0 { Text("\(t) tok").font(.caption2).foregroundStyle(.secondary) }
                 Button("Kill", role: .destructive) { onKill() }
                     .controlSize(.small)
+                if let onReplay {
+                    Button(ProductWorkspace.replay.title) { onReplay() }.controlSize(.small)
+                }
             }
             Text(r.task).font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
@@ -238,7 +248,7 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
         guard let reset = quota_reset_at, !reset.isEmpty else { return "Profile quota exhausted; reset time unavailable" }
         return "Profile quota exhausted; resets \(reset)"
     }
-    var isInFlight: Bool { phase == "planning" || phase == "executing" }
+    var isInFlight: Bool { phase == "planning" || phase == "executing" || phase == "waiting_quota" }
     var isPending: Bool { phase == "queued" || phase == "awaiting_approval" || phase == "awaiting-approval" }
     var isTerminal: Bool { phase == "done" || phase == "failed" || phase == "killed" }
 }

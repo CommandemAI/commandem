@@ -28,6 +28,7 @@ func TestKnownPrefsCoversEveryScalarField(t *testing.T) {
 	excluded := map[string]bool{
 		"schema_version":       true, // internal versioning, not user-facing
 		"hooks":                true, // the [hooks] table (own surface)
+		"limits":               true, // the [limits] table (commandem limits surface)
 		"roadmap_push_binding": true, // per-hook override (hooks table / health)
 		"memory_capture_hook":  true,
 		"ticket_stamp_hook":    true,

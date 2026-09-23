@@ -107,3 +107,35 @@ func TestSearchSessionsFullTurns(t *testing.T) {
 		t.Errorf("turn1 = %+v (model should map to assistant)", s.Turns[1])
 	}
 }
+
+func TestSearchSessionsAtKeepsNamedProfileIsolated(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("GEMINI_CLI_HOME", "")
+	profileHome := t.TempDir()
+	wd := filepath.Join(home, "Code", "proj")
+	hist := filepath.Join(profileHome, ".gemini", "history", "named-project")
+	if err := os.MkdirAll(hist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hist, ".project_root"), []byte(wd), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	chats := filepath.Join(profileHome, ".gemini", "tmp", "named-project", "chats")
+	if err := os.MkdirAll(chats, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	raw := `{"sessionId":"named"}
+{"$set":{"messages":[{"timestamp":"2026-09-23T10:00:00Z","type":"user","content":[{"text":"named profile turn"}]}]}}
+`
+	if err := os.WriteFile(filepath.Join(chats, "session-named.jsonl"), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := SearchSessionsAt(profileHome, wd)
+	if err != nil || len(got) != 1 || got[0].ID != "named" {
+		t.Fatalf("named Profile search = %+v, %v", got, err)
+	}
+	if defaultGot, err := SearchSessions(wd); err != nil || len(defaultGot) != 0 {
+		t.Fatalf("default Profile leaked named history: %+v, %v", defaultGot, err)
+	}
+}
