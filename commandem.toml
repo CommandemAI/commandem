@@ -7522,9 +7522,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Add the opt-in Commander consult as a strict-vocabulary decider with fallback, plus the dry_twice escalate rule"
+    done = true
 
   [[mission.task]]
     title = "Extend the shared continuation corpus to >= 50 labelled tails with kind and state; grade decider agreement deterministically"
+    done = true
 
   [[mission.task]]
     title = "Decide consult default-on from one week of outcome data; record the result on this mission"
@@ -7535,4 +7537,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-23 Go half LANDED (e57ded52, built by Opus over three capped runs then one disciplined run): autocontinue_outcomes.jsonl written by nudge (source cli) with stalled --outcomes / --outcomes --json; internal/rules SessionState waiting_on_agent | idle_after_reply | parked with continuation.HaltReason ported from the GUI halt classifier; stalled --json carries state; corpus at 56 cases with kind + state labels; e2e cases for a plain tail (idle_after_reply) and an options fence (parked). Merged over Codex's limits changes in nudge.go by keeping both sides (limit outcome + outcome record). Swift half (GUI log, idle-after-reply gate, consult decider) dispatched next."
     at = "2026-09-23T15:43:17Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Swift half LANDED (590c32ce, d752210b; Opus, 2 turns, $5.67; 45 focused tests pass out of sandbox): the GUI loop writes the same outcome line set (source gui, owner-readable file, next_turn filled after the following turn, halt lines never get a next turn); SessionStateSwift ports the three-state classifier and asserts state agreement on all 56 corpus cases; GUI auto-continue fires only in idle_after_reply; consult-as-decider is opt-in with strict one-line parsing (CONTINUE names a template sent byte-equal to compose, HALT verbs, ESCALATE yields tappable options, prose falls back recording length only) and the dry_twice rule. Remaining: task 5 (default-on decision from a week of outcome lines) and task 6 (re-arm at the known quota reset instead of disarming)."
+    at = "2026-09-23T16:02:58Z"
 # <<< commandem roadmap <<<
