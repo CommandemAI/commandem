@@ -1,0 +1,170 @@
+import Foundation
+
+// AutoContinueOutcome is the GUI half of the outcome instrument -- the same
+// field set cmd/commandem/autocontinue_outcome.go writes, with source "gui".
+//
+// Trigger (2026-09-23 audit): no outcome record existed for GUI continuations,
+// so nobody could say whether a nudge un-sticks a session or spends quota for
+// nothing. receipts.jsonl covers unattended CLI runs only. Mechanism: the loop
+// had no place to write what it decided or what came back, and `turnDidWork`
+// was computed and thrown away.
+//
+// Additive-only, like every state file here: new fields are optional and old
+// readers ignore unknown keys.
+struct AutoContinueOutcome: Codable, Equatable {
+    var ts: String
+    var project: String
+    var session_id: String?
+    /// Which surface sent it. Always "gui" from this file.
+    var source: String
+    /// Where the WORDS came from: "custom" (the user's own text), "composed"
+    /// (a corpus-pinned template), "consult" (a model PICKED the template; it
+    /// never writes one -- the LF-2x2 invariant).
+    var composer: String
+    /// The continuation template kind, or "custom".
+    var kind: String
+    /// The session state at the moment of the nudge.
+    var state: String
+    /// Whether the turn PRECEDING this continuation made any tool calls. This
+    /// is the input to the dry_twice escalation -- the dead `turnDidWork`
+    /// plumbing the audit found, finally consumed.
+    var turn_did_work_before: Bool
+    /// Continuation budget left after this one.
+    var remaining: Int
+    var decision: String
+    var decision_source: String
+    var consult_cost_usd: Double?
+    /// Filled when the FOLLOWING turn completes; nil when the user intervened
+    /// first or the turn failed.
+    var next_turn: AutoContinueNextTurn?
+    var halt_reason: String?
+    /// Length ONLY of an unparseable consult reply. Never its text: the reply
+    /// is model output and the log is not a transcript.
+    var consult_reply_len: Int?
+
+    init(ts: String = AutoContinueOutcome.stamp(), project: String, sessionID: String? = nil,
+         composer: String, kind: String, state: String, turnDidWorkBefore: Bool,
+         remaining: Int, decision: String, decisionSource: String,
+         consultCostUSD: Double? = nil, haltReason: String? = nil,
+         consultReplyLen: Int? = nil, nextTurn: AutoContinueNextTurn? = nil) {
+        self.ts = ts
+        self.project = project
+        self.session_id = sessionID
+        self.source = "gui"
+        self.composer = composer
+        self.kind = kind
+        self.state = state
+        self.turn_did_work_before = turnDidWorkBefore
+        self.remaining = remaining
+        self.decision = decision
+        self.decision_source = decisionSource
+        self.consult_cost_usd = consultCostUSD
+        self.next_turn = nextTurn
+        self.halt_reason = haltReason
+        self.consult_reply_len = consultReplyLen
+    }
+
+    static func stamp(_ d: Date = Date()) -> String {
+        let f = ISO8601DateFormatter()
+        f.timeZone = TimeZone(identifier: "UTC")
+        return f.string(from: d)
+    }
+
+    /// line renders exactly what goes on disk: one compact JSON object, no
+    /// trailing newline (the writer adds it). Pure, so the field set is
+    /// asserted without touching the filesystem.
+    func line() -> String {
+        let enc = JSONEncoder()
+        enc.outputFormatting = [.sortedKeys]
+        guard let d = try? enc.encode(self), let s = String(data: d, encoding: .utf8) else {
+            return ""
+        }
+        return s
+    }
+}
+
+/// The measured RESULT of a continuation -- the half that makes the log
+/// evidence rather than a record of intent.
+struct AutoContinueNextTurn: Codable, Equatable {
+    var tool_uses: Int
+    var result_kind: String?
+    var duration_s: Double?
+}
+
+/// AutoContinueOutcomeLog appends one line per continuation to
+/// <support>/autocontinue_outcomes.jsonl, size-capped the way
+/// render_storms.log is: readers only ever want the recent tail, and an
+/// uncapped append-only file makes every reader's scan slower forever.
+enum AutoContinueOutcomeLog {
+    static let maxBytes = 512 * 1024
+    /// Overridable so tests (and the soak's throwaway support dir) never touch
+    /// the owner's real log.
+    nonisolated(unsafe) static var pathOverride: URL?
+
+    static var url: URL {
+        pathOverride ?? ThemeStore.supportDir
+            .appendingPathComponent("autocontinue_outcomes.jsonl")
+    }
+
+    /// append is best-effort by design: a telemetry write must never fail the
+    /// nudge it is measuring, so every error is swallowed.
+    static func append(_ o: AutoContinueOutcome) {
+        let text = o.line()
+        if text.isEmpty { return }
+        write(text + "\n")
+    }
+
+    /// updateLastNextTurn fills `next_turn` on the most recent line -- the
+    /// continuation whose result just arrived. Rewrites only the tail line, so
+    /// the file stays append-shaped.
+    static func updateLastNextTurn(_ n: AutoContinueNextTurn) {
+        guard let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .utf8) else { return }
+        var lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+        guard let last = lines.popLast(),
+              var o = try? JSONDecoder().decode(AutoContinueOutcome.self,
+                                                from: Data(last.utf8)) else { return }
+        // Only a CONTINUATION has a next turn; a halt line never gets one.
+        guard o.halt_reason == nil else { return }
+        o.next_turn = n
+        lines.append(o.line())
+        let joined = lines.joined(separator: "\n") + "\n"
+        try? Data(joined.utf8).write(to: url, options: [.atomic])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600],
+                                               ofItemAtPath: url.path)
+    }
+
+    /// read returns the parsed lines oldest-first. A torn or unparseable line
+    /// is skipped, never fatal -- the discipline every .jsonl reader here uses.
+    static func read() -> [AutoContinueOutcome] {
+        guard let data = try? Data(contentsOf: url),
+              let text = String(data: data, encoding: .utf8) else { return [] }
+        return text.split(separator: "\n").compactMap {
+            try? JSONDecoder().decode(AutoContinueOutcome.self, from: Data($0.utf8))
+        }
+    }
+
+    private static func write(_ s: String) {
+        let fm = FileManager.default
+        let target = url
+        try? fm.createDirectory(at: target.deletingLastPathComponent(),
+                                withIntermediateDirectories: true)
+        // Rotate by truncation when oversized: a bounded instrument, not an
+        // audit trail. The recent tail is what any reader wants.
+        if let attrs = try? fm.attributesOfItem(atPath: target.path),
+           let size = attrs[.size] as? Int, size > maxBytes {
+            try? fm.removeItem(at: target)
+        }
+        guard let d = s.data(using: .utf8) else { return }
+        if let h = try? FileHandle(forWritingTo: target) {
+            defer { try? h.close() }
+            h.seekToEndOfFile()
+            h.write(d)
+        } else {
+            try? d.write(to: target)
+            // 0600: the log carries session ids and the names of every project
+            // you work on.
+            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        }
+    }
+}
