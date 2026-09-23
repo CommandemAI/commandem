@@ -8,7 +8,7 @@ final class WeekViewTests: XCTestCase {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
           "needs_you":[],
           "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
-          "candidates":[{"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Ship","status":"next"}],
+          "candidates":[{"project":"Pathem","working_dir":"/tmp/p","id":"m-12abcdef","index":12,"title":"Ship","status":"next"}],
           "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","run_id":"run-week-1","branch":"agent/codex","roadmap_refs":["Commandem#505"],"finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
           "usage":{"demotions":0,"escalations":0,"schema_version":1,"rows":[{"provider":"openai","kind":"api","window":"7d","used_pct":null,"amount_usd":2.5,"freshness":3,"source":"receipts"}]},
@@ -19,7 +19,8 @@ final class WeekViewTests: XCTestCase {
         let snapshot = try JSONDecoder().decode(CommandemWeek.Snapshot.self, from: json)
         XCTAssertEqual(snapshot.week, "2026-W38")
         XCTAssertEqual(snapshot.committed.first?.ref, "Commandem#505")
-        XCTAssertEqual(snapshot.candidates.first?.ref, "Pathem#12")
+        XCTAssertEqual(snapshot.candidates.first?.id, "Pathem\tm-12abcdef")
+        XCTAssertEqual(snapshot.candidates.first?.ref, "Pathem@m-12abcdef")
         XCTAssertEqual(snapshot.finished.first?.reason, "completed")
         XCTAssertEqual(snapshot.finished.first?.run_id, "run-week-1")
         XCTAssertEqual(snapshot.finished.first?.branch, "agent/codex")

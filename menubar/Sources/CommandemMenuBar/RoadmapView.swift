@@ -1146,6 +1146,11 @@ struct RoadmapView: View {
             detailCampaign = CampaignRef(index: m - 1)
             return
         }
+        if let missionID = ref.missionID,
+           let index = missions.firstIndex(where: { $0.stableID == missionID }) {
+            select(index)
+            return
+        }
         guard let p = ref.mission, p >= 1, p <= missions.count else { return }
         select(p - 1)
     }
@@ -1890,15 +1895,17 @@ struct RoadmapView: View {
         let mine = missions.enumerated().filter {
             ($0.element.campaign ?? "") == title && $0.element.status != "done"
         }
-        let now = mine.filter { $0.element.status == "now" }
+        let now = mine.filter { $0.element.status == "now" }.map {
+            MissionListRef(index: $0.offset, stableID: $0.element.stableID)
+        }
         let queued = mine.count - now.count
         if !mine.isEmpty {
             VStack(alignment: .leading, spacing: 3) {
-                ForEach(now, id: \.offset) { item in
-                    Button { selectedOpen = item.offset } label: {
+                ForEach(now) { item in
+                    Button { selectedOpen = item.index } label: {
                         HStack(spacing: 5) {
                             Circle().fill(StatusPalette.info).frame(width: 5, height: 5)
-                            Text(item.element.title)
+                            Text(missions[item.index].title)
                                 .font(.caption).lineLimit(1)
                                 .foregroundStyle(.primary)
                             Spacer(minLength: 0)
@@ -2389,8 +2396,8 @@ struct RoadmapView: View {
                     Button("Done editing") { editDone = false }
                         .buttonStyle(.borderless).font(.caption)
                 }
-                ForEach(cappedOrder, id: \.self) { idx in
-                    missionRow(idx)
+                ForEach(cappedOrder.map { MissionListRef(index: $0, stableID: missions[$0].stableID) }) { item in
+                    missionRow(item.index)
                 }
             } else {
                 let slice = Self.interactiveSlice(split.interactive, showAll: showAllMissions)
@@ -2460,8 +2467,8 @@ struct RoadmapView: View {
                         }
                     }
                 } else {
-                    ForEach(slice.shown, id: \.self) { idx in
-                        missionRow(idx)
+                    ForEach(slice.shown.map { MissionListRef(index: $0, stableID: missions[$0].stableID) }) { item in
+                        missionRow(item.index)
                     }
                 }
                 // The escape hatch the capped normal path was missing. Same
@@ -2575,7 +2582,9 @@ struct RoadmapView: View {
                 case "mission", "phase": // legacy deep-link host
                     selectedOpen = (selectedOpen == a) ? nil : a
                 case "pdetail":
-                    if a < missions.count { detailMission = MissionRef(index: a) }
+                    if a < missions.count {
+                        detailMission = MissionRef(index: a, stableID: missions[a].stableID)
+                    }
                 case "status":
                     Task { await cycleStatusInEditor(a) }
                 case "task":
@@ -2735,7 +2744,9 @@ struct RoadmapView: View {
                 } else {
                     openFileInVSCode(path) { model.flash($0) }
                 }
-            }, details: { detailMission = MissionRef(index: idx) })
+            }, details: {
+                detailMission = MissionRef(index: idx, stableID: missions[idx].stableID)
+            })
         }
     }
 
@@ -3483,6 +3494,8 @@ struct RoadmapView: View {
 // shells out. campaign is the title of the goal this mission supports ("" = not
 // aligned to one).
 struct RoadmapMission: Codable, Hashable {
+    /// Durable identity from the manifest. The array offset is display order.
+    var stableID: String? = nil
     var design: String?
     var design_resolved: String?
     var design_status: String?
@@ -3510,6 +3523,7 @@ struct RoadmapMission: Codable, Hashable {
 
 extension RoadmapMission {
     private enum CodingKeys: String, CodingKey {
+        case stableID = "id"
         case design, design_resolved, design_status, design_body, design_truncated
         case title, status, note, campaign, legacyCampaign = "milestone", tasks, due, issue
         case sync_hash, synced_at, comments
@@ -3517,6 +3531,7 @@ extension RoadmapMission {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        stableID = try c.decodeIfPresent(String.self, forKey: .stableID)
         design = try c.decodeIfPresent(String.self, forKey: .design)
         design_resolved = try c.decodeIfPresent(String.self, forKey: .design_resolved)
         design_status = try c.decodeIfPresent(String.self, forKey: .design_status)
@@ -3537,6 +3552,7 @@ extension RoadmapMission {
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(stableID, forKey: .stableID)
         try c.encodeIfPresent(design, forKey: .design)
         try c.encodeIfPresent(design_resolved, forKey: .design_resolved)
         try c.encodeIfPresent(design_status, forKey: .design_status)
@@ -3593,7 +3609,15 @@ func taskStateGlyph(_ s: String) -> (symbol: String, color: Color, strike: Bool)
 /// Identifies which mission's detail sheet is open.
 struct MissionRef: Identifiable, Hashable {
     let index: Int
-    var id: Int { index }
+    var stableID: String? = nil
+    var id: String { stableID ?? "legacy-\(index)" }
+}
+
+/// Keeps SwiftUI row identity attached to the Mission while its index changes.
+private struct MissionListRef: Identifiable {
+    let index: Int
+    let stableID: String?
+    var id: String { stableID ?? "legacy-\(index)" }
 }
 
 /// Identifies which campaign's detail sheet is open. A wrapper because

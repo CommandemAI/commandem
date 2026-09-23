@@ -119,17 +119,28 @@ func cmdOpen(cmd *cobra.Command, args []string) int {
 	}
 	pattern := args[0]
 
-	// A mission ref (<project>#<n>) is commandem's canonical work id: open it to
+	// A Mission ref (<project>@m-id, or the legacy <project>#<n>) opens it to
 	// that project's Roadmap tab, at the mission, in the running app (launching it
-	// if needed). Only a target with a literal '#' + a trailing number takes
-	// this path, so ordinary project patterns are untouched.
+	// if needed). ParseRef's strict ID/position grammar keeps ordinary project
+	// patterns untouched.
 	if ref, ok := roadmap.ParseRef(pattern); ok {
 		match, code := resolveProject(ref.Project)
 		if match == nil {
 			return code
 		}
-		// Deep-link with the CANONICAL name (ref.Project may be a prefix/substring).
-		canonical := roadmap.MissionRef{Project: match.Name, N: ref.N}
+		manifest, err := registry.LoadManifest(match.WorkingDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		// Deep-link with the canonical project name and durable Mission ID.
+		// The user may still type the legacy positional alias.
+		ref.Project = match.Name
+		canonical, ok := roadmap.CanonicalizeRef(match.Name, ref.String(), manifest.Missions)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "commandem: %s does not resolve to a current Mission.\n", pattern)
+			return 2
+		}
 		if err := actions.OpenAppURL(canonical.DeepLink()); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: could not open the app (%v)\n", err)
 			return 1

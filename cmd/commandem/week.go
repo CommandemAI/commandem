@@ -230,18 +230,28 @@ func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 			continue
 		}
 		manifest, err := registry.LoadManifest(config.WorkingDir)
-		if err != nil || item.Mission < 1 || item.Mission > len(manifest.Missions) {
+		if err != nil {
 			item.Missing = true
 			continue
 		}
-		mission := manifest.Missions[item.Mission-1]
+		ref, ok := roadmap.ParseRef(item.Ref)
+		if !ok {
+			item.Missing = true
+			continue
+		}
+		index, ok := ref.Resolve(manifest.Missions)
+		if !ok {
+			item.Missing = true
+			continue
+		}
+		mission := manifest.Missions[index]
 		if mission.Title != item.Title {
-			// Mission indexes are the existing canonical work id. Retain the
-			// captured title and flag drift instead of silently pointing a
-			// weekly commitment at a different mission after a reorder.
+			// Retain the captured title and flag drift instead of silently
+			// accepting a malformed manifest that reused a durable ID.
 			item.Missing = true
 			continue
 		}
+		item.Mission = index + 1 // current display position, never identity
 		item.Status = mission.Status
 	}
 	return committed
@@ -363,7 +373,7 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	if rawRef := commitRef + uncommitRef; rawRef != "" {
 		ref, ok := roadmap.ParseRef(rawRef)
 		if !ok {
-			fmt.Fprintln(os.Stderr, "commandem: Week Mission references use <project>#<n> (for example Commandem#505).")
+			fmt.Fprintln(os.Stderr, "commandem: Week Mission references use <project>@m-xxxxxxxx or the legacy <project>#<n> alias.")
 			return 2
 		}
 		project, code := resolveProject(ref.Project)
@@ -375,12 +385,14 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
-		if ref.N > len(manifest.Missions) {
-			fmt.Fprintf(os.Stderr, "commandem: %s has %d roadmap Missions; Mission %d does not exist.\n", project.Name, len(manifest.Missions), ref.N)
+		ref.Project = project.Name // resolveProject accepts a unique alias; persistence does not
+		canonical, ok := roadmap.CanonicalizeRef(project.Name, ref.String(), manifest.Missions)
+		if !ok {
+			fmt.Fprintf(os.Stderr, "commandem: %s does not resolve to a current Mission in %s.\n", rawRef, project.Name)
 			return 2
 		}
-		canonical := roadmap.MissionRef{Project: project.Name, N: ref.N}
-		commitment := weekCommitment{Ref: canonical.String(), Project: project.Name, Mission: ref.N, Title: manifest.Missions[ref.N-1].Title, CommittedAt: now.UTC()}
+		index, _ := canonical.Resolve(manifest.Missions)
+		commitment := weekCommitment{Ref: canonical.String(), Project: project.Name, Mission: index + 1, Title: manifest.Missions[index].Title, CommittedAt: now.UTC()}
 		if err := mutateWeekCommitment(isoWeekID(now), commitment, uncommitRef != ""); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1

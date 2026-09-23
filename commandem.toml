@@ -7094,11 +7094,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   id = "m-91c364bc"
   design = "docs/design-stable-mission-identity.md"
   title = "Stable Mission identity: replace ordinal Project#N with a durable id"
-  status = "next"
+  status = "now"
   note = "Trigger: commit 27103352 (2026-09-22) inserted a mission at position 420 and renumbered every later mission; design docs 5xx now lag their missions by one and two mission notes cite wrong numbers. Evidence: roadmap.MissionRef is Project#N by position and is PERSISTED in session anchors, chat RoadmapRef, Week roadmap_refs, and gatecontract.MissionRef (hashed into the contract revision); roadmap --move/--rm and any mid-list insert renumber. Mechanism: display position used as identity. Change: additive id per mission, id-form refs with #N as a read-only legacy alias, doctor --missions migration, roadmap refuses reorders while unmigrated refs exist. Effect to prove: inserting at position 1 leaves every persisted ref and gate revision resolving to the same mission."
   issue = 0
 
   [[mission.comment]]
     text = "2026-09-22 slice 1-3 LANDED (8a198094): missions carry id=m-<8hex> assigned once by the managed-block writer; MissionRef emits Project@id when known, parses both forms, Resolve never falls back from an unknown id; DeepLink and sessiongraph accept both; roadmap --json emits id. This comment's write assigns ids to every existing mission (the one-time manifest diff the design predicted). Next slice: week/chat/gate writers emit the id form; doctor --missions migration; roadmap refuses --move/--rm while unmigrated refs exist."
     at = "2026-09-23T01:42:47Z"
+
+  [[mission.comment]]
+    text = "2026-09-22 slice 4 implemented: Week, chat-anchor, and open writers canonicalize legacy #N input to @m-id; doctor --missions is dry-run-first and migrates anchors, Week commitments, and gate contracts under their writer locks; gate revisions are recomputed and stale preflight evidence is cleared; roadmap refuses remove/reorder while positional refs remain unless --force records the risk. The macOS app now decodes Mission IDs, keys Roadmap/Plan/Week rows by them, resolves stable-ID deep links, and linkifies durable refs in chat and Activity. Acceptance fixture proves that inserting at position 1 after migration leaves anchor/Week/gate refs on the original title and gate revision unchanged. Live audit reports zero legacy refs. Full Go suite and all 1,502 macOS tests pass (30 intentional skips). Remaining slice: add mission_id metadata to numbered design docs without touching the owner's dirty design-519 document."
+    at = "2026-09-23T03:00:59Z"
 # <<< commandem roadmap <<<

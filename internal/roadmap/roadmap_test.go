@@ -41,7 +41,7 @@ func TestRollupAndBoard(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 
 	// Active project (has a "now" mission), 1/2 done.
-	mkProject(t, "Active", "[[milestone]]\ntitle=\"Launch\"\nstatus=\"now\"\nwhy=\"Reach users\"\n[[phase]]\ntitle=\"done1\"\nstatus=\"done\"\nmilestone=\"Launch\"\n[[phase]]\ntitle=\"go\"\nstatus=\"now\"\nmilestone=\"Launch\"\n")
+	mkProject(t, "Active", "[[milestone]]\ntitle=\"Launch\"\nstatus=\"now\"\nwhy=\"Reach users\"\n[[phase]]\nid=\"m-12abcdef\"\ntitle=\"done1\"\nstatus=\"done\"\nmilestone=\"Launch\"\n[[phase]]\ntitle=\"go\"\nstatus=\"now\"\nmilestone=\"Launch\"\n")
 	// Idle project (no "now"), 1/1 done -> complete.
 	mkProject(t, "Idle", "[[phase]]\ntitle=\"shipped\"\nstatus=\"done\"\n")
 
@@ -67,7 +67,12 @@ func TestRollupAndBoard(t *testing.T) {
 			t.Errorf("card index must be 1-based, got %d for %+v", c.Index, c)
 		}
 	}
-	_, campaigns := BoardData()
+	missionCards, campaigns := BoardData()
+	for _, card := range missionCards {
+		if card.Title == "done1" && card.ID != "m-12abcdef" {
+			t.Errorf("BoardData Mission durable id = %q, want m-12abcdef", card.ID)
+		}
+	}
 	if len(campaigns) != 1 {
 		t.Fatalf("BoardData milestones = %d, want 1: %+v", len(campaigns), campaigns)
 	}

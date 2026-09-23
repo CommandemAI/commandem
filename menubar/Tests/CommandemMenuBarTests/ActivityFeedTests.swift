@@ -10,6 +10,8 @@ final class ActivityRefLinkTests: XCTestCase {
     func testRefsBecomeDeepLinksAndPlainTextDoesNot() {
         XCTAssertEqual(links("closed Pathem#12 and mids-261#3 today"),
                        ["commandem://roadmap/Pathem/12", "commandem://roadmap/mids-261/3"])
+        XCTAssertEqual(links("continue Commandem@m-12abcdef"),
+                       ["commandem://roadmap/Commandem/m-12abcdef"])
         XCTAssertTrue(links("no refs here").isEmpty)
         XCTAssertTrue(links("hex color #fff and issue #12 alone").isEmpty,
                       "a bare #n or #hex is not a project ref")

@@ -1365,6 +1365,7 @@ enum TranscriptDoc {
     /// the parser, while the in-memory contract uses Mission/Campaign names.
     struct RoadmapRef: Equatable {
         var mission: Int?
+        var missionID: String?
         var task: Int?
         var campaign: Int?
     }
@@ -1407,11 +1408,11 @@ enum TranscriptDoc {
         set { projNamesLock.lock(); _knownProjectNames = newValue; projNamesLock.unlock() }
     }
 
-    // <project>#<n> -- commandem's canonical CROSS-project mission id (vs the bare
-    // "#4"/"mission 4" above, which is the CURRENT project). A word before the '#'
-    // distinguishes it, so the two patterns never overlap.
+    // <project>@m-xxxxxxxx is the durable cross-project Mission identity;
+    // <project>#<n> remains a readable legacy alias. A project prefix keeps both
+    // forms distinct from the current-project prose links above.
     static let missionRefPattern = try? NSRegularExpression(
-        pattern: #"(?<![\w#/])([A-Za-z][\w.-]{0,40})#(\d{1,4})\b"#)
+        pattern: #"(?<![\w#/])([A-Za-z][\w.-]{0,40})(?:#(\d{1,4})\b|@(m-[0-9a-f]{8})\b)"#)
 
     // Linkify <project>#<n> where <project> is a REGISTERED project, to the
     // commandem://roadmap deep link (cross-project; opens that project's Roadmap
@@ -1423,23 +1424,30 @@ enum TranscriptDoc {
         guard !known.isEmpty else { return }
         let full = NSRange(location: 0, length: out.length)
         let text = out.string
-        var hits: [(NSRange, String, Int)] = []
+        var hits: [(NSRange, String, String)] = []
         re.enumerateMatches(in: text, range: full) { m, _, _ in
             guard let m else { return }
             if out.attribute(.link, at: m.range.location, effectiveRange: nil) != nil { return }
-            guard let pr = Range(m.range(at: 1), in: text),
-                  let nr = Range(m.range(at: 2), in: text),
-                  let n = Int(text[nr]), n >= 1 else { return }
+            guard let pr = Range(m.range(at: 1), in: text) else { return }
+            let numberRange = m.range(at: 2)
+            let idRange = m.range(at: 3)
+            let token: String
+            if numberRange.location != NSNotFound, let nr = Range(numberRange, in: text),
+               let n = Int(text[nr]), n >= 1 {
+                token = String(n)
+            } else if idRange.location != NSNotFound, let ir = Range(idRange, in: text) {
+                token = String(text[ir])
+            } else { return }
             let proj = String(text[pr])
             // Exact match first, else case-insensitive -- link the CANONICAL name.
             guard let canonical = known.first(where: { $0 == proj })
                 ?? known.first(where: { $0.caseInsensitiveCompare(proj) == .orderedSame })
             else { return }
-            hits.append((m.range, canonical, n))
+            hits.append((m.range, canonical, token))
         }
-        for (range, proj, n) in hits {
+        for (range, proj, token) in hits {
             let enc = proj.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? proj
-            guard let url = URL(string: "commandem://roadmap/\(enc)/\(n)") else { continue }
+            guard let url = URL(string: "commandem://roadmap/\(enc)/\(token)") else { continue }
             out.addAttributes([.link: url,
                                .foregroundColor: NSColor.linkColor,
                                .underlineStyle: NSUnderlineStyle.single.rawValue,

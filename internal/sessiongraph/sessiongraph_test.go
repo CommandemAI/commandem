@@ -1,6 +1,7 @@
 package sessiongraph
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -409,5 +410,32 @@ func TestMissionRefIDAnchor(t *testing.T) {
 	AttachRoadmapRefs(&g, anchors)
 	if len(g.Nodes[0].MissionRefs) != 1 || g.Nodes[0].MissionRefs[0] != ref {
 		t.Fatalf("graph = %+v", g)
+	}
+}
+
+func TestRecordAnchorUpgradesLegacyRefWhenRoadmapIsKnown(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	projectRoot := filepath.Join(home, "project")
+	if err := os.MkdirAll(filepath.Join(home, "projects"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(projectRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	registration := fmt.Sprintf("name = %q\nworking_dir = %q\n", "P", projectRoot)
+	if err := os.WriteFile(filepath.Join(home, "projects", "p.toml"), []byte(registration), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf("name = %q\nworking_dir = %q\n\n[[mission]]\nid = \"m-12abcdef\"\ntitle = \"Target\"\nstatus = \"now\"\n", "P", projectRoot)
+	if err := os.WriteFile(filepath.Join(projectRoot, "commandem.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := RecordAnchor(Anchor{Project: "P", Session: "s", MissionRef: "P#1"}); err != nil {
+		t.Fatal(err)
+	}
+	anchors, err := LoadAnchors()
+	if err != nil || len(anchors) != 1 || anchors[0].MissionRef != "P@m-12abcdef" {
+		t.Fatalf("anchors = %+v, err=%v", anchors, err)
 	}
 }

@@ -773,17 +773,20 @@ struct CommandemApp: App {
             }
             return // never let a commandem-chat link fall through to the OS
         }
-        // commandem://roadmap/<project>/<n> -- the canonical mission-ref deep link
-        // (`commandem open '<project>#<n>'`). Open that project's Roadmap tab and
-        // scroll+select mission N, reusing the same roadmapFocus channel a tapped
-        // "Mission 4" reference in chat uses.
+        // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
+        // retaining the positional alias for older links.
         if url.scheme == "commandem", url.host == "roadmap" {
             let parts = Array(url.pathComponents.dropFirst()) // drop the leading "/"
             guard let project = parts.first, !project.isEmpty else { return }
             let vs = ChatRegistry.shared.viewState(for: project)
             vs.tab = .roadmap
-            if parts.count >= 2, let n = Int(parts[1]), n >= 1 {
-                vs.roadmapFocus = TranscriptDoc.RoadmapRef(mission: n) // scroll+select on the roadmap
+            if parts.count >= 2 {
+                let token = parts[1]
+                if token.hasPrefix("m-") {
+                    vs.roadmapFocus = TranscriptDoc.RoadmapRef(missionID: token)
+                } else if let n = Int(token), n >= 1 {
+                    vs.roadmapFocus = TranscriptDoc.RoadmapRef(mission: n)
+                }
             }
             model.navigate(to: project, reason: "opened a mission ref via commandem:// link")
             return

@@ -1,8 +1,8 @@
 # Design: stable Mission identity
 
-Status: proposed (fable, 2026-09-22); Codex implementation pending. This
-file is deliberately slug-named, not number-named, because the defect it
-describes is that mission numbers move.
+Status: implemented through durable writers and migration (Mission
+`m-91c364bc`, 2026-09-22). This file is deliberately slug-named, not
+number-named, because the defect it describes is that mission numbers move.
 
 ## Trigger
 

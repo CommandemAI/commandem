@@ -14,7 +14,7 @@ final class RoadmapBoardCardTests: XCTestCase {
           "schema_version": 1,
           "generated_at": "2026-09-21T12:00:00Z",
           "week": "2026-W39",
-          "missions": [{"project":"Commandem","working_dir":"/tmp/c","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7}],
+          "missions": [{"project":"Commandem","working_dir":"/tmp/c","id":"m-12abcdef","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7}],
           "campaigns": [{"project":"Commandem","working_dir":"/tmp/c","index":1,"title":"Ship","status":"now"}],
           "committed": [{"ref":"Commandem#521","project":"Commandem","mission":521,"title":"Plan","status":"now"}],
           "needs_you": [{"kind":"approval","project":"Commandem"}],
@@ -24,7 +24,8 @@ final class RoadmapBoardCardTests: XCTestCase {
         }
         """#.data(using: .utf8)!
         let got = try XCTUnwrap(CommandemRoadmapBoard.decodePlanSnapshot(json))
-        XCTAssertEqual(got.missions.first?.id, "Commandem\t521")
+        XCTAssertEqual(got.missions.first?.id, "Commandem\tm-12abcdef")
+        XCTAssertEqual(got.missions.first?.ref, "Commandem@m-12abcdef")
         XCTAssertEqual(got.campaigns.first?.title, "Ship")
         XCTAssertEqual(got.committed.first?.ref, "Commandem#521")
         XCTAssertEqual(got.needsYouCount, 1)
@@ -43,6 +44,20 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(changed.map(\.status), ["done", "next"])
         XCTAssertEqual(original.map(\.status), ["now", "next"],
                        "the prior snapshot remains available for rollback")
+    }
+
+    func testOptimisticStatusProjectionPreservesDurableIdentity() {
+        let original = CommandemRoadmapBoard.Mission(
+            project: "Commandem", workingDir: "/tmp/Commandem", missionID: "m-12abcdef",
+            index: 522, title: "Plan", status: "now", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil)
+
+        let changed = CommandemRoadmapBoard.replacingStatus(
+            in: [original], id: original.id, with: "done")
+
+        XCTAssertEqual(changed.first?.missionID, "m-12abcdef")
+        XCTAssertEqual(changed.first?.ref, "Commandem@m-12abcdef")
+        XCTAssertEqual(changed.first?.status, "done")
     }
 
     func testOptimisticWeekProjectionAddsAndRemovesCanonicalReference() {

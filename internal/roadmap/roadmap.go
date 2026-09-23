@@ -89,6 +89,7 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 type MissionCard struct {
 	Project    string `json:"project"`
 	WorkingDir string `json:"working_dir"`
+	ID         string `json:"id,omitempty"`
 	Index      int    `json:"index"`
 	Title      string `json:"title"`
 	Status     string `json:"status"`
@@ -161,7 +162,7 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 			}
 			card := MissionCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
-				Index: i + 1, Title: mission.Title, Status: mission.Status, Note: mission.Note, Issue: mission.Issue,
+				ID: mission.Id, Index: i + 1, Title: mission.Title, Status: mission.Status, Note: mission.Note, Issue: mission.Issue,
 				TasksDone: done, TasksTotal: len(mission.Tasks), Due: mission.Due,
 			}
 			if n := len(mission.Comments); n > 0 {

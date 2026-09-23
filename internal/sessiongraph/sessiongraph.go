@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -110,6 +111,31 @@ func NormalizeMissionRef(project, ref string) (string, bool) {
 	return parsed.String(), true
 }
 
+// canonicalMissionRef upgrades a valid positional alias before it reaches the
+// append-only anchor ledger. A missing registry/manifest is deliberately a
+// compatibility fallback: callers recording an otherwise valid external or
+// fixture project must not lose graph metadata merely because it is untracked.
+func canonicalMissionRef(project, ref string) string {
+	configs, err := registry.Load()
+	if err != nil {
+		return ref
+	}
+	for _, config := range configs {
+		if config.Name != project {
+			continue
+		}
+		manifest, err := registry.LoadManifest(config.WorkingDir)
+		if err != nil {
+			return ref
+		}
+		if canonical, ok := roadmap.CanonicalizeRef(project, ref, manifest.Missions); ok {
+			return canonical.String()
+		}
+		return ref
+	}
+	return ref
+}
+
 // RecordAnchor appends one successful Mission-to-session association.
 func RecordAnchor(a Anchor) error {
 	a.Project = strings.TrimSpace(a.Project)
@@ -123,7 +149,7 @@ func RecordAnchor(a Anchor) error {
 	if !ok || a.Session == "" {
 		return fmt.Errorf("invalid session roadmap anchor")
 	}
-	a.MissionRef = ref
+	a.MissionRef = canonicalMissionRef(a.Project, ref)
 	if a.CreatedAt.IsZero() {
 		a.CreatedAt = time.Now().UTC()
 	}
@@ -131,7 +157,9 @@ func RecordAnchor(a Anchor) error {
 	if err != nil {
 		return err
 	}
-	return store.AppendLine(anchorPath(), data, 0o644)
+	// Use the store lock even though this ledger is uncapped: doctor --missions
+	// performs an explicit read-modify-rewrite migration under the same lock.
+	return store.AppendLineCapped(anchorPath(), data, 0o644, 0)
 }
 
 // LoadAnchors reads the append-only session anchor ledger. Corrupt trailing

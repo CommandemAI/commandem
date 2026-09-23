@@ -38,7 +38,7 @@ func inTmux() bool { return os.Getenv("TMUX") != "" }
 
 // OpenAppURL opens a commandem:// deep link through the OS handler (launching
 // Commandem.app if it isn't already running). Exported for the open verb's
-// phase-ref path (`commandem open '<project>#<n>'`).
+// Mission-ref path (`commandem open '<project>@m-id'`; #N remains accepted).
 func OpenAppURL(url string) error { return openAppURL(url) }
 
 // openInTmux opens `bareCmd` in a NEW tmux window (start dir workingDir, named
