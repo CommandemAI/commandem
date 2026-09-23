@@ -108,6 +108,16 @@ named provider Profile, but does not launch one.
 Classification defaults require an attested no-training Profile for
 `confidential`, and verified no-training (or local) for `restricted`.
 
+Provider execution is mediated by the same no-egress decision at the agents
+and model-query spawn seams. Interactive chat may satisfy a reviewable
+`require_ack` result with `--privacy-ack`; unattended, scheduled, mobile, and
+remote work cannot manufacture an acknowledgement and therefore blocks. A
+hard block and all credential-like findings remain non-overridable. Refusal
+messages contain classification, provider, Profile name, and reason, but never
+the prompt or matched value. Provider-native clients are evaluated as opaque
+workspace readers; a configured restricted path therefore applies before
+process creation even when the typed prompt does not mention that path.
+
 ## 3. Check output contract (mode A)
 
 `check_command` MUST:

@@ -356,6 +356,26 @@ caveats, reason, and attestation window without exposing a credential path. The
 Profiles manager presents the same causal fields and first-party links next to
 routing and Loadouts. Snapshot `26e-account-profile` pins the 600×760 layout.
 
+The mandatory launch seam is implemented in `internal/privacygate`. The
+`internal/agents` process boundaries cover persistent Claude chat, every
+resume-per-turn adapter, and all headless Claude work; the `internal/llm`
+resolver returns guarded providers for CLI and HTTP queries. Targeted review,
+codebase evaluation, roadmap suggestion, memory import, commit drafting, and
+adoption bind the target working directory instead of relying on the caller's
+current directory. Mobile and remote/scheduled launches inherit those same
+runtime boundaries. Named role Profiles are resolved before configured model
+queries and their provider state root is selected for Claude, Codex, and
+Gemini.
+
+The gate currently implements `allow`, interactive `require_ack`, and `block`.
+Unattended acknowledgement is refused. Deterministic reroute remains owned by
+the declared Profile fallback chain, and payload redaction remains deferred
+until an API-shaped adapter can prove it owns the complete payload. For a
+persistent native chat, workspace eligibility is checked before spawn and each
+later user payload is checked before write; this proves refused bytes were not
+sent, while honestly not claiming that a process already admitted for the
+workspace was never started before a later sensitive turn arrived.
+
 ## Acceptance gates
 
 - A stale policy source or changed/unknown credential family becomes `unknown`;

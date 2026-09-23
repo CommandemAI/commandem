@@ -229,6 +229,7 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		return emit(StructuredReview{Available: false, Head: head, DiffHash: key,
 			Reason: err.Error()})
 	}
+	provider = llm.WithPrivacyContext(provider, llm.QueryOptions{Project: p.Name, WorkingDir: p.WorkingDir})
 
 	// Size the diff to the chosen provider (the on-device window is small).
 	budget := llm.InputCharBudget(provider, 1600)

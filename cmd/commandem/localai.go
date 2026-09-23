@@ -85,6 +85,7 @@ func cmdCommit(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: the %s provider isn't available (configure it, or pass --model).\n", provider.Name())
 		return 1
 	}
+	provider = llm.WithPrivacyContext(provider, llm.QueryOptions{Project: cfg.Name, WorkingDir: cfg.WorkingDir})
 
 	prompt := "Write a Conventional Commits message for this STAGED git diff.\n\n" +
 		"Rules:\n" +

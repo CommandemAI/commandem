@@ -2,9 +2,12 @@ package llm
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 )
 
 func TestResolve(t *testing.T) {
@@ -69,6 +72,31 @@ func TestConfiguredCodexRequiresCLIForReasoningControls(t *testing.T) {
 	}
 	if reasoning.Available() {
 		t.Error("API fallback must not claim it can enforce Codex reasoning controls")
+	}
+}
+
+func TestConfiguredProviderUsesSelectedAccountHome(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	profile, err := agentaccount.Add("codex", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := filepath.Join(t.TempDir(), "codex")
+	if err := os.WriteFile(bin, []byte("#!/bin/sh\nprintf '%s' \"$CODEX_HOME\"\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", bin)
+	provider, err := ResolveConfigured("codex", QueryOptions{Account: "work", WorkingDir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	provider = WithPrivacyContext(provider, QueryOptions{Project: "fixture", WorkingDir: t.TempDir()})
+	out, err := provider.Query("profile probe", 8)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out != profile.Home {
+		t.Fatalf("selected CODEX_HOME = %q, want %q", out, profile.Home)
 	}
 }
 
@@ -148,6 +176,23 @@ func TestProviderInterfaceIsFakeable(t *testing.T) {
 	}
 	if got := p.(*fakeProvider).gotPrompt; got != "review this" {
 		t.Errorf("fake should capture the prompt, got %q", got)
+	}
+}
+
+func TestGuardedProviderRefusesBeforeUnderlyingQuery(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	base := &fakeProvider{name: "claude", avail: true, resp: "must not run"}
+	provider := WithPrivacyContext(base, QueryOptions{Project: "fixture", WorkingDir: t.TempDir()})
+	secret := "AKIA" + strings.Repeat("6", 16)
+	_, err := provider.Query("token="+secret, 100)
+	if err == nil || !strings.Contains(err.Error(), "privacy gate blocked launch") {
+		t.Fatalf("expected privacy refusal, got %v", err)
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatal("privacy refusal leaked matched value")
+	}
+	if base.gotPrompt != "" {
+		t.Fatalf("underlying provider received refused prompt: %q", base.gotPrompt)
 	}
 }
 

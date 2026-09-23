@@ -24,10 +24,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/antigravitybin"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
@@ -57,9 +59,51 @@ type Provider interface {
 // instead of relying on each vendor CLI's ambient defaults, so the resulting
 // comparison and its persisted record are reproducible.
 type QueryOptions struct {
-	Model    string
-	Effort   string
-	Thinking string
+	Model      string
+	Effort     string
+	Thinking   string
+	Project    string
+	WorkingDir string
+	Account    string
+	agentHome  string
+}
+
+// guardedProvider makes privacy preflight part of the Provider contract,
+// including direct HTTP providers. Resolve never returns an unguarded cloud
+// provider, so a new analysis verb cannot accidentally bypass the launch seam.
+type guardedProvider struct {
+	base Provider
+	opts QueryOptions
+}
+
+func (p guardedProvider) Name() string                  { return p.base.Name() }
+func (p guardedProvider) Available() bool               { return p.base.Available() }
+func (p guardedProvider) CostPerMillionTokens() float64 { return p.base.CostPerMillionTokens() }
+func (p guardedProvider) Query(prompt string, maxTokens int) (string, error) {
+	_, err := privacygate.Check(privacygate.Request{
+		Project: p.opts.Project, WorkingDir: p.opts.WorkingDir,
+		Provider: p.base.Name(), Account: p.opts.Account, Prompt: prompt,
+		Unattended: true, OpaqueWorkspace: p.base.Name() != "local" && p.base.Name() != "apple",
+	})
+	if err != nil {
+		return "", err
+	}
+	return p.base.Query(prompt, maxTokens)
+}
+
+// WithPrivacyContext binds a resolved provider to the target project. The
+// provider remains guarded when opts are empty; this method improves policy
+// attribution for verbs invoked outside the project's working directory.
+func WithPrivacyContext(provider Provider, opts QueryOptions) Provider {
+	if existing, ok := provider.(guardedProvider); ok {
+		existing.opts.Project = opts.Project
+		existing.opts.WorkingDir = opts.WorkingDir
+		if opts.Account != "" {
+			existing.opts.Account = opts.Account
+		}
+		return existing
+	}
+	return guardedProvider{base: provider, opts: opts}
 }
 
 type configuredProvider struct {
@@ -118,6 +162,18 @@ func ResolveConfigured(agent string, opts QueryOptions) (Provider, error) {
 	if agent == "codex" {
 		agent = "openai"
 	}
+	accountAgent := agent
+	if accountAgent == "openai" {
+		accountAgent = "codex"
+	}
+	if agentaccount.Supports(accountAgent) {
+		profile, err := agentaccount.Resolve(accountAgent, opts.Account)
+		if err != nil {
+			return nil, err
+		}
+		opts.Account = profile.Name
+		opts.agentHome = profile.RuntimeHome(accountAgent)
+	}
 	opts.Model = trimDefault(opts.Model, false)
 	opts.Effort = trimDefault(opts.Effort, true)
 	opts.Thinking = trimDefault(opts.Thinking, true)
@@ -125,14 +181,18 @@ func ResolveConfigured(agent string, opts QueryOptions) (Provider, error) {
 		return nil, err
 	}
 	if agent == "antigravity" {
-		return configuredProvider{base: antigravityProvider{}, agent: agent, opts: opts}, nil
+		return guardedProvider{base: configuredProvider{base: antigravityProvider{}, agent: agent, opts: opts}, opts: opts}, nil
 	}
 	// Resolve explicit profiles before the ambient local endpoint so availability
 	// and cost describe the same backend that will receive the query.
 	if agent == "local" && strings.HasPrefix(opts.Model, "profile:") {
-		return Resolve(opts.Model)
+		base, err := rawResolve(opts.Model)
+		if err != nil {
+			return nil, err
+		}
+		return guardedProvider{base: base, opts: opts}, nil
 	}
-	base, err := Resolve(agent)
+	base, err := rawResolve(agent)
 	if err != nil {
 		return nil, err
 	}
@@ -144,7 +204,7 @@ func ResolveConfigured(agent string, opts QueryOptions) (Provider, error) {
 	if agent == "claude" && opts.Model != "" {
 		base = claudeProvider{model: opts.Model}
 	}
-	return configuredProvider{base: base, agent: agent, opts: opts}, nil
+	return guardedProvider{base: configuredProvider{base: base, agent: agent, opts: opts}, opts: opts}, nil
 }
 
 func trimDefault(s string, lower bool) string {
@@ -235,6 +295,18 @@ func (antigravityProvider) Query(prompt string, maxTokens int) (string, error) {
 // "" / "claude" (default), "gemini", "openai", "local", and "auto" (route to
 // the best AVAILABLE provider via Route -- see model routing below).
 func Resolve(model string) (Provider, error) {
+	if strings.EqualFold(strings.TrimSpace(model), "auto") {
+		p, _, err := Route(RoutePref{})
+		return p, err
+	}
+	base, err := rawResolve(model)
+	if err != nil {
+		return nil, err
+	}
+	return guardedProvider{base: base}, nil
+}
+
+func rawResolve(model string) (Provider, error) {
 	if strings.HasPrefix(model, "profile:") {
 		return resolveProfile(strings.TrimPrefix(model, "profile:"))
 	}
@@ -256,9 +328,6 @@ func Resolve(model string) (Provider, error) {
 		return appleProvider{}, nil
 	case "antigravity":
 		return antigravityProvider{}, nil
-	case "auto":
-		p, _, err := Route(RoutePref{})
-		return p, err
 	default:
 		return nil, fmt.Errorf("unsupported model: %q (valid: claude, gemini, openai, antigravity, local, apple, auto)", model)
 	}
@@ -495,7 +564,7 @@ func queryClaudeConfigured(prompt string, maxTokens int, opts QueryOptions) (str
 	// maxTokens is advisory only for this provider; the model decides length.
 	_ = maxTokens
 	cmd := exec.CommandContext(ctx, bin, claudeQueryArgs(prompt, opts)...)
-	cmd.Env = claudebin.CleanEnv()
+	cmd.Env = claudebin.CleanEnvAt(opts.agentHome)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -525,6 +594,12 @@ func queryGemini(prompt string, maxTokens int) (string, error) {
 }
 
 func queryGeminiConfigured(prompt string, maxTokens int, opts QueryOptions) (string, error) {
+	if opts.agentHome != "" {
+		if bin := geminiCLIPath(); bin != "" {
+			return queryGeminiCLIConfiguredAt(bin, prompt, opts.Model, opts.agentHome)
+		}
+		return "", errors.New("named Gemini Profiles require the gemini CLI")
+	}
 	studio := os.Getenv("GEMINI_API_KEY")
 	if studio == "" {
 		studio = os.Getenv("GOOGLE_AI_STUDIO_API_KEY")
@@ -574,11 +649,15 @@ func queryGeminiCLI(bin, prompt string) (string, error) {
 }
 
 func queryGeminiCLIConfigured(bin, prompt, model string) (string, error) {
+	return queryGeminiCLIConfiguredAt(bin, prompt, model, "")
+}
+
+func queryGeminiCLIConfiguredAt(bin, prompt, model, agentHome string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, geminiCLIArgsModel(prompt, model)...)
 	// Preserve cached login and bridge the optional AI Studio key.
-	cmd.Env = geminibin.Env(bin)
+	cmd.Env = geminibin.EnvAt(bin, agentHome)
 	if os.Getenv("GEMINI_API_KEY") == "" {
 		if k := os.Getenv("GOOGLE_AI_STUDIO_API_KEY"); k != "" {
 			cmd.Env = append(cmd.Env, "GEMINI_API_KEY="+k)
@@ -771,7 +850,7 @@ func queryCodexCLIConfigured(bin, prompt string, opts QueryOptions) (string, err
 	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, bin, codexQueryArgs(prompt, opts)...)
-	cmd.Env = codexbin.Env(bin)
+	cmd.Env = codexbin.EnvAt(bin, opts.agentHome)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

@@ -650,7 +650,7 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns, nil, "P", make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil, nil, nil, nil)
+		classifyInput(context.Background(), strings.NewReader(line), nil, emit, &pending, turns, nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), io.Discard, &sync.Mutex{}, nil, nil, nil, nil, nil)
 		close(done)
 	}()
 	for range turns { // drain until classifyInput's defer closes it
@@ -670,6 +670,29 @@ func TestClassifyInputSurfacesOversizedLine(t *testing.T) {
 	}
 }
 
+func TestRestrictedChatPrivacyRefusalPreventsProviderSpawn(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	repo := t.TempDir()
+	manifest := "name = \"restricted-fixture\"\n[privacy]\nclassification = \"restricted\"\n"
+	if err := os.WriteFile(filepath.Join(repo, "commandem.toml"), []byte(manifest), 0600); err != nil {
+		t.Fatal(err)
+	}
+	marker := filepath.Join(t.TempDir(), "spawned")
+	bin := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\ntouch '" + marker + "'\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	err := Chat(t.Context(), ChatOpts{Project: "restricted-fixture", WorkingDir: repo}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "privacy gate blocked launch") {
+		t.Fatalf("expected pre-spawn privacy refusal, got %v", err)
+	}
+	if _, statErr := os.Stat(marker); !os.IsNotExist(statErr) {
+		t.Fatalf("provider spawned despite privacy refusal: %v", statErr)
+	}
+}
+
 // TestClassifyInputInterrupt: an {"interrupt":true} control line is NOT
 // enqueued as a turn; it is forwarded to claude's stdin as
 // {"type":"interrupt"} (the in-band cancel) under the shared write lock.
@@ -683,7 +706,7 @@ func TestClassifyInputInterrupt(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		classifyInput(context.Background(), strings.NewReader(line), nil, func(ChatEvent) {}, &pending, turns,
-			nil, "P", make(chan struct{}), &buf, &stdinMu, nil, nil, nil, nil, nil)
+			nil, ChatOpts{Project: "P", WorkingDir: t.TempDir()}, make(chan struct{}), &buf, &stdinMu, nil, nil, nil, nil, nil)
 		close(done)
 	}()
 	var enqueued int

@@ -83,6 +83,7 @@ func cmdEvalCodebase(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %s is not configured (missing API key or binary).\n", model)
 		return 1
 	}
+	provider = llm.WithPrivacyContext(provider, llm.QueryOptions{Project: filepath.Base(workDir), WorkingDir: workDir})
 
 	fmt.Printf("commandem eval-codebase: sending to %s (~%d tokens)...\n", model, tokens)
 	response, err := provider.Query(prompt, maxTokens)

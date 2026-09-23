@@ -433,6 +433,9 @@ type ChatOpts struct {
 	// autopilot is the PARENT that sets the marker on its child, so an env
 	// read in the parent would see it unset and let bypassPermissions through.
 	Unattended bool
+	// PrivacyAcknowledged records a human's explicit approval of a reviewable
+	// Data Use Gate decision. It is never honored for Unattended launches.
+	PrivacyAcknowledged bool
 	// NoSeed suppresses BOTH invisible context carries: the compaction
 	// re-seed primed from a resumed session's ledger, and the
 	// oversize-continue continuation seed. The turn claude receives is then
@@ -1407,6 +1410,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			time.Since(chatStart).Milliseconds(), phase)
 	}
 	tlog("entered Chat")
+	if err := privacyPreflight(opts, "claude", "", true); err != nil {
+		return err
+	}
 
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
@@ -1963,7 +1969,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	}
 
 	roadmap := newSessionRoadmapRecorder(opts.Project, "claude")
-	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts.Project, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec, roadmap)
+	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec, roadmap)
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
@@ -2033,7 +2039,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 // stdin; sidecar requests to the sidecar manager; and user turns onto the
 // turns channel. Closing turns on EOF lets the sender drain then close
 // claude's stdin for a clean exit.
-func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, project string, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder) {
+func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(ChatEvent), pending *atomic.Int32, turns chan<- []byte, agentStore *Store, opts ChatOpts, senderDone <-chan struct{}, claudeIn io.Writer, stdinMu *sync.Mutex, tail *convTail, sidecar *sidecarManager, rs *reseedHolder, rec *refusalRecorder, roadmap *sessionRoadmapRecorder) {
 	defer close(turns)
 	sc := bufio.NewScanner(in)
 	// One user turn (text + base64 image attachments) rides a single JSON
@@ -2088,6 +2094,10 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			(t.Text == "" && len(t.Images) == 0) {
 			continue
 		}
+		if err := privacyPreflight(opts, "claude", t.Text, true); err != nil {
+			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: err.Error()})
+			continue
+		}
 		paths, perr := materializeImages(t.Images)
 		if perr != nil {
 			emit(ChatEvent{Event: "error",
@@ -2119,7 +2129,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		}
 		// User is sending a turn: no longer waiting for input.
 		if agentStore != nil {
-			_ = agentStore.SetWaitingInput(project, false)
+			_ = agentStore.SetWaitingInput(opts.Project, false)
 		}
 		// Record for the sidecar's context tail (before dispatch, so a
 		// sidecar fired right after sees this turn).

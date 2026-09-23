@@ -387,6 +387,7 @@ func importFromSessions(workingDir, projectName string, execute bool, maxSession
 		fmt.Fprintf(os.Stderr, "commandem: %s is not available (check its CLI / API key).\n", prov.Name())
 		return 1
 	}
+	prov = llm.WithPrivacyContext(prov, llm.QueryOptions{Project: projectName, WorkingDir: workingDir})
 
 	added := 0
 	for _, s := range picked {
