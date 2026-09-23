@@ -7106,6 +7106,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 slice 4 implemented: Week, chat-anchor, and open writers canonicalize legacy #N input to @m-id; doctor --missions is dry-run-first and migrates anchors, Week commitments, and gate contracts under their writer locks; gate revisions are recomputed and stale preflight evidence is cleared; roadmap refuses remove/reorder while positional refs remain unless --force records the risk. The macOS app now decodes Mission IDs, keys Roadmap/Plan/Week rows by them, resolves stable-ID deep links, and linkifies durable refs in chat and Activity. Acceptance fixture proves that inserting at position 1 after migration leaves anchor/Week/gate refs on the original title and gate revision unchanged. Live audit reports zero legacy refs. Full Go suite and all 1,502 macOS tests pass (30 intentional skips). Remaining slice: add mission_id metadata to numbered design docs without touching the owner's dirty design-519 document."
     at = "2026-09-23T03:00:59Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 hazard found in the overnight Codex session: a roadmap write from a binary older than 8a198094 drops every mission id (unknown TOML key on rewrite); Codex hit it via a temp-registry go run and had to git apply --reverse. Recovered (545/545 ids intact), but any stale binary repeats it silently. Add to the next slice: the roadmap pre-commit guard refuses a staged commandem.toml that loses ids, and the writer round-trips unknown keys."
+    at = "2026-09-23T06:02:40Z"
+
 [[mission]]
   id = "m-3e0303fe"
   title = "Configurable notification delivery and priority"
@@ -7206,4 +7210,31 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 design: unified Data Use Gate and Incognito without conflating their guarantees. The suite evaluates project sensitivity, Profile evidence, egress capability, and retention before provider launch; Strict Privacy combines eligible routing with ephemeral local retention. Provider-native file reads remain an explicit workspace-level unknown."
     at = "2026-09-23T05:45:30Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 fable audit of slice 1: the consumer-policy page (privacy.claude.com/en/articles/10023580, dated 2026-03-16) says data is used 'if you choose to allow us' and does NOT state the default for new or existing users nor the retention split, so the README/doctor warning is UNVERIFIABLE, not stale-false. Slice 1 should downgrade it to the suite's own unknown posture (cannot read your toggle; check it here, link kept), not remove it. Slice 2 (posture bound to Profiles) depends on mission 546 (profile-aware dispatch): an unattended launch must know its account before the gate can decide."
+    at = "2026-09-23T06:02:40Z"
+
+[[mission]]
+  id = "m-bfbfcd7e"
+  design = "docs/design-profile-aware-dispatch.md"
+  title = "Profile-aware dispatch: --account on unattended verbs, account on runs and receipts, explicit quota failover"
+  status = "next"
+  note = "Trigger: 2026-09-22 three unattended Codex chains died on turn 1 at the default profile's usage limit while an isolated profile had headroom; reaching it required exporting CODEX_HOME by hand. Evidence: autopilot/orchestrate/conduct/runner/nudge/enqueue have no --account; ChatOpts.Account exists for chat only; AgentRun and Receipt record no account, so receipts cannot name whose quota was spent or which data-use posture applied. Mechanism: the adapters already honor opts.Account via the profile home env; no unattended verb sets it and nothing durable carries it. Change: --account with explicit resolution order (flag > stored run > Loadout/role binding > global default, unknown refused at dispatch), account stamped on runs/receipts/queue/evidence/usage, Loadout per-provider account + declared fallback, quota exhaustion as an explicit quota_exhausted reason with account + reset time, failover only when declared and recorded. Ordered AHEAD of Privacy suite slice 2 (posture is per Profile; the gate needs the account)."
+  issue = 0
+
+  [[mission.task]]
+    title = "Thread --account through autopilot, orchestrate, conduct, runner, nudge, and enqueue with dispatch-time validation"
+
+  [[mission.task]]
+    title = "Stamp account on AgentRun, Receipt, queue/evidence JSON, and usage attribution"
+
+  [[mission.task]]
+    title = "Bind accounts per provider in roles and Loadouts with a declared fallback"
+
+  [[mission.task]]
+    title = "Report quota exhaustion as an explicit reason with account and reset time; record any failover"
+
+  [[mission.task]]
+    title = "Verify env, receipt, refusal, and failover with fake providers (e2e + unit)"
 # <<< commandem roadmap <<<
