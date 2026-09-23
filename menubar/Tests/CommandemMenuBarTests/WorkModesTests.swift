@@ -18,6 +18,8 @@ final class WorkModesTests: XCTestCase {
         let mode = try JSONDecoder().decode(WorkMode.self, from: data)
         XCTAssertEqual(mode.model, "default")
         XCTAssertEqual(mode.account, "default")
+        XCTAssertEqual(mode.providerAccounts, [:])
+        XCTAssertEqual(mode.providerFallbackAccounts, [:])
         XCTAssertEqual(mode.permissionMode, "default")
         XCTAssertEqual(mode.persona, "balanced")
         XCTAssertTrue(mode.showThinking)
@@ -34,12 +36,16 @@ final class WorkModesTests: XCTestCase {
                               model: "sonnet", integrations: ["notion"],
                               shortcuts: ["commandem.kb.command.help": "cmd+h"])
         custom.account = "team"
+        custom.providerAccounts = ["claude": "team", "codex": "work"]
+        custom.providerFallbackAccounts = ["codex": "personal"]
         custom.autoReadResponses = true
         WorkModeStore.saveCustom([custom], defaults: defaults)
         let loaded = try XCTUnwrap(WorkModeStore.custom(defaults: defaults).first)
         XCTAssertFalse(loaded.builtIn)
         XCTAssertEqual(loaded.name, "Docs")
         XCTAssertEqual(loaded.account, "team")
+        XCTAssertEqual(loaded.providerAccounts["codex"], "work")
+        XCTAssertEqual(loaded.providerFallbackAccounts["codex"], "personal")
         XCTAssertTrue(loaded.autoReadResponses)
         XCTAssertEqual(loaded.integrations, ["notion"])
         XCTAssertEqual(loaded.shortcuts["commandem.kb.command.help"], "cmd+h")
@@ -50,13 +56,16 @@ final class WorkModesTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         WorkModeStore.saveCustom([
-            WorkMode(name: "Work Codex", agent: "codex", account: "work"),
+            WorkMode(name: "Work Codex", agent: "codex", account: "work",
+                     providerFallbackAccounts: ["codex": "reserve"]),
             WorkMode(name: "Personal Codex", agent: "codex", account: "personal"),
-            WorkMode(name: "Work Claude", agent: "claude", account: "work")
+            WorkMode(name: "Work Claude", agent: "claude", account: "work"),
+            WorkMode(name: "Mixed", providerAccounts: ["codex": "work"])
         ], defaults: defaults)
 
         let linked = WorkModeStore.loadouts(provider: "codex", account: "work", defaults: defaults)
-        XCTAssertEqual(linked.map(\.name), ["Work Codex"])
+        XCTAssertEqual(linked.map(\.name), ["Work Codex", "Mixed"])
+        XCTAssertEqual(WorkModeStore.loadouts(provider: "codex", account: "reserve", defaults: defaults).map(\.name), ["Work Codex"])
     }
 
     func testReplacingRemovedAccountReferencesPreservesOtherLoadouts() throws {
@@ -64,7 +73,9 @@ final class WorkModesTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         WorkModeStore.saveCustom([
-            WorkMode(name: "Work Codex", agent: "codex", account: "work"),
+            WorkMode(name: "Work Codex", agent: "codex", account: "work",
+                     providerAccounts: ["codex": "work"],
+                     providerFallbackAccounts: ["codex": "work"]),
             WorkMode(name: "Personal Codex", agent: "codex", account: "personal"),
             WorkMode(name: "Work Claude", agent: "claude", account: "work")
         ], defaults: defaults)
@@ -73,17 +84,21 @@ final class WorkModesTests: XCTestCase {
             provider: "codex", account: "work", defaults: defaults), 1)
         let saved = WorkModeStore.custom(defaults: defaults)
         XCTAssertEqual(saved.first(where: { $0.name == "Work Codex" })?.account, "default")
+        XCTAssertEqual(saved.first(where: { $0.name == "Work Codex" })?.providerAccounts["codex"], "default")
+        XCTAssertNil(saved.first(where: { $0.name == "Work Codex" })?.providerFallbackAccounts["codex"])
         XCTAssertEqual(saved.first(where: { $0.name == "Personal Codex" })?.account, "personal")
         XCTAssertEqual(saved.first(where: { $0.name == "Work Claude" })?.account, "work")
     }
 
     func testApplyPlanScopesRoleAndPersonaCommands() {
-        let mode = WorkMode(name: "Review", roleBindings: [
+        let mode = WorkMode(name: "Review", providerAccounts: ["claude": "work", "codex": "team"],
+                            providerFallbackAccounts: ["codex": "reserve"], roleBindings: [
             "super": "claude/opus@high", "worker": "codex/default@medium"
         ], taskRoles: ["review": "super"], persona: "oss")
 
         let global = WorkModeApplier.plan(mode, scope: .app, project: "")
-        XCTAssertTrue(global.commands.contains(["roles", "set", "super", "claude/opus@high"]))
+        XCTAssertTrue(global.commands.contains(["roles", "set", "super", "claude/opus@high", "--account", "work"]))
+        XCTAssertTrue(global.commands.contains(["roles", "set", "worker", "codex/default@medium", "--account", "team", "--fallback-account", "reserve"]))
         XCTAssertTrue(global.commands.contains(["roles", "set-task", "review", "super"]))
         XCTAssertTrue(global.commands.contains(["persona", "apply", "oss", "--yes"]))
         XCTAssertTrue(global.commands.contains(["prefs", "--set", "autonomy", "guarded"]))
@@ -92,7 +107,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertNil(global.warning)
 
         let project = WorkModeApplier.plan(mode, scope: .project, project: "Commandem")
-        XCTAssertTrue(project.commands.contains(["roles", "set", "super", "claude/opus@high", "Commandem"]))
+        XCTAssertTrue(project.commands.contains(["roles", "set", "super", "claude/opus@high", "--account", "work", "Commandem"]))
         XCTAssertTrue(project.commands.contains(["roles", "set-task", "review", "super", "Commandem"]))
         XCTAssertFalse(project.commands.contains { $0.first == "persona" })
         XCTAssertFalse(project.appliesAppPresentation)

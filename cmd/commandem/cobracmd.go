@@ -831,6 +831,8 @@ func subcommands() []*cobra.Command {
 		leafCobra("roles [<pattern>] | set <role> <agent/model> [<pattern>] | set-task <kind> <role> [<pattern>]", "Show or set role bindings and task preferences (manifest > global > default).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit resolved role bindings and their sources as JSON.")
+				fs.String("account", "", "With roles set: bind this provider Profile (non-secret name; empty clears).")
+				fs.String("fallback-account", "", "With roles set: declared quota fallback Profile (empty clears; never used silently).")
 			}, cmdRoles),
 		leafCobra("hooks [flags]", "Install, inspect, or remove Commandem token tiering for raw Claude sessions.",
 			func(fs *pflag.FlagSet) {
