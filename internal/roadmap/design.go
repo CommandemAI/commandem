@@ -191,6 +191,7 @@ type DesignInfo struct {
 }
 
 type MissionView struct {
+	Index int `json:"index"` // 1-based position in the source manifest, before display sorting
 	registry.Mission
 	DesignInfo
 }
@@ -231,7 +232,7 @@ func MissionViews(wd string, missions []registry.Mission) []MissionView {
 	docs := listDesignDocs(wd)
 	out := make([]MissionView, 0, len(missions))
 	for i, p := range missions {
-		out = append(out, MissionView{p, designInfo(wd, "mission", p.Design, i+1, docs)})
+		out = append(out, MissionView{Index: i + 1, Mission: p, DesignInfo: designInfo(wd, "mission", p.Design, i+1, docs)})
 	}
 	return out
 }
