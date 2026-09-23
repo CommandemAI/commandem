@@ -111,8 +111,10 @@ private struct ToolResultImagePreview: View {
             }
         }
         .task(id: reference) {
-            let url = reference.localURL
-            let loaded = await Task.detached(priority: .utility) { NSImage(contentsOf: url) }.value
+            image = nil
+            failed = false
+            let ref = reference
+            let loaded = await Task.detached(priority: .utility) { TranscriptImage.thumbnail(ref) }.value
             if let loaded { image = loaded } else { failed = true }
         }
     }
@@ -516,7 +518,7 @@ struct ChatMessageRow: View, Equatable {
                             Text("(no output)")
                                 .font(ChatAppearancePrefs.chromeFont(11, design: .monospaced))
                         }
-                        ForEach(message.toolImages) { ref in
+                        ForEach(Array(message.toolImages.prefix(4))) { ref in
                             ToolResultImagePreview(reference: ref) { url in
                                 actions.openImage?(url)
                             }
@@ -1345,13 +1347,7 @@ struct ChatTranscriptView: View, Equatable {
     /// The index splitting the displayed window into [settled doc | live
     /// SwiftUI rows]. 0 = no doc (short transcripts keep full affordances).
     static func settledSplit(_ displayed: [CommandemChat.ChatMessage]) -> Int {
-        let normal = max(0, displayed.count - liveTailCount)
-        // Image previews are interactive SwiftUI rows. Keep the earliest visible
-        // image-bearing result and everything after it out of the monolithic
-        // TextKit document; once it leaves the bounded display window, the normal
-        // six-row performance path resumes automatically.
-        let firstImage = displayed.firstIndex { !$0.toolImages.isEmpty } ?? displayed.count
-        return min(normal, firstImage)
+        max(0, displayed.count - liveTailCount)
     }
 
     // fastFirstPaint clamps the FIRST painted frame after a project switch to
