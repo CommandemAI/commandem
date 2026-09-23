@@ -63,6 +63,7 @@ type Run struct {
 // surface-neutral form every implementer returns; Node names the surface.
 type Receipt struct {
 	Node       string
+	Account    string
 	Project    string
 	Task       string
 	Kind       string

@@ -81,6 +81,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	model, _ := cmd.Flags().GetString("model")
 	agentName, _ := cmd.Flags().GetString("agent")
+	accountName, _ := cmd.Flags().GetString("account")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	readOnly, _ := cmd.Flags().GetBool("read-only")
@@ -123,7 +124,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		return orchestrateAcross(orchestrateAcrossOpts{
 			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd),
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
-			agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
+			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
 			yes: yes, force: force, jsonOut: jsonOut, readOnly: readOnly,
 		})
 	}
@@ -146,6 +147,12 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	}
 	requestedModel, requestedEffort := model, effort
 	binding := executionRole(resolveTaskRunRole(*cfg, "implement", "", agentName, model, explicitCommandRole(cmd)))
+	var accountErr error
+	binding, accountErr = bindDispatchAccount(binding, accountName)
+	if accountErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", accountErr)
+		return 2
+	}
 	if effort == "" {
 		effort = binding.Effort
 	}
@@ -178,6 +185,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	taskBindings := make(map[int]roleRow, len(subtasks))
 	for _, st := range subtasks {
 		row := executionRole(resolveTaskRunRole(*cfg, "implement", st.Task, agentName, requestedModel, explicitCommandRole(cmd)))
+		row, accountErr = bindDispatchAccount(row, accountName)
+		if accountErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", accountErr)
+			return 2
+		}
 		if _, err := resolveAutopilotAgent(row.Agent); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
@@ -326,7 +338,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			effort = binding.Effort
 		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
-			kind: "orchestrate", agent: binding.Agent, model: model, effort: effort,
+			kind: "orchestrate", agent: binding.Agent, account: binding.Account, model: model, effort: effort,
 		})
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
@@ -367,7 +379,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				return verr == nil, string(out)
 			}
 		}
-		hooks.Escalate = roleEscalation(*cfg, w.Dir, verifyCmd, memLimit, allowWeb, allowList)
+		hooks.Escalate = roleEscalation(*cfg, w.Dir, verifyCmd, memLimit, allowWeb, allowList, binding.Account)
 		workerGoal := readOnlyGoal(st.Task, readOnly)
 		out := autopilot.Run(ctx, autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
@@ -428,6 +440,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		totalCost += r.CostUSD
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:     string(roles.Worker),
+			Account:  taskBindings[r.ID].Account,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
@@ -571,6 +584,7 @@ type orchestrateAcrossOpts struct {
 	maxTurns         int
 	maxBudget        float64
 	agent            string
+	account          string
 	model, effort    string
 	verifyCmd        string
 	allowWeb         bool
@@ -737,7 +751,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
-		agent: o.agent, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
+		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
 	})
 	if rerr != nil {
@@ -795,6 +809,7 @@ type acrossRunOpts struct {
 	maxTurns      int
 	maxBudget     float64
 	agent         string
+	account       string
 	model, effort string
 	verifyCmd     string
 	verifyGuard   bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
@@ -827,6 +842,11 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	bindings := make(map[int]roleRow, len(assignments))
 	for i, a := range assignments {
 		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
+		var err error
+		b, err = bindDispatchAccount(b, o.account)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
+		}
 		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
 			return nil, err
 		}
@@ -864,7 +884,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		// without spawning -- no silent execution.
 		binding := bindings[st.ID]
 		workerOpts := o
-		workerOpts.model, workerOpts.agent = binding.Model, binding.Agent
+		workerOpts.model, workerOpts.agent, workerOpts.account = binding.Model, binding.Agent, binding.Account
 		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, workerOpts)
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
@@ -929,7 +949,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					return true, string(out)
 				}
 			}
-			hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow)
+			hooks.Escalate = roleEscalation(p, w.Dir, o.verifyCmd, memLimit, o.allowWeb, o.allow, binding.Account)
 			out := autopilot.Run(ctx, autopilot.Config{
 				Goal: readOnlyGoal(st.Task, o.readOnly), MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
@@ -987,6 +1007,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		p := projByID[r.ID]
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:     string(roles.Worker),
+			Account:  bindings[r.ID].Account,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: bindings[r.ID].Model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
@@ -1018,6 +1039,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 	r := &agents.AgentRun{
 		Role:        string(roles.Worker),
 		Agent:       o.agent,
+		Account:     o.account,
 		RunID:       agents.NewRunID(),
 		Project:     project,
 		Task:        task,

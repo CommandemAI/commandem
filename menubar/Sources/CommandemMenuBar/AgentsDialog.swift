@@ -162,6 +162,10 @@ struct AgentsView: View {
                     Text("mode=\(m)").font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                if let account = r.account, !account.isEmpty {
+                    Text("profile=\(account)").font(.caption2)
+                        .foregroundStyle(.secondary)
+                }
                 if r.unattended == true {
                     Image(systemName: "bolt").font(.caption2)
                         .foregroundStyle(.secondary)

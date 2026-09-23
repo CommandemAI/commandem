@@ -48,6 +48,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	maxTurns, _ := cmd.Flags().GetInt("max-turns")
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	agentName, _ := cmd.Flags().GetString("agent")
+	accountName, _ := cmd.Flags().GetString("account")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	continuePrompt, _ := cmd.Flags().GetString("continue")
@@ -90,6 +91,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		discloseRole(binding)
 	}
 	agentName, model = binding.Agent, binding.Model
+	binding, err := bindDispatchAccount(binding, accountName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
 	// A non-claude agent rides the SAME loop through agents.UnattendedTurn;
 	// what differs is the guardrail mechanism, so the claude-floor flags are
 	// refused up front rather than accepted and silently dropped (the class of
@@ -305,11 +311,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	runIDSlot := ""
 	steerRunID := func() string { return runIDSlot }
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		return agents.RunTurn(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList)
+		return agents.RunTurnWithAccount(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList, binding.Account, binding.accountHome)
 	}
 	if turnAgent != nil {
 		turn = func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-			return agents.UnattendedTurn(ctx, turnAgent, cfg.Name, runDir, model, effort, task, resumeID)
+			return agents.UnattendedTurnWithAccount(ctx, turnAgent, cfg.Name, runDir, model, effort, task, resumeID, binding.Account, binding.accountHome)
 		}
 		// The disclosure names the REAL confinement per agent: codex/gemini
 		// have a native sandbox; goose has none (live-verified 2026-09-17: it
@@ -444,7 +450,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// first-consumer caveat closes). Best-effort: a store failure degrades
 	// to the v1 project-keyed behavior, never blocks the run.
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
-		acrossRunOpts{kind: "autopilot", agent: agentName, model: model, effort: effort})
+		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account, model: model, effort: effort})
 	if rec != nil {
 		runIDSlot = rec.RunID
 		fmt.Printf("commandem: run id %s (steer --run / kill --run address it).\n", rec.RunID)
@@ -539,7 +545,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	runStart := time.Now()
 	fmt.Printf("commandem: autopilot started on %s (max %d turns)...\n", cfg.Name, maxTurns)
-	hooks.Escalate = roleEscalation(*cfg, runDir, verifyCmd, memLimit, allowWeb, allowList)
+	hooks.Escalate = roleEscalation(*cfg, runDir, verifyCmd, memLimit, allowWeb, allowList, binding.Account)
 	out := autopilot.Run(ctx, autopilot.Config{
 		Goal:           promptGoal,
 		ContinuePrompt: continuePrompt,
@@ -636,6 +642,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
 		Role:     string(roles.Worker),
+		Account:  binding.Account,
 		MCPTools: agents.MCPToolsForSession(out.SessionID),
 		Project:  cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,

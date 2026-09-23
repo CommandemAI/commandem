@@ -239,6 +239,7 @@ func SplitRunID(id string) (node, runID string, ok bool) {
 // left opaque (not folded in v1).
 type wireRun struct {
 	RunID     string `json:"run_id"`
+	Account   string `json:"account"`
 	Project   string `json:"project"`
 	Task      string `json:"task"`
 	Phase     string `json:"phase"`
@@ -252,6 +253,7 @@ type wireRun struct {
 // wireReceipt mirrors the node's /api/queue "receipts" entries (agents.Receipt
 // on the node side). Only the fields the Mac's activity feed needs are decoded.
 type wireReceipt struct {
+	Account    string  `json:"account"`
 	Project    string  `json:"project"`
 	Task       string  `json:"task"`
 	Kind       string  `json:"kind"`
@@ -271,6 +273,7 @@ type wireQueue struct {
 type RemoteRun struct {
 	Node      string
 	RunID     string // node-local id (namespace with NamespaceRunID for display)
+	Account   string
 	Project   string
 	Task      string
 	Phase     string
@@ -286,6 +289,7 @@ type RemoteRun struct {
 // completion: the Mac sees a node's finished work, not just its live runs).
 type RemoteReceipt struct {
 	Node       string
+	Account    string
 	Project    string
 	Task       string
 	Kind       string
@@ -382,7 +386,7 @@ func fetchOne(ctx context.Context, n Node) ([]RemoteRun, error) {
 	out := make([]RemoteRun, 0, len(q.Runs))
 	for _, r := range q.Runs {
 		rr := RemoteRun{
-			Node: n.Name, RunID: r.RunID, Project: r.Project, Task: r.Task,
+			Node: n.Name, RunID: r.RunID, Account: r.Account, Project: r.Project, Task: r.Task,
 			Phase: r.Phase, Kind: r.Kind, Err: r.Err, Live: r.Live, OutTokens: r.OutTokens,
 		}
 		if r.StartedAt != "" {
@@ -433,7 +437,7 @@ func FetchReceipts(ctx context.Context, nodes []Node) ([]RemoteReceipt, map[stri
 					}
 				}
 				out = append(out, RemoteReceipt{
-					Node: n.Name, Project: rc.Project, Task: rc.Task, Kind: rc.Kind,
+					Node: n.Name, Account: rc.Account, Project: rc.Project, Task: rc.Task, Kind: rc.Kind,
 					Reason: rc.Reason, CostUSD: rc.CostUSD, Branch: rc.Branch,
 					DiffStat: rc.DiffStat, FinishedAt: t,
 				})

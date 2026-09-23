@@ -62,6 +62,7 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	budgetRunsStr, _ := cmd.Flags().GetString("budget-runs")
 	workers, _ := cmd.Flags().GetInt("workers")
 	autoExec, _ := cmd.Flags().GetBool("auto-execute")
+	accountName, _ := cmd.Flags().GetString("account")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	install, _ := cmd.Flags().GetBool("install")
@@ -110,6 +111,9 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		}
 		if autoExec {
 			extra = append(extra, "--auto-execute")
+		}
+		if cmd.Flags().Changed("account") {
+			extra = append(extra, "--account", accountName)
 		}
 		if useWorktree {
 			extra = append(extra, "--worktree")
@@ -164,10 +168,19 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		mode, interval, budgetRuns, workers)
 
 	done := 0
+	executeRun := runnerRunFunc(runnerExecuteClaimed)
+	if cmd.Flags().Changed("account") {
+		executeRun = func(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec, useWorktree bool, globalVerify string) bool {
+			if run.Account == "" {
+				run.Account = accountName
+			}
+			return runnerExecuteClaimed(ctx, store, run, logf, autoExec, useWorktree, globalVerify)
+		}
+	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
-		if stop := runnerStep(ctx, logf, &done, budgetRuns, workers, autoExec, useWorktree, verifyCmd, runnerExecuteClaimed); stop {
+		if stop := runnerStep(ctx, logf, &done, budgetRuns, workers, autoExec, useWorktree, verifyCmd, executeRun); stop {
 			return 0
 		}
 		select {
@@ -381,6 +394,16 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 
 	binding := runnerRole(*cfg, run, autoExec)
 	binding = executionRole(binding)
+	var accountErr error
+	binding, accountErr = bindDispatchAccount(binding, run.Account)
+	if accountErr != nil {
+		run.Phase = agents.Failed
+		run.Err = accountErr.Error()
+		run.EndedAt = time.Now().UTC()
+		_ = store.PutRun(run)
+		logf("run %s: %v", run.RunID, accountErr)
+		return false
+	}
 	if !binding.Role.Valid() {
 		run.Phase = agents.Failed
 		run.Err = "invalid role: " + string(binding.Role)
@@ -390,7 +413,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if run.Effort == "" {
 		run.Effort = binding.Effort
 	}
-	run.Role, run.Model, run.Agent = string(binding.Role), binding.Model, binding.Agent
+	run.Role, run.Model, run.Agent, run.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
 	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
 	effectiveVerify := run.VerifyCmd
 	if effectiveVerify == "" {
@@ -408,12 +431,24 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	if adapter != nil {
 		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
-			out, _, cost, err := agents.PlanAgentTurn(ctx, adapter, cfg.Name, dir, model, effort, task)
+			out, _, cost, err := agents.PlanAgentTurnWithAccount(ctx, adapter, cfg.Name, dir, model, effort, task, binding.Account, binding.accountHome)
 			return out, cost, err
 		}
 		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
-			return agents.UnattendedTurn(ctx, adapter, cfg.Name, dir, model, effort, task, "")
+			return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, dir, model, effort, task, "", binding.Account, binding.accountHome)
 		}
+	} else if binding.accountHome != "" {
+		plan = func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
+			return agents.PlanWithAccount(ctx, dir, task, model, effort, mem, binding.Account, binding.accountHome)
+		}
+		execute = func(ctx context.Context, dir, task, mode, model, effort string, mem int) (string, string, float64, error) {
+			return agents.ExecuteTurnWithAccount(ctx, dir, task, mode, model, effort, mem, binding.Account, binding.accountHome)
+		}
+	}
+	// Persist the resolved provider/Profile before its first process starts.
+	if err := store.PutRun(run); err != nil {
+		logf("run %s: persist dispatch identity failed: %v", run.RunID, err)
+		return false
 	}
 	// --worktree: isolate the run in a throwaway git worktree so the agent
 	// never touches the live working tree. Same isolation as autopilot --worktree.
@@ -441,16 +476,26 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if question := autopilot.EscalationQuestion(out); question != "" && perr == nil && binding.Role != roles.Super {
 		escalated = true
 		super := resolveRunRole(*cfg, roles.Super, "", "")
+		super, perr = bindDispatchAccount(super, binding.Account)
+		if perr != nil {
+			logf("run %s: super Profile unavailable: %v", run.RunID, perr)
+		}
 		discloseRole(super, "escalate plan")
-		agents.AuditRoleRouting(cfg.Name, "escalate", "runner planning turn requested super judgment")
 		var guidance string
-		if super.Agent == "claude" {
-			guidance, _, perr = plan(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg))
-		} else {
+		if perr == nil {
+			agents.AuditRoleRouting(cfg.Name, "escalate", "runner planning turn requested super judgment")
+		}
+		if perr == nil && super.Agent == "claude" {
+			if super.accountHome == "" {
+				guidance, _, perr = plan(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg))
+			} else {
+				guidance, _, perr = agents.PlanWithAccount(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg), super.Account, super.accountHome)
+			}
+		} else if perr == nil {
 			var a agents.TurnAgent
 			a, perr = resolveAutopilotAgent(super.Agent)
 			if perr == nil {
-				guidance, _, _, perr = agents.PlanAgentTurn(ctx, a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question)
+				guidance, _, _, perr = agents.PlanAgentTurnWithAccount(ctx, a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question, super.Account, super.accountHome)
 			}
 		}
 		if perr == nil {
@@ -513,7 +558,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	discloseRole(binding, "execute")
 	xout, sessionID, execCost, xerr := execute(ctx, runDir, run.Task, run.Mode, run.Model, run.Effort, resolveMemLimit(cfg))
 	if question := autopilot.EscalationQuestion(xout); question != "" && xerr == nil && !escalated && binding.Role != roles.Super && !agents.StopRequested() {
-		guidance, _, cost, err := roleEscalation(*cfg, runDir, effectiveVerify, resolveMemLimit(cfg), false, nil)(ctx, run.Task+"\n\n"+question, "")
+		guidance, _, cost, err := roleEscalation(*cfg, runDir, effectiveVerify, resolveMemLimit(cfg), false, nil, binding.Account)(ctx, run.Task+"\n\n"+question, "")
 		execCost += cost
 		xerr = err
 		if xerr == nil && !agents.StopRequested() {
@@ -535,6 +580,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: execute failed: %v", run.RunID, xerr)
 		_ = agents.AppendReceipt(agents.Receipt{
 			Role:     run.Role,
+			Account:  run.Account,
 			MCPTools: agents.MCPToolsForSession(sessionID),
 			Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Reason: "error", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
@@ -557,6 +603,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			logf("run %s: verify gate failed (%v) - marking failed", run.RunID, verr)
 			_ = agents.AppendReceipt(agents.Receipt{
 				Role:     run.Role,
+				Account:  run.Account,
 				MCPTools: agents.MCPToolsForSession(sessionID),
 				Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
@@ -584,6 +631,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	_ = agents.AppendReceipt(agents.Receipt{
 		Role:     run.Role,
+		Account:  run.Account,
 		MCPTools: agents.MCPToolsForSession(sessionID),
 		Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Reason: "done", DurationS: durS, CostUSD: execCost,

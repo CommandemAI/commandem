@@ -504,6 +504,7 @@ type webRunJSON struct {
 	Phase   string `json:"phase"`
 	// Additive fields (never rename/remove: the iOS client decodes these).
 	Kind      string `json:"kind,omitempty"`       // conduct | orchestrate | autopilot | "" (enqueue/ask)
+	Account   string `json:"account,omitempty"`    // non-secret provider Profile attribution
 	Err       string `json:"err,omitempty"`        // terminal failure reason
 	OutTokens int64  `json:"out_tokens,omitempty"` // cumulative output tokens
 	StartedAt string `json:"started_at,omitempty"` // RFC3339; empty while queued
@@ -526,7 +527,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 			rj := webRunJSON{
 				RunID: run.RunID, Project: run.Project,
 				Task: shorten(run.Task, 80), Phase: string(run.Phase),
-				Kind: run.Kind, Err: run.Err, OutTokens: run.OutTokens,
+				Kind: run.Kind, Account: run.Account, Err: run.Err, OutTokens: run.OutTokens,
 			}
 			if !run.StartedAt.IsZero() {
 				rj.StartedAt = run.StartedAt.Format(time.RFC3339)
@@ -549,7 +550,7 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 			resp.Runs = append(resp.Runs, webRunJSON{
 				RunID: run.RunID, Project: run.Project,
 				Task: shorten(run.Task, 80), Phase: string(run.Phase),
-				Kind: run.Kind, Err: run.Err, OutTokens: run.OutTokens,
+				Kind: run.Kind, Account: run.Account, Err: run.Err, OutTokens: run.OutTokens,
 				StartedAt: rfc3339OrEmpty(run.StartedAt),
 				Live:      live[run.RunID], Node: run.Node,
 			})

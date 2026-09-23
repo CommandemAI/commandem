@@ -189,6 +189,9 @@ struct AgentRunRow: View, Equatable {
                 Text(r.project).font(Typography.projectName)
                 Text(r.phase).font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                if let account = r.account, !account.isEmpty {
+                    Text("profile=\(account)").font(.caption2).foregroundStyle(.secondary)
+                }
                 if let m = r.model, !m.isEmpty { Text(m).font(.caption2).foregroundStyle(.secondary) }
                 if let t = r.out_tokens, t > 0 { Text("\(t) tok").font(.caption2).foregroundStyle(.secondary) }
                 Button("Kill", role: .destructive) { onKill() }
@@ -214,6 +217,7 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     let task: String
     let phase: String
     let model: String?
+    var account: String? = nil
     let out_tokens: Int?
     let started_at: String?
     let live: String?
