@@ -209,6 +209,69 @@ func OpenCode(workingDir, name string) int {
 	return 0
 }
 
+// OpenCloud dispatches a NEW Claude Code cloud session for workingDir via
+// `claude --cloud "<task>"`. Anthropic's own CLI refuses to CREATE a cloud
+// session outside a real interactive terminal -- verified 2026-09-23:
+// `claude -p --cloud "<task>" --output-format json` errors "--cloud cannot
+// be combined with --print" and a piped/redirected bare `claude --cloud
+// "<task>"` errors "--cloud requires an interactive terminal". The
+// --output-format json shape the docs show is for MESSAGING an existing
+// session (-p "msg" --cloud <session-id>), not for creating one. So this
+// launches a real Terminal tab like OpenClaude/OpenAgent rather than
+// shelling the subprocess directly and parsing its output. The cloud
+// session keeps running on Anthropic's infrastructure independent of that
+// tab -- watch it there, at claude.ai/code, or pull it back locally with
+// `open --teleport`.
+func OpenCloud(workingDir, name, task string) int {
+	if claudebin.Path() == "" {
+		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
+		return 1
+	}
+	bareCmd := "claude --cloud " + shellQuote(task)
+	if inTmux() {
+		return openInTmux(workingDir, name+" (cloud)", bareCmd)
+	}
+	tag := "commandem: " + name + " (cloud)"
+	shellCmd := LaunchLine(workingDir, bareCmd)
+	out, err := openInTerminalTab(tag, shellCmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"commandem: failed to open a cloud session for %s.\nstderr: %s\n",
+			name, strings.TrimSpace(string(out)))
+		return 1
+	}
+	fmt.Printf("commandem: opened a cloud session for %s in Terminal (%s).\n"+
+		"commandem: watch that window for the session ID + URL once it provisions, or check claude.ai/code.\n"+
+		"commandem: needs a GitHub remote on the repo and the Claude GitHub App (or `/web-setup`) with access to it.\n",
+		name, workingDir)
+	return 0
+}
+
+// OpenTeleport pulls a cloud session into a local terminal via `claude
+// --teleport`, opening the interactive session picker. Like OpenCloud,
+// --teleport needs a real terminal.
+func OpenTeleport(workingDir, name string) int {
+	if claudebin.Path() == "" {
+		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
+		return 1
+	}
+	bareCmd := "claude --teleport"
+	if inTmux() {
+		return openInTmux(workingDir, name+" (teleport)", bareCmd)
+	}
+	tag := "commandem: " + name + " (teleport)"
+	shellCmd := LaunchLine(workingDir, bareCmd)
+	out, err := openInTerminalTab(tag, shellCmd)
+	if err != nil {
+		fmt.Fprintf(os.Stderr,
+			"commandem: failed to open teleport for %s.\nstderr: %s\n",
+			name, strings.TrimSpace(string(out)))
+		return 1
+	}
+	fmt.Printf("commandem: opened teleport for %s in Terminal (%s).\n", name, workingDir)
+	return 0
+}
+
 // OpenTerminal opens a Terminal window at workingDir.
 func OpenTerminal(workingDir, name string) int {
 	out, err := openTerminalApp(workingDir)

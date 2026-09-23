@@ -239,6 +239,8 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's commandem.toml `agent`.")
 				fs.Bool("print", false, "Print the `cd <dir> && exec <agent>` launch line to stdout and spawn nothing (for your own keybind / tmux binding).")
 				fs.Bool("list-agents", false, "List the known agent CLIs and whether each is installed, then exit.")
+				fs.String("cloud", "", "Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal.")
+				fs.Bool("teleport", false, "Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker.")
 			}, cmdOpen)),
 		withProjectCompletion(leafCobra("ack [flags] <pattern>", "Mute a project from the attention bucket until its state changes.",
 			func(fs *pflag.FlagSet) {
