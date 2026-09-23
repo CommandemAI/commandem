@@ -2220,6 +2220,16 @@ enum Snapshot {
             .padding()
         }
 
+        trace("44c-replay")
+        shot("44c-replay", into: dir, size: CGSize(width: 760, height: 430)) {
+            let data = Data(#"{"run":{"run_id":"r1","project":"Commandem","phase":"done"},"events":[{"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run authorized with frozen Profile, privacy posture, limit rule, and Gate revision","redacted":false},{"id":"e2","seq":2,"ts":"2026-09-23T12:01:00Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"Notification state converges across Home, Notification Center, Dock, and menu bar — passed","redacted":false},{"id":"e3","seq":3,"ts":"2026-09-23T12:01:02Z","source":"receipt","kind":"receipt","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"run finished: done","redacted":false}],"limits":[{"code":"policy_window_only","detail":"tool-policy events are correlated to the run window, not joined by tool id"}],"truncated":false}"#.utf8)
+            return ScrollView {
+                Text(ReplayDoc.docText(ReplayDoc.decode(data)!))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding()
+            }
+        }
+
         // Mission 546: a quota refusal and a declared Profile transition must
         // explain themselves in the two causal run surfaces.
         trace("44b-profile-failover")

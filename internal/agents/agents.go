@@ -63,6 +63,7 @@ const (
 	Planning         Phase = "planning"          // runner is producing the plan
 	AwaitingApproval Phase = "awaiting-approval" // plan done, needs `commandem approve`
 	Executing        Phase = "executing"         // approved + running with write perm
+	WaitingQuota     Phase = "waiting_quota"     // parked until a known provider reset
 	Done             Phase = "done"              // executed to completion
 	Killed           Phase = "killed"            // SIGTERM'd via `commandem kill`
 )

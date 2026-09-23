@@ -52,7 +52,7 @@ final class WireVocabTests: XCTestCase {
     // terminal-run sorting. Pin their contents so a future edit can't widen
     // or narrow a set silently.
     func testAgentPhaseSets() {
-        XCTAssertEqual(AgentPhase.inFlight, [.planning, .executing, .running])
+        XCTAssertEqual(AgentPhase.inFlight, [.planning, .executing, .waitingQuota, .running])
         XCTAssertTrue(AgentPhase.inFlight.isDisjoint(with: AgentPhase.terminal),
             "in-flight and terminal phases must not overlap")
         XCTAssertFalse(AgentPhase.inFlight.contains(.queued),

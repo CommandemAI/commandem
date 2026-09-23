@@ -297,7 +297,14 @@ func trunc(s string, n int) string {
 // (`chatsearch`). Sessions() carries only the summary; this collects every
 // user_message/agent_message. Missing codex install -> nil.
 func SearchSessions(workingDir string) ([]sessiongraph.ConvSession, error) {
-	root, ok := sessionsRoot()
+	return SearchSessionsAt("", workingDir)
+}
+
+// SearchSessionsAt reads full conversation turns from one explicit account
+// root. History/Replay callers use this instead of mutating CODEX_HOME, so two
+// Profiles can be inspected concurrently without changing process identity.
+func SearchSessionsAt(home, workingDir string) ([]sessiongraph.ConvSession, error) {
+	root, ok := sessionsRootAt(home)
 	if !ok {
 		return nil, nil
 	}

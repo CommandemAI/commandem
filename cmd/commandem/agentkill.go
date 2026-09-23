@@ -125,7 +125,7 @@ func cmdKill(cmd *cobra.Command, args []string) int {
 	}
 
 	inFlight := func(p agents.Phase) bool {
-		return p == agents.Queued || p == agents.Planning || p == agents.Executing
+		return p == agents.Queued || p == agents.Planning || p == agents.Executing || p == agents.WaitingQuota
 	}
 	killed := 0
 	for _, r := range store.ListRuns() {
