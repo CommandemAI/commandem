@@ -4,5 +4,6 @@ Usage:
   commandem observe [flags]
 
 Flags:
-  -h, --help   help for observe
-      --json   Emit the complete machine-readable Monitor snapshot.
+  -h, --help    help for observe
+      --json    Emit the complete machine-readable Monitor snapshot.
+  -n, --n int   Maximum recent receipts (0 = omit receipts). (default 50)
