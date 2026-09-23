@@ -14,7 +14,7 @@ Mission numbers are ordinal today; see `docs/design-stable-mission-identity.md`.
 | --- | --- | --- | --- |
 | Run Replay | 528 | 527 | `docs/design-528-run-replay.md` |
 | Experiments | 529 | 528 | `docs/design-529-experiments-workspace.md` |
-| Automations | 530 | 529 | this document (no slice yet; `later`) |
+| Automations | 530 | 529 | `docs/design-530-automations-workspace.md` |
 | Knowledge & Context | 531 | 530 | `docs/design-531-knowledge-context-inspector.md` |
 
 Related studies also moved: the controlled gate contrast is mission 504
@@ -133,6 +133,9 @@ protocols. Experiments does not manufacture statistical significance or use an
 LLM judge where deterministic ground truth exists.
 
 ## Mission 530: Automations workspace
+
+Status: shipped. The implementation and remaining limits are recorded in
+`docs/design-530-automations-workspace.md`.
 
 Automations unifies existing event triggers with phase 181's scheduled work. It
 answers why work began, what identity and permissions it used, what it could

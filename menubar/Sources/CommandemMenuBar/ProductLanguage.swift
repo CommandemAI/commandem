@@ -9,6 +9,7 @@ enum ProductWorkspace: String, CaseIterable {
     case monitor
     case replay
     case experiments
+    case automations
 
     var title: String {
         switch self {
@@ -17,6 +18,7 @@ enum ProductWorkspace: String, CaseIterable {
         case .monitor: "Monitor"
         case .replay: "Replay"
         case .experiments: "Experiments"
+        case .automations: "Automations"
         }
     }
 
@@ -27,6 +29,7 @@ enum ProductWorkspace: String, CaseIterable {
         case .monitor: "Health, activity, and recovery"
         case .replay: "What happened and why it is known"
         case .experiments: "Test agents, gates, and workflows"
+        case .automations: "Why work starts and what it may affect"
         }
     }
 
@@ -37,6 +40,7 @@ enum ProductWorkspace: String, CaseIterable {
         case .monitor: "antenna.radiowaves.left.and.right"
         case .replay: "timeline.selection"
         case .experiments: "flask"
+        case .automations: "bolt.badge.clock"
         }
     }
 }

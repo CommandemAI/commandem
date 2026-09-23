@@ -1710,6 +1710,7 @@ struct CommandemCommands: Commands {
                 Button("Health") { run("health") }
                 Button(ProductWorkspace.monitor.title) { run("monitor") }
 				Button(ProductWorkspace.experiments.title + "…") { run("experiments") }
+				Button(ProductWorkspace.automations.title + "…") { run("automations") }
                 Button("Activity") { run("activity") }
                 Button("Git Rollup…") { run("gitRollup") }
             }

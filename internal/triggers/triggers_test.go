@@ -3,6 +3,7 @@ package triggers
 import (
 	"github.com/Scarcrux/commandem/internal/project"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -38,6 +39,55 @@ func TestMatch(t *testing.T) {
 	}
 	if !names["all"] || !names["errors"] || names["polaris-checks"] {
 		t.Errorf("error-on-beacon matched %v, want all+errors only", names)
+	}
+}
+
+func TestScheduleParsingAndNextOccurrence(t *testing.T) {
+	loc := time.FixedZone("fixture", -5*60*60)
+	after := time.Date(2026, 9, 23, 9, 7, 30, 0, loc)
+	cases := []struct {
+		raw  string
+		want time.Time
+	}{
+		{"@hourly", time.Date(2026, 9, 23, 10, 0, 0, 0, loc)},
+		{"*/15 9-17 * * 1-5", time.Date(2026, 9, 23, 9, 15, 0, 0, loc)},
+		{"0 0 * * 7", time.Date(2026, 9, 27, 0, 0, 0, 0, loc)},
+	}
+	for _, tc := range cases {
+		got, err := NextScheduled(tc.raw, after)
+		if err != nil || !got.Equal(tc.want) {
+			t.Errorf("NextScheduled(%q) = %v, %v; want %v", tc.raw, got, err, tc.want)
+		}
+	}
+	for _, raw := range []string{"@sometimes", "* * *", "61 * * * *", "*/0 * * * *"} {
+		if _, err := ParseSchedule(raw); err == nil {
+			t.Errorf("ParseSchedule(%q) unexpectedly succeeded", raw)
+		}
+	}
+}
+
+func TestScheduleRulesDoNotEnterEventMatcher(t *testing.T) {
+	cfg := Config{Rules: []Rule{{Name: "morning", Schedule: "@daily", Do: "notify"}}}
+	p := project.Project{Name: "Commandem"}
+	if got := cfg.MatchProject(p, true, "attention", time.Time{}, time.Now()); len(got) != 0 {
+		t.Fatalf("schedule leaked into event matcher: %+v", got)
+	}
+	if err := validate(Rule{Name: "mixed", Schedule: "@daily", Event: "attention", Do: "notify"}); err == nil {
+		t.Fatal("mixed schedule/event rule should be refused")
+	}
+}
+
+func TestRevisionAndDependencyWarnings(t *testing.T) {
+	cfg := Config{Rules: []Rule{
+		{Name: "a", Do: "notify", DependsOn: []string{"b", "missing"}},
+		{Name: "b", Do: "notify", DependsOn: []string{"a"}},
+	}}
+	if rev := cfg.Revision(); !strings.HasPrefix(rev, "sha256:") || len(rev) != 71 {
+		t.Fatalf("revision = %q", rev)
+	}
+	warnings := cfg.DependencyWarnings()
+	if len(warnings["a"]) < 2 || len(warnings["b"]) < 1 {
+		t.Fatalf("warnings = %#v", warnings)
 	}
 }
 

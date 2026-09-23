@@ -174,7 +174,9 @@ func agentSelfGate(args []string) (bool, int) {
 	}
 	verb := firstPositional(args)
 	gatePreflight := verb == "gate" && gateOperation(args) == "preflight"
-	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	automationEffect := verb == "automations" && argsHaveFlag(args, "apply")
+	triggerArming := verb == "triggers" && (argsHaveFlag(args, "watch") || argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall"))
+	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)
@@ -211,6 +213,14 @@ func pluginFleetGate(args []string) (bool, int) {
 	}
 	if verb == "gate" && gateOperation(args) == "preflight" {
 		fmt.Fprintln(os.Stderr, "commandem: `gate preflight` is refused for a plugin-invoked commandem -- preflight executes the contract's shell checks. Run it yourself.")
+		return true, 1
+	}
+	if verb == "automations" && argsHaveFlag(args, "apply") {
+		fmt.Fprintln(os.Stderr, "commandem: `automations --apply` is refused for a plugin-invoked commandem -- plugins may inspect and preview Automations, not perform their effects. Run it yourself.")
+		return true, 1
+	}
+	if verb == "triggers" && (argsHaveFlag(args, "watch") || argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall")) {
+		fmt.Fprintln(os.Stderr, "commandem: automation arming is refused for a plugin-invoked commandem. Run it yourself.")
 		return true, 1
 	}
 	if pluginExecutionVerbs[verb] {

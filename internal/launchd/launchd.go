@@ -66,6 +66,8 @@ var (
 	CLIsLabel = LabelPrefix() + ".clis"
 	// LinksLabel is the periodic link-check routine.
 	LinksLabel = LabelPrefix() + ".links"
+	// AutomationsLabel is the user-armed trigger and schedule watcher.
+	AutomationsLabel = LabelPrefix() + ".automations"
 )
 
 // agentSpec parameterizes one service job. The daemon and the runner
@@ -117,6 +119,12 @@ func notifySpec(extra []string) agentSpec {
 	return agentSpec{Label: NotifyLabel,
 		Args:    append([]string{"notify"}, extra...),
 		LogBase: "commandem-notify.log", KeepAlive: true, ThrottleInterval: 30}
+}
+
+func automationsSpec(extra []string) agentSpec {
+	return agentSpec{Label: AutomationsLabel,
+		Args:    append([]string{"triggers", "--watch"}, extra...),
+		LogBase: "commandem-automations.log", KeepAlive: true, ThrottleInterval: 30}
 }
 
 // slackSpec is the installed Slack webhook job. extra carries the
@@ -231,6 +239,19 @@ func NotifyInstall(binPath string, extraArgs []string) error {
 
 // NotifyUninstall stops + removes the notify agent.
 func NotifyUninstall() error { return uninstallFor(NotifyLabel) }
+
+// AutomationsPlistPath returns the trigger/schedule watcher's service-unit location.
+func AutomationsPlistPath() (string, error) { return servicePathFor(AutomationsLabel) }
+
+// AutomationsInstall explicitly arms the watcher across login. Its effects
+// remain the trigger engine's closed set; this service adds persistence, not authority.
+func AutomationsInstall(binPath string, extraArgs []string) error {
+	return installSpec(automationsSpec(extraArgs), binPath)
+}
+
+func AutomationsUninstall() error { return uninstallFor(AutomationsLabel) }
+
+func AutomationsStatus() (loaded bool, pid int, err error) { return statusForLabel(AutomationsLabel) }
 
 // PlistPath returns the daemon service-unit location.
 func PlistPath() (string, error) { return servicePathFor(Label) }

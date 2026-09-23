@@ -220,6 +220,15 @@ func TestPluginFleetGate(t *testing.T) {
 			t.Errorf("plugin gate missed %q --execute=true", verb)
 		}
 	}
+	if refused, _ := pluginFleetGate([]string{"automations", "--json"}); refused {
+		t.Error("plugin should be able to inspect Automations")
+	}
+	if refused, code := pluginFleetGate([]string{"automations", "--run", "brief", "--apply"}); !refused || code != 1 {
+		t.Error("plugin should not perform an Automation effect")
+	}
+	if refused, code := pluginFleetGate([]string{"triggers", "--install"}); !refused || code != 1 {
+		t.Error("plugin should not arm Automations")
+	}
 
 	// Observe + stage-dispatch stay allowed -- the whole point of COMMANDEM_BIN.
 	for _, verb := range []string{"status", "queue", "recall", "search", "enqueue", "open", "ack", "snooze", "health"} {
@@ -294,6 +303,14 @@ func TestAgentSelfGate(t *testing.T) {
 	for _, operation := range []string{"show", "validate", "resolve"} {
 		if refused, _ := agentSelfGate([]string{"gate", operation, "Commandem"}); refused {
 			t.Errorf("gate %s must stay available as a non-executing operation", operation)
+		}
+	}
+	if refused, _ := agentSelfGate([]string{"automations", "--json"}); refused {
+		t.Error("an agent may inspect Automations")
+	}
+	for _, args := range [][]string{{"automations", "--run", "brief", "--apply"}, {"triggers", "--watch"}, {"triggers", "--install"}} {
+		if refused, code := agentSelfGate(args); !refused || code != 1 {
+			t.Errorf("%v: agent must not perform or arm Automations", args)
 		}
 	}
 	t.Setenv("COMMANDEM_AGENT_RUN", "")

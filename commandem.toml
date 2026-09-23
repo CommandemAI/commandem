@@ -2053,12 +2053,16 @@ unit_kind = "task"
 [[mission]]
   id = "m-60b35587"
   title = "Scheduled agent work (time-based triggers): triggers.toml gains schedule = \"cron-or-@daily\" entries alongside event entries -- same closed action set (notify/slack/enqueue PLAN-ONLY), same dry-run-first + user-started --watch arming doctrine, so guardrails-before-autonomy holds: a schedule can STAGE work and get attention, never execute. Morning-briefing recipe: @daily pull --all + checks + brief-me staged output waiting. Launchd wrapper via the existing launchd package; quota-gated via RunnerShouldPause."
-  status = "later"
+  status = "done"
   issue = 0
 
   [[mission.comment]]
     text = "2026-09-21 scope integration: phase 529 supplies the Automations workspace over existing event triggers and this scheduled-work backend. The UI must preserve the distinction between a trigger that stages a plan and authority to dispatch work, and must show configuration revision, identity, permission, effect, and downstream run history."
     at = "2026-09-21T22:31:48Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 absorbed by Mission 530 — Five-field cron and @hourly/@daily/@weekly/@monthly/@yearly schedules now run inside the existing user-started trigger watcher, can be explicitly persisted through the user service manager, share the closed notify/slack/enqueue-plan-only action set, refuse dependency/loop hazards before arming, and gate enqueue at RunnerShouldPause. No pre-arm catch-up or direct execution was introduced."
+    at = "2026-09-23T14:04:03Z"
 
 [[mission]]
   id = "m-dae799d2"
@@ -6783,27 +6787,40 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-d2916bc2"
-  design = "docs/design-527-causal-analysis-workspaces.md"
+  design = "docs/design-530-automations-workspace.md"
   title = "Build Automations workspace for triggers, schedules, effects, and history"
-  status = "later"
+  status = "done"
   note = "Trigger: event triggers exist and phase 181 plans scheduled work, but configuration, arming state, dependencies, permissions, effects, and execution history have no unified product surface. Mechanism: an operator cannot reconstruct why work started or bound its downstream authority without correlating configuration and run records manually. Change: build Automations over the existing trigger paths, then add schedules, an effect/dependency graph, dry-run preflight, and exact-revision history. Effect to prove: every execution names the trigger revision, identity, permission, effect, fallback, and downstream run, while staged planning remains visibly distinct from dispatch authority."
   campaign = "Absorb the vendor surfaces"
   issue = 0
 
   [[mission.task]]
     title = "Inventory and project existing event triggers into one versioned automation contract"
+    done = true
 
   [[mission.task]]
     title = "Implement Mission 181 schedules with dry-run-first arming and quota checks"
+    done = true
 
   [[mission.task]]
     title = "Build trigger, condition, effect, dependency, fallback, and loop inspection"
+    done = true
 
   [[mission.task]]
     title = "Add exact-revision event history with Replay links and guarded actions"
+    done = true
 
   [[mission.task]]
     title = "Verify identity, permission, retry, pause, partial failure, and loop behavior"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex implementation in verification — Trigger: event automations were terminal-only and scheduled work had no implementation, durable identity, history, or product surface. Evidence: triggers.toml supported only event conditions and watcher logs could not reconstruct the exact rule or downstream run. Mechanism: evaluation, effect execution, and presentation shared no versioned contract. Change in progress: one versioned Automations projection, bounded cron schedules, explicit service arming, dependency/loop preflight, quota-gated plan staging, exact-revision history with Replay, and the app workspace. Claim remains in verification until full Go/Swift/snapshot gates pass."
+    at = "2026-09-23T13:56:28Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 shipped — Change: event triggers and Mission 181 schedules now share a schema-v1 Automations contract, explicit persistent arming, dry-run-first run-now, dependency/loop refusal, quota-gated plan staging, and private exact-revision effect history with Replay; the native workspace exposes trigger, condition, authority, Profile, permission, quota, fallback, explicit no-retry posture, history, and guarded Arm/Pause/Run controls. Effect: work initiation is reconstructable and scheduled rules cannot silently widen plan-only authority. Verification: full Go suite passed; focused Swift decoding/language/render-debt tests passed; the full Swift suite’s only failure was the newly added eager-menu symbol, then its exact guard passed after the text-row correction; 151-view snapshot render passed and the 1040x700 Automations image was inspected. Confidence: high for contract, scheduling, arming refusal, quota boundary, history, and UI; foreground watcher discovery remains intentionally reported as manual-arm."
+    at = "2026-09-23T14:04:03Z"
 
 [[mission]]
   id = "m-3161d944"

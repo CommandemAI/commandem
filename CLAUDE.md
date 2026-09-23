@@ -1218,7 +1218,9 @@ section above or in `commandem <verb> -h`.
   docs/node-deploy.md; `webhook` GitHub
   webhook receiver; `slack` post attention to Slack; `notify` macOS
   notifications; `triggers` declarative reactions to attention events
-  (notify/slack/enqueue-plan-only; dry-run unless `--watch`) PLUS
+  (notify/slack/enqueue-plan-only; dry-run unless `--watch`); `automations`
+  projects those event and scheduled rules as a versioned causal contract with
+  quota posture and exact-revision history, and keeps run-now dry-run-first. PLUS
   user-defined THRESHOLD rules (`event = failing_checks|unpushed|behind|
   dirty_files` + a `count`, fired once per crossing, same closed action
   set, no new data source); `sync` push

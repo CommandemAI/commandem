@@ -18,6 +18,9 @@
 package triggers
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -44,11 +47,17 @@ const (
 
 // Rule is one declarative reaction.
 type Rule struct {
-	Name     string `toml:"name"`
-	Project  string `toml:"project"`  // name substring (case-insensitive); "" or "*" = any
-	Contains string `toml:"contains"` // optional: the attention reason must contain this
-	Do       string `toml:"do"`       // an Action
-	Task     string `toml:"task"`     // for enqueue: the plan-only task prompt
+	Name      string   `toml:"name"`
+	Project   string   `toml:"project"`    // name substring (case-insensitive); "" or "*" = any
+	Contains  string   `toml:"contains"`   // optional: the attention reason must contain this
+	Do        string   `toml:"do"`         // an Action
+	Task      string   `toml:"task"`       // for enqueue: the plan-only task prompt
+	Schedule  string   `toml:"schedule"`   // @hourly/@daily/... or five-field cron; mutually exclusive with event conditions
+	Owner     string   `toml:"owner"`      // optional human-facing owner; defaults to local-user
+	Profile   string   `toml:"profile"`    // optional named Profile for the staged plan
+	DependsOn []string `toml:"depends_on"` // declared ordering edges; never grant execution authority
+	Fallback  string   `toml:"fallback"`   // optional named automation inspected before arming
+	Disabled  bool     `toml:"disabled"`
 
 	// Custom alert conditions (owner ask 2026-07-27: "alert me if a project
 	// is stalled for more than a day"). Event picks the SIGNAL the rule
@@ -167,10 +176,29 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("rule %d (%q): %w", i+1, r.Name, err)
 		}
 	}
+	seen := map[string]bool{}
+	for i, r := range c.Rules {
+		name := strings.TrimSpace(r.Name)
+		if name == "" {
+			return Config{}, fmt.Errorf("rule %d: missing `name`", i+1)
+		}
+		if seen[name] {
+			return Config{}, fmt.Errorf("rule %d (%q): duplicate name", i+1, name)
+		}
+		seen[name] = true
+	}
 	return c, nil
 }
 
 func validate(r Rule) error {
+	if strings.TrimSpace(r.Schedule) != "" {
+		if strings.TrimSpace(r.Event) != "" || strings.TrimSpace(r.For) != "" || r.Count != 0 || strings.TrimSpace(r.Contains) != "" {
+			return fmt.Errorf("schedule is mutually exclusive with event/for/count/contains")
+		}
+		if _, err := ParseSchedule(r.Schedule); err != nil {
+			return err
+		}
+	}
 	switch Action(r.Do) {
 	case ActionNotify, ActionSlack:
 	case ActionEnqueue:
@@ -190,6 +218,61 @@ func validate(r Rule) error {
 	return nil
 }
 
+// Revision is the exact canonical rule-set identity stamped on previews and
+// execution history. It intentionally excludes comments and file metadata.
+func (c Config) Revision() string {
+	b, _ := json.Marshal(c.Rules)
+	sum := sha256.Sum256(b)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// DependencyWarnings reports edges that would be unsafe or ambiguous to arm.
+// Dependencies are descriptive today; they never cause another rule to run.
+func (c Config) DependencyWarnings() map[string][]string {
+	byName := map[string]Rule{}
+	for _, r := range c.Rules {
+		byName[r.Name] = r
+	}
+	out := map[string][]string{}
+	for _, r := range c.Rules {
+		for _, dep := range r.DependsOn {
+			if _, ok := byName[dep]; !ok {
+				out[r.Name] = append(out[r.Name], "unknown dependency: "+dep)
+			}
+		}
+		if r.Fallback != "" {
+			if _, ok := byName[r.Fallback]; !ok {
+				out[r.Name] = append(out[r.Name], "unknown fallback: "+r.Fallback)
+			}
+		}
+	}
+	state := map[string]int{}
+	var visit func(string, []string)
+	visit = func(name string, stack []string) {
+		if state[name] == 2 {
+			return
+		}
+		if state[name] == 1 {
+			for _, member := range stack {
+				out[member] = append(out[member], "dependency loop detected")
+			}
+			return
+		}
+		state[name] = 1
+		r, ok := byName[name]
+		if ok {
+			for _, dep := range r.DependsOn {
+				visit(dep, append(stack, name))
+			}
+		}
+		state[name] = 2
+	}
+	for name := range byName {
+		visit(name, nil)
+	}
+	return out
+}
+
 // Match returns the rules that fire for a project that just entered attention
 // with the given reason.
 // MatchProject is the condition-aware evaluator: it takes the full project
@@ -203,6 +286,9 @@ func (c Config) MatchProject(p project.Project, inAttention bool, reason string,
 		lastAct = p.Claude.LastActivity
 	}
 	for _, r := range c.Rules {
+		if r.Disabled || strings.TrimSpace(r.Schedule) != "" {
+			continue
+		}
 		if !matchesProject(r.Project, p.Name) {
 			continue
 		}
@@ -256,6 +342,9 @@ func (c Config) MatchProject(p project.Project, inAttention bool, reason string,
 func (c Config) Match(project, reason string) []Firing {
 	var out []Firing
 	for _, r := range c.Rules {
+		if r.Disabled || strings.TrimSpace(r.Schedule) != "" {
+			continue
+		}
 		if !matchesProject(r.Project, project) {
 			continue
 		}
@@ -344,6 +433,15 @@ do      = "notify"
 # event = "dirty_files"
 # count = 20
 # do    = "notify"
+
+# SCHEDULE rules use standard five-field cron or a macro. They share the same
+# closed effects; enqueue still stages a plan and never executes it.
+# [[rule]]
+# name     = "morning-briefing"
+# schedule = "@daily"
+# project  = "*"
+# do       = "enqueue"
+# task     = "Pull current status and prepare a morning briefing for review."
 `
 
 // ScaffoldExample writes the commented example to triggers.toml. It refuses to

@@ -2277,6 +2277,12 @@ enum Snapshot {
 		shot("44e-experiments-suite", into: dir, size: CGSize(width: 820, height: 650)) {
 			ExperimentsView(model: m, fixture: experimentsFixture, initialSuite: "gate-design-contrast-v1")
 		}
+		let automationsData = Data(#"{"schema_version":1,"revision":"sha256:8f4ba01d45cbeef","config_path":"/tmp/Commandem/triggers.toml","arming":"user-started-watch","automations":[{"id":"a-brief","name":"morning-briefing","revision":"sha256:brief0001","kind":"schedule","trigger":"@daily","condition":"scheduled occurrence becomes due","scope":"Commandem","owner":"release","profile":"work","arming_state":"manual-arm","next_evaluation":"2099-09-23T09:00:00-04:00","effect":{"kind":"enqueue","authority":"stage-plan-only","task":"Prepare a morning briefing for review."},"depends_on":["health-ready"],"fallback":"notify-owner","warnings":[],"quota":{"relevant":true,"paused":false}},{"id":"a-health","name":"health-ready","revision":"sha256:health0001","kind":"event","trigger":"failing_checks","condition":"condition enters matching state","scope":"*","owner":"local-user","arming_state":"manual-arm","effect":{"kind":"notify","authority":"local-notification"},"depends_on":[],"warnings":["unknown fallback: notify-owner"],"quota":{"relevant":false,"paused":false}}],"history":[{"id":"ae-1","automation_id":"a-brief","automation_name":"morning-briefing","revision":"sha256:brief0001","config_revision":"sha256:8f4ba01d45cbeef","evaluated_at":"2099-09-22T09:00:01Z","project":"Commandem","status":"succeeded","reason":"schedule @daily due","effect":"enqueue","authority":"stage-plan-only","owner":"release","profile":"work","permission":"queue.plan","downstream_run":"run-brief-42","open_replay":"commandem://replay/run-brief-42"}]}"#.utf8)
+		let automationsFixture = AutomationsDoc.decode(automationsData)!
+		trace("44f-automations")
+		shot("44f-automations", into: dir, size: CGSize(width: 1040, height: 700)) {
+			AutomationsView(model: m, fixture: automationsFixture)
+		}
 
         // Mission 546: a quota refusal and a declared Profile transition must
         // explain themselves in the two causal run surfaces.

@@ -5,12 +5,15 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/automations"
+	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/triggers"
@@ -30,6 +33,17 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 	force, _ := cmd.Flags().GetBool("force")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	interval, _ := cmd.Flags().GetDuration("interval")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
+
+	if uninstall {
+		if err := launchd.AutomationsUninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: automations uninstall failed: %v\n", err)
+			return 1
+		}
+		fmt.Println("commandem: automation watcher removed; rules remain configured and paused.")
+		return 0
+	}
 
 	if initFile {
 		p, err := triggers.ScaffoldExample(force)
@@ -49,6 +63,36 @@ func cmdTriggers(cmd *cobra.Command, _ []string) int {
 	}
 	if len(cfg.Rules) == 0 {
 		fmt.Println("commandem: no triggers configured. Run `commandem triggers --init` to scaffold one.")
+		return 0
+	}
+	if watch || install {
+		warnings := cfg.DependencyWarnings()
+		if len(warnings) > 0 {
+			for name, rows := range warnings {
+				for _, warning := range rows {
+					fmt.Fprintf(os.Stderr, "commandem: automation %q: %s\n", name, warning)
+				}
+			}
+			fmt.Fprintln(os.Stderr, "commandem: refusing to arm until dependency/fallback warnings are resolved.")
+			return 1
+		}
+	}
+	if install {
+		if interval < 250*time.Millisecond {
+			interval = 30 * time.Second
+		}
+		bin, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot resolve own path: %v\n", err)
+			return 1
+		}
+		if err := launchd.AutomationsInstall(bin, []string{"--interval", interval.String()}); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: automations install failed: %v\n", err)
+			return 1
+		}
+		path, _ := launchd.AutomationsPlistPath()
+		fmt.Printf("commandem: automation watcher installed (%s).\n", path)
+		fmt.Println("commandem: this explicitly arms the same notify/slack/stage-plan-only effects across login; undo with `commandem triggers --uninstall`.")
 		return 0
 	}
 
@@ -125,6 +169,7 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 	// Pre-arm dedup: conditions ALREADY true at arm time don't fire (the
 	// same don't-alert-on-arm contract the old attention-edge seed had).
 	fired := map[string]bool{}
+	lastScheduleCheck := time.Now()
 	{
 		sstate, _ := loadState()
 		if sstate == nil {
@@ -188,7 +233,7 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 					matched[k] = true
 					if !fired[k] {
 						fired[k] = true
-						fireTrigger(f)
+						fireTriggerRecorded(f, cfg.Revision(), nowT)
 					}
 				}
 			}
@@ -197,6 +242,25 @@ func runTriggerWatcher(cfg triggers.Config, interval time.Duration) int {
 					delete(fired, k) // condition cleared -> re-arm
 				}
 			}
+			// Schedule rules share the same watcher and closed action set. The
+			// watermark advances only after this tick, so each due occurrence is
+			// evaluated once; arming never backfills work that predates arming.
+			for _, r := range cfg.Rules {
+				if r.Disabled || strings.TrimSpace(r.Schedule) == "" {
+					continue
+				}
+				due, derr := triggers.NextScheduled(r.Schedule, lastScheduleCheck)
+				if derr != nil || due.After(nowT) {
+					continue
+				}
+				for _, p := range snap.Projects {
+					if !triggerProjectMatches(r.Project, p.Name) {
+						continue
+					}
+					fireTriggerRecorded(triggers.Firing{Rule: r, Project: p.Name, Reason: "schedule " + r.Schedule + " due " + due.Format(time.RFC3339)}, cfg.Revision(), nowT)
+				}
+			}
+			lastScheduleCheck = nowT
 			_ = cur
 		}
 	}
@@ -214,28 +278,47 @@ func currentAttention(projects []project.Project) map[string]struct{} {
 
 // fireTrigger dispatches one matched rule's action. Failures are logged, not
 // fatal -- one broken action must not stop the watcher.
-func fireTrigger(f triggers.Firing) {
+func fireTrigger(f triggers.Firing) (string, error) {
+	if triggers.Action(f.Rule.Do) == triggers.ActionEnqueue {
+		if pause, until, reason := agents.RunnerShouldPause(time.Now()); pause {
+			return "", fmt.Errorf("quota paused until %s: %s", until.Format(time.RFC3339), reason)
+		}
+	}
 	switch triggers.Action(f.Rule.Do) {
 	case triggers.ActionNotify:
 		if err := sendNotification(f.Project, f.Reason); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: [%s] notify failed: %v\n", f.Rule.Name, err)
-			return
+			return "", err
 		}
 	case triggers.ActionSlack:
 		url := resolveSlackWebhookURL("")
 		if url == "" {
-			fmt.Fprintf(os.Stderr, "commandem: [%s] slack skipped: no webhook configured (commandem prefs set slack_webhook_url ...)\n", f.Rule.Name)
-			return
+			return "", fmt.Errorf("no Slack webhook configured")
 		}
 		if err := slackPost(url, fmt.Sprintf("*%s* needs attention: %s", f.Project, f.Reason)); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: [%s] slack failed: %v\n", f.Rule.Name, err)
-			return
+			return "", err
 		}
 	case triggers.ActionEnqueue:
-		if err := enqueuePlanTask(f.Project, f.Rule.Task); err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: [%s] enqueue failed: %v\n", f.Rule.Name, err)
-			return
+		return enqueuePlanTask(f.Project, f.Rule.Task, f.Rule.Profile)
+	}
+	return "", nil
+}
+
+func fireTriggerRecorded(f triggers.Firing, configRevision string, now time.Time) {
+	runID, err := fireTrigger(f)
+	status, errText := "succeeded", ""
+	if err != nil {
+		status, errText = "failed", err.Error()
+		if strings.HasPrefix(errText, "quota paused") {
+			status = "paused"
 		}
+	}
+	entry := automations.NewHistory(f.Rule, configRevision, f.Project, status, f.Reason, runID, errText, now)
+	if herr := automations.AppendHistory(entry); herr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: [%s] history failed: %v\n", f.Rule.Name, herr)
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: [%s] %s failed: %v\n", f.Rule.Name, f.Rule.Do, err)
+		return
 	}
 	fmt.Fprintf(os.Stderr, "commandem: fired [%s] %s -> %s\n", f.Rule.Name, f.Project, f.Rule.Do)
 }
@@ -243,21 +326,29 @@ func fireTrigger(f triggers.Firing) {
 // enqueuePlanTask queues a PLAN-ONLY agent run. It never executes -- the runner
 // runs queued work only when the user starts it, so a trigger can stage work
 // but not run it.
-func enqueuePlanTask(projectName, task string) error {
+func enqueuePlanTask(projectName, task, profile string) (string, error) {
 	store, err := agents.LoadStore()
 	if err != nil {
-		return err
+		return "", err
 	}
 	if rerr := agents.ReconcileStaleRuns(store); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
-	return store.PutRun(&agents.AgentRun{
-		RunID:      agents.NewRunID(),
+	runID := agents.NewRunID()
+	err = store.PutRun(&agents.AgentRun{
+		RunID:      runID,
 		Project:    projectName,
 		Task:       task,
+		Account:    profile,
 		Mode:       "plan",
 		Phase:      agents.Queued,
 		Unattended: true,
 		EnqueuedAt: time.Now().UTC(),
 	})
+	return runID, err
+}
+
+func triggerProjectMatches(pattern, name string) bool {
+	pattern = strings.TrimSpace(pattern)
+	return pattern == "" || pattern == "*" || strings.Contains(strings.ToLower(name), strings.ToLower(pattern))
 }
