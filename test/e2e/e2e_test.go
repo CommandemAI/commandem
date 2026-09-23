@@ -1829,6 +1829,29 @@ func TestExitCodeContracts(t *testing.T) {
 	}
 }
 
+// TestOpenCloudTeleportMutualExclusion pins that --cloud/--teleport (the
+// remote cloud-session dispatch added 2026-09-23) refuse to combine with
+// each other or with any local --open target, and that the check runs
+// BEFORE resolving a project or spawning claude -- exit 2 with no claude
+// call, proven hermetically (no claude binary needed on PATH for this test).
+func TestOpenCloudTeleportMutualExclusion(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("alpha")
+
+	if _, _, code := c.run("open", "alpha", "--cloud", "do a thing", "--teleport"); code != 2 {
+		t.Errorf("open --cloud --teleport exit = %d, want 2", code)
+	}
+	if _, _, code := c.run("open", "alpha", "--cloud", "do a thing", "--code"); code != 2 {
+		t.Errorf("open --cloud --code exit = %d, want 2", code)
+	}
+	if _, _, code := c.run("open", "alpha", "--teleport", "--terminal"); code != 2 {
+		t.Errorf("open --teleport --terminal exit = %d, want 2", code)
+	}
+	if _, _, code := c.run("open", "alpha", "--cloud", "do a thing", "--agent", "codex"); code != 2 {
+		t.Errorf("open --cloud --agent exit = %d, want 2", code)
+	}
+}
+
 // TestOrchestrateJSONConfirmRule pins the contract conduct set and orchestrate
 // inherited: --execute --json without --yes is a usage error with CLEAN
 // stdout (the old behavior printed the interactive confirm INTO the JSON

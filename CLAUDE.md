@@ -64,6 +64,22 @@ commandem status --json         # machine-readable; nested under sources.<name>
 commandem open <pattern>        # open project in claude (default)
 commandem open <pat> --code     # open in VS Code instead
 commandem open <pat> --terminal # open a Terminal window in working_dir
+commandem open <pat> --cloud "<task>"  # dispatch a Claude Code CLOUD session
+                              #   (Anthropic-hosted; keeps running after you
+                              #   close your laptop, surfaces a PR to review
+                              #   later). Needs a claude.ai account + GitHub
+                              #   access to the repo (Claude GitHub App or
+                              #   `/web-setup`). Opens in a real Terminal tab
+                              #   -- Anthropic's CLI refuses to CREATE a
+                              #   cloud session outside an interactive
+                              #   terminal (verified 2026-09-23; the
+                              #   `--output-format json` shape the docs show
+                              #   is for messaging an EXISTING session, not
+                              #   creating one). Shares the same account
+                              #   rate limits as every other Claude usage.
+commandem open <pat> --teleport # pull a cloud session into a local terminal
+                              #   (`claude --teleport`, interactive picker)
+                              #   -- the reverse direction of --cloud
 commandem ack <pattern>         # mute project from attention until state changes
 commandem ack <pat> --clear     # remove existing ack
 commandem snooze <pattern>      # defer project from attention for 24h
