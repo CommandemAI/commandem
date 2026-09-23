@@ -7171,21 +7171,39 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
 [[mission]]
   id = "m-3724e00d"
-  title = "Build verifiable Incognito sessions"
-  status = "next"
-  note = "Trigger: the owner asked whether Commandem has an Incognito mode. Evidence: the Private / Local Loadout restricts routing but normal chat, draft, attachment, provider-session, cache, and indexing persistence still applies. Mechanism: privacy cannot be claimed from UI hiding or local inference while artifacts survive in Commandem or provider-owned roots. Change: define and enforce an ephemeral-session boundary across transcript, draft, attachment, provider state, memory/indexing, crash cleanup, and minimal safety evidence, with a visible active-state and end-session purge. Effect to prove: an artifact inventory before and after an Incognito session shows no conversational content persists, while any retained safety receipt is explicitly bounded and content-free."
+  design = "docs/design-545-privacy-suite.md"
+  title = "Build the Privacy suite"
+  status = "now"
+  note = "Trigger: the owner asked for both a sensitive-data/training safeguard and Incognito as one Privacy suite. Evidence: Private/Local Loadouts change routing but retain normal artifacts; the current Claude training warning is a stale universal claim; Commandem can inspect its own payloads but provider-native clients may read workspace files after launch. Mechanism: provider data use, egress, and local retention are independent boundaries, and prompt-only scanning cannot authorize an opaque client against a sensitive workspace. Change: build an evidence-backed Data Use Gate at one mandatory pre-spawn seam plus provider-aware Incognito artifact isolation/purge, joined by a Strict Privacy preset. Effect to prove: ineligible sensitive work never spawns a provider client, posture claims name current evidence and unknowns, and normal/crash Incognito sessions leave no Commandem-owned conversational artifacts."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[mission.task]]
-    title = "Define the no-persistence contract and the minimal content-free safety receipt exception"
+    title = "Define the three-axis suite contract, provider baseline, honest limits, and acceptance gates"
+    done = true
 
   [[mission.task]]
-    title = "Implement provider-neutral ephemeral chat, draft, attachment, cache, and indexing boundaries"
+    title = "Replace the static Claude warning with a versioned provider posture registry"
 
   [[mission.task]]
-    title = "Add visible Incognito state, explicit end-and-purge, and crash-recovery cleanup"
+    title = "Bind verified, attested, eligible, and unknown data-use posture to Profiles"
 
   [[mission.task]]
-    title = "Verify artifact deletion across supported providers and interrupted sessions"
+    title = "Add project classification, restricted paths, and deterministic local sensitivity scans"
+
+  [[mission.task]]
+    title = "Gate every interactive, unattended, scheduled, mobile, and remote provider launch"
+
+  [[mission.task]]
+    title = "Implement provider-aware Incognito isolation, End and Purge, and crash cleanup"
+
+  [[mission.task]]
+    title = "Surface Privacy in Security, Profiles, Loadouts, composer, Dock menu, Monitor, and Replay"
+
+  [[mission.task]]
+    title = "Emit content-free privacy receipts and verify spawn blocking, redaction, and artifact deletion"
+
+  [[mission.comment]]
+    text = "2026-09-23 design: unified Data Use Gate and Incognito without conflating their guarantees. The suite evaluates project sensitivity, Profile evidence, egress capability, and retention before provider launch; Strict Privacy combines eligible routing with ephemeral local retention. Provider-native file reads remain an explicit workspace-level unknown."
+    at = "2026-09-23T05:45:30Z"
 # <<< commandem roadmap <<<
