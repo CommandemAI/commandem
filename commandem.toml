@@ -5944,6 +5944,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F2, F4): Signals is 612 composed rows in a LazyVStack built by a pane method with per-eval filtering (doctrine violation at real scale; acceptance 'stays responsive at 500 signals' unmet), and observe --json is 555 KB/call with unclipped task text in summary, re-fetched every 30 s. Fix as one document (SignalsDoc) + clipped/capped read model; no Monitor snapshot case exists yet."
     at = "2026-09-23T00:53:03Z"
 
+  [[mission.comment]]
+    text = "Audit F2 advance: the recorded 612 composed Signals rows and body-time filter passes prompted conversion to SignalsDoc. Signals now render as bounded attributed document segments around one Equatable selected row; select/open are link runs, with 80-row and 32 KiB render caps and paging. Snapshot replacement, scope, and a 250 ms debounced query update a stored projection instead of filtering during body evaluation. Added 59-monitor-signals fixture snapshot. Four SignalsDocTests pass locally, including 10,000-signal bounds/single-pass checks, off-screen single-live-row probe, equality, and a source regression guard. Confidence: structural/render bounds verified; no measured matched-scroll speedup or full soak claimed. Broader Monitor acceptance tasks remain open."
+    at = "2026-09-23T01:33:51Z"
+
 [[mission]]
   design = "docs/design-523-clear-notifications.md"
   title = "Clear all cross-project board-message notifications"

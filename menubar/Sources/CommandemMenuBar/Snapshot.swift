@@ -707,6 +707,10 @@ enum Snapshot {
         shot("14-monitor", into: dir, size: CGSize(width: 1180, height: 680)) {
             MonitorView(model: m, previewSnapshot: monitorFixture)
         }
+        shot("59-monitor-signals", into: dir, size: CGSize(width: 1180, height: 680)) {
+            MonitorView(model: m, previewSnapshot: monitorFixture)
+        }
+
 
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {
             // SMART-GROUP sections ride above the status buckets, mirroring the

@@ -18,6 +18,10 @@ struct MonitorView: View {
     @State private var lastError: String?
     @State private var selectedID: String?
     @State private var searchText = ""
+    @State private var committedQuery = ""
+    @State private var projection = SignalsProjection()
+    @State private var signalDocument = SignalsDoc.Document()
+    @State private var pageStart = 0
     @State private var quickFilterRaw = ""
     @State private var pendingAction: CommandemMonitor.ActionPlan?
     @State private var actionInFlight: String?
@@ -31,16 +35,13 @@ struct MonitorView: View {
         CommandemMonitor.QuickFilter(rawValue: quickFilterRaw)
     }
     private var allSignals: [CommandemMonitor.Signal] { snapshot?.signals ?? [] }
-    private var visibleSignals: [CommandemMonitor.Signal] {
-        CommandemMonitor.scoped(allSignals, scope: scope, quickFilter: quickFilter,
-                                query: searchText)
-    }
+    private var visibleSignals: [CommandemMonitor.Signal] { projection.visible }
     private var selectedSignal: CommandemMonitor.Signal? {
         guard let selectedID else { return nil }
         return allSignals.first { $0.id == selectedID }
     }
     private var counts: CommandemMonitor.OperationalCounts {
-        CommandemMonitor.operationalCounts(allSignals)
+        projection.counts
     }
     private var sourceErrors: [(String, String)] {
         (snapshot?.sources ?? [:]).compactMap { name, status in
@@ -100,6 +101,7 @@ struct MonitorView: View {
                 selectedID = previewSnapshot.signals.first(where: { $0.actions.count >= 3 })?.id
                     ?? previewSnapshot.signals.first?.id
                 loading = false
+                rebuildProjection()
                 return
             }
             await refresh()
@@ -109,9 +111,15 @@ struct MonitorView: View {
                 await refresh()
             }
         }
-        .onChange(of: scopeRaw) { _ in keepSelectionVisible() }
-        .onChange(of: quickFilterRaw) { _ in keepSelectionVisible() }
-        .onChange(of: searchText) { _ in keepSelectionVisible() }
+        .onChange(of: scopeRaw) { _ in rebuildProjection() }
+        .onChange(of: quickFilterRaw) { _ in rebuildProjection() }
+        .onChange(of: selectedID) { _ in rebuildDocument() }
+        .task(id: searchText) {
+            do { try await Task.sleep(nanoseconds: 250_000_000) } catch { return }
+            guard committedQuery != searchText else { return }
+            committedQuery = searchText
+            rebuildProjection()
+        }
         .alert(item: $pendingAction) { plan in
             Alert(
                 title: Text(plan.confirmationTitle),
@@ -328,65 +336,47 @@ struct MonitorView: View {
                     description: "Clear the scope, metric, or text filter to see more operational evidence.")
             } else {
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(visibleSignals) { signal in
-                            signalRow(signal)
-                            Divider().padding(.leading, Space.sm)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(signalDocument.before)
+                        if let signal = signalDocument.selected {
+                            SelectedSignalRow(signal: signal, onOpen: { open(signal) }).equatable()
                         }
+                        Text(signalDocument.after)
                     }
+                    .font(.caption).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(Space.sm)
+                    .environment(\.openURL, OpenURLAction { url in
+                        guard url.scheme == "commandem-signal",
+                              let index = Int(url.lastPathComponent),
+                              visibleSignals.indices.contains(index) else { return .discarded }
+                        let signal = visibleSignals[index]
+                        if url.host == "select" { selectedID = signal.id }
+                        else if url.host == "open" { open(signal) }
+                        return .handled
+                    })
                 }
                 .onMoveCommand { direction in moveSelection(direction) }
+                HStack {
+                    Button("Previous") { pageStart = max(0, pageStart - SignalsDoc.maxRows); selectedID = nil; rebuildDocument() }
+                        .disabled(pageStart == 0)
+                    Text("\(pageStart + 1)–\(pageStart + signalDocument.shown) of \(visibleSignals.count)").font(.caption)
+                    Button("Next") { pageStart += signalDocument.shown; selectedID = nil; rebuildDocument() }
+                        .disabled(pageStart + signalDocument.shown >= visibleSignals.count)
+                }.padding(Space.sm)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var signalTableHeader: some View {
-        HStack(spacing: Space.sm) {
-            Text("").frame(width: 8)
-            Text("Kind").frame(width: 72, alignment: .leading)
-            Text("Signal")
+        HStack {
+            Text("Signals")
             Spacer()
-            Text("Project / resource").frame(width: 140, alignment: .leading)
-            Text("State").frame(width: 92, alignment: .leading)
-            Text("Age").frame(width: 46, alignment: .trailing)
+            Text("Select a title to inspect")
         }
         .font(.caption2).fontWeight(.semibold).foregroundStyle(.secondary)
         .padding(.horizontal, Space.sm).padding(.vertical, 7)
         .background(Color.secondary.opacity(0.07))
-    }
-
-    private func signalRow(_ signal: CommandemMonitor.Signal) -> some View {
-        let stale = signal.isStale(at: Date())
-        return Button { selectedID = signal.id } label: {
-            HStack(spacing: Space.sm) {
-                Circle().fill(severityColor(signal.severity)).frame(width: 8, height: 8)
-                Text(sourceTitle(signal.kind)).font(.caption2).foregroundStyle(.secondary)
-                    .frame(width: 72, alignment: .leading).lineLimit(1)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(signal.summary).font(.callout).lineLimit(1)
-                    Text(signal.evidence).font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
-                }
-                Spacer(minLength: Space.sm)
-                Text(resourceLabel(signal)).font(.caption).foregroundStyle(.secondary)
-                    .frame(width: 140, alignment: .leading).lineLimit(1)
-                Text(signal.state).font(.caption2.monospaced())
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(severityColor(signal.severity).opacity(0.12), in: Capsule())
-                    .frame(width: 92, alignment: .leading).lineLimit(1)
-                HStack(spacing: 3) {
-                    if stale { Image(systemName: "clock.badge.exclamationmark") }
-                    Text(monitorAge(signal.observedAt))
-                }
-                .font(.caption2.monospacedDigit()).foregroundStyle(stale ? StatusPalette.warn : .secondary)
-                .frame(width: 46, alignment: .trailing)
-            }
-            .contentShape(Rectangle())
-            .padding(.horizontal, Space.sm).padding(.vertical, 7)
-            .background(selectedID == signal.id ? Color.accentColor.opacity(0.13) : Color.clear)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(signal.severity), \(signal.summary), \(signal.state)")
     }
 
     private func inspector(_ signal: CommandemMonitor.Signal) -> some View {
@@ -518,7 +508,22 @@ struct MonitorView: View {
     }
 
     private func count(in scope: CommandemMonitor.Scope) -> Int {
-        CommandemMonitor.scoped(allSignals, scope: scope).count
+        projection.scopes[scope] ?? 0
+    }
+
+    private func rebuildProjection() {
+        projection.update(allSignals, scope: scope, quickFilter: quickFilter, query: committedQuery)
+        pageStart = 0
+        keepSelectionVisible()
+        rebuildDocument()
+    }
+
+    private func rebuildDocument() {
+        if let selectedID, let index = visibleSignals.firstIndex(where: { $0.id == selectedID }),
+           index < pageStart || index >= pageStart + signalDocument.shown {
+            pageStart = index
+        }
+        signalDocument = SignalsDoc.build(visibleSignals, selectedID: selectedID, start: pageStart)
     }
 
     private func keepSelectionVisible() {
@@ -606,7 +611,7 @@ struct MonitorView: View {
         loading = true
         let next = await CommandemMonitor.fetchSnapshot(commandemPath: model.commandemPath)
         if let next {
-            if next != snapshot { snapshot = next }
+            if next != snapshot { snapshot = next; rebuildProjection() }
             if selectedID == nil { selectedID = next.signals.first?.id }
             lastError = nil
         } else {
