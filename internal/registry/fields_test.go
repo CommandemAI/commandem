@@ -7,6 +7,44 @@ import (
 	"testing"
 )
 
+func TestPrivacyManifestFieldsRoundTripPreservesUnknownTables(t *testing.T) {
+	dir := writeManifest(t, `name = "Demo"
+working_dir = "."
+
+[privacy]
+classification = "internal"
+
+[attention]
+stale_branch_days = 9
+`)
+	f, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Privacy.Classification = "confidential"
+	f.Privacy.RestrictedPaths = []string{"private/**", "customer.csv"}
+	f.Privacy.Categories = []string{"customer_data"}
+	f.Privacy.SensitivePatterns = []string{`(?i)patient-[0-9]+`}
+	if err := WriteManifestFields(dir, f); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Privacy.Classification != "confidential" || len(got.Privacy.RestrictedPaths) != 2 || len(got.Privacy.SensitivePatterns) != 1 {
+		t.Fatalf("privacy did not round-trip: %+v", got.Privacy)
+	}
+	raw, _ := os.ReadFile(ManifestPath(dir))
+	if !strings.Contains(string(raw), "stale_branch_days = 9") {
+		t.Fatalf("unmodeled table was changed:\n%s", raw)
+	}
+	got.Privacy.SensitivePatterns = []string{"["}
+	if err := WriteManifestFields(dir, got); err == nil {
+		t.Fatal("expected invalid regex to be refused")
+	}
+}
+
 func writeManifest(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()
