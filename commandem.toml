@@ -7105,4 +7105,26 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-22 slice 4 implemented: Week, chat-anchor, and open writers canonicalize legacy #N input to @m-id; doctor --missions is dry-run-first and migrates anchors, Week commitments, and gate contracts under their writer locks; gate revisions are recomputed and stale preflight evidence is cleared; roadmap refuses remove/reorder while positional refs remain unless --force records the risk. The macOS app now decodes Mission IDs, keys Roadmap/Plan/Week rows by them, resolves stable-ID deep links, and linkifies durable refs in chat and Activity. Acceptance fixture proves that inserting at position 1 after migration leaves anchor/Week/gate refs on the original title and gate revision unchanged. Live audit reports zero legacy refs. Full Go suite and all 1,502 macOS tests pass (30 intentional skips). Remaining slice: add mission_id metadata to numbered design docs without touching the owner's dirty design-519 document."
     at = "2026-09-23T03:00:59Z"
+
+[[mission]]
+  id = "m-3e0303fe"
+  title = "Configurable notification delivery and priority"
+  status = "now"
+  note = "Trigger: board-only clearing is hidden behind row focus and notification categories cannot be silenced or prioritized. Evidence: Notifications has fixed urgency constants, native delivery always requests alert+sound, and Settings has no Notifications destination. Mechanism: presentation policy is hard-coded at merge and delivery call sites. Change: dedicated Notifications settings with per-type Critical/Alert/Silent/Off levels, independent feed/badge/banner/sound masters, and a persistent Clear Board Messages toolbar action. Effect to prove: each surface obeys the same preference policy immediately while source state and unresolved work remain intact."
+  issue = 0
+
+  [[mission.task]]
+    title = "Add a permanent board-message clear action to Notifications"
+    done = true
+
+  [[mission.task]]
+    title = "Add dedicated notification surface and per-type delivery settings"
+    done = true
+
+  [[mission.task]]
+    title = "Apply one preference policy to feed ordering, badges, banners, and sounds"
+    done = true
+
+  [[mission.task]]
+    title = "Verify behavior, full tests, snapshots, and installed release build"
 # <<< commandem roadmap <<<

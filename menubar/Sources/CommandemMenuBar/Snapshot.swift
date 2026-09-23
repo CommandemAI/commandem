@@ -496,6 +496,18 @@ enum Snapshot {
         shot("26b-settings-audio", into: dir, size: CGSize(width: 640, height: 620)) {
             SettingsWindowView(model: m)
         }
+        // Notification delivery is a first-class settings destination rather
+        // than a submenu hidden under Chat or System. The tall render verifies
+        // every type remains reachable and the compact render catches clipping.
+        UserDefaults.standard.set("notifications", forKey: "commandem.settingsTab")
+        trace("26b-settings-notifications")
+        shot("26b-settings-notifications", into: dir, size: CGSize(width: 640, height: 1100)) {
+            SettingsWindowView(model: m)
+        }
+        shot("26b-settings-notifications-pane", into: dir,
+             size: CGSize(width: 640, height: 620)) {
+            SettingsWindowView(model: m)
+        }
         UserDefaults.standard.set("work-modes", forKey: "commandem.settingsTab")
         trace("26c-settings-missions")
         shot("26c-settings-missions", into: dir, size: CGSize(width: 640, height: 560)) {

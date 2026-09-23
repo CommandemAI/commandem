@@ -56,19 +56,29 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     /// Post a notification. Uses UNUserNotificationCenter when available +
     /// authorized (click -> Commandem); otherwise falls back to osascript.
-    func post(title: String, body: String, identifier: String? = nil,
+    func post(kind: NotifKind = .system,
+              title: String, body: String, identifier: String? = nil,
               destination: String? = nil, reference: String? = nil,
               project: String? = nil) {
+        guard let presentation = NotificationPreferences.nativePresentation(for: kind) else {
+            Self.log("suppressed kind=\(kind.rawValue) by delivery preferences")
+            return
+        }
         guard Self.usable, authorized else {
-            Self.osascriptFallback(title: title, body: body)
+            Self.osascriptFallback(title: title, body: body,
+                                    playsSound: presentation.playsSound)
             return
         }
         let content = Self.content(title: title, body: body, destination: destination,
-                                   reference: reference, project: project)
+                                   reference: reference, project: project,
+                                   playsSound: presentation.playsSound)
         let req = UNNotificationRequest(identifier: identifier ?? UUID().uuidString,
                                         content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req) { err in
-            if err != nil { Self.osascriptFallback(title: title, body: body) }
+            if err != nil {
+                Self.osascriptFallback(title: title, body: body,
+                                        playsSound: presentation.playsSound)
+            }
         }
     }
 
@@ -78,7 +88,9 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                 willPresent notification: UNNotification,
                                 withCompletionHandler handler:
                                     @escaping (UNNotificationPresentationOptions) -> Void) {
-        handler([.banner, .sound])
+        var options: UNNotificationPresentationOptions = [.banner]
+        if notification.request.content.sound != nil { options.insert(.sound) }
+        handler(options)
     }
 
     // A click activates Commandem and opens the main window.
@@ -97,12 +109,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     }
 
     static func content(title: String, body: String, destination: String? = nil,
-                        reference: String? = nil, project: String? = nil)
+                        reference: String? = nil, project: String? = nil,
+                        playsSound: Bool = true)
         -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
-        content.sound = .default
+        content.sound = playsSound ? .default : nil
         var info: [String: String] = [:]
         if let destination { info["destination"] = destination }
         if let reference { info["reference"] = reference }
@@ -114,12 +127,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     /// The legacy path: `osascript display notification`. Attributed to Script
     /// Editor (a click opens it), but it works with no bundle and no
     /// authorization, so it's the safe fallback.
-    static func osascriptFallback(title: String, body: String) {
+    static func osascriptFallback(title: String, body: String, playsSound: Bool = true) {
         func esc(_ s: String) -> String {
             s.replacingOccurrences(of: "\\", with: "\\\\")
                 .replacingOccurrences(of: "\"", with: "\\\"")
         }
-        let script = "display notification \"\(esc(body))\" with title \"\(esc(title))\""
+        let sound = playsSound ? " sound name \"default\"" : ""
+        let script = "display notification \"\(esc(body))\" with title \"\(esc(title))\"\(sound)"
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
         p.arguments = ["-e", script]

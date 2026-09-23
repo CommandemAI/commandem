@@ -9,6 +9,7 @@ enum SettingsSection: String, CaseIterable {
     case security
     case chat = "chat-defaults"
     case audio
+    case notifications
     case appearance
     case layout
     case projects
@@ -20,6 +21,7 @@ enum SettingsSection: String, CaseIterable {
         switch self {
         case .chat: "Chat"
         case .audio: "Audio"
+        case .notifications: "Notifications"
         case .mobile: "Mobile"
         case .agents: "Profiles"
         case .loadouts: "Loadouts"
@@ -36,6 +38,7 @@ enum SettingsSection: String, CaseIterable {
         switch self {
         case .chat: "bubble.left.and.bubble.right"
         case .audio: "speaker.wave.2"
+        case .notifications: "bell.badge"
         case .mobile: "iphone"
         case .agents: "person.crop.circle"
         case .loadouts: "slider.horizontal.3"
@@ -208,6 +211,9 @@ struct SettingsWindowView: View {
         "audio": ["audio", "voice", "microphone", "mic", "input", "dictation", "speech",
                   "playback", "text to speech", "tts", "read aloud", "auto read", "automatic",
                   "spoken conversation", "conversation", "siri", "volume", "rate"],
+        "notifications": ["notification", "notifications", "alert", "alerts", "badge",
+                          "dock", "menu bar", "banner", "sound", "silent", "priority",
+                          "critical", "board", "message", "clear"],
         "mobile": ["mobile", "phone", "iphone", "ios", "device", "devices", "pair", "pairing",
                    "qr", "camera", "remote", "remote access", "connect", "revoke"],
         "agents": ["agent", "agents", "provider", "account", "accounts", "profile", "model",
@@ -236,7 +242,7 @@ struct SettingsWindowView: View {
     private static let settingsGroups: [(title: String, sections: [SettingsSection])] = [
         ("Agents & Work", [.agents, .loadouts, .security, .chat, .audio]),
         ("Workspace", [.appearance, .layout, .projects]),
-        ("App & Devices", [.mobile, .keyboard, .system]),
+        ("App & Devices", [.notifications, .mobile, .keyboard, .system]),
     ]
 
     var body: some View {
@@ -552,6 +558,11 @@ struct SettingsWindowView: View {
                 SpeechPlaybackSettingsSection()
             }
             }
+            if showsTab("notifications") {
+                NotificationSettingsSections {
+                    model.notificationCenter.preferencesDidChange()
+                }
+            }
             if showsTab("layout") { Section("Layout") {
                 Toggle("Full roadmap in the companion pane", isOn: $companionFullPane)
                 Text("The full companion adds campaign rows, the health strip and the next-action banner. Turn this off for the compact glance, which draws less beside a busy chat.")
@@ -839,7 +850,7 @@ struct SettingsWindowView: View {
         "commandem.isolateComposer",
         SpeechPlaybackPrefs.voiceKey, SpeechPlaybackPrefs.rateKey, SpeechPlaybackPrefs.volumeKey,
         SpeechPlaybackPrefs.autoReadKey,
-    ]
+    ] + NotificationPreferences.resettableKeys
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
     /// keybindings, identity, and per-session STATE (selections, bookmarks,

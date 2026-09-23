@@ -1695,6 +1695,6 @@ enum RenderWatch {
     /// the app isn't authorized (or isn't a real bundle) NotificationManager
     /// falls back to osascript on its own, so we never go silent.
     private static func postNotification(title: String, body: String) {
-        NotificationManager.shared.post(title: title, body: body)
+        NotificationManager.shared.post(kind: .system, title: title, body: body)
     }
 }

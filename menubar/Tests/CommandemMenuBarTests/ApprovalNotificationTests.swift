@@ -32,6 +32,13 @@ final class ApprovalNotificationTests: XCTestCase {
         XCTAssertEqual(content.userInfo["destination"] as? String, "approval")
         XCTAssertEqual(content.userInfo["reference"] as? String, "a1")
         XCTAssertEqual(content.userInfo["project"] as? String, "Commandem")
+        XCTAssertNotNil(content.sound)
         XCTAssertFalse(content.userInfo.values.contains { String(describing: $0).contains("go test") })
+    }
+
+    func testAlertContentCanSuppressSound() {
+        let content = NotificationManager.content(
+            title: "Attention", body: "A project needs you.", playsSound: false)
+        XCTAssertNil(content.sound)
     }
 }

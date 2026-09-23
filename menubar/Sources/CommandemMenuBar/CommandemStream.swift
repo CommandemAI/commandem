@@ -386,6 +386,7 @@ final class CommandemStream {
                 notifiedApprovalIDs.formUnion(payload.items.map(\.id))
                 for item in fresh {
                     NotificationManager.shared.post(
+                        kind: .approval,
                         title: "Approval needed · \(item.project)",
                         body: "\(item.tool) is waiting for your decision.",
                         identifier: "commandem-approval:\(item.project):\(item.id)",
@@ -550,7 +551,8 @@ private func notifyAttention(project: String, reason: String) {
     // the proactive layer telling you what needs you, so it speaks AS the named
     // agent. The body stays the factual reason. AgentIdentityPrefs.name is read
     // at post time, so a rename in Settings flows here immediately.
-    NotificationManager.shared.post(title: AgentIdentityPrefs.name,
+    NotificationManager.shared.post(kind: .attention,
+                                    title: AgentIdentityPrefs.name,
                                     body: project + " " + reason)
 }
 
