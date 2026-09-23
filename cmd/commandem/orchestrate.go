@@ -372,7 +372,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
 			kind: "orchestrate", agent: binding.Agent, account: binding.Account,
-			fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
+			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
 		})
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
@@ -914,6 +914,7 @@ type acrossRunOpts struct {
 	maxBudget       float64
 	agent           string
 	account         string
+	accountSource   string // flag|role|stored|env|default (attribution, not selection)
 	fallbackAccount string
 	model, effort   string
 	verifyCmd       string
@@ -1246,6 +1247,7 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 		Role:            string(roles.Worker),
 		Agent:           o.agent,
 		Account:         o.account,
+		AccountSource:   o.accountSource,
 		FallbackAccount: o.fallbackAccount,
 		RunID:           agents.NewRunID(),
 		Project:         project,
