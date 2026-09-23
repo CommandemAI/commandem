@@ -972,6 +972,11 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 }
 
 func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string, account, agentHome string) (result, session string, costUSD float64, err error) {
+	if err := privacyPreflight(ChatOpts{
+		Project: workingDir, WorkingDir: workingDir, Account: account, Unattended: true,
+	}, "claude", task, true); err != nil {
+		return "", "", 0, err
+	}
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		return "", "", 0, errors.New(claudebin.NotFoundMsg)

@@ -87,7 +87,7 @@ func configuredRoleProvider(r roleRow) (llm.Provider, error) {
 		}
 		return nil, fmt.Errorf("no trivial provider available (apple, local, claude/haiku)")
 	}
-	return llm.ResolveConfigured(r.Agent, llm.QueryOptions{Model: r.Model, Effort: r.Effort})
+	return llm.ResolveConfigured(r.Agent, llm.QueryOptions{Model: r.Model, Effort: r.Effort, Account: r.Account})
 }
 
 var routeRoleProvider = func(r roleRow) (llm.Provider, error) {

@@ -299,12 +299,31 @@ func TestGeminiCommandShape(t *testing.T) {
 // fakeAgent drives ChatViaAgent without a real CLI: its Command emits two
 // canned JSONL lines via printf, and it records the resumeID it was given each
 // turn so the test can assert resume threading.
-type fakeAgent struct{ seenResume []string }
+type fakeAgent struct {
+	seenResume []string
+	commands   int
+}
 
 func (*fakeAgent) Name() string { return "fake" }
 func (f *fakeAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
+	f.commands++
 	f.seenResume = append(f.seenResume, resumeID)
 	return exec.CommandContext(ctx, "printf", "%s", "MSG\nDONE\n")
+}
+
+func TestAgentPrivacyRefusalHappensBeforeCommandCreation(t *testing.T) {
+	f := &fakeAgent{}
+	secret := "AKIA" + strings.Repeat("8", 16)
+	_, err := runAgentTurn(t.Context(), f, ChatOpts{Project: "fixture", WorkingDir: t.TempDir(), Unattended: true}, "", "token="+secret, func(ChatEvent) {})
+	if err == nil || !strings.Contains(err.Error(), "privacy gate blocked launch") {
+		t.Fatalf("expected privacy refusal, got %v", err)
+	}
+	if strings.Contains(err.Error(), secret) {
+		t.Fatal("privacy refusal leaked the matched value")
+	}
+	if f.commands != 0 {
+		t.Fatalf("provider command was created %d time(s) after refusal", f.commands)
+	}
 }
 func (*fakeAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	switch string(line) {

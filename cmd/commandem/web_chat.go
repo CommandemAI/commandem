@@ -790,6 +790,9 @@ type webChatRequest struct {
 	// requires idempotency_key (the decision channel key) and default mode.
 	// Off (the legacy default) is the exact prior read+converse behavior.
 	Approve bool `json:"approve,omitempty"`
+	// PrivacyAck is an explicit human acknowledgement for a reviewable Data
+	// Use Gate result. The server never infers it from tool approval.
+	PrivacyAck bool `json:"privacy_ack,omitempty"`
 }
 
 // chatDecisionReg routes a phone's Allow/Deny for a running /api/chat turn back
@@ -903,12 +906,13 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 
 	ctx := r.Context()
 	opts := agents.ChatOpts{
-		Project:    p.Name,
-		WorkingDir: p.WorkingDir,
-		Mode:       req.Mode,
-		ResumeID:   req.Resume,
-		Model:      req.Model,
-		Effort:     req.Effort,
+		Project:             p.Name,
+		WorkingDir:          p.WorkingDir,
+		Mode:                req.Mode,
+		ResumeID:            req.Resume,
+		Model:               req.Model,
+		Effort:              req.Effort,
+		PrivacyAcknowledged: req.PrivacyAck,
 	}
 	// Both agents.Chat and ChatViaAgent consume the desktop proxy's structured
 	// user-turn envelope. A plain line is deliberately ignored by classifyInput;

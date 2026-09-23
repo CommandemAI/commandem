@@ -181,6 +181,7 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: %s is not configured for %s\n", selected.Name(), d.name)
 			return 1
 		}
+		selected = llm.WithPrivacyContext(selected, llm.QueryOptions{Project: d.name, WorkingDir: d.workingDir})
 		finding := runReviewWithProvider(selected, d.name, d.diff)
 		results = append(results, finding)
 	}
@@ -194,8 +195,9 @@ func cmdReview(cmd *cobra.Command, args []string) int {
 
 // dirtyProject holds a project name and its combined diff.
 type dirtyProject struct {
-	name string
-	diff string
+	name       string
+	workingDir string
+	diff       string
 }
 
 // collectDirtyProjects gathers uncommitted diffs. If pattern is non-empty,
@@ -219,7 +221,7 @@ func collectSingleDirty(pattern string) ([]dirtyProject, error) {
 	if diff == "" {
 		return nil, nil
 	}
-	return []dirtyProject{{name: p.Name, diff: diff}}, nil
+	return []dirtyProject{{name: p.Name, workingDir: p.WorkingDir, diff: diff}}, nil
 }
 
 func collectAllDirty() ([]dirtyProject, error) {
@@ -251,7 +253,7 @@ func collectAllDirty() ([]dirtyProject, error) {
 				return nil
 			}
 			mu.Lock()
-			results = append(results, dirtyProject{name: pc.Name, diff: diff})
+			results = append(results, dirtyProject{name: pc.Name, workingDir: pc.WorkingDir, diff: diff})
 			mu.Unlock()
 			return nil
 		})

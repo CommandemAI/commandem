@@ -986,6 +986,7 @@ func suggestRoadmap(cfg registry.ProjectConfig, road registry.Roadmap, model str
 		fmt.Fprintf(os.Stderr, "commandem: the %s provider isn't available (configure its CLI/credentials, or pass --model).\n", provider.Name())
 		return 1
 	}
+	provider = llm.WithPrivacyContext(provider, llm.QueryOptions{Project: cfg.Name, WorkingDir: cfg.WorkingDir})
 	out, err := provider.Query(sb.String(), 900)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: suggest failed: %v\n", err)
