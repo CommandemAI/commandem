@@ -79,6 +79,19 @@ final class NotificationCenterTests: XCTestCase {
                           NotificationCenterStore.backgroundPollInterval)
     }
 
+    func testTitlebarNotificationKeyChangesForCountAndActiveState() {
+        let baseline = CommandemWindowView.titlebarNotificationKey(count: 10,
+                                                                    active: true)
+        XCTAssertNotEqual(
+            baseline,
+            CommandemWindowView.titlebarNotificationKey(count: 0, active: true),
+            "Clear All must reassign the separately hosted title-bar bell")
+        XCTAssertNotEqual(
+            baseline,
+            CommandemWindowView.titlebarNotificationKey(count: 10, active: false),
+            "closing Notifications must update the bell's active appearance")
+    }
+
     @MainActor
     func testBoardContextActionDisablesAfterSharedReadProjection() throws {
         let (store, defaults, suite) = isolatedStore()

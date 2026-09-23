@@ -19,6 +19,34 @@ enum CommandemBoard {
             case id, from, to, kind, body, at, read
         }
 
+        init(id: String, from: String = "", to: String,
+             kind: String = "note", body: String, at: String,
+             read: Bool = false) {
+            self.id = id
+            self.from = from
+            self.to = to
+            self.kind = kind
+            self.body = body
+            self.at = at
+            self.read = read
+        }
+
+        /// Go omits false/empty values (`read`, owner `from`, and the default
+        /// kind) from board JSON. Synthesized Decodable treats those missing
+        /// non-optional keys as an error, which used to discard the entire
+        /// unread response and leave Clear Board disabled. Decode the wire
+        /// contract explicitly and retain the same domain defaults.
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            id = try values.decode(String.self, forKey: .id)
+            from = try values.decodeIfPresent(String.self, forKey: .from) ?? ""
+            to = try values.decode(String.self, forKey: .to)
+            kind = try values.decodeIfPresent(String.self, forKey: .kind) ?? "note"
+            body = try values.decode(String.self, forKey: .body)
+            at = try values.decode(String.self, forKey: .at)
+            read = try values.decodeIfPresent(Bool.self, forKey: .read) ?? false
+        }
+
         // A note from the owner (no sender project) reads as "you".
         var sender: String { from.isEmpty ? "you" : from }
     }

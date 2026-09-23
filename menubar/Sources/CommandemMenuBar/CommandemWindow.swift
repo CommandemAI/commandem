@@ -1163,16 +1163,30 @@ struct CommandemWindowView: View {
     }
 
     // Every BY-VALUE input the titlebar sections DISPLAY (button states and the
-    // approvals badge). Drives
+    // approvals + Notifications badges). Drives
     // TitlebarBarAccessory's keyed update -- see its doc for why a missed
     // input goes stale rather than storming.
     private var titlebarKey: [AnyHashable] {
-        [AnyHashable(selection ?? ""), AnyHashable(secondaryContent != nil),
-         AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
-         AnyHashable(homeActive), AnyHashable(selectMode),
-         AnyHashable(sidebarActivity.rawValue), AnyHashable(roadmapCompanionProject != nil),
-         AnyHashable(model.pendingApprovals.count),
-         AnyHashable(hostAccentName), AnyHashable(hostThemeGen)]
+        var key = [AnyHashable(selection ?? ""), AnyHashable(secondaryContent != nil),
+                   AnyHashable(paneSplitVertical), AnyHashable(sidebarCollapsed),
+                   AnyHashable(homeActive), AnyHashable(selectMode)]
+        key.append(contentsOf: Self.titlebarNotificationKey(
+            count: notificationCount, active: notifCenterActive))
+        key.append(contentsOf: [
+            AnyHashable(sidebarActivity.rawValue),
+            AnyHashable(roadmapCompanionProject != nil),
+            AnyHashable(model.pendingApprovals.count),
+            AnyHashable(hostAccentName), AnyHashable(hostThemeGen),
+        ])
+        return key
+    }
+
+    /// The title bar is hosted in a separate NSHostingView and only receives a
+    /// new root when its key changes. Keep the Notifications values explicit so
+    /// clearing the count or opening/closing the center cannot leave stale bell
+    /// chrome until some unrelated project/window change occurs.
+    static func titlebarNotificationKey(count: Int, active: Bool) -> [AnyHashable] {
+        [AnyHashable(active), AnyHashable(count)]
     }
 
     // The primary pane's identity/value key: reassign the isolated rootView
