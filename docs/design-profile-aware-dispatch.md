@@ -163,3 +163,81 @@ refusal text; Gemini reports a daily quota).
 - With `--wait-quota`, the run shows phase `waiting_quota` in `queue --json`
   and resumes when a test clock passes `resets_at`; `commandem kill`
   ends it from that phase.
+
+## Slice 4d (owner ask, 2026-09-23): limit rules by scope
+
+The fallback chain (4b) and wait-for-reset (4c) are ACTIONS. The owner
+wants to choose which action applies, per session, per project, or for
+everything. This is a rule table with the same precedence shape as policy
+and roles, so it stays inspectable and never surprises.
+
+### The rule
+
+```toml
+[limits]                                # settings.toml = all; commandem.toml = project
+on_exhausted = "wait"                   # first action: wait | failover | queue | stop
+wait_max     = "6h"                     # for wait: park until resets_at, at most this long
+failover     = ["account:work", "model:sonnet", "agent:codex@work"]   # ordered, declared
+then         = "queue"                  # after the chain or the wait is spent: queue | stop
+notify       = true                     # Monitor signal + notification on every transition
+
+[limits.windows]                        # optional per-window override of on_exhausted
+five_hour = "wait"                      # a short window is worth waiting out
+seven_day = "failover"                  # a weekly cap is not
+```
+
+Actions, precisely:
+- `wait`: phase `waiting_quota` until `resets_at` (+ jitter), bounded by
+  `wait_max`; unknown reset time falls through to `then`.
+- `failover`: rebind to the next chain link at the next turn boundary;
+  record `failover_from/to`; a link the Privacy suite refuses is skipped
+  with the refusal recorded; an empty or exhausted chain falls through to
+  `then`.
+- `queue`: end the run with reason `quota_exhausted`, stage a continuation
+  as a queued AgentRun carrying the session id so `runner` resumes it
+  after the window (the runner already pauses on quota).
+- `stop`: end with reason `quota_exhausted` and the reset time; nothing
+  else runs.
+
+### Scope and precedence
+
+`session > project > all > built-in`, resolved once at run authorization
+(the policy pin discipline: a rule edited mid-run does not change a
+running run's behavior; the next run reads the new rule).
+
+- **session**: `--on-limit wait|failover|queue|stop` and `--wait-quota`
+  on the unattended verbs; in chat, a per-session "When a limit hits"
+  control in the composer's options menu (persisted per project chat like
+  `ChatAutoContinuePrefs`). A session rule may only NARROW a project rule's
+  failover chain (pick a subset), never add a link the project did not
+  declare, because a link changes billing and posture.
+- **project**: `[limits]` in `commandem.toml`, edited via `commandem
+  manifest --write` or the app's project Config form.
+- **all**: `[limits]` in `settings.toml` (`prefs --edit`), the Settings
+  Agents pane "When a limit is reached".
+- **built-in**: `stop` with a notification, which is today's behavior
+  named.
+
+### Inspectable, like `policy test`
+
+- `commandem limits [<pattern>] [--json]` prints the EFFECTIVE rule and
+  the source of every field (session/project/all/built-in).
+- `commandem limits test <pattern> --window five_hour [--agent codex
+  --account work]` simulates the decision chain without spending:
+  "5h window on codex/work -> wait (project rule) up to 6h; then queue".
+- Every run and receipt carries `limit_rule_source` and the action taken;
+  `Monitor` shows one signal per transition; `Replay` shows the decision
+  as an event with grade `observed`.
+
+### Acceptance additions
+
+- Precedence test: a session `--on-limit stop` beats a project `wait`
+  beats a global `failover`; a session chain that adds an undeclared link
+  is refused at dispatch (exit 2).
+- `limits test` output is byte-stable over a fixture (golden).
+- The e2e fake-claude run under a project rule `on_exhausted = "queue"`
+  ends `quota_exhausted` and leaves one queued AgentRun carrying the
+  session id; under `wait` with a test clock it resumes; under
+  `failover = ["account:b"]` it continues on `b`.
+- Editing the rule while a run is parked does not change that run's
+  action (pin test).
