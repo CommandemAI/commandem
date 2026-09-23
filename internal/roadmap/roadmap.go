@@ -14,8 +14,11 @@
 package roadmap
 
 import (
+	"fmt"
 	"sort"
+	"time"
 
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -87,17 +90,19 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 // MissionCard is one mission of one project as a kanban card. The 1-based Index lets a
 // drag write back straight through `commandem roadmap <project> --set N`.
 type MissionCard struct {
-	Project    string `json:"project"`
-	WorkingDir string `json:"working_dir"`
-	ID         string `json:"id,omitempty"`
-	Index      int    `json:"index"`
-	Title      string `json:"title"`
-	Status     string `json:"status"`
-	Note       string `json:"note,omitempty"`
-	Issue      int    `json:"issue,omitempty"`
-	TasksDone  int    `json:"tasks_done,omitempty"`
-	TasksTotal int    `json:"tasks_total,omitempty"`
-	Due        string `json:"due,omitempty"`
+	Project       string `json:"project"`
+	WorkingDir    string `json:"working_dir"`
+	ID            string `json:"id,omitempty"`
+	Index         int    `json:"index"`
+	Title         string `json:"title"`
+	Status        string `json:"status"`
+	Note          string `json:"note,omitempty"`
+	Issue         int    `json:"issue,omitempty"`
+	TasksDone     int    `json:"tasks_done,omitempty"`
+	TasksTotal    int    `json:"tasks_total,omitempty"`
+	Due           string `json:"due,omitempty"`
+	GateID        string `json:"gate_id,omitempty"`
+	GateReadiness string `json:"gate_readiness,omitempty"`
 	// The NEWEST comment on the mission's thread, additive (mission 289): the
 	// home surface features recent mission comments, which otherwise live only
 	// in the roadmap detail. Text only here -- the full thread stays behind
@@ -153,6 +158,7 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 				MissionsDone: done, MissionsTotal: total,
 			})
 		}
+		projectGates := gateCatalog(c.WorkingDir, c.Name)
 		for i, mission := range cfg.Missions {
 			done := 0
 			for _, t := range mission.Tasks {
@@ -165,6 +171,16 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 				ID: mission.Id, Index: i + 1, Title: mission.Title, Status: mission.Status, Note: mission.Note, Issue: mission.Issue,
 				TasksDone: done, TasksTotal: len(mission.Tasks), Due: mission.Due,
 			}
+			missionRef := c.Name + "#" + fmt.Sprint(i+1)
+			if mission.Id != "" {
+				missionRef = c.Name + "@" + mission.Id
+			}
+			if gate, ok := attachedGate(projectGates, missionRef, mission.Id); ok {
+				card.GateID = gate.id
+				card.GateReadiness = gate.readiness
+			} else {
+				card.GateReadiness = string(gatecontract.ReadinessMissing)
+			}
 			if n := len(mission.Comments); n > 0 {
 				card.LastComment = mission.Comments[n-1].Text
 				card.LastCommentAt = mission.Comments[n-1].At
@@ -173,6 +189,51 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 		}
 	}
 	return cards, campaigns
+}
+
+type missionGate struct {
+	id, missionRef, readiness string
+}
+
+func gateCatalog(workingDir, project string) []missionGate {
+	paths, err := gatecontract.ContractPaths(workingDir)
+	if err != nil {
+		return nil
+	}
+	rows := make([]missionGate, 0, len(paths))
+	for _, path := range paths {
+		contract, err := gatecontract.Load(path)
+		if err != nil {
+			continue
+		}
+		readiness := contract.Readiness(time.Now(), 24*time.Hour)
+		if contract.Project != project || len(gatecontract.ValidateContract(contract)) != 0 {
+			readiness = gatecontract.ReadinessFailed
+		}
+		rows = append(rows, missionGate{id: contract.ID, missionRef: contract.MissionRef, readiness: string(readiness)})
+	}
+	return rows
+}
+
+func attachedGate(gates []missionGate, missionRef, missionID string) (missionGate, bool) {
+	for _, gate := range gates {
+		if gate.missionRef == missionRef {
+			return gate, true
+		}
+	}
+	if missionID != "" {
+		for _, gate := range gates {
+			if gate.id == missionID {
+				return gate, true
+			}
+		}
+	}
+	for _, gate := range gates {
+		if gate.id == "default" && gate.missionRef == "" {
+			return gate, true
+		}
+	}
+	return missionGate{}, false
 }
 
 // Board preserves the original mission-only API used by the web and MCP

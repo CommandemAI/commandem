@@ -50,23 +50,24 @@ type observeReference struct {
 }
 
 type observeSignal struct {
-	ID             string             `json:"id"`
-	Source         string             `json:"source"`
-	Kind           string             `json:"kind"`
-	State          string             `json:"state"`
-	Severity       string             `json:"severity"`
-	Summary        string             `json:"summary"`
-	Evidence       string             `json:"evidence"`
-	ObservedAt     time.Time          `json:"observed_at"`
-	FreshUntil     time.Time          `json:"fresh_until"`
-	Project        string             `json:"project,omitempty"`
-	Agent          string             `json:"agent,omitempty"`
-	Provider       string             `json:"provider,omitempty"`
-	Account        string             `json:"account,omitempty"`
-	Node           string             `json:"node,omitempty"`
-	CorrelationKey string             `json:"correlation_key,omitempty"`
-	References     []observeReference `json:"references"`
-	Actions        []string           `json:"actions"`
+	ID             string                   `json:"id"`
+	Source         string                   `json:"source"`
+	Kind           string                   `json:"kind"`
+	State          string                   `json:"state"`
+	Severity       string                   `json:"severity"`
+	Summary        string                   `json:"summary"`
+	Evidence       string                   `json:"evidence"`
+	ObservedAt     time.Time                `json:"observed_at"`
+	FreshUntil     time.Time                `json:"fresh_until"`
+	Project        string                   `json:"project,omitempty"`
+	Agent          string                   `json:"agent,omitempty"`
+	Provider       string                   `json:"provider,omitempty"`
+	Account        string                   `json:"account,omitempty"`
+	Node           string                   `json:"node,omitempty"`
+	CorrelationKey string                   `json:"correlation_key,omitempty"`
+	References     []observeReference       `json:"references"`
+	Actions        []string                 `json:"actions"`
+	Gate           *gatecontract.GateResult `json:"gate,omitempty"`
 }
 
 type observeSourceStatus struct {
@@ -631,6 +632,7 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 			CorrelationKey: "project:" + receipt.Project,
 			References:     refs,
 			Actions:        signalActions("open"),
+			Gate:           receipt.Gate,
 		})
 	}
 	return out, nil

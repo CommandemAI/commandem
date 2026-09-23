@@ -1,7 +1,8 @@
 # Mission design: evidence-backed Gate Composer
 
-Status: v1 contract, CLI/preflight, runner, receipt/evidence, and Monitor
-projection shipped; Plan composer and full end-to-end state matrix pending
+Status: v1 shipped end to end: contract, dry-run-first authoring/lifecycle CLI,
+runner, receipt/evidence, Plan composer/readiness, Monitor inspection, and the
+cross-layer result-state matrix
 
 Foundation reference: `docs/gate-contract-v1.md`. The provider-neutral Go
 model lives in `internal/gatecontract`; versioned cross-layer fixtures live in
@@ -200,7 +201,7 @@ run green.
 6. Add Monitor signals and the receipt evidence inspector for rejected,
    tampered, vacuous, inconclusive, and infrastructure outcomes.
 
-Items 1 through 4 and the Monitor signal projection from item 6 are shipped.
+All six items are shipped.
 Project-owned contracts live in
 `.commandem/gates/<id>.json`; `commandem gate show|validate|resolve|preflight`
 is the canonical non-agent lifecycle surface. Preflight content-addresses
@@ -214,9 +215,23 @@ contract and freezes its full definition and revision onto the queued run. The
 runner evaluates the frozen copy in the completed worktree and writes the same
 typed `GateResult` into the receipt and evidence bundle; Monitor projects that
 result without reinterpreting it. A broad dispatch that cannot preserve a
-single exact contract is refused. The remaining product work is the Plan
-composer/readiness UI and a product-level fixture covering every result state
-from dispatch through inspection.
+single exact contract is refused.
+
+Plan's selected-Mission inspector composes a deliberately small first draft
+(one claim, evidence description, deterministic command, limitation, and
+failure action) through `commandem gate draft`. The command is dry-run-first,
+refuses implicit replacement, and writes an unreviewed contract that cannot be
+preflighted until a person reviews the project-owned JSON. `commandem gate
+list` is the computed readiness source. The Plan table and Gated scope project
+that same state, including Mission-specific, durable-ID, and project-default
+resolution.
+
+Monitor carries the complete typed `GateResult` from the durable receipt. Its
+inspector displays the exact revision, claims, checks, timing, evidence IDs,
+protected inputs, limitations, and explicit legacy qualification without
+deriving a second verdict. Cross-layer Go and Swift fixtures cover passed,
+rejected, tampered, vacuous, inconclusive, infrastructure-error, stale
+preflight, and legacy/unknown-contract handling.
 
 ## Acceptance evidence
 

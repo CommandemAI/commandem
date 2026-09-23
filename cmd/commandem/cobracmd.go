@@ -1148,8 +1148,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Plan snapshot.")
 			}, cmdPlan),
-		leafCobra("gate <show|validate|resolve|preflight> <project>",
-			"Inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",
+		leafCobra("gate <list|draft|show|validate|resolve|preflight> <project>",
+			"Catalog, draft, inspect, validate, resolve, or preflight an evidence-backed Gate contract without running an agent.",
 			func(fs *pflag.FlagSet) {
 				fs.String("id", "", "Contract id under .commandem/gates (default.json or the only contract when omitted).")
 				fs.String("file", "", "Project-relative contract path; overrides --id.")

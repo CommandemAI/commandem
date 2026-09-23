@@ -78,10 +78,11 @@ enum CommandemMonitor {
         let correlationKey: String?
         let references: [Reference]
         let actions: [String]
+        var gate: GateResult? = nil
 
         enum CodingKeys: String, CodingKey {
             case id, source, kind, state, severity, summary, evidence, project
-            case agent, provider, account, node, references, actions
+            case agent, provider, account, node, references, actions, gate
             case observedAt = "observed_at"
             case freshUntil = "fresh_until"
             case correlationKey = "correlation_key"
@@ -90,6 +91,82 @@ enum CommandemMonitor {
         func isStale(at now: Date) -> Bool {
             guard let deadline = ISODateCache.parse(freshUntil) else { return true }
             return deadline < now
+        }
+    }
+
+    struct GateResult: Decodable, Equatable {
+        let contractID: String
+        let contractRevision: String
+        let status: String
+        let claims: [GateClaim]
+        let protectedInputs: [GateProtectedInput]
+        let evidence: [GateEvidence]
+        let limitations: [String]
+        let legacy: GateLegacy?
+
+        enum CodingKeys: String, CodingKey {
+            case status, claims, evidence, limitations, legacy
+            case contractID = "contract_id"
+            case contractRevision = "contract_revision"
+            case protectedInputs = "protected_inputs"
+        }
+    }
+
+    struct GateClaim: Decodable, Equatable, Identifiable {
+        let claimID: String
+        let statement: String
+        let status: String
+        let checks: [GateCheck]
+        let detail: String?
+        var id: String { claimID }
+
+        enum CodingKeys: String, CodingKey {
+            case statement, status, checks, detail
+            case claimID = "claim_id"
+        }
+    }
+
+    struct GateCheck: Decodable, Equatable, Identifiable {
+        let checkID: String
+        let status: String
+        let durationMS: Int64
+        let evidenceIDs: [String]
+        let detail: String?
+        var id: String { checkID }
+
+        enum CodingKeys: String, CodingKey {
+            case status, detail
+            case checkID = "check_id"
+            case durationMS = "duration_ms"
+            case evidenceIDs = "evidence_ids"
+        }
+    }
+
+    struct GateProtectedInput: Decodable, Equatable, Identifiable {
+        let kind: String
+        let path: String?
+        let status: String
+        var id: String { kind + "\t" + (path ?? "") }
+    }
+
+    struct GateEvidence: Decodable, Equatable, Identifiable {
+        let id: String
+        let kind: String
+        let path: String?
+        let redacted: Bool?
+    }
+
+    struct GateLegacy: Decodable, Equatable {
+        let verifyFails: Int?
+        let testsRestored: Int?
+        let vacuousVerify: Bool?
+        let graded: String?
+
+        enum CodingKeys: String, CodingKey {
+            case graded
+            case verifyFails = "verify_fails"
+            case testsRestored = "tests_restored"
+            case vacuousVerify = "vacuous_verify"
         }
     }
 

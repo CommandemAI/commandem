@@ -6533,6 +6533,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Add gate lifecycle/result signals and the shared evidence-receipt inspector"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-21 design advance: Monitor now consumes structured gate results without inventing a second verdict. It preserves passed, rejected, tampered, vacuous, inconclusive, and infrastructure-error states; correlates only exact contract revisions; and offers safe evidence/review/retry actions without weakening or selectively rerunning a gate."
@@ -6569,6 +6570,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-22 audit F2 + F4 LANDED: observe --json bounded (summary clipped to 180 runes, -n receipt cap default 50, health collapsed per project/check; 555 KB -> 321 KB, the remainder is 299 unresolved health findings) and Monitor Signals rendered as one bounded document (SignalsDoc, 80-row pages, selected row spliced live, memoized projection, 250 ms debounce; SignalsDocTests + a Monitor snapshot case). Both built by Codex chains on the isolated profile, reviewed and tested out of sandbox."
     at = "2026-09-23T01:42:47Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 gate-inspector slice. Monitor now carries the exact GateResult from the durable receipt and renders claim statements, check outcomes/timing/evidence IDs, protected-input state, limitations, revision, and legacy qualification. It does not infer a new verdict. Product fixtures cover every v1 result status and the monitor snapshot exercises a vacuous result. Broader Monitor folding, stream recovery, reroute, and full workspace acceptance remain open."
+    at = "2026-09-23T13:20:58Z"
 
 [[mission]]
   id = "m-f426ab34"
@@ -6629,7 +6634,7 @@ unit_kind = "task"
   id = "m-014dd7ae"
   design = "docs/design-525-evidence-backed-gate-composer.md"
   title = "Evidence-backed Gate Composer: define proof before dispatch"
-  status = "now"
+  status = "done"
   note = "Trigger: the guarded runner accepts an opaque verifier command and receipts report coarse outcomes, so an operator cannot reconstruct which completion claim was tested, whether protected inputs changed, or what remains unproven. Mechanism: definition of done is implicit at dispatch and loses structure before receipt emission. Change: introduce a frozen, preflighted GateContract and explicit claim-level GateResult shared by Plan, execution, receipts, evidence bundles, and Monitor. Effect to prove: vacuous, tampered, stale, inconclusive, and infrastructure-failed verification remain distinct end to end; no positive product claim is assumed before the controlled experiment."
   campaign = "Make unattended execution provably safe"
   issue = 0
@@ -6652,9 +6657,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Add Plan composer/readiness and Monitor gate-result signals"
+    done = true
 
   [[mission.task]]
     title = "Verify vacuous, tampered, stale, inconclusive, infrastructure, and legacy states end to end"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-22 foundation slice complete. Trigger/evidence: the guarded runner's flat verifier fields could not identify a completion claim, its supporting evidence, the exact authored check, or the limits of a pass; a legacy green result therefore could not safely be called evidence-backed. Mechanism: no shared versioned vocabulary existed across Plan, execution, receipts, evidence, and Monitor, and preflight evidence had no immutable authored revision to bind to. Change: added the provider-neutral internal/gatecontract v1 model for GateContract, GatePreflight, and GateResult; canonical contract/check/check-set SHA-256 revisions; structured validation and readiness; typed passed/rejected/tampered/vacuous/inconclusive/infrastructure-error outcomes; safe legacy/unknown-contract projection; and shared contract, preflight, result, and legacy JSON fixtures. Older readers tolerate additive fields, while the v1 canonicalizer refuses future schemas rather than hashing dropped fields. Effect: tests prove authored edits stale preflight, attaching preflight does not mutate the authored revision, a falsely passed negative control is invalid, future additions decode without unsafe re-hashing, and legacy success remains inconclusive. Confidence: focused package tests, full Go suite including e2e, go vet ./..., go build ./cmd/commandem, and git diff --check pass. CLI, runner, receipt, Plan, and Monitor adapters remain explicitly open tasks. No UI changed, so no screenshot claim applies."
@@ -6671,6 +6678,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-23 Codex runner/receipt slice — Trigger: a preflighted definition of done still disappeared at dispatch, so a completed run could not prove which claims or contract revision it satisfied. Evidence: queued runs and receipts carried only the legacy flat verify outcome. Mechanism: enqueue, runner, receipt, evidence, and Monitor had no frozen GateContract handoff. Change: enqueue --gate now resolves and freezes the exact preflighted contract revision; the runner checks protected inputs and evaluates command, test, artifact, diff, and manual-review claims; receipts and evidence carry the same typed GateResult; Monitor projects the result; broad dispatches are refused rather than silently losing the gate. Effect: an end-to-end runner test proves a changed worktree produces a passed claim tied to rev-1 in the durable receipt, while evaluator tests preserve rejected, tampered, vacuous, inconclusive, and infrastructure states. Confidence: full Go suite passed before this roadmap update and focused gate/runner tests pass. Plan Composer UI and a full taxonomy-level product e2e remain open."
     at = "2026-09-23T09:05:48Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 completion. Trigger: Gate contracts executed and reached receipts, but Plan could neither author nor expose readiness and Monitor collapsed typed claim evidence into one sentence. Mechanism: there was no safe Plan-to-project authoring seam or shared inspector payload. Change: added dry-run-first gate draft/list operations, a selected-Mission Composer ordered by claim/evidence/check/protection/preflight/limits/failure, Gate readiness in the Plan table and Gated scope, full typed GateResult projection and Monitor inspection, plus cross-layer fixtures for passed/rejected/tampered/vacuous/inconclusive/infrastructure and legacy/stale handling. Safety: drafts are unreviewed and cannot preflight; existing contracts cannot be replaced implicitly; preflight remains explicit and compare-and-swap guarded. Evidence: focused Go and Swift suites pass; full gates and visual snapshots run before landing. Confidence: high for v1 lifecycle and taxonomy; manual-review coexistence remains a schema-v2 decision."
+    at = "2026-09-23T13:20:57Z"
 
 [[mission]]
   id = "m-448a62f5"

@@ -18,6 +18,10 @@ func ContractPath(projectRoot, id, explicit string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return "", err
+	}
 	if explicit != "" {
 		candidate := explicit
 		if !filepath.IsAbs(candidate) {
@@ -53,6 +57,30 @@ func ContractPath(projectRoot, id, explicit string) (string, error) {
 		}
 		return "", fmt.Errorf("multiple gate contracts found (%s); choose one with --id", strings.Join(ids, ", "))
 	}
+}
+
+// ContractPaths returns every project-owned Gate contract in stable filename
+// order. A missing gate directory is an empty catalog, not an error: Plan uses
+// that distinction to render an honest `missing` readiness state.
+func ContractPaths(projectRoot string) ([]string, error) {
+	root, err := filepath.Abs(projectRoot)
+	if err != nil {
+		return nil, err
+	}
+	root, err = filepath.EvalSymlinks(root)
+	if err != nil {
+		return nil, err
+	}
+	dir, err := containedPath(root, filepath.Join(root, filepath.FromSlash(ProjectGateDirectory)))
+	if err != nil {
+		return nil, err
+	}
+	matches, err := filepath.Glob(filepath.Join(dir, "*.json"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(matches)
+	return matches, nil
 }
 
 func Load(path string) (GateContract, error) {

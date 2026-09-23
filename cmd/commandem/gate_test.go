@@ -13,6 +13,27 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
+func withGateStdin(t *testing.T, value string, fn func()) {
+	t.Helper()
+	input, err := os.CreateTemp(t.TempDir(), "gate-input-*.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := input.WriteString(value); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := input.Seek(0, 0); err != nil {
+		t.Fatal(err)
+	}
+	old := os.Stdin
+	os.Stdin = input
+	defer func() {
+		os.Stdin = old
+		_ = input.Close()
+	}()
+	fn()
+}
+
 func TestGateValidateResolvePreflightAndShow(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
@@ -140,4 +161,48 @@ func TestGateRefusesProjectMismatchAndOutsideFile(t *testing.T) {
 	if code, out := execVerb(t, "gate", "show", "Selected", "--file", "../outside.json"); code == 0 || !strings.Contains(out, "must stay inside") {
 		t.Fatalf("outside file code=%d output=%s", code, out)
 	}
+}
+
+func TestGateDraftIsDryRunFirstAndCatalogsMissionContract(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	projectRoot := filepath.Join(home, "project")
+	if err := os.MkdirAll(projectRoot, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(registry.Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	registration := "name = \"ComposerFixture\"\nworking_dir = \"" + projectRoot + "\"\n"
+	if err := os.WriteFile(filepath.Join(registry.Dir(), "composerfixture.toml"), []byte(registration), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	payload := `{"title":"Release proof","goal":"Ship safely","mission_ref":"ComposerFixture@m-12345678","claim":"The build passes.","evidence_description":"The project check exits zero.","command":"go test ./...","timeout_seconds":60,"mutation_policy":{"change":["**"]},"limitation":"Does not prove production behavior.","failure_policy":"stop-honestly"}`
+	path := filepath.Join(projectRoot, filepath.FromSlash(gatecontract.ProjectGateDirectory), "m-12345678.json")
+
+	withGateStdin(t, payload, func() {
+		if code, out := execVerb(t, "gate", "draft", "ComposerFixture", "--id", "m-12345678", "--json"); code != 0 || !strings.Contains(out, `"written": false`) {
+			t.Fatalf("dry draft code=%d output=%s", code, out)
+		}
+	})
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("dry draft wrote %s: %v", path, err)
+	}
+	withGateStdin(t, payload, func() {
+		if code, out := execVerb(t, "gate", "draft", "ComposerFixture", "--id", "m-12345678", "--apply", "--json"); code != 0 || !strings.Contains(out, `"written": true`) {
+			t.Fatalf("applied draft code=%d output=%s", code, out)
+		}
+	})
+	if _, err := os.Stat(path); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "gate", "list", "ComposerFixture", "--json"); code != 0 ||
+		!strings.Contains(out, `"mission_ref": "ComposerFixture@m-12345678"`) || !strings.Contains(out, `"readiness": "needs_review"`) {
+		t.Fatalf("catalog code=%d output=%s", code, out)
+	}
+	withGateStdin(t, payload, func() {
+		if code, out := execVerb(t, "gate", "draft", "ComposerFixture", "--id", "m-12345678", "--apply", "--json"); code == 0 || !strings.Contains(out, `"code": "exists"`) {
+			t.Fatalf("replacement should be refused: code=%d output=%s", code, out)
+		}
+	})
 }

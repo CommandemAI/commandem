@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
 )
 
@@ -285,5 +286,48 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 	if got := byID["run:failed-over"]; got.Severity != "warning" ||
 		!strings.Contains(got.Evidence, "work -> personal") {
 		t.Fatalf("failover signal = %+v", got)
+	}
+}
+
+func TestObservePreservesEveryGateResultForCausalInspection(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	statuses := []gatecontract.ResultStatus{
+		gatecontract.ResultPassed, gatecontract.ResultRejected, gatecontract.ResultTampered,
+		gatecontract.ResultVacuous, gatecontract.ResultInconclusive, gatecontract.ResultInfrastructureError,
+	}
+	for i, status := range statuses {
+		gate := &gatecontract.GateResult{
+			Format: gatecontract.ResultFormat, SchemaVersion: gatecontract.SchemaVersion,
+			ContractID: "release", ContractRevision: "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+			Status: status, Aggregation: gatecontract.AggregateAll,
+			Claims: []gatecontract.ClaimResult{{ClaimID: "ship", Statement: "The release is sound.", Status: status,
+				Checks: []gatecontract.CheckResult{{CheckID: "verify", Status: status, DurationMS: 12, EvidenceIDs: []string{"tests"}}}}},
+			ProtectedInputs: []gatecontract.ProtectedInputFinding{{Kind: gatecontract.ProtectedTest, Path: "tests/release", Status: gatecontract.InputUnchanged}},
+			Evidence:        []gatecontract.EvidenceReference{{ID: "tests", Kind: gatecontract.EvidenceTest, Path: "tests/release"}},
+			Limitations:     []string{"Does not prove deployment health."}, StartedAt: now, FinishedAt: now.Add(time.Second),
+		}
+		if err := agents.AppendReceipt(agents.Receipt{RunID: fmt.Sprintf("gate-%d", i), Project: "P", Task: string(status), FinishedAt: now.Add(time.Duration(i) * time.Second), Gate: gate}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signals, err := collectReceiptSignals(context.Background(), now, len(statuses))
+	if err != nil || len(signals) != len(statuses) {
+		t.Fatalf("signals = %+v, err = %v", signals, err)
+	}
+	seen := map[gatecontract.ResultStatus]bool{}
+	for _, signal := range signals {
+		if signal.Gate == nil {
+			t.Fatalf("typed gate result missing from signal %+v", signal)
+		}
+		seen[signal.Gate.Status] = true
+		if len(signal.Gate.Claims) != 1 || len(signal.Gate.Claims[0].Checks) != 1 || len(signal.Gate.Limitations) != 1 {
+			t.Fatalf("causal gate detail was collapsed: %+v", signal.Gate)
+		}
+	}
+	for _, status := range statuses {
+		if !seen[status] {
+			t.Errorf("missing %s signal", status)
+		}
 	}
 }

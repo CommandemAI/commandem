@@ -7,6 +7,7 @@ import SwiftUI
 struct MonitorView: View {
     let model: CommandemModel
     var previewSnapshot: CommandemMonitor.Snapshot? = nil
+    var previewSelectedID: String? = nil
     var onOpenRuns: (() -> Void)? = nil
     var onOpenApprovals: (() -> Void)? = nil
     var onOpenReceipt: ((String) -> Void)? = nil
@@ -98,7 +99,8 @@ struct MonitorView: View {
                 snapshot = previewSnapshot
                 // The visual contract exercises the densest guarded-action
                 // state (approval/deny/open), not only a passive source link.
-                selectedID = previewSnapshot.signals.first(where: { $0.actions.count >= 3 })?.id
+                selectedID = previewSelectedID
+                    ?? previewSnapshot.signals.first(where: { $0.actions.count >= 3 })?.id
                     ?? previewSnapshot.signals.first?.id
                 loading = false
                 rebuildProjection()
@@ -399,6 +401,43 @@ struct MonitorView: View {
 
                 inspectorSection("OBSERVATION") {
                     Text(signal.evidence.isEmpty ? "The source reported this state without a detail string." : signal.evidence)
+                }
+                if let gate = signal.gate {
+                    inspectorSection("GATE RESULT") {
+                        Text("\(gate.contractID) · \(gate.status)")
+                            .font(.caption.monospaced()).foregroundStyle(severityColor(signal.severity))
+                        Text(gate.contractRevision).font(.caption2.monospaced())
+                            .foregroundStyle(.secondary).lineLimit(1)
+                        ForEach(gate.claims) { claim in
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack {
+                                    Text(claim.status.uppercased()).font(.caption2.monospaced())
+                                    Text(claim.statement).font(.caption)
+                                }
+                                if let detail = claim.detail, !detail.isEmpty {
+                                    Text(detail).font(.caption2).foregroundStyle(.secondary)
+                                }
+                                ForEach(claim.checks) { check in
+                                    Text("\(check.checkID) · \(check.status) · \(check.durationMS) ms" +
+                                         (check.evidenceIDs.isEmpty ? "" : " · evidence \(check.evidenceIDs.joined(separator: ", "))"))
+                                        .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        ForEach(gate.protectedInputs) { input in
+                            Text("Protected \(input.kind) · \(input.path ?? "captured input") · \(input.status)")
+                                .font(.caption2).foregroundStyle(input.status == "unchanged" ? .secondary : StatusPalette.bad)
+                        }
+                        ForEach(gate.limitations, id: \.self) { limitation in
+                            Text("Does not prove · \(limitation)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if gate.legacy != nil {
+                            Text("Legacy verifier facts are shown as unknown-contract evidence, never promoted to an evidence-backed pass.")
+                                .font(.caption2).foregroundStyle(StatusPalette.warn)
+                        }
+                    }
                 }
                 inspectorSection("CAUSE") {
                     if let key = signal.correlationKey, !key.isEmpty {

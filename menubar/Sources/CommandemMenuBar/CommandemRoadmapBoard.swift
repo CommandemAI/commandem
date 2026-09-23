@@ -22,6 +22,8 @@ enum CommandemRoadmapBoard {
         let tasksDone: Int?
         let tasksTotal: Int?
         let due: String?
+        var gateID: String? = nil
+        var gateReadiness: String? = nil
         // Newest mission-thread comment (additive, mission 289): feeds the home
         // "Recent notes" strip. Optional so an older CLI decodes fine.
         var lastComment: String? = nil
@@ -36,6 +38,8 @@ enum CommandemRoadmapBoard {
             case workingDir = "working_dir"
             case tasksDone = "tasks_done"
             case tasksTotal = "tasks_total"
+            case gateID = "gate_id"
+            case gateReadiness = "gate_readiness"
             case lastComment = "last_comment"
             case lastCommentAt = "last_comment_at"
         }
