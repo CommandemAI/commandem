@@ -6,7 +6,7 @@ import XCTest
 final class ContextualSettingsTests: XCTestCase {
     func testSettingsSectionsHaveStableUniqueDestinations() {
         XCTAssertEqual(SettingsSection.allCases.map(\.rawValue), [
-            "agents", "work-modes", "security", "chat-defaults", "audio", "appearance",
+            "agents", "work-modes", "security", "chat-defaults", "audio", "notifications", "appearance",
             "layout", "projects", "mobile", "keyboard", "system",
         ])
         XCTAssertEqual(Set(SettingsSection.allCases.map(\.rawValue)).count,
@@ -17,6 +17,8 @@ final class ContextualSettingsTests: XCTestCase {
         XCTAssertEqual(SettingsSection.agents.title, "Profiles")
         XCTAssertEqual(SettingsSection.security.title, "Security")
         XCTAssertEqual(SettingsSection.security.icon, "shield.lefthalf.filled")
+        XCTAssertEqual(SettingsSection.notifications.title, "Notifications")
+        XCTAssertEqual(SettingsSection.notifications.icon, "bell.badge")
     }
 
     func testConfigurationDestinationsStaySmallAndDirect() {

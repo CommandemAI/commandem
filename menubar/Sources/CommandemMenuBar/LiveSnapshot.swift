@@ -283,7 +283,7 @@ enum LiveSnapshot {
             // section group, proving the sidebar selection swaps content.
             model.pendingWindowCommand = "settings"
             await settle(0.8)
-            for (i, tab) in ["chat-defaults", "audio", "agents", "appearance", "layout", "system"].enumerated() {
+            for (i, tab) in ["chat-defaults", "audio", "notifications", "agents", "appearance", "layout", "system"].enumerated() {
                 UserDefaults.standard.set(tab, forKey: "commandem.settingsTab")
                 await settle(0.5)
                 capture(String(format: "live-%02d-settings-%@", i + 2, tab))
