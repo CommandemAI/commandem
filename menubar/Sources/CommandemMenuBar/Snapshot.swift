@@ -2220,6 +2220,27 @@ enum Snapshot {
             .padding()
         }
 
+        // Mission 546: a quota refusal and a declared Profile transition must
+        // explain themselves in the two causal run surfaces.
+        trace("44b-profile-failover")
+        shot("44b-profile-failover", into: dir, size: CGSize(width: 760, height: 250)) {
+            VStack(spacing: 10) {
+                AgentRunRow(run: AgentRunJSON(
+                    run_id: "quota-run", project: "Commandem", task: "finish release checks",
+                    phase: "failed", model: "gpt-5", account: "work",
+                    fallback_account: nil, failover_from: nil,
+                    quota_reset_at: "2026-09-23T14:30:00Z", reason: "quota_exhausted",
+                    out_tokens: nil, started_at: nil, live: nil), live: false, onKill: {})
+                ReceiptRow(receipt: ReceiptJSON(
+                    project: "Commandem", task: "finish release checks", kind: "autopilot",
+                    model: "gpt-5", account: "personal", fallback_account: "personal",
+                    failover_from: "work", quota_reset_at: "2026-09-23T14:30:00Z",
+                    reason: "verified", turns: 4, cost_usd: nil, duration_s: 94,
+                    verify_fails: nil, run_id: "quota-run", branch: nil, diff_stat: nil,
+                    finished_at: "2026-09-23T13:12:00Z"))
+            }.padding()
+        }
+
         // The review-shaped change surface (mission 167): the card that now
         // leads the Diff tab, fixture-populated (the harness never shells
         // commandem; fixture skips the .task loads by construction).

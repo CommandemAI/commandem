@@ -89,10 +89,11 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 	}
 	sid, err := runAgentTurn(ctx, agent, opts, resumeID, task, emit)
 	if err != nil {
-		return text.String(), sid, costUSD, err
+		return text.String(), sid, costUSD, ClassifyQuotaError(agent.Name(), account, err)
 	}
 	if turnErr != "" {
-		return text.String(), sid, costUSD, fmt.Errorf("%s: %s", agent.Name(), turnErr)
+		return text.String(), sid, costUSD, ClassifyQuotaError(agent.Name(), account,
+			fmt.Errorf("%s: %s", agent.Name(), turnErr))
 	}
 	return text.String(), sid, costUSD, nil
 }
