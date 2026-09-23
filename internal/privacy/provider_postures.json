@@ -1,5 +1,5 @@
 {
-  "revision": "2026-09-23.1",
+  "revision": "2026-09-23.2",
   "facts": [
     {
       "provider": "anthropic",
@@ -36,6 +36,108 @@
       ],
       "retention_caveats": [
         "Explicit feedback or permission may make submitted material eligible for model improvement."
+      ],
+      "expires_at": "2026-12-22T00:00:00Z"
+    },
+    {
+      "provider": "openai",
+      "product_family": "consumer",
+      "auth_family": "subscription",
+      "status": "unknown",
+      "evidence": [
+        {
+          "source_url": "https://openai.com/policies/how-your-data-is-used-to-improve-model-performance/",
+          "source_revision": "2026-03-13",
+          "observed_fact": "OpenAI says content from individual services may be used to train models and offers opt-out and Temporary Chat controls; Commandem cannot read the account setting or Codex environment-sharing control.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "Temporary Chat and model-improvement controls do not establish the state of an ordinary Codex session that Commandem launches.",
+        "Codex environment-sharing is a separate provider-owned control."
+      ],
+      "settings_url": "https://privacy.openai.com/",
+      "expires_at": "2026-12-22T00:00:00Z"
+    },
+    {
+      "provider": "openai",
+      "product_family": "business",
+      "auth_family": "managed",
+      "status": "verified_no_training",
+      "evidence": [
+        {
+          "source_url": "https://openai.com/business-data/",
+          "source_revision": "checked-2026-09-23",
+          "observed_fact": "OpenAI says ChatGPT Business, Enterprise, Edu, Healthcare, Teachers, and API inputs and outputs are not used for training by default; explicit opt-in is available.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "Explicit opt-in can make submitted data available for model improvement.",
+        "Data retention and third-party tool handling are separate from model-training posture."
+      ],
+      "expires_at": "2026-12-22T00:00:00Z"
+    },
+    {
+      "provider": "openai",
+      "product_family": "api",
+      "auth_family": "api_key",
+      "status": "verified_no_training",
+      "evidence": [
+        {
+          "source_url": "https://platform.openai.com/docs/models/default-usage-policies-by-endpoint",
+          "source_revision": "checked-2026-09-23",
+          "observed_fact": "OpenAI says API inputs and outputs are not used to train models unless the organization explicitly opts in.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "Default abuse-monitoring logs may retain customer content for up to 30 days unless an approved retention control applies.",
+        "Some endpoints retain application state independently of training use and are not eligible for zero data retention."
+      ],
+      "expires_at": "2026-12-22T00:00:00Z"
+    },
+    {
+      "provider": "gemini",
+      "product_family": "unpaid_api",
+      "auth_family": "api_key",
+      "status": "training_eligible",
+      "evidence": [
+        {
+          "source_url": "https://ai.google.dev/gemini-api/terms",
+          "source_revision": "checked-2026-09-23",
+          "observed_fact": "Google says content and generated responses from unpaid Gemini API and AI Studio services may be used to improve products and machine-learning technologies, with possible human review.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "Google warns not to submit sensitive, confidential, or personal information to Unpaid Services.",
+        "EEA, Switzerland, and UK users receive the Paid Services data-use terms even for unpaid access, so region-specific evidence may permit a stricter posture later."
+      ],
+      "expires_at": "2026-12-22T00:00:00Z"
+    },
+    {
+      "provider": "gemini",
+      "product_family": "paid_api",
+      "auth_family": "api_key",
+      "status": "verified_no_training",
+      "evidence": [
+        {
+          "source_url": "https://ai.google.dev/gemini-api/terms",
+          "source_revision": "checked-2026-09-23",
+          "observed_fact": "Google says prompts and responses from Paid Services are not used to improve its products.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        },
+        {
+          "source_url": "https://ai.google.dev/gemini-api/docs/zdr",
+          "source_revision": "checked-2026-09-23",
+          "observed_fact": "Google documents separate abuse-monitoring, grounding, state, file, and cache retention paths for paid Gemini API use.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "Prompts and responses may be logged for a limited period for abuse monitoring.",
+        "Grounding, Interactions, Live, File, and caching features have separate retention behavior and may prevent zero data retention."
       ],
       "expires_at": "2026-12-22T00:00:00Z"
     }

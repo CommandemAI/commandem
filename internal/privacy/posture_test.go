@@ -50,3 +50,27 @@ func TestProviderPostureRegistryUnknownAndDefensiveCopy(t *testing.T) {
 		t.Fatal("Registry returned mutable shared evidence")
 	}
 }
+
+func TestProviderPostureRegistryBaseline(t *testing.T) {
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		provider string
+		product  string
+		auth     string
+		want     Status
+	}{
+		{"openai", "consumer", "subscription", StatusUnknown},
+		{"openai", "business", "managed", StatusVerifiedNoTraining},
+		{"openai", "api", "api_key", StatusVerifiedNoTraining},
+		{"gemini", "unpaid_api", "api_key", StatusTrainingEligible},
+		{"gemini", "paid_api", "api_key", StatusVerifiedNoTraining},
+	}
+	for _, test := range tests {
+		t.Run(test.provider+"/"+test.product, func(t *testing.T) {
+			got := Evaluate(test.provider, test.product, test.auth, now)
+			if got.Status != test.want || got.Reason != "current_policy_evidence" || len(got.Evidence) == 0 {
+				t.Fatalf("Evaluate() = %#v, want status %q with current evidence", got, test.want)
+			}
+		})
+	}
+}
