@@ -10,6 +10,7 @@ package codex
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -314,6 +315,11 @@ func SearchSessionsAt(home, workingDir string) ([]sessiongraph.ConvSession, erro
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
+		// The cwd sits in the leading session_meta line: check it before the
+		// full parse, or every project re-reads every (possibly huge) rollout.
+		if filepath.Clean(rolloutCwd(path)) != want {
+			return nil
+		}
 		if cs, cwd, ok := parseConvFile(path); ok && filepath.Clean(cwd) == want {
 			out = append(out, cs)
 		}
@@ -342,13 +348,23 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 	var cwd, eventFirstUser, modernFirstUser string
 	var eventTurns, modernTurns []sessiongraph.ConvTurn
 
-	for n := 0; sc.Scan() && n < parseCapLines; n++ {
+	// No line cap here, unlike parseReader: one codex exec thread can run for
+	// days (a 41k-line, 387MB rollout on 2026-09-23), and a head-only cap
+	// dropped every recent turn AND dated the session to its first day, so
+	// search could not find the day's work at all. Tool-call lines dominate
+	// such files, so a byte pre-filter skips them before any JSON decode, and
+	// only the newest maxConvTurns turns are kept.
+	for sc.Scan() {
+		raw := sc.Bytes()
+		if !convCandidate(raw) {
+			continue
+		}
 		var line struct {
 			Timestamp string          `json:"timestamp"`
 			Type      string          `json:"type"`
 			Payload   json.RawMessage `json:"payload"`
 		}
-		if json.Unmarshal(sc.Bytes(), &line) != nil {
+		if json.Unmarshal(raw, &line) != nil {
 			continue
 		}
 		ts, _ := time.Parse(time.RFC3339Nano, line.Timestamp)
@@ -390,7 +406,7 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			if text == "" {
 				continue
 			}
-			eventTurns = append(eventTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			eventTurns = appendBounded(eventTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
 			if role == "user" && eventFirstUser == "" {
 				if mp := sessiongraph.MeaningfulPrompt(text); mp != "" {
 					eventFirstUser = mp
@@ -401,7 +417,7 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 			if !ok {
 				continue
 			}
-			modernTurns = append(modernTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
+			modernTurns = appendBounded(modernTurns, sessiongraph.ConvTurn{Role: role, Text: text, TS: ts})
 			if role == "user" && modernFirstUser == "" {
 				modernFirstUser = sessiongraph.MeaningfulPrompt(text)
 			}
@@ -427,4 +443,58 @@ func parseConvReader(r io.Reader, idFallback string) (sessiongraph.ConvSession, 
 	}
 	cs.Title = trunc(firstUser, 60)
 	return cs, cwd, true
+}
+
+// maxConvTurns bounds one session's in-memory turns for conversation search;
+// the newest are kept because that is what a search is usually for.
+const maxConvTurns = 4000
+
+func appendBounded(turns []sessiongraph.ConvTurn, t sessiongraph.ConvTurn) []sessiongraph.ConvTurn {
+	turns = append(turns, t)
+	if len(turns) > maxConvTurns {
+		turns = turns[len(turns)-maxConvTurns:]
+	}
+	return turns
+}
+
+// convCandidate is a cheap byte test for lines that can carry session
+// metadata or a conversation turn. False positives are decoded and rejected
+// normally; it only has to never reject a real turn.
+func convCandidate(raw []byte) bool {
+	switch {
+	case bytes.Contains(raw, []byte(`"session_meta"`)):
+		return true
+	case bytes.Contains(raw, []byte(`"user_message"`)), bytes.Contains(raw, []byte(`"agent_message"`)):
+		return true
+	case bytes.Contains(raw, []byte(`"response_item"`)):
+		// Quotes inside message text are always escaped, so an unescaped
+		// "type":"message" can only be the item's own type field.
+		return bytes.Contains(raw, []byte(`"type":"message"`))
+	}
+	return false
+}
+
+// rolloutCwd reads only the leading lines of a rollout for its session cwd.
+func rolloutCwd(path string) string {
+	f, err := os.Open(path)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	for n := 0; sc.Scan() && n < 20; n++ {
+		if !bytes.Contains(sc.Bytes(), []byte(`"session_meta"`)) {
+			continue
+		}
+		var line struct {
+			Payload struct {
+				Cwd string `json:"cwd"`
+			} `json:"payload"`
+		}
+		if json.Unmarshal(sc.Bytes(), &line) == nil {
+			return line.Payload.Cwd
+		}
+	}
+	return ""
 }
