@@ -75,22 +75,44 @@ enum MascotPalette {
 // DockTile: the badge half of the same lesson (sweep finding #1). The
 // badge assignment is the identical main-thread hop into the Dock that
 // applicationIconImage was, driven by the SAME flapping attention count.
+@MainActor
 enum DockTile {
     private static var current: String?
     private static var lastApplied = Date.distantPast
-    private static var pending: String??
+    private static var pending: String?
+    private static var generation = 0
     private static let minGap: TimeInterval = 3
 
     static func apply(badge: String?) {
-        guard badge != current else { return }
         let now = Date()
+        // Clearing is never throttled. More importantly, invalidate every
+        // queued non-empty count so an older delayed write cannot repaint a
+        // badge after Clear All.
+        if badge == nil {
+            generation &+= 1
+            pending = nil
+            current = nil
+            lastApplied = now
+            NSApp.dockTile.badgeLabel = nil
+            return
+        }
+        guard badge != current else {
+            // Returning to the already-painted value cancels a different
+            // queued value; the latest request always wins.
+            if pending != nil {
+                generation &+= 1
+                pending = nil
+            }
+            return
+        }
+        if pending == badge { return }
         guard now.timeIntervalSince(lastApplied) >= minGap else {
-            let had = pending != nil
-            pending = .some(badge)
-            guard !had else { return }
+            generation &+= 1
+            let request = generation
+            pending = badge
             let delay = minGap - now.timeIntervalSince(lastApplied)
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                guard let want = pending else { return }
+                guard request == generation, let want = pending else { return }
                 pending = nil
                 current = want
                 lastApplied = Date()
@@ -98,6 +120,8 @@ enum DockTile {
             }
             return
         }
+        generation &+= 1
+        pending = nil
         current = badge
         lastApplied = now
         NSApp.dockTile.badgeLabel = badge
