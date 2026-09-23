@@ -1,0 +1,100 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
+
+var nudgeNonAlnum = regexp.MustCompile(`[^A-Za-z0-9]+`)
+
+// seedOwnedSession makes commandem the OWNER of a claude session for the
+// fixture project: a transcript on disk under the fake HOME whose basename is
+// the session id, plus the agent store's LastChatSession pointing at it. That
+// pair is the whole ownership rule (claude.OwnedSessionIDAt), so a nudge can
+// resume it instead of refusing the session as external.
+func seedOwnedSession(t *testing.T, home, workingDir, project, id, tail string) {
+	t.Helper()
+	dir := filepath.Join(home, ".claude", "projects", nudgeNonAlnum.ReplaceAllString(workingDir, "-"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	goalAt := time.Now().Add(-3 * time.Hour).UTC().Format(time.RFC3339)
+	replyAt := time.Now().Add(-2 * time.Hour).UTC().Format(time.RFC3339)
+	lines := []string{
+		`{"type":"user","cwd":"` + workingDir + `","timestamp":"` + goalAt + `","uuid":"u1","message":{"role":"user","content":"finish the policy migration"}}`,
+		`{"type":"assistant","timestamp":"` + replyAt + `","uuid":"a1","message":{"role":"assistant","model":"claude-sonnet-5","content":[{"type":"text","text":"` + tail + `"}]}}`,
+	}
+	path := filepath.Join(dir, id+".jsonl")
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.SetLastChatSession(project, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestNudgeOutcomeLine pins the instrument, not the nudge: a `commandem nudge`
+// that actually sends a turn must leave ONE outcome line behind describing what
+// it decided and what the turn produced. Trigger (2026-09-23 audit): the CLI
+// nudge and the GUI loop both spent quota and recorded nothing, so "did the
+// nudge un-stick it" was unanswerable. Claude is a fixture binary pinned via
+// COMMANDEM_CLAUDE_BIN, so this spends no quota.
+func TestNudgeOutcomeLine(t *testing.T) {
+	dir := roleFixture(t, "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	t.Setenv("COMMANDEM_AGENT_MEM_MB", "0")
+	seedOwnedSession(t, home, dir, "role-fixture", "sess-owned", "I moved the first three call sites onto the new matcher.")
+
+	binDir := t.TempDir()
+	bin := filepath.Join(binDir, "claude-fixture")
+	script := "#!/bin/sh\nprintf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"picked the work back up\",\"session_id\":\"sess-owned\",\"total_cost_usd\":0.01}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	if code, out, diag := roleVerb(t, "nudge", "role-fixture", "--yes", "--max-turns", "1"); code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out, diag)
+	}
+
+	got := readAutoContinueOutcomes(0)
+	if len(got) != 1 {
+		t.Fatalf("want exactly one outcome line, got %d: %+v", len(got), got)
+	}
+	o := got[0]
+	if o.Source != "cli" {
+		t.Errorf("source = %q, want cli", o.Source)
+	}
+	if o.Project != "role-fixture" {
+		t.Errorf("project = %q", o.Project)
+	}
+	if o.Decision != "continue" {
+		t.Errorf("decision = %q, want continue", o.Decision)
+	}
+	// Composer must name where the WORDS came from; with no explicit message
+	// the continuation is composed, never "custom".
+	if o.Composer != "composed" {
+		t.Errorf("composer = %q, want composed", o.Composer)
+	}
+	// The state is what makes the line evidence rather than a bare timestamp:
+	// an unclassified nudge cannot be judged later.
+	if o.State == "" {
+		t.Error("state is empty")
+	}
+	if o.TS == "" {
+		t.Error("ts is empty")
+	}
+}

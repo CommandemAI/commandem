@@ -84,7 +84,13 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	// An explicit message overrides the composed continuation.
 	continuation := strings.TrimSpace(strings.Join(args[1:], " "))
 	kindLabel := ""
+	// Outcome-instrument inputs, derived from the SAME tail the composer reads
+	// (never a second transcript pass). Defaults are the honest ones for an
+	// explicit message: the words are the user's, nothing was classified.
+	composer, kindName, state := "custom", "custom", "unknown"
+	turnDidWorkBefore := false
 	if continuation == "" {
+		composer = "composed"
 		// STATE-AWARE continuation (parity with the app's auto-continue): read
 		// the session's tail (seek-read, sessions run 100MB+), carry the
 		// standing goal, classify the agent's last reply. Falls back to the
@@ -122,7 +128,10 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 				}
 				continuation = composed
 				kindLabel = " [" + kind.Label() + "]"
+				kindName = string(kind)
 			}
+			state = nudgeSessionState(turns, goal, continuationpkg.Tail(lastAssistant), owned, time.Now())
+			turnDidWorkBefore = tailDidWork(turns)
 		}
 	}
 
@@ -197,14 +206,32 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		}
 	}
 	for i := 0; i < turns; i++ {
+		remaining := turns - i - 1
+		outcome := AutoContinueOutcome{
+			Project:           cfg.Name,
+			SessionID:         resumeID,
+			Source:            "cli",
+			Composer:          composer,
+			Kind:              kindName,
+			State:             state,
+			TurnDidWorkBefore: turnDidWorkBefore,
+			Remaining:         remaining,
+			DecisionSource:    "rule",
+		}
 		if agents.StopRequested() || (runRecord != nil && runHalted(runRecord.RunID)) {
 			fmt.Println("commandem: stopped (`commandem kill`).")
+			outcome.Decision, outcome.HaltReason = "halt_waiting", "kill"
+			appendAutoContinueOutcome(outcome)
 			break
 		}
 		if maxBudget > 0 && totalCost >= maxBudget {
 			fmt.Printf("commandem: budget cap $%.2f reached after %d turn(s).\n", maxBudget, sent)
+			outcome.Decision, outcome.HaltReason = "halt_done", "cap"
+			appendAutoContinueOutcome(outcome)
 			break
 		}
+		outcome.Decision = "continue"
+		turnStart := time.Now()
 		// RunTurn applies the RiskyToolDenylist floor + the per-turn single-flight
 		// quota flock; allowWeb=false and a nil allowlist keep the full floor.
 		turn := autopilot.TurnFunc(func(ctx context.Context, task, resume string) (string, string, float64, error) {
@@ -229,10 +256,13 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		}
 		result, session, cost, err := turn(ctx, task, resumeID)
 		totalCost += cost
+		outcome.ConsultCostUSD = 0
 		if err != nil {
 			if runRecord != nil {
 				applyLimitOutcome(runRecord, err, limitRule)
 			}
+			outcome.Decision, outcome.HaltReason = "fallback", "error"
+			appendAutoContinueOutcome(outcome)
 			if strings.Contains(err.Error(), "No conversation found") {
 				fmt.Fprintf(os.Stderr,
 					"commandem: session %s is live-held (an active chat?), so it can't be resumed to nudge.\n"+
@@ -264,6 +294,20 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		}
 		sent++
 		fmt.Printf("commandem: nudged %s (turn %d) -- %s\n", cfg.Name, sent, oneLine(truncate(result, 200)))
+		// next_turn is the half that makes the log EVIDENCE rather than a
+		// record of intent: it is filled from the turn this continuation
+		// produced, and left null when the transcript could not be read (an
+		// absent measurement, never a fabricated zero).
+		if n, ok := countToolUsesAfter(selected.Home, cfg.WorkingDir, session, turnStart); ok {
+			outcome.NextTurn = &AutoContinueNextTurn{
+				ToolUses:  n,
+				DurationS: time.Since(turnStart).Seconds(),
+			}
+		}
+		if autopilot.ContainsSentinel(result) {
+			outcome.HaltReason = "done_phrase"
+		}
+		appendAutoContinueOutcome(outcome)
 		resumeID = session
 		if autopilot.ContainsSentinel(result) {
 			fmt.Println("commandem: agent signaled done.")
