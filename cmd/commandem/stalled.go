@@ -28,6 +28,10 @@ type StalledSession struct {
 	Idle        string `json:"idle"`
 	SessionID   string `json:"session_id,omitempty"`
 	Suggestion  string `json:"suggestion"`
+	// State is rules.SessionState: "waiting_on_agent" (you spoke, the agent
+	// went silent) | "idle_after_reply" (the agent finished a step and
+	// nothing moved). Additive; a non-claude row leaves it empty.
+	State string `json:"state,omitempty"`
 	// Source is which agent produced the session: "claude" (default, omitted for
 	// back-compat) | "codex" | "gemini". A non-claude session is ALWAYS external
 	// (adopt-only): commandem folds it into the ONE attention view but can't
@@ -41,7 +45,8 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 		if muted, _ := isMuted(p, st, now); muted {
 			continue
 		}
-		if !rules.Stalled(p) {
+		state := rules.SessionState(p, now)
+		if state == rules.StateParked {
 			continue
 		}
 		var sess, role, model string
@@ -53,6 +58,9 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 			}
 			model = p.Claude.LastModel
 		}
+		if state == rules.StateIdleAfterReply {
+			role = "assistant"
+		}
 		d := rules.StallElapsed(p)
 		out = append(out, StalledSession{
 			Project:     p.Name,
@@ -63,6 +71,7 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 			Idle:        formatDuration(d),
 			SessionID:   sess,
 			Suggestion:  rules.Suggest(p),
+			State:       state,
 		})
 	}
 	return out
@@ -127,6 +136,10 @@ func collectStalledAgentsIndexed(snap *snapshot.Snapshot, st *State, now time.Ti
 func cmdStalled(cmd *cobra.Command, args []string) int {
 	scanStart := time.Now()
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	if outcomes, _ := cmd.Flags().GetBool("outcomes"); outcomes {
+		n, _ := cmd.Flags().GetInt("n")
+		return printAutoContinueOutcomes(n, jsonOut)
+	}
 	snap, err := snapshot.Fetch(context.Background())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -174,8 +187,55 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 		if agent == "" {
 			agent = "claude"
 		}
-		fmt.Printf("  %-20s %-7s %-8s idle %-6s %s\n", s.Project, agent, owner, s.Idle, s.Suggestion)
+		// The two non-parked states read distinctly: one is waiting on the
+		// AGENT, the other on nobody at all.
+		state := s.State
+		switch state {
+		case rules.StateWaitingOnAgent:
+			state = "agent silent"
+		case rules.StateIdleAfterReply:
+			state = "idle after reply"
+		case "":
+			state = "idle"
+		}
+		fmt.Printf("  %-20s %-7s %-8s %-16s idle %-6s %s\n", s.Project, agent, owner, state, s.Idle, s.Suggestion)
 	}
 	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one: `commandem chat <project>` (add `--agent codex|gemini` for those).")
+	return 0
+}
+
+// printAutoContinueOutcomes is the READ side of the outcome instrument: the
+// tail of every continuation commandem sent, so "did the nudge un-stick it or
+// spend quota for nothing" is answerable from data rather than memory.
+func printAutoContinueOutcomes(n int, jsonOut bool) int {
+	if n <= 0 {
+		n = 20
+	}
+	items := readAutoContinueOutcomes(n)
+	if jsonOut {
+		return emitJSON(map[string]any{"outcomes": items, "count": len(items)})
+	}
+	if len(items) == 0 {
+		fmt.Println("No auto-continue outcomes recorded yet.")
+		fmt.Println("They are written by `commandem nudge` and the app's auto-continue loop.")
+		return 0
+	}
+	fmt.Printf("Auto-continue outcomes (%d most recent):\n\n", len(items))
+	for _, o := range items {
+		work := "dry"
+		if o.TurnDidWorkBefore {
+			work = "worked"
+		}
+		next := ""
+		if o.NextTurn != nil {
+			next = fmt.Sprintf(" -> %d tool use(s)", o.NextTurn.ToolUses)
+		}
+		halt := ""
+		if o.HaltReason != "" {
+			halt = " halt=" + o.HaltReason
+		}
+		fmt.Printf("  %-20s %-18s %-16s %-11s prev:%-6s %s%s%s\n",
+			truncate(o.TS, 20), truncate(o.Project, 18), o.State, o.Kind, work, o.Decision, next, halt)
+	}
 	return 0
 }
