@@ -1068,6 +1068,24 @@ enum Snapshot {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
+        // The real chat context header at the width used by the owner's split
+        // screenshot. Render only its snapshot seam so no provider process or
+        // transcript task starts. The project identity must retain a readable
+        // line while Loadout / Privacy / Profile / conversation occupy their
+        // own responsive row below it.
+        trace("21i-chat-context-header")
+        shot("21i-chat-context-header", into: dir,
+             size: CGSize(width: 700, height: 92)) {
+            ChatPaneView(
+                project: "Commandem release orchestration", model: m,
+                chat: CommandemChat(), mode: .constant("default"),
+                chatModel: .constant("gpt-5.6-sol"),
+                chatEffort: .constant("high"), chatAgent: .constant("codex"),
+                chatWorkbench: .constant(false), pick: .constant(.auto),
+                reloadNonce: .constant(0))
+                .chatContextHeader
+        }
+
         // Campaign detail now owns the editable definition-of-done field.
         // Render the sheet directly so its editor and the mission document below
         // it are both checked without opening an interactive presentation.
