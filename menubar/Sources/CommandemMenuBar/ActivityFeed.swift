@@ -505,10 +505,9 @@ struct KindPill: View {
     }
 }
 
-/// Linkifies roadmap mission refs ("<project>#<n>") in feed text (Mission 272).
-/// Pure + mirrored on Go's roadmap.ParseRef: the LAST '#' splits, the index
-/// must be a positive number, and the link is the commandem://roadmap deep
-/// link CommandemApp.onOpenURL already routes to the mission.
+/// Linkifies durable `<project>@m-id` Mission refs and legacy `<project>#<n>`
+/// aliases in feed text. Both become the commandem://roadmap deep link that
+/// CommandemApp routes to the same Mission.
 enum ActivityRefLink {
     /// The project-context overload (272 leg 2): commit trailers name a bare
     /// mission ("Mission: 411" / legacy "Phase: 411" / "Ticket: 7") whose project is the EVENT's, so a
@@ -534,15 +533,23 @@ enum ActivityRefLink {
 
     static func attributed(_ s: String) -> AttributedString {
         var out = AttributedString(s)
-        guard s.contains("#"),
-              let re = try? NSRegularExpression(pattern: #"([A-Za-z0-9][A-Za-z0-9_.-]*)#([0-9]+)"#)
+        guard s.contains("#") || s.contains("@m-"),
+              let re = try? NSRegularExpression(pattern: #"([A-Za-z0-9][A-Za-z0-9_.-]*)(?:#([0-9]+)|@(m-[0-9a-f]{8}))"#)
         else { return out }
         let ns = s as NSString
         for m in re.matches(in: s, range: NSRange(location: 0, length: ns.length)) {
             let project = ns.substring(with: m.range(at: 1))
-            let n = ns.substring(with: m.range(at: 2))
-            guard let n1 = Int(n), n1 >= 1,
-                  let url = URL(string: "commandem://roadmap/\(project)/\(n1)"),
+            let numberRange = m.range(at: 2)
+            let idRange = m.range(at: 3)
+            let token: String
+            if numberRange.location != NSNotFound {
+                let n = ns.substring(with: numberRange)
+                guard let n1 = Int(n), n1 >= 1 else { continue }
+                token = String(n1)
+            } else if idRange.location != NSNotFound {
+                token = ns.substring(with: idRange)
+            } else { continue }
+            guard let url = URL(string: "commandem://roadmap/\(project)/\(token)"),
                   let swiftRange = Range(m.range, in: s),
                   let attrRange = out.range(of: String(s[swiftRange])) else { continue }
             out[attrRange].link = url

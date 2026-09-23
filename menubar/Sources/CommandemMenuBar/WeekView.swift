@@ -10,13 +10,19 @@ enum CommandemWeek {
     }
     struct Mission: Decodable, Identifiable, Equatable {
         let project: String
+        let missionID: String?
         let index: Int
         let title: String
         let status: String
         let note: String?
         let due: String?
-        var id: String { "\(project)#\(index)" }
-        var ref: String { id }
+        var id: String { "\(project)\t\(missionID ?? String(index))" }
+        var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
+
+        private enum CodingKeys: String, CodingKey {
+            case project, index, title, status, note, due
+            case missionID = "id"
+        }
     }
 
     struct Commitment: Decodable, Identifiable, Equatable {

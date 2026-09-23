@@ -28,6 +28,13 @@ final class ChatMissionRefLinkTests: XCTestCase {
         XCTAssertTrue(ls.contains("commandem://roadmap/claimer/1"))
     }
 
+    func testLinkifiesDurableMissionRefs() {
+        TranscriptDoc.knownProjectNames = ["commandem"]
+        let s = NSMutableAttributedString(string: "continue commandem@m-12abcdef")
+        TranscriptDoc.linkMissionRefs(s)
+        XCTAssertEqual(links(s), ["commandem://roadmap/commandem/m-12abcdef"])
+    }
+
     func testDoesNotLinkifyUnknownProject() {
         TranscriptDoc.knownProjectNames = ["commandem"]
         let s = NSMutableAttributedString(string: "unrelated foo#3 mention")

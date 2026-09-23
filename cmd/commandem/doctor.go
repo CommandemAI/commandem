@@ -347,10 +347,18 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	apply, _ := cmd.Flags().GetBool("apply")
 	asJSON, _ := cmd.Flags().GetBool("json")
 	deps, _ := cmd.Flags().GetBool("deps")
+	missions, _ := cmd.Flags().GetBool("missions")
+	if deps && missions {
+		fmt.Fprintln(os.Stderr, "commandem: doctor --deps and --missions are mutually exclusive.")
+		return 2
+	}
 
 	// --deps is a separate preflight: external tools + auth, not the registry.
 	if deps {
 		return depsAudit(asJSON)
+	}
+	if missions {
+		return cmdDoctorMissions(apply, asJSON)
 	}
 
 	projects, invalid, err := registry.LoadFromCollect(registry.Dir())

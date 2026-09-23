@@ -957,11 +957,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("anonymous", false, "publish: skip GitHub sign-in (submitter unverified).")
 				fs.Bool("reauth", false, "publish: force a fresh GitHub device-flow sign-in.")
 			}, cmdSkills)),
-		fleetWide(leafCobra("doctor", "Audit the registry for stale working_dirs; --apply writes the fixes. --deps preflights external tools.",
+		fleetWide(leafCobra("doctor", "Audit registry state; --deps preflights tools and --missions migrates legacy Mission references.",
 			func(fs *pflag.FlagSet) {
-				fs.Bool("apply", false, "Write the proposed working_dir fixes to the registry.")
+				fs.Bool("apply", false, "Write the proposed registry or Mission-reference fixes.")
 				fs.Bool("deps", false, "Preflight external tools (claude/git/gh/go) + auth instead of the registry.")
-				fs.Bool("json", false, "Emit machine-readable JSON (report only).")
+				fs.Bool("missions", false, "Audit legacy Project#N references; --apply rewrites them to durable Mission IDs.")
+				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdDoctor)),
 		withProjectCompletion(leafCobra("health [pattern]", "Audit engineering hygiene across registered projects.",
 			func(fs *pflag.FlagSet) {
@@ -1117,8 +1118,8 @@ func subcommands() []*cobra.Command {
 			"One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Week snapshot.")
-				fs.String("commit", "", "Commit a roadmap Mission to this ISO week using <project>#<n>.")
-				fs.String("uncommit", "", "Remove a roadmap Mission from this ISO week using <project>#<n>.")
+				fs.String("commit", "", "Commit a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
+				fs.String("uncommit", "", "Remove a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
 			}, cmdWeek),
 		leafCobra("plan",
 			"Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",

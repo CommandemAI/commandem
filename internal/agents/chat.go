@@ -516,7 +516,7 @@ func chatArgs(eff policy.Effective, mode, resumeID string, fork bool, model, eff
 type userTurn struct {
 	Text       string   `json:"text"`
 	Images     []string `json:"images,omitempty"`      // base64 PNG, no data: prefix
-	RoadmapRef string   `json:"roadmap_ref,omitempty"` // canonical Project#N; local graph metadata only
+	RoadmapRef string   `json:"roadmap_ref,omitempty"` // canonical Project@m-id; local graph metadata only
 }
 
 // decisionLine is the other thing the window writes on the proxy
