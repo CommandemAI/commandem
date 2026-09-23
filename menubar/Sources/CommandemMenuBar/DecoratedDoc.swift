@@ -92,6 +92,20 @@ enum DocDecor {
                       width: frags.width, height: used.height)
     }
 
+    /// The stroked path for a card, kept inside TextKit's drawable top edge.
+    ///
+    /// `drawBackground` is clipped to the glyph damage rectangle. The old
+    /// `box.insetBy(dx: 2, dy: -1)` put the top of a 1pt stroke 1.5pt ABOVE
+    /// that rectangle, so AppKit clipped the horizontal top border while the
+    /// side and bottom survived. Every Roadmap card consequently looked like
+    /// an open-top table cell. Keep the stroke's top half exactly on the
+    /// damage boundary; retaining the small bottom outset preserves the
+    /// breathing room the cards already had.
+    static func cardDrawBox(_ box: NSRect) -> NSRect {
+        NSRect(x: box.minX + 2, y: box.minY + 0.5,
+               width: max(0, box.width - 4), height: max(0, box.height + 0.5))
+    }
+
     /// Apply a card over `range` AND indent its content inside the panel.
     ///
     /// Indenting is the fix, not clamping the draw: a clamped capsule would
@@ -166,7 +180,7 @@ final class DecoratedLayoutManager: NSLayoutManager {
                 // per-line rects are unioned into one panel rather than drawn
                 // per line, which would look like stacked stripes.
                 guard let box = self.unionRect(range, tc, origin) else { return }
-                let r = box.insetBy(dx: 2, dy: -1)
+                let r = DocDecor.cardDrawBox(box)
                 let path = NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6)
                 deco.fill.setFill(); path.fill()
                 if let stroke = deco.stroke {

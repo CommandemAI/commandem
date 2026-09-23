@@ -10,7 +10,14 @@ final class WorkModesTests: XCTestCase {
             reason: "fixture")
         XCTAssertEqual(status.compactLabel,
                        "Confidential · Research · Attested No Training")
+        XCTAssertEqual(status.toolbarLabel, "Privacy: Blocked")
         XCTAssertFalse(status.allowsLaunch)
+
+        let allowed = PrivacyPreflight(
+            classification: "internal", account: "research",
+            posture: "unknown", decision: "allow", reason: "fixture")
+        XCTAssertEqual(allowed.toolbarLabel, "Internal · Unknown",
+                       "the header must not repeat the neighboring Profile")
     }
 
     func testBuiltInLoadoutsAreCompleteAndUnique() {

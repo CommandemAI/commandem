@@ -11,6 +11,13 @@ import XCTest
 // parser shared between CommandemChat and the bubble renderer).
 final class CommandemChatPaneTests: XCTestCase {
 
+    func testHeaderProfileValueStaysReadableAndBounded() {
+        XCTAssertEqual(ChatPaneView.compactHeaderValue("default"), "default")
+        let compact = ChatPaneView.compactHeaderValue("example-account")
+        XCTAssertEqual(compact, "example-account…")
+        XCTAssertEqual(compact.count, 18)
+    }
+
     // MARK: - ChatDraftPrefs round-trip
 
     func testChatDraftPrefsSetGetClear() {
