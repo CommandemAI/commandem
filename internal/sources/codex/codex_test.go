@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestSessionsScopedByCwd(t *testing.T) {
@@ -144,5 +145,25 @@ func TestModernResponseMessagesFeedGraphAndSearch(t *testing.T) {
 	cs, cwd, ok := parseConvReader(strings.NewReader(raw), "fallback")
 	if !ok || cwd != wd || len(cs.Turns) != 2 || cs.Turns[0].Role != "user" || cs.Turns[1].Text != "done" {
 		t.Fatalf("modern search parse = %+v cwd=%q ok=%v", cs, cwd, ok)
+	}
+}
+
+// A long exec thread keeps its newest turns: a head-only line cap once dropped
+// everything past line 2000 and dated the session to its first day.
+func TestParseConvReaderKeepsTailOfLongSession(t *testing.T) {
+	var b strings.Builder
+	b.WriteString(`{"timestamp":"2026-09-21T10:00:00Z","type":"session_meta","payload":{"id":"long","cwd":"/r"}}` + "\n")
+	tool := `{"timestamp":"2026-09-21T10:00:01Z","type":"response_item","payload":{"type":"custom_tool_call_output","output":"mentions \"type\":\"message\" escaped"}}` + "\n"
+	for i := 0; i < 5000; i++ {
+		b.WriteString(tool)
+	}
+	b.WriteString(`{"timestamp":"2026-09-23T22:00:00Z","type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"clear board messages"}]}}` + "\n")
+	b.WriteString(`{"timestamp":"2026-09-23T22:01:00Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"mentions \"custom_tool_call\" in prose"}]}}` + "\n")
+	cs, _, ok := parseConvReader(strings.NewReader(b.String()), "long")
+	if !ok || len(cs.Turns) != 2 {
+		t.Fatalf("turns = %+v ok=%v, want the 2 tail turns", cs.Turns, ok)
+	}
+	if cs.Turns[0].Text != "clear board messages" || !cs.LastActivity.Equal(time.Date(2026, 9, 23, 22, 1, 0, 0, time.UTC)) {
+		t.Fatalf("tail lost: first=%q last=%v", cs.Turns[0].Text, cs.LastActivity)
 	}
 }
