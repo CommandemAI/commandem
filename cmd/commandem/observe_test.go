@@ -252,3 +252,38 @@ func TestObserveHealthCollapsed(t *testing.T) {
 		}
 	}
 }
+
+func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, run := range []*agents.AgentRun{
+		{RunID: "exhausted", Project: "P", Task: "first", Agent: "codex", Account: "work",
+			Phase: agents.Failed, Reason: "quota_exhausted", QuotaResetAt: "2026-09-23T14:30:00Z", EnqueuedAt: now},
+		{RunID: "failed-over", Project: "P", Task: "second", Agent: "codex", Account: "personal",
+			FallbackAccount: "personal", FailoverFrom: "work", Phase: agents.Done, Reason: "verified", EnqueuedAt: now},
+	} {
+		if err := store.PutRun(run); err != nil {
+			t.Fatal(err)
+		}
+	}
+	signals, err := collectRunSignals(context.Background(), now)
+	if err != nil || len(signals) != 2 {
+		t.Fatalf("signals = %+v, err = %v", signals, err)
+	}
+	byID := map[string]observeSignal{}
+	for _, signal := range signals {
+		byID[signal.ID] = signal
+	}
+	if got := byID["run:exhausted"]; got.Severity != "critical" || got.Provider != "codex" ||
+		got.Account != "work" || !strings.Contains(got.Evidence, "14:30") {
+		t.Fatalf("exhausted signal = %+v", got)
+	}
+	if got := byID["run:failed-over"]; got.Severity != "warning" ||
+		!strings.Contains(got.Evidence, "work -> personal") {
+		t.Fatalf("failover signal = %+v", got)
+	}
+}

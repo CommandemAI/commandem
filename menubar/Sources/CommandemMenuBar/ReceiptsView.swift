@@ -160,6 +160,13 @@ struct ReceiptRow: View, Equatable {
                 Text("\(vf) verify rejection(s) before completion")
                     .font(.caption2).foregroundStyle(StatusPalette.warn)
             }
+            if let from = r.failover_from, !from.isEmpty, let account = r.account {
+                Label("Declared failover: \(from) → \(account)", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption2).foregroundStyle(StatusPalette.warn)
+            }
+            if r.reason == "quota_exhausted" {
+                Text(r.quotaResetLabel).font(.caption2).foregroundStyle(StatusPalette.bad)
+            }
         }
         .padding(10)
         .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
@@ -172,7 +179,7 @@ private func receiptReasonColor(_ reason: String) -> Color {
     switch reason {
     case "done": return StatusPalette.good
     case "verified": return StatusPalette.good
-    case "error": return StatusPalette.bad
+    case "error", "quota_exhausted": return StatusPalette.bad
     case "verify-failed": return StatusPalette.bad
     case "max-turns", "budget": return StatusPalette.warn
     default: return .secondary
@@ -208,6 +215,9 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let kind: String
     let model: String?
     var account: String? = nil
+    var fallback_account: String? = nil
+    var failover_from: String? = nil
+    var quota_reset_at: String? = nil
     let reason: String
     let turns: Int?
     let cost_usd: Double?
@@ -221,7 +231,8 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     var id: String { finished_at + project + task }
 
     func matches(_ lowercasedQuery: String) -> Bool {
-        let fields: [String?] = [project, reason, task, model, account, run_id, branch]
+        let fields: [String?] = [project, reason, task, model, account, fallback_account,
+                                 failover_from, quota_reset_at, run_id, branch]
         return fields
             .compactMap { $0?.lowercased() }
             .contains { $0.contains(lowercasedQuery) }
@@ -242,12 +253,18 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
         case "done": return "done"
         case "verified": return "verified"
         case "error": return "error"
+        case "quota_exhausted": return "quota exhausted"
         case "verify-failed": return "verify failed"
         case "max-turns": return "turn cap"
         case "budget": return "budget cap"
         case "stopped": return "stopped"
         default: return reason
         }
+    }
+
+    var quotaResetLabel: String {
+        guard let reset = quota_reset_at, !reset.isEmpty else { return "Provider did not report a reset time." }
+        return "Quota reset: \(reset)"
     }
 
     var costLabel: String {

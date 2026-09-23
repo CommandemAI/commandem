@@ -244,13 +244,27 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 			severity = "healthy"
 		}
 		evidence := "queue phase " + string(run.Phase)
+		if run.Reason == "quota_exhausted" {
+			severity = "critical"
+			evidence = "Profile " + run.Account + " exhausted provider quota"
+			if run.QuotaResetAt != "" {
+				evidence += "; reset " + run.QuotaResetAt
+			}
+		} else if run.FailoverFrom != "" {
+			severity = "warning"
+			evidence = "quota failover " + run.FailoverFrom + " -> " + run.Account
+			if run.QuotaResetAt != "" {
+				evidence += "; exhausted window reset " + run.QuotaResetAt
+			}
+		}
 		if run.Err != "" {
 			evidence += ": " + secrets.Apply(run.Err)
 		}
 		out = append(out, observeSignal{
 			ID: "run:" + run.RunID, Source: "runs", Kind: "run", State: string(run.Phase), Severity: severity,
 			Summary: run.Task, Evidence: evidence, ObservedAt: observed, FreshUntil: now.Add(observeSourceTTL("runs")),
-			Project: run.Project, Agent: run.Agent, Node: run.Node, CorrelationKey: "project:" + run.Project,
+			Project: run.Project, Agent: run.Agent, Provider: run.Agent, Account: run.Account,
+			Node: run.Node, CorrelationKey: "project:" + run.Project,
 			References: signalRefs(observeReference{Kind: "run", ID: run.RunID}), Actions: actions,
 		})
 	}
@@ -503,11 +517,27 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 		if receipt.VacuousVerify || receipt.TestsRestored > 0 {
 			state, severity = "integrity-warning", "critical"
 		}
+		if receipt.Reason == "quota_exhausted" {
+			state, severity = "quota_exhausted", "critical"
+		} else if receipt.FailoverFrom != "" {
+			state, severity = "quota-failover", "warning"
+		}
 		id := receipt.RunID
 		if id == "" {
 			id = stableSignalID("anonymous", receipt.Project, receipt.Task, receipt.FinishedAt.Format(time.RFC3339Nano))
 		}
 		evidence := receipt.Reason
+		if receipt.Reason == "quota_exhausted" {
+			evidence = "Profile " + receipt.Account + " exhausted provider quota"
+			if receipt.QuotaResetAt != "" {
+				evidence += "; reset " + receipt.QuotaResetAt
+			}
+		} else if receipt.FailoverFrom != "" {
+			evidence = "declared quota failover " + receipt.FailoverFrom + " -> " + receipt.Account
+			if receipt.QuotaResetAt != "" {
+				evidence += "; exhausted window reset " + receipt.QuotaResetAt
+			}
+		}
 		if receipt.GradeDetail != "" {
 			evidence = receipt.GradeDetail
 		}
@@ -519,6 +549,7 @@ func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]obser
 			ID: "receipt:" + id, Source: "receipts", Kind: "receipt", State: state, Severity: severity,
 			Summary: receipt.Task, Evidence: evidence, ObservedAt: signalTime(receipt.FinishedAt, now),
 			FreshUntil: signalTime(receipt.FinishedAt, now).Add(30 * 24 * time.Hour), Project: receipt.Project,
+			Account:        receipt.Account,
 			CorrelationKey: "project:" + receipt.Project,
 			References:     refs,
 			Actions:        signalActions("open"),

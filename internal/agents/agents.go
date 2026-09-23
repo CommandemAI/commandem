@@ -851,7 +851,8 @@ func runClaudeTurnAt(ctx context.Context, workingDir, task, mode, model, effort,
 		return "", "", 0, lerr
 	}
 	defer release()
-	return runClaudeTurnLockedAt(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, account, agentHome)
+	result, session, costUSD, err = runClaudeTurnLockedAt(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, account, agentHome)
+	return result, session, costUSD, ClassifyQuotaError("claude", account, err)
 }
 
 // runClaudeTurnLocked is runClaudeTurn WITHOUT the single-flight Acquire.
