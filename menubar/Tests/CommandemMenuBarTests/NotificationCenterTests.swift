@@ -80,6 +80,23 @@ final class NotificationCenterTests: XCTestCase {
     }
 
     @MainActor
+    func testBoardContextActionDisablesAfterSharedReadProjection() throws {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let data = try JSONSerialization.data(withJSONObject: [
+            "id": "board-1", "from": "api", "to": "you", "kind": "note",
+            "body": "ready", "at": "2026-09-23T01:00:00Z", "read": false,
+        ])
+        store.boardMessages = [try JSONDecoder().decode(CommandemBoard.Message.self,
+                                                         from: data)]
+
+        XCTAssertTrue(store.hasUnreadBoardMessages)
+        store.applyReadIDs(["board-1"])
+        XCTAssertFalse(store.hasUnreadBoardMessages,
+                       "toolbar and context-menu clear actions share this projection")
+    }
+
+    @MainActor
     func testVisibleItemsMemoizedAcrossReads() {
         let (store, defaults, suite) = isolatedStore()
         defer { defaults.removePersistentDomain(forName: suite) }
