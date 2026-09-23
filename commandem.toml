@@ -7233,6 +7233,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Bind accounts per provider in roles and Loadouts with a declared fallback"
+    done = true
 
   [[mission.task]]
     title = "Report quota exhaustion as an explicit reason with account and reset time; record any failover"
@@ -7243,4 +7244,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 Codex slice 1-2. Trigger/evidence: unattended runs could only use the default provider identity, causing turn-1 quota failures and leaving receipts unable to name whose quota or privacy posture applied. Mechanism: the account field stopped at interactive ChatOpts and never crossed unattended verbs or durable run records. Change: added validated --account dispatch across enqueue/autopilot/orchestrate/conduct/runner/nudge, preserved stored-run selection, bound child process homes, and stamped runs, receipts, queue/web/fleet/evidence JSON, usage caches, and UI rows. Effect: fake Codex receives the selected CODEX_HOME; an unknown Profile exits 2 before spawn; persisted attribution survives every audited projection. Verification: go test ./... passes; Swift sources parse and the optional-account decoder probe passes, while the full Swift/UI snapshot gate is environment-blocked before product compilation because Xcode 27 lacks the separately installed Metal toolchain. Confidence: high for explicit/stored dispatch and Go wire contracts; role/Loadout binding, quota_exhausted, and declared failover remain pending."
     at = "2026-09-23T06:39:45Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex — Trigger: unattended runs had no durable role-to-Profile binding and silent identity switching would change billing and privacy posture. Evidence: role JSON previously carried only agent/model/effort and Loadouts only had one interactive account. Mechanism: dispatch could resolve only an explicit flag or provider default. Change: role bindings now persist validated primary and declared fallback Profiles; Loadouts configure them per provider and generate exact roles-set commands; dispatch precedence is explicit flag > role Profile > provider default. Effect: focused Go and Swift suites pass, the full Go suite passes, and snapshot 26c-loadout-profiles pins the scrollable UI. Confidence: binding and preflight validation are proven; quota classification and actual fallback execution remain pending and no identity switch occurs yet."
+    at = "2026-09-23T07:01:29Z"
 # <<< commandem roadmap <<<

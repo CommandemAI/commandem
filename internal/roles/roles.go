@@ -20,7 +20,14 @@ const (
 	Trivial  Role = "trivial"
 )
 
-type Binding struct{ Agent, Model, Effort string }
+type Binding struct {
+	Agent, Model, Effort string
+	// Account and FallbackAccount are non-secret provider Profile names. They
+	// travel with the role binding so unattended dispatch can resolve identity
+	// without consulting app-only state. The fallback is declarative here;
+	// runtime failover remains an explicit, separately receipted operation.
+	Account, FallbackAccount string
+}
 
 // All returns the built-in roles in display order.
 func All() []Role { return []Role{Super, Worker, Research, Trivial} }
@@ -37,7 +44,8 @@ func (r Role) Valid() bool {
 // Parse accepts an agent with an optional model. Split only once because model
 // identifiers may themselves contain slashes (for example local model paths).
 func Parse(value string) (Binding, error) {
-	value, effort, hasEffort := strings.Cut(strings.TrimSpace(value), "@")
+	parts := strings.Split(strings.TrimSpace(value), ";")
+	value, effort, hasEffort := strings.Cut(parts[0], "@")
 	agent, model, _ := strings.Cut(value, "/")
 	agent = strings.ToLower(strings.TrimSpace(agent))
 	if agent != "local" && agent != "apple" {
@@ -48,7 +56,25 @@ func Parse(value string) (Binding, error) {
 	if hasEffort && !ValidEffort(agent, effort) {
 		return Binding{}, fmt.Errorf("invalid effort %q for %s", effort, agent)
 	}
-	return Binding{Agent: agent, Model: strings.TrimSpace(model), Effort: effort}, nil
+	binding := Binding{Agent: agent, Model: strings.TrimSpace(model), Effort: effort}
+	seen := map[string]bool{}
+	for _, raw := range parts[1:] {
+		key, val, ok := strings.Cut(strings.TrimSpace(raw), "=")
+		val = strings.TrimSpace(val)
+		if !ok || val == "" || seen[key] {
+			return Binding{}, fmt.Errorf("invalid role binding attribute %q", raw)
+		}
+		seen[key] = true
+		switch key {
+		case "account":
+			binding.Account = val
+		case "fallback":
+			binding.FallbackAccount = val
+		default:
+			return Binding{}, fmt.Errorf("unknown role binding attribute %q", key)
+		}
+	}
+	return binding, nil
 }
 
 // Resolve selects manifest > global > default. Invalid hand-edited bindings
@@ -122,6 +148,12 @@ func (b Binding) String() string {
 	}
 	if b.Effort != "" {
 		s += "@" + b.Effort
+	}
+	if b.Account != "" {
+		s += ";account=" + b.Account
+	}
+	if b.FallbackAccount != "" {
+		s += ";fallback=" + b.FallbackAccount
 	}
 	return s
 }

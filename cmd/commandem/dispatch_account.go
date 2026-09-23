@@ -1,9 +1,11 @@
 package main
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/roles"
 )
 
 // dispatchAccount is the non-secret result of resolving one provider Profile.
@@ -37,11 +39,32 @@ func resolveDispatchAccount(agent, requested string) (dispatchAccount, error) {
 }
 
 func bindDispatchAccount(row roleRow, requested string) (roleRow, error) {
-	selected, err := resolveDispatchAccount(row.Agent, requested)
+	primary := strings.TrimSpace(requested)
+	if primary == "" {
+		primary = row.Account
+	}
+	selected, err := resolveDispatchAccount(row.Agent, primary)
 	if err != nil {
 		return row, err
 	}
 	row.Account = selected.Name
 	row.accountHome = selected.Home
+	if row.FallbackAccount != "" {
+		fallback, err := resolveDispatchAccount(row.Agent, row.FallbackAccount)
+		if err != nil {
+			return row, fmt.Errorf("fallback: %w", err)
+		}
+		if fallback.Name == row.Account {
+			return row, fmt.Errorf("fallback account %q is the selected primary account", fallback.Name)
+		}
+		row.FallbackAccount = fallback.Name
+		row.fallbackHome = fallback.Home
+	}
 	return row, nil
+}
+
+func validateRoleAccounts(binding roles.Binding) error {
+	row := roleRow{Agent: binding.Agent, Account: binding.Account, FallbackAccount: binding.FallbackAccount}
+	_, err := bindDispatchAccount(row, binding.Account)
+	return err
 }

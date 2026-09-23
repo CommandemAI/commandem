@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -58,6 +59,25 @@ func TestRolesVerbJSON(t *testing.T) {
 	}
 	if prefs.Settings.Roles["worker"] != "codex/gpt-5-codex" {
 		t.Fatal(prefs)
+	}
+	if _, err := agentaccount.Add("codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agentaccount.Add("codex", "personal"); err != nil {
+		t.Fatal(err)
+	}
+	run("roles", "set", "worker", "codex/gpt-5-codex@high", "--account", "work", "--fallback-account", "personal")
+	if got := rows("roles")[1]; got.Account != "work" || got.FallbackAccount != "personal" || got.Effort != "high" {
+		t.Fatal(got)
+	}
+	if err := json.Unmarshal([]byte(run("prefs", "--json")), &prefs); err != nil {
+		t.Fatal(err)
+	}
+	if got := prefs.Settings.Roles["worker"]; got != "codex/gpt-5-codex@high;account=work;fallback=personal" {
+		t.Fatalf("stored role = %q", got)
+	}
+	if code, out := execVerb(t, "roles", "set", "worker", "codex", "--account", "missing"); code != 2 || !strings.Contains(out, "not found") {
+		t.Fatalf("unknown profile: exit %d %s", code, out)
 	}
 	wd := t.TempDir()
 	path := filepath.Join(wd, registry.ManifestName)

@@ -13,13 +13,15 @@ import (
 )
 
 type roleRow struct {
-	Effort      string     `json:"effort,omitempty"`
-	Role        roles.Role `json:"role"`
-	Agent       string     `json:"agent"`
-	Model       string     `json:"model"`
-	Account     string     `json:"account,omitempty"`
-	Source      string     `json:"source"`
-	accountHome string
+	Effort          string     `json:"effort,omitempty"`
+	Role            roles.Role `json:"role"`
+	Agent           string     `json:"agent"`
+	Model           string     `json:"model"`
+	Account         string     `json:"account,omitempty"`
+	FallbackAccount string     `json:"fallback_account,omitempty"`
+	Source          string     `json:"source"`
+	accountHome     string
+	fallbackHome    string
 }
 
 func cmdRoles(cmd *cobra.Command, args []string) int {
@@ -35,6 +37,8 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	account, _ := cmd.Flags().GetString("account")
+	fallbackAccount, _ := cmd.Flags().GetString("fallback-account")
 	task := len(args) > 0 && args[0] == "set-task"
 	set := len(args) > 0 && (args[0] == "set" || task)
 	pattern := ""
@@ -55,9 +59,27 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: unknown role %q (known: super, worker, research, trivial)\n", role)
 			return 2
 		}
-		if _, err := roles.Parse(value); !task && err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		if task && (cmd.Flags().Changed("account") || cmd.Flags().Changed("fallback-account")) {
+			fmt.Fprintln(os.Stderr, "commandem: --account and --fallback-account apply to roles set, not set-task")
 			return 2
+		}
+		if !task {
+			binding, parseErr := roles.Parse(value)
+			if parseErr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %v\n", parseErr)
+				return 2
+			}
+			if cmd.Flags().Changed("account") {
+				binding.Account = account
+			}
+			if cmd.Flags().Changed("fallback-account") {
+				binding.FallbackAccount = fallbackAccount
+			}
+			if err := validateRoleAccounts(binding); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem:", err)
+				return 2
+			}
+			value = binding.String()
 		}
 		if len(args) == 4 {
 			pattern = args[3]
@@ -124,7 +146,8 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 	rows := make([]roleRow, 0, len(roles.All()))
 	for _, role := range roles.All() {
 		binding, source := roles.Resolve(cfg, prefs, role)
-		rows = append(rows, roleRow{Role: role, Agent: binding.Agent, Model: binding.Model, Effort: binding.Effort, Source: source})
+		rows = append(rows, roleRow{Role: role, Agent: binding.Agent, Model: binding.Model, Effort: binding.Effort,
+			Account: binding.Account, FallbackAccount: binding.FallbackAccount, Source: source})
 	}
 	tasks := []taskRoleRow{}
 	for _, kind := range roles.TaskKinds() {
@@ -165,6 +188,12 @@ func cmdRoles(cmd *cobra.Command, args []string) int {
 		}
 		if row.Effort != "" {
 			binding += "@" + row.Effort
+		}
+		if row.Account != "" {
+			binding += " profile=" + row.Account
+		}
+		if row.FallbackAccount != "" {
+			binding += " fallback=" + row.FallbackAccount
 		}
 		fmt.Printf("%-10s %-30s %s\n", row.Role, binding, row.Source)
 	}

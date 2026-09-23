@@ -38,10 +38,11 @@ record carries it.
    omitempty); `queue --json`, `queue --receipts`, `evidence`, and the
    Runs pane show it. `commandem usage` / the Home usage widget attribute
    unattended spend to the account.
-3. **Binding.** `roles set <role> <agent/model@effort>` gains an optional
-   `@account` suffix or `--account`, and a Loadout carries per-provider
-   account choices (Loadouts already carry agent/model/account for chat;
-   dispatch reads the same field).
+3. **Binding.** `roles set <role> <agent/model@effort>` gains `--account`
+   and `--fallback-account`; its persisted binding uses named attributes
+   (`;account=...;fallback=...`) so the existing effort syntax stays
+   unambiguous. A Loadout carries primary and declared fallback choices for
+   each provider, and dispatch reads the binding for the selected role.
 4. **Exhaustion is explicit.** When a provider reports a usage limit at
    turn 1, the run fails with reason `quota_exhausted`, the receipt names
    the account and the reset time, and Monitor raises a signal. Failover
@@ -73,7 +74,7 @@ record carries it.
 
 ## Implementation record
 
-The first two slices are implemented. Every unattended entry point now accepts
+The first three slices are implemented. Every unattended entry point now accepts
 `--account`; a queued run retains its explicit selection; runner dispatch
 prefers that stored selection; and an unknown Profile is refused before a
 provider process starts. The resolved non-secret Profile name is carried by
@@ -81,7 +82,18 @@ provider process starts. The resolved non-secret Profile name is carried by
 Receipts panes, and Claude's per-account usage cache. Existing callers keep
 their default behavior through compatibility wrappers.
 
-The evidence for this slice is the fake-Codex child-environment test, the
-pre-spawn refusal test, run/receipt persistence tests, queue and evidence JSON
-tests, and the full Go suite. Role/Loadout bindings, explicit quota exhaustion,
-and declared failover remain pending; no automatic identity switch exists.
+The evidence for the first two slices is the fake-Codex child-environment test,
+the pre-spawn refusal test, run/receipt persistence tests, queue and evidence
+JSON tests, and the full Go suite.
+
+Role bindings now round-trip primary and fallback Profiles through the role
+registry and `roles --json`. Dispatch resolves explicit flag > role Profile >
+provider default and refuses missing, unsupported, or self-referential fallback
+Profiles before provider execution. Loadouts expose those bindings per provider
+while retaining the legacy interactive Profile as a compatibility default. The
+focused Go and Swift suites cover persistence, precedence, validation, account
+reference replacement, and generated `roles set` commands; the full scrollable
+Loadout editor also has a visual snapshot contract.
+
+Explicit quota exhaustion and execution on the declared fallback remain
+pending. Merely naming a fallback does not switch identity yet.
