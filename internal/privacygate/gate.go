@@ -14,6 +14,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -25,6 +26,10 @@ type Request struct {
 	Prompt       string
 	Unattended   bool
 	Acknowledged bool
+	// PrivacyMode is standard, incognito, or strict. Incognito changes local
+	// retention at the adapter; strict additionally strengthens provider data
+	// use to an attested/verified no-training or local posture here.
+	PrivacyMode string
 	// OpaqueWorkspace means the provider-native client can inspect files in
 	// WorkingDir after spawn. Classification and configured restricted paths
 	// therefore apply even when the current prompt does not name a file.
@@ -88,7 +93,51 @@ func Check(req Request) (Result, error) {
 		scan.RestrictedContext = true
 	}
 	decision := privacy.EvaluateProject(policy, posture.Status, scan)
+	if decision.Decision != privacy.DecisionBlock && strings.EqualFold(req.PrivacyMode, "strict") &&
+		posture.Status != privacy.StatusLocal &&
+		posture.Status != privacy.StatusVerifiedNoTraining &&
+		posture.Status != privacy.StatusAttestedNoTraining {
+		decision.Decision = privacy.DecisionBlock
+		decision.RequiredPosture = privacy.StatusAttestedNoTraining
+		decision.Reason = "Strict Privacy requires a local or no-training Profile"
+	}
 	result := Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scan: scan, Decision: decision}
+	digests, err := privacyreceipt.DigestFindings(scan.Findings)
+	if err != nil {
+		return result, fmt.Errorf("privacy gate: hash content-free findings: %w", err)
+	}
+	unknowns := []string{}
+	if posture.Status == privacy.StatusUnknown {
+		unknowns = append(unknowns, "provider_data_use_unknown")
+	}
+	if req.OpaqueWorkspace {
+		unknowns = append(unknowns, "provider_native_workspace_reads_not_fully_observable")
+	}
+	retention := strings.ToLower(strings.TrimSpace(req.PrivacyMode))
+	if retention == "" {
+		retention = "standard"
+	}
+	if err := privacyreceipt.Append(privacyreceipt.Receipt{
+		DecisionID:       privacyreceipt.NewID(),
+		Project:          project,
+		Classification:   string(decision.Classification),
+		Provider:         req.Provider,
+		Account:          req.Account,
+		ProductFamily:    posture.ProductFamily,
+		Posture:          string(posture.Status),
+		EvidenceRevision: posture.RegistryRevision,
+		Retention:        retention,
+		Decision:         string(decision.Decision),
+		Rule:             decision.Reason,
+		FindingCounts:    scan.Counts,
+		FindingDigests:   digests,
+		Restricted:       scan.RestrictedContext,
+		Acknowledged:     req.Acknowledged && !req.Unattended,
+		Unattended:       req.Unattended,
+		Unknowns:         unknowns,
+	}); err != nil {
+		return result, fmt.Errorf("privacy gate: record content-free receipt: %w", err)
+	}
 	switch decision.Decision {
 	case privacy.DecisionAllow:
 		return result, nil

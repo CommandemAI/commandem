@@ -154,6 +154,8 @@ struct ChatPaneView: View {
     @State var agentAccount = "default"
     @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     @State private var activeWorkModeID = ""
+    @State var privacyMode: PrivacyMode = .standard
+    @State private var privacyPreflight: PrivacyPreflight?
     // Explicit per-pane spoken conversation. It never persists or crosses a
     // project switch; recognition only fills the draft and the user still owns
     // the Send action.
@@ -225,12 +227,14 @@ struct ChatPaneView: View {
 
     // internal (not private): ChatActions' restartOnCurrentSettings resumes by it.
     var effectiveResume: String? {
+        guard !privacyMode.usesEphemeralRetention else { return nil }
         // Shared with the launch pass; saved live sessions are provider-owned.
         return CommandemChat.resumeID(agent: chatAgent, pick: pick, project: project,
                                       preferenceKey: activeSessionPreferenceKey)
     }
 
     var sessionLabel: String {
+        if privacyMode.usesEphemeralRetention { return privacyMode.label }
         switch pick {
         case .auto: return "Most recent"
         case .fresh: return "New conversation"
@@ -267,7 +271,7 @@ struct ChatPaneView: View {
                                             allowOverride: chatAllowOverride)
         let checkout = base + (chatWorkbench ? "|workbench" : "|main")
         let account = AgentAccountPrefs.supports(chatAgent) ? "|account:\(agentAccount)" : ""
-        let identity = checkout + account
+        let identity = checkout + account + "|privacy:\(privacyMode.rawValue)"
         return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
     }
 
@@ -351,6 +355,28 @@ struct ChatPaneView: View {
                 .font(.caption2)
                 .fixedSize()
                 .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
+                DeferredMenu(title: privacyPreflight?.compactLabel ?? privacyMode.label,
+                             accessibilityLabel: "Privacy preflight",
+                             contextItems: {
+                                 [.init(title: "Privacy Settings…") {
+                                     model.openSettings(.security)
+                                 }]
+                             }) {
+                    PrivacyMode.allCases.map { candidate in
+                        DeferredMenu.Item(
+                            title: candidate.label,
+                            checked: candidate == privacyMode,
+                            disabled: chat.busy || !candidate.isSupported(agent: chatAgent)) {
+                                setPrivacyMode(candidate)
+                            }
+                    }
+                }
+                .font(.caption2)
+                .fixedSize()
+                .foregroundStyle(privacyPreflight?.allowsLaunch == false ? Color.orange : Color.secondary)
+                .help((privacyPreflight.map {
+                    "Privacy preflight: \($0.compactLabel). \($0.reason)"
+                } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
                 if AgentAccountProfiles.supports(chatAgent) {
                     DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account",
                                  contextItems: {
@@ -916,8 +942,9 @@ struct ChatPaneView: View {
             // spawned a brand-new session and the current one "disappeared"
             // (field report 2026-08-22). Captured BEFORE stop() in case teardown
             // clears it; a fresh chat with no turn yet has no id and falls back.
-            let resumeTarget = chat.restartResume(agent: chatAgent, pick: pick, project: project,
-                                                  account: agentAccount)
+            let resumeTarget = privacyMode.usesEphemeralRetention ? nil
+                : chat.restartResume(agent: chatAgent, pick: pick, project: project,
+                                     account: agentAccount)
             chat.stop()
             chat.controlKey = chatKey
             chat.start(commandemPath: model.commandemPath, project: project,
@@ -925,6 +952,7 @@ struct ChatPaneView: View {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench,
+                       privacyMode: privacyMode,
                        handoffFromSession: pendingAgentHandoff?.targetAgent == chatAgent
                            ? pendingAgentHandoff?.sourceSession : nil,
                        handoffFromAgent: pendingAgentHandoff?.targetAgent == chatAgent
@@ -949,6 +977,7 @@ struct ChatPaneView: View {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench,
+                       privacyMode: privacyMode,
                        handoffFromSession: pendingAgentHandoff?.targetAgent == chatAgent
                            ? pendingAgentHandoff?.sourceSession : nil,
                        handoffFromAgent: pendingAgentHandoff?.targetAgent == chatAgent
@@ -1010,6 +1039,11 @@ struct ChatPaneView: View {
                 await ChatProviderModels.refreshCodex(commandemPath: model.commandemPath,
                                                       account: agentAccount)
             }
+        }
+        .task(id: "privacy-preflight|\(project)|\(chatAgent)|\(agentAccount)|\(model.commandemPath ?? "")") {
+            privacyPreflight = await PrivacyPreflight.fetch(
+                commandemPath: model.commandemPath, project: project,
+                agent: chatAgent, account: agentAccount)
         }
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
@@ -1108,8 +1142,9 @@ struct ChatPaneView: View {
         // project swap (and on disappear) so a switch can't lose it.
         .onAppear {
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
             if loadedDraftKey != key {
-                draft = ChatDraftPrefs.draft(for: key)
+                draft = privacyMode.usesEphemeralRetention ? "" : ChatDraftPrefs.draft(for: key)
                 loadedDraftKey = key
             }
             consumePendingDraft()
@@ -1133,10 +1168,13 @@ struct ChatPaneView: View {
             draftSaveTask?.cancel()
             pendingAgentHandoff = nil
             if !loadedDraftKey.isEmpty {
-                ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
+                if !privacyMode.usesEphemeralRetention {
+                    ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
+                }
             }
             let key = chat.registryPreferenceKey.isEmpty ? newProject : chat.registryPreferenceKey
-            draft = ChatDraftPrefs.draft(for: key)
+            let nextPrivacyMode = PrivacyModePrefs.effective(project: newProject, paneKey: key)
+            draft = nextPrivacyMode.usesEphemeralRetention ? "" : ChatDraftPrefs.draft(for: key)
             showAllHistory = false
             expandedTools.removeAll()
             spokenTurnLoop = false
@@ -1146,6 +1184,7 @@ struct ChatPaneView: View {
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: newProject, preferenceKey: key) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: newProject, paneKey: key) ?? ""
+            privacyMode = nextPrivacyMode
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
@@ -1155,6 +1194,11 @@ struct ChatPaneView: View {
         .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
+            privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemPrivacyModeChanged)) { _ in
+            let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
         }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()
@@ -1162,7 +1206,9 @@ struct ChatPaneView: View {
             draftSaveTask = Task { [key] in
                 try? await Task.sleep(nanoseconds: 400_000_000)
                 if Task.isCancelled { return }
-                ChatDraftPrefs.setDraft(v, for: key)
+                if !privacyMode.usesEphemeralRetention {
+                    ChatDraftPrefs.setDraft(v, for: key)
+                }
             }
             scheduleNudge()
         }
@@ -1184,7 +1230,11 @@ struct ChatPaneView: View {
         .onDisappear {
             draftSaveTask?.cancel()
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-            ChatDraftPrefs.setDraft(draft, for: key)
+            if privacyMode.usesEphemeralRetention {
+                ChatDraftPrefs.setDraft("", for: key)
+            } else {
+                ChatDraftPrefs.setDraft(draft, for: key)
+            }
         }
     }
 
@@ -1233,8 +1283,24 @@ struct ChatPaneView: View {
         }
         UserDefaults.standard.set(workMode.integrations, forKey: WorkModeStore.integrationPaneKey(key))
         UserDefaults.standard.set(workMode.id, forKey: WorkModeStore.paneActiveKey(key))
+        PrivacyModePrefs.set(workMode.privacyMode, paneKey: key)
+        privacyMode = workMode.privacyMode
         activeWorkModeID = workMode.id
         NotificationCenter.default.post(name: .commandemWorkModeChanged, object: workMode.id)
+    }
+
+    private func setPrivacyMode(_ value: PrivacyMode) {
+        guard value.isSupported(agent: chatAgent) else {
+            chat.notice = "\(value.label) is unavailable for \(ChatAgentPrefs.label(chatAgent)); no verified ephemeral adapter exists."
+            return
+        }
+        let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        if value.usesEphemeralRetention {
+            pick = .fresh
+            ChatDraftPrefs.setDraft("", for: key)
+        }
+        PrivacyModePrefs.set(value, paneKey: key)
+        privacyMode = value
     }
 
     @MainActor private func refreshWorkbench() async {

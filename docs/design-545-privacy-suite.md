@@ -387,6 +387,27 @@ each has a verified ephemeral conversation mechanism. The additive chat hello
 field exposes active Incognito state for the UI slice without confusing it
 with provider data-use posture.
 
+The integrated Privacy surface is now implemented. Security owns the default
+privacy mode and routes directly to Profile evidence and Loadout presets;
+Loadouts persist Standard, Incognito, or Strict Privacy; the Dock menu can
+switch the default without opening the app. Each composer resolves pane,
+project, then global mode, shows a content-free preflight chip with the project
+classification, selected Profile, and observed posture, and starts private
+modes as fresh conversations. Private drafts and transcript caches are not
+written, provider/model auto-routing is disabled, and unsupported adapters are
+both disabled in the picker and refused at the Go boundary. Monitor has a
+Privacy scope, while Replay correlates privacy decisions to a run and states
+when conversational evidence was deliberately purged.
+
+Every launch decision and Incognito purge now writes a bounded 0600 JSONL
+privacy receipt. Receipts contain the decision identity, classification,
+provider/Profile, posture evidence revision, egress and retention mode, rule,
+counts, installation-salted finding digests, acknowledgement state, and named
+unknowns—never prompts, matched values, response text, or raw paths. A failed
+receipt write fails the launch closed. The ledger retains 500 records; tests
+prove a credential match is represented only by its count/digest and an
+Incognito prompt/attachment is absent after verified End and Purge.
+
 ## Acceptance gates
 
 - A stale policy source or changed/unknown credential family becomes `unknown`;

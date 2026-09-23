@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sessiontrace"
@@ -53,17 +54,18 @@ type replayEvent struct {
 	Detail   map[string]any `json:"detail,omitempty"`
 }
 type replaySnapshot struct {
-	SchemaVersion      int                     `json:"schema_version"`
-	GeneratedAt        time.Time               `json:"generated_at"`
-	Run                agents.AgentRun         `json:"run"`
-	Receipt            *agents.Receipt         `json:"receipt"`
-	Gate               any                     `json:"gate"`
-	ContextManifestRef *string                 `json:"context_manifest_ref"`
-	Events             []replayEvent           `json:"events"`
-	Limits             []replayLimit           `json:"limits"`
-	Sources            map[string]replaySource `json:"sources"`
-	Truncated          bool                    `json:"truncated"`
-	Dropped            int                     `json:"dropped,omitempty"`
+	SchemaVersion      int                      `json:"schema_version"`
+	GeneratedAt        time.Time                `json:"generated_at"`
+	Run                agents.AgentRun          `json:"run"`
+	Receipt            *agents.Receipt          `json:"receipt"`
+	Gate               any                      `json:"gate"`
+	ContextManifestRef *string                  `json:"context_manifest_ref"`
+	Privacy            []privacyreceipt.Receipt `json:"privacy"`
+	Events             []replayEvent            `json:"events"`
+	Limits             []replayLimit            `json:"limits"`
+	Sources            map[string]replaySource  `json:"sources"`
+	Truncated          bool                     `json:"truncated"`
+	Dropped            int                      `json:"dropped,omitempty"`
 }
 
 func cmdReplay(cmd *cobra.Command, args []string) int {
@@ -101,7 +103,7 @@ func cmdReplay(cmd *cobra.Command, args []string) int {
 func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot, error) {
 	started := time.Now()
 	now := time.Now().UTC()
-	out := replaySnapshot{SchemaVersion: 1, GeneratedAt: now, Events: []replayEvent{}, Limits: []replayLimit{}, Sources: map[string]replaySource{}}
+	out := replaySnapshot{SchemaVersion: 1, GeneratedAt: now, Events: []replayEvent{}, Limits: []replayLimit{}, Privacy: []privacyreceipt.Receipt{}, Sources: map[string]replaySource{}}
 	store, err := agents.LoadStore()
 	if err != nil {
 		return out, err
@@ -163,7 +165,41 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 			break
 		}
 	}
-	if out.Receipt != nil && out.Receipt.SessionID != "" && workingDir != "" {
+	privacyStart := time.Now()
+	privacyRecords, privacyErr := privacyreceipt.Recent(500)
+	privateRetention := false
+	if privacyErr != nil {
+		out.Sources["privacy"] = replaySource{CapturedAt: now, Error: privacyErr.Error()}
+	} else {
+		windowEnd := out.Run.EndedAt
+		if windowEnd.IsZero() {
+			windowEnd = now
+		}
+		for _, record := range privacyRecords {
+			if record.Project != out.Run.Project || record.Timestamp.Before(out.Run.EnqueuedAt.Add(-time.Second)) || record.Timestamp.After(windowEnd.Add(time.Minute)) {
+				continue
+			}
+			if out.Run.Account != "" && record.Account != "" && record.Account != out.Run.Account {
+				continue
+			}
+			out.Privacy = append(out.Privacy, record)
+			if record.Retention == "incognito" || record.Retention == "strict" {
+				privateRetention = true
+			}
+			add(replayEvent{ID: "run:" + runID + ":privacy:" + record.DecisionID,
+				TS: record.Timestamp, Source: "privacy", Kind: "privacy", Actor: "commandem",
+				Parent: "run:" + runID + ":started", Grade: "observed", Relation: "authorized-effect",
+				Summary: "privacy " + record.Decision + ": " + record.Rule,
+				Ref:     &replayRef{Kind: "privacy_receipt", ID: record.DecisionID},
+				Detail: map[string]any{"classification": record.Classification, "posture": record.Posture,
+					"retention": record.Retention, "finding_counts": record.FindingCounts}})
+		}
+		out.Sources["privacy"] = replaySource{CapturedAt: now, DurationMS: time.Since(privacyStart).Milliseconds(), Count: len(out.Privacy)}
+	}
+	if privateRetention {
+		out.Limits = append(out.Limits, replayLimit{Code: "conversation_purged_by_privacy_mode", Detail: "Incognito deliberately retained only content-free Privacy receipts"})
+	}
+	if !privateRetention && out.Receipt != nil && out.Receipt.SessionID != "" && workingDir != "" {
 		traceStart := time.Now()
 		found := false
 		var sessionErr error

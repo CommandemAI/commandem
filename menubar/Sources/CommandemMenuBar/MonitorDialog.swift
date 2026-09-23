@@ -280,6 +280,7 @@ struct MonitorView: View {
                 scopeButton("Needs action", .action, "exclamationmark.circle", count: count(in: .action))
                 scopeButton("Runs", .runs, "bolt.horizontal.circle", count: count(in: .runs))
                 scopeButton("Providers", .providers, "gauge.with.dots.needle.67percent", count: count(in: .providers))
+                scopeButton("Privacy", .privacy, "lock.shield", count: count(in: .privacy))
                 scopeButton("Fleet nodes", .fleet, "network", count: count(in: .fleet))
                 scopeButton("Services", .services, "antenna.radiowaves.left.and.right", count: count(in: .services))
                 scopeButton("Projects", .projects, "folder", count: count(in: .projects))

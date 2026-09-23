@@ -49,7 +49,8 @@ extension ChatPaneView {
                        mode: mode, resume: nil,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench, noSeed: true)
+                       workbench: chatWorkbench, noSeed: true,
+                       privacyMode: privacyMode)
         }
     }
 
@@ -66,7 +67,8 @@ extension ChatPaneView {
                        mode: mode, resume: nil,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench, noSeed: true)
+                       workbench: chatWorkbench, noSeed: true,
+                       privacyMode: privacyMode)
         }
     }
 
@@ -91,8 +93,9 @@ extension ChatPaneView {
     // resuming this same conversation. The brief delay lets the stopped
     // process flush its session file so the resume finds the latest state.
     func restartOnCurrentSettings() {
-        let sid = chat.restartResume(agent: chatAgent, pick: pick, project: project,
-                                     account: agentAccount)
+        let sid = privacyMode.usesEphemeralRetention ? nil
+            : chat.restartResume(agent: chatAgent, pick: pick, project: project,
+                                 account: agentAccount)
         chat.stop()
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -100,7 +103,8 @@ extension ChatPaneView {
                        mode: mode, resume: sid ?? effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench)
+                       workbench: chatWorkbench,
+                       privacyMode: privacyMode)
         }
     }
 
@@ -122,7 +126,8 @@ extension ChatPaneView {
                    mode: mode, resume: effectiveResume,
                    model: chatModel, effort: chatEffort, agent: chatAgent,
                    account: agentAccount,
-                   workbench: chatWorkbench)
+                   workbench: chatWorkbench,
+                   privacyMode: privacyMode)
     }
 
     func stopGenerating() {
@@ -144,7 +149,8 @@ extension ChatPaneView {
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench)
+                       workbench: chatWorkbench,
+                       privacyMode: privacyMode)
         }
     }
 
@@ -153,6 +159,10 @@ extension ChatPaneView {
     // from this session's id with fork=true. The original session is left on
     // disk untouched; the chat continues in the new branch.
     func forkConversation() {
+        guard !privacyMode.usesEphemeralRetention else {
+            chat.notice = "Fork is unavailable in (privacyMode.label) because it would retain or reload conversation state."
+            return
+        }
         guard chat.supportsAction("fork", agent: chatAgent) else {
             chat.notice = "Fork is not supported by this chat agent."; return
         }
@@ -164,7 +174,8 @@ extension ChatPaneView {
                        mode: mode, resume: sid, fork: true,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench)
+                       workbench: chatWorkbench,
+                       privacyMode: privacyMode)
             model.flash("Forked conversation; original kept")
         }
     }
@@ -174,6 +185,10 @@ extension ChatPaneView {
     // original session is untouched; on any failure it degrades to a normal
     // send so the message is never lost.
     func editAndRewind(text: String, beforeUserIndex: Int, roadmapRef: String? = nil) {
+        guard !privacyMode.usesEphemeralRetention else {
+            chat.notice = "Rewind is unavailable in (privacyMode.label) because it creates a retained session branch."
+            return
+        }
         guard chat.supportsAction("fork", agent: chatAgent) else {
             chat.notice = "Rewind is unavailable for this agent; sent as a new message."
             chat.send(text, roadmapRef: roadmapRef); return
@@ -199,7 +214,8 @@ extension ChatPaneView {
                        mode: mode, resume: newID,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
-                       workbench: chatWorkbench)
+                       workbench: chatWorkbench,
+                       privacyMode: privacyMode)
             model.flash("Rewound to message \(beforeUserIndex); original kept")
         }
     }

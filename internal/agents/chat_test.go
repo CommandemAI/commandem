@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/policy"
 	"io"
 	"os"
 	"path/filepath"
@@ -15,6 +14,9 @@ import (
 	"testing"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Scarcrux/commandem/internal/policy"
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
 
 // chatArgs must carry the SAME capability floor as claudeArgs (mode +
@@ -727,6 +729,18 @@ func TestIncognitoChatDisablesProviderPersistenceAndPurgesArtifacts(t *testing.T
 		if _, err := os.Stat(filepath.Join(home, "support", rel)); !os.IsNotExist(err) {
 			t.Fatalf("Incognito wrote persistent %s state: %v", rel, err)
 		}
+	}
+	receipts, err := privacyreceipt.Recent(10)
+	if err != nil || len(receipts) < 2 {
+		t.Fatalf("Incognito must retain content-free gate and purge receipts: count=%d err=%v", len(receipts), err)
+	}
+	last := receipts[len(receipts)-1]
+	if last.TriggerKind != "incognito_end" || last.Decision != "purged" || last.Retention != "incognito" {
+		t.Fatalf("final Incognito receipt = %+v", last)
+	}
+	receiptJSON, err := json.Marshal(receipts)
+	if err != nil || strings.Contains(string(receiptJSON), "private turn") || strings.Contains(string(receiptJSON), "QUJD") {
+		t.Fatalf("Incognito receipt leaked conversational content: %s (err=%v)", receiptJSON, err)
 	}
 }
 

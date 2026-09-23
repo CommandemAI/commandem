@@ -120,6 +120,7 @@ struct SettingsWindowView: View {
     // The Full-auto (bypassPermissions) autonomy contract. Redefines what
     // "Full auto" mode does when the agent reaches an outward/irreversible tool.
     @AppStorage("commandem.chatAutonomy") private var chatAutonomy = "standard"
+    @AppStorage(PrivacyModePrefs.globalKey) private var privacyModeRaw = PrivacyMode.standard.rawValue
     // Chat appearance -- previously reachable ONLY from the tray submenu, so the
     // "convenience mirror" claim above had quietly become false. Mirrored here.
     @AppStorage(ChatAppearancePrefs.colorKey) private var bubbleColor = "Blue"
@@ -340,6 +341,28 @@ struct SettingsWindowView: View {
                 Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
                 Toggle("Smart replies (on-device, per turn)", isOn: $smartReplies)
                 Text("Generates tap-to-send replies after each turn using the on-device model. Off by default: it runs ~1-2s of neural-engine work per turn, which can stutter chat input.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            }
+            if showsTab("security") { Section("Privacy") {
+                Picker("Default privacy mode", selection: $privacyModeRaw) {
+                    ForEach(PrivacyMode.allCases) { mode in
+                        Label(mode.label, systemImage: mode.symbol).tag(mode.rawValue)
+                    }
+                }
+                Text((PrivacyMode(rawValue: privacyModeRaw) ?? .standard).explanation)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Button("Profile evidence…") { showAgentModelManager = true }
+                    Button("Loadout presets…") { showLoadouts = true }
+                    Spacer()
+                    Label("\(ChatAgentPrefs.label("claude")) Incognito verified",
+                          systemImage: "checkmark.shield")
+                        .font(.caption).foregroundStyle(.green)
+                }
+                Text("Codex, Gemini, and other provider adapters remain unavailable for Incognito until their artifact inventory and purge behavior are verified. Unsupported starts are blocked, never downgraded silently. Privacy receipts retain decisions without prompt or response content.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

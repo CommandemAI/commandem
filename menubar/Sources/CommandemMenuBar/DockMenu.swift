@@ -71,6 +71,11 @@ extension SnapshotDelegate {
         loadouts.submenu = loadoutMenu()
         menu.addItem(loadouts)
 
+        let privacy = NSMenuItem(title: "Privacy Mode", action: nil, keyEquivalent: "")
+        privacy.image = NSImage(systemSymbolName: "lock.shield", accessibilityDescription: nil)
+        privacy.submenu = privacyMenu()
+        menu.addItem(privacy)
+
         menu.addItem(.separator())
         let open = NSMenuItem(title: "Open Commandem Window",
                               action: #selector(summonFromDock),
@@ -135,6 +140,31 @@ extension SnapshotDelegate {
         return menu
     }
 
+    private func privacyMenu() -> NSMenu {
+        let menu = NSMenu()
+        let selected = PrivacyModePrefs.effective()
+        let agent = ChatAgentPrefs.globalAgent
+        for mode in PrivacyMode.allCases {
+            let item = NSMenuItem(title: mode.label,
+                                  action: #selector(selectPrivacyModeFromDock(_:)),
+                                  keyEquivalent: "")
+            item.target = self
+            item.representedObject = mode.rawValue
+            item.state = mode == selected ? .on : .off
+            item.isEnabled = mode.isSupported(agent: agent)
+            item.toolTip = mode.isSupported(agent: agent)
+                ? mode.explanation
+                : "Unavailable for \(ChatAgentPrefs.label(agent)); no verified ephemeral adapter exists."
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let settings = NSMenuItem(title: "Privacy Settings…",
+                                  action: #selector(managePrivacyFromDock), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
+        return menu
+    }
+
     @objc private func openProjectFromDock(_ item: NSMenuItem) {
         guard let name = item.representedObject as? String,
               let enc = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
@@ -169,6 +199,18 @@ extension SnapshotDelegate {
         }
     }
 
+    @objc private func selectPrivacyModeFromDock(_ item: NSMenuItem) {
+        guard let raw = item.representedObject as? String,
+              let mode = PrivacyMode(rawValue: raw) else { return }
+        let agent = ChatAgentPrefs.globalAgent
+        guard mode.isSupported(agent: agent) else {
+            Self.dockModel?.flash("\(mode.label) is unavailable for \(ChatAgentPrefs.label(agent))")
+            return
+        }
+        PrivacyModePrefs.set(mode)
+        Self.dockModel?.flash("Privacy Mode: \(mode.label)")
+    }
+
     @objc private func manageProfilesFromDock() {
         Self.dockModel?.openConfiguration(.profiles)
         summonFromDock()
@@ -176,6 +218,11 @@ extension SnapshotDelegate {
 
     @objc private func manageLoadoutsFromDock() {
         Self.dockModel?.openConfiguration(.loadouts)
+        summonFromDock()
+    }
+
+    @objc private func managePrivacyFromDock() {
+        Self.dockModel?.openConfiguration(.security)
         summonFromDock()
     }
 

@@ -115,7 +115,7 @@ enum CommandemMonitor {
     }
 
     enum Scope: String, CaseIterable {
-        case all, action, runs, providers, fleet, services, projects
+        case all, action, runs, providers, privacy, fleet, services, projects
     }
 
     enum QuickFilter: String {
@@ -142,6 +142,7 @@ enum CommandemMonitor {
             case .action: scopeMatch = signal.severity == "critical" || signal.severity == "warning"
             case .runs: scopeMatch = signal.kind == "run"
             case .providers: scopeMatch = signal.kind == "capacity"
+            case .privacy: scopeMatch = signal.kind == "privacy" || signal.source == "privacy"
             case .fleet: scopeMatch = signal.kind == "node" || signal.source == "fleet"
             case .services: scopeMatch = signal.kind == "service"
             case .projects: scopeMatch = signal.kind == "project-health"

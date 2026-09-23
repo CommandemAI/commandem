@@ -70,6 +70,11 @@ final class DockMenuTests: XCTestCase {
             XCTAssertNotNil(loadouts.item(withTitle: builtIn.name))
         }
         XCTAssertNotNil(loadouts.item(withTitle: "Manage Loadouts…"))
+        let privacy = try XCTUnwrap(menu.item(withTitle: "Privacy Mode")?.submenu)
+        XCTAssertNotNil(privacy.item(withTitle: "Standard"))
+        XCTAssertNotNil(privacy.item(withTitle: "Incognito"))
+        XCTAssertNotNil(privacy.item(withTitle: "Strict Privacy"))
+        XCTAssertNotNil(privacy.item(withTitle: "Privacy Settings…"))
         XCTAssertNotNil(menu.item(withTitle: "Open Commandem Window"))
     }
 }

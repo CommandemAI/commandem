@@ -35,6 +35,21 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	privacyAck = privacyAck || os.Getenv("COMMANDEM_CHAT_PRIVACY_ACK") == "1"
 	incognitoMode, _ := cmd.Flags().GetBool("incognito")
 	incognitoMode = incognitoMode || os.Getenv("COMMANDEM_CHAT_INCOGNITO") == "1"
+	privacyMode := os.Getenv("COMMANDEM_PRIVACY_MODE")
+	if privacyMode == "" {
+		if incognitoMode {
+			privacyMode = "incognito"
+		} else {
+			privacyMode = "standard"
+		}
+	}
+	if privacyMode != "standard" && privacyMode != "incognito" && privacyMode != "strict" {
+		fmt.Fprintf(os.Stderr, "commandem: invalid privacy mode %q (standard|incognito|strict)\n", privacyMode)
+		return 2
+	}
+	if privacyMode == "incognito" || privacyMode == "strict" {
+		incognitoMode = true
+	}
 	noSeed, _ := cmd.Flags().GetBool("no-seed")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 	// Desktop handoffs use environment fields for app/new-CLI compatibility:
@@ -222,6 +237,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			HandoffFromAgent:    handoffFromAgent,
 			PrivacyAcknowledged: privacyAck,
 			Incognito:           incognitoMode,
+			PrivacyMode:         privacyMode,
 		}, os.Stdin, os.Stdout)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)
@@ -260,6 +276,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		NoSeed:              noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
 		PrivacyAcknowledged: privacyAck,
 		Incognito:           incognitoMode,
+		PrivacyMode:         privacyMode,
 		HandoffFromSession:  handoffFromSession,
 		HandoffFromAgent:    handoffFromAgent,
 	}, os.Stdin, os.Stdout)

@@ -1,6 +1,66 @@
 import Foundation
 import SwiftUI
 
+enum PrivacyMode: String, Codable, CaseIterable, Identifiable {
+    case standard
+    case incognito
+    case strict
+
+    var id: String { rawValue }
+    var label: String {
+        switch self {
+        case .standard: "Standard"
+        case .incognito: "Incognito"
+        case .strict: "Strict Privacy"
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .standard: "shield"
+        case .incognito: "eye.slash"
+        case .strict: "lock.shield.fill"
+        }
+    }
+    var usesEphemeralRetention: Bool { self != .standard }
+    var explanation: String {
+        switch self {
+        case .standard:
+            "Normal local history. The project Data Use Gate still applies."
+        case .incognito:
+            "Fresh session; Commandem-owned conversation artifacts are purged when it ends."
+        case .strict:
+            "Incognito retention plus a no-training or local Profile. Unknown and training-eligible Profiles are blocked."
+        }
+    }
+
+    func isSupported(agent: String) -> Bool {
+        self == .standard || agent == "claude"
+    }
+}
+
+enum PrivacyModePrefs {
+    static let globalKey = "commandem.privacyMode"
+    static func projectKey(_ project: String) -> String { "commandem.privacyMode.project." + project }
+    static func paneKey(_ key: String) -> String { "commandem.privacyMode.pane." + key }
+
+    static func effective(project: String? = nil, paneKey: String? = nil,
+                          defaults: UserDefaults = .standard) -> PrivacyMode {
+        let raw = paneKey.flatMap { defaults.string(forKey: self.paneKey($0)) }
+            ?? project.flatMap { defaults.string(forKey: projectKey($0)) }
+            ?? defaults.string(forKey: globalKey)
+            ?? PrivacyMode.standard.rawValue
+        return PrivacyMode(rawValue: raw) ?? .standard
+    }
+
+    static func set(_ mode: PrivacyMode, project: String? = nil, paneKey: String? = nil,
+                    defaults: UserDefaults = .standard) {
+        if let paneKey { defaults.set(mode.rawValue, forKey: self.paneKey(paneKey)) }
+        else if let project { defaults.set(mode.rawValue, forKey: projectKey(project)) }
+        else { defaults.set(mode.rawValue, forKey: globalKey) }
+        NotificationCenter.default.post(name: .commandemPrivacyModeChanged, object: mode.rawValue)
+    }
+}
+
 /// A Loadout is a reusable execution setup, distinct from an account profile.
 /// Account profiles own credentials; Loadouts only remember a provider
 /// account's non-secret name. The WorkMode type and storage keys remain for
@@ -35,6 +95,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
     var autonomy: String
     var allowElevated: Bool
     var allowOverride: Bool
+    var privacyMode: PrivacyMode
     var showThinking: Bool
     var suggestions: Bool
     var smartReplies: Bool
@@ -62,7 +123,8 @@ struct WorkMode: Codable, Equatable, Identifiable {
          permissionMode: String = "bypassPermissions", roleBindings: [String: String] = [:],
          taskRoles: [String: String] = [:], persona: String = "balanced",
          autonomy: String = "guarded", allowElevated: Bool = false,
-         allowOverride: Bool = false, showThinking: Bool = true,
+         allowOverride: Bool = false, privacyMode: PrivacyMode = .standard,
+         showThinking: Bool = true,
          suggestions: Bool = true, smartReplies: Bool = false,
          themePreset: String = "system", statusPalette: String = "standard",
          controlDensity: String = ControlDensityPrefs.defaultName, voiceID: String = "",
@@ -78,7 +140,8 @@ struct WorkMode: Codable, Equatable, Identifiable {
         self.permissionMode = permissionMode
         self.roleBindings = roleBindings; self.taskRoles = taskRoles; self.persona = persona
         self.autonomy = autonomy; self.allowElevated = allowElevated
-        self.allowOverride = allowOverride; self.showThinking = showThinking
+        self.allowOverride = allowOverride; self.privacyMode = privacyMode
+        self.showThinking = showThinking
         self.suggestions = suggestions; self.smartReplies = smartReplies
         self.themePreset = themePreset; self.statusPalette = statusPalette
         self.controlDensity = controlDensity; self.voiceID = voiceID
@@ -91,7 +154,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
     enum CodingKeys: String, CodingKey {
         case id, name, symbol, summary, builtIn, agent, model, effort, account
         case providerAccounts, providerFallbackAccounts, permissionMode
-        case roleBindings, taskRoles, persona, autonomy, allowElevated, allowOverride
+        case roleBindings, taskRoles, persona, autonomy, allowElevated, allowOverride, privacyMode
         case showThinking, suggestions, smartReplies, themePreset, statusPalette, controlDensity
         case voiceID, speechRate, speechVolume, autoReadResponses, microphoneUID, integrations, shortcuts
     }
@@ -116,6 +179,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
         autonomy = try c.decodeIfPresent(String.self, forKey: .autonomy) ?? "guarded"
         allowElevated = try c.decodeIfPresent(Bool.self, forKey: .allowElevated) ?? false
         allowOverride = try c.decodeIfPresent(Bool.self, forKey: .allowOverride) ?? false
+        privacyMode = try c.decodeIfPresent(PrivacyMode.self, forKey: .privacyMode) ?? .standard
         showThinking = try c.decodeIfPresent(Bool.self, forKey: .showThinking) ?? true
         suggestions = try c.decodeIfPresent(Bool.self, forKey: .suggestions) ?? true
         smartReplies = try c.decodeIfPresent(Bool.self, forKey: .smartReplies) ?? false
@@ -333,6 +397,7 @@ enum WorkModeApplier {
             d.set(mode.autonomy, forKey: "commandem.chatAutonomy")
             d.set(mode.allowElevated, forKey: "commandem.chatAllowElevated")
             d.set(mode.allowOverride, forKey: "commandem.chatAllowOverride")
+            PrivacyModePrefs.set(mode.privacyMode, defaults: d)
             d.set(mode.showThinking, forKey: ChatAppearancePrefs.showThinkingKey)
             d.set(mode.suggestions, forKey: "commandem.chatSuggestions")
             d.set(mode.smartReplies, forKey: "commandem.chatSmartReplies")
@@ -355,6 +420,7 @@ enum WorkModeApplier {
             if AgentAccountPrefs.supports(mode.agent) {
                 AgentAccountPrefs.set(mode.account, agent: mode.agent, for: project)
             }
+            PrivacyModePrefs.set(mode.privacyMode, project: project, defaults: d)
             d.set(mode.integrations, forKey: WorkModeStore.integrationProjectKey(project))
             d.set(mode.id, forKey: WorkModeStore.projectActiveKey(project))
         }
@@ -365,6 +431,7 @@ enum WorkModeApplier {
 
 extension Notification.Name {
     static let commandemWorkModeChanged = Notification.Name("CommandemWorkModeChanged")
+    static let commandemPrivacyModeChanged = Notification.Name("CommandemPrivacyModeChanged")
 }
 
 struct WorkModesManagerView: View {
@@ -580,6 +647,19 @@ struct WorkModesSettingsView: View {
                 }
                 Toggle("Arm elevated commands", isOn: $draft.allowElevated)
                 Toggle("Arm hard-floor override prompts", isOn: $draft.allowOverride)
+                Picker("Privacy mode", selection: $draft.privacyMode) {
+                    ForEach(PrivacyMode.allCases) { mode in
+                        Text(mode.label).tag(mode)
+                    }
+                }
+                Text(draft.privacyMode.explanation)
+                    .font(.caption)
+                    .foregroundStyle(draft.privacyMode.isSupported(agent: draft.agent)
+                        ? Color.secondary : Color.orange)
+                if !draft.privacyMode.isSupported(agent: draft.agent) {
+                    Text("This provider has no verified Incognito adapter. Applying this Loadout will block rather than silently use standard retention.")
+                        .font(.caption).foregroundStyle(.orange)
+                }
                 Toggle("Show thinking updates", isOn: $draft.showThinking)
                 Toggle("Show suggestion chips", isOn: $draft.suggestions)
                 Toggle("Generate smart replies", isOn: $draft.smartReplies)

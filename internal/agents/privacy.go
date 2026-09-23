@@ -15,6 +15,7 @@ func privacyPreflight(opts ChatOpts, provider, prompt string, opaqueWorkspace bo
 		Unattended:      opts.Unattended,
 		Acknowledged:    opts.PrivacyAcknowledged,
 		OpaqueWorkspace: opaqueWorkspace,
+		PrivacyMode:     opts.PrivacyMode,
 	})
 	return err
 }

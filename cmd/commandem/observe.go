@@ -31,6 +31,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/monitor"
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/snapshot"
@@ -39,7 +40,7 @@ import (
 const observeSchemaVersion = 1
 
 var observeSourceOrder = []string{
-	"runs", "approvals", "fleet", "capacity", "services", "health", "notifications", "receipts",
+	"runs", "approvals", "fleet", "capacity", "services", "health", "privacy", "notifications", "receipts",
 }
 
 type observeReference struct {
@@ -95,6 +96,7 @@ func defaultObserveCollectors(receiptLimit int) observeCollectors {
 		"capacity":      collectCapacitySignals,
 		"services":      collectServiceSignals,
 		"health":        collectHealthSignals,
+		"privacy":       collectPrivacySignals,
 		"notifications": collectNotificationSignals,
 		"receipts": func(ctx context.Context, now time.Time) ([]observeSignal, error) {
 			return collectReceiptSignals(ctx, now, receiptLimit)
@@ -110,9 +112,43 @@ func observeSourceTTL(name string) time.Duration {
 		return 5 * time.Minute
 	case "health":
 		return 15 * time.Minute
+	case "privacy":
+		return 24 * time.Hour
 	default:
 		return 45 * time.Second
 	}
+}
+
+func collectPrivacySignals(_ context.Context, now time.Time) ([]observeSignal, error) {
+	receipts, err := privacyreceipt.Recent(100)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]observeSignal, 0, len(receipts))
+	for _, receipt := range receipts {
+		if receipt.Decision != "block" && receipt.Decision != "require_ack" && receipt.Decision != "purge_failed" {
+			continue
+		}
+		severity := "warning"
+		if receipt.Decision == "block" || receipt.Decision == "purge_failed" {
+			severity = "critical"
+		}
+		evidence := receipt.Rule
+		if len(receipt.FindingCounts) > 0 {
+			evidence += fmt.Sprintf("; content-free finding counts %v", receipt.FindingCounts)
+		}
+		out = append(out, observeSignal{
+			ID: "privacy:" + receipt.DecisionID, Source: "privacy", Kind: "privacy",
+			State: receipt.Decision, Severity: severity,
+			Summary:  "Privacy " + receipt.Decision + " · " + receipt.Project + " · " + receipt.Provider + "/" + receipt.Account,
+			Evidence: evidence, ObservedAt: receipt.Timestamp, FreshUntil: receipt.Timestamp.Add(24 * time.Hour),
+			Project: receipt.Project, Provider: receipt.Provider, Account: receipt.Account,
+			CorrelationKey: "privacy:" + receipt.Project + ":" + receipt.Provider + ":" + receipt.Account,
+			References:     signalRefs(observeReference{Kind: "privacy_receipt", ID: receipt.DecisionID}),
+			Actions:        []string{},
+		})
+	}
+	return out, nil
 }
 
 func gatherObserve(ctx context.Context, now time.Time, collectors observeCollectors) observeSnapshot {

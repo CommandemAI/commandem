@@ -509,6 +509,11 @@ final class CommandemChat {
     // current settings).
     var pendingModelSwitch = false
 
+    // Confirmed by the proxy hello, not inferred from a selected control. The
+    // composer can therefore distinguish a requested private start from the
+    // provider actually accepting the no-retention contract.
+    var incognitoActive = false
+
     // The launch parameters of the CURRENT start, so the hello handler can
     // retry the same start once when a specific resume falls back (see the
     // stash site in start()). resumeRetriedFor is the one-shot guard: a second
@@ -525,6 +530,7 @@ final class CommandemChat {
         let account: String
         let workbench: Bool
         let noSeed: Bool
+        let privacyMode: PrivacyMode
     }
     var permissionCommandemPath: String? { lastStartArgs?.commandemPath }
     private var approvalConversationID = UUID().uuidString
@@ -846,6 +852,7 @@ final class CommandemChat {
                resume: String?, fork: Bool = false, model: String = "", effort: String = "",
                agent: String = "claude", account: String = "default",
                workbench: Bool = false, noSeed: Bool = false,
+               privacyMode: PrivacyMode = .standard,
                handoffFromSession: String? = nil, handoffFromAgent: String? = nil) {
         thinkingProvider = agent
         // The soak harness NEVER spawns sessions: it stresses layout with
@@ -877,10 +884,12 @@ final class CommandemChat {
         if fork || changedConversation || (sameProvider && lastStartArgs != nil && resume?.isEmpty != false) {
             approvalConversationID = UUID().uuidString
         }
+        let outgoingMayPersist = lastStartArgs?.privacyMode.usesEphemeralRetention != true
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
                                   agent: agent, account: account,
-                                  workbench: workbench, noSeed: noSeed)
+                                  workbench: workbench, noSeed: noSeed,
+                                  privacyMode: privacyMode)
         // Restore full-auto ACROSS RELAUNCH/REBOOT: if this project's chat had
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
@@ -919,7 +928,7 @@ final class CommandemChat {
         timingLogger?("start() called for \(project) resume=\(resume ?? "<none>")")
         // Preserve the OUTGOING session's transcript so switching back to it is
         // instant (the chat is reused per-project, so a session switch wipes it).
-        if let sid = sessionID, !messages.isEmpty {
+        if outgoingMayPersist, let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
         prepareTranscriptForStart(resume: resume, fork: fork, project: project, sameProvider: sameProvider)
@@ -948,6 +957,12 @@ final class CommandemChat {
         env["COMMANDEM_APPROVAL_CONVERSATION"] = approvalConversationID
         env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_SESSION")
         env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_AGENT")
+        env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
+        if privacyMode.usesEphemeralRetention {
+            env["COMMANDEM_CHAT_INCOGNITO"] = "1"
+        } else {
+            env.removeValue(forKey: "COMMANDEM_CHAT_INCOGNITO")
+        }
         // Bisect a refusal: send only what the user typed. Passed as an ENV
         // var, not a --flag, for the same skew-safety as the approval flags --
         // an older commandem binary errors on an unknown flag but ignores an
@@ -1365,6 +1380,14 @@ final class CommandemChat {
     private func routeTierTurn(_ text: String, images: [String], wire: String?,
                                roadmapRef: String?, force: Bool) {
         guard !tierRoutingPending, let args = lastStartArgs, let path = args.commandemPath else { return }
+        // A private session cannot hop to another provider/session behind the
+        // user's back. Strict routing is decided by the Data Use Gate; ordinary
+        // Incognito stays in the one verified adapter it started with.
+        guard !args.privacyMode.usesEphemeralRetention else {
+            send(text, images: images, wire: wire, roadmapRef: roadmapRef,
+                 force: force, tierRouted: true)
+            return
+        }
         tierRoutingPending = true
         let gen = generation
         Task { @MainActor [weak self] in
@@ -1448,7 +1471,8 @@ final class CommandemChat {
             self.start(commandemPath: path, project: args.project, mode: args.mode,
                        resume: resume, model: target.model, effort: target.effort ?? "",
                        agent: target.agent, account: args.agent == target.agent ? args.account : "default",
-                       workbench: args.workbench, noSeed: args.noSeed)
+                       workbench: args.workbench, noSeed: args.noSeed,
+                       privacyMode: args.privacyMode)
         }
     }
 
@@ -1562,6 +1586,10 @@ final class CommandemChat {
             notice = "Chat is not ready; your mentioned turn is kept in the composer."
             return false
         }
+        guard !args.privacyMode.usesEphemeralRetention else {
+            notice = "Mentioned provider turns are unavailable in (args.privacyMode.label); they would create a separate provider session."
+            return false
+        }
         if agent == args.agent {
             guard connected, process?.isRunning == true else { return false }
             messages.append(ChatMessage(role: "system", text: "\(ChatAgentPrefs.label(agent)) · mentioned turn"))
@@ -1581,7 +1609,8 @@ final class CommandemChat {
                     model: ChatModelPrefs.model(for: pref, agent: agent),
                     effort: ChatEffortPrefs.effort(for: pref, agent: agent),
                     agent: agent, account: args.account,
-                    workbench: args.workbench, noSeed: args.noSeed)
+                    workbench: args.workbench, noSeed: args.noSeed,
+                    privacyMode: args.privacyMode)
         return true
     }
 
@@ -1827,6 +1856,11 @@ final class CommandemChat {
     // the LATEST request's completion (a stale one must not clear a live one).
     private func generateSmartReplies() {
         let seq = replySeq
+        guard lastStartArgs?.privacyMode.usesEphemeralRetention != true else {
+            if !smartReplies.isEmpty { smartReplies = [] }
+            generatingReplies = false
+            return
+        }
         guard let assistant = messages.last(where: { $0.role == "assistant" })?.text,
               !assistant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               let path = commandemBinaryPath else {
@@ -1878,7 +1912,8 @@ final class CommandemChat {
         // start()'s outgoing capture only covers restarts of THIS instance;
         // a mode flip starts a DIFFERENT instance, and reconcileHistory's
         // cache write is only as fresh as the last replay.
-        if let sid = sessionID, !messages.isEmpty {
+        if lastStartArgs?.privacyMode.usesEphemeralRetention != true,
+           let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
         // Invalidate any stdout-reader work already dispatched to the main
@@ -1899,6 +1934,7 @@ final class CommandemChat {
         process?.terminate()
         process = nil
         connected = false
+        incognitoActive = false
         loading = false
         busy = false
         streamingBuf = ""
@@ -2009,7 +2045,8 @@ final class CommandemChat {
             start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                   resume: sessionID, model: args.model, effort: args.effort,
                   agent: args.agent, account: args.account,
-                  workbench: args.workbench, noSeed: args.noSeed)
+                  workbench: args.workbench, noSeed: args.noSeed,
+                  privacyMode: args.privacyMode)
         } else {
             notice = "Held messages are ready; reopen the chat to send them."
         }
@@ -2134,6 +2171,7 @@ final class CommandemChat {
         case "hello":
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
+            incognitoActive = ev.incognito ?? false
             if let provider = ev.provider, !provider.isEmpty {
                 thinkingProvider = provider
             }
@@ -2176,7 +2214,8 @@ final class CommandemChat {
                         self.start(commandemPath: args.commandemPath, project: args.project,
                                    mode: args.mode, resume: req, model: args.model,
                                    effort: args.effort, agent: args.agent, account: args.account,
-                                   workbench: args.workbench, noSeed: args.noSeed)
+                                   workbench: args.workbench, noSeed: args.noSeed,
+                                   privacyMode: args.privacyMode)
                     }
                 }
                 return
@@ -2851,14 +2890,16 @@ final class CommandemChat {
             // so get("@latest") would hand this transcript to ANY project
             // resuming its latest session.
             let cacheKey = (sessionID?.isEmpty == false) ? sessionID! : sid
-            if cacheKey != "@latest" { ChatTranscriptCache.set(cacheKey, messages) }
+            if lastStartArgs?.privacyMode.usesEphemeralRetention != true,
+               cacheKey != "@latest" { ChatTranscriptCache.set(cacheKey, messages) }
             return
         }
         flushHistory()
         // Never cache an empty transcript: a resumed session that replayed
         // nothing would otherwise persist "this conversation is blank" and
         // hand it back as the preload on every future open.
-        if let sid = sessionID, !messages.isEmpty {
+        if lastStartArgs?.privacyMode.usesEphemeralRetention != true,
+           let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
     }
@@ -2988,10 +3029,11 @@ struct ChatEvent: Decodable {
     let model: String?       // session: the model claude resolved for the session
     let pending: Int?        // queued/accepted_mid_turn: turns still ahead
     let sidecarID: String?   // sidecar_start/result/error: correlation id
+    let incognito: Bool?     // hello: provider accepted ephemeral retention
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
-        case historical, overage, diff, flagged, pending, elevated
+        case historical, overage, diff, flagged, pending, elevated, incognito
         case elevatedNote = "elevated_note"
         case pattern, floor
         case floorNote = "floor_note"

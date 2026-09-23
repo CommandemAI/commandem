@@ -3,6 +3,16 @@ import SwiftUI
 @testable import CommandemMenuBar
 
 final class WorkModesTests: XCTestCase {
+    func testPrivacyPreflightCompactLabelAndBlockedState() {
+        let status = PrivacyPreflight(
+            classification: "confidential", account: "research",
+            posture: "attested_no_training", decision: "block",
+            reason: "fixture")
+        XCTAssertEqual(status.compactLabel,
+                       "Confidential · Research · Attested No Training")
+        XCTAssertFalse(status.allowsLaunch)
+    }
+
     func testBuiltInLoadoutsAreCompleteAndUnique() {
         let modes = WorkModeStore.builtIns
         XCTAssertEqual(Set(modes.map(\.id)).count, modes.count)
@@ -24,6 +34,7 @@ final class WorkModesTests: XCTestCase {
         XCTAssertEqual(mode.persona, "balanced")
         XCTAssertTrue(mode.showThinking)
         XCTAssertFalse(mode.autoReadResponses)
+        XCTAssertEqual(mode.privacyMode, .standard)
         XCTAssertEqual(mode.integrations, [])
         XCTAssertEqual(mode.shortcuts, [:])
     }
@@ -39,6 +50,7 @@ final class WorkModesTests: XCTestCase {
         custom.providerAccounts = ["claude": "team", "codex": "work"]
         custom.providerFallbackAccounts = ["codex": "personal"]
         custom.autoReadResponses = true
+        custom.privacyMode = .strict
         WorkModeStore.saveCustom([custom], defaults: defaults)
         let loaded = try XCTUnwrap(WorkModeStore.custom(defaults: defaults).first)
         XCTAssertFalse(loaded.builtIn)
@@ -47,8 +59,23 @@ final class WorkModesTests: XCTestCase {
         XCTAssertEqual(loaded.providerAccounts["codex"], "work")
         XCTAssertEqual(loaded.providerFallbackAccounts["codex"], "personal")
         XCTAssertTrue(loaded.autoReadResponses)
+        XCTAssertEqual(loaded.privacyMode, .strict)
         XCTAssertEqual(loaded.integrations, ["notion"])
         XCTAssertEqual(loaded.shortcuts["commandem.kb.command.help"], "cmd+h")
+    }
+
+    func testPrivacyModePrecedenceAndProviderSupport() throws {
+        let name = "PrivacyModePrefs-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        PrivacyModePrefs.set(.incognito, defaults: defaults)
+        XCTAssertEqual(PrivacyModePrefs.effective(project: "P", paneKey: "pane", defaults: defaults), .incognito)
+        PrivacyModePrefs.set(.strict, project: "P", defaults: defaults)
+        XCTAssertEqual(PrivacyModePrefs.effective(project: "P", paneKey: "pane", defaults: defaults), .strict)
+        PrivacyModePrefs.set(.standard, paneKey: "pane", defaults: defaults)
+        XCTAssertEqual(PrivacyModePrefs.effective(project: "P", paneKey: "pane", defaults: defaults), .standard)
+        XCTAssertTrue(PrivacyMode.strict.isSupported(agent: "claude"))
+        XCTAssertFalse(PrivacyMode.incognito.isSupported(agent: "codex"))
     }
 
     func testLoadoutsResolveByProviderAndAccount() throws {

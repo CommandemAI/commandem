@@ -1,15 +1,19 @@
 package privacygate
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
 
 func writeManifest(t *testing.T, body string) string {
 	t.Helper()
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte("name = \"fixture\"\n"+body), 0600); err != nil {
 		t.Fatal(err)
@@ -18,6 +22,7 @@ func writeManifest(t *testing.T, body string) string {
 }
 
 func TestCheckBlocksBeforeCredentialEgressWithoutLeakingValue(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	secret := "AKIA" + strings.Repeat("7", 16)
 	_, err := Check(Request{WorkingDir: t.TempDir(), Provider: "claude", Prompt: "token=" + secret, Unattended: true, OpaqueWorkspace: true})
 	var refusal *Refusal
@@ -29,6 +34,20 @@ func TestCheckBlocksBeforeCredentialEgressWithoutLeakingValue(t *testing.T) {
 	}
 	if refusal.Result.Decision.FindingCount != 1 || refusal.AckRequired {
 		t.Fatalf("unexpected refusal: %+v", refusal)
+	}
+	receipts, readErr := privacyreceipt.Recent(1)
+	if readErr != nil || len(receipts) != 1 {
+		t.Fatalf("read privacy receipt: count=%d err=%v", len(receipts), readErr)
+	}
+	receiptJSON, marshalErr := json.Marshal(receipts[0])
+	if marshalErr != nil {
+		t.Fatal(marshalErr)
+	}
+	if strings.Contains(string(receiptJSON), secret) || len(receipts[0].FindingDigests) != 1 {
+		t.Fatalf("receipt must contain one digest and no matched value: %s", receiptJSON)
+	}
+	if receipts[0].Decision != "block" || receipts[0].FindingCounts["credential"] != 1 {
+		t.Fatalf("receipt did not preserve the content-free decision: %+v", receipts[0])
 	}
 }
 
@@ -59,5 +78,22 @@ func TestOpaqueRestrictedWorkspaceRequiresVerifiedPosture(t *testing.T) {
 	}
 	if !result.Scan.RestrictedContext || result.Decision.Decision != "allow" {
 		t.Fatalf("unexpected result: %+v", result)
+	}
+}
+
+func TestStrictPrivacyRequiresNoTrainingOrLocalPosture(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	dir := writeManifest(t, "")
+	_, err := Check(Request{WorkingDir: dir, Provider: "claude", PrivacyMode: "strict"})
+	var refusal *Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("unknown consumer Profile should be refused in strict mode: %v", err)
+	}
+	if refusal.Result.Decision.RequiredPosture != "attested_no_training" ||
+		!strings.Contains(refusal.Result.Decision.Reason, "Strict Privacy") {
+		t.Fatalf("strict refusal did not explain its stronger floor: %+v", refusal.Result.Decision)
+	}
+	if _, err := Check(Request{WorkingDir: dir, Provider: "local", PrivacyMode: "strict"}); err != nil {
+		t.Fatalf("local provider should satisfy strict mode: %v", err)
 	}
 }
