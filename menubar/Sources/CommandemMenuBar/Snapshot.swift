@@ -529,6 +529,13 @@ enum Snapshot {
         shot("26c-missions", into: dir, size: CGSize(width: 860, height: 720)) {
             WorkModesManagerView(projects: m.projects.map(\.name), commandemPath: m.commandemPath)
         }
+        // Keep the per-provider primary and failover profile selectors in the
+        // visual contract. The regular manager shot exercises the real window
+        // height; this taller shot verifies the full scrollable editor.
+        trace("26c-loadout-profiles")
+        shot("26c-loadout-profiles", into: dir, size: CGSize(width: 860, height: 940)) {
+            WorkModesManagerView(projects: m.projects.map(\.name), commandemPath: m.commandemPath)
+        }
         trace("26e-account-profile")
         shot("26e-account-profile", into: dir, size: CGSize(width: 600, height: 760)) {
             ProviderAccountView(provider: "codex", account: "default",

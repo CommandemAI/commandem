@@ -34,6 +34,8 @@ func resolveRunRole(cfg registry.ProjectConfig, role roles.Role, agent, model st
 		if agent != b.Agent {
 			b.Model = ""
 			b.Effort = ""
+			b.Account = ""
+			b.FallbackAccount = ""
 		}
 		b.Agent = agent
 	}
@@ -43,14 +45,16 @@ func resolveRunRole(cfg registry.ProjectConfig, role roles.Role, agent, model st
 	if agent != "" || model != "" {
 		source = "explicit"
 	}
-	return roleRow{Role: role, Agent: b.Agent, Model: b.Model, Effort: b.Effort, Source: source}
+	return roleRow{Role: role, Agent: b.Agent, Model: b.Model, Effort: b.Effort,
+		Account: b.Account, FallbackAccount: b.FallbackAccount, Source: source}
 }
 func discloseRole(r roleRow, turn ...string) {
 	label := ""
 	if len(turn) > 0 {
 		label = " (" + turn[0] + ")"
 	}
-	fmt.Fprintf(os.Stderr, "commandem: role %s -> %s (%s)%s\n", r.Role, (roles.Binding{Agent: r.Agent, Model: r.Model, Effort: r.Effort}).String(), r.Source, label)
+	fmt.Fprintf(os.Stderr, "commandem: role %s -> %s (%s)%s\n", r.Role,
+		(roles.Binding{Agent: r.Agent, Model: r.Model, Effort: r.Effort, Account: r.Account, FallbackAccount: r.FallbackAccount}).String(), r.Source, label)
 }
 func commandRole(cmd *cobra.Command, fallback roles.Role) (roles.Role, error) {
 	value, _ := cmd.Flags().GetString("role")

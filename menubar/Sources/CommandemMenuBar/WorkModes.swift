@@ -17,6 +17,11 @@ struct WorkMode: Codable, Equatable, Identifiable {
     var model: String
     var effort: String
     var account: String
+    // Unattended roles can span providers, so their Profile choices cannot be
+    // represented by the interactive agent's single account field. Fallbacks
+    // are declarations only; the runtime receipts any identity switch.
+    var providerAccounts: [String: String]
+    var providerFallbackAccounts: [String: String]
     var permissionMode: String
 
     // Fleet routing. Values use the same agent/model@effort spelling as
@@ -53,6 +58,7 @@ struct WorkMode: Codable, Equatable, Identifiable {
     init(id: String = UUID().uuidString, name: String, symbol: String = "slider.horizontal.3",
          summary: String = "", builtIn: Bool = false, agent: String = "claude",
          model: String = "default", effort: String = "default", account: String = "default",
+         providerAccounts: [String: String] = [:], providerFallbackAccounts: [String: String] = [:],
          permissionMode: String = "bypassPermissions", roleBindings: [String: String] = [:],
          taskRoles: [String: String] = [:], persona: String = "balanced",
          autonomy: String = "guarded", allowElevated: Bool = false,
@@ -67,7 +73,9 @@ struct WorkMode: Codable, Equatable, Identifiable {
          shortcuts: [String: String] = [:]) {
         self.id = id; self.name = name; self.symbol = symbol; self.summary = summary
         self.builtIn = builtIn; self.agent = agent; self.model = model; self.effort = effort
-        self.account = account; self.permissionMode = permissionMode
+        self.account = account; self.providerAccounts = providerAccounts
+        self.providerFallbackAccounts = providerFallbackAccounts
+        self.permissionMode = permissionMode
         self.roleBindings = roleBindings; self.taskRoles = taskRoles; self.persona = persona
         self.autonomy = autonomy; self.allowElevated = allowElevated
         self.allowOverride = allowOverride; self.showThinking = showThinking
@@ -81,7 +89,8 @@ struct WorkMode: Codable, Equatable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, symbol, summary, builtIn, agent, model, effort, account, permissionMode
+        case id, name, symbol, summary, builtIn, agent, model, effort, account
+        case providerAccounts, providerFallbackAccounts, permissionMode
         case roleBindings, taskRoles, persona, autonomy, allowElevated, allowOverride
         case showThinking, suggestions, smartReplies, themePreset, statusPalette, controlDensity
         case voiceID, speechRate, speechVolume, autoReadResponses, microphoneUID, integrations, shortcuts
@@ -98,6 +107,8 @@ struct WorkMode: Codable, Equatable, Identifiable {
         model = try c.decodeIfPresent(String.self, forKey: .model) ?? "default"
         effort = try c.decodeIfPresent(String.self, forKey: .effort) ?? "default"
         account = try c.decodeIfPresent(String.self, forKey: .account) ?? "default"
+        providerAccounts = try c.decodeIfPresent([String: String].self, forKey: .providerAccounts) ?? [:]
+        providerFallbackAccounts = try c.decodeIfPresent([String: String].self, forKey: .providerFallbackAccounts) ?? [:]
         permissionMode = try c.decodeIfPresent(String.self, forKey: .permissionMode) ?? "default"
         roleBindings = try c.decodeIfPresent([String: String].self, forKey: .roleBindings) ?? [:]
         taskRoles = try c.decodeIfPresent([String: String].self, forKey: .taskRoles) ?? [:]
@@ -118,6 +129,18 @@ struct WorkMode: Codable, Equatable, Identifiable {
         microphoneUID = try c.decodeIfPresent(String.self, forKey: .microphoneUID) ?? ""
         integrations = try c.decodeIfPresent([String].self, forKey: .integrations) ?? []
         shortcuts = try c.decodeIfPresent([String: String].self, forKey: .shortcuts) ?? [:]
+    }
+
+    func dispatchAccount(for provider: String) -> String {
+        if let configured = providerAccounts[provider] { return configured }
+        // Preserve existing custom Loadouts: their original single Profile is
+        // also the unattended choice when a role uses that same provider.
+        if provider == agent && account != "default" { return account }
+        return ""
+    }
+
+    func dispatchFallbackAccount(for provider: String) -> String {
+        providerFallbackAccounts[provider] ?? ""
     }
 }
 
@@ -177,7 +200,9 @@ enum WorkModeStore {
                          defaults: UserDefaults = .standard) -> [WorkMode] {
         let target = account.isEmpty ? "default" : account
         return all(defaults: defaults).filter {
-            $0.agent == provider && ($0.account.isEmpty ? "default" : $0.account) == target
+            ($0.agent == provider && ($0.account.isEmpty ? "default" : $0.account) == target)
+                || $0.providerAccounts[provider] == target
+                || $0.providerFallbackAccounts[provider] == target
         }
     }
 
@@ -190,9 +215,21 @@ enum WorkModeStore {
                                          defaults: UserDefaults = .standard) -> Int {
         var modes = custom(defaults: defaults)
         var changed = 0
-        for index in modes.indices where modes[index].agent == provider && modes[index].account == account {
-            modes[index].account = replacement
-            changed += 1
+        for index in modes.indices {
+            var touched = false
+            if modes[index].agent == provider && modes[index].account == account {
+                modes[index].account = replacement
+                touched = true
+            }
+            if modes[index].providerAccounts[provider] == account {
+                modes[index].providerAccounts[provider] = replacement
+                touched = true
+            }
+            if modes[index].providerFallbackAccounts[provider] == account {
+                modes[index].providerFallbackAccounts.removeValue(forKey: provider)
+                touched = true
+            }
+            if touched { changed += 1 }
         }
         guard changed > 0 else { return 0 }
         saveCustom(modes, defaults: defaults)
@@ -240,7 +277,14 @@ enum WorkModeApplier {
         var commands: [[String]] = []
         for role in ["super", "worker", "research"] {
             guard let value = mode.roleBindings[role], !value.isEmpty else { continue }
-            commands.append(["roles", "set", role, value] + (scope == .project ? [project] : []))
+            let provider = roleProvider(value)
+            var command = ["roles", "set", role, value]
+            let account = mode.dispatchAccount(for: provider)
+            let fallback = mode.dispatchFallbackAccount(for: provider)
+            if !account.isEmpty { command += ["--account", account] }
+            if !fallback.isEmpty { command += ["--fallback-account", fallback] }
+            if scope == .project { command.append(project) }
+            commands.append(command)
         }
         for kind in ["plan", "review", "implement", "research", "trivial"] {
             guard let value = mode.taskRoles[kind], !value.isEmpty else { continue }
@@ -262,6 +306,12 @@ enum WorkModeApplier {
             warning: scope == .project && !mode.persona.isEmpty
                 ? "Security persona and app appearance remain global; this project received routing and chat defaults only."
                 : nil)
+    }
+
+    private static func roleProvider(_ binding: String) -> String {
+        let core = binding.split(separator: ";", maxSplits: 1).first.map(String.init) ?? binding
+        let beforeModel = core.split(separator: "/", maxSplits: 1).first.map(String.init) ?? core
+        return beforeModel.split(separator: "@", maxSplits: 1).first.map(String.init) ?? beforeModel
     }
 
     @MainActor static func apply(_ mode: WorkMode, scope: WorkModeScope, project: String,
@@ -474,6 +524,29 @@ struct WorkModesSettingsView: View {
                         TextField("agent/model@effort", text: dictionaryBinding($draft.roleBindings, role))
                     }
                 }
+                Divider()
+                Text("Unattended Profiles").font(.subheadline.weight(.semibold))
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
+                    ForEach(["claude", "codex", "gemini"], id: \.self) { provider in
+                        GridRow {
+                            Text(ChatAgentPrefs.label(provider))
+                            Picker("Primary", selection: dictionaryBinding($draft.providerAccounts, provider)) {
+                                Text("Role default").tag("")
+                                ForEach(dispatchAccounts(provider: provider,
+                                                         selected: draft.providerAccounts[provider] ?? "")) {
+                                    Text($0.name).tag($0.name)
+                                }
+                            }.labelsHidden()
+                            Picker("Fallback", selection: dictionaryBinding($draft.providerFallbackAccounts, provider)) {
+                                Text("No failover").tag("")
+                                ForEach(dispatchAccounts(provider: provider,
+                                                         selected: draft.providerFallbackAccounts[provider] ?? "")) {
+                                    Text($0.name).tag($0.name)
+                                }
+                            }.labelsHidden()
+                        }
+                    }
+                }
                 Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 8) {
                     ForEach(["plan", "review", "implement", "research", "trivial"], id: \.self) { task in
                         GridRow {
@@ -484,7 +557,7 @@ struct WorkModesSettingsView: View {
                         }
                     }
                 }
-                Text("Role values use agent/model@effort. These route orchestration by task without changing credentials.")
+                Text("Role values use agent/model@effort. Profile names select provider-owned credentials; a fallback only authorizes a receipted retry after quota exhaustion.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
@@ -578,6 +651,14 @@ struct WorkModesSettingsView: View {
 
     private func dictionaryBinding(_ source: Binding<[String: String]>, _ key: String) -> Binding<String> {
         Binding(get: { source.wrappedValue[key] ?? "" }, set: { source.wrappedValue[key] = $0 })
+    }
+
+    private func dispatchAccounts(provider: String, selected: String) -> [AgentAccountProfiles.Account] {
+        var values = AgentAccountProfiles.accounts(for: provider)
+        if !selected.isEmpty && !values.contains(where: { $0.name == selected }) {
+            values.append(.init(name: selected, managed: false))
+        }
+        return values
     }
 
     private func load(_ id: String) {

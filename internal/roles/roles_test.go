@@ -67,6 +67,21 @@ func TestRolesParseEffort(t *testing.T) {
 	}
 }
 
+func TestRolesParseAccountBinding(t *testing.T) {
+	value := "codex/gpt-5-codex@high;account=work;fallback=personal"
+	got, err := Parse(value)
+	if err != nil || got.String() != value || got.Account != "work" || got.FallbackAccount != "personal" {
+		t.Fatalf("Parse(%q) = %+v, %v", value, got, err)
+	}
+	for _, bad := range []string{
+		"codex@great;account=", "codex;unknown=work", "codex;account=work;account=again",
+	} {
+		if _, err := Parse(bad); err == nil {
+			t.Errorf("accepted invalid binding %q", bad)
+		}
+	}
+}
+
 func TestRolesResolveTask(t *testing.T) {
 	defaults := map[string]Role{"plan": Super, "review": Super, "implement": Worker, "research": Research, "trivial": Trivial}
 	for kind, fallback := range defaults {

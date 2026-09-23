@@ -59,3 +59,25 @@ func TestResolveDispatchAccountRejectsNamedProfileForUnsupportedAgent(t *testing
 		t.Fatal("named local account accepted")
 	}
 }
+
+func TestRoleBindingSuppliesPrimaryAndFallbackProfiles(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	for _, name := range []string{"work", "personal"} {
+		if _, err := agentaccount.Add("codex", name); err != nil {
+			t.Fatal(err)
+		}
+	}
+	row, err := bindDispatchAccount(roleRow{
+		Agent: "codex", Account: "work", FallbackAccount: "personal",
+	}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if row.Account != "work" || row.FallbackAccount != "personal" || row.accountHome == "" || row.fallbackHome == "" {
+		t.Fatalf("binding = %+v", row)
+	}
+	if _, err := bindDispatchAccount(row, "personal"); err == nil {
+		t.Fatal("accepted a fallback identical to the explicitly selected primary")
+	}
+}
