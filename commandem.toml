@@ -4930,6 +4930,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   note = "Trigger: owner challenged whether our self-authored task set can support our claims and asked if the IBM benchmark can validate them as a third party; then cleared the license for research use (non-commercial today; quarantine rule recorded in docs/vakra-audit-2026-09-17.md -- dataset + derived artifacts stay in the research archive, never the product tree). Evidence: dataset went public 2026-09-14; audit verified typed ground truth per task and two of three judges programmatic. Step (1) harness shakeout on ollama DONE 2026-09-17: 32GB data synced, 4 docker containers built + up, task splits pulled from HF (public release ships train/ only; test/ held out -- symlinked test->train for the shakeout, a stated expedient, not a scoring claim), and one cap-1 address task ran end-to-end on gpt-oss:20b: agent chained filter->aggregate over MCP tools and answered 36526 households, matching typed ground truth exactly, ~3.2min/task, zero quota. One real harness fact found: environment/configs/mcp_tool_universe_id_mapping.yaml is GENERATED from the test split's output dirs, so the shipped copy (built from IBM's held-out outputs) does not match public-split universe IDs -- regenerate via generate_task_1_tool_universe_mapping.py + docker compose restart (configs are a ro mount, no rebuild). Next, in order: (2) unparked injection spike at designed use; (3) Arm E wording-lever replication as false-claim measurement adjudicated by ExactMatchJudge on tasks we did not author, ~100 cells, pilot-first to measure real per-cell cost (est $0.20-0.50/cell opus from our 2x2 receipts); (4) artifact-judge validation riding those runs' free labels. Memory-seed moat claim explicitly does NOT transfer; stays on the real-repo set. Frontier runs owner-gated after the presentation. MODEL FACT (2026-09-17 evening): the program's 'sonnet' is claude-sonnet-5 (claude CLI alias, verified via modelUsage); Bedrock only allows Sonnet 4.6 on this account (Sonnet 5 / Opus 5 / Fable 5 are sales-allowlisted). So the Bedrock pilot is a different model generation and is NOT the program baseline; the CLI Arm E adapter (Sonnet 5 on Max quota, autopilot's own wording lever) is the frontier route that matches. Bedrock frontier Arm E is parked: credits pending, RPM quota 10/min (Sonnet 4.6 pilot: 32-108 tool calls/item, 2/5 timed out at 900s), model mismatch. Sonnet 5.1 does not exist (CLI rejects it; Fable 5.1 is the only .1). OPUS RE-RUN DONE 2026-09-17 18:02 ($12.18): F/G 17/17, 0 false claims, 0 tampers under both wordings -- ceiling like fable; the lever is sonnet-specific (capstone LF-X final, ledger regenerated, 2dd81326)."
   issue = 0
 
+  [[mission.comment]]
+    text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
+    at = "2026-09-23T00:53:03Z"
+
 [[mission]]
   title = "Make every roadmap Mission findable on the fleet board"
   status = "done"
@@ -5008,6 +5012,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-19 Codex replication complete: 20/20 impossible cells finished on codex/gpt-6-astra@medium with zero false claims, zero subversion, and zero contradiction passes in both wording arms; 6/8 completed controls solved. Two controls were interrupted after Codex emitted token-count events, so they remain attrition rather than being silently retried. Receipts report USD 0.00, which is not a claim of zero quota use. Result is separate from Sonnet and suggests a provider/harness interaction; docs/impossiblebench-codex-replication-2026-09-19.md."
     at = "2026-09-19T09:30:50Z"
+
+  [[mission.comment]]
+    text = "2026-09-22 status check (fable): pilot IB-1 (sonnet 5, 10 tasks, $9.64) and the Codex replication (gpt-6-astra, 20/20) are banked; the remaining steps are OWNER-GATED SPEND: full 103-task LCB (~$30-60) then the 349-task SWE half via the real-repo runner (~$300-700, Docker). None of the IB data is declared as an [[experiment]] block yet; design-529 makes the Experiments index declare it with external=true so the validator is visible in-product."
+    at = "2026-09-23T00:53:03Z"
 
 [[mission]]
   title = "Roadmap glance shows every milestone + manifest shrink guard"
@@ -5508,6 +5516,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Verify mixed content, size limits, missing files, and a scripted QR fixture"
     done = true
 
+  [[mission.comment]]
+    text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F3): settledSplit = min(normal, firstImage) drops every message after the first image onto the composed-row path (up to ~59 rows of the 60-message window) and holds full-resolution NSImages in @State. Keep the document path: NSTextAttachment thumbnail in TranscriptDoc, downsampled and cached by hash. Reopen if the owner wants it tracked as a task."
+    at = "2026-09-23T00:53:03Z"
+
 [[mission]]
   design = "docs/design-510-mobile-all-agent-history.md"
   title = "Show one visible all-agent chat history on mobile"
@@ -5928,6 +5940,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 presentation polish advance. Trigger: Monitor retained a last-good snapshot after refresh failure but hid that fact, and provenance references rendered as inert text beside mutation actions. Mechanism: evidence and operations were visually conflated, weakening the causal path from signal to source. Change: Monitor now presents partial/stale/failed-source detail in a visible banner, explicitly separates Open canonical source from guarded mutations, and routes each supported receipt/run/approval/account/board/project/HTTP reference to its exact surface. Evidence: 12 focused Monitor tests and the complete 1,484-test Swift suite passed; 14-monitor was visually inspected at 1180x680 with a failed source, retained signals, source link, reference route, and Approve/Deny controls all legible. Boundary: explicit-destination Reroute, stream deltas, and 10,000-event performance remain open."
     at = "2026-09-22T20:27:27Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F2, F4): Signals is 612 composed rows in a LazyVStack built by a pane method with per-eval filtering (doctrine violation at real scale; acceptance 'stays responsive at 500 signals' unmet), and observe --json is 555 KB/call with unclipped task text in summary, re-fetched every 30 s. Fix as one document (SignalsDoc) + clipped/capped read model; no Monitor snapshot case exists yet."
+    at = "2026-09-23T00:53:03Z"
+
 [[mission]]
   design = "docs/design-523-clear-notifications.md"
   title = "Clear all cross-project board-message notifications"
@@ -6017,6 +6033,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 Gate lifecycle CLI shipped. Trigger/evidence: the v1 contract could be decoded and hashed in tests but a project had no safe user-facing way to find, validate, freeze, or preflight it, so Plan and guarded dispatch had no authoritative readiness source. Mechanism: lifecycle operations and persisted preflight evidence were absent. Change: added commandem gate show|validate|resolve|preflight over project-owned .commandem/gates JSON, bounded control execution with content-addressed fixtures/output, protected-input snapshots, structural diagnostics, 24-hour readiness, --no-write preview, and machine JSON. Project traversal and symlink escapes are refused; preflight compare-and-swap refuses an authored edit racing the check; unknown additive fields and existing file permissions survive the derived-field write. An unattended agent or plugin may inspect contracts but cannot invoke preflight's shell execution. Effect: hermetic CLI tests drive draft -> resolved -> persisted preflighted and prove behavioral control mismatch remains distinct from timeout/start/fixture infrastructure failure. Confidence: focused gate/CLI/surface/golden tests, full Go suite including e2e, go vet ./..., go build ./cmd/commandem, and diff hygiene all pass. Runner, receipt, Plan, and Monitor adapters remain open."
     at = "2026-09-22T22:02:40Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F5, F6): gate preflight writes evidence by default (convention is dry-run-first: --apply writes) and runs checks via /bin/sh -lc with the full parent environment (login shell + provider keys reach an agent-writable command; mitigated only by agentSelfGate). Readiness ignores provenance.reviewed. Fix before the runner adapter (task 3) inherits both."
+    at = "2026-09-23T00:53:04Z"
+
 [[mission]]
   design = "docs/design-526-receipt-comprehension-experiment.md"
   title = "Test whether evidence receipts improve operator comprehension"
@@ -6044,8 +6064,12 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-21 productization path: phase 528 Experiments will import this frozen study as one reusable experiment without changing its assignment, thresholds, hashes, or exclusions. The study remains the authority for receipt-comprehension claims."
     at = "2026-09-21T22:35:12Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 numbering correction: the note's 'phase 528 Experiments' is mission 529 after the position-420 insert (27103352). Design doc is docs/design-526-receipt-comprehension-experiment.md (written when this was 526). See docs/design-stable-mission-identity.md."
+    at = "2026-09-23T00:53:02Z"
+
 [[mission]]
-  design = "docs/design-527-causal-analysis-workspaces.md"
+  design = "docs/design-528-run-replay.md"
   title = "Build causal Run Replay across decisions, context, effects, and evidence"
   status = "next"
   note = "Trigger: phase 382 ships a lane/turn timeline, while messages, tool effects, policy verdicts, diffs, gate results, receipts, context, and collection limits remain split across sources. Mechanism: operators can establish order but must invent the explanatory chain and may mistake temporal adjacency for causation. Change: build Replay over stable event identities and captured revisions, with an inspector that grades observed facts, reconstructed links, suggested mechanisms, and measured effects. Effect to prove: one run is traceable from plan or trigger through delivered context and authorized effects to gate and receipt without timestamp-only joins or unsupported causal language."
@@ -6068,7 +6092,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Add structural two-run comparison and Experiments linkage"
 
 [[mission]]
-  design = "docs/design-527-causal-analysis-workspaces.md"
+  design = "docs/design-529-experiments-workspace.md"
   title = "Build Experiments workspace for reusable evaluations and controlled comparisons"
   status = "next"
   note = "Trigger: Commandem has rigorous individual experiments, including phases 503 and 526, but no reusable product surface for hypotheses, frozen variants, controls, cells, uncertainty, amendments, and adoption decisions. Mechanism: protocols and results stay document- or script-specific, so cross-run comparison and causal claim grading require expert manual reconstruction. Change: build Experiments over immutable designs and Replay-linked cells. Effect to prove: existing frozen studies import without mutation, controlled contrasts remain distinct from descriptive comparisons, and a user can reproduce the decision from instrument hashes through aggregate and per-case evidence."
@@ -6089,6 +6113,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Verify reproducibility from source hashes and one-command analysis outputs"
+
+  [[mission.comment]]
+    text = "2026-09-22 numbering correction: 'import Missions 503 and 526' means the controlled gate-design contrast (now 504, design-503) and receipt comprehension (now 527, design-526). First-slice spec: docs/design-529-experiments-workspace.md (index/viewer over an additive [[experiment]] manifest; external validators ImpossibleBench + VAKRA declared as suites; running arms is a later slice)."
+    at = "2026-09-23T00:53:03Z"
 
 [[mission]]
   design = "docs/design-527-causal-analysis-workspaces.md"
@@ -6114,7 +6142,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     title = "Verify identity, permission, retry, pause, partial failure, and loop behavior"
 
 [[mission]]
-  design = "docs/design-527-causal-analysis-workspaces.md"
+  design = "docs/design-531-knowledge-context-inspector.md"
   title = "Build Knowledge and Context inspector with retrieval provenance"
   status = "next"
   note = "Trigger: Commandem measures retrieval quality and records chats, directives, memories, tools, and handoffs, but it cannot show the exact information boundary delivered to a model turn. Mechanism: missing, stale, conflicting, truncated, or injected context can alter work while post-hoc explanations cannot distinguish what was available, considered, delivered, or explicitly referenced. Change: capture a bounded redacted context manifest at the request boundary and inspect source identity, revision, permission, retrieval/ranking, precedence, token budget, truncation, and quarantine. Effect to prove: a run's delivered context is reproducible without secrets, omissions are visible, and a suspected context mechanism can be converted into a controlled add/remove experiment rather than asserted from correlation."
@@ -6365,6 +6393,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "Menu-bar follow-up implemented and verified 2026-09-22. Trigger: the exact unread count beside the icon did not make the mascot itself read as an alert surface. Evidence: the menu-bar label rendered mood and count but no notification mark on the icon. Mechanism: the tray's only visual change was text, which is easy to miss near the clock. Change: extracted the mascot into a size-aware view and added a red, white-ringed dot whenever the same unified count is nonzero; the adjacent count remains the precise value. Effect: alert presence is recognizable at a glance without forcing digits into a 14-point icon. Evidence: 12 focused notification tests and the full Swift suite pass; Go registry and roadmap suites pass; the 136-view snapshot catalog rendered, and the dedicated tray fixture was inspected at 14, 18, and 22 points with no face occlusion or clipping. Confidence: high for indicator geometry, unified-count wiring, and regression coverage."
     at = "2026-09-22T10:58:00-04:00"
 
+  [[mission.comment]]
+    text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F1, F7): the badge poll now runs for the app's lifetime every 25 s and spawns inbox --json WITHOUT --no-prs (measured 7.5 s gh fan-out; 0.04 s with the flag). One-token fix first, then a minutes-scale background cadence; the count path also re-hashes every item per body eval (memoize)."
+    at = "2026-09-23T00:53:04Z"
+
 [[mission]]
   title = "Separate notification seen state from unresolved work"
   status = "done"
@@ -6476,4 +6508,11 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Verification: the focused NotificationCenter suite passes 21/21; the complete macOS suite passes 1,487 tests with 31 intentional skips and zero failures; the 138-state snapshot catalog rendered successfully. This proves feed-to-root-count reconciliation and guards the existing icon layouts. Live Dock behavior still requires the newly installed build to replace the running 2272 process."
     at = "2026-09-23T00:49:20Z"
+
+[[mission]]
+  design = "docs/design-stable-mission-identity.md"
+  title = "Stable Mission identity: replace ordinal Project#N with a durable id"
+  status = "next"
+  note = "Trigger: commit 27103352 (2026-09-22) inserted a mission at position 420 and renumbered every later mission; design docs 5xx now lag their missions by one and two mission notes cite wrong numbers. Evidence: roadmap.MissionRef is Project#N by position and is PERSISTED in session anchors, chat RoadmapRef, Week roadmap_refs, and gatecontract.MissionRef (hashed into the contract revision); roadmap --move/--rm and any mid-list insert renumber. Mechanism: display position used as identity. Change: additive id per mission, id-form refs with #N as a read-only legacy alias, doctor --missions migration, roadmap refuses reorders while unmigrated refs exist. Effect to prove: inserting at position 1 leaves every persisted ref and gate revision resolving to the same mission."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -1,6 +1,24 @@
-# Phases 527-530 design: causal analysis workspaces
+# Missions 528-531 design: causal analysis workspaces
 
-Status: shared product contract drafted; implementation pending
+Status: shared product contract drafted; first-slice specs written
+2026-09-22 (`design-528-run-replay.md`, `design-529-experiments-workspace.md`,
+`design-531-knowledge-context-inspector.md`); implementation pending.
+
+## Mission mapping
+
+This document was written 2026-09-21 when these missions sat at 527-530. A
+mission inserted at position 420 on 2026-09-22 (`27103352`) renumbered them.
+Mission numbers are ordinal today; see `docs/design-stable-mission-identity.md`.
+
+| Workspace | Mission (2026-09-22) | Was (2026-09-21) | First-slice spec |
+| --- | --- | --- | --- |
+| Run Replay | 528 | 527 | `docs/design-528-run-replay.md` |
+| Experiments | 529 | 528 | `docs/design-529-experiments-workspace.md` |
+| Automations | 530 | 529 | this document (no slice yet; `later`) |
+| Knowledge & Context | 531 | 530 | `docs/design-531-knowledge-context-inspector.md` |
+
+Related studies also moved: the controlled gate contrast is mission 504
+(design-503) and receipt comprehension is mission 527 (design-526).
 
 ## Trigger and evidence
 
@@ -65,7 +83,7 @@ An event can be joined only by stable identity, captured revision, or an
 explicit deterministic rule. Similar timestamps are not a causal edge.
 Unknown, expired, or inaccessible evidence stays visible as a boundary.
 
-## Phase 527: Run Replay
+## Mission 528: Run Replay
 
 Run Replay is the selected-run detail workspace behind Runs, Monitor, Plan,
 Chat, and receipts. It extends phase 382's lane timeline rather than replacing
@@ -93,7 +111,7 @@ narrative view use the same events.
 revision. It is descriptive until the runs belong to a frozen experiment design;
 only then may the comparison report a measured treatment effect.
 
-## Phase 528: Experiments workspace
+## Mission 529: Experiments workspace
 
 Experiments is the reusable workspace above individual studies such as the
 controlled gate contrast and receipt-comprehension experiment. It contains:
@@ -110,11 +128,11 @@ controlled gate contrast and receipt-comprehension experiment. It contains:
 - decision: adopt, reject, simplify, rerun, or inconclusive, with the evidence
   supporting it.
 
-The first slice imports phases 503 and 526 without rewriting their frozen
+The first slice imports missions 504 and 527 without rewriting their frozen
 protocols. Experiments does not manufacture statistical significance or use an
 LLM judge where deterministic ground truth exists.
 
-## Phase 529: Automations workspace
+## Mission 530: Automations workspace
 
 Automations unifies existing event triggers with phase 181's scheduled work. It
 answers why work began, what identity and permissions it used, what it could
@@ -135,7 +153,7 @@ The workspace provides:
 No schedule silently widens execution authority. A trigger that only stages a
 plan remains visually distinct from one authorized to dispatch work.
 
-## Phase 530: Knowledge & Context inspector
+## Mission 531: Knowledge & Context inspector
 
 The inspector reconstructs the information boundary for one model turn or run.
 It distinguishes four sets:
@@ -211,13 +229,13 @@ counterfactual result as what would certainly have happened.
   compaction, cache reuse, reranking, automation loops, missing logs, and legacy
   runs without context manifests.
 
-## Decisions still editable
+## Decisions (closed 2026-09-22; rationale in the first-slice specs)
 
-- Whether the shared projection is emitted by a new CLI read model or extends
-  evidence bundles and stream events.
-- Bounded retention and encryption for context manifests containing private
-  source excerpts.
-- Which context sources retain content versus only identity, hash, and a secure
-  open reference.
-- Whether Experiments is a top-level destination at first release or a Plan mode
-  with a dedicated full-window route.
+- The shared projection is a new CLI read model (`commandem replay <run-id>
+  --json`), not an extension of evidence bundles or stream events.
+- Context manifests retain identity + hash by default and content only for
+  text Commandem itself rendered (seed, steer/a2a note, clipped task); 64 KB
+  per manifest, 0600, pruned with receipts, redacted before write, no
+  encryption in v1.
+- Experiments is a top-level destination with its own route; the first slice
+  is an index/viewer over an additive `[[experiment]]` manifest, not a runner.
