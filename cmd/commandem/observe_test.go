@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/health"
 )
 
 func TestGatherObserveRunsAllSourcesConcurrentlyAndSortsSignals(t *testing.T) {
@@ -116,5 +119,136 @@ func TestObserveRunActionsAdvertiseOnlyExecutableRetries(t *testing.T) {
 	fleetRun := &agents.AgentRun{Phase: agents.Killed, Node: "lab"}
 	if got := observeRunActions(fleetRun); len(got) != 1 || got[0] != "open" {
 		t.Fatalf("fleet killed actions = %#v", got)
+	}
+}
+
+func TestObserveSummaryClipped(t *testing.T) {
+	task := strings.Repeat("界", 5000) + "\nsecond line\tmore"
+	collectors := observeCollectors{}
+	for _, source := range observeSourceOrder {
+		source := source
+		collectors[source] = func(context.Context, time.Time) ([]observeSignal, error) {
+			return []observeSignal{{ID: source + ":long-task", Summary: task}}, nil
+		}
+	}
+	got := gatherObserve(context.Background(), time.Now(), collectors)
+	if len(got.Signals) != len(observeSourceOrder) {
+		t.Fatalf("signals = %d", len(got.Signals))
+	}
+	for _, signal := range got.Signals {
+		if len([]rune(signal.Summary)) > 183 || strings.ContainsAny(signal.Summary, "\r\n\t") {
+			t.Fatalf("%s summary is not bounded to one line: %q", signal.Source, signal.Summary)
+		}
+		if signal.Summary != strings.Repeat("界", 180)+"..." {
+			t.Fatalf("%s summary lost its prefix or truncation marker: %q", signal.Source, signal.Summary)
+		}
+	}
+}
+
+func TestObserveReceiptCap(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("COMMANDEM_SUPPORT_DIR", home)
+	t.Setenv("COMMANDEM_REGISTRY_DIR", home)
+	t.Setenv("COMMANDEM_WORKSPACE", "")
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	for i := 0; i < 55; i++ {
+		if err := agents.AppendReceipt(agents.Receipt{
+			RunID: fmt.Sprintf("run-%02d", i), Project: "fixture", Task: strings.Repeat("x", 5000),
+			FinishedAt: time.Date(2026, 9, 22, 12, i, 0, 0, time.UTC),
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		args []string
+		want int
+	}{
+		{"default", nil, 50},
+		{"explicit", []string{"-n", "2"}, 2},
+		{"zero", []string{"-n", "0"}, 0},
+		{"larger-than-store", []string{"-n", "100"}, 55},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			code, out := execVerb(t, append([]string{"observe", "--json"}, tc.args...)...)
+			if code != 0 {
+				t.Fatalf("observe exit %d: %s", code, out)
+			}
+			var got observeSnapshot
+			if err := json.Unmarshal([]byte(out), &got); err != nil {
+				t.Fatalf("decode snapshot: %v: %s", err, out)
+			}
+			count := 0
+			for _, signal := range got.Signals {
+				if signal.Source != "receipts" {
+					continue
+				}
+				if signal.ID != fmt.Sprintf("receipt:run-%02d", 54-count) {
+					t.Fatalf("expected most recent receipts, got %q at %d", signal.ID, count)
+				}
+				if len(signal.Summary) > 183 {
+					t.Fatalf("receipt summary not clipped: %d bytes", len(signal.Summary))
+				}
+				count++
+			}
+			if count != tc.want || got.Sources["receipts"].Count != tc.want {
+				t.Fatalf("receipt signals/status = %d/%d, want %d", count, got.Sources["receipts"].Count, tc.want)
+			}
+		})
+	}
+	if code, out := execVerb(t, "observe", "--json", "-n", "-1"); code != 2 || !strings.Contains(out, "non-negative") {
+		t.Fatalf("negative cap exit %d: %s", code, out)
+	}
+}
+
+func TestObserveHealthCollapsed(t *testing.T) {
+	t.Setenv("COMMANDEM_SUPPORT_DIR", t.TempDir())
+	now := time.Now().UTC()
+	findings := []health.Finding{
+		{Check: "tests", Status: health.StatusSkip, Message: "skipped", Hash: "skip"},
+		{Check: "tests", Status: health.StatusFail, Message: "failed", Hash: "fail"},
+		{Check: "tests", Status: health.StatusSkip, Message: "later skip", Hash: "later"},
+		{Check: "tests", Status: health.StatusFail, Message: "resolved", Hash: "resolved", ResolvedAt: &now},
+		{Check: "lint", Status: health.StatusSkip, Message: "no lint", Hash: "lint"},
+	}
+	state := health.State{Projects: map[string]health.ProjectState{
+		"one": {LastAudit: now, Findings: findings},
+		"two": {LastAudit: now, Findings: findings[:1]},
+	}}
+	if err := health.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	got, err := collectHealthSignals(context.Background(), now)
+	if err != nil || len(got) != 3 {
+		t.Fatalf("health signals = %+v, err = %v", got, err)
+	}
+	for _, signal := range got {
+		if signal.Summary == "one: tests" {
+			if signal.Severity != "critical" || signal.State != "fail" || signal.Evidence != "3 unresolved findings: failed" {
+				t.Fatalf("worst severity/count lost: %+v", signal)
+			}
+		} else if signal.Severity != "warning" || !strings.HasPrefix(signal.Evidence, "1 unresolved finding:") {
+			t.Fatalf("unrelated check/project combined: %+v", signal)
+		}
+	}
+	// Identity follows the check, not a representative finding's message hash.
+	state.Projects["one"] = health.ProjectState{LastAudit: now, Findings: findings[1:2]}
+	if err := health.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	after, err := collectHealthSignals(context.Background(), now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, signal := range after {
+		if signal.Summary == "one: tests" {
+			for _, before := range got {
+				if before.Summary == signal.Summary && before.ID != signal.ID {
+					t.Fatalf("health identity changed: %s -> %s", before.ID, signal.ID)
+				}
+			}
+		}
 	}
 }

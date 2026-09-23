@@ -4,6 +4,14 @@ package main
 // operational stores into one signal vocabulary; it does not create another
 // incident database. Collectors run independently, so one unavailable node or
 // corrupt source remains visible without erasing the rest of the snapshot.
+//
+// JSON contract: summaries are whitespace-normalized to one line, capped at
+// 180 runes plus "..." when truncated. Receipts contain the most recent -n
+// records (default 50; 0 omits receipts; negative limits are rejected). Unresolved
+// health findings produce one signal per (project, check), retaining the worst
+// severity and a count plus one representative message in evidence. These bounds
+// keep repeated Monitor polling from copying full prompts and duplicate findings;
+// full source records remain available through references.
 
 import (
 	"context"
@@ -78,7 +86,7 @@ type observeCollector func(context.Context, time.Time) ([]observeSignal, error)
 
 type observeCollectors map[string]observeCollector
 
-func defaultObserveCollectors() observeCollectors {
+func defaultObserveCollectors(receiptLimit int) observeCollectors {
 	return observeCollectors{
 		"runs":          collectRunSignals,
 		"approvals":     collectApprovalSignals,
@@ -87,7 +95,9 @@ func defaultObserveCollectors() observeCollectors {
 		"services":      collectServiceSignals,
 		"health":        collectHealthSignals,
 		"notifications": collectNotificationSignals,
-		"receipts":      collectReceiptSignals,
+		"receipts": func(ctx context.Context, now time.Time) ([]observeSignal, error) {
+			return collectReceiptSignals(ctx, now, receiptLimit)
+		},
 	}
 }
 
@@ -128,6 +138,7 @@ func gatherObserve(ctx context.Context, now time.Time, collectors observeCollect
 				signals, err = collect(ctx, now)
 			}
 			for i := range signals {
+				signals[i].Summary = clipLine(signals[i].Summary, 180)
 				if signals[i].Source == "" {
 					signals[i].Source = name
 				}
@@ -399,6 +410,8 @@ func collectHealthSignals(_ context.Context, now time.Time) ([]observeSignal, er
 	state := health.LoadState()
 	var out []observeSignal
 	for project, projectState := range state.Projects {
+		byCheck := map[string]int{}
+		counts := map[string]int{}
 		for _, finding := range projectState.Findings {
 			if finding.ResolvedAt != nil {
 				continue
@@ -407,14 +420,28 @@ func collectHealthSignals(_ context.Context, now time.Time) ([]observeSignal, er
 			if finding.Status == health.StatusFail {
 				severity = "critical"
 			}
+			counts[finding.Check]++
+			if i, exists := byCheck[finding.Check]; exists {
+				// Keep the first representative at the worst severity encountered.
+				if severity == "critical" && out[i].Severity != "critical" {
+					out[i].Severity = severity
+					out[i].State = string(finding.Status)
+					out[i].Evidence = finding.Message
+				}
+				continue
+			}
+			byCheck[finding.Check] = len(out)
 			observed := signalTime(projectState.LastAudit, signalTime(finding.FirstSeen, now))
 			out = append(out, observeSignal{
-				ID: "health:" + project + ":" + finding.Hash, Source: "health", Kind: "project-health",
+				ID: stableSignalID("health", project, finding.Check), Source: "health", Kind: "project-health",
 				State: string(finding.Status), Severity: severity, Summary: project + ": " + finding.Check,
 				Evidence: finding.Message, ObservedAt: observed, FreshUntil: observed.Add(7 * 24 * time.Hour),
 				Project: project, CorrelationKey: "project:" + project,
 				References: signalRefs(observeReference{Kind: "project", ID: project}), Actions: signalActions("open", "retry"),
 			})
+		}
+		for check, i := range byCheck {
+			out[i].Evidence = fmt.Sprintf("%d unresolved finding%s: %s", counts[check], plural(counts[check]), clipLine(out[i].Evidence, 180))
 		}
 	}
 	return out, nil
@@ -453,8 +480,11 @@ func collectNotificationSignals(ctx context.Context, now time.Time) ([]observeSi
 	return out, nil
 }
 
-func collectReceiptSignals(_ context.Context, now time.Time) ([]observeSignal, error) {
-	receipts, err := agents.RecentReceipts(200)
+func collectReceiptSignals(_ context.Context, now time.Time, limit int) ([]observeSignal, error) {
+	if limit == 0 {
+		return nil, nil
+	}
+	receipts, err := agents.RecentReceipts(limit)
 	if err != nil {
 		return nil, err
 	}
@@ -502,10 +532,15 @@ func cmdObserve(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem observe` takes no positional arguments.")
 		return 2
 	}
+	limit, _ := cmd.Flags().GetInt("n")
+	if limit < 0 {
+		fmt.Fprintln(os.Stderr, "commandem: observe -n must be non-negative.")
+		return 2
+	}
 	now := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	snapshot := gatherObserve(ctx, now, defaultObserveCollectors())
+	snapshot := gatherObserve(ctx, now, defaultObserveCollectors(limit))
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
 		return emitJSON(snapshot)

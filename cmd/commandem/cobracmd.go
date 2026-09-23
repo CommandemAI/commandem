@@ -1038,6 +1038,7 @@ func subcommands() []*cobra.Command {
 			"Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the complete machine-readable Monitor snapshot.")
+				fs.IntP("n", "n", 50, "Maximum recent receipts (0 = omit receipts).")
 			}, cmdObserve),
 		withProjectCompletion(leafCobra("links [pattern]",
 			"Run each project's links_check_command + report broken links (--install schedules it).",
