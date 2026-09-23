@@ -386,3 +386,28 @@ func TestTitleOfLabels(t *testing.T) {
 		t.Errorf("title not applied to node label:\n%s", Text(g))
 	}
 }
+
+func TestMissionRefIDAnchor(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	const ref = "P@m-0123abcd"
+	if got, ok := NormalizeMissionRef(" P ", " "+ref+" "); !ok || got != ref {
+		t.Fatalf("normalize = %q, %v", got, ok)
+	}
+	for _, bad := range []string{"Other@m-0123abcd", "P@m-0123ABCD", "P@m-0123abc"} {
+		if _, ok := NormalizeMissionRef("P", bad); ok {
+			t.Errorf("accepted %q", bad)
+		}
+	}
+	if err := RecordAnchor(Anchor{Project: "P", Session: "s", MissionRef: ref}); err != nil {
+		t.Fatal(err)
+	}
+	anchors, err := LoadAnchors()
+	if err != nil || len(anchors) != 1 || anchors[0].MissionRef != ref {
+		t.Fatalf("anchors = %+v, %v", anchors, err)
+	}
+	g := Graph{Nodes: []Node{{ID: "s", Project: "P"}}}
+	AttachRoadmapRefs(&g, anchors)
+	if len(g.Nodes[0].MissionRefs) != 1 || g.Nodes[0].MissionRefs[0] != ref {
+		t.Fatalf("graph = %+v", g)
+	}
+}

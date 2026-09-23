@@ -2,6 +2,7 @@ package registry
 
 import (
 	"bytes"
+	"github.com/BurntSushi/toml"
 	"os"
 	"path/filepath"
 	"strings"
@@ -503,5 +504,77 @@ func TestMissionStatusRank(t *testing.T) {
 	}
 	if MissionStatusRank("bogus") <= MissionStatusRank("done") {
 		t.Errorf("unknown status should sort last, got rank %d", MissionStatusRank("bogus"))
+	}
+}
+
+// IDs close the ordinal-shift defect: a read is inert, and rewrites preserve
+// identities even when titles or positions change.
+func TestMissionIDAssignedOnce(t *testing.T) {
+	dir := t.TempDir()
+	raw := missionsFixture + "\n[[mission]]\ntitle = \"Legacy\"\nstatus = \"now\"\n"
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Missions[0].Id != "" {
+		t.Fatal("read assigned an ID")
+	}
+	cfg.Missions = append(cfg.Missions, Mission{Id: "m-01234567", Title: "Known", Status: "next"})
+	if err := WriteMissions(dir, cfg.Missions); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := cfg.Missions[0].Id
+	if len(id) != 10 || !strings.HasPrefix(id, "m-") || strings.Trim(id[2:], "0123456789abcdef") != "" || id == "m-01234567" {
+		t.Fatalf("invalid ID %q", id)
+	}
+	cfg.Missions[0].Title = "Renamed"
+	cfg.Missions = append([]Mission{{Title: "Inserted", Status: "next"}}, cfg.Missions...)
+	if err := WriteMissions(dir, cfg.Missions); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions) != 3 || cfg.Missions[1].Id != id || cfg.Missions[2].Id != "m-01234567" {
+		t.Fatalf("IDs changed: %+v", cfg.Missions)
+	}
+	before, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	if err := WriteMissions(dir, cfg.Missions); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := os.ReadFile(filepath.Join(dir, ManifestName))
+	if !bytes.Equal(before, after) {
+		t.Fatal("repeat rewrite changed manifest")
+	}
+	// Older schemas ignore the additive key.
+	var legacy struct {
+		Missions []struct{ Title string } `toml:"mission"`
+	}
+	if _, err := toml.Decode(string(after), &legacy); err != nil || len(legacy.Missions) != 3 || legacy.Missions[1].Title != "Renamed" {
+		t.Fatalf("legacy decode: %+v, %v", legacy, err)
+	}
+}
+
+func TestMissionIDsKeepIdenticalContentDistinct(t *testing.T) {
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+	missions := []Mission{
+		{Id: "m-00000001", Title: "Same", Status: "now"},
+		{Id: "m-00000002", Title: "Same", Status: "now"},
+	}
+	if err := WriteMissions(dir, missions); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil || len(cfg.Missions) != 2 {
+		t.Fatalf("distinct identities lost: %+v, %v", cfg, err)
 	}
 }

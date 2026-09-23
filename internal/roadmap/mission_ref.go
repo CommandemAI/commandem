@@ -4,31 +4,42 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
-// MissionRef is commandem's canonical work identifier: <project>#<n>, a registry
-// project name plus a 1-based mission index. Project names are unique fleet-wide,
-// so the ref resolves from anywhere -- distinct from GitHub's owner/repo#N,
-// which is the ISSUE id (ours is the MISSION id). The app-first doctrine applied
-// to identifiers: GitHub canonical for sharing, the app canonical for working.
+// MissionRef identifies work by durable ID, or by a legacy 1-based position.
+// Positions can shift on insert/move/remove; IDs remain attached to the mission.
 type MissionRef struct {
 	Project string
-	N       int // 1-based mission index
+	N       int // legacy 1-based mission index
+	ID      string
 }
 
-func (r MissionRef) String() string { return fmt.Sprintf("%s#%d", r.Project, r.N) }
+func (r MissionRef) String() string {
+	if r.ID != "" {
+		return r.Project + "@" + r.ID
+	}
+	return fmt.Sprintf("%s#%d", r.Project, r.N)
+}
 
-// DeepLink is the commandem:// URL that navigates the running app to this
-// mission (project -> Roadmap tab -> the mission). The app's onOpenURL handles it.
+// DeepLink emits the durable identity when known, retaining legacy links.
 func (r MissionRef) DeepLink() string {
+	if r.ID != "" {
+		return fmt.Sprintf("commandem://roadmap/%s/%s", r.Project, r.ID)
+	}
 	return fmt.Sprintf("commandem://roadmap/%s/%d", r.Project, r.N)
 }
 
-// ParseRef parses "<project>#<n>". ok=false for anything not of that exact
-// shape: no '#', an empty project, or a non-numeric / non-positive index. The
-// split is on the LAST '#' so a project name may itself contain one (rare, but
-// unambiguous -- the index is always the trailing number).
+// ParseRef accepts Project@m-xxxxxxxx and legacy Project#N references.
+// The last delimiter separates the project from the identity.
 func ParseRef(s string) (MissionRef, bool) {
+	if i := strings.LastIndex(s, "@"); i > strings.LastIndex(s, "#") {
+		if i <= 0 || !validMissionID(s[i+1:]) {
+			return MissionRef{}, false
+		}
+		return MissionRef{Project: s[:i], ID: s[i+1:]}, true
+	}
 	i := strings.LastIndex(s, "#")
 	if i <= 0 || i == len(s)-1 {
 		return MissionRef{}, false
@@ -38,4 +49,32 @@ func ParseRef(s string) (MissionRef, bool) {
 		return MissionRef{}, false
 	}
 	return MissionRef{Project: s[:i], N: n}, true
+}
+
+func validMissionID(id string) bool {
+	if len(id) != 10 || !strings.HasPrefix(id, "m-") {
+		return false
+	}
+	for _, c := range id[2:] {
+		if !(c >= '0' && c <= '9' || c >= 'a' && c <= 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// Resolve returns a zero-based slice index. An unknown ID never falls back to N.
+func (r MissionRef) Resolve(missions []registry.Mission) (index int, ok bool) {
+	if r.ID != "" {
+		for i, m := range missions {
+			if m.Id == r.ID {
+				return i, true
+			}
+		}
+		return 0, false
+	}
+	if r.N < 1 || r.N > len(missions) {
+		return 0, false
+	}
+	return r.N - 1, true
 }

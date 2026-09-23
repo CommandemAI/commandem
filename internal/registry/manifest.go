@@ -2,6 +2,7 @@ package registry
 
 import (
 	"bytes"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"os"
@@ -288,6 +289,29 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 		return fmt.Errorf("refusing roadmap rewrite that would drop %d Campaigns at once (%d -> %d); original preserved",
 			dropped, len(before.Campaigns), len(r.Campaigns))
 	}
+	// Assign identities only on write. Reserve existing (including removed) IDs
+	// so a newly inserted mission cannot inherit another mission's identity.
+	used := make(map[string]bool)
+	for _, m := range append(append([]Mission(nil), before.Missions...), r.Missions...) {
+		used[m.Id] = true
+	}
+	for i := range r.Missions {
+		if r.Missions[i].Id != "" {
+			continue
+		}
+		for {
+			var random [4]byte
+			if _, err := rand.Read(random[:]); err != nil {
+				return fmt.Errorf("generate mission id: %w", err)
+			}
+			id := fmt.Sprintf("m-%x", random)
+			if !used[id] {
+				r.Missions[i].Id = id
+				used[id] = true
+				break
+			}
+		}
+	}
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
@@ -485,7 +509,7 @@ func dedupeMissions(in []Mission) []Mission {
 // can't collide.
 func missionKey(p Mission) string {
 	var b strings.Builder
-	for _, s := range []string{p.Title, p.Status, p.Note, p.Campaign, p.Due, p.Design} {
+	for _, s := range []string{p.Id, p.Title, p.Status, p.Note, p.Campaign, p.Due, p.Design} {
 		b.WriteString(s)
 		b.WriteByte(0)
 	}

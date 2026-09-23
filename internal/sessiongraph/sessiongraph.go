@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -96,21 +97,17 @@ func Load() ([]Branch, error) {
 	return out, nil
 }
 
-// NormalizeMissionRef accepts only this project's canonical Project#N identity.
+// NormalizeMissionRef accepts only this project's durable Project@m-xxxxxxxx or legacy Project#N identity.
 // The metadata is local and non-executable, but strict validation keeps stale
 // or cross-project references from silently attaching to the wrong graph.
 func NormalizeMissionRef(project, ref string) (string, bool) {
 	project = strings.TrimSpace(project)
 	ref = strings.TrimSpace(ref)
-	pound := strings.LastIndexByte(ref, '#')
-	if project == "" || pound <= 0 || ref[:pound] != project {
+	parsed, ok := roadmap.ParseRef(ref)
+	if !ok || project == "" || parsed.Project != project || parsed.String() != ref {
 		return "", false
 	}
-	n, err := strconv.Atoi(ref[pound+1:])
-	if err != nil || n <= 0 || strconv.Itoa(n) != ref[pound+1:] {
-		return "", false
-	}
-	return project + "#" + strconv.Itoa(n), true
+	return parsed.String(), true
 }
 
 // RecordAnchor appends one successful Mission-to-session association.

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 	"os"
 	"path/filepath"
 	"strings"
@@ -296,5 +298,28 @@ func TestSortMissionsForJSON(t *testing.T) {
 	// the manifest order the CLI edits phases by 1-indexed position is intact.
 	if got := missionTitles(authored); got != "CharlieAlphaBravoDelta" {
 		t.Fatalf("sortMissionsForJSON mutated its input: authored is now %q", got)
+	}
+}
+
+func TestRoadmapMissionJSONIdentityAfterSort(t *testing.T) {
+	missions := []registry.Mission{
+		{Id: "m-01234567", Title: "Done", Status: "done"},
+		{Title: "Legacy", Status: "now"},
+	}
+	views := roadmap.MissionViews(t.TempDir(), missions)
+	views = sortMissionItems(views, "status", func(p roadmap.MissionView) registry.Mission { return p.Mission })
+	data, err := json.Marshal(views)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []map[string]any
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0]["title"] != "Legacy" || got[0]["index"] != float64(2) || got[0]["id"] != "" || got[1]["index"] != float64(1) || got[1]["id"] != "m-01234567" {
+		t.Fatalf("JSON identities = %s", data)
+	}
+	if missions[1].Id != "" {
+		t.Fatal("JSON read assigned ID")
 	}
 }

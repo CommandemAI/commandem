@@ -88,6 +88,8 @@ type CheckSpec struct {
 // campaign (Campaign = the goal's title): campaigns are the backbone the
 // missions roll up to; a mission supporting no campaign is flagged unaligned.
 type Mission struct {
+	// Id is assigned once by the managed-block writer; position is display-only.
+	Id     string `toml:"id,omitempty" json:"id"`
 	Design string `toml:"design,omitempty" json:"design,omitempty"`
 
 	Title  string `toml:"title" json:"title"`
