@@ -45,6 +45,7 @@ old TOMLs bootstrap-import via `commandem migrate`.)
 | `health_url` | string | no | Single endpoint `commandem monitor` GETs (up = any 2xx). Shorthand for one `[[check]]`. |
 | `[[check]]` | array of tables | no | Synthetic monitoring checks (see §2.1). Multiple entries = multi-endpoint. Orthogonal to the mode. |
 | `links_check_command` | string | no | Hook `commandem links` runs (in `working_dir`): exit 0 = clean, non-zero = broken links (output = the list). Commandem owns the schedule + reporting; the repo only exposes the hook. Orthogonal to the mode. |
+| `[privacy]` | table | no | Project data classification and local sensitivity-scan policy (see §2.2). |
 
 ### Mode is optional and exclusive
 
@@ -88,6 +89,24 @@ ssl_expiry_days = 14
 [[check]]                       # multi-endpoint: just add more
 url = "https://example.com/"
 ```
+
+### 2.2 Privacy policy (`[privacy]`)
+
+Privacy policy is committed project metadata; it contains no sensitive values.
+`commandem privacy scan <project>` evaluates it locally and emits finding kinds
+and locations without matched content. `privacy evaluate` additionally checks a
+named provider Profile, but does not launch one.
+
+| field | type | default | meaning |
+|---|---|---|---|
+| `classification` | string | `internal` | `public`, `internal`, `confidential`, or `restricted`. |
+| `minimum_posture` | string | derived | Optional override: `unknown`, `attested_no_training`, `verified_no_training`, or `local`. |
+| `restricted_paths` | string array | empty | Project-relative files/globs whose inclusion elevates the context to restricted. |
+| `categories` | string array | empty | Declared categories such as `customer_data`, `health`, or `financial`. |
+| `sensitive_patterns` | string array | empty | Operator regexes evaluated locally; patterns and matches are not included in findings. |
+
+Classification defaults require an attested no-training Profile for
+`confidential`, and verified no-training (or local) for `restricted`.
 
 ## 3. Check output contract (mode A)
 

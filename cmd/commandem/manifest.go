@@ -104,6 +104,11 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	if f.MemLimitMB > 0 {
 		row("mem_limit_mb", fmt.Sprintf("%d", f.MemLimitMB))
 	}
+	row("privacy", string(f.Privacy.EffectiveClassification()))
+	row("privacy_min", string(f.Privacy.EffectiveMinimumPosture()))
+	if len(f.Privacy.RestrictedPaths) > 0 {
+		row("restricted", strings.Join(f.Privacy.RestrictedPaths, ", "))
+	}
 	fmt.Println("\nEdit with the Commandem app form, `commandem manifest <name> --write` (JSON on stdin), or the raw commandem.toml.")
 	return 0
 }

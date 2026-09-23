@@ -147,6 +147,29 @@ func (c *cli) gitRepo(name string) string {
 	return dir
 }
 
+func TestPrivacyScanUsesCurrentManifestAndDoesNotLeakMatches(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("privacy-demo")
+	manifest := "name = \"privacy-demo\"\n\n[privacy]\nclassification = \"confidential\"\nrestricted_paths = [\"private/**\"]\n"
+	writeF(t, filepath.Join(dir, "commandem.toml"), manifest)
+	if err := os.Mkdir(filepath.Join(dir, "private"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	secret := "AKIA" + "1234567890ABCDEF"
+	writeF(t, filepath.Join(dir, "private", "record.txt"), "contact=user@example.test\nkey="+secret+"\n")
+
+	out, stderr, code := c.run("privacy", "scan", "privacy-demo", "--path", "private/record.txt", "--json")
+	if code != 0 {
+		t.Fatalf("privacy scan exit %d: %s", code, stderr)
+	}
+	if !strings.Contains(out, `"classification": "confidential"`) || !strings.Contains(out, `"restricted_context": true`) || !strings.Contains(out, `"credential": 1`) {
+		t.Fatalf("privacy result missing policy/findings:\n%s", out)
+	}
+	if strings.Contains(out, secret) || strings.Contains(out, "user@example.test") {
+		t.Fatalf("privacy result leaked matched content:\n%s", out)
+	}
+}
+
 var nonAlnum = regexp.MustCompile(`[^A-Za-z0-9]`)
 
 // seedClaudeSession writes a synthetic claude transcript for workingDir into the
