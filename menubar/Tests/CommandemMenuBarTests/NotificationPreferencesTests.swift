@@ -82,4 +82,24 @@ final class NotificationPreferencesTests: XCTestCase {
         XCTAssertTrue(typeKeys.isSubset(of: Set(NotificationPreferences.resettableKeys)))
         XCTAssertEqual(typeKeys.count, NotifKind.allCases.count)
     }
+
+    func testBackgroundFeedAnnouncesOnlyNewNonStreamObservations() {
+        let oldReview = item("review", kind: .review)
+        let newMessage = item("message", kind: .message)
+        let streamApproval = item("approval", kind: .approval)
+        let known = [NotificationCenterStore.observationKey(oldReview)]
+
+        XCTAssertEqual(NotificationCenterStore.nativeAnnouncementCandidates(
+            [oldReview, newMessage, streamApproval], known: Set(known)).map(\.id),
+            ["message"])
+        XCTAssertTrue(NotificationCenterStore.independentlyDeliveredKinds.contains(.approval))
+        XCTAssertTrue(NotificationCenterStore.independentlyDeliveredKinds.contains(.attention))
+        XCTAssertTrue(NotificationCenterStore.independentlyDeliveredKinds.contains(.run))
+    }
+
+    private func item(_ id: String, kind: NotifKind) -> NotifItem {
+        NotifItem(id: id, kind: kind, urgency: 10, project: "demo",
+                  title: id, detail: "", age: "", ref: id,
+                  url: nil, node: nil, pattern: nil)
+    }
 }
