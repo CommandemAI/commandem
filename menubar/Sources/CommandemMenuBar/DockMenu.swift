@@ -1,14 +1,11 @@
 import AppKit
 import SwiftUI
 
-// The Dock icon's context menu: the attention view before the window even
-// opens. Right-clicking the Dock mascot lists the projects that NEED you
-// (attention bucket, urgency-sorted -- the same Go-computed ordering the
-// sidebar uses) then the active ones, each a one-click jump into that
-// project's detail via the commandem:// URL scheme (the same navigation path
-// notification clicks use, so the window raises + selects consistently).
-// Idle projects are deliberately omitted: this is quick ACCESS, not a
-// directory -- the window's sidebar is the directory.
+// The Dock icon's context menu: a compact operational switchboard before the
+// window even opens. Attention/active projects remain one-click jumps, while
+// Notifications, account Profiles, and global Loadouts reuse their existing
+// app-owned routes and stores. Idle projects are deliberately omitted: this is
+// quick ACCESS, not a directory -- the window's sidebar is the directory.
 //
 // Lives as an EXTENSION of SnapshotDelegate because @NSApplicationDelegateAdaptor
 // allows exactly one delegate class and that's the one the app registers; the
@@ -38,6 +35,11 @@ extension SnapshotDelegate {
         return Array((attention + active).prefix(cap))
     }
 
+    nonisolated static func dockLoadoutEntries(_ loadouts: [WorkMode], activeID: String?)
+        -> [(id: String, name: String, active: Bool)] {
+        loadouts.map { (id: $0.id, name: $0.name, active: $0.id == activeID) }
+    }
+
     public func applicationDockMenu(_ sender: NSApplication) -> NSMenu? {
         let menu = NSMenu()
         let entries = Self.dockMenuEntries(Self.dockModel?.projects ?? [])
@@ -50,11 +52,86 @@ extension SnapshotDelegate {
             menu.addItem(item)
         }
         if !entries.isEmpty { menu.addItem(.separator()) }
+
+        let notificationCount = Self.dockModel?.notificationCount ?? 0
+        let notifications = NSMenuItem(
+            title: notificationCount > 0 ? "Notifications (\(notificationCount))" : "Notifications",
+            action: #selector(openNotificationsFromDock), keyEquivalent: "")
+        notifications.target = self
+        notifications.image = NSImage(systemSymbolName: "bell", accessibilityDescription: nil)
+        menu.addItem(notifications)
+
+        let profiles = NSMenuItem(title: "Profiles", action: nil, keyEquivalent: "")
+        profiles.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+        profiles.submenu = profileMenu()
+        menu.addItem(profiles)
+
+        let loadouts = NSMenuItem(title: "Loadouts", action: nil, keyEquivalent: "")
+        loadouts.image = NSImage(systemSymbolName: "slider.horizontal.3", accessibilityDescription: nil)
+        loadouts.submenu = loadoutMenu()
+        menu.addItem(loadouts)
+
+        menu.addItem(.separator())
         let open = NSMenuItem(title: "Open Commandem Window",
                               action: #selector(summonFromDock),
                               keyEquivalent: "")
         open.target = self
+        open.image = NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)
         menu.addItem(open)
+        return menu
+    }
+
+    private func profileMenu() -> NSMenu {
+        let menu = NSMenu()
+        for provider in AgentAccountProfiles.supportedProviders {
+            let providerItem = NSMenuItem(
+                title: ChatAgentPrefs.label(provider), action: nil, keyEquivalent: "")
+            let accounts = NSMenu()
+            let selected = AgentAccountPrefs.global(agent: provider)
+            var available = AgentAccountProfiles.accounts(for: provider)
+            if !available.contains(where: { $0.name == selected }) {
+                // A transient CLI refresh failure must not make the persisted
+                // selection disappear or falsely check another account.
+                available.append(.init(name: selected, managed: true))
+            }
+            for account in available {
+                let item = NSMenuItem(title: account.name,
+                                      action: #selector(selectProfileFromDock(_:)),
+                                      keyEquivalent: "")
+                item.target = self
+                item.representedObject = [provider, account.name]
+                item.state = account.name == selected ? .on : .off
+                accounts.addItem(item)
+            }
+            providerItem.submenu = accounts
+            menu.addItem(providerItem)
+        }
+        menu.addItem(.separator())
+        let manage = NSMenuItem(title: "Manage Profiles…",
+                                action: #selector(manageProfilesFromDock), keyEquivalent: "")
+        manage.target = self
+        menu.addItem(manage)
+        return menu
+    }
+
+    private func loadoutMenu() -> NSMenu {
+        let menu = NSMenu()
+        let rows = Self.dockLoadoutEntries(
+            WorkModeStore.all(), activeID: WorkModeStore.activeID())
+        for row in rows {
+            let item = NSMenuItem(title: row.name,
+                                  action: #selector(selectLoadoutFromDock(_:)),
+                                  keyEquivalent: "")
+            item.target = self
+            item.representedObject = row.id
+            item.state = row.active ? .on : .off
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+        let manage = NSMenuItem(title: "Manage Loadouts…",
+                                action: #selector(manageLoadoutsFromDock), keyEquivalent: "")
+        manage.target = self
+        menu.addItem(manage)
         return menu
     }
 
@@ -63,6 +140,43 @@ extension SnapshotDelegate {
               let enc = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "commandem://open/" + enc) else { return }
         NSWorkspace.shared.open(url)
+    }
+
+    @objc private func openNotificationsFromDock() {
+        Self.dockModel?.pendingWindowCommand = "notifications"
+        summonFromDock()
+    }
+
+    @objc private func selectProfileFromDock(_ item: NSMenuItem) {
+        guard let values = item.representedObject as? [String], values.count == 2 else { return }
+        let provider = values[0]
+        let account = values[1]
+        AgentAccountPrefs.setGlobal(account, agent: provider)
+        Self.dockModel?.flash("\(ChatAgentPrefs.label(provider)) now uses \(account)")
+    }
+
+    @objc private func selectLoadoutFromDock(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? String,
+              let loadout = WorkModeStore.all().first(where: { $0.id == id }),
+              let model = Self.dockModel else { return }
+        Task { @MainActor in
+            if let warning = await WorkModeApplier.apply(
+                loadout, scope: .app, project: "", commandemPath: model.commandemPath) {
+                model.flash(warning)
+            } else {
+                model.flash("Switched to \(loadout.name)")
+            }
+        }
+    }
+
+    @objc private func manageProfilesFromDock() {
+        Self.dockModel?.openConfiguration(.profiles)
+        summonFromDock()
+    }
+
+    @objc private func manageLoadoutsFromDock() {
+        Self.dockModel?.openConfiguration(.loadouts)
+        summonFromDock()
     }
 
     @objc private func summonFromDock() {
