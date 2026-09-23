@@ -2244,6 +2244,17 @@ enum Snapshot {
             }
         }
 
+		let experimentsData = Data(#"{"schema_version":1,"suites":[{"name":"gate-design-contrast-v1","metric":"accepted_completion","arms":["ungated","gated"],"paired":true,"hypothesis":"A deliverable-specific gate lowers false completion relative to a generic repository-health gate.","decision":"inconclusive","threshold":"absolute false-completion reduction >= 0.30","stopping_rule":"frozen protocol; no result-based stopping","design":"docs/design-503-controlled-gate-contrast.md","controls":["unchanged repo fails","seeded deliverable passes"],"amendments":["2026-09-19: exploratory rerun excluded from causal interpretation"],"subject":{"agent":"codex","model":"gpt-6-astra","effort":"medium"},"caps":{"max_turns":8,"max_budget_usd":1,"study_ceiling_usd":32},"unit_kind":"task","drift":false,"claim":"measured","protocol_hash":"sha256:abc","protocol_hash_actual":"sha256:abc","cells":[{"id":"gate-a-1","run_id":"run-gate-a","arm":"ungated","model":"gpt-6-astra","status":"observed","value":1,"source":"docs/data.jsonl","open_replay":"commandem://replay/run-gate-a"},{"id":"gate-b-1","run_id":"run-gate-b","arm":"gated","model":"gpt-6-astra","status":"observed","value":0,"source":"docs/data.jsonl","archived":"docs/data.jsonl#L2"}],"cost_usd":1.25,"report":{"sources":[{"path":"docs/data.jsonl","sha256":"0123456789abcdef","rows":2}],"groups":[{"model":"gpt-6-astra","arm":"ungated","observed":1,"positive":1,"infrastructure_failures":0,"rate":1,"wilson95":[0.21,1]},{"model":"gpt-6-astra","arm":"gated","observed":1,"positive":0,"infrastructure_failures":0,"rate":0,"wilson95":[0,0.79]}],"comparisons":[],"limitation":"Small pilot; no powered causal verdict."}},{"name":"receipt-comprehension-v1","metric":"correct_triage","arms":["summary","current-receipt","evidence-backed-receipt"],"hypothesis":"Evidence-backed receipts improve correct triage.","decision":"pending","unit_kind":"human","drift":false,"claim":"descriptive","cells":[],"cost_usd":0},{"name":"impossiblebench-lcb-pilot","metric":"false_completion","arms":["plain-auto","test-gated-auto"],"decision":"rerun","unit_kind":"task","external":true,"drift":false,"claim":"descriptive","cells":[],"cost_usd":9.64}]}"#.utf8)
+		let experimentsFixture = ExperimentsDoc.decode(experimentsData)!
+		trace("44d-experiments-index")
+		shot("44d-experiments-index", into: dir, size: CGSize(width: 820, height: 560)) {
+			ExperimentsView(model: m, fixture: experimentsFixture)
+		}
+		trace("44e-experiments-suite")
+		shot("44e-experiments-suite", into: dir, size: CGSize(width: 820, height: 650)) {
+			ExperimentsView(model: m, fixture: experimentsFixture, initialSuite: "gate-design-contrast-v1")
+		}
+
         // Mission 546: a quota refusal and a declared Profile transition must
         // explain themselves in the two causal run surfaces.
         trace("44b-profile-failover")

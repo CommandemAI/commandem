@@ -1486,6 +1486,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("manifest", "commandem.toml", "Manifest declaring the experiment and relative results files.")
 				fs.String("name", "", "Declared experiment name (required).")
+				fs.Bool("list", false, "List every declared suite with protocol drift, cells, decisions, and Replay links.")
 				fs.Bool("json", false, "Emit counts, source hashes, and descriptive intervals.")
 			}, cmdExperiment),
 		withLong(leafCobra("measure [all|directives|recipes|seeds|brief]",

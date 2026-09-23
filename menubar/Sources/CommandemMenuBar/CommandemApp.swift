@@ -800,6 +800,14 @@ struct CommandemApp: App {
             model.navigate(to: project, reason: "opened a mission ref via commandem:// link")
             return
         }
+		if url.scheme == "commandem", url.host == "experiments" {
+			let encoded = url.pathComponents.dropFirst().joined(separator: "/")
+			let suite = encoded.removingPercentEncoding ?? encoded
+			if !suite.isEmpty { UserDefaults.standard.set(suite, forKey: "commandem.experimentsSuite") }
+			model.pendingWindowCommand = "experiments"
+			NSApp.activate(ignoringOtherApps: true)
+			return
+		}
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }
@@ -1701,6 +1709,7 @@ struct CommandemCommands: Commands {
                 Button("Usage") { run("usage") }
                 Button("Health") { run("health") }
                 Button(ProductWorkspace.monitor.title) { run("monitor") }
+				Button(ProductWorkspace.experiments.title + "…") { run("experiments") }
                 Button("Activity") { run("activity") }
                 Button("Git Rollup…") { run("gitRollup") }
             }
