@@ -325,6 +325,17 @@ func TestAgentPrivacyRefusalHappensBeforeCommandCreation(t *testing.T) {
 		t.Fatalf("provider command was created %d time(s) after refusal", f.commands)
 	}
 }
+
+func TestResumePerTurnAgentsRefuseIncognitoWithoutVerifiedAdapter(t *testing.T) {
+	f := &fakeAgent{}
+	err := ChatViaAgent(t.Context(), f, ChatOpts{Project: "fixture", WorkingDir: t.TempDir(), Incognito: true}, strings.NewReader(""), io.Discard)
+	if err == nil || !strings.Contains(err.Error(), "incognito unavailable for fake") {
+		t.Fatalf("expected explicit unsupported result, got %v", err)
+	}
+	if f.commands != 0 {
+		t.Fatalf("unsupported Incognito provider created %d command(s)", f.commands)
+	}
+}
 func (*fakeAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 	switch string(line) {
 	case "MSG":

@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/reseed"
@@ -324,9 +325,10 @@ type ChatEvent struct {
 	SeedInjected bool   `json:"seed_injected,omitempty"`
 	Session      string `json:"session_id,omitempty"` // hello/result
 	Schema       int    `json:"schema_version,omitempty"`
-	Mode         string `json:"mode,omitempty"`    // hello
-	Project      string `json:"project,omitempty"` // hello
-	Resumed      string `json:"resumed,omitempty"` // hello (resumed session id)
+	Mode         string `json:"mode,omitempty"`      // hello
+	Project      string `json:"project,omitempty"`   // hello
+	Resumed      string `json:"resumed,omitempty"`   // hello (resumed session id)
+	Incognito    bool   `json:"incognito,omitempty"` // hello: no Commandem-owned conversational retention
 	// Historical marks a `message` replayed from a resumed session's
 	// transcript (rendered distinctly) vs. a live turn. claude
 	// --resume restores context server-side but never replays prior
@@ -433,6 +435,11 @@ type ChatOpts struct {
 	// autopilot is the PARENT that sets the marker on its child, so an env
 	// read in the parent would see it unset and let bypassPermissions through.
 	Unattended bool
+	// Incognito disables Commandem-owned conversational persistence and asks a
+	// verified provider adapter not to persist its session. Unsupported
+	// providers refuse instead of silently degrading.
+	Incognito     bool
+	incognitoRoot string
 	// PrivacyAcknowledged records a human's explicit approval of a reviewable
 	// Data Use Gate decision. It is never honored for Unattended launches.
 	PrivacyAcknowledged bool
@@ -730,6 +737,13 @@ func chatImageDir() string {
 // on a claude upgrade (same discipline as the hook contract). A bad
 // single decode is skipped, not fatal to the turn.
 func materializeImages(b64s []string) ([]string, error) {
+	return materializeImagesAt("", b64s)
+}
+
+func materializeImagesAt(dir string, b64s []string) ([]string, error) {
+	if dir == "" {
+		dir = chatImageDir()
+	}
 	var paths []string
 	var dirOK bool
 	for _, b64 := range b64s {
@@ -741,12 +755,12 @@ func materializeImages(b64s []string) ([]string, error) {
 			continue
 		}
 		if !dirOK {
-			if err := os.MkdirAll(chatImageDir(), 0o700); err != nil {
+			if err := os.MkdirAll(dir, 0o700); err != nil {
 				return nil, fmt.Errorf("chat image dir: %w", err)
 			}
 			dirOK = true
 		}
-		f, err := os.CreateTemp(chatImageDir(), "img-*.png")
+		f, err := os.CreateTemp(dir, "img-*.png")
 		if err != nil {
 			return nil, fmt.Errorf("chat image temp: %w", err)
 		}
@@ -1394,7 +1408,7 @@ func resolveChatArm(powerEnv, overrideEnv string, prefs support.Preferences) (po
 	return
 }
 
-func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error {
+func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retErr error) {
 	// Optional phase timing for chat-resume perf diagnosis. Enabled
 	// with COMMANDEM_CHAT_TIMING=1; writes one line per phase boundary
 	// to stderr with cumulative ms since Chat() entry. Cheap when
@@ -1413,6 +1427,21 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	if err := privacyPreflight(opts, "claude", "", true); err != nil {
 		return err
 	}
+	if opts.Incognito && (opts.ResumeID != "" || opts.Fork) {
+		return errors.New("incognito chat must start fresh; resume and fork would load or retain prior conversation state")
+	}
+	if opts.Incognito {
+		privateSession, err := incognito.Begin("claude")
+		if err != nil {
+			return err
+		}
+		opts.incognitoRoot = privateSession.Root()
+		defer func() {
+			if err := privateSession.EndAndPurge(); err != nil {
+				retErr = errors.Join(retErr, fmt.Errorf("incognito End & Purge: %w", err))
+			}
+		}()
+	}
 
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
@@ -1427,9 +1456,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// PARSE failure has a user-visible symptom (@latest silently resolves
 	// to nothing, so chat opens a fresh session instead of resuming the
 	// last one), so warn rather than drop the error entirely.
-	agentStore, storeErr := LoadStore()
-	if storeErr != nil {
-		log.Warnf("chat: agent store unavailable (@latest resume disabled): %v", storeErr)
+	var agentStore *Store
+	if !opts.Incognito {
+		var storeErr error
+		agentStore, storeErr = LoadStore()
+		if storeErr != nil {
+			log.Warnf("chat: agent store unavailable (@latest resume disabled): %v", storeErr)
+		}
 	}
 
 	// "@latest" resolution, in priority order:
@@ -1751,6 +1784,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 			return tierErr
 		}
 		argv := chatArgs(eff, opts.Mode, opts.ResumeID, opts.Fork, opts.Model, opts.Effort, settingsJSON, allowElevated, allowOverride, opts.Autonomy)
+		if opts.Incognito {
+			argv = append(argv, "--no-session-persistence")
+		}
 		c := exec.CommandContext(ctx, claudeBin, TierHookArgs(argv, tierCommand)...)
 		c.Dir = opts.WorkingDir
 		c.Env = append(claudebin.CleanEnvAt(opts.AgentHome), tierEnv...) // strip nested-session markers and select account
@@ -1830,7 +1866,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		// proxy's hello -- so the desktop's actual-provider attribution
 		// (395.1) covers every backend, and its silence means agreement.
 		Provider: "claude", Account: opts.Account,
-		Project: opts.Project, Resumed: opts.ResumeID,
+		Project: opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
 	})
 	tlog("emitted hello")
 
@@ -1938,10 +1974,13 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// runs, without forking the live session. Runner is a one-shot RunSidecar
 	// (default mode, the session's own model/effort) seeded with the recent
 	// conversation tail; capped at maxConcurrentSidecars in flight.
-	sidecar := newSidecarManager(emit, tail, func(sctx context.Context, prompt string) (string, error) {
-		out, _, rerr := RunSidecar(sctx, opts.WorkingDir, prompt, opts.Model, opts.Effort, opts.MemLimitMB)
-		return out, rerr
-	})
+	var sidecar *sidecarManager
+	if !opts.Incognito {
+		sidecar = newSidecarManager(emit, tail, func(sctx context.Context, prompt string) (string, error) {
+			out, _, rerr := RunSidecar(sctx, opts.WorkingDir, prompt, opts.Model, opts.Effort, opts.MemLimitMB)
+			return out, rerr
+		})
+	}
 
 	// agentStore (loaded above) also backs WaitingInput: the chat
 	// session signals "waiting for user input" when Claude finishes a
@@ -1953,9 +1992,12 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 	// RESUMING a session that compacted before, prime rs from its persisted
 	// ledger so the first turn restores those facts too.
 	// rec remembers each outgoing turn so a refusal can name what we sent.
-	rec := newRefusalRecorder(opts)
+	var rec *refusalRecorder
+	if !opts.Incognito {
+		rec = newRefusalRecorder(opts)
+	}
 
-	rs := &reseedHolder{}
+	rs := &reseedHolder{disabled: opts.Incognito}
 	if !opts.NoSeed {
 		rs.primeFromResume(opts.ResumeID, emit)
 	}
@@ -1968,17 +2010,25 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) error
 		rs.set(continuationSeed + rs.take())
 	}
 
-	roadmap := newSessionRoadmapRecorder(opts.Project, "claude")
+	var roadmap *sessionRoadmapRecorder
+	if !opts.Incognito {
+		roadmap = newSessionRoadmapRecorder(opts.Project, "claude")
+	}
 	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec, roadmap)
 
 	go sendTurns(ctx, stdin, turns, emit, &sentUserTurn, &pending, &stdinMu, senderDone)
 
-	handoff := newSessionHandoffRecorder(opts, "claude")
+	var handoff *sessionHandoffRecorder
+	if !opts.Incognito {
+		handoff = newSessionHandoffRecorder(opts, "claude")
+	}
 	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
-	sidecar.wait()
+	if sidecar != nil {
+		sidecar.wait()
+	}
 
 	werr := cmd.Wait()
 
@@ -2086,6 +2136,8 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		if json.Unmarshal([]byte(line), &sr) == nil && sr.Type == "sidecar" {
 			if sidecar != nil {
 				sidecar.handle(ctx, sr)
+			} else if opts.Incognito {
+				emit(ChatEvent{Event: "sidecar_error", Ts: time.Now().UTC().Format(time.RFC3339), SidecarID: sr.ID, Message: "sidecar replies are unavailable in Incognito because they use a separate provider session"})
 			}
 			continue
 		}
@@ -2098,7 +2150,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: err.Error()})
 			continue
 		}
-		paths, perr := materializeImages(t.Images)
+		imageDir := ""
+		if opts.Incognito {
+			imageDir = filepath.Join(opts.incognitoRoot, "attachments")
+		}
+		paths, perr := materializeImagesAt(imageDir, t.Images)
 		if perr != nil {
 			emit(ChatEvent{Event: "error",
 				Ts:      time.Now().UTC().Format(time.RFC3339),

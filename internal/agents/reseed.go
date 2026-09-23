@@ -26,15 +26,26 @@ import (
 // the turn injector. It carries the fully-composed RECOVERED CONTEXT block
 // (facts + code + lessons), ready to prepend.
 type reseedHolder struct {
-	mu   sync.Mutex
-	seed string
+	mu       sync.Mutex
+	seed     string
+	disabled bool
 }
 
-func (h *reseedHolder) set(s string) { h.mu.Lock(); h.seed = s; h.mu.Unlock() }
+func (h *reseedHolder) set(s string) {
+	if h == nil || h.disabled {
+		return
+	}
+	h.mu.Lock()
+	h.seed = s
+	h.mu.Unlock()
+}
 
 // take returns the pending seed block and clears it, so a recovered context is
 // injected into exactly ONE turn.
 func (h *reseedHolder) take() string {
+	if h == nil || h.disabled {
+		return ""
+	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	s := h.seed
@@ -49,6 +60,9 @@ func (h *reseedHolder) take() string {
 // has no ledger (never compacted). Facts-only (no coderag/memory latency at
 // session start); the live path adds code + lessons on the next compaction.
 func (h *reseedHolder) primeFromResume(sessionID string, emit func(ChatEvent)) {
+	if h == nil || h.disabled {
+		return
+	}
 	if sessionID == "" {
 		return
 	}
@@ -76,6 +90,9 @@ const codeContextTimeout = 25 * time.Second
 // and emit a marker. Any failure (no free model, no session id yet, nothing
 // durable) silently skips -- the compaction's own summary stands alone.
 func (h *reseedHolder) distillAsync(workingDir, project, sessionID string, emit func(ChatEvent)) {
+	if h == nil || h.disabled {
+		return
+	}
 	if workingDir == "" || sessionID == "" {
 		return
 	}

@@ -693,6 +693,43 @@ func TestRestrictedChatPrivacyRefusalPreventsProviderSpawn(t *testing.T) {
 	}
 }
 
+func TestIncognitoChatDisablesProviderPersistenceAndPurgesArtifacts(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "support"))
+	repo := t.TempDir()
+	argsPath := filepath.Join(t.TempDir(), "args")
+	bin := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\nprintf '%s\\n' \"$@\" > '" + argsPath + "'\ncat >/dev/null\nprintf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"private-session\"}'\nprintf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"private-session\"}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	input := strings.NewReader("{\"text\":\"private turn\",\"images\":[\"QUJD\"]}\n")
+	var out bytes.Buffer
+	if err := Chat(t.Context(), ChatOpts{Project: "private", WorkingDir: repo, Incognito: true}, input, &out); err != nil {
+		t.Fatal(err)
+	}
+	args, err := os.ReadFile(argsPath)
+	if err != nil || !strings.Contains(string(args), "--no-session-persistence") {
+		t.Fatalf("provider persistence flag missing: args=%q err=%v", args, err)
+	}
+	if !strings.Contains(out.String(), `"incognito":true`) {
+		t.Fatalf("hello did not disclose Incognito: %s", out.String())
+	}
+	incognitoRoot := filepath.Join(home, "support", "incognito")
+	if entries, err := os.ReadDir(incognitoRoot); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	} else if len(entries) != 0 {
+		t.Fatalf("Incognito artifacts survived End & Purge: %v", entries)
+	}
+	for _, rel := range []string{"agents.json", "reseed", "refusals"} {
+		if _, err := os.Stat(filepath.Join(home, "support", rel)); !os.IsNotExist(err) {
+			t.Fatalf("Incognito wrote persistent %s state: %v", rel, err)
+		}
+	}
+}
+
 // TestClassifyInputInterrupt: an {"interrupt":true} control line is NOT
 // enqueued as a turn; it is forwarded to claude's stdin as
 // {"type":"interrupt"} (the in-band cancel) under the shared write lock.

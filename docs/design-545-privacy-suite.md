@@ -376,6 +376,17 @@ later user payload is checked before write; this proves refused bytes were not
 sent, while honestly not claiming that a process already admitted for the
 workspace was never started before a later sensitive turn arrived.
 
+The first provider-aware Incognito adapter is also implemented. Claude launches
+with `--no-session-persistence`, must start fresh, disables Commandem's
+last-session/handoff/Mission-anchor/re-seed/refusal-content stores and sidecar
+sessions, and places decoded attachments in one 0700 per-session root. A 0600
+content-free tombstone makes normal End & Purge verifiable and lets the next
+Commandem process remove roots whose owner died. The provider support table is
+fail-closed: Codex, Gemini, Local, Antigravity, and Goose refuse Incognito until
+each has a verified ephemeral conversation mechanism. The additive chat hello
+field exposes active Incognito state for the UI slice without confusing it
+with provider data-use posture.
+
 ## Acceptance gates
 
 - A stale policy source or changed/unknown credential family becomes `unknown`;

@@ -7219,6 +7219,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Implement provider-aware Incognito isolation, End and Purge, and crash cleanup"
+    done = true
 
   [[mission.task]]
     title = "Surface Privacy in Security, Profiles, Loadouts, composer, Dock menu, Monitor, and Replay"
@@ -7257,6 +7258,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 Codex mandatory-gate slice — Trigger: privacy evaluate was only a preview, so every real model path could still spawn or send sensitive context without consuming its decision. Evidence: persistent chat, resume-per-turn agents, headless Claude, and internal LLM CLI/HTTP helpers had independent process/request creation paths; configured role queries also dropped their selected Profile home. Mechanism: policy existed above the execution boundary instead of at it. Change: added one no-egress privacygate decision engine and invoked it at all agent/model spawn seams; persistent chat rechecks every user payload before write; mobile/remote/scheduled paths inherit the same runtime; targeted analysis binds the real project; interactive reviewable findings require explicit --privacy-ack and unattended acknowledgement is refused. Named Claude/Codex/Gemini role Profiles now keep their provider state root. Effect: a restricted fixture is blocked before a fake provider writes its spawn marker, credential refusals contain no matched value, and guarded HTTP/CLI providers never receive refused prompts. Verification: full Go and e2e suite plus vet pass. Confidence: high for allow/ack/block mediation and selected-Profile routing; deterministic redaction is deferred until complete API payload ownership, and an already-admitted persistent client may exist before a later refused turn, though refused bytes are never written."
     at = "2026-09-23T10:52:00Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex Incognito adapter — Trigger: Private/Local Loadouts changed routing but retained normal conversation artifacts, while the requested Incognito promise required deletion rather than a label. Evidence: Claude chat persisted provider sessions plus Commandem last-session, handoff, Mission-anchor, re-seed, refusal-content, sidecar, and attachment artifacts; other adapters had no verified ephemeral-history switch. Mechanism: retention controls were absent at both the provider argv and Commandem artifact owners. Change: --incognito now starts fresh Claude with --no-session-persistence, disables every named Commandem conversational store and sidecar, isolates attachments under a 0700 session root, emits active state, and runs verified End & Purge. A 0600 content-free PID tombstone enables next-process crash cleanup; unsupported providers refuse explicitly. Effect: an end-to-end fake-provider test proves the persistence flag, active hello state, and zero surviving session/reseed/refusal/attachment artifacts; crash tests purge dead owners, preserve live roots, and never touch repository/outside files. Confidence: high for the enumerated Commandem artifacts and Claude flag contract; repository changes, redirected output, and provider-received content remain explicit exclusions, while product controls/indicators ship in task 7."
+    at = "2026-09-23T11:24:00Z"
 
 [[mission]]
   id = "m-bfbfcd7e"

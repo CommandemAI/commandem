@@ -17,6 +17,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
@@ -166,6 +167,10 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	if opts.Incognito {
+		support := incognito.ProviderSupport(agent.Name())
+		return fmt.Errorf("incognito unavailable for %s: %s", support.Provider, support.Reason)
+	}
 	var emitMu sync.Mutex
 	enc := json.NewEncoder(out)
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }

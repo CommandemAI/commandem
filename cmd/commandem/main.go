@@ -9,8 +9,18 @@
 // State (ack/snooze) persists to ~/Library/Application Support/commandem/.
 package main
 
-import "os"
+import (
+	"os"
+
+	"github.com/Scarcrux/commandem/internal/incognito"
+	"github.com/Scarcrux/commandem/internal/log"
+)
 
 func main() {
+	if purged, err := incognito.RecoverAbandoned(); err != nil {
+		log.Warnf("incognito crash cleanup failed: %v", err)
+	} else if purged > 0 {
+		log.Infof("incognito crash cleanup purged %d abandoned session(s)", purged)
+	}
 	os.Exit(execute(os.Args[1:]))
 }

@@ -33,6 +33,8 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	allowOverride, _ := cmd.Flags().GetBool("allow-override")
 	privacyAck, _ := cmd.Flags().GetBool("privacy-ack")
 	privacyAck = privacyAck || os.Getenv("COMMANDEM_CHAT_PRIVACY_ACK") == "1"
+	incognitoMode, _ := cmd.Flags().GetBool("incognito")
+	incognitoMode = incognitoMode || os.Getenv("COMMANDEM_CHAT_INCOGNITO") == "1"
 	noSeed, _ := cmd.Flags().GetBool("no-seed")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 	// Desktop handoffs use environment fields for app/new-CLI compatibility:
@@ -219,6 +221,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			HandoffFromSession:  handoffFromSession,
 			HandoffFromAgent:    handoffFromAgent,
 			PrivacyAcknowledged: privacyAck,
+			Incognito:           incognitoMode,
 		}, os.Stdin, os.Stdout)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)
@@ -256,6 +259,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		// recovery action), a human bisecting at the CLI uses the flag.
 		NoSeed:              noSeed || os.Getenv("COMMANDEM_CHAT_NO_SEED") == "1",
 		PrivacyAcknowledged: privacyAck,
+		Incognito:           incognitoMode,
 		HandoffFromSession:  handoffFromSession,
 		HandoffFromAgent:    handoffFromAgent,
 	}, os.Stdin, os.Stdout)

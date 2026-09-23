@@ -793,6 +793,9 @@ type webChatRequest struct {
 	// PrivacyAck is an explicit human acknowledgement for a reviewable Data
 	// Use Gate result. The server never infers it from tool approval.
 	PrivacyAck bool `json:"privacy_ack,omitempty"`
+	// Incognito requests the provider-aware no-retention adapter. Unsupported
+	// providers return a stream error rather than silently retaining history.
+	Incognito bool `json:"incognito,omitempty"`
 }
 
 // chatDecisionReg routes a phone's Allow/Deny for a running /api/chat turn back
@@ -913,6 +916,7 @@ func (s *webServer) handleChat(w http.ResponseWriter, r *http.Request) {
 		Model:               req.Model,
 		Effort:              req.Effort,
 		PrivacyAcknowledged: req.PrivacyAck,
+		Incognito:           req.Incognito,
 	}
 	// Both agents.Chat and ChatViaAgent consume the desktop proxy's structured
 	// user-turn envelope. A plain line is deliberately ignored by classifyInput;
