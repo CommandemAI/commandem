@@ -93,7 +93,7 @@ enum ProgressWatch {
     private static func emit(_ msg: String, title: String, model: CommandemModel?) async {
         if let sink { sink(msg); return }
         await MainActor.run { model?.flash(msg) }
-        NotificationManager.shared.post(title: title, body: msg)
+        NotificationManager.shared.post(kind: .run, title: title, body: msg)
     }
 }
 

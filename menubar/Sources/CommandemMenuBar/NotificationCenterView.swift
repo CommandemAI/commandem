@@ -40,8 +40,8 @@ import SwiftUI
 // policy-audit sources poll together on open + a modest interval + a manual
 // refresh, NEVER per stream tick. The model-sourced folds re-render reactively.
 
-enum NotifKind: String {
-    case update, approval, plan, fleet, attention, killed, review, run, message, blocked
+enum NotifKind: String, CaseIterable {
+    case update, approval, plan, fleet, attention, killed, review, run, message, blocked, system
 }
 
 struct NotificationDenialRow: Identifiable, Equatable {
@@ -116,6 +116,7 @@ final class NotificationCenterStore {
     // read this observable generation so SwiftUI still subscribes to changes.
     private var visibilityGeneration = 0
     @ObservationIgnored private var cachedVisibleItems: [NotifItem]?
+    @ObservationIgnored private var cachedPreferenceSignature = ""
     @ObservationIgnored private weak var cachedModel: CommandemModel?
     @ObservationIgnored private(set) var visibilityHashCount = 0
     /// Bridges this nested store back to CommandemModel's explicit badge
@@ -153,15 +154,21 @@ final class NotificationCenterStore {
 
     func items(model: CommandemModel) -> [NotifItem] {
         let generation = visibilityGeneration
-        if cachedModel === model, let cachedVisibleItems { return cachedVisibleItems }
+        let preferenceSignature = NotificationPreferences.signature(defaults)
+        if cachedModel === model, cachedPreferenceSignature == preferenceSignature,
+           let cachedVisibleItems {
+            return NotificationPreferences.feedEnabled(defaults) ? cachedVisibleItems : []
+        }
         cachedModel = model
-        let visible = withObservationTracking {
+        let visible = withObservationTracking { [self] in
             let raw = rawItems(model: model)
             let seen = seenObservationKeys
-            return raw.filter {
+            let included = raw.filter {
                 visibilityHashCount += 1
                 return !seen.contains(Self.observationKey($0))
+                    && NotificationPreferences.includes($0.kind, defaults: defaults)
             }
+            return NotificationPreferences.sort(included, defaults: defaults)
         } onChange: { [weak self] in
             // All source mutations are main-actor isolated. Invalidate
             // synchronously so a count read immediately after a mutation is
@@ -172,11 +179,29 @@ final class NotificationCenterStore {
                 self.visibilityGeneration += 1
             }
         }
+        cachedPreferenceSignature = preferenceSignature
         cachedVisibleItems = visible
-        return visible
+        return NotificationPreferences.feedEnabled(defaults) ? visible : []
     }
 
-    func count(model: CommandemModel) -> Int { items(model: model).count }
+    /// Items eligible for presentation regardless of the feed master. Clear All
+    /// uses this so a disabled feed can never strand a non-zero badge.
+    func clearableItems(model: CommandemModel) -> [NotifItem] {
+        _ = items(model: model) // refresh the shared policy-aware cache
+        return cachedVisibleItems ?? []
+    }
+
+    func count(model: CommandemModel) -> Int {
+        guard NotificationPreferences.badgesEnabled(defaults) else { return 0 }
+        return clearableItems(model: model).count
+    }
+
+    func preferencesDidChange() {
+        cachedVisibleItems = nil
+        cachedPreferenceSignature = ""
+        visibilityGeneration += 1
+        onPresentationChange?()
+    }
 
     /// Start once for the process, independent of whether a window or the
     /// Notifications pane is visible. The task intentionally shares the app-
@@ -394,6 +419,11 @@ struct NotificationCenterView: View {
         return store.items(model: model)
     }
 
+    private var hasUnreadBoardMessages: Bool {
+        if let preview { return preview.contains { $0.kind == .message } }
+        return !store.boardMessages.isEmpty
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             toolbar
@@ -414,7 +444,7 @@ struct NotificationCenterView: View {
 
     private var toolbar: some View {
         HStack(spacing: 8) {
-            Text("New activity that needs you, most urgent first.")
+            Text("New activity, highest priority first.")
                 .font(.caption).foregroundStyle(.secondary)
             Spacer()
             Text("\(items.count)")
@@ -423,8 +453,11 @@ struct NotificationCenterView: View {
                 .padding(.horizontal, 7).padding(.vertical, 3)
                 .background(Capsule().fill(Color.secondary.opacity(0.12)))
                 .accessibilityLabel("\(items.count) new notifications")
+            Button("Clear Board") { Task { await clearBoardMessages() } }
+                .disabled(clearingBoardMessages || !hasUnreadBoardMessages)
+                .help("Mark every unread workspace board message read")
             Button("Clear All") { clearAllNotifications() }
-                .disabled(items.isEmpty)
+                .disabled(clearableItems.isEmpty)
                 .help("Clear notifications, acknowledge project attention, and mark messages read")
             Button {
                 Task { await refresh(force: true) }
@@ -433,12 +466,31 @@ struct NotificationCenterView: View {
             }
             .keyboardShortcut("r", modifiers: .command)
             .help("Refresh")
+            Button {
+                model.openSettings(.notifications)
+            } label: {
+                Image(systemName: "gearshape")
+            }
+            .help("Notification settings")
         }
         .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
     }
 
     @ViewBuilder private var content: some View {
-        if store.loading && items.isEmpty {
+        if preview == nil && !NotificationPreferences.feedEnabled() {
+            VStack(spacing: Space.sm) {
+                Image(systemName: "bell.slash")
+                    .font(.largeTitle)
+                    .foregroundStyle(.secondary)
+                Text("Notification feed is off")
+                    .foregroundStyle(.secondary)
+                Button("Open Notification Settings") {
+                    model.openSettings(.notifications)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(40)
+        } else if store.loading && items.isEmpty {
             ProgressView("Gathering what needs you...")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if items.isEmpty {
@@ -546,6 +598,11 @@ struct NotificationCenterView: View {
                 Button("Allow here") { policyAllow(it.pattern ?? "", project: it.project) }
                 Button("Allow everywhere") { policyAllow(it.pattern ?? "", project: nil) }
                 Button("Dismiss") { dismissDenial(it) }
+            case .system:
+                Button("Dismiss") {
+                    _ = store.markSeen([it])
+                    reindex()
+                }
             }
         }
         .controlSize(.small)
@@ -594,6 +651,9 @@ struct NotificationCenterView: View {
         case .message: openMessage(it)
         case .killed, .run: openChangeSurface(it)
         case .blocked: policyAllow(it.pattern ?? "", project: it.project)
+        case .system:
+            _ = store.markSeen([it])
+            reindex()
         }
     }
 
@@ -706,7 +766,7 @@ struct NotificationCenterView: View {
     /// Approvals/reviews/runs remain unresolved in their owning work surfaces;
     /// clearing a notification must never fabricate a decision or completion.
     private func clearAllNotifications() {
-        let current = items
+        let current = clearableItems
         guard !current.isEmpty else { return }
         _ = store.markSeen(current)
         highlight = 0
@@ -732,6 +792,11 @@ struct NotificationCenterView: View {
         }
         let count = current.count
         model.flash("Cleared \(count) notification\(count == 1 ? "" : "s")")
+    }
+
+    private var clearableItems: [NotifItem] {
+        if let preview { return preview }
+        return store.clearableItems(model: model)
     }
 
     /// Compute model-owned acknowledgement targets independently of row kind.
@@ -995,6 +1060,7 @@ struct NotifRow: View, Equatable {
         case .run: return "RUN"
         case .message: return "MESSAGE"
         case .blocked: return "BLOCKED"
+        case .system: return "SYSTEM"
         }
     }
 
@@ -1010,6 +1076,7 @@ struct NotifRow: View, Equatable {
         case .run: return "bolt.horizontal.circle"
         case .message: return "envelope.fill"
         case .blocked: return "nosign"
+        case .system: return "stethoscope"
         }
     }
 
@@ -1023,6 +1090,7 @@ struct NotifRow: View, Equatable {
             ? StatusPalette.warn : StatusPalette.bad
         case .review, .update, .message: return StatusPalette.info
         case .run: return .secondary
+        case .system: return StatusPalette.bad
         }
     }
 }
