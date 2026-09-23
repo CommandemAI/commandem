@@ -1,0 +1,43 @@
+{
+  "revision": "2026-09-23.1",
+  "facts": [
+    {
+      "provider": "anthropic",
+      "product_family": "consumer",
+      "auth_family": "subscription",
+      "status": "unknown",
+      "evidence": [
+        {
+          "source_url": "https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training",
+          "source_revision": "2026-03-16",
+          "observed_fact": "Consumer chats and coding sessions may be used for model improvement when the user chooses to allow it, for safety review, or on explicit opt-in; Commandem cannot read the account setting.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "When model improvement is allowed, eligible data may remain de-identified in training pipelines for up to five years.",
+        "Safety-review use is a separate stated exception."
+      ],
+      "settings_url": "https://claude.ai/settings/data-privacy-controls",
+      "expires_at": "2026-12-22T00:00:00Z"
+    },
+    {
+      "provider": "anthropic",
+      "product_family": "commercial",
+      "auth_family": "api_key",
+      "status": "verified_no_training",
+      "evidence": [
+        {
+          "source_url": "https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training",
+          "source_revision": "2026-08-18",
+          "observed_fact": "Anthropic says commercial-product inputs and outputs are not used to train models by default; explicit feedback or permission are exceptions.",
+          "checked_at": "2026-09-23T00:00:00Z"
+        }
+      ],
+      "retention_caveats": [
+        "Explicit feedback or permission may make submitted material eligible for model improvement."
+      ],
+      "expires_at": "2026-12-22T00:00:00Z"
+    }
+  ]
+}
