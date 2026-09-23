@@ -483,6 +483,15 @@ struct CommandemApp: App {
         // right-click the Dock mascot -> attention/active projects, one-click
         // jump. Weak static, so this never extends the model's lifetime.
         SnapshotDelegate.dockModel = model
+        // The Dock menu is synchronous, so warm its non-secret Profile names
+        // once at launch. Reopening the menu then reflects every configured
+        // account even if no chat pane or Profile manager has been opened.
+        let dockModel = model
+        Task { @MainActor in
+            for provider in AgentAccountProfiles.supportedProviders {
+                await AgentAccountProfiles.refresh(provider, commandemPath: dockModel.commandemPath)
+            }
+        }
 
         // One pref, two surfaces: adopt settings.toml's default_mode +
         // focus_window into the app at launch and write mode changes back
