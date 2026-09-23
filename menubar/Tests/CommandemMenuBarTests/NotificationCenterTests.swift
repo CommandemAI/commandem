@@ -175,6 +175,23 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(NotificationBadgeIcon.label(for: 128), "99+")
     }
 
+    @MainActor
+    func testRootBadgeProjectionClearsWithTheSeenLedger() {
+        let model = CommandemModel()
+        model.notificationCenter.forgetAllSeen()
+        defer { model.notificationCenter.forgetAllSeen() }
+        model.notificationCenter.inboxItems = [
+            Self.inboxItem(kind: "killed", urgency: 45, project: "demo", ref: "run-1")
+        ]
+        model.refreshNotificationCount()
+        XCTAssertEqual(model.notificationCount, 1)
+
+        model.notificationCenter.markSeen(model.notificationCenter.items(model: model))
+
+        XCTAssertEqual(model.notificationCount, 0,
+                       "Clear All must publish zero through the same root projection every icon reads")
+    }
+
     // MARK: Apple-style Clear All observation state
 
     @MainActor
