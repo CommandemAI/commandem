@@ -30,6 +30,25 @@ final class CommandemModel {
         if notificationCount != next { notificationCount = next }
     }
 
+    /// The one app-wide board-clear operation used by Home, Notifications,
+    /// and notification context menus. The CLI owns durable workspace scope;
+    /// the shared store projects the returned IDs into every badge/cache
+    /// immediately, then the status refresh reconciles project-level counts.
+    @discardableResult
+    func clearAllBoardMessages() async -> Set<String>? {
+        guard let ids = await CommandemBoard.markAllRead(commandemPath: commandemPath)
+        else {
+            flash("Couldn't clear board-message notifications")
+            return nil
+        }
+        notificationCenter.applyReadIDs(ids)
+        refreshProjectsFromStatus()
+        flash(ids.isEmpty
+            ? "No unread board messages"
+            : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
+        return ids
+    }
+
     var projects: [CommandemProject] = [] {
         didSet {
             reconcileOptimisticAttentionDismissals()

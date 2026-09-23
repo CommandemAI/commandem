@@ -379,6 +379,10 @@ final class NotificationCenterStore {
         onPresentationChange?()
     }
 
+    var hasUnreadBoardMessages: Bool {
+        boardMessages.contains { !$0.read }
+    }
+
     func markBoardProjectRead(_ project: String) {
         boardMessages = boardMessages.map { message in
             var next = message
@@ -466,7 +470,7 @@ struct NotificationCenterView: View {
 
     private var hasUnreadBoardMessages: Bool {
         if let preview { return preview.contains { $0.kind == .message } }
-        return !store.boardMessages.isEmpty
+        return store.hasUnreadBoardMessages
     }
 
     var body: some View {
@@ -476,6 +480,18 @@ struct NotificationCenterView: View {
             content
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contextMenu {
+            Button("Clear Board Notifications") {
+                Task { await clearBoardMessages() }
+            }
+            .disabled(clearingBoardMessages || !hasUnreadBoardMessages)
+            Button("Clear All Notifications") { clearAllNotifications() }
+                .disabled(clearableItems.isEmpty)
+            Divider()
+            Button("Notification Settings…") {
+                model.openSettings(.notifications)
+            }
+        }
         .task {
             guard preview == nil else { return }
             await store.refresh(model: model, force: true, includePRs: true)
@@ -790,18 +806,12 @@ struct NotificationCenterView: View {
         guard !clearingBoardMessages else { return }
         clearingBoardMessages = true
         defer { clearingBoardMessages = false }
-        guard let ids = await CommandemBoard.markAllRead(commandemPath: model.commandemPath)
+        guard let ids = await model.clearAllBoardMessages()
         else {
             store.restore(keys)
-            model.flash("Couldn't clear board-message notifications")
             return
         }
-        store.applyReadIDs(ids)
-        model.refreshProjectsFromStatus()
         reindex()
-        model.flash(ids.isEmpty
-            ? "No unread board messages"
-            : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
     }
 
     /// Apple-style Clear All removes the delivered observations immediately.
