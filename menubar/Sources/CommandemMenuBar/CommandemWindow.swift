@@ -365,6 +365,7 @@ struct CommandemWindowView: View {
     @State private var showActivity = false
     @State private var showHealth = false
     @State private var showMonitor = false
+	@State private var showExperiments = false
     // The unified notification center (phase 138) is hosted as a SUPER-PANE
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
@@ -2518,6 +2519,9 @@ struct CommandemWindowView: View {
                         showProfileManager = true
                     })
             }
+			.sheet(isPresented: $showExperiments) {
+				ExperimentsView(model: model)
+			}
             .sheet(isPresented: $showApprovals) {
                 ApprovalsInboxView(model: model)
             }
@@ -3005,6 +3009,7 @@ struct CommandemWindowView: View {
             case "usage": showUsage = true
             case "health": showHealth = true
             case "monitor": showMonitor = true
+			case "experiments": showExperiments = true
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "inbox": showInbox = true
