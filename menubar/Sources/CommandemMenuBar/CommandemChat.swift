@@ -894,7 +894,9 @@ final class CommandemChat {
         // auto-continue armed, re-arm it. Only a genuine RESUME (not a fresh /
         // forked session) may also fire ONE continuation once the session
         // settles -- and only when the global restart-continue setting is on.
-        // The no-work halt + the 25-cap keep that continuation from looping.
+        // The idle_after_reply gate + the 25-cap keep that continuation from
+        // looping (there is no no-work halt: a stopped agent is the case
+        // auto-continue EXISTS to un-stick).
         let isResume = !fork && (resume?.isEmpty == false)
         // Arm auto-continue if the user explicitly armed THIS project, or (for a
         // project they've never toggled) if the global default-on is set.
@@ -1159,10 +1161,70 @@ final class CommandemChat {
     // process, and no draft the user is mid-typing. The actual send is deferred
     // a beat so the finished turn paints first and a burst can't hammer the
     // proxy; re-checks the guards at fire time (the user may have taken over).
-    // autoContinueShouldHalt is the pure graceful-stop policy: an armed loop
-    // halts when the last turn took no action. Extracted so the policy is
-    // unit-tested without a live claude process (maybeAutoContinue's other
-    // guards need one).
+    // ---- outcome instrument (docs/design-stuck-aware-auto-continue.md, slice 1)
+    // The loop's own record of what it decided and what came back. Before this
+    // nobody could say whether a nudge un-sticks a session or spends quota for
+    // nothing, because `turnDidWork` was computed and thrown away and no line
+    // was written anywhere.
+
+    /// The consult sidecar, injected. nil = the deterministic rule decides
+    /// (the shipped default; the pref alone does not spend anything).
+    nonisolated(unsafe) static var consultProvider: ((String) -> String?)?
+
+    /// Whether the turn preceding the armed nudge made tool calls.
+    private var lastTurnDidWork = true
+    /// When that turn ended -- the idle clock the state gate reads.
+    private var lastTurnEndedAt: Date?
+    /// Set when a continuation was sent, so the FOLLOWING result fills
+    /// next_turn on its line rather than on an unrelated one.
+    private var awaitingAutoResult = false
+    /// Tool-use counts of the last few continuation results, for dry_twice.
+    private var recentAutoNextTurnToolUses: [Int] = []
+
+    /// currentSessionState evaluates the shared three-valued state for THIS
+    /// chat. Every input is local: the app owns this session, so "busy" is the
+    /// in-flight signal and lastTurnEndedAt is the idle clock.
+    func currentSessionState() -> SessionStateSwift {
+        SessionStateSwift.state(
+            tail: ContinuationPrompt.lastAssistantText(messages) ?? "",
+            goal: ContinuationPrompt.goalFrom(messages) ?? "",
+            agentSpokeLast: messages.last(where: { $0.role == "user" || $0.role == "assistant" })?
+                .role == "assistant",
+            busy: busy,
+            idle: lastTurnEndedAt.map { Date().timeIntervalSince($0) } ?? 0,
+            window: SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec))
+    }
+
+    /// logAutoOutcome writes one line. Best-effort: a telemetry write must
+    /// never fail the nudge it is measuring.
+    func logAutoOutcome(composer: String, kind: String, state: String, turnDidWork: Bool,
+                        decision: String, decisionSource: String,
+                        haltReason: String? = nil, replyLen: Int? = nil) {
+        AutoContinueOutcomeLog.append(AutoContinueOutcome(
+            project: startedProject, sessionID: sessionID, composer: composer,
+            kind: kind, state: state, turnDidWorkBefore: turnDidWork,
+            remaining: autoContinueRemaining, decision: decision,
+            decisionSource: decisionSource, haltReason: haltReason,
+            consultReplyLen: replyLen))
+    }
+
+    /// recordAutoResult closes the loop: the turn that FOLLOWED a continuation
+    /// just ended, so its tool-use count becomes that line's evidence.
+    func recordAutoResult(toolUses: Int) {
+        guard awaitingAutoResult else { return }
+        awaitingAutoResult = false
+        recentAutoNextTurnToolUses.append(toolUses)
+        if recentAutoNextTurnToolUses.count > 4 { recentAutoNextTurnToolUses.removeFirst() }
+        AutoContinueOutcomeLog.updateLastNextTurn(AutoContinueNextTurn(tool_uses: toolUses))
+    }
+
+    // autoContinueShouldHalt is RETAINED ONLY for the restart-continue path's
+    // legacy contract and its existing test. It is NOT the loop's policy: the
+    // loop stopped halting on a zero-tool turn when the owner pointed out that
+    // a stopped, idle agent is precisely what auto-continue exists to un-stick
+    // (2026-09-06). What bounds the loop now is the idle_after_reply gate
+    // (SessionStateSwift), the turn budget, and the dry_twice escalation --
+    // see maybeAutoContinue.
     static func autoContinueShouldHalt(armed: Bool, turnDidWork: Bool) -> Bool {
         armed && !turnDidWork
     }
@@ -1321,12 +1383,18 @@ final class CommandemChat {
         // EMERGENCY BRAKE: `commandem kill` halts GUI auto-continue like the CLI.
         if KillSentinel.active {
             autoContinueRemaining = 0
+            logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
+                           turnDidWork: turnDidWork, decision: "halt_done",
+                           decisionSource: "rule", haltReason: "kill")
             notice = "Auto-continue stopped: `commandem kill` is active. Run `commandem kill --clear` to resume."
             return false
         }
         // QUOTA BACKSTOP: don't nudge into a hard rate limit / overage burn.
         if Self.autoContinueQuotaHalt(rateLimit?.severity) {
             autoContinueRemaining = 0
+            logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
+                           turnDidWork: turnDidWork, decision: "halt_waiting",
+                           decisionSource: "rule", haltReason: "quota")
             notice = rateLimit?.severity == .blocked
                 ? "Auto-continue paused: rate limited. Send a message when the window resets."
                 : "Auto-continue paused: drawing on overage quota. Send a message to keep going."
@@ -1338,39 +1406,124 @@ final class CommandemChat {
         if let why = Self.autoContinueHaltReason(
             lastAssistant: ContinuationPrompt.lastAssistantText(messages)) {
             autoContinueRemaining = 0
+            logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
+                           turnDidWork: turnDidWork,
+                           decision: why == .awaitingDecision ? "halt_waiting" : "halt_done",
+                           decisionSource: "rule",
+                           haltReason: why == .awaitingDecision ? "awaiting_decision" : "done_phrase")
             notice = why == .awaitingDecision
                 ? "Auto-continue paused: the agent is waiting on your decision. Pick an option or send a message to resume."
                 : "Auto-continue paused: the agent reported nothing left to do. Send a message to resume."
             return false
         }
-        // NOTE: we deliberately do NOT halt on a no-work turn anymore. A stopped/
-        // idle agent is EXACTLY what auto-continue exists to un-stick. The turn
-        // budget (autoContinueRemaining) + the minutes-scale idle threshold bound
-        // it, so it can't devolve into the old rapid re-poke.
+        // DRY-TWICE: two consecutive continuations whose next turn made zero
+        // tool calls means the nudge is not un-sticking anything, it is buying
+        // the same answer twice. Escalate instead of spending a third.
+        if AutoContinueConsult.dryTwice(recentNextTurnToolUses: recentAutoNextTurnToolUses) {
+            autoContinueRemaining = 0
+            recentAutoNextTurnToolUses.removeAll()
+            logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
+                           turnDidWork: turnDidWork, decision: "escalate",
+                           decisionSource: "rule", haltReason: AutoContinueConsult.dryTwiceHaltReason)
+            notice = "Auto-continue stopped: the last two nudges produced no work. Say what to do next, or change the goal."
+            return false
+        }
+        // NOTE: we deliberately do NOT halt on a no-work turn. A stopped/idle
+        // agent is EXACTLY what auto-continue exists to un-stick. What bounds
+        // the loop is the turn budget (autoContinueRemaining), the tiered idle
+        // window, and the idle_after_reply STATE GATE below -- the audit's
+        // finding was that a timer alone nudges working, done, and
+        // waiting-on-you sessions indiscriminately.
+        lastTurnDidWork = turnDidWork
+        lastTurnEndedAt = Date()
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.autoContinue, self.autoContinueRemaining > 0,
                   self.process?.isRunning == true, !self.busy,
                   self.pendingConfirm == nil, self.pendingPlan == nil,
                   self.flaggedTurn == nil else { return }
             self.idleNudgeItem = nil
+            // THE GATE (slice 2): fire only when this session is
+            // idle_after_reply. The tail classifier is the shared one
+            // (contract/continuation_corpus.json), so the GUI loop and
+            // `commandem stalled` cannot disagree about what a tail means.
+            let state = self.currentSessionState()
+            guard state == .idleAfterReply else { return }
             self.autoContinueRemaining -= 1
             self.clearSmartReplies()
             // A user-set custom continue text (per-project override, else the
             // global "all chats" default) wins; otherwise the composed
             // continuation carries the standing goal + a tail-classified directive.
+            let goal = ContinuationPrompt.goalFrom(self.messages)
+            let tail = ContinuationPrompt.lastAssistantText(self.messages) ?? ""
+            // THE CONSULT (slice 3) may PICK a template; it never writes one.
+            // Off unless the pref is set AND a sidecar is wired, and anything
+            // it says that is not exactly one line of the closed vocabulary
+            // falls back to the deterministic composer.
+            var composer = "composed"
+            var decision = "continue"
+            var decisionSource = "rule"
+            var replyLen: Int? = nil
+            var forcedKind: ContinuationPrompt.Kind? = nil
+            if AutoContinueConsult.enabled, let ask = CommandemChat.consultProvider {
+                let reply = ask(AutoContinueConsult.prompt(
+                    goal: goal ?? "", tail: tail,
+                    turnDidWorkBefore: self.lastTurnDidWork,
+                    lastOutcome: AutoContinueOutcomeLog.read().last?.line())) ?? ""
+                switch AutoContinueConsult.parse(reply) {
+                case .cont(let k):
+                    composer = "consult"; decisionSource = "consult"; forcedKind = k
+                case .haltDone:
+                    self.autoContinueRemaining = 0
+                    self.logAutoOutcome(composer: "consult", kind: "", state: state.rawValue,
+                                        turnDidWork: self.lastTurnDidWork, decision: "halt_done",
+                                        decisionSource: "consult", haltReason: "done_phrase")
+                    self.notice = "Auto-continue stopped: the orchestrator judged the work finished."
+                    return
+                case .haltWaiting:
+                    self.autoContinueRemaining = 0
+                    self.logAutoOutcome(composer: "consult", kind: "", state: state.rawValue,
+                                        turnDidWork: self.lastTurnDidWork, decision: "halt_waiting",
+                                        decisionSource: "consult", haltReason: "awaiting_decision")
+                    self.notice = "Auto-continue stopped: the orchestrator judged this needs you."
+                    return
+                case .escalate(let opts):
+                    self.autoContinueRemaining = 0
+                    self.messages.append(ChatMessage(
+                        role: "assistant", text: AutoContinueConsult.escalateBlock(opts)))
+                    self.logAutoOutcome(composer: "consult", kind: "", state: state.rawValue,
+                                        turnDidWork: self.lastTurnDidWork, decision: "escalate",
+                                        decisionSource: "consult", haltReason: "escalate")
+                    self.notice = "Auto-continue stopped: pick how to proceed."
+                    return
+                case .fallback(let n):
+                    decision = "fallback"; replyLen = n
+                }
+            }
             if let custom = self.customContinuationText() {
                 self.lastAutoKind = "custom"
+                self.logAutoOutcome(composer: "custom", kind: "custom", state: state.rawValue,
+                                    turnDidWork: self.lastTurnDidWork, decision: decision,
+                                    decisionSource: decisionSource, replyLen: replyLen)
                 self.send(custom, auto: true)
             } else {
-                let (kind, text) = ContinuationPrompt.compose(
-                    goal: ContinuationPrompt.goalFrom(self.messages),
-                    lastAssistant: ContinuationPrompt.lastAssistantText(self.messages))
+                let kind = forcedKind ?? ContinuationPrompt.compose(
+                    goal: goal, lastAssistant: tail).kind
+                // The BYTES are always the composer's, whoever picked the kind.
+                let text = ContinuationPrompt.composeKind(kind, goal: goal)
                 self.lastAutoKind = kind.rawValue
+                self.logAutoOutcome(composer: composer,
+                                    kind: AutoContinueConsult.contractToken(kind),
+                                    state: state.rawValue, turnDidWork: self.lastTurnDidWork,
+                                    decision: decision, decisionSource: decisionSource,
+                                    replyLen: replyLen)
+                self.awaitingAutoResult = true
                 self.send(text, auto: true)
             }
         }
         idleNudgeItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + autoContinueDelaySec, execute: item)
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec),
+            execute: item)
         return true
     }
 
@@ -2582,6 +2735,7 @@ final class CommandemChat {
             // (advanceQueue set busy back to true -- a fresh turn supersedes).
             if !busy && !isMentionTurn {
                 let didWork = turnToolUses > 0
+                recordAutoResult(toolUses: turnToolUses)
                 turnToolUses = 0 // boundary: reset for the next turn
                 if !maybeAutoContinue(turnDidWork: didWork) {
                     scheduleSmartReplies()

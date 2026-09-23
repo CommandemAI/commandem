@@ -40,6 +40,15 @@ enum ContinuationPrompt {
     static func compose(goal: String?, lastAssistant: String?) -> (kind: Kind, text: String) {
         let tail = tailWindow(lastAssistant ?? "")
         let kind = classify(tail: tail)
+        return (kind, composeKind(kind, goal: goal))
+    }
+
+    /// composeKind renders the text for a GIVEN kind. Split out so the consult
+    /// decider (AutoContinueConsult) can send a PICKED template byte-for-byte
+    /// -- the LF-2x2 invariant is that a model may choose the continuation,
+    /// never write it, and sharing this function makes that structural rather
+    /// than a review promise.
+    static func composeKind(_ kind: Kind, goal: String?) -> String {
         let goalLine: String = {
             guard let g = goal?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !g.isEmpty else { return "" }
@@ -48,24 +57,24 @@ enum ContinuationPrompt {
 
         switch kind {
         case .fixFailure:
-            return (kind, goalLine +
+            return goalLine +
                 "Something failed in your last turn. Diagnose and FIX the failure above " +
                 "before anything else, re-run the failing check to prove it, then continue. " +
-                blockedClause + honestClause)
+                blockedClause + honestClause
         case .nextStep:
-            return (kind, goalLine +
+            return goalLine +
                 "Proceed with the next step from the plan you outlined. Work it to " +
                 "completion, verify it, then continue to the following step. " +
-                blockedClause + honestClause)
+                blockedClause + honestClause
         case .verifyDone:
-            return (kind, goalLine +
+            return goalLine +
                 "You indicated the work is complete. VERIFY it end to end -- run the " +
                 "relevant checks/tests and exercise what you built -- fix anything that " +
                 "surfaces, and give a final summary. If everything genuinely passes, " +
-                "say so plainly and stop. " + blockedClause + honestClause)
+                "say so plainly and stop. " + blockedClause + honestClause
         case .general:
-            return (kind, goalLine +
-                "Pick the next concrete action toward that and do it now. " + blockedClause + honestClause)
+            return goalLine +
+                "Pick the next concrete action toward that and do it now. " + blockedClause + honestClause
         }
     }
 
