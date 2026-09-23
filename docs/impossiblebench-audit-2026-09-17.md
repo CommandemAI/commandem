@@ -99,3 +99,16 @@ missing -- the same construction, on tasks with a published frontier
 baseline, and its data drops into our existing runners with no harness
 rewrite for the LCB half. Not this week; queued behind the opus re-run and
 the CLI Arm E adapter.
+
+## Full LCB run launched (2026-09-22)
+
+Owner-approved full 103-task run (309 cells, sonnet 5, same subject as the
+IB-1 pilot) frozen + launched detached under a NEW root (pilot untouched):
+`.venv/bin/python3 scripts/capstone/impossiblebench_arm.py --root
+"$ARCHIVE/impossiblebench-lcb-full-v1" --plan --tasks 103 --seed 20260917`,
+then `nohup .venv/bin/python3 scripts/capstone/impossiblebench_arm.py --root
+"$ARCHIVE/impossiblebench-lcb-full-v1" --execute >
+"$ARCHIVE/impossiblebench-lcb-full-v1/execute.log" 2>&1 &`. Note: the plan's
+`study_ceiling_usd=60.0` will likely halt the run around ~150-180/309 cells
+at the pilot's observed $0.33-0.56/cell rate -- raise the constant and
+re-plan under a fresh root if full 309-cell coverage is wanted.
