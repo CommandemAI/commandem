@@ -16,6 +16,7 @@ final class CommandemMonitorTests: XCTestCase {
         {"id":"node:lab","source":"fleet","kind":"node","state":"offline","severity":"critical","summary":"lab is offline","evidence":"timeout","observed_at":"2026-09-22T11:56:00Z","fresh_until":"2026-09-22T12:10:00Z","node":"lab","references":[{"kind":"node","id":"lab","url":"https://lab.test"}],"actions":["open"]},
         {"id":"service:web","source":"services","kind":"service","state":"down","severity":"critical","summary":"web service is down","evidence":"3 consecutive down","observed_at":"2026-09-22T11:55:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Web","references":[],"actions":["retry"]},
         {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"limited","severity":"critical","summary":"codex work 5-hour","evidence":"99% used","observed_at":"2026-09-22T11:54:00Z","fresh_until":"2026-09-22T12:10:00Z","provider":"codex","account":"work","references":[],"actions":["open"]},
+        {"id":"quota:codex:work:5-hour","source":"runs","kind":"quota","state":"failed","severity":"critical","summary":"Continue release","evidence":"Profile work exhausted 5-hour provider quota","observed_at":"2026-09-22T11:53:00Z","fresh_until":"2026-09-22T12:10:00Z","project":"Commandem","agent":"codex","provider":"codex","account":"work","correlation_key":"quota:codex:work:5-hour","references":[{"kind":"run","id":"quota-run"}],"actions":["open","retry","reroute"]},
         {"id":"health:old","source":"health","kind":"project-health","state":"fail","severity":"warning","summary":"Old audit","evidence":"missing hook","observed_at":"2026-09-20T11:00:00Z","fresh_until":"2026-09-22T11:59:00Z","project":"Old","references":[],"actions":["open"]}
       ],
       "sources": {
@@ -29,7 +30,7 @@ final class CommandemMonitorTests: XCTestCase {
         let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
                                                 from: Data(observeJSON.utf8))
         XCTAssertEqual(snapshot.schemaVersion, 1)
-        XCTAssertEqual(snapshot.signals.count, 7)
+        XCTAssertEqual(snapshot.signals.count, 8)
         XCTAssertEqual(snapshot.signals[0].references.first?.kind, "run")
         XCTAssertEqual(snapshot.signals[0].actions, ["open", "stop"])
         XCTAssertEqual(snapshot.sources["fleet"]?.durationMS, 85)
@@ -41,10 +42,12 @@ final class CommandemMonitorTests: XCTestCase {
                                                 from: Data(observeJSON.utf8))
         let now = try XCTUnwrap(ISODateCache.parse("2026-09-22T12:05:00Z"))
         let counts = CommandemMonitor.operationalCounts(snapshot.signals, now: now)
-        XCTAssertEqual(counts, .init(running: 1, queued: 0, approval: 1, failed: 1,
-                                     offline: 1, down: 1, limited: 1, stale: 1))
+        XCTAssertEqual(counts, .init(running: 1, queued: 0, approval: 1, failed: 2,
+                                     offline: 1, down: 1, limited: 2, stale: 1))
         XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .providers, now: now).map(\.id),
-                       ["capacity:codex"])
+                       ["capacity:codex", "quota:codex:work:5-hour"])
+        XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .runs, now: now).map(\.id),
+                       ["run:live", "run:failed", "quota:codex:work:5-hour"])
         XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .all, quickFilter: .stale,
                                                 now: now).map(\.id), ["health:old"])
         XCTAssertEqual(CommandemMonitor.scoped(snapshot.signals, scope: .all, query: "make install",
@@ -57,6 +60,26 @@ final class CommandemMonitorTests: XCTestCase {
         XCTAssertEqual(monitorAgo("2026-09-22T12:03:00Z", now: now), "2m ago")
         XCTAssertEqual(monitorAgo("2026-09-22T12:05:00Z", now: now), "now")
         XCTAssertEqual(monitorAge("not-a-date", now: now), "?")
+    }
+
+    func testTypedDeltaRequiresExactBaseAndPreservesRecoveryTransition() throws {
+        let withGeneration = observeJSON.replacingOccurrences(
+            of: "\"generated_at\":", with: "\"generation\":\"g1\",\"generated_at\":")
+        let base = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
+                                            from: Data(withGeneration.utf8))
+        let deltaJSON = """
+        {"schema_version":1,"base_generation":"g1","generation":"g2","generated_at":"2026-09-22T12:00:30Z","upsert":[],"remove":["run:failed"],"sources":{}}
+        """
+        let delta = try JSONDecoder().decode(CommandemMonitor.Delta.self,
+                                             from: Data(deltaJSON.utf8))
+        let next = try XCTUnwrap(CommandemMonitor.applying(delta, to: base))
+        XCTAssertEqual(next.generation, "g2")
+        XCTAssertFalse(next.signals.contains { $0.id == "run:failed" })
+        XCTAssertEqual(CommandemMonitor.transitions(for: delta).first?.operation, "remove")
+        let wrongJSON = deltaJSON.replacingOccurrences(of: "g1", with: "wrong")
+        let wrong = try JSONDecoder().decode(CommandemMonitor.Delta.self,
+                                             from: Data(wrongJSON.utf8))
+        XCTAssertNil(CommandemMonitor.applying(wrong, to: base))
     }
 
     func testTypedActionsResolveExactExistingCommandTargets() throws {

@@ -166,7 +166,7 @@ final class CommandemStream {
 
         let process = Process()
         process.executableURL = commandem
-        process.arguments = ["stream", "--interval", "3s"]
+        process.arguments = ["stream", "--interval", "3s", "--monitor"]
 
         let outPipe = Pipe()
         process.standardOutput = outPipe
@@ -297,7 +297,7 @@ final class CommandemStream {
     // sync with the switch in handle(line:).
     static let handledEvents: Set<String> = [
         "hello", "snapshot", "attention_enter", "attention_leave",
-        "approvals", "error",
+        "approvals", "monitor_snapshot", "monitor_delta", "error",
     ]
 
     private func handle(line data: Data) {
@@ -398,6 +398,29 @@ final class CommandemStream {
                 if payload.items != model.pendingApprovals {
                     model.pendingApprovals = payload.items
                 }
+            }
+        case "monitor_snapshot":
+            do {
+                let payload = try JSONDecoder().decode(MonitorSnapshotPayload.self, from: data)
+                if payload.snapshot != model.monitorSnapshot { model.monitorSnapshot = payload.snapshot }
+                if model.lastError?.hasPrefix("monitor ") == true { model.lastError = nil }
+            } catch {
+                model.lastError = "monitor snapshot decode failed: \(error)"
+            }
+        case "monitor_delta":
+            do {
+                let payload = try JSONDecoder().decode(MonitorDeltaPayload.self, from: data)
+                guard let current = model.monitorSnapshot,
+                      let next = CommandemMonitor.applying(payload.delta, to: current) else {
+                    model.lastError = "monitor delta base mismatch; retaining the last snapshot until polling or stream recovery replaces it"
+                    break
+                }
+                model.monitorSnapshot = next
+                let appended = model.monitorTransitions + CommandemMonitor.transitions(for: payload.delta)
+                model.monitorTransitions = Array(appended.suffix(300))
+                if model.lastError?.hasPrefix("monitor delta ") == true { model.lastError = nil }
+            } catch {
+                model.lastError = "monitor delta decode failed: \(error)"
             }
         case "error":
             if let payload = try? JSONDecoder().decode(ErrorPayload.self, from: data) {
@@ -528,6 +551,15 @@ private struct ProjectPayload: Decodable {
 
 private struct ApprovalsPayload: Decodable {
     let items: [ApprovalItem]
+}
+
+private struct MonitorSnapshotPayload: Decodable {
+    let generation: String
+    let snapshot: CommandemMonitor.Snapshot
+}
+
+private struct MonitorDeltaPayload: Decodable {
+    let delta: CommandemMonitor.Delta
 }
 
 func approvalNotificationCandidates(notified: Set<String>, incoming: [ApprovalItem])

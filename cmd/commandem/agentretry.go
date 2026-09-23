@@ -7,10 +7,12 @@ package main
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 )
 
@@ -19,6 +21,7 @@ type retryRunResult struct {
 	RunID       string `json:"run_id"`
 	Project     string `json:"project"`
 	Phase       string `json:"phase"`
+	Account     string `json:"account,omitempty"`
 }
 
 func cmdRetry(cmd *cobra.Command, args []string) int {
@@ -27,6 +30,7 @@ func cmdRetry(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	runID, _ := cmd.Flags().GetString("run")
+	account, _ := cmd.Flags().GetString("account")
 	if runID == "" {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem retry` requires --run <id>.")
 		return 2
@@ -50,6 +54,28 @@ func cmdRetry(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: retry %s: %v\n", runID, err)
 		return 1
 	}
+	if account != "" {
+		if source.Agent == "" || !agentaccount.Supports(source.Agent) {
+			fmt.Fprintf(os.Stderr, "commandem: retry %s: source provider %q does not support named Profiles\n", runID, source.Agent)
+			return 1
+		}
+		profile, rerr := agentaccount.Resolve(source.Agent, account)
+		if rerr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: retry %s: destination Profile: %v\n", runID, rerr)
+			return 1
+		}
+		sourceAccount := source.Account
+		if sourceAccount == "" {
+			sourceAccount = agentaccount.DefaultName
+		}
+		if strings.EqualFold(profile.Name, sourceAccount) {
+			fmt.Fprintf(os.Stderr, "commandem: retry %s: destination Profile %q is already the source Profile\n", runID, profile.Name)
+			return 1
+		}
+		retry.Account = profile.Name
+		retry.FallbackAccount = ""
+		retry.FailoverFrom = sourceAccount
+	}
 	if err := store.PutRun(retry); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: stage retry: %v\n", err)
 		return 1
@@ -60,6 +86,7 @@ func cmdRetry(cmd *cobra.Command, args []string) int {
 		RunID:       retry.RunID,
 		Project:     retry.Project,
 		Phase:       string(retry.Phase),
+		Account:     retry.Account,
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
@@ -90,17 +117,12 @@ func retryRunFrom(source *agents.AgentRun, newID string, now time.Time) (*agents
 		return nil, fmt.Errorf("new run id is empty")
 	}
 	return &agents.AgentRun{
-		Agent:      source.Agent,
-		Role:       source.Role,
-		RunID:      newID,
-		Project:    source.Project,
-		Task:       source.Task,
-		Mode:       source.Mode,
-		Model:      source.Model,
-		Effort:     source.Effort,
-		Phase:      agents.Queued,
-		Unattended: true,
-		EnqueuedAt: now.UTC(),
-		VerifyCmd:  source.VerifyCmd,
+		Agent: source.Agent, Account: source.Account, FallbackAccount: source.FallbackAccount,
+		LimitFailover: append([]string(nil), source.LimitFailover...), LimitAction: source.LimitAction,
+		LimitRuleSource: source.LimitRuleSource, LimitRuleRevision: source.LimitRuleRevision,
+		GateContractID: source.GateContractID, GateContractRevision: source.GateContractRevision, GateContract: source.GateContract,
+		Role: source.Role, RunID: newID, Project: source.Project, Task: source.Task,
+		Mode: source.Mode, Model: source.Model, Effort: source.Effort, Phase: agents.Queued,
+		Unattended: true, EnqueuedAt: now.UTC(), VerifyCmd: source.VerifyCmd,
 	}, nil
 }

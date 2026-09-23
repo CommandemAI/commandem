@@ -716,11 +716,12 @@ enum Snapshot {
         trace("14-monitor")
         let monitorFixture = try! JSONDecoder().decode(CommandemMonitor.Snapshot.self, from: Data("""
         {
-          "schema_version":1,"generated_at":"2099-09-22T16:30:00Z",
+          "schema_version":1,"generation":"sha256:monitor-fixture","generated_at":"2099-09-22T16:30:00Z",
           "signals":[
             {"id":"receipt:gate-42","source":"receipts","kind":"receipt","state":"gate-vacuous","severity":"critical","summary":"Release claim passed without required change","evidence":"gate release vacuous: 1 claim; revision sha256:4ad0","observed_at":"2099-09-22T16:29:55Z","fresh_until":"2099-10-22T16:29:55Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"receipt","id":"gate-42"},{"kind":"run","id":"run-42"},{"kind":"contract","id":"sha256:4ad0"}],"actions":["open"],"gate":{"format":"commandem.gate.result","schema_version":1,"contract_id":"release","contract_revision":"sha256:4ad0","status":"vacuous","aggregation":"all","claims":[{"claim_id":"ship","statement":"The release artifact contains the requested change.","status":"vacuous","detail":"Verifier passed but the worktree had no required change.","checks":[{"check_id":"verify","check_hash":"sha256:check","status":"vacuous","duration_ms":842,"evidence_ids":["snapshot"]}]}],"protected_inputs":[{"kind":"test","path":"menubar/Tests","status":"unchanged"}],"evidence":[{"id":"snapshot","kind":"test","path":"menubar/.snapshots/23-roadmap-board.png","redacted":false}],"limitations":["Does not prove production notification delivery."],"started_at":"2099-09-22T16:29:40Z","finished_at":"2099-09-22T16:29:55Z"}},
             {"id":"node:studio","source":"fleet","kind":"node","state":"offline","severity":"critical","summary":"studio is offline","evidence":"dial tcp: connection timed out after 5s","observed_at":"2099-09-22T16:29:40Z","fresh_until":"2099-09-22T16:31:00Z","node":"studio","correlation_key":"node:studio","references":[{"kind":"node","id":"studio","url":"https://studio.tailnet.test"}],"actions":["open"]},
             {"id":"run:failed","source":"runs","kind":"run","state":"failed","severity":"critical","summary":"Release verification failed","evidence":"snapshot comparison found 2 changed views","observed_at":"2099-09-22T16:28:00Z","fresh_until":"2020-09-22T17:00:00Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"run","id":"run-2263"}],"actions":["open","retry"]},
+            {"id":"quota:codex:work:5-hour","source":"runs","kind":"quota","state":"failed","severity":"critical","summary":"Release worker exhausted its quota","evidence":"Profile work exhausted the 5-hour provider quota; reset 18:30","observed_at":"2099-09-22T16:29:10Z","fresh_until":"2099-09-22T16:31:00Z","project":"Commandem","agent":"codex","provider":"codex","account":"work","correlation_key":"quota:codex:work:5-hour","references":[{"kind":"run","id":"run-quota"}],"actions":["open","retry","reroute"]},
             {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"warning","summary":"Codex · work · 5-hour","evidence":"86.0% used; account quota RPC","observed_at":"2099-09-22T16:29:00Z","fresh_until":"2099-09-22T16:35:00Z","provider":"codex","account":"work","correlation_key":"account:codex:work","references":[{"kind":"account","id":"codex:work"}],"actions":["open"]},
             {"id":"approval:a1","source":"approvals","kind":"approval","state":"waiting","severity":"warning","summary":"Approval required for Bash","evidence":"make install","observed_at":"2099-09-22T16:29:20Z","fresh_until":"2099-09-22T16:31:00Z","project":"Atlas","references":[{"kind":"approval","id":"a1"}],"actions":["approve","deny","open"]},
             {"id":"run:live","source":"runs","kind":"run","state":"executing","severity":"info","summary":"Build context provenance inspector","evidence":"queue phase executing","observed_at":"2099-09-22T16:29:50Z","fresh_until":"2099-09-22T16:31:00Z","project":"Commandem","references":[{"kind":"run","id":"run-live"}],"actions":["open","stop"]},
@@ -733,7 +734,7 @@ enum Snapshot {
             "health":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:45:00Z","duration_ms":2,"count":0},
             "notifications":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":3,"count":0},
             "receipts":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":2,"count":1},
-            "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":2},
+            "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":3},
             "services":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":1,"count":1}
           }
         }
@@ -751,6 +752,22 @@ enum Snapshot {
                 previewSelectedID: "receipt:gate-42"
             )
         }
+        m.monitorTransitions = [
+            .init(id: "g2:upsert:quota", generation: "g2", operation: "upsert",
+                  signalID: "quota:codex:work:5-hour", kind: "quota",
+                  correlationKey: "quota:codex:work:5-hour", observedAt: "2099-09-22T16:29:10Z"),
+            .init(id: "g1:remove:old", generation: "g1", operation: "remove",
+                  signalID: "quota:codex:work:prior", kind: "unknown",
+                  correlationKey: "quota:codex:work:5-hour", observedAt: "2099-09-22T16:28:10Z"),
+        ]
+        shot("61-monitor-reroute", into: dir, size: CGSize(width: 1180, height: 680)) {
+            MonitorView(
+                model: m,
+                previewSnapshot: monitorFixture,
+                previewSelectedID: "quota:codex:work:5-hour"
+            )
+        }
+        m.monitorTransitions = []
 
 
         shot("07-sidebar", into: dir, size: CGSize(width: 264, height: 700)) {

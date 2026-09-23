@@ -137,6 +137,9 @@ commandem enqueue <pat> "<task>"  # queue a cross-project agent task (no run)
 commandem retry --run ID           # stage a NEW queued run from a failed/killed
                                 #   local run; preserves dispatch + verify settings
                                 #   and never rewrites the terminal source record
+commandem retry --run ID --account work
+                                #   explicitly reroute the queued retry to a
+                                #   validated named Profile; never auto-starts
 commandem assist <pat> "<ask>"    # request ORCHESTRATOR HELP from inside a
                               #   project (phase 264): stages a plan-only
                               #   help run for owner approval + posts a

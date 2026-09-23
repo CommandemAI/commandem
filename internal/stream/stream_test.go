@@ -55,6 +55,24 @@ func TestEncoderEventsAreNewlineDelimited(t *testing.T) {
 	}
 }
 
+func TestEncoderMonitorSnapshotAndDeltaShapes(t *testing.T) {
+	var out bytes.Buffer
+	enc := NewEncoder(&out)
+	enc.MonitorSnapshot("g1", map[string]any{"schema_version": 1})
+	enc.MonitorDelta(map[string]any{"base_generation": "g1", "generation": "g2"})
+	lines := bytes.Split(bytes.TrimSpace(out.Bytes()), []byte("\n"))
+	if len(lines) != 2 {
+		t.Fatalf("lines = %d", len(lines))
+	}
+	var first, second map[string]any
+	if json.Unmarshal(lines[0], &first) != nil || first["event"] != EventMonitorSnapshot || first["generation"] != "g1" {
+		t.Fatalf("snapshot = %#v", first)
+	}
+	if json.Unmarshal(lines[1], &second) != nil || second["event"] != EventMonitorDelta || second["delta"] == nil {
+		t.Fatalf("delta = %#v", second)
+	}
+}
+
 // TestEncoderEmitOnceWriteErrorStopsFuture verifies the documented
 // no-op-after-error behavior: a single write error captures into
 // Err() and subsequent Emits do nothing.

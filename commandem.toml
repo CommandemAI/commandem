@@ -6511,7 +6511,7 @@ unit_kind = "task"
   id = "m-1ee753cb"
   design = "docs/design-522-monitor-workspace.md"
   title = "Build the centralized Monitor workspace"
-  status = "now"
+  status = "done"
   note = "Trigger: live runs, endpoint monitoring, engineering health, fleet reachability, provider capacity, approvals, receipts, and notifications already work, but are split across sheets, widgets, and CLI verbs. Mechanism: operators must correlate related symptoms manually and cannot act from one causal view. The linked design makes Monitor the computed operational workspace over existing sources, with freshness, deterministic correlation, source evidence, and guarded actions; it does not create another task or incident database."
   issue = 0
 
@@ -6525,15 +6525,19 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Route source links and guarded Stop, Approve, Retry, Snooze, Open, and Reroute actions"
+    done = true
 
   [[mission.task]]
     title = "Fold Agent Runs, HTTP Monitor, and Health entry points into scoped Monitor views"
+    done = true
 
   [[mission.task]]
     title = "Add stream deltas, deterministic correlation, recovery, and raw-event drill-down"
+    done = true
 
   [[mission.task]]
     title = "Verify 10,000-event rendering, stale and failed sources, action routing, and laptop snapshots"
+    done = true
 
   [[mission.task]]
     title = "Add gate lifecycle/result signals and the shared evidence-receipt inspector"
@@ -6578,6 +6582,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-23 gate-inspector slice. Monitor now carries the exact GateResult from the durable receipt and renders claim statements, check outcomes/timing/evidence IDs, protected-input state, limitations, revision, and legacy qualification. It does not infer a new verdict. Product fixtures cover every v1 result status and the monitor snapshot exercises a vacuous result. Broader Monitor folding, stream recovery, reroute, and full workspace acceptance remain open."
     at = "2026-09-23T13:20:58Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Monitor completion. Trigger: the centralized read model and action layer still lacked explicit-destination quota reroute, temporal updates, exact causal correlation, and unified Agent Runs/HTTP/Health entry points. Evidence: quota signals named Reroute without an executable account choice; the app polled full snapshots; legacy sheets split the same operational state. Mechanism: run identity, account attribution, and gate revision were not preserved through retry/reroute, while the stream contract carried no generation-linked deltas. Change: retry now preserves run and gate contract fields and accepts a validated --account destination; quota Reroute excludes the source Profile and stages a distinct queued run without silently starting it. stream --monitor emits schema-checked full snapshots plus deterministic add/change/remove deltas; the app retains the last-good snapshot on mismatch, recovers on the next full snapshot, keeps a bounded raw-transition trail, and labels exact-revision correlations without inferring causation. Agent Runs, HTTP Monitor, Health, menu, palette, Home, and pending commands now open scoped Monitor. Effect: all seven tasks are shipped, including bounded 10,000-signal rendering and laptop-sized snapshots. Verification: go test ./..., go vet ./..., and go build ./... passed; the complete Swift suite passed 1,528 tests with 31 intentional skips; 152 snapshots rendered; Monitor signals, exact gate evidence, and Reroute/raw-transition views were visually inspected at 1180x680 without clipping. Confidence: high for typed contracts, guarded routing, recovery, and bounded rendering; correlations remain deliberately exact/deterministic and are not presented as causal proof."
+    at = "2026-09-23T14:44:58Z"
 
 [[mission]]
   id = "m-f426ab34"

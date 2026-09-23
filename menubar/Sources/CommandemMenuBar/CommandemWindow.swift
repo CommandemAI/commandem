@@ -361,13 +361,12 @@ struct CommandemWindowView: View {
     @State private var showChangelog = false
     @State private var showQuickOpen = false
     @State private var showBranchReview = false
-    @State private var showRunMonitor = false
     @State private var showGitRollup = false
     @State private var showActivity = false
-    @State private var showHealth = false
     @State private var showMonitor = false
-	@State private var showExperiments = false
-	@State private var showAutomations = false
+    @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
+    @State private var showExperiments = false
+    @State private var showAutomations = false
     // The unified notification center (phase 138) is hosted as a SUPER-PANE
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
@@ -868,10 +867,10 @@ struct CommandemWindowView: View {
                 openHome(inlet: "announce")
             },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
-            PaletteCommand(title: "Agent runs (live monitor)") { showRunMonitor = true },
+            PaletteCommand(title: "Agent runs (Monitor)") { openMonitor(.runs) },
             PaletteCommand(title: "Git across projects") { showGitRollup = true },
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
-            PaletteCommand(title: "Engineering health") { showHealth = true },
+            PaletteCommand(title: "Engineering health (Monitor)") { openMonitor(.projects) },
             PaletteCommand(title: ProductWorkspace.monitor.title) { showMonitor = true },
             PaletteCommand(title: ProductWorkspace.automations.title) { showAutomations = true },
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
@@ -1585,8 +1584,8 @@ struct CommandemWindowView: View {
                      onAdd: { showingAdd = true },
                      onPalette: { showPalette = true },
                      onUsage: { showUsage = true },
-                     onHealth: { showHealth = true },
-                     onMonitor: { showMonitor = true },
+                     onHealth: { openMonitor(.projects) },
+                     onMonitor: { openMonitor(nil) },
                      onBoard: { showRoadmapBoard = true })
     }
 
@@ -1791,6 +1790,11 @@ struct CommandemWindowView: View {
     private func openReceipts(filter: String = "") {
         receiptsInitialFilter = filter
         showReceipts = true
+    }
+
+    private func openMonitor(_ scope: CommandemMonitor.Scope?) {
+        monitorInitialScope = scope
+        showMonitor = true
     }
 
     @ViewBuilder private func secondaryPane(_ content: PaneContent) -> some View {
@@ -2134,13 +2138,13 @@ struct CommandemWindowView: View {
                 Button { openHome(inlet: "goal") } label: { Label("Broadcast", systemImage: "square.stack.3d.up") }
                 Button { showDiscover = true } label: { Label("Discover recipes", systemImage: "square.grid.2x2") }
                 Button { showBranchReview = true } label: { Label("Review & merge", systemImage: "arrow.triangle.merge") }
-                Button { showRunMonitor = true } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
+                Button { openMonitor(.runs) } label: { Label("Agent runs", systemImage: "gauge.with.dots.needle.67percent") }
                 Button { openReceipts() } label: { Label("Run receipts", systemImage: "receipt") }
                 Button { showGitRollup = true } label: { Label("Git rollup", systemImage: "point.3.connected.trianglepath.dotted") }
                 Button { showBrief = true } label: { Label("Directives", systemImage: "doc.text.magnifyingglass") }
                 Divider()
-                Button { showHealth = true } label: { Label("Health", systemImage: "stethoscope") }
-                Button { showMonitor = true } label: {
+                Button { openMonitor(.projects) } label: { Label("Health", systemImage: "stethoscope") }
+                Button { openMonitor(nil) } label: {
                     Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
                 }
                 Button { showAutomations = true } label: {
@@ -2460,7 +2464,7 @@ struct CommandemWindowView: View {
                     if run.isTerminal {
                         openReceipts(filter: run.project)
                     } else {
-                        showRunMonitor = true
+                        openMonitor(.runs)
                     }
                 })
             }
@@ -2496,20 +2500,14 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showBranchReview) {
                 BranchReviewView(model: model)
             }
-            .sheet(isPresented: $showRunMonitor) {
-                RunMonitorView(model: model)
-            }
             .sheet(isPresented: $showGitRollup) {
                 GitRollupView(model: model)
             }
             .sheet(isPresented: $showActivity) {
                 GlobalActivityView(model: model)
             }
-            .sheet(isPresented: $showHealth) {
-                HealthView(model: model)
-            }
             .sheet(isPresented: $showMonitor) {
-                MonitorView(model: model,
+                MonitorView(model: model, initialScope: monitorInitialScope,
                     onOpenRuns: {
                         showMonitor = false
                         showAgents = true
@@ -3018,8 +3016,10 @@ struct CommandemWindowView: View {
             case "guidedNew": showGuidedNew = true
             case "allGraph": showAllGraph = true
             case "usage": showUsage = true
-            case "health": showHealth = true
-            case "monitor": showMonitor = true
+            case "health", "monitor:projects": openMonitor(.projects)
+            case "monitor": openMonitor(nil)
+			case "monitor:runs": openMonitor(.runs)
+			case "monitor:services": openMonitor(.services)
 			case "experiments": showExperiments = true
 			case "automations": showAutomations = true
             case "activity": showActivity = true
@@ -3030,7 +3030,7 @@ struct CommandemWindowView: View {
             case "gitRollup": showGitRollup = true
             case "agents": showAgents = true
             case "runner": showRunner = true
-            case "runMonitor": showRunMonitor = true
+            case "runMonitor": openMonitor(.runs)
             case "receipts": openReceipts()
             case "commandCenter": openHome(inlet: "goal")
             case "brief": showBrief = true

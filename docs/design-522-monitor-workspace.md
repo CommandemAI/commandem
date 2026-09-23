@@ -1,6 +1,6 @@
 # Mission 523 design: Monitor workspace
 
-Status: proposed first release
+Status: first release shipped
 
 ## Trigger and evidence
 
@@ -31,8 +31,9 @@ task database. A grouped incident is a local projection whose source identifiers
 always open the original run, approval, project, phase, chat, receipt, account,
 node, or endpoint.
 
-The existing focused sheets remain useful as inspectors and compact launch
-surfaces. Monitor replaces their use as separate places a person must patrol.
+Focused management surfaces remain available from the causal inspector, while
+the former Agent Runs, HTTP Monitor, and Health launch points now open the
+corresponding Monitor scope. There is one operational read model to patrol.
 
 ## Questions Monitor must answer
 
@@ -200,6 +201,28 @@ converts an unknown or inconclusive result into success.
   revision and claim identifiers.
 - The full Swift and Go gates pass, and Signals plus inspector snapshots are
   visually reviewed at laptop size before the first slice is marked done.
+
+## First-release result
+
+The shipped workspace consumes the versioned concurrent `observe` snapshot and
+the app's existing long-lived stream. The stream sends a complete Monitor
+snapshot at connection time, then bounded typed deltas carrying an exact base
+generation; the app refuses mismatched deltas and retains its last successful
+snapshot until the stream or polling recovery path replaces it. Raw upsert and
+remove transitions remain visible in the selected signal's inspector.
+
+Source-provided correlation keys are matched exactly and the inspector names
+the deterministic rule while continuing to say “cause unknown.” Quota-exhausted
+local runs expose an explicit Profile chooser for Reroute. That action validates
+the named destination, creates a distinct queued retry, preserves the source's
+dispatch, limit, verification, and gate contract, and never starts execution.
+
+The command palette, app menus, Home, and compatibility commands route Agent
+Runs, endpoint health, and project health into scoped Monitor views. The
+Signals document remains bounded to 80 visible rows and 32 KiB per page; its
+10,000-signal structural test proves it does not mount one SwiftUI row per
+event. Laptop snapshots cover the general workspace, gate evidence, and the
+quota/reroute plus raw-transition inspector states.
 
 ## Follow-on power views
 

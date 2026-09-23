@@ -45,12 +45,14 @@ const SchemaVersion = 2
 // consumer matches against; the literal values are asserted against
 // contract/vocab.json so a rename can't drift from the Swift shell.
 const (
-	EventHello          = "hello"
-	EventSnapshot       = "snapshot"
-	EventAttentionEnter = "attention_enter"
-	EventAttentionLeave = "attention_leave"
-	EventApprovals      = "approvals"
-	EventError          = "error"
+	EventHello           = "hello"
+	EventSnapshot        = "snapshot"
+	EventAttentionEnter  = "attention_enter"
+	EventAttentionLeave  = "attention_leave"
+	EventApprovals       = "approvals"
+	EventMonitorSnapshot = "monitor_snapshot"
+	EventMonitorDelta    = "monitor_delta"
+	EventError           = "error"
 )
 
 // Encoder serializes events to the underlying writer. One Encoder per
@@ -161,6 +163,14 @@ func (e *Encoder) AttentionLeave(project string) {
 // produces so this package doesn't import internal/approvals.
 func (e *Encoder) Approvals(items any) {
 	e.Emit(EventApprovals, map[string]any{"items": items})
+}
+
+func (e *Encoder) MonitorSnapshot(generation string, snapshot any) {
+	e.Emit(EventMonitorSnapshot, map[string]any{"generation": generation, "snapshot": snapshot})
+}
+
+func (e *Encoder) MonitorDelta(delta any) {
+	e.Emit(EventMonitorDelta, map[string]any{"delta": delta})
 }
 
 // Error reports a source-level failure during a tick. The stream

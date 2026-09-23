@@ -6,7 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 )
 
 func TestRetryCommandStagesNewRunAndPreservesTerminalSource(t *testing.T) {
@@ -53,6 +55,8 @@ func TestRetryRunFromPreservesDispatchContractWithoutReopeningSource(t *testing.
 	now := time.Date(2026, 9, 22, 17, 0, 0, 0, time.UTC)
 	source := &agents.AgentRun{
 		Agent: "codex", Role: "worker", RunID: "old", Project: "Commandem",
+		Account: "default", FallbackAccount: "backup", LimitAction: "failover",
+		GateContractID: "release", GateContractRevision: "sha256:gate", GateContract: &gatecontract.GateContract{ID: "release"},
 		Task: "Fix Monitor", Mode: "acceptEdits", Model: "gpt", Effort: "high",
 		Phase: agents.Failed, Plan: "old plan", Err: "exit 1", PID: 42,
 		StartedAt: now.Add(-time.Minute), EndedAt: now.Add(-time.Second),
@@ -67,7 +71,9 @@ func TestRetryRunFromPreservesDispatchContractWithoutReopeningSource(t *testing.
 		t.Fatalf("retry identity = %#v", retry)
 	}
 	if retry.Agent != source.Agent || retry.Role != source.Role || retry.Mode != source.Mode ||
-		retry.Model != source.Model || retry.Effort != source.Effort || retry.VerifyCmd != source.VerifyCmd {
+		retry.Model != source.Model || retry.Effort != source.Effort || retry.VerifyCmd != source.VerifyCmd ||
+		retry.Account != source.Account || retry.FallbackAccount != source.FallbackAccount ||
+		retry.GateContractRevision != source.GateContractRevision || retry.LimitAction != source.LimitAction {
 		t.Fatalf("retry lost dispatch contract: %#v", retry)
 	}
 	if retry.Phase != agents.Queued || !retry.Unattended || !retry.EnqueuedAt.Equal(now) {
@@ -79,6 +85,43 @@ func TestRetryRunFromPreservesDispatchContractWithoutReopeningSource(t *testing.
 	}
 	if source.Phase != agents.Failed || source.RunID != "old" {
 		t.Fatalf("source was mutated: %#v", source)
+	}
+}
+
+func TestRetryCommandReroutesOnlyToExplicitExistingProfile(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if _, err := agentaccount.Add("codex", "alternate"); err != nil {
+		t.Fatal(err)
+	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := &agents.AgentRun{Agent: "codex", Account: "default", RunID: "quota-old", Project: "Commandem", Task: "Continue", Phase: agents.Failed, Reason: "quota_exhausted", EnqueuedAt: time.Now()}
+	if err := store.PutRun(source); err != nil {
+		t.Fatal(err)
+	}
+	code, output := execVerb(t, "retry", "--run", source.RunID, "--account", "alternate", "--json")
+	if code != 0 {
+		t.Fatalf("reroute exit %d: %s", code, output)
+	}
+	var result retryRunResult
+	if err := json.Unmarshal([]byte(output), &result); err != nil {
+		t.Fatal(err)
+	}
+	got := store.GetRun(result.RunID)
+	if got == nil {
+		reloaded, _ := agents.LoadStore()
+		got = reloaded.GetRun(result.RunID)
+	}
+	if got == nil || got.Account != "alternate" || got.FailoverFrom != "default" || got.Phase != agents.Queued {
+		t.Fatalf("rerouted retry = %+v", got)
+	}
+	if code, _ := execVerb(t, "retry", "--run", source.RunID, "--account", "default"); code == 0 {
+		t.Fatal("source Profile should not be accepted as a reroute destination")
+	}
+	if code, _ := execVerb(t, "retry", "--run", source.RunID, "--account", "missing"); code == 0 {
+		t.Fatal("unknown destination Profile should be refused")
 	}
 }
 

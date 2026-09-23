@@ -258,6 +258,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "3s", "Polling interval (floor 250ms).")
 				fs.String("listen", "", "Host:port to serve over TCP (loopback bind only). Empty = stdout.")
+				fs.Bool("monitor", false, "Add typed Monitor snapshots and deltas at a bounded cadence.")
 			}, cmdStream),
 		leafCobra("ui", "Interactive terminal UI (SSH-friendly); live status + dispatch.",
 			func(fs *pflag.FlagSet) {
@@ -500,6 +501,7 @@ func subcommands() []*cobra.Command {
 		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
 			func(fs *pflag.FlagSet) {
 				fs.String("run", "", "Failed or killed local AgentRun id to retry.")
+				fs.String("account", "", "Explicit destination Profile for a rerouted retry (validated; never inferred).")
 				fs.Bool("json", false, "Emit the new queued run identity as JSON.")
 			}, cmdRetry),
 		withProjectCompletion(leafCobra("assist <pattern> <request...>", "Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.",

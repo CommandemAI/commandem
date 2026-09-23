@@ -89,7 +89,7 @@ extension CommandemMonitor {
                                   effect: .command(["kill", "--run", runID]), destructive: true,
                                   detail: "Stop only this run. This does not engage the fleet-wide kill sentinel.")
             case .retry:
-                if signal.kind == "run", let runID {
+                if signal.source == "runs", let runID {
                     return ActionPlan(action: action, target: runID,
                                       effect: .command(["retry", "--run", runID, "--json"]), destructive: false,
                                       detail: "Stage a new queued run with the source run's model, mode, role, and verification contract. It will not start until the runner drains it.")

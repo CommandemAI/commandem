@@ -113,6 +113,10 @@ func TestObserveRunActionsAdvertiseOnlyExecutableRetries(t *testing.T) {
 	if got := observeRunActions(local); len(got) != 2 || got[1] != "retry" {
 		t.Fatalf("local failed actions = %#v", got)
 	}
+	quota := &agents.AgentRun{Phase: agents.Failed, Agent: "codex", Reason: "quota_exhausted"}
+	if got := observeRunActions(quota); len(got) != 3 || got[2] != "reroute" {
+		t.Fatalf("quota-exhausted local actions = %#v", got)
+	}
 	orchestrated := &agents.AgentRun{Phase: agents.Failed, Kind: "conduct"}
 	if got := observeRunActions(orchestrated); len(got) != 1 || got[0] != "open" {
 		t.Fatalf("orchestrated failed actions = %#v", got)
@@ -120,6 +124,45 @@ func TestObserveRunActionsAdvertiseOnlyExecutableRetries(t *testing.T) {
 	fleetRun := &agents.AgentRun{Phase: agents.Killed, Node: "lab"}
 	if got := observeRunActions(fleetRun); len(got) != 1 || got[0] != "open" {
 		t.Fatalf("fleet killed actions = %#v", got)
+	}
+}
+
+func TestDiffObserveProducesDeterministicTypedChanges(t *testing.T) {
+	now := time.Date(2026, 9, 22, 12, 0, 0, 0, time.UTC)
+	before := observeSnapshot{
+		SchemaVersion: observeSchemaVersion,
+		Generation:    "sha256:before",
+		GeneratedAt:   now,
+		Signals: []observeSignal{
+			{ID: "removed", Summary: "old", ObservedAt: now},
+			{ID: "changed", Summary: "before", ObservedAt: now},
+		},
+		Sources: map[string]observeSourceStatus{"runs": {Count: 2}},
+	}
+	after := observeSnapshot{
+		SchemaVersion: observeSchemaVersion,
+		Generation:    "sha256:after",
+		GeneratedAt:   now.Add(time.Minute),
+		Signals: []observeSignal{
+			{ID: "changed", Summary: "after", ObservedAt: now.Add(time.Minute)},
+			{ID: "added", Summary: "new", ObservedAt: now.Add(time.Minute)},
+		},
+		Sources: map[string]observeSourceStatus{"runs": {Count: 2}},
+	}
+
+	got := diffObserve(before, after)
+	if got.SchemaVersion != observeSchemaVersion || got.BaseGeneration != before.Generation ||
+		got.Generation != after.Generation || !got.GeneratedAt.Equal(after.GeneratedAt) {
+		t.Fatalf("delta identity = %#v", got)
+	}
+	if len(got.Upsert) != 2 || got.Upsert[0].ID != "changed" || got.Upsert[1].ID != "added" {
+		t.Fatalf("upserts = %#v", got.Upsert)
+	}
+	if len(got.Remove) != 1 || got.Remove[0] != "removed" {
+		t.Fatalf("removals = %#v", got.Remove)
+	}
+	if got.Sources["runs"].Count != 2 {
+		t.Fatalf("source status = %#v", got.Sources)
 	}
 }
 
