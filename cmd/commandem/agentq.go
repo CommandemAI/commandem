@@ -112,7 +112,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	}
 	binding := runnerRole(*cfg, r, true)
 	binding = executionRole(binding)
-	binding, xerr := bindDispatchAccount(binding, r.Account)
+	binding, xerr := bindStoredDispatchAccount(binding, r.Account)
 	if xerr != nil {
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()

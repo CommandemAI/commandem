@@ -241,6 +241,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	// Token totals for the run receipt (498 evidence): each turn adds its
+	// provider-reported usage to this tally. Cost is zero under a
+	// subscription, so usage is the only size signal such a run produces.
+	ctx, tokenTally := agents.WithTokenTally(ctx)
 
 	// No silent escalation: log web access even on a --yes run (the confirmation
 	// block above is skipped then, so this is the only record otherwise).
@@ -482,7 +486,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// to the v1 project-keyed behavior, never blocks the run.
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
 		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
-			fallbackAccount: binding.FallbackAccount, model: model, effort: effort})
+			accountSource: binding.AccountSource, fallbackAccount: binding.FallbackAccount, model: model, effort: effort})
 	if rec != nil {
 		runIDSlot = rec.RunID
 		rec.LimitRuleRevision = limitRule.Revision
@@ -680,8 +684,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		}
 	}
 
+	tokensIn, tokensOut := tokenTally.Totals()
 	if rec != nil {
 		rec.Agent, rec.Model = failover.Agent, failover.Model
+		rec.InTokens, rec.OutTokens = tokensIn, tokensOut
 		rec.Account = failover.Account
 		rec.FallbackAccount = failover.FallbackAccount
 		rec.FailoverFrom = failover.FailoverFrom
@@ -760,7 +766,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if rerr := agents.AppendReceipt(agents.Receipt{
 		Role:            string(roles.Worker),
 		Account:         failover.Account,
+		AccountSource:   binding.AccountSource,
 		FallbackAccount: failover.FallbackAccount,
+		InTokens:        tokensIn,
+		OutTokens:       tokensOut,
 		FailoverFrom:    failover.FailoverFrom,
 		LimitFailover:   append([]string(nil), limitRule.Failover...),
 		FailoverHistory: append([]agents.FailoverTransition(nil), failover.History...),

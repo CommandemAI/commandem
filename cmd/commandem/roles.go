@@ -13,13 +13,20 @@ import (
 )
 
 type roleRow struct {
-	Effort          string     `json:"effort,omitempty"`
-	Role            roles.Role `json:"role"`
-	Agent           string     `json:"agent"`
-	Model           string     `json:"model"`
-	Account         string     `json:"account,omitempty"`
-	FallbackAccount string     `json:"fallback_account,omitempty"`
-	Source          string     `json:"source"`
+	Effort  string     `json:"effort,omitempty"`
+	Role    roles.Role `json:"role"`
+	Agent   string     `json:"agent"`
+	Model   string     `json:"model"`
+	Account string     `json:"account,omitempty"`
+	// AccountSource names HOW the Profile above was selected:
+	// flag|role|stored|env|default. It exists because an env-selected
+	// identity (a parent CODEX_HOME / CLAUDE_CONFIG_DIR / GEMINI_CLI_HOME
+	// pointing at a managed Profile home) used to be recorded as the
+	// inherited "default", which mis-attributes both spend and the
+	// data-use posture that Profile carries.
+	AccountSource   string `json:"account_source,omitempty"`
+	FallbackAccount string `json:"fallback_account,omitempty"`
+	Source          string `json:"source"`
 	accountHome     string
 	fallbackHome    string
 }

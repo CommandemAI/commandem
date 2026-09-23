@@ -692,8 +692,10 @@ func parseAgentRun(r io.Reader, projectName string,
 	return parseAgentRunForAccount(r, projectName, "default", record)
 }
 
+// tally is optional (variadic so the existing callers and fixtures stay
+// unchanged): when present, each turn's reported usage accumulates into it.
 func parseAgentRunForAccount(r io.Reader, projectName, account string,
-	record func(project, session string, ev ChatEvent),
+	record func(project, session string, ev ChatEvent), tally ...*TokenTally,
 ) (resultText, sessionID, errMsg string, costUSD float64, mcpServers []string, scanErr error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
@@ -722,6 +724,10 @@ func parseAgentRunForAccount(r io.Reader, projectName, account string,
 			case "ratelimit":
 				if record != nil {
 					record(projectName, sessionID, ev)
+				}
+			case "result":
+				if len(tally) > 0 {
+					tally[0].Add(int64(ev.PromptTokens), int64(ev.OutputTokens))
 				}
 			case "error":
 				errMsg = ev.Message
@@ -1049,7 +1055,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	resultText, sessionID, errMsg, cost, mcpServers, scanErr := parseAgentRunForAccount(stdout, filepath.Base(workingDir), account, recordRateLimitEvent)
+	resultText, sessionID, errMsg, cost, mcpServers, scanErr := parseAgentRunForAccount(stdout, filepath.Base(workingDir), account, recordRateLimitEvent, TallyFrom(ctx))
 
 	RecordMCPTools(sessionID, mcpServers)
 
