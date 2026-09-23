@@ -7286,6 +7286,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-23 Codex slice 4-5 — Trigger: a generic provider error hid the exhausted Profile and made account switching untraceable. Evidence: fake Codex usage-limit events previously produced reason=error with no reset or failover identity. Mechanism: provider diagnostics lost type at the turn boundary, while dispatch had no persist-before-switch seam. Change: typed quota_exhausted classification with normalized reset; one shared turn-one/one-retry declared-fallback path across autopilot, orchestrate/conduct, runner planning/execution, and approved runs; account/fallback/failover/reset on runs, receipts, evidence, UI, and Monitor. Effect: fake-provider e2e proves exhausted work retries only declared personal, persists before spawn, and receipts work -> personal; refusal without fallback remains critical quota_exhausted. Verification: go test ./... passes including e2e; 21 focused Swift tests pass; 145 snapshots render and 44b-profile-failover is visually clean. Confidence: high for recognized provider quota messages and declared failover; absent provider reset data remains explicitly unavailable and no undeclared account is ever selected."
     at = "2026-09-23T07:33:22Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 related outcome found while dispatching Opus: agents.MaxBudgetUSD is a fixed \"5\" passed to every claude child as --max-budget-usd, and a turn that hits it is reported by claude as an error, so autopilot ends the run as reason=error after that single turn (547's first Opus run: 1 turn, $5.14, work committed to its branch but the loop stopped). Fold into slice 4's outcome table: budget_exhausted is a named, CONTINUABLE turn outcome (the work done in the turn is kept; the loop continues if its own budget allows) distinct from quota_exhausted, and the per-turn cap should be a documented setting (settings.toml / --turn-budget-usd) with 5 as the default."
+    at = "2026-09-23T07:49:02Z"
+
 [[mission]]
   id = "m-8d8f0aa1"
   design = "docs/design-stuck-aware-auto-continue.md"
