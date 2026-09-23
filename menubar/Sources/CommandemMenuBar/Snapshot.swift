@@ -718,6 +718,7 @@ enum Snapshot {
         {
           "schema_version":1,"generated_at":"2099-09-22T16:30:00Z",
           "signals":[
+            {"id":"receipt:gate-42","source":"receipts","kind":"receipt","state":"gate-vacuous","severity":"critical","summary":"Release claim passed without required change","evidence":"gate release vacuous: 1 claim; revision sha256:4ad0","observed_at":"2099-09-22T16:29:55Z","fresh_until":"2099-10-22T16:29:55Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"receipt","id":"gate-42"},{"kind":"run","id":"run-42"},{"kind":"contract","id":"sha256:4ad0"}],"actions":["open"],"gate":{"format":"commandem.gate.result","schema_version":1,"contract_id":"release","contract_revision":"sha256:4ad0","status":"vacuous","aggregation":"all","claims":[{"claim_id":"ship","statement":"The release artifact contains the requested change.","status":"vacuous","detail":"Verifier passed but the worktree had no required change.","checks":[{"check_id":"verify","check_hash":"sha256:check","status":"vacuous","duration_ms":842,"evidence_ids":["snapshot"]}]}],"protected_inputs":[{"kind":"test","path":"menubar/Tests","status":"unchanged"}],"evidence":[{"id":"snapshot","kind":"test","path":"menubar/.snapshots/23-roadmap-board.png","redacted":false}],"limitations":["Does not prove production notification delivery."],"started_at":"2099-09-22T16:29:40Z","finished_at":"2099-09-22T16:29:55Z"}},
             {"id":"node:studio","source":"fleet","kind":"node","state":"offline","severity":"critical","summary":"studio is offline","evidence":"dial tcp: connection timed out after 5s","observed_at":"2099-09-22T16:29:40Z","fresh_until":"2099-09-22T16:31:00Z","node":"studio","correlation_key":"node:studio","references":[{"kind":"node","id":"studio","url":"https://studio.tailnet.test"}],"actions":["open"]},
             {"id":"run:failed","source":"runs","kind":"run","state":"failed","severity":"critical","summary":"Release verification failed","evidence":"snapshot comparison found 2 changed views","observed_at":"2099-09-22T16:28:00Z","fresh_until":"2020-09-22T17:00:00Z","project":"Commandem","correlation_key":"project:Commandem","references":[{"kind":"run","id":"run-2263"}],"actions":["open","retry"]},
             {"id":"capacity:codex","source":"capacity","kind":"capacity","state":"constrained","severity":"warning","summary":"Codex · work · 5-hour","evidence":"86.0% used; account quota RPC","observed_at":"2099-09-22T16:29:00Z","fresh_until":"2099-09-22T16:35:00Z","provider":"codex","account":"work","correlation_key":"account:codex:work","references":[{"kind":"account","id":"codex:work"}],"actions":["open"]},
@@ -731,7 +732,7 @@ enum Snapshot {
             "fleet":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":5001,"count":1,"error":"studio timed out; other nodes remain current"},
             "health":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:45:00Z","duration_ms":2,"count":0},
             "notifications":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":3,"count":0},
-            "receipts":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":2,"count":0},
+            "receipts":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":2,"count":1},
             "runs":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":4,"count":2},
             "services":{"captured_at":"2099-09-22T16:30:00Z","fresh_until":"2099-09-22T16:30:45Z","duration_ms":1,"count":1}
           }
@@ -742,6 +743,13 @@ enum Snapshot {
         }
         shot("59-monitor-signals", into: dir, size: CGSize(width: 1180, height: 680)) {
             MonitorView(model: m, previewSnapshot: monitorFixture)
+        }
+        shot("60-monitor-gate", into: dir, size: CGSize(width: 1180, height: 680)) {
+            MonitorView(
+                model: m,
+                previewSnapshot: monitorFixture,
+                previewSelectedID: "receipt:gate-42"
+            )
         }
 
 
@@ -1195,7 +1203,7 @@ enum Snapshot {
 
         trace("23-roadmap-board")
         let boardCards: [CommandemRoadmapBoard.Mission] = [
-            .init(project: "commandem", workingDir: "", index: 3, title: "Roadmap PM board", status: "now", note: "kanban + list", issue: 142, tasksDone: 2, tasksTotal: 3, due: "2026-08-01"),
+            .init(project: "commandem", workingDir: "", index: 3, title: "Roadmap PM board", status: "now", note: "kanban + list", issue: 142, tasksDone: 2, tasksTotal: 3, due: "2026-08-01", gateID: "release", gateReadiness: "preflighted"),
             .init(project: "web", workingDir: "", index: 2, title: "Fuzzy search", status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "api", workingDir: "", index: 4, title: "Retry race", status: "next", note: "backoff + jitter", issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "web", workingDir: "", index: 5, title: "i18n pass", status: "next", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
@@ -1212,10 +1220,25 @@ enum Snapshot {
                 RoadmapTask(title: "Card task checkboxes", done: false),
             ],
         ]
+        let planGate = CommandemGate.Entry(path: ".commandem/gates/release.json", readiness: "preflighted",
+            contract: .init(id: "release", revision: "sha256:4ad0", title: "Release proof",
+                missionRef: "commandem#3", goal: "The roadmap workspace is release-ready.",
+                claims: [.init(id: "plan-works", statement: "Plan renders and its actions preserve roadmap state.",
+                    evidence: [.init(id: "snapshots", kind: "test", path: nil,
+                                    description: "Unit tests and the laptop snapshot pass.")],
+                    checks: [.init(id: "verify", kind: "command",
+                                   command: "make menubar-test && make snapshots", timeoutSeconds: 900)])],
+                protectedInputs: [.init(kind: "test", path: "menubar/Tests", revision: nil, sha256: nil)],
+                failurePolicy: "stop-honestly",
+                limitations: ["Does not prove behavior on every display size."],
+                provenance: .init(source: "user-authored", reviewed: true),
+                preflight: .init(status: "passed", finishedAt: "2026-09-23T12:00:00Z")),
+            issues: [], written: false)
         shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewSourceErrors: ["usage": "quota probe unavailable; roadmap data remains current"],
-                             previewTasks: boardTasks)
+                             previewTasks: boardTasks,
+                             previewGateEntries: ["commandem\t3": planGate])
         }
 
         trace("23b-roadmap-search")

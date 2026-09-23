@@ -82,3 +82,20 @@ func TestRollupAndBoard(t *testing.T) {
 		t.Errorf("milestone = %+v, want Active M1 Launch with 1/2 phases done", got)
 	}
 }
+
+func TestAttachedGatePrefersMissionRefThenDurableIDThenProjectDefault(t *testing.T) {
+	gates := []missionGate{
+		{id: "default", readiness: "preflighted"},
+		{id: "m-12345678", readiness: "draft"},
+		{id: "special", missionRef: "Demo@m-12345678", readiness: "stale"},
+	}
+	if got, ok := attachedGate(gates, "Demo@m-12345678", "m-12345678"); !ok || got.id != "special" {
+		t.Fatalf("exact mission ref = %+v, %v", got, ok)
+	}
+	if got, ok := attachedGate(gates, "Demo@m-87654321", "m-12345678"); !ok || got.id != "m-12345678" {
+		t.Fatalf("durable id = %+v, %v", got, ok)
+	}
+	if got, ok := attachedGate(gates, "Demo@m-87654321", "m-87654321"); !ok || got.id != "default" {
+		t.Fatalf("project default = %+v, %v", got, ok)
+	}
+}

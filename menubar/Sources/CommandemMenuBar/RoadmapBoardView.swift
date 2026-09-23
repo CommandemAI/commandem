@@ -22,6 +22,7 @@ struct RoadmapBoardView: View {
     var previewSourceErrors: [String: String]? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
+    var previewGateEntries: [String: CommandemGate.Entry]? = nil
 
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
     @State private var campaigns: [CommandemRoadmapBoard.Campaign] = []
@@ -68,6 +69,7 @@ struct RoadmapBoardView: View {
         case "active": return cards.filter { $0.status == "now" || $0.status == "next" }
         case "week": return cards.filter { committedRefs.contains("\($0.project)#\($0.index)") }
         case "now", "next", "later", "done": return cards.filter { $0.status == scopeKey }
+        case "gated": return cards.filter { ($0.gateReadiness ?? "missing") != "missing" }
         default:
             if scopeKey.hasPrefix("project:") {
                 return cards.filter { $0.project == String(scopeKey.dropFirst("project:".count)) }
@@ -376,6 +378,9 @@ struct RoadmapBoardView: View {
                                 .frame(width: 58, alignment: .leading)
                             Text(c.title).font(.callout).lineLimit(1)
                             Spacer(minLength: Space.sm)
+                            Text(gateTableLabel(c.gateReadiness))
+                                .font(.caption2.monospaced()).foregroundStyle(gateTableColor(c.gateReadiness))
+                                .frame(width: 76, alignment: .leading)
                             if let done = c.tasksDone, let total = c.tasksTotal, total > 0 {
                                 Text("\(done)/\(total)").font(.caption.monospacedDigit())
                                     .foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
@@ -404,6 +409,7 @@ struct RoadmapBoardView: View {
             Text("Status").frame(width: 58, alignment: .leading)
             Text("Work")
             Spacer()
+            Text("Gate").frame(width: 76, alignment: .leading)
             Text("Tasks").frame(width: 42, alignment: .trailing)
             Text("Due").frame(width: 58, alignment: .trailing)
         }
@@ -429,6 +435,8 @@ struct RoadmapBoardView: View {
                 scopeButton("Now", key: "now", icon: "circle.fill", count: cards.filter { $0.status == "now" }.count)
                 scopeButton("Next", key: "next", icon: "circle", count: cards.filter { $0.status == "next" }.count)
                 scopeButton("Later", key: "later", icon: "clock", count: cards.filter { $0.status == "later" }.count)
+                scopeButton("Gated", key: "gated", icon: "checkmark.shield",
+                            count: cards.filter { ($0.gateReadiness ?? "missing") != "missing" }.count)
                 if needsYouCount > 0 {
                     Label("\(needsYouCount) need you", systemImage: "person.crop.circle.badge.exclamationmark")
                         .font(.caption).foregroundStyle(StatusPalette.warn)
@@ -475,6 +483,26 @@ struct RoadmapBoardView: View {
         .buttonStyle(.plain).padding(.horizontal, 3)
     }
 
+    private func gateTableLabel(_ readiness: String?) -> String {
+        switch readiness ?? "missing" {
+        case "preflighted": return "READY"
+        case "needs_review": return "REVIEW"
+        case "draft": return "DRAFT"
+        case "stale": return "STALE"
+        case "failed": return "FAILED"
+        default: return "—"
+        }
+    }
+
+    private func gateTableColor(_ readiness: String?) -> Color {
+        switch readiness ?? "missing" {
+        case "preflighted": return StatusPalette.good
+        case "failed": return StatusPalette.bad
+        case "needs_review", "draft", "stale": return StatusPalette.warn
+        default: return .secondary
+        }
+    }
+
     private func inspector(_ card: CommandemRoadmapBoard.Mission) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.md) {
@@ -510,6 +538,9 @@ struct RoadmapBoardView: View {
                     Divider()
                     Text(note).font(.callout).fixedSize(horizontal: false, vertical: true)
                 }
+                Divider()
+                GateComposerCard(model: model, mission: card,
+                                 previewEntry: previewGateEntries?[card.id])
                 Divider()
                 Button {
                     open(card)
@@ -741,7 +772,7 @@ private struct PlanActionOutcome: Equatable {
     let message: String
 }
 
-private func commandFailureDetail(_ result: CommandemExec.Result) -> String {
+func commandFailureDetail(_ result: CommandemExec.Result) -> String {
     let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
     return detail.isEmpty ? "command exited \(result.exitCode)" : String(detail.prefix(180))
 }
