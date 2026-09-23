@@ -1166,6 +1166,12 @@ final class CommandemChat {
     // nobody could say whether a nudge un-sticks a session or spends quota for
     // nothing, because `turnDidWork` was computed and thrown away and no line
     // was written anywhere.
+    //
+    // Every path below appends to <support>/autocontinue_outcomes.jsonl via
+    // AutoContinueOutcomeLog -- the SAME file and field set
+    // cmd/commandem/autocontinue_outcome.go writes for `commandem nudge`, with
+    // source "gui". One file, both surfaces, so `commandem stalled --outcomes`
+    // reads GUI and CLI continuations as one series rather than two.
 
     /// The consult sidecar, injected. nil = the deterministic rule decides
     /// (the shipped default; the pref alone does not spend anything).
