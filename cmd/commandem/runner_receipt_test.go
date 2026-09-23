@@ -5,12 +5,34 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/registry"
+	claudesource "github.com/Scarcrux/commandem/internal/sources/claude"
 )
+
+func TestQueuedClaudeSessionAvailableIsProjectAndProfileScoped(t *testing.T) {
+	configDir := t.TempDir()
+	workingDir := t.TempDir()
+	sessionDir := filepath.Join(configDir, "projects", claudesource.EncodePath(workingDir))
+	if err := os.MkdirAll(sessionDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sessionDir, "resume-me.jsonl"), []byte("{}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !queuedClaudeSessionAvailable("claude", configDir, workingDir, "resume-me") {
+		t.Fatal("expected the selected Profile's project-scoped session to be resumable")
+	}
+	if queuedClaudeSessionAvailable("codex", configDir, workingDir, "resume-me") ||
+		queuedClaudeSessionAvailable("claude", configDir, t.TempDir(), "resume-me") ||
+		queuedClaudeSessionAvailable("claude", t.TempDir(), workingDir, "resume-me") {
+		t.Fatal("session availability escaped its provider, project, or Profile scope")
+	}
+}
 
 func TestRunnerReceiptSessionID(t *testing.T) {
 	for _, tc := range []struct {

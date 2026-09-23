@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/readonlyrun"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/roles"
 	"github.com/Scarcrux/commandem/internal/steer"
@@ -83,6 +84,12 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
+	// The registry snapshot may predate an in-repo limits edit. Authorization
+	// must freeze the live manifest revision, just as role resolution does,
+	// otherwise a declared chain can be silently ignored until the next scan.
+	if live, loadErr := registry.LoadManifest(cfg.WorkingDir); loadErr == nil {
+		cfg.Limits = live.Limits
+	}
 	prefs, prefsErr := support.LoadPreferences()
 	if prefsErr != nil {
 		fmt.Fprintln(os.Stderr, "commandem: limits:", prefsErr)
@@ -111,6 +118,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	agentName, model = binding.Agent, binding.Model
 	binding, err := bindDispatchAccount(binding, accountName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	orderedFallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
@@ -475,6 +487,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		runIDSlot = rec.RunID
 		rec.LimitRuleRevision = limitRule.Revision
 		rec.LimitRuleSource = limitRule.Sources["on_exhausted"]
+		rec.LimitFailover = append([]string(nil), limitRule.Failover...)
 		_ = agentStore.PutRun(rec)
 		fmt.Printf("commandem: run id %s (steer --run / kill --run address it).\n", rec.RunID)
 		// Layer the per-run brake: `kill --run <id>` moves the record to a
@@ -491,21 +504,44 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		turnBinding.FallbackAccount = ""
 		turnBinding.fallbackHome = ""
 	}
-	turn, failover := withDeclaredFailover(turnBinding,
-		func(active roleRow) autopilot.TurnFunc {
-			return roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList)
-		},
-		func(_, fallback roleRow, resetAt string) error {
-			if rec == nil || agentStore == nil {
-				return fmt.Errorf("queue record unavailable")
-			}
-			rec.Account = fallback.Account
-			rec.FallbackAccount = binding.FallbackAccount
-			rec.FailoverFrom = binding.Account
-			rec.QuotaResetAt = resetAt
-			return agentStore.PutRun(rec)
-		},
-		func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) })
+	makeRoleTurn := func(active roleRow) autopilot.TurnFunc {
+		return roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList)
+	}
+	logFailover := func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) }
+	var failover *dispatchFailover
+	if len(orderedFallbacks) > 0 {
+		var failoverWindow, failoverSource string
+		turn, failover = withOrderedFailover(turnBinding, orderedFallbacks, makeRoleTurn,
+			func(quotaErr error) bool {
+				failoverWindow = agents.QuotaWindowOf(quotaErr)
+				action, source := limitRule.ActionFor(limitpolicy.Window(failoverWindow))
+				failoverSource = source
+				return action == limitpolicy.Failover
+			},
+			func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
+				if rec == nil || agentStore == nil {
+					return fmt.Errorf("queue record unavailable")
+				}
+				rec.Agent, rec.Account, rec.Model = fallback.Agent, fallback.Account, fallback.Model
+				rec.FailoverFrom = failoverIdentity(from)
+				rec.QuotaResetAt = resetAt
+				rec.QuotaWindow, rec.LimitAction, rec.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
+				rec.FailoverHistory = append(rec.FailoverHistory, transition)
+				return agentStore.PutRun(rec)
+			}, logFailover)
+	} else {
+		turn, failover = withDeclaredFailover(turnBinding, makeRoleTurn,
+			func(_, fallback roleRow, resetAt string) error {
+				if rec == nil || agentStore == nil {
+					return fmt.Errorf("queue record unavailable")
+				}
+				rec.Account = fallback.Account
+				rec.FallbackAccount = binding.FallbackAccount
+				rec.FailoverFrom = binding.Account
+				rec.QuotaResetAt = resetAt
+				return agentStore.PutRun(rec)
+			}, logFailover)
+	}
 	quotaResumePhase := agents.Executing
 	turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
 		ShouldStop: func() bool { return agents.StopRequested() || (rec != nil && runHalted(rec.RunID)) },
@@ -645,16 +681,16 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 
 	if rec != nil {
+		rec.Agent, rec.Model = failover.Agent, failover.Model
 		rec.Account = failover.Account
 		rec.FallbackAccount = failover.FallbackAccount
 		rec.FailoverFrom = failover.FailoverFrom
 		rec.QuotaResetAt = firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt)
-		if out.Err != nil {
-			rec.QuotaWindow = agents.QuotaWindowOf(out.Err)
-			action, source := limitRule.ActionFor(limitpolicy.Window(rec.QuotaWindow))
-			rec.LimitAction, rec.LimitRuleSource = string(action), source
+		if len(failover.History) > 0 {
+			rec.FailoverHistory = append([]agents.FailoverTransition(nil), failover.History...)
 		}
-		res := orchestrate.SubResult{Reason: out.Reason}
+		applyLimitOutcome(rec, out.Err, limitRule)
+		res := orchestrate.SubResult{Reason: out.Reason, SessionID: out.SessionID}
 		if out.Err != nil {
 			res.Err = out.Err.Error()
 		}
@@ -726,6 +762,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		Account:         failover.Account,
 		FallbackAccount: failover.FallbackAccount,
 		FailoverFrom:    failover.FailoverFrom,
+		LimitFailover:   append([]string(nil), limitRule.Failover...),
+		FailoverHistory: append([]agents.FailoverTransition(nil), failover.History...),
 		QuotaResetAt:    firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt),
 		QuotaWindow: func() string {
 			if out.Err != nil {
@@ -737,7 +775,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		LimitRuleSource:   recLimitSource(rec, limitRule),
 		LimitRuleRevision: limitRule.Revision,
 		MCPTools:          agents.MCPToolsForSession(out.SessionID),
-		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: model,
+		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: failover.Model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),

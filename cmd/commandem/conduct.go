@@ -54,6 +54,9 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	agentName, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
+	onLimit, _ := cmd.Flags().GetString("on-limit")
+	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
+	waitQuotaSet := cmd.Flags().Changed("wait-quota")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyGuard, _ := cmd.Flags().GetBool("verify-guard")
 	allowStr, _ := cmd.Flags().GetString("allow")
@@ -269,6 +272,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
 		agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
 		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly,
+		onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)

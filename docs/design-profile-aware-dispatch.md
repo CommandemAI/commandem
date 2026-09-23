@@ -1,9 +1,9 @@
 # Design: profile-aware dispatch
 
-Status: implementing (fable + Codex, 2026-09-23). Sits
-ahead of the Privacy suite's slice 2 (`docs/design-545-privacy-suite.md`),
-which binds data-use posture to Profiles and therefore cannot gate a launch
-that does not know its account.
+Status: implemented (fable + Codex, 2026-09-23). This was the prerequisite for
+the Privacy suite's Profile-bound Data Use Gate
+(`docs/design-545-privacy-suite.md`): a launch must identify its account before
+that account's posture can be evaluated.
 
 ## Trigger and evidence
 
@@ -258,6 +258,43 @@ running run's behavior; the next run reads the new rule).
   beats a global `failover`; a session chain that adds an undeclared link
   is refused at dispatch (exit 2).
 - `limits test` output is byte-stable over a fixture (golden).
+
+## Completion record (2026-09-23)
+
+The refined slices are implemented through one `internal/limitpolicy` resolver.
+Global `settings.toml`, project `commandem.toml`, and one-dispatch flags resolve
+field-by-field as session > project > all > built-in, and the resolved revision,
+source, fallback chain, window, and action are pinned on the run before the
+first provider process starts. `commandem limits set [project]` is the validated,
+comment-preserving writer behind the new global Settings editor; the project
+Config form edits the same typed manifest fields. Both editors expose the
+ordered chain and per-window overrides. `commandem limits test` remains the
+no-spend inspection path.
+
+Autopilot, both Orchestrate paths, Conduct, and Runner share the ordered
+account/model/provider failover loop. Each transition is persisted before the
+next process starts. A Privacy refusal skips only that declared link and stays
+in the content-free privacy ledger; it never triggers identity discovery.
+Exhausting the chain applies `limits.then`. Direct or fall-through `queue`
+returns the durable run to `queued` and retains its provider session id;
+auto-executing Runner resumes that session when it is available. `stop` is
+terminal.
+
+`--wait-quota` and scoped `wait` rules use one parking wrapper. The run enters
+`waiting_quota` with its provider reset and rule source persisted before the
+sleep, holds no provider process, polls both global and per-run kill state, and
+restores its prior phase before retrying the refused turn. The same lifecycle
+now covers Runner and `nudge --watch`; the research wrapper remains
+`scripts/capstone/resume_at_reset.sh`.
+
+Interactive chat presents the same four-action vocabulary directly on its
+quota-hold banner: wait then send, queue for the owner, fail over to a selected
+agent, or stop the episode. Held messages are never discarded.
+
+Evidence: fake-provider ordered-failover tests (including a Privacy-refused
+link), deterministic fake-clock wait tests, durable queue-transition tests,
+global/project comment-preserving round trips, validated `limits set` tests,
+the full Go suite, and the focused Swift manifest/UI compilation and tests.
 - The e2e fake-claude run under a project rule `on_exhausted = "queue"`
   ends `quota_exhausted` and leaves one queued AgentRun carrying the
   session id; under `wait` with a test clock it resumes; under

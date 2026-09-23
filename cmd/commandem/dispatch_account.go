@@ -10,6 +10,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/roles"
 )
 
@@ -29,6 +30,27 @@ type quotaWaitHooks struct {
 	OnWait     func(resetAt, window, source string) error
 	OnResume   func() error
 	Log        func(string)
+}
+
+// applyLimitOutcome records the effective action chosen for one typed quota
+// refusal. Callers persist it together with their next lifecycle transition.
+func applyLimitOutcome(run *agents.AgentRun, quotaErr error, rule limitpolicy.Resolved) {
+	if run == nil || quotaErr == nil {
+		return
+	}
+	_, _, resetAt, exhausted := agents.QuotaDetails(quotaErr)
+	if !exhausted {
+		return
+	}
+	window := agents.QuotaWindowOf(quotaErr)
+	action, source := rule.ActionFor(limitpolicy.Window(window))
+	if action == limitpolicy.Wait || action == limitpolicy.Failover {
+		action, source = rule.Then, rule.Sources["then"]
+	}
+	run.QuotaWindow, run.LimitAction, run.LimitRuleSource = window, string(action), source
+	if resetAt != "" {
+		run.QuotaResetAt = resetAt
+	}
 }
 
 // withQuotaWait parks at a completed turn boundary. It never holds a project
@@ -164,11 +186,146 @@ func validateRoleAccounts(binding roles.Binding) error {
 // authorize. It contains Profile names only; credentials remain in the
 // provider-owned homes resolved on roleRow.
 type dispatchFailover struct {
+	Agent           string
 	Account         string
+	Model           string
 	FallbackAccount string
 	FailoverFrom    string
 	QuotaResetAt    string
+	History         []agents.FailoverTransition
 	attempted       bool
+}
+
+func failoverIdentity(row roleRow) string {
+	identity := row.Agent
+	if row.Model != "" {
+		identity += "/" + row.Model
+	}
+	if row.Account != "" {
+		identity += "@" + row.Account
+	}
+	return identity
+}
+
+func failoverTransition(from, to roleRow, reason string) agents.FailoverTransition {
+	return agents.FailoverTransition{
+		FromAgent: from.Agent, FromAccount: from.Account, FromModel: from.Model,
+		ToAgent: to.Agent, ToAccount: to.Account, ToModel: to.Model, Reason: reason,
+	}
+}
+
+// resolveLimitFallbacks turns the frozen, declarative limit rule into runtime
+// identities before the first provider starts. No link is inferred. Account
+// homes are resolved here but remain runtime-only and never enter a receipt.
+func resolveLimitFallbacks(primary roleRow, links []string) ([]roleRow, error) {
+	rows := make([]roleRow, 0, len(links))
+	active := primary
+	for _, raw := range links {
+		kind, value, _ := strings.Cut(strings.TrimSpace(raw), ":")
+		next := active
+		switch kind {
+		case "account":
+			selected, err := resolveDispatchAccount(next.Agent, value)
+			if err != nil {
+				return nil, fmt.Errorf("limits.failover %q: %w", raw, err)
+			}
+			next.Account, next.accountHome = selected.Name, selected.Home
+		case "model":
+			next.Model = strings.TrimSpace(value)
+			if next.Model == "" {
+				return nil, fmt.Errorf("limits.failover %q has an empty model", raw)
+			}
+		case "agent":
+			agent, account, _ := strings.Cut(strings.TrimSpace(value), "@")
+			next.Agent = strings.ToLower(strings.TrimSpace(agent))
+			next.Model, next.Effort = "", ""
+			if next.Agent == "" {
+				return nil, fmt.Errorf("limits.failover %q has an empty provider", raw)
+			}
+			if _, err := resolveAutopilotAgent(next.Agent); err != nil && next.Agent != "claude" {
+				return nil, fmt.Errorf("limits.failover %q: %w", raw, err)
+			}
+			selected, err := resolveDispatchAccount(next.Agent, account)
+			if err != nil {
+				return nil, fmt.Errorf("limits.failover %q: %w", raw, err)
+			}
+			next.Account, next.accountHome = selected.Name, selected.Home
+		default:
+			return nil, fmt.Errorf("limits.failover %q has an unknown link type", raw)
+		}
+		next.FallbackAccount, next.fallbackHome = "", ""
+		if failoverIdentity(next) == failoverIdentity(active) {
+			return nil, fmt.Errorf("limits.failover %q repeats the active identity %s", raw, failoverIdentity(active))
+		}
+		rows = append(rows, next)
+		active = next
+	}
+	return rows, nil
+}
+
+// withOrderedFailover executes only a frozen, pre-resolved chain. Each switch
+// is persisted before the next provider can start. Quota exhaustion advances
+// the chain; a Privacy refusal is content-free receipted by privacygate and the
+// ineligible link is skipped; any other error stops without identity hunting.
+func withOrderedFailover(primary roleRow, fallbacks []roleRow,
+	makeTurn func(roleRow) autopilot.TurnFunc,
+	shouldFailover func(error) bool,
+	onSwitch func(from roleRow, to roleRow, resetAt string, transition agents.FailoverTransition) error,
+	logf func(string),
+) (autopilot.TurnFunc, *dispatchFailover) {
+	state := &dispatchFailover{Agent: primary.Agent, Account: primary.Account, Model: primary.Model}
+	activeRow := primary
+	activeTurn := makeTurn(primary)
+	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+		result, session, totalCost, err := activeTurn(ctx, task, resumeID)
+		_, _, resetAt, exhausted := agents.QuotaDetails(err)
+		allowed := shouldFailover == nil || shouldFailover(err)
+		if err == nil || !exhausted || !allowed || resumeID != "" || state.attempted || len(fallbacks) == 0 {
+			return result, session, totalCost, err
+		}
+		state.attempted = true
+		state.QuotaResetAt = resetAt
+		transitionReason := "quota_exhausted"
+		terminalQuotaErr := err
+		for _, next := range fallbacks {
+			transition := failoverTransition(activeRow, next, transitionReason)
+			if onSwitch != nil {
+				if persistErr := onSwitch(activeRow, next, resetAt, transition); persistErr != nil {
+					return result, session, totalCost, fmt.Errorf("record declared failover: %w", persistErr)
+				}
+			}
+			state.Agent, state.Account, state.Model = next.Agent, next.Account, next.Model
+			if state.FailoverFrom == "" {
+				state.FailoverFrom = failoverIdentity(activeRow)
+			}
+			state.History = append(state.History, transition)
+			if logf != nil {
+				logf(fmt.Sprintf("%s for %s; trying declared fallback %s",
+					strings.ReplaceAll(transitionReason, "_", " "), failoverIdentity(activeRow), failoverIdentity(next)))
+			}
+			activeRow, activeTurn = next, makeTurn(next)
+			result, session, cost, nextErr := activeTurn(ctx, task, "")
+			totalCost += cost
+			if nextErr == nil {
+				return result, session, totalCost, nil
+			}
+			_, _, nextReset, nextExhausted := agents.QuotaDetails(nextErr)
+			if nextReset != "" {
+				state.QuotaResetAt, resetAt = nextReset, nextReset
+			}
+			if nextExhausted || privacygate.IsRefusal(nextErr) {
+				if privacygate.IsRefusal(nextErr) {
+					transitionReason = "privacy_refused"
+				} else {
+					transitionReason = "quota_exhausted"
+					terminalQuotaErr = nextErr
+				}
+				continue
+			}
+			return result, session, totalCost, nextErr
+		}
+		return result, session, totalCost, terminalQuotaErr
+	}, state
 }
 
 // withDeclaredFailover retries a turn exactly once and only when all three
@@ -179,7 +336,7 @@ type dispatchFailover struct {
 func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc,
 	onSwitch func(from roleRow, to roleRow, resetAt string) error, logf func(string),
 ) (autopilot.TurnFunc, *dispatchFailover) {
-	state := &dispatchFailover{Account: row.Account, FallbackAccount: row.FallbackAccount}
+	state := &dispatchFailover{Agent: row.Agent, Account: row.Account, Model: row.Model, FallbackAccount: row.FallbackAccount}
 	active := makeTurn(row)
 	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 		result, session, cost, err := active(ctx, task, resumeID)

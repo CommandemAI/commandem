@@ -17,12 +17,14 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/readonlyrun"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/verifygate"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
 	"github.com/Scarcrux/commandem/internal/worktree"
@@ -82,6 +84,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	agentName, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
+	onLimit, _ := cmd.Flags().GetString("on-limit")
+	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
+	waitQuotaSet := cmd.Flags().Changed("wait-quota")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	readOnly, _ := cmd.Flags().GetBool("read-only")
@@ -125,6 +130,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			all: all, group: group, tag: tag, projects: explicitProjects, goal: goal, role: explicitCommandRole(cmd),
 			fanout: fanout, execute: execute, maxTurns: maxTurns, maxBudget: maxBudget,
 			agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, allowWeb: allowWeb, allow: allowList,
+			onLimit: onLimit, waitQuota: waitQuota, waitQuotaSet: waitQuotaSet,
 			yes: yes, force: force, jsonOut: jsonOut, readOnly: readOnly,
 		})
 	}
@@ -326,6 +332,33 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: agent store unavailable; refusing to dispatch unattended workers without queue visibility + kill --run targetability: %v\n", serr)
 		return 1
 	}
+	prefs, prefsErr := support.LoadPreferences()
+	if prefsErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load limit settings: %v\n", prefsErr)
+		return 1
+	}
+	projectLimits := cfg.Limits
+	if live, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+		projectLimits = live.Limits
+	}
+	limitSession := limitpolicy.Session{OnExhausted: onLimit}
+	if waitQuotaSet {
+		limitSession.OnExhausted, limitSession.WaitMax = string(limitpolicy.Wait), waitQuota.String()
+	}
+	limitRule, limitErr := limitpolicy.Resolve(prefs.Limits, projectLimits, limitSession)
+	if limitErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: limits: %v\n", limitErr)
+		return 2
+	}
+	orderedByTask := make(map[int][]roleRow, len(taskBindings))
+	for id, binding := range taskBindings {
+		fallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: limits: %v\n", err)
+			return 2
+		}
+		orderedByTask[id] = fallbacks
+	}
 
 	memLimit := resolveMemLimit(cfg)
 	var wtMu sync.Mutex // serialize git worktree creation (avoid index.lock races)
@@ -343,6 +376,11 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		})
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
+		}
+		rec.LimitRuleRevision, rec.LimitRuleSource = limitRule.Revision, limitRule.Sources["on_exhausted"]
+		rec.LimitFailover = append([]string(nil), limitRule.Failover...)
+		if err := runStore.PutRun(rec); err != nil {
+			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("pin limit rule: %v", err)}
 		}
 
 		wtMu.Lock()
@@ -365,17 +403,52 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 
 		discloseRole(binding)
-		turn, failover := withDeclaredFailover(binding,
-			func(active roleRow) autopilot.TurnFunc {
-				return roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
-			},
-			func(_, fallback roleRow, resetAt string) error {
-				rec.Account = fallback.Account
-				rec.FailoverFrom = binding.Account
-				rec.QuotaResetAt = resetAt
+		turnBinding := binding
+		if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
+			turnBinding.FallbackAccount, turnBinding.fallbackHome = "", ""
+		}
+		makeTurn := func(active roleRow) autopilot.TurnFunc {
+			return roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
+		}
+		logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: orchestrate: %s\n", message) }
+		var turn autopilot.TurnFunc
+		var failover *dispatchFailover
+		if fallbacks := orderedByTask[st.ID]; len(fallbacks) > 0 {
+			var failoverWindow, failoverSource string
+			turn, failover = withOrderedFailover(turnBinding, fallbacks, makeTurn,
+				func(quotaErr error) bool {
+					failoverWindow = agents.QuotaWindowOf(quotaErr)
+					action, source := limitRule.ActionFor(limitpolicy.Window(failoverWindow))
+					failoverSource = source
+					return action == limitpolicy.Failover
+				}, func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
+					rec.Agent, rec.Account, rec.Model = fallback.Agent, fallback.Account, fallback.Model
+					rec.FailoverFrom, rec.QuotaResetAt = failoverIdentity(from), resetAt
+					rec.QuotaWindow, rec.LimitAction, rec.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
+					rec.FailoverHistory = append(rec.FailoverHistory, transition)
+					return runStore.PutRun(rec)
+				}, logFailover)
+		} else {
+			turn, failover = withDeclaredFailover(turnBinding, makeTurn,
+				func(_, fallback roleRow, resetAt string) error {
+					rec.Account, rec.FailoverFrom, rec.QuotaResetAt = fallback.Account, binding.Account, resetAt
+					return runStore.PutRun(rec)
+				}, logFailover)
+		}
+		turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
+			ShouldStop: func() bool { return agents.StopRequested() || runHalted(rec.RunID) },
+			OnWait: func(resetAt, window, source string) error {
+				rec.Phase = agents.WaitingQuota
+				rec.QuotaResetAt, rec.QuotaWindow, rec.WaitingUntil = resetAt, window, resetAt
+				rec.LimitAction, rec.LimitRuleSource = string(limitpolicy.Wait), source
 				return runStore.PutRun(rec)
 			},
-			func(message string) { fmt.Fprintf(os.Stderr, "commandem: orchestrate: %s\n", message) })
+			OnResume: func() error {
+				rec.Phase, rec.WaitingUntil = agents.Executing, ""
+				return runStore.PutRun(rec)
+			},
+			Log: logFailover,
+		})
 		hooks := autopilot.Hooks{ShouldStop: func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
 		}}
@@ -395,6 +468,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		out := autopilot.Run(ctx, autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
+		applyLimitOutcome(rec, out.Err, limitRule)
 		var readOnlyDivergence []string
 		if readOnly {
 			d, derr := readonlyrun.Inspect(w.Dir, snap)
@@ -451,12 +525,24 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	var totalCost float64
 	for _, r := range results {
 		totalCost += r.CostUSD
+		modelName := model
+		var limitFailover []string
+		var failoverHistory []agents.FailoverTransition
+		var limitAction, limitSource, limitRevision, quotaWindow string
+		if recorded := runStore.GetRun(r.RunID); recorded != nil {
+			modelName = recorded.Model
+			limitFailover, failoverHistory = recorded.LimitFailover, recorded.FailoverHistory
+			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
+			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
+		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:            string(roles.Worker),
 			Account:         r.Account,
 			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
+			LimitFailover: limitFailover, FailoverHistory: failoverHistory, LimitAction: limitAction,
+			LimitRuleSource: limitSource, LimitRuleRevision: limitRevision, QuotaWindow: quotaWindow,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
-			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
+			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: modelName,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
@@ -606,6 +692,9 @@ type orchestrateAcrossOpts struct {
 	yes, force       bool
 	jsonOut          bool
 	readOnly         bool
+	onLimit          string
+	waitQuota        time.Duration
+	waitQuotaSet     bool
 	// taskFor, when set, computes the PER-PROJECT task instead of broadcasting
 	// `goal` verbatim -- the seam that lets `recipe run --all/--group/--tag`
 	// render a recipe with each project's own context and dispatch it through
@@ -767,6 +856,7 @@ func orchestrateAcross(o orchestrateAcrossOpts) int {
 		fanout: fanout, maxTurns: o.maxTurns, maxBudget: o.maxBudget,
 		agent: o.agent, account: o.account, model: o.model, effort: o.effort, verifyCmd: o.verifyCmd, role: o.role,
 		allowWeb: o.allowWeb, allow: o.allow, kind: kind, branchTag: branchTag, readOnly: o.readOnly,
+		onLimit: o.onLimit, waitQuota: o.waitQuota, waitQuotaSet: o.waitQuotaSet,
 	})
 	if rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
@@ -833,6 +923,9 @@ type acrossRunOpts struct {
 	kind            string   // receipt kind + progress label ("orchestrate" | "conduct")
 	branchTag       string   // worktree branch prefix ("orch" | "conduct")
 	readOnly        bool
+	onLimit         string
+	waitQuota       time.Duration
+	waitQuotaSet    bool
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -855,6 +948,12 @@ type acrossRunOpts struct {
 // that worker at the next turn boundary (runHalted in ShouldStop).
 func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o acrossRunOpts) ([]orchestrate.SubResult, error) {
 	bindings := make(map[int]roleRow, len(assignments))
+	limitRules := make(map[int]limitpolicy.Resolved, len(assignments))
+	limitFallbacks := make(map[int][]roleRow, len(assignments))
+	prefs, prefsErr := support.LoadPreferences()
+	if prefsErr != nil {
+		return nil, fmt.Errorf("load limit settings: %w", prefsErr)
+	}
 	for i, a := range assignments {
 		b := executionRole(resolveTaskRunRole(a.proj, "implement", a.task, o.agent, o.model, o.role))
 		var err error
@@ -869,6 +968,25 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
 		}
 		bindings[i+1] = b
+		projectLimits := a.proj.Limits
+		if live, err := registry.LoadManifest(a.proj.WorkingDir); err == nil {
+			projectLimits = live.Limits
+		}
+		session := limitpolicy.Session{OnExhausted: o.onLimit}
+		if o.waitQuotaSet {
+			session.OnExhausted = string(limitpolicy.Wait)
+			session.WaitMax = o.waitQuota.String()
+		}
+		rule, err := limitpolicy.Resolve(prefs.Limits, projectLimits, session)
+		if err != nil {
+			return nil, fmt.Errorf("%s limits: %w", a.proj.Name, err)
+		}
+		limitRules[i+1] = rule
+		fallbacks, err := resolveLimitFallbacks(b, rule.Failover)
+		if err != nil {
+			return nil, fmt.Errorf("%s limits: %w", a.proj.Name, err)
+		}
+		limitFallbacks[i+1] = fallbacks
 	}
 	subtasks := make([]orchestrate.SubTask, len(assignments))
 	projByID := make(map[int]registry.ProjectConfig, len(assignments))
@@ -905,6 +1023,13 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
 		}
+		limitRule := limitRules[st.ID]
+		rec.LimitRuleRevision = limitRule.Revision
+		rec.LimitRuleSource = limitRule.Sources["on_exhausted"]
+		rec.LimitFailover = append([]string(nil), limitRule.Failover...)
+		if err := runStore.PutRun(rec); err != nil {
+			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("pin limit rule: %v", err)}
+		}
 		res := func() orchestrate.SubResult {
 			wtMu.Lock()
 			w, werr := worktree.Create(p.WorkingDir, fmt.Sprintf("%s-%s", o.branchTag, p.Name), uniq+"-"+strconv.Itoa(st.ID))
@@ -922,27 +1047,65 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			memLimit := resolveMemLimit(&p)
 			discloseRole(binding)
-			turn, failover := withDeclaredFailover(binding,
-				func(active roleRow) autopilot.TurnFunc {
-					return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
-				},
-				func(_, fallback roleRow, resetAt string) error {
-					rec.Account = fallback.Account
-					rec.FailoverFrom = binding.Account
-					rec.QuotaResetAt = resetAt
+			turnBinding := binding
+			if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
+				turnBinding.FallbackAccount, turnBinding.fallbackHome = "", ""
+			}
+			makeTurn := func(active roleRow) autopilot.TurnFunc {
+				return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+			}
+			logFailover := func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) }
+			var turn autopilot.TurnFunc
+			var failover *dispatchFailover
+			if fallbacks := limitFallbacks[st.ID]; len(fallbacks) > 0 {
+				var failoverWindow, failoverSource string
+				turn, failover = withOrderedFailover(turnBinding, fallbacks, makeTurn,
+					func(quotaErr error) bool {
+						failoverWindow = agents.QuotaWindowOf(quotaErr)
+						action, source := limitRule.ActionFor(limitpolicy.Window(failoverWindow))
+						failoverSource = source
+						return action == limitpolicy.Failover
+					},
+					func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
+						rec.Agent, rec.Account, rec.Model = fallback.Agent, fallback.Account, fallback.Model
+						rec.FailoverFrom, rec.QuotaResetAt = failoverIdentity(from), resetAt
+						rec.QuotaWindow, rec.LimitAction, rec.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
+						rec.FailoverHistory = append(rec.FailoverHistory, transition)
+						return runStore.PutRun(rec)
+					}, logFailover)
+			} else {
+				turn, failover = withDeclaredFailover(turnBinding, makeTurn,
+					func(_, fallback roleRow, resetAt string) error {
+						rec.Account = fallback.Account
+						rec.FailoverFrom = binding.Account
+						rec.QuotaResetAt = resetAt
+						return runStore.PutRun(rec)
+					}, logFailover)
+			}
+			shouldStop := func() bool {
+				return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
+			}
+			resumePhase := agents.Executing
+			turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
+				ShouldStop: shouldStop,
+				OnWait: func(resetAt, window, source string) error {
+					resumePhase = rec.Phase
+					rec.Phase = agents.WaitingQuota
+					rec.QuotaResetAt, rec.QuotaWindow, rec.WaitingUntil = resetAt, window, resetAt
+					rec.LimitAction, rec.LimitRuleSource = string(limitpolicy.Wait), source
 					return runStore.PutRun(rec)
 				},
-				func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) })
+				OnResume: func() error {
+					rec.Phase, rec.WaitingUntil = resumePhase, ""
+					return runStore.PutRun(rec)
+				},
+				Log: func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) },
+			})
 			// Between turns: stop on the global sentinel (`commandem kill`) OR
 			// when THIS worker's own run was moved terminal by another process
 			// (`commandem kill --run <id>` marks it Killed) -- the surgical
 			// per-run brake.
-			hooks := autopilot.Hooks{ShouldStop: func() bool {
-				if agents.StopRequested() {
-					return true
-				}
-				return rec != nil && runHalted(rec.RunID)
-			}}
+			hooks := autopilot.Hooks{ShouldStop: shouldStop}
 			// P4: re-seed context a mid-run compaction drops (per worktree).
 			wSeeder := reseed.NewHeadlessSeeder(w.Dir, p.Name)
 			hooks.Reseed = func(sessionID string) string { return wSeeder.SeedForNextTurn(ctx, sessionID) }
@@ -979,6 +1142,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			out := autopilot.Run(ctx, autopilot.Config{
 				Goal: readOnlyGoal(st.Task, o.readOnly), MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
+			applyLimitOutcome(rec, out.Err, limitRule)
 			var readOnlyDivergence []string
 			if o.readOnly {
 				d, derr := readonlyrun.Inspect(w.Dir, snap)
@@ -1033,12 +1197,25 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	liftedStr := strings.Join(lifted, ", ")
 	for _, r := range results {
 		p := projByID[r.ID]
+		modelName := bindings[r.ID].Model
+		var limitFailover []string
+		var failoverHistory []agents.FailoverTransition
+		var limitAction, limitSource, limitRevision, quotaWindow string
+		if recorded := runStore.GetRun(r.RunID); recorded != nil {
+			modelName = recorded.Model
+			limitFailover = recorded.LimitFailover
+			failoverHistory = recorded.FailoverHistory
+			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
+			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
+		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:            string(roles.Worker),
 			Account:         r.Account,
 			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
+			LimitFailover: limitFailover, FailoverHistory: failoverHistory, LimitAction: limitAction,
+			LimitRuleSource: limitSource, LimitRuleRevision: limitRevision, QuotaWindow: quotaWindow,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
-			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: bindings[r.ID].Model,
+			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: modelName,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
@@ -1105,11 +1282,29 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 	if res.Account != "" {
 		r.Account = res.Account
 	}
+	if res.SessionID != "" {
+		r.SessionID = res.SessionID
+	}
 	if res.FallbackAccount != "" {
 		r.FallbackAccount = res.FallbackAccount
 	}
-	r.FailoverFrom = res.FailoverFrom
-	r.QuotaResetAt = res.QuotaResetAt
+	if res.FailoverFrom != "" {
+		r.FailoverFrom = res.FailoverFrom
+	}
+	if res.QuotaResetAt != "" {
+		r.QuotaResetAt = res.QuotaResetAt
+	}
+	if res.Reason == "quota_exhausted" && r.LimitAction == string(limitpolicy.Queue) {
+		r.Phase = agents.Queued
+		r.PID, r.ProcStarted = 0, ""
+		r.StartedAt, r.EndedAt = time.Time{}, time.Time{}
+		r.WaitingUntil = ""
+		r.Err = res.Err
+		if err := store.PutRun(r); err != nil && !errors.Is(err, agents.ErrTerminalRun) {
+			fmt.Fprintf(os.Stderr, "commandem: warning: run record %s not requeued (%v)\n", r.RunID, err)
+		}
+		return
+	}
 	switch res.Reason {
 	case "error", "quota_exhausted", "read-only-diverged", "read-only-check-error":
 		r.Phase = agents.Failed

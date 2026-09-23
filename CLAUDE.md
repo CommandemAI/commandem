@@ -273,7 +273,7 @@ commandem observe --json       # versioned Monitor workspace snapshot over
                               #   concurrently; every source reports timing,
                               #   freshness, count, and any partial error.
 commandem gate <operation> <project>
-commandem limits [<project>] # effective quota rule + per-field source; `limits test` simulates without spend
+commandem limits [<project>] # effective quota rule + per-field source; `limits test` simulates without spend; `limits set [project]` validates JSON from stdin and writes the all-project/project rule
 commandem replay <run-id>    # bounded causal timeline over run, transcript, policy, gate, limit, and receipt evidence
                               # evidence-backed completion contracts:
                               #   show, validate, resolve, or preflight one

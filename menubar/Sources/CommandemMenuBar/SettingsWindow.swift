@@ -766,6 +766,10 @@ struct SettingsWindowView: View {
                 AutoContinueSettingsSection()
             }
             }
+			if showsTab("agents") { Section("Provider limits") {
+				LimitSettingsSection(commandemPath: model.commandemPath)
+			}
+			}
             if showsTab("security") { Section("Standing directives") {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {

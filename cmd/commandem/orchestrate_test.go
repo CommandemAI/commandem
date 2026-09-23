@@ -103,6 +103,16 @@ func TestFleetRunRecords(t *testing.T) {
 		t.Errorf("after stopped: %+v", got)
 	}
 
+	// A pinned queue action returns quota-stopped work to the durable queue
+	// without leaving stale worker process stamps behind.
+	rec5, _ := registerFleetRun(st, "epsilon", "retry after quota", opts)
+	rec5.LimitAction = "queue"
+	finishFleetRun(st, rec5, orchestrate.SubResult{Reason: "quota_exhausted", Err: "resets later"})
+	fresh, _ = agents.LoadStoreAt(path)
+	if got = fresh.GetRun(rec5.RunID); got.Phase != agents.Queued || got.PID != 0 || got.ProcStarted != "" || !got.StartedAt.IsZero() {
+		t.Errorf("after quota queue: %+v", got)
+	}
+
 	// Nil store / nil record are no-ops (degraded-visibility path).
 	if r, err := registerFleetRun(nil, "x", "y", opts); r != nil || err != nil {
 		t.Errorf("nil store register = (%v, %v)", r, err)

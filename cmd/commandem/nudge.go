@@ -5,13 +5,17 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	continuationpkg "github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // defaultNudge keeps a stalled session moving WITHOUT fabricating a decision on
@@ -55,6 +59,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
 	accountName, _ := cmd.Flags().GetString("account")
+	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
 
 	cfg, code := resolveConfig(args[0])
 	if code != 0 {
@@ -149,8 +154,50 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	task := continuation
 	var totalCost float64
 	sent := 0
+	runFailed := false
+	var runStore *agents.Store
+	var runRecord *agents.AgentRun
+	limitRule := limitpolicy.Resolved{}
+	if watch {
+		prefs, err := support.LoadPreferences()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: load limit settings: %v\n", err)
+			return 1
+		}
+		projectLimits := cfg.Limits
+		if live, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+			projectLimits = live.Limits
+		}
+		session := limitpolicy.Session{}
+		if cmd.Flags().Changed("wait-quota") {
+			session.OnExhausted = string(limitpolicy.Wait)
+			session.WaitMax = waitQuota.String()
+		}
+		limitRule, err = limitpolicy.Resolve(prefs.Limits, projectLimits, session)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: resolve limit policy: %v\n", err)
+			return 2
+		}
+		runStore, err = agents.LoadStore()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: agent store unavailable; refusing an invisible --watch run: %v\n", err)
+			return 1
+		}
+		now := time.Now().UTC()
+		runRecord = &agents.AgentRun{
+			Agent: "claude", Account: selected.Name, RunID: agents.NewRunID(), Project: cfg.Name,
+			Task: continuation, Kind: "nudge", Mode: "bypassPermissions", Model: model, Effort: effort,
+			Phase: agents.Executing, Unattended: true, PID: os.Getpid(), ProcStarted: agents.ProcLstart(os.Getpid()),
+			EnqueuedAt: now, StartedAt: now, LimitRuleRevision: limitRule.Revision,
+			LimitRuleSource: limitRule.Sources["on_exhausted"], LimitFailover: append([]string(nil), limitRule.Failover...),
+		}
+		if err := runStore.PutRun(runRecord); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: persist nudge run: %v\n", err)
+			return 1
+		}
+	}
 	for i := 0; i < turns; i++ {
-		if agents.StopRequested() {
+		if agents.StopRequested() || (runRecord != nil && runHalted(runRecord.RunID)) {
 			fmt.Println("commandem: stopped (`commandem kill`).")
 			break
 		}
@@ -160,21 +207,57 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		}
 		// RunTurn applies the RiskyToolDenylist floor + the per-turn single-flight
 		// quota flock; allowWeb=false and a nil allowlist keep the full floor.
-		result, session, cost, err := agents.RunTurnWithAccount(
-			ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resumeID, memLimit, false, nil, selected.Name, selected.Home)
+		turn := autopilot.TurnFunc(func(ctx context.Context, task, resume string) (string, string, float64, error) {
+			return agents.RunTurnWithAccount(
+				ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resume, memLimit, false, nil, selected.Name, selected.Home)
+		})
+		if runRecord != nil {
+			turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
+				ShouldStop: func() bool { return agents.StopRequested() || runHalted(runRecord.RunID) },
+				OnWait: func(resetAt, window, source string) error {
+					runRecord.Phase = agents.WaitingQuota
+					runRecord.QuotaResetAt, runRecord.QuotaWindow, runRecord.WaitingUntil = resetAt, window, resetAt
+					runRecord.LimitAction, runRecord.LimitRuleSource = string(limitpolicy.Wait), source
+					return runStore.PutRun(runRecord)
+				},
+				OnResume: func() error {
+					runRecord.Phase, runRecord.WaitingUntil = agents.Executing, ""
+					return runStore.PutRun(runRecord)
+				},
+				Log: func(message string) { fmt.Fprintf(os.Stderr, "commandem: nudge: %s\n", message) },
+			})
+		}
+		result, session, cost, err := turn(ctx, task, resumeID)
 		totalCost += cost
 		if err != nil {
+			if runRecord != nil {
+				applyLimitOutcome(runRecord, err, limitRule)
+			}
 			if strings.Contains(err.Error(), "No conversation found") {
 				fmt.Fprintf(os.Stderr,
 					"commandem: session %s is live-held (an active chat?), so it can't be resumed to nudge.\n"+
 						"Interact with it directly via `commandem chat %s`.\n", shortID(owned), cfg.Name)
 				if sent == 0 {
+					runFailed = true
+					if runRecord != nil {
+						runRecord.Phase, runRecord.Err, runRecord.Reason, runRecord.EndedAt = agents.Failed, err.Error(), "session_unavailable", time.Now().UTC()
+						_ = runStore.PutRun(runRecord)
+					}
 					return 1
 				}
 				break
 			}
 			fmt.Fprintf(os.Stderr, "commandem: nudge turn failed: %v\n", err)
+			runFailed = true
 			if sent == 0 {
+				if runRecord != nil {
+					reason := "error"
+					if _, _, _, exhausted := agents.QuotaDetails(err); exhausted {
+						reason = "quota_exhausted"
+					}
+					runRecord.Phase, runRecord.Err, runRecord.Reason, runRecord.EndedAt = agents.Failed, err.Error(), reason, time.Now().UTC()
+					_ = runStore.PutRun(runRecord)
+				}
 				return 1
 			}
 			break
@@ -187,6 +270,10 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 			break
 		}
 		task = "Please continue." // keep subsequent --watch turns moving
+	}
+	if runRecord != nil && !runHalted(runRecord.RunID) && !runFailed {
+		runRecord.Phase, runRecord.Reason, runRecord.EndedAt = agents.Done, "done", time.Now().UTC()
+		_ = runStore.PutRun(runRecord)
 	}
 	fmt.Printf("commandem: nudged %s %d turn(s), cost ~$%.4f.\n", cfg.Name, sent, totalCost)
 	return 0

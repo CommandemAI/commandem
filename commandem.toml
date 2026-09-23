@@ -7273,7 +7273,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   id = "m-bfbfcd7e"
   design = "docs/design-profile-aware-dispatch.md"
   title = "Profile-aware dispatch: --account on unattended verbs, account on runs and receipts, explicit quota failover"
-  status = "now"
+  status = "done"
   note = "Trigger: 2026-09-22 three unattended Codex chains died on turn 1 at the default profile's usage limit while an isolated profile had headroom; reaching it required exporting CODEX_HOME by hand. Evidence: autopilot/orchestrate/conduct/runner/nudge/enqueue have no --account; ChatOpts.Account exists for chat only; AgentRun and Receipt record no account, so receipts cannot name whose quota was spent or which data-use posture applied. Mechanism: the adapters already honor opts.Account via the profile home env; no unattended verb sets it and nothing durable carries it. Change: --account with explicit resolution order (flag > stored run > Loadout/role binding > global default, unknown refused at dispatch), account stamped on runs/receipts/queue/evidence/usage, Loadout per-provider account + declared fallback, quota exhaustion as an explicit quota_exhausted reason with account + reset time, failover only when declared and recorded. Ordered AHEAD of Privacy suite slice 2 (posture is per Profile; the gate needs the account)."
   issue = 0
 
@@ -7303,12 +7303,15 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Extend Profile fallback to an ordered account/model/provider chain with Privacy-gate refusal"
+    done = true
 
   [[mission.task]]
     title = "Wait-for-reset: --wait-quota parks a run in phase waiting_quota with the reset time, resumes at reset, killable; research runners get resume_at_reset.sh"
+    done = true
 
   [[mission.task]]
     title = "Limit rules by scope: [limits] in settings.toml (all) and commandem.toml (project) plus per-session --on-limit / chat control; precedence session > project > all > built-in, pinned at authorization; actions wait | failover | queue | stop with per-window overrides"
+    done = true
 
   [[mission.task]]
     title = "commandem limits [pattern] shows the effective rule with per-field sources; limits test simulates a window hit without spend; receipts carry limit_rule_source and the action taken"
@@ -7353,6 +7356,14 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 Codex quota-policy slice — Trigger: quota exhaustion was named but operators still could not choose or reconstruct the response by session, project, or global scope. Evidence: the built-in behavior and one Profile fallback were hard-coded, reset waits were external research glue, and Monitor identity omitted the quota window. Mechanism: no frozen policy resolver crossed authorization, execution, receipts, and signals. Change: added typed [limits] rules with session > project > all > built-in precedence, stable revision/source attribution, per-window actions, commandem limits and limits test, provider/Profile/window Monitor identity, waiting_quota state, killable reset waiting, and a bounded research resume wrapper. Runs and receipts pin the action, source, revision, window, and reset. Effect: resolver and fake-clock tests prove precedence and a spend-free park/resume; the existing explicit Profile fallback remains the only failover path when no policy is configured. Confidence: full Go suite and focused UI tests pass. Wait execution is currently wired to autopilot; orchestrate/conduct/nudge/runner parity, queue-action execution, chat controls, and ordered cross-model/provider chains with Privacy refusal remain open, so tasks 7-9 are not marked done."
     at = "2026-09-23T09:05:48Z"
+
+  [[mission.comment]]
+    text = "Completed 2026-09-23: ordered account/model/provider failover is frozen and persisted before spawn; Privacy-refused links are skipped with receipts; wait-for-reset is durable/killable across Autopilot, Orchestrate, Conduct, Runner, and nudge --watch; queue/stop and limits.then execute consistently; validated global/project writers plus Settings, Project Config, and chat controls share the same limitpolicy contract. Evidence: fake-provider + fake-clock + persistence tests, full Go suite, focused Swift compilation/tests."
+    at = "2026-09-23T12:10:17Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 final verification — Trigger: a queued Claude continuation could become unresumable when Runner created a new worktree because Claude transcripts are working-directory scoped. Evidence: SessionPathAt resolves under the original project path, while a new worktree encodes a different history directory. Mechanism: the durable session id survived but its owning cwd did not. Change: Runner now resumes addressable Claude sessions in their owning project path; if an earlier disposable worktree is gone, it clears the stale id and safely restarts from the durable task. Effect: Profile/project scoping has a focused regression test; full Go suite passes; 147 Swift snapshots render, and Profiles provider-limit controls are visible and scroll correctly at 640x560. Confidence: high for supported provider messages and addressable Claude sessions; deleted-worktree conversations restart from the saved task rather than pretending they can resume."
+    at = "2026-09-23T12:18:02Z"
 
 [[mission]]
   id = "m-8d8f0aa1"

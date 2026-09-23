@@ -1,7 +1,9 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"sort"
 	"strings"
@@ -32,11 +34,12 @@ type limitSimulation struct {
 
 func cmdLimits(cmd *cobra.Command, args []string) int {
 	test := len(args) > 0 && args[0] == "test"
-	if test {
+	set := len(args) > 0 && args[0] == "set"
+	if test || set {
 		args = args[1:]
 	}
 	if len(args) > 1 || (test && len(args) != 1) {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem limits [<project>] | commandem limits test <project> --window five_hour")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem limits [<project>] | commandem limits test <project> --window five_hour | commandem limits set [<project>] < limits.json")
 		return 2
 	}
 	prefs, err := support.LoadPreferences()
@@ -62,6 +65,42 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 				projectLimits = cfg.Limits
 				break
 			}
+		}
+	}
+	if set {
+		body, readErr := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		if readErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: limits: read config:", readErr)
+			return 1
+		}
+		var desired support.LimitsConfig
+		if err := json.Unmarshal(body, &desired); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: limits: decode config:", err)
+			return 2
+		}
+		if _, err := limitpolicy.Resolve(support.LimitsConfig{}, desired, limitpolicy.Session{}); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: limits:", err)
+			return 2
+		}
+		if projectName == "" {
+			prefs.Limits = desired
+			if err := support.SavePreferences(prefs); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: limits: save settings:", err)
+				return 1
+			}
+		} else {
+			p, _ := resolveProject(projectName)
+			fields, err := registry.ReadManifestFields(p.WorkingDir)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: limits:", err)
+				return 1
+			}
+			fields.Limits = desired
+			if err := registry.WriteManifestFields(p.WorkingDir, fields); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: limits:", err)
+				return 1
+			}
+			projectLimits = desired
 		}
 	}
 	onLimit, _ := cmd.Flags().GetString("on-limit")

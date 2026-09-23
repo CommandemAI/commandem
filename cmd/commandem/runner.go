@@ -18,10 +18,13 @@ import (
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/launchd"
+	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
+	claudesource "github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
@@ -65,6 +68,8 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 	workers, _ := cmd.Flags().GetInt("workers")
 	autoExec, _ := cmd.Flags().GetBool("auto-execute")
 	accountName, _ := cmd.Flags().GetString("account")
+	waitQuota, _ := cmd.Flags().GetDuration("wait-quota")
+	waitQuotaSet := cmd.Flags().Changed("wait-quota")
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	install, _ := cmd.Flags().GetBool("install")
@@ -116,6 +121,9 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		}
 		if cmd.Flags().Changed("account") {
 			extra = append(extra, "--account", accountName)
+		}
+		if waitQuotaSet {
+			extra = append(extra, "--wait-quota", waitQuota.String())
 		}
 		if useWorktree {
 			extra = append(extra, "--worktree")
@@ -170,15 +178,18 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		mode, interval, budgetRuns, workers)
 
 	done := 0
-	executeRun := runnerRunFunc(runnerExecuteClaimed)
-	if cmd.Flags().Changed("account") {
-		executeRun = func(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec, useWorktree bool, globalVerify string) bool {
-			if run.Account == "" {
-				run.Account = accountName
-			}
-			return runnerExecuteClaimed(ctx, store, run, logf, autoExec, useWorktree, globalVerify)
-		}
+	limitSession := limitpolicy.Session{}
+	if waitQuotaSet {
+		limitSession.OnExhausted = string(limitpolicy.Wait)
+		limitSession.WaitMax = waitQuota.String()
 	}
+	executeRun := runnerRunFunc(func(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec, useWorktree bool, globalVerify string) bool {
+		if cmd.Flags().Changed("account") && run.Account == "" {
+			run.Account = accountName
+		}
+		return runnerExecuteClaimedWithTurns(ctx, store, run, logf, autoExec, useWorktree, globalVerify,
+			agents.Plan, agents.ExecuteTurn, limitSession)
+	})
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 	for {
@@ -367,10 +378,19 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 	return runnerExecuteClaimedWithTurns(ctx, store, run, logf, autoExec, useWorktree, globalVerify, agents.Plan, agents.ExecuteTurn)
 }
 
+func queuedClaudeSessionAvailable(agent, accountHome, workingDir, sessionID string) bool {
+	if agent != "claude" || sessionID == "" {
+		return false
+	}
+	_, ok := claudesource.SessionPathAt(accountHome, workingDir, sessionID)
+	return ok
+}
+
 // Inject the provider boundary so receipt outcomes can be checked without paid turns.
 func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec bool, useWorktree bool, globalVerify string,
 	plan func(context.Context, string, string, string, string, int) (string, float64, error),
 	execute func(context.Context, string, string, string, string, string, int) (string, string, float64, error),
+	limitSessions ...limitpolicy.Session,
 ) (accounted bool) {
 	defer func() {
 		if r := recover(); r != nil {
@@ -417,6 +437,38 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	run.Role, run.Model, run.Agent, run.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
 	run.FallbackAccount = binding.FallbackAccount
+	projectLimits := cfg.Limits
+	if live, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
+		projectLimits = live.Limits
+	}
+	prefs, prefsErr := support.LoadPreferences()
+	if prefsErr != nil {
+		run.Phase, run.Err = agents.Failed, "load limit settings: "+prefsErr.Error()
+		_ = store.PutRun(run)
+		return false
+	}
+	limitSession := limitpolicy.Session{}
+	if len(limitSessions) > 0 {
+		limitSession = limitSessions[0]
+	}
+	limitRule, limitErr := limitpolicy.Resolve(prefs.Limits, projectLimits, limitSession)
+	if limitErr != nil {
+		run.Phase, run.Err = agents.Failed, "resolve limit policy: "+limitErr.Error()
+		_ = store.PutRun(run)
+		return false
+	}
+	run.LimitRuleRevision = limitRule.Revision
+	run.LimitRuleSource = limitRule.Sources["on_exhausted"]
+	run.LimitFailover = append([]string(nil), limitRule.Failover...)
+	orderedFallbacks, fallbackErr := resolveLimitFallbacks(binding, limitRule.Failover)
+	if fallbackErr != nil {
+		run.Phase, run.Err = agents.Failed, fallbackErr.Error()
+		_ = store.PutRun(run)
+		return false
+	}
+	if limitRule.OnExhausted != limitpolicy.Failover && limitRule.Sources["on_exhausted"] != "built-in" {
+		binding.FallbackAccount, binding.fallbackHome = "", ""
+	}
 	adapter, roleErr := resolveAutopilotAgent(binding.Agent)
 	effectiveVerify := run.VerifyCmd
 	if effectiveVerify == "" {
@@ -456,11 +508,15 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if activeEffort == "" {
 			activeEffort = run.Effort
 		}
-		if active.Account == primaryBinding.Account {
+		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
 			return plan(ctx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
-		if adapter != nil {
-			out, _, cost, err := agents.PlanAgentTurnWithAccount(ctx, adapter, cfg.Name, runDir,
+		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
+		if activeErr != nil {
+			return "", 0, activeErr
+		}
+		if activeAdapter != nil {
+			out, _, cost, err := agents.PlanAgentTurnWithAccount(ctx, activeAdapter, cfg.Name, runDir,
 				active.Model, activeEffort, task, active.Account, active.accountHome)
 			return out, cost, err
 		}
@@ -472,11 +528,25 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if activeEffort == "" {
 			activeEffort = run.Effort
 		}
-		if active.Account == primaryBinding.Account {
+		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
+			if resume != "" {
+				if active.Agent == "claude" {
+					return agents.RunTurnWithAccount(ctx, runDir, task, run.Mode, active.Model, activeEffort,
+						resume, resolveMemLimit(cfg), false, nil, active.Account, active.accountHome)
+				}
+				if adapter != nil {
+					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir, active.Model,
+						activeEffort, task, resume, active.Account, active.accountHome)
+				}
+			}
 			return execute(ctx, runDir, task, run.Mode, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
-		if adapter != nil {
-			return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir, active.Model,
+		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
+		if activeErr != nil {
+			return "", "", 0, activeErr
+		}
+		if activeAdapter != nil {
+			return agents.UnattendedTurnWithAccount(ctx, activeAdapter, cfg.Name, runDir, active.Model,
 				activeEffort, task, resume, active.Account, active.accountHome)
 		}
 		return agents.ExecuteTurnWithAccount(ctx, runDir, task, run.Mode, active.Model,
@@ -493,10 +563,30 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: persist dispatch identity failed: %v", run.RunID, err)
 		return false
 	}
+	// Claude transcripts are scoped to the working directory. A quota-queued
+	// continuation can resume only from the directory that owns its transcript;
+	// moving it into a fresh runner worktree makes `--resume` unable to find the
+	// conversation. Resume in place when the durable session is addressable.
+	// If an earlier disposable worktree has already gone away, clear the stale
+	// session id and restart from the durable task instead of looping forever on
+	// "No conversation found".
+	resumeInPlace := false
+	if autoExec && run.SessionID != "" && binding.Agent == "claude" {
+		if queuedClaudeSessionAvailable(binding.Agent, binding.accountHome, cfg.WorkingDir, run.SessionID) {
+			resumeInPlace = true
+		} else {
+			logf("run %s: queued Claude session %s is unavailable at the project path; restarting from the durable task", run.RunID, shortID(run.SessionID))
+			run.SessionID = ""
+			if err := store.PutRun(run); err != nil {
+				logf("run %s: persist stale-session recovery failed: %v", run.RunID, err)
+				return false
+			}
+		}
+	}
 	// --worktree: isolate the run in a throwaway git worktree so the agent
 	// never touches the live working tree. Same isolation as autopilot --worktree.
 	var wt *worktree.Worktree
-	if useWorktree {
+	if useWorktree && !resumeInPlace {
 		w, werr := worktree.Create(cfg.WorkingDir, "runner-"+cfg.Name, time.Now().Format("20060102-150405"))
 		if werr != nil {
 			logf("run %s: worktree creation failed: %v", run.RunID, werr)
@@ -509,53 +599,106 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		wt = w
 		runDir = w.Dir
 		logf("run %s: isolated in %s (branch %s)", run.RunID, w.Dir, w.Branch)
+	} else if useWorktree && resumeInPlace {
+		logf("run %s: resuming queued Claude session in its owning project path", run.RunID)
 	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 
 	discloseRole(binding, "plan")
-	planTurn, planFailover := withDeclaredFailover(binding,
-		func(active roleRow) autopilot.TurnFunc {
-			return func(_ context.Context, task, resume string) (string, string, float64, error) {
-				out, cost, err := planFor(active, task)
-				return out, "", cost, err
-			}
-		}, persistFailover, func(message string) { logf("run %s: %s", run.RunID, message) })
-	out, _, _, perr := planTurn(ctx, run.Task, "")
+	makePlanTurn := func(active roleRow) autopilot.TurnFunc {
+		return func(_ context.Context, task, resume string) (string, string, float64, error) {
+			out, cost, err := planFor(active, task)
+			return out, "", cost, err
+		}
+	}
+	logFailover := func(message string) { logf("run %s: %s", run.RunID, message) }
+	var planTurn autopilot.TurnFunc
+	var planFailover *dispatchFailover
+	if len(orderedFallbacks) > 0 {
+		var failoverWindow, failoverSource string
+		planTurn, planFailover = withOrderedFailover(binding, orderedFallbacks, makePlanTurn,
+			func(quotaErr error) bool {
+				failoverWindow = agents.QuotaWindowOf(quotaErr)
+				action, source := limitRule.ActionFor(limitpolicy.Window(failoverWindow))
+				failoverSource = source
+				return action == limitpolicy.Failover
+			}, func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
+				run.Agent, run.Account, run.Model = fallback.Agent, fallback.Account, fallback.Model
+				run.FailoverFrom, run.QuotaResetAt = failoverIdentity(from), resetAt
+				run.QuotaWindow, run.LimitAction, run.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
+				run.FailoverHistory = append(run.FailoverHistory, transition)
+				return store.PutRun(run)
+			}, logFailover)
+	} else {
+		planTurn, planFailover = withDeclaredFailover(binding, makePlanTurn, persistFailover, logFailover)
+	}
+	planTurn = withQuotaWait(planTurn, limitRule, quotaWaitHooks{
+		ShouldStop: func() bool { return agents.StopRequested() || runHalted(run.RunID) },
+		OnWait: func(resetAt, window, source string) error {
+			run.Phase = agents.WaitingQuota
+			run.QuotaResetAt, run.QuotaWindow, run.WaitingUntil = resetAt, window, resetAt
+			run.LimitAction, run.LimitRuleSource = string(limitpolicy.Wait), source
+			return store.PutRun(run)
+		},
+		OnResume: func() error {
+			run.Phase, run.WaitingUntil = agents.Planning, ""
+			return store.PutRun(run)
+		},
+		Log: func(message string) { logf("run %s: %s", run.RunID, message) },
+	})
+	var out string
+	var perr error
+	if run.SessionID != "" && autoExec {
+		out = run.Plan
+		logf("run %s: resuming queued provider session %s after quota", run.RunID, shortID(run.SessionID))
+	} else {
+		out, _, _, perr = planTurn(ctx, run.Task, "")
+	}
 	if planFailover.FailoverFrom != "" {
-		binding.Account = planFailover.Account
-		binding.accountHome = binding.fallbackHome
-		binding.FallbackAccount = ""
-		binding.fallbackHome = ""
+		for _, candidate := range append([]roleRow{binding}, orderedFallbacks...) {
+			if candidate.Agent == planFailover.Agent && candidate.Account == planFailover.Account && candidate.Model == planFailover.Model {
+				binding = candidate
+				break
+			}
+		}
+		if len(orderedFallbacks) == 0 {
+			binding.Account = planFailover.Account
+			binding.accountHome = binding.fallbackHome
+			binding.FallbackAccount = ""
+			binding.fallbackHome = ""
+		}
 	}
 	escalated := false
-	if question := autopilot.EscalationQuestion(out); question != "" && perr == nil && binding.Role != roles.Super {
-		escalated = true
-		super := resolveRunRole(*cfg, roles.Super, "", "")
-		super, perr = bindDispatchAccount(super, binding.Account)
-		if perr != nil {
-			logf("run %s: super Profile unavailable: %v", run.RunID, perr)
-		}
-		discloseRole(super, "escalate plan")
-		var guidance string
-		if perr == nil {
-			agents.AuditRoleRouting(cfg.Name, "escalate", "runner planning turn requested super judgment")
-		}
-		if perr == nil && super.Agent == "claude" {
-			if super.accountHome == "" {
-				guidance, _, perr = planFor(super, run.Task+"\n\nESCALATE: "+question)
-			} else {
-				guidance, _, perr = agents.PlanWithAccount(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg), super.Account, super.accountHome)
+	if run.SessionID == "" {
+		if question := autopilot.EscalationQuestion(out); question != "" && perr == nil && binding.Role != roles.Super {
+			escalated = true
+			super := resolveRunRole(*cfg, roles.Super, "", "")
+			super, perr = bindDispatchAccount(super, binding.Account)
+			if perr != nil {
+				logf("run %s: super Profile unavailable: %v", run.RunID, perr)
 			}
-		} else if perr == nil {
-			var a agents.TurnAgent
-			a, perr = resolveAutopilotAgent(super.Agent)
+			discloseRole(super, "escalate plan")
+			var guidance string
 			if perr == nil {
-				guidance, _, _, perr = agents.PlanAgentTurnWithAccount(ctx, a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question, super.Account, super.accountHome)
+				agents.AuditRoleRouting(cfg.Name, "escalate", "runner planning turn requested super judgment")
 			}
-		}
-		if perr == nil {
-			discloseRole(binding, "resume worker plan")
-			out, _, perr = planFor(binding, run.Task+"\n\nSuper guidance:\n"+guidance)
+			if perr == nil && super.Agent == "claude" {
+				if super.accountHome == "" {
+					guidance, _, perr = planFor(super, run.Task+"\n\nESCALATE: "+question)
+				} else {
+					guidance, _, perr = agents.PlanWithAccount(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg), super.Account, super.accountHome)
+				}
+			} else if perr == nil {
+				var a agents.TurnAgent
+				a, perr = resolveAutopilotAgent(super.Agent)
+				if perr == nil {
+					guidance, _, _, perr = agents.PlanAgentTurnWithAccount(ctx, a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question, super.Account, super.accountHome)
+				}
+			}
+			if perr == nil {
+				discloseRole(binding, "resume worker plan")
+				out, _, perr = planFor(binding, run.Task+"\n\nSuper guidance:\n"+guidance)
+			}
 		}
 	}
 	run.EndedAt = time.Now().UTC()
@@ -563,18 +706,26 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if wt != nil {
 			_ = wt.Discard()
 		}
+		applyLimitOutcome(run, perr, limitRule)
 		run.Phase = agents.Failed
 		run.Err = perr.Error()
 		run.Reason = "error"
 		if _, _, resetAt, exhausted := agents.QuotaDetails(perr); exhausted {
 			run.Reason = "quota_exhausted"
 			run.QuotaResetAt = firstNonEmpty(resetAt, planFailover.QuotaResetAt)
+			if run.LimitAction == string(limitpolicy.Queue) {
+				run.Phase, run.PID, run.ProcStarted = agents.Queued, 0, ""
+				run.StartedAt, run.EndedAt = time.Time{}, time.Time{}
+			}
 		}
 		_ = store.PutRun(run) // best-effort; plan error already logged below
 		logf("run %s: plan failed: %v", run.RunID, perr)
 		_ = agents.AppendReceipt(agents.Receipt{
 			Role: run.Role, Account: run.Account, FallbackAccount: run.FallbackAccount,
 			FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
+			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
+			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
+			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Reason: run.Reason, RunID: run.RunID,
 		})
@@ -622,13 +773,60 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	logf("run %s: auto-executing (denylist-confined)", run.RunID)
 	discloseRole(binding, "execute")
-	executeTurn, executeFailover := withDeclaredFailover(binding,
-		func(active roleRow) autopilot.TurnFunc {
-			return func(_ context.Context, task, resume string) (string, string, float64, error) {
-				return executeFor(active, task, resume)
-			}
-		}, persistFailover, func(message string) { logf("run %s: %s", run.RunID, message) })
-	xout, sessionID, execCost, xerr := executeTurn(ctx, run.Task, "")
+	makeExecuteTurn := func(active roleRow) autopilot.TurnFunc {
+		return func(_ context.Context, task, resume string) (string, string, float64, error) {
+			return executeFor(active, task, resume)
+		}
+	}
+	remainingFallbacks := orderedFallbacks
+	for i, candidate := range orderedFallbacks {
+		if failoverIdentity(candidate) == failoverIdentity(binding) {
+			remainingFallbacks = orderedFallbacks[i+1:]
+			break
+		}
+	}
+	var executeTurn autopilot.TurnFunc
+	var executeFailover *dispatchFailover
+	if len(remainingFallbacks) > 0 {
+		var failoverWindow, failoverSource string
+		executeTurn, executeFailover = withOrderedFailover(binding, remainingFallbacks, makeExecuteTurn,
+			func(quotaErr error) bool {
+				failoverWindow = agents.QuotaWindowOf(quotaErr)
+				action, source := limitRule.ActionFor(limitpolicy.Window(failoverWindow))
+				failoverSource = source
+				return action == limitpolicy.Failover
+			}, func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
+				run.Agent, run.Account, run.Model = fallback.Agent, fallback.Account, fallback.Model
+				run.FailoverFrom, run.QuotaResetAt = failoverIdentity(from), resetAt
+				run.QuotaWindow, run.LimitAction, run.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
+				run.FailoverHistory = append(run.FailoverHistory, transition)
+				return store.PutRun(run)
+			}, logFailover)
+	} else {
+		executeTurn, executeFailover = withDeclaredFailover(binding, makeExecuteTurn, persistFailover, logFailover)
+	}
+	executeTurn = withQuotaWait(executeTurn, limitRule, quotaWaitHooks{
+		ShouldStop: func() bool { return agents.StopRequested() || runHalted(run.RunID) },
+		OnWait: func(resetAt, window, source string) error {
+			run.Phase = agents.WaitingQuota
+			run.QuotaResetAt, run.QuotaWindow, run.WaitingUntil = resetAt, window, resetAt
+			run.LimitAction, run.LimitRuleSource = string(limitpolicy.Wait), source
+			return store.PutRun(run)
+		},
+		OnResume: func() error {
+			run.Phase, run.WaitingUntil = agents.Executing, ""
+			return store.PutRun(run)
+		},
+		Log: func(message string) { logf("run %s: %s", run.RunID, message) },
+	})
+	execTask, execResume := run.Task, ""
+	if run.SessionID != "" {
+		execTask, execResume = "Please continue where you left off after the provider quota reset.", run.SessionID
+	}
+	xout, sessionID, execCost, xerr := executeTurn(ctx, execTask, execResume)
+	if sessionID != "" {
+		run.SessionID = sessionID
+	}
 	if executeFailover.FailoverFrom != "" {
 		binding.Account = executeFailover.Account
 		binding.accountHome = binding.fallbackHome
@@ -652,12 +850,17 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if wt != nil {
 			_ = wt.Discard()
 		}
+		applyLimitOutcome(run, xerr, limitRule)
 		run.Phase = agents.Failed
 		run.Err = xerr.Error()
 		run.Reason = "error"
 		if _, _, resetAt, exhausted := agents.QuotaDetails(xerr); exhausted {
 			run.Reason = "quota_exhausted"
 			run.QuotaResetAt = firstNonEmpty(resetAt, executeFailover.QuotaResetAt, planFailover.QuotaResetAt)
+			if run.LimitAction == string(limitpolicy.Queue) {
+				run.Phase, run.PID, run.ProcStarted = agents.Queued, 0, ""
+				run.StartedAt, run.EndedAt = time.Time{}, time.Time{}
+			}
 		}
 		_ = store.PutRun(run) // best-effort; execute error already logged below
 		logf("run %s: execute failed: %v", run.RunID, xerr)
@@ -667,6 +870,9 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			MCPTools: agents.MCPToolsForSession(sessionID),
 			Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
+			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
+			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
+			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 			Reason: run.Reason, DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 		})
 		return true
@@ -694,6 +900,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			logf("run %s: gate %s revision %s -> %s", run.RunID, result.ContractID, result.ContractRevision, result.Status)
 			_ = agents.AppendReceipt(agents.Receipt{Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
 				Kind: "runner", Model: run.Model, Reason: run.Reason, DurationS: durS, CostUSD: execCost,
+				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
+				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				RunID: run.RunID, SessionID: sessionID, Gate: gateResult})
 			return true
 		}
@@ -718,6 +926,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				Account:  run.Account,
 				MCPTools: agents.MCPToolsForSession(sessionID),
 				Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
+				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 			})
 			return true
@@ -749,6 +959,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 		Reason: "done", DurationS: durS, CostUSD: execCost,
 		FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
+		LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
+		LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
 		Gate: gateResult,
 	})

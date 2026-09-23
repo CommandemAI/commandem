@@ -49,21 +49,31 @@ struct ChatQuotaHoldBanner: View, Equatable {
                 .lineLimit(1)
                 .help(hold.reason)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            if hold.resetsAt != nil {
-                Toggle("Send at reset", isOn: Binding(get: { hold.sendAtReset }, set: onSendAtReset))
-                    .toggleStyle(.checkbox)
-                    .font(.caption)
-                    .help("Deliver the held messages automatically when the limit resets")
-            }
-            Menu("Switch agent") {
-                ForEach(AgentModelPreferences.visibleAgents(selected: currentAgent)
-                    .filter { $0 != currentAgent }, id: \.self) { a in
-                    Button(ChatAgentPrefs.label(a)) { onSwitchAgent(a) }
+            Menu("When a limit hits") {
+                if hold.resetsAt != nil {
+                    Button {
+                        onSendAtReset(true)
+                    } label: {
+						menuCheck("Wait, then send", selected: hold.sendAtReset)
+                    }
                 }
+                Button {
+                    onSendAtReset(false)
+                } label: {
+					menuCheck("Queue for me", selected: !hold.sendAtReset)
+                }
+                Menu("Fail over to agent") {
+                    ForEach(AgentModelPreferences.visibleAgents(selected: currentAgent)
+                        .filter { $0 != currentAgent }, id: \.self) { a in
+                        Button(ChatAgentPrefs.label(a)) { onSwitchAgent(a) }
+                    }
+                }
+                Divider()
+                Button("Stop this episode") { onDismiss() }
             }
             .font(.caption)
             .fixedSize()
-            .help("Continue this conversation on another agent; held messages go with it")
+			.help("Choose this chat's response: wait, queue, fail over, or stop. Held messages are never discarded.")
             if heldCount > 0 {
                 Button("Send anyway") { onSendNow() }
                     .font(.caption)

@@ -13,6 +13,8 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -20,6 +22,93 @@ func TestResolveDispatchAccountRefusesUnknownBeforeSpawn(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	if _, err := resolveDispatchAccount("codex", "missing"); err == nil {
 		t.Fatal("unknown account accepted")
+	}
+}
+
+func TestOrderedFailoverSkipsPrivacyRefusalAndPersistsEverySwitch(t *testing.T) {
+	primary := roleRow{Agent: "codex", Account: "work", Model: "primary"}
+	fallbacks := []roleRow{
+		{Agent: "codex", Account: "work", Model: "smaller"},
+		{Agent: "gemini", Account: "paid", Model: "flash"},
+	}
+	var calls, persisted []string
+	makeTurn := func(row roleRow) autopilot.TurnFunc {
+		identity := failoverIdentity(row)
+		return func(context.Context, string, string) (string, string, float64, error) {
+			calls = append(calls, identity)
+			switch len(calls) {
+			case 1:
+				return "", "", .1, agents.ClassifyQuotaError("codex", "work", errors.New("usage limit"))
+			case 2:
+				return "", "", .2, &privacygate.Refusal{Result: privacygate.Result{
+					Decision: privacydata.Decision{Decision: privacydata.DecisionBlock},
+				}}
+			default:
+				return "done", "session", .3, nil
+			}
+		}
+	}
+	turn, state := withOrderedFailover(primary, fallbacks, makeTurn, nil,
+		func(from, to roleRow, _ string, _ agents.FailoverTransition) error {
+			persisted = append(persisted, failoverIdentity(from)+"->"+failoverIdentity(to))
+			return nil
+		}, nil)
+	result, session, cost, err := turn(t.Context(), "task", "")
+	if err != nil || result != "done" || session != "session" || cost < .599 || cost > .601 {
+		t.Fatalf("result=%q session=%q cost=%v err=%v", result, session, cost, err)
+	}
+	if got := strings.Join(calls, ","); got != "codex/primary@work,codex/smaller@work,gemini/flash@paid" {
+		t.Fatalf("call order = %s", got)
+	}
+	if len(persisted) != 2 || len(state.History) != 2 || state.Agent != "gemini" || state.Account != "paid" {
+		t.Fatalf("persisted=%v state=%+v", persisted, state)
+	}
+	if state.History[0].Reason != "quota_exhausted" || state.History[1].Reason != "privacy_refused" {
+		t.Fatalf("transition causes = %+v", state.History)
+	}
+}
+
+func TestOrderedFailoverReturnsQuotaOutcomeWhenEveryLinkIsPrivacyRefused(t *testing.T) {
+	primary := roleRow{Agent: "codex", Account: "work", Model: "primary"}
+	fallback := roleRow{Agent: "gemini", Account: "paid", Model: "flash"}
+	makeTurn := func(row roleRow) autopilot.TurnFunc {
+		return func(context.Context, string, string) (string, string, float64, error) {
+			if row.Agent == "codex" {
+				return "", "", 0, agents.ClassifyQuotaError("codex", "work", errors.New("usage limit"))
+			}
+			return "", "", 0, &privacygate.Refusal{Result: privacygate.Result{
+				Decision: privacydata.Decision{Decision: privacydata.DecisionBlock},
+			}}
+		}
+	}
+	turn, _ := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil)
+	_, _, _, err := turn(t.Context(), "task", "")
+	if _, _, _, exhausted := agents.QuotaDetails(err); !exhausted {
+		t.Fatalf("terminal error = %v, want original quota outcome so limits.then can apply", err)
+	}
+}
+
+func TestResolveLimitFallbacksIsCumulativeAndRefusesRepeatedIdentity(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if _, err := agentaccount.Add("codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agentaccount.Add("codex", "personal"); err != nil {
+		t.Fatal(err)
+	}
+	primary, err := bindDispatchAccount(roleRow{Agent: "codex", Model: "primary", Account: "work"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := resolveLimitFallbacks(primary, []string{"model:smaller", "account:personal"})
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows=%+v err=%v", rows, err)
+	}
+	if rows[1].Model != "smaller" || rows[1].Account != "personal" || rows[1].accountHome == "" {
+		t.Fatalf("chain was not cumulative: %+v", rows[1])
+	}
+	if _, err := resolveLimitFallbacks(primary, []string{"model:primary"}); err == nil {
+		t.Fatal("repeated active identity accepted")
 	}
 }
 
@@ -57,6 +146,21 @@ func TestQuotaWaitPersistsBeforeWaitingAndResumesOnce(t *testing.T) {
 	want := "park:five_hour:session:2026-09-23T11:00:00Z,wait:1h0m0s,resume"
 	if got := strings.Join(events, ","); got != want {
 		t.Fatalf("events = %s, want %s", got, want)
+	}
+}
+
+func TestApplyLimitOutcomeFallsThroughToThenAfterWaitCannotComplete(t *testing.T) {
+	rule, err := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{
+		OnExhausted: "wait", Then: "queue", Windows: map[string]string{"seven_day": "failover"},
+	}, limitpolicy.Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{}
+	quotaErr := agents.ClassifyQuotaError("claude", "work", errors.New("7-day usage limit; resets at 2026-09-30T10:00:00Z"))
+	applyLimitOutcome(run, quotaErr, rule)
+	if run.LimitAction != "queue" || run.LimitRuleSource != "project" || run.QuotaWindow != "seven_day" {
+		t.Fatalf("terminal action = %+v", run)
 	}
 }
 
@@ -142,6 +246,59 @@ printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens
 	if receipt := receipts[0]; receipt.Account != "personal" || receipt.FallbackAccount != "personal" ||
 		receipt.FailoverFrom != "work" || receipt.QuotaResetAt != "2026-09-23T14:30:00Z" || receipt.Reason != "sentinel" {
 		t.Fatalf("failover receipt = %+v", receipt)
+	}
+}
+
+func TestAutopilotExecutesFrozenOrderedModelAndAccountFallbacks(t *testing.T) {
+	roleFixture(t, `[roles]
+worker = "codex;account=work"
+[roles.tasks]
+implement = "worker"
+[limits]
+on_exhausted = "failover"
+failover = ["model:smaller", "account:personal"]
+`)
+	work, err := agentaccount.Add("codex", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := agentaccount.Add("codex", "personal"); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(work.Home, "quota-fixture"), []byte("1"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	provider := filepath.Join(t.TempDir(), "codex")
+	script := `#!/bin/sh
+if [ -f "$CODEX_HOME/quota-fixture" ]; then
+  printf '%s\n' '{"type":"error","message":"usage limit; resets at 2026-09-23T10:30:00-04:00"}'
+  exit 1
+fi
+printf '%s\n' '{"type":"thread.started","thread_id":"chain-session"}'
+printf '%s\n' '{"type":"item.completed","item":{"id":"i","type":"agent_message","text":"AUTOPILOT_DONE"}}'
+printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens":1}}'
+`
+	if err := os.WriteFile(provider, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CODEX_BIN", provider)
+	code, out := execVerb(t, "autopilot", "--yes", "--force", "--max-turns", "1",
+		"role-fixture", "inspect")
+	if code != 0 || !strings.Contains(out, "codex/smaller@work") ||
+		!strings.Contains(out, "codex/smaller@personal") {
+		t.Fatalf("exit %d output %q", code, out)
+	}
+	receipts, err := agents.RecentReceipts(10)
+	if err != nil || len(receipts) != 1 {
+		t.Fatalf("receipts = %+v, err = %v", receipts, err)
+	}
+	receipt := receipts[0]
+	if receipt.Account != "personal" || receipt.Model != "smaller" || receipt.Reason != "sentinel" ||
+		len(receipt.FailoverHistory) != 2 || len(receipt.LimitFailover) != 2 {
+		t.Fatalf("ordered failover receipt = %+v", receipt)
+	}
+	if receipt.FailoverHistory[0].ToModel != "smaller" || receipt.FailoverHistory[1].ToAccount != "personal" {
+		t.Fatalf("ordered transitions = %+v", receipt.FailoverHistory)
 	}
 }
 

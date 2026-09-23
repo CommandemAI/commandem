@@ -22,6 +22,7 @@ import (
 
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/tomledit"
 )
 
@@ -52,6 +53,7 @@ type ManifestFields struct {
 	PinnedLinks          []string                  `json:"pinned_links"`
 	MemLimitMB           int                       `json:"mem_limit_mb"`
 	Privacy              privacydata.ProjectPolicy `json:"privacy"`
+	Limits               support.LimitsConfig      `json:"limits"`
 }
 
 // ReadManifestFields decodes the editable fields from a project's in-repo
@@ -86,6 +88,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		PinnedLinks:          tp.PinnedLinks,
 		MemLimitMB:           tp.MemLimitMB,
 		Privacy:              tp.Privacy,
+		Limits:               tp.Limits,
 	}, nil
 }
 
@@ -197,6 +200,34 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	privacyStrings("restricted_paths", f.Privacy.RestrictedPaths, cur.Privacy.RestrictedPaths)
 	privacyStrings("categories", f.Privacy.Categories, cur.Privacy.Categories)
 	privacyStrings("sensitive_patterns", f.Privacy.SensitivePatterns, cur.Privacy.SensitivePatterns)
+	limitString := func(key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = tomledit.RemoveKeyInSection(lines, "limits", key, missionBlockStartPrefix)
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits", key, encTOMLString(want), missionBlockStartPrefix)
+		}
+	}
+	limitString("on_exhausted", f.Limits.OnExhausted, cur.Limits.OnExhausted)
+	limitString("wait_max", f.Limits.WaitMax, cur.Limits.WaitMax)
+	limitString("then", f.Limits.Then, cur.Limits.Then)
+	if !equalStrings(f.Limits.Failover, cur.Limits.Failover) {
+		if len(f.Limits.Failover) == 0 {
+			lines = tomledit.RemoveKeyInSection(lines, "limits", "failover", missionBlockStartPrefix)
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits", "failover", encTOMLStringArray(f.Limits.Failover), missionBlockStartPrefix)
+		}
+	}
+	if !equalBoolPtr(f.Limits.Notify, cur.Limits.Notify) {
+		if f.Limits.Notify == nil {
+			lines = tomledit.RemoveKeyInSection(lines, "limits", "notify", missionBlockStartPrefix)
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits", "notify", strconv.FormatBool(*f.Limits.Notify), missionBlockStartPrefix)
+		}
+	}
+	lines = tomledit.SetStringMapInSection(lines, "limits.windows", f.Limits.Windows, cur.Limits.Windows, missionBlockStartPrefix)
 
 	out := strings.Join(lines, "\n")
 
@@ -303,6 +334,13 @@ func equalStrings(a, b []string) bool {
 		}
 	}
 	return true
+}
+
+func equalBoolPtr(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 func (p *tomlProject) UnmarshalTOML(value interface{}) error {
