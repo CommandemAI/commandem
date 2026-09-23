@@ -207,7 +207,7 @@ var verbGroupID = map[string]string{
 	"redact": "registry",
 	// Channels & servers
 	"control": "channels", "web": "channels", "node": "channels", "pair": "channels", "webhook": "channels", "slack": "channels",
-	"notify": "channels", "triggers": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
+	"notify": "channels", "triggers": "channels", "automations": "channels", "sync": "channels", "sync-state": "channels", "mcp": "channels",
 	"plugins": "channels",
 	// Self-management
 	"version": "self", "update": "self", "backup": "self", "prefs": "self",
@@ -1080,11 +1080,20 @@ func subcommands() []*cobra.Command {
 		leafCobra("triggers", "Declarative reactions to attention events (notify/slack/enqueue; dry-run unless --watch).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("watch", false, "Arm the rules: fire actions on attention-entry transitions (user-started).")
+				fs.Bool("install", false, "Explicitly arm the watcher across login using the user service manager.")
+				fs.Bool("uninstall", false, "Stop and remove the installed automation watcher.")
 				fs.Bool("init", false, "Scaffold an example triggers.toml in the support dir.")
 				fs.Bool("force", false, "With --init: overwrite an existing triggers.toml.")
 				fs.Duration("interval", 30*time.Second, "With --watch: polling cadence (floor 250ms).")
 				fs.Bool("json", false, "Emit machine-readable JSON (dry-run).")
 			}, cmdTriggers),
+		leafCobra("automations", "Versioned triggers, schedules, effects, quota posture, and exact-revision history.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the machine-readable Automations workspace contract.")
+				fs.Int("history", 100, "Maximum recent exact-revision events (0 = all retained).")
+				fs.String("run", "", "Preview one automation against its current project scope.")
+				fs.Bool("apply", false, "With --run: perform the closed-set effect after preview.")
+			}, cmdAutomations),
 		leafCobra("pair", "Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.",
 			func(fs *pflag.FlagSet) {
 				fs.String("name", "", "Suggested device name (e.g. iPhone).")

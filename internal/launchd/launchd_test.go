@@ -101,6 +101,14 @@ func TestLabelsAreDistinct(t *testing.T) {
 	}
 }
 
+func TestAutomationsSpecUsesClosedWatcher(t *testing.T) {
+	s := automationsSpec([]string{"--interval", "45s"})
+	want := []string{"triggers", "--watch", "--interval", "45s"}
+	if strings.Join(s.Args, " ") != strings.Join(want, " ") || !s.KeepAlive || s.Label != AutomationsLabel {
+		t.Fatalf("automations spec = %+v, want args %v with KeepAlive", s, want)
+	}
+}
+
 // LabelPrefix honors COMMANDEM_LABEL_PREFIX and falls back to the default;
 // every job label derives from that single prefix (no copy-pasted literal).
 func TestLabelPrefixOverride(t *testing.T) {
@@ -115,7 +123,7 @@ func TestLabelPrefixOverride(t *testing.T) {
 }
 
 func TestLabelsShareDefaultPrefix(t *testing.T) {
-	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel} {
+	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel} {
 		if !strings.HasPrefix(l, defaultLabelPrefix+".") {
 			t.Errorf("label %q does not derive from the default prefix %q", l, defaultLabelPrefix)
 		}
