@@ -111,8 +111,8 @@ This table seeds the first registry; it is not a timeless product promise.
 
 Primary policy sources:
 
-- [Anthropic consumer model-training policy](https://privacy.anthropic.com/en/articles/10023580-is-my-data-used-for-model-training)
-- [Anthropic commercial model-training policy](https://privacy.anthropic.com/en/articles/7996868-is-my-data-used-for-model-training)
+- [Anthropic consumer model-training policy](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training)
+- [Anthropic commercial model-training policy](https://privacy.claude.com/en/articles/7996868-is-my-data-used-for-model-training)
 - [OpenAI personal-service data controls](https://help.openai.com/en/articles/5722486-how-your-data-is-used-to-improve-model-performance)
 - [OpenAI business data privacy](https://openai.com/business-data/)
 - [OpenAI API data controls](https://platform.openai.com/docs/models/default-usage-policies-by-endpoint)

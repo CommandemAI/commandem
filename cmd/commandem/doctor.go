@@ -101,10 +101,10 @@ func depsAudit(asJSON bool) int {
 		checks = append(checks, dep("claude", depMissing, true, "not found on PATH",
 			"install Claude Code (https://claude.com/claude-code), then run `claude` once to sign in"))
 	}
-	// Model-training posture. We can't read the account toggle (see
-	// claudeTrainingPosture), so we report what the credential KIND determines
-	// and say plainly that we're blind to the opt-out. Not "required" -- it's a
-	// disclosure, not a broken dependency.
+	// Model-training posture. We can't read the consumer account setting (see
+	// claudeTrainingPosture), so consumer auth stays unknown; only the commercial
+	// credential family supplies a provider-policy default. Not "required" --
+	// this is a disclosure, not a broken dependency.
 	{
 		st, detail, fix := claudeTrainingPosture()
 		checks = append(checks, dep("claude-training", st, false, detail, fix))

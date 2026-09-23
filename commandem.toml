@@ -7219,6 +7219,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-23 fable audit of slice 1: the consumer-policy page (privacy.claude.com/en/articles/10023580, dated 2026-03-16) says data is used 'if you choose to allow us' and does NOT state the default for new or existing users nor the retention split, so the README/doctor warning is UNVERIFIABLE, not stale-false. Slice 1 should downgrade it to the suite's own unknown posture (cannot read your toggle; check it here, link kept), not remove it. Slice 2 (posture bound to Profiles) depends on mission 546 (profile-aware dispatch): an unattended launch must know its account before the gate can decide."
     at = "2026-09-23T06:02:40Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 Codex correctness baseline — Trigger: fable found the README/node/doctor consumer warning asserted a universal training default the current first-party policy does not state. Evidence: Anthropic's 2026-03-16 consumer page says chats and coding sessions may be used when the user chooses to allow it, when safety review applies, or on explicit opt-in; Commandem cannot read the Model Improvement setting. Mechanism: credential family was being treated as proof of an unread account toggle. Change: consumer auth now renders unknown with a direct settings link; commercial/API wording says no training by default with explicit feedback/opt-in exceptions; README retains the conditional five-year caveat without implying it applies universally. Verification: TestClaudeTrainingPosture passes and a source guard finds none of the convicted BY DEFAULT claims. Confidence: high for the corrected Anthropic disclosure as of the cited policy revision; the versioned multi-provider registry and Profile attestations remain open."
+    at = "2026-09-23T07:50:09Z"
+
 [[mission]]
   id = "m-bfbfcd7e"
   design = "docs/design-profile-aware-dispatch.md"

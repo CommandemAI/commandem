@@ -552,25 +552,30 @@ otherwise. Commandem talks to the provider you configured (Anthropic, OpenAI,
 Google, or a local server) **directly, with your own credentials**, under *their*
 terms. There is no Commandem middleman, but there is still a provider.
 
-**The part most people miss — Anthropic trains on Claude Code by default.**
-Since [Aug 28, 2025](https://www.anthropic.com/news/updates-to-our-consumer-terms),
-Free/Pro/**Max** accounts have model training **ON by default**, and Anthropic's
-docs confirm this **includes Claude Code used from those accounts**. Retention is
-**5 years** when training is on (30 days if you opt out).
+**Check the data-use setting on consumer Claude accounts.** Anthropic's current
+[consumer policy](https://privacy.claude.com/en/articles/10023580-is-my-data-used-for-model-training)
+says chats and coding sessions from Free/Pro/**Max** accounts, including Claude
+Code, may be used to improve Claude when you choose to allow it, when a
+conversation is flagged for safety review, or when you otherwise explicitly
+opt in. Commandem cannot read the account-level Model Improvement setting, so it
+reports this posture as **unknown** until you confirm it. If improvement is
+enabled, Anthropic says eligible data may be retained in de-identified form for
+up to **5 years** in model-training pipelines.
 
 - `CLAUDE_CODE_OAUTH_TOKEN` (a Pro/Max **subscription**, what `commandem node`
-  and Claude Code use) = **consumer terms** -> trained on **unless you opt out**.
+  and Claude Code use) = **consumer terms** -> posture **unknown** because
+  Commandem cannot inspect your Model Improvement setting.
 - `ANTHROPIC_API_KEY` (**API/commercial** terms) = **not** used for training by
-  default.
+  default, subject to explicit feedback or opt-in exceptions.
 
 **If you care, do one of these:**
-1. Opt out at [claude.ai/settings/data-privacy-controls](https://claude.ai/settings/data-privacy-controls)
-   (applies going forward; data already in a training run can't be pulled back), or
+1. Check Model Improvement at
+   [claude.ai/settings/data-privacy-controls](https://claude.ai/settings/data-privacy-controls), or
 2. Use an `ANTHROPIC_API_KEY` (commercial terms) instead of a subscription token —
    you pay per token instead of using your plan's quota, or
 3. Route trivial work to the on-device/`local` providers (see `commandem route`),
    which never leave the machine at all.
 
-Commandem cannot enforce any of this for you — the training toggle is an
-account-level setting at Anthropic that no CLI wrapper can set. We can only tell
-you it exists, which is more than most tools do.
+Commandem cannot verify or change that provider-owned setting. It can name the
+unknown, link you to the control, and avoid claiming an unread account setting
+is either on or off.
