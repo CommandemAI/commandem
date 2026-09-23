@@ -82,3 +82,21 @@ func TestResolveByIDSurvivesInsert(t *testing.T) {
 		}
 	}
 }
+
+func TestCanonicalizeRefAlwaysReturnsDurableForm(t *testing.T) {
+	missions := []registry.Mission{
+		{Id: "m-12345678", Title: "One"},
+		{Id: "m-abcdef12", Title: "Two"},
+	}
+	for _, input := range []string{"demo#2", "demo@m-abcdef12"} {
+		got, ok := CanonicalizeRef("demo", input, missions)
+		if !ok || got.String() != "demo@m-abcdef12" || got.N != 0 {
+			t.Fatalf("CanonicalizeRef(%q) = %+v, %v", input, got, ok)
+		}
+	}
+	for _, input := range []string{"other#2", "demo#3", "demo@m-00000000"} {
+		if got, ok := CanonicalizeRef("demo", input, missions); ok {
+			t.Errorf("CanonicalizeRef(%q) unexpectedly returned %+v", input, got)
+		}
+	}
+}

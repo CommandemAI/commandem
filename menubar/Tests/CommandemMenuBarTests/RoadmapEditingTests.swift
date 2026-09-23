@@ -4,8 +4,9 @@ import XCTest
 @MainActor
 final class RoadmapEditingTests: XCTestCase {
     func testMissionDecodesIssueSyncAndDueMetadata() throws {
-        let data = Data(#"{"title":"Ship","status":"now","due":"2026-09-30","issue":12,"sync_hash":"abc","synced_at":"2026-09-14T12:00:00Z"}"#.utf8)
+        let data = Data(#"{"id":"m-12abcdef","title":"Ship","status":"now","due":"2026-09-30","issue":12,"sync_hash":"abc","synced_at":"2026-09-14T12:00:00Z"}"#.utf8)
         let mission = try JSONDecoder().decode(RoadmapMission.self, from: data)
+        XCTAssertEqual(mission.stableID, "m-12abcdef")
         XCTAssertEqual(mission.due, "2026-09-30")
         XCTAssertEqual(mission.issue, 12)
         XCTAssertEqual(mission.sync_hash, "abc")

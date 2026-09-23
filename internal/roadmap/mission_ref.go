@@ -78,3 +78,19 @@ func (r MissionRef) Resolve(missions []registry.Mission) (index int, ok bool) {
 	}
 	return r.N - 1, true
 }
+
+// CanonicalizeRef resolves either accepted reference form against the current
+// manifest and returns the durable ID form.  Writers use this at their input
+// boundary so a legacy Project#N supplied by a human never becomes new
+// positional state on disk.
+func CanonicalizeRef(project, raw string, missions []registry.Mission) (MissionRef, bool) {
+	ref, ok := ParseRef(strings.TrimSpace(raw))
+	if !ok || strings.TrimSpace(project) == "" || ref.Project != project {
+		return MissionRef{}, false
+	}
+	index, ok := ref.Resolve(missions)
+	if !ok || missions[index].Id == "" || !validMissionID(missions[index].Id) {
+		return MissionRef{}, false
+	}
+	return MissionRef{Project: project, ID: missions[index].Id}, true
+}

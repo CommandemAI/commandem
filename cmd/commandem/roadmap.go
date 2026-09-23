@@ -203,6 +203,19 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return failDesign(fmt.Errorf("--approve-design is refused inside an unattended agent run; only the owner may approve a design"))
 	}
 	mutated := false
+	legacyRefCount := 0
+	if rmIdx > 0 || moveIdx > 0 {
+		findings, err := legacyMissionRefsForProject(registry.ProjectConfig{Name: p.Name, WorkingDir: p.WorkingDir})
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: check legacy Mission references: %v\n", err)
+			return 1
+		}
+		legacyRefCount = len(findings)
+		if legacyRefCount > 0 && !force {
+			fmt.Fprintf(os.Stderr, "commandem: refusing to renumber Missions while %d persisted reference(s) still use Project#N. Run `commandem doctor --missions`, then `commandem doctor --missions --apply`; use --force only to accept retargeting risk.\n", legacyRefCount)
+			return 1
+		}
+	}
 
 	// Campaign authoring (independent of the mission edits below).
 	mt, _ := cmd.Flags().GetString("add-campaign")
@@ -419,6 +432,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		missions = append(missions[:i], missions[i+1:]...)
+		if legacyRefCount > 0 {
+			comment := registry.MissionComment{Text: fmt.Sprintf("Forced Mission removal with %d unmigrated Project#N reference(s); later display positions changed (--force).", legacyRefCount), At: time.Now().UTC().Format(time.RFC3339)}
+			for j := i; j < len(missions); j++ {
+				missions[j].Comments = append(missions[j].Comments, comment)
+			}
+		}
 		mutated = true
 	case moveIdx > 0 && toIdx > 0:
 		from, to := moveIdx-1, toIdx-1
@@ -427,6 +446,16 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			return 1
 		}
 		missions = moveMission(missions, from, to)
+		if legacyRefCount > 0 {
+			comment := registry.MissionComment{Text: fmt.Sprintf("Forced Mission reorder with %d unmigrated Project#N reference(s); display positions changed (--force).", legacyRefCount), At: time.Now().UTC().Format(time.RFC3339)}
+			lo, hi := from, to
+			if lo > hi {
+				lo, hi = hi, lo
+			}
+			for j := lo; j <= hi; j++ {
+				missions[j].Comments = append(missions[j].Comments, comment)
+			}
+		}
 		mutated = true
 	}
 

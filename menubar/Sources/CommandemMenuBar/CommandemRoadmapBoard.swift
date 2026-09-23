@@ -13,6 +13,7 @@ enum CommandemRoadmapBoard {
     struct Mission: Decodable, Identifiable, Hashable {
         let project: String
         let workingDir: String
+        var missionID: String? = nil
         let index: Int      // 1-based mission index, for `roadmap --set N`
         let title: String
         let status: String  // done | now | next | later
@@ -26,9 +27,11 @@ enum CommandemRoadmapBoard {
         var lastComment: String? = nil
         var lastCommentAt: String? = nil
 
-        var id: String { "\(project)\t\(index)" }
+        var id: String { "\(project)\t\(missionID ?? String(index))" }
+        var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
 
         enum CodingKeys: String, CodingKey {
+            case missionID = "id"
             case project, index, title, status, note, issue, due
             case workingDir = "working_dir"
             case tasksDone = "tasks_done"
@@ -136,12 +139,13 @@ enum CommandemRoadmapBoard {
         let title: String
         let status: String
         let detail: String?
+        var missionID: String? = nil
 
-        var id: String { "\(project)\t\(kind.rawValue)\t\(index)" }
+        var id: String { "\(project)\t\(kind.rawValue)\t\(missionID ?? String(index))" }
         var address: String { kind == .mission ? "#\(index)" : "C\(index)" }
         var roadmapRef: TranscriptDoc.RoadmapRef {
             kind == .mission
-                ? TranscriptDoc.RoadmapRef(mission: index)
+                ? TranscriptDoc.RoadmapRef(mission: missionID == nil ? index : nil, missionID: missionID)
                 : TranscriptDoc.RoadmapRef(campaign: index)
         }
     }
@@ -252,7 +256,8 @@ enum CommandemRoadmapBoard {
 
         var hits = cards.map {
             SearchHit(kind: .mission, project: $0.project, index: $0.index,
-                      title: $0.title, status: $0.status, detail: $0.note)
+                      title: $0.title, status: $0.status, detail: $0.note,
+                      missionID: $0.missionID)
         }
         hits += campaigns.map {
             SearchHit(kind: .campaign, project: $0.project, index: $0.index,
@@ -328,7 +333,8 @@ enum CommandemRoadmapBoard {
         missions.map { mission in
             guard mission.id == id else { return mission }
             return Mission(project: mission.project, workingDir: mission.workingDir,
-                           index: mission.index, title: mission.title, status: status,
+                           missionID: mission.missionID, index: mission.index,
+                           title: mission.title, status: status,
                            note: mission.note, issue: mission.issue,
                            tasksDone: mission.tasksDone, tasksTotal: mission.tasksTotal,
                            due: mission.due, lastComment: mission.lastComment,
