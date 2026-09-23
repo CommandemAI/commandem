@@ -25,28 +25,76 @@ final class CommandemModel {
         }
     }
 
+    init(notificationCenter center: NotificationCenterStore) {
+        notificationCenter = center
+        center.onPresentationChange = { [weak self] in
+            self?.refreshNotificationCount()
+        }
+    }
+
     func refreshNotificationCount() {
         let next = notificationCenter.count(model: self)
         if notificationCount != next { notificationCount = next }
     }
 
+    /// Durable, feedback-free board acknowledgement used as the shared source
+    /// operation by both board-only clearing and Clear All.
+    private func markAllBoardMessagesRead() async -> Set<String>? {
+        guard let ids = await CommandemBoard.markAllRead(commandemPath: commandemPath)
+        else { return nil }
+        notificationCenter.applyReadIDs(ids)
+        refreshProjectsFromStatus()
+        return ids
+    }
+
     /// The one app-wide board-clear operation used by Home, Notifications,
-    /// and notification context menus. The CLI owns durable workspace scope;
-    /// the shared store projects the returned IDs into every badge/cache
-    /// immediately, then the status refresh reconciles project-level counts.
+    /// and notification context menus.
     @discardableResult
     func clearAllBoardMessages() async -> Set<String>? {
-        guard let ids = await CommandemBoard.markAllRead(commandemPath: commandemPath)
-        else {
+        guard let ids = await markAllBoardMessagesRead() else {
             flash("Couldn't clear board-message notifications")
             return nil
         }
-        notificationCenter.applyReadIDs(ids)
-        refreshProjectsFromStatus()
         flash(ids.isEmpty
             ? "No unread board messages"
             : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
         return ids
+    }
+
+    /// Apple-style Clear All. Delivery observations disappear immediately;
+    /// sources with acknowledgement semantics also update their durable owner.
+    /// Approvals, reviews, and runs stay unresolved in their work surfaces.
+    @discardableResult
+    func clearAllNotifications() -> Int {
+        let current = notificationCenter.clearableItems(model: self)
+        guard !current.isEmpty else { return 0 }
+        _ = notificationCenter.markSeen(current)
+
+        let attention = NotificationCenterStore.attentionClearTargets(
+            items: current, attention: attentionProjects)
+        for project in attention {
+            let keys = Set(current.filter { $0.project == project.name }
+                .map(NotificationCenterStore.observationKey))
+            dismissAttention(project) { [weak notificationCenter] succeeded in
+                if !succeeded { notificationCenter?.restore(keys) }
+            }
+        }
+
+        let messages = current.filter { $0.kind == .message }
+        if !messages.isEmpty {
+            let keys = Set(messages.map(NotificationCenterStore.observationKey))
+            Task { [weak self] in
+                guard let self else { return }
+                guard await markAllBoardMessagesRead() != nil else {
+                    notificationCenter.restore(keys)
+                    flash("Couldn't clear board-message notifications")
+                    return
+                }
+            }
+        }
+
+        flash("Cleared \(current.count) notification\(current.count == 1 ? "" : "s")")
+        return current.count
     }
 
     var projects: [CommandemProject] = [] {

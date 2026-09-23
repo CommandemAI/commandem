@@ -3187,6 +3187,10 @@ struct CommandemWindowView: View {
                             Task { await model.clearAllBoardMessages() }
                         }
                         .disabled(!model.notificationCenter.hasUnreadBoardMessages)
+                        Button("Clear All Notifications") {
+                            model.clearAllNotifications()
+                        }
+                        .disabled(!model.notificationCenter.hasClearableItems(model: model))
                         Divider()
                         Button("Notification Settings…") {
                             model.openSettings(.notifications)
