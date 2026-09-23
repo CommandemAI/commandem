@@ -37,6 +37,35 @@ func TestSaveLoadTOMLRoundTrip(t *testing.T) {
 	}
 }
 
+func TestSavePreferencesRoundTripsLimitsAndPreservesUnknownTable(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := os.MkdirAll(Dir(), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(SettingsPath(), []byte("[future]\nkeep = 7\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	noNotify := false
+	p := Preferences{Limits: LimitsConfig{
+		OnExhausted: "failover", WaitMax: "3h", Failover: []string{"model:small"},
+		Then: "queue", Notify: &noNotify, Windows: map[string]string{"seven_day": "wait"},
+	}}
+	if err := SavePreferences(p); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadPreferences()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.Limits, p.Limits) {
+		t.Fatalf("limits mismatch: got %+v want %+v", got.Limits, p.Limits)
+	}
+	raw, _ := os.ReadFile(SettingsPath())
+	if !strings.Contains(string(raw), "[future]\nkeep = 7") || !strings.Contains(string(raw), "[limits.windows]") {
+		t.Fatalf("settings tables not preserved:\n%s", raw)
+	}
+}
+
 // TestSaveMinimalFile checks that only the keys actually set are written --
 // the omitempty(string)/omitzero(int) tag mix keeps the file clean.
 func TestSaveMinimalFile(t *testing.T) {

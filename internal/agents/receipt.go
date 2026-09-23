@@ -27,6 +27,8 @@ type Receipt struct {
 	// QuotaResetAt is the provider-reported exhausted window in RFC3339 UTC.
 	FallbackAccount   string                   `json:"fallback_account,omitempty"`
 	FailoverFrom      string                   `json:"failover_from,omitempty"`
+	LimitFailover     []string                 `json:"limit_failover,omitempty"`
+	FailoverHistory   []FailoverTransition     `json:"failover_history,omitempty"`
 	QuotaResetAt      string                   `json:"quota_reset_at,omitempty"`
 	QuotaWindow       string                   `json:"quota_window,omitempty"`
 	LimitAction       string                   `json:"limit_action,omitempty"`

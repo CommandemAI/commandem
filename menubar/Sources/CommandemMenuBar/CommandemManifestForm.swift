@@ -19,6 +19,15 @@ struct ManifestFields: Codable, Equatable {
         var sensitive_patterns: [String] = []
     }
 
+    struct Limits: Codable, Equatable {
+        var on_exhausted = ""
+        var wait_max = ""
+        var failover: [String] = []
+        var then = ""
+        var notify: Bool? = nil
+        var windows: [String: String] = [:]
+    }
+
     var name = ""
     var working_dir = ""
     var icon_emoji = ""
@@ -35,11 +44,12 @@ struct ManifestFields: Codable, Equatable {
     var tags: [String] = []
     var mem_limit_mb = 0
     var privacy = Privacy()
+	var limits = Limits()
 
     enum CodingKeys: String, CodingKey {
         case name, working_dir, icon_emoji, check_command, check_interval_minutes
         case process_pattern, log_glob, completion_marker, run_command, deploy_command
-        case links_check_command, health_url, agent, tags, mem_limit_mb, privacy
+        case links_check_command, health_url, agent, tags, mem_limit_mb, privacy, limits
     }
 
     init() {}
@@ -62,6 +72,7 @@ struct ManifestFields: Codable, Equatable {
         tags = try box.decodeIfPresent([String].self, forKey: .tags) ?? []
         mem_limit_mb = try box.decodeIfPresent(Int.self, forKey: .mem_limit_mb) ?? 0
         privacy = try box.decodeIfPresent(Privacy.self, forKey: .privacy) ?? Privacy()
+		limits = try box.decodeIfPresent(Limits.self, forKey: .limits) ?? Limits()
     }
 
     struct Envelope: Codable { let manifest: ManifestFields }
@@ -162,6 +173,32 @@ struct CommandemManifestForm: View {
                             }
                         }
                         intField("Memory limit (MB)", $fields.mem_limit_mb)
+						Picker("When provider quota is exhausted", selection: $fields.limits.on_exhausted) {
+							Text("Inherit").tag("")
+							Text("Wait for reset").tag("wait")
+							Text("Try fallback chain").tag("failover")
+							Text("Return to queue").tag("queue")
+							Text("Stop").tag("stop")
+						}
+						TextField("Maximum wait (for example 6h)", text: $fields.limits.wait_max)
+						TextField("Fallback chain (one account:, model:, or agent: link per line)",
+								  text: linesBinding($fields.limits.failover), axis: .vertical)
+							.lineLimit(2...5)
+						Picker("After fallbacks", selection: $fields.limits.then) {
+							Text("Inherit").tag("")
+							Text("Return to queue").tag("queue")
+							Text("Stop").tag("stop")
+						}
+						TextField("Window overrides (one five_hour=wait entry per line)",
+								  text: stringMapBinding($fields.limits.windows), axis: .vertical)
+							.lineLimit(2...5)
+						Picker("Limit notifications", selection: optionalBoolBinding($fields.limits.notify)) {
+							Text("Inherit").tag("inherit")
+							Text("On").tag("true")
+							Text("Off").tag("false")
+						}
+						Text("Precedence is chat/session > project > all projects > built-in. The resolved rule is frozen before a provider starts; identity switches are receipted.")
+							.font(.caption).foregroundStyle(.secondary)
                     }
                     Section("Privacy") {
                         Picker("Classification", selection: $fields.privacy.classification) {
@@ -240,6 +277,27 @@ struct CommandemManifestForm: View {
             }
         )
     }
+
+	private func stringMapBinding(_ values: Binding<[String: String]>) -> Binding<String> {
+		Binding(
+			get: { values.wrappedValue.keys.sorted().map { "\($0)=\(values.wrappedValue[$0]!)" }.joined(separator: "\n") },
+			set: { raw in
+				var parsed: [String: String] = [:]
+				for line in raw.split(whereSeparator: \.isNewline) {
+					let parts = line.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
+					if parts.count == 2, !parts[0].isEmpty, !parts[1].isEmpty { parsed[parts[0]] = parts[1] }
+				}
+				values.wrappedValue = parsed
+			}
+		)
+	}
+
+	private func optionalBoolBinding(_ value: Binding<Bool?>) -> Binding<String> {
+		Binding(
+			get: { value.wrappedValue.map { $0 ? "true" : "false" } ?? "inherit" },
+			set: { value.wrappedValue = $0 == "inherit" ? nil : ($0 == "true") }
+		)
+	}
 
     private var tagsEditor: some View {
         VStack(alignment: .leading, spacing: 6) {

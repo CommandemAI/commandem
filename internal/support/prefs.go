@@ -507,6 +507,39 @@ func SavePreferences(p Preferences) error {
 	lines = tomledit.SetStringMapInSection(lines, "roles", p.Roles, cur.Roles, "")
 	lines = tomledit.SetStringMapInSection(lines, "roles.tasks", p.RolesTasks, cur.RolesTasks, "")
 
+	limitString := func(key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = tomledit.RemoveKeyInSection(lines, "limits", key, "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits", key, tomledit.EncString(want), "")
+		}
+	}
+	limitString("on_exhausted", p.Limits.OnExhausted, cur.Limits.OnExhausted)
+	limitString("wait_max", p.Limits.WaitMax, cur.Limits.WaitMax)
+	limitString("then", p.Limits.Then, cur.Limits.Then)
+	if !equalStringSlices(p.Limits.Failover, cur.Limits.Failover) {
+		if len(p.Limits.Failover) == 0 {
+			lines = tomledit.RemoveKeyInSection(lines, "limits", "failover", "")
+		} else {
+			encoded := make([]string, len(p.Limits.Failover))
+			for i, value := range p.Limits.Failover {
+				encoded[i] = tomledit.EncString(value)
+			}
+			lines = tomledit.SetKeyInSection(lines, "limits", "failover", "["+strings.Join(encoded, ", ")+"]", "")
+		}
+	}
+	if !equalBoolPointers(p.Limits.Notify, cur.Limits.Notify) {
+		if p.Limits.Notify == nil {
+			lines = tomledit.RemoveKeyInSection(lines, "limits", "notify", "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits", "notify", strconv.FormatBool(*p.Limits.Notify), "")
+		}
+	}
+	lines = tomledit.SetStringMapInSection(lines, "limits.windows", p.Limits.Windows, cur.Limits.Windows, "")
+
 	out := strings.Join(lines, "\n")
 
 	// Guardrail: never write a file we can't read back (the same discipline as
@@ -532,6 +565,25 @@ func SavePreferences(p Preferences) error {
 		return fmt.Errorf("rename settings: %w", err)
 	}
 	return nil
+}
+
+func equalStringSlices(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func equalBoolPointers(a, b *bool) bool {
+	if a == nil || b == nil {
+		return a == nil && b == nil
+	}
+	return *a == *b
 }
 
 // DefaultModeOr returns the preference's DefaultMode if non-empty,

@@ -96,6 +96,8 @@ type AgentRun struct {
 	// identity switch visible even if the process crashes mid-turn.
 	FallbackAccount      string                     `json:"fallback_account,omitempty"`
 	FailoverFrom         string                     `json:"failover_from,omitempty"`
+	LimitFailover        []string                   `json:"limit_failover,omitempty"`
+	FailoverHistory      []FailoverTransition       `json:"failover_history,omitempty"`
 	QuotaResetAt         string                     `json:"quota_reset_at,omitempty"`
 	QuotaWindow          string                     `json:"quota_window,omitempty"`
 	LimitAction          string                     `json:"limit_action,omitempty"`
@@ -107,6 +109,7 @@ type AgentRun struct {
 	GateContract         *gatecontract.GateContract `json:"gate_contract,omitempty"`
 	Role                 string                     `json:"role,omitempty"`
 	RunID                string                     `json:"run_id"`
+	SessionID            string                     `json:"session_id,omitempty"`
 	Project              string                     `json:"project"`
 	Task                 string                     `json:"task"`
 	Mode                 string                     `json:"mode,omitempty"`
@@ -146,6 +149,19 @@ type AgentRun struct {
 	// agents.json (remote runs aren't PutRun'd). Additive/optional per the
 	// state-file evolution doctrine.
 	Node string `json:"node,omitempty"`
+}
+
+// FailoverTransition is the non-secret identity change authorized at a turn
+// boundary. It covers account, model, and provider links without collapsing
+// them into the legacy account-only FailoverFrom field.
+type FailoverTransition struct {
+	FromAgent   string `json:"from_agent,omitempty"`
+	FromAccount string `json:"from_account,omitempty"`
+	FromModel   string `json:"from_model,omitempty"`
+	ToAgent     string `json:"to_agent,omitempty"`
+	ToAccount   string `json:"to_account,omitempty"`
+	ToModel     string `json:"to_model,omitempty"`
+	Reason      string `json:"reason"`
 }
 
 // NewRunID is a sortable, collision-resistant id: unix seconds (so a
