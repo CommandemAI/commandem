@@ -7597,4 +7597,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-23 Codex close-out. Change: DocDecor now places the centered 1pt top stroke exactly inside TextKit's drawable boundary, preserving the existing bottom breathing room and shared Campaign/Mission document architecture. Chat identity and live state occupy a dedicated first row; Loadout, compact privacy posture, bounded Profile, workbench, and conversation state use a responsive second row with a narrow fallback. Effect: 21-roadmap visibly has complete rounded borders and 21i-chat-context-header keeps the full project name plus every control legible at 700pt. Verification: 1,559 Swift tests pass with 31 intentional skips; focused geometry/privacy/header tests pass; 154 snapshots rendered and both affected images were inspected. Confidence: high at the reported split width and for shared card geometry; the narrow fallback is structurally exercised by ViewThatFits but not field-screenshot-verified below 700pt."
     at = "2026-09-23T18:54:01Z"
+
+[[mission]]
+  id = "m-08d310fc"
+  title = "Dead agent sign-in is detected, explained, and paged; chatsearch reads every account home"
+  status = "done"
+  note = "Trigger: 2026-09-23 16:44 claude OAuth expiry failed unattended runs; only the raw error surfaced and the clis checkup was unarmed with no claude canary. Change: agents.IsAuthFailure at the one claude run-error seam names the fix (commandem model --agent claude --sign-in) and pages once per 30m; clis claude canary reads recent auth-failed runs then makes one haiku call; clis launchd job armed; chatsearch walks every account home (was blind to codex-accounts/<name>). Evidence: unit tests, chatsearch test seen red without the fix. Commit 58dbeede."
+  issue = 0
 # <<< commandem roadmap <<<
