@@ -12,6 +12,7 @@ struct ReceiptsView: View {
     @State private var receipts: [ReceiptJSON] = []
     @State private var loadedOnce = false
     @State private var filter: String
+    @State private var replayRunID: String?
 
     init(model: CommandemModel, initialFilter: String = "") {
         self.model = model
@@ -85,6 +86,15 @@ struct ReceiptsView: View {
         }
         .frame(minWidth: 640, idealWidth: 760, minHeight: 440, idealHeight: 560)
         .task { await load() }
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "commandem", url.host == "replay",
+                  let runID = url.pathComponents.dropFirst().first else { return .systemAction }
+            replayRunID = runID
+            return .handled
+        })
+        .sheet(isPresented: Binding(get: { replayRunID != nil }, set: { if !$0 { replayRunID = nil } })) {
+            if let replayRunID { ReplayView(model: model, runID: replayRunID) }
+        }
     }
 
     private func load() async {
@@ -141,6 +151,10 @@ struct ReceiptRow: View, Equatable {
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.durationLabel).font(.caption).foregroundStyle(.secondary)
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
+                if let runID = r.run_id, !runID.isEmpty,
+                   let url = URL(string: "commandem://replay/" + runID) {
+                    Link("Replay", destination: url).font(.caption)
+                }
             }
             Text(r.task)
                 .font(.caption).foregroundStyle(.secondary)

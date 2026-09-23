@@ -18,16 +18,18 @@ import (
 const IndexSchemaVersion = 1
 
 type Cell struct {
-	ID         string  `json:"id"`
-	RunID      string  `json:"run_id,omitempty"`
-	Arm        string  `json:"arm,omitempty"`
-	Model      string  `json:"model,omitempty"`
-	Status     string  `json:"status,omitempty"`
-	Value      *int    `json:"value,omitempty"`
-	CostUSD    float64 `json:"cost_usd,omitempty"`
-	Source     string  `json:"source"`
-	OpenReplay string  `json:"open_replay,omitempty"`
-	Archived   string  `json:"archived,omitempty"`
+	ID            string  `json:"id"`
+	RunID         string  `json:"run_id,omitempty"`
+	PairID        string  `json:"pair_id,omitempty"`
+	Arm           string  `json:"arm,omitempty"`
+	Model         string  `json:"model,omitempty"`
+	Status        string  `json:"status,omitempty"`
+	Value         *int    `json:"value,omitempty"`
+	CostUSD       float64 `json:"cost_usd,omitempty"`
+	Source        string  `json:"source"`
+	OpenReplay    string  `json:"open_replay,omitempty"`
+	CompareReplay string  `json:"compare_replay,omitempty"`
+	Archived      string  `json:"archived,omitempty"`
 }
 
 type Suite struct {
@@ -199,6 +201,7 @@ func indexCells(root string, declaration Declaration, resolvable map[string]bool
 				id = fmt.Sprintf("%s:%d", relative, line)
 			}
 			cell := Cell{ID: id, RunID: runID, Arm: arm, Source: relative}
+			cell.PairID, _ = raw["pair_id"].(string)
 			cell.Model, _ = raw["model"].(string)
 			cell.Status, _ = raw["status"].(string)
 			if value, ok := raw["value"].(float64); ok {
@@ -220,6 +223,21 @@ func indexCells(root string, declaration Declaration, resolvable map[string]bool
 		file.Close()
 		if scanErr != nil {
 			return cells, cost, updated, scanErr
+		}
+	}
+	if declaration.Paired {
+		pairs := map[string][]int{}
+		for i, cell := range cells {
+			if cell.PairID != "" && cell.Model != "" && cell.OpenReplay != "" {
+				pairs[cell.Model+"\x00"+cell.PairID] = append(pairs[cell.Model+"\x00"+cell.PairID], i)
+			}
+		}
+		for _, indexes := range pairs {
+			if len(indexes) != 2 {
+				continue
+			}
+			left, right := indexes[0], indexes[1]
+			cells[left].CompareReplay = "commandem://replay/" + cells[left].RunID + "?compare=" + cells[right].RunID
 		}
 	}
 	return cells, cost, updated, nil

@@ -125,7 +125,7 @@ final class CommandemMonitorTests: XCTestCase {
         let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
                                                 from: Data(observeJSON.utf8))
         let live = try XCTUnwrap(snapshot.signals.first { $0.id == "run:live" })
-        XCTAssertEqual(CommandemMonitor.sourceRoute(for: live), .runs)
+        XCTAssertEqual(CommandemMonitor.sourceRoute(for: live), .replay("live"))
         let approval = try XCTUnwrap(snapshot.signals.first { $0.id == "approval:a1" })
         XCTAssertEqual(CommandemMonitor.sourceRoute(for: approval), .approvals)
         let node = try XCTUnwrap(snapshot.signals.first { $0.id == "node:lab" })

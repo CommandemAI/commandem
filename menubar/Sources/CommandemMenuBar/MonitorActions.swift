@@ -3,6 +3,7 @@ import Foundation
 extension CommandemMonitor {
     enum SourceRoute: Equatable {
         case receipt(String)
+        case replay(String)
         case externalURL(String)
         case approvals
         case runs
@@ -137,7 +138,7 @@ extension CommandemMonitor {
             return .externalURL(raw)
         }
         if signal.references.contains(where: { $0.kind == "approval" }) { return .approvals }
-        if signal.references.contains(where: { $0.kind == "run" }) { return .runs }
+        if let run = signal.references.first(where: { $0.kind == "run" })?.id, !run.isEmpty { return .replay(run) }
         if signal.references.contains(where: { $0.kind == "account" }) { return .profiles }
         guard let project = signal.project, !project.isEmpty else { return .unavailable }
         if signal.references.contains(where: { $0.kind == "board" }) { return .board(project) }
@@ -155,7 +156,7 @@ extension CommandemMonitor {
         switch reference.kind {
         case "receipt": return cleanID.isEmpty ? .unavailable : .receipt(cleanID)
         case "approval": return .approvals
-        case "run": return .runs
+        case "run": return cleanID.isEmpty ? .unavailable : .replay(cleanID)
         case "account": return .profiles
         case "board":
             return projectTarget.map(SourceRoute.board) ?? .unavailable

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -53,6 +54,31 @@ type replayEvent struct {
 	Redacted bool           `json:"redacted"`
 	Detail   map[string]any `json:"detail,omitempty"`
 }
+type replayDifference struct {
+	Field string `json:"field"`
+	Left  string `json:"left,omitempty"`
+	Right string `json:"right,omitempty"`
+}
+type replayAlignment struct {
+	Key          string `json:"key"`
+	LeftEventID  string `json:"left_event_id,omitempty"`
+	RightEventID string `json:"right_event_id,omitempty"`
+	Kind         string `json:"kind"`
+	Source       string `json:"source"`
+	Relation     string `json:"relation"`
+	SummaryEqual bool   `json:"summary_equal"`
+}
+type replayComparison struct {
+	RunID       string             `json:"run_id"`
+	Project     string             `json:"project"`
+	Grade       string             `json:"grade"`
+	Rule        string             `json:"rule"`
+	Differences []replayDifference `json:"differences"`
+	Alignments  []replayAlignment  `json:"alignments"`
+	OnlyLeft    []string           `json:"only_left"`
+	OnlyRight   []string           `json:"only_right"`
+	Limits      []replayLimit      `json:"limits"`
+}
 type replaySnapshot struct {
 	SchemaVersion      int                      `json:"schema_version"`
 	GeneratedAt        time.Time                `json:"generated_at"`
@@ -66,11 +92,12 @@ type replaySnapshot struct {
 	Sources            map[string]replaySource  `json:"sources"`
 	Truncated          bool                     `json:"truncated"`
 	Dropped            int                      `json:"dropped,omitempty"`
+	Comparison         *replayComparison        `json:"comparison,omitempty"`
 }
 
 func cmdReplay(cmd *cobra.Command, args []string) int {
 	if len(args) != 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem replay <run-id> [--json] [--max-events N]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem replay <run-id> [--compare <run-id>] [--json] [--max-events N]")
 		return 2
 	}
 	maxEvents, _ := cmd.Flags().GetInt("max-events")
@@ -82,6 +109,20 @@ func cmdReplay(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: replay:", err)
 		return 1
+	}
+	compareID, _ := cmd.Flags().GetString("compare")
+	if compareID != "" {
+		if compareID == args[0] {
+			fmt.Fprintln(os.Stderr, "commandem: --compare must name a different run")
+			return 2
+		}
+		other, compareErr := buildReplay(context.Background(), compareID, maxEvents)
+		if compareErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: replay comparison:", compareErr)
+			return 1
+		}
+		comparison := compareReplays(snapshot, other)
+		snapshot.Comparison = &comparison
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
@@ -96,6 +137,11 @@ func cmdReplay(cmd *cobra.Command, args []string) int {
 	}
 	for _, limit := range snapshot.Limits {
 		fmt.Printf("  limit: %s — %s\n", limit.Code, limit.Detail)
+	}
+	if comparison := snapshot.Comparison; comparison != nil {
+		fmt.Printf("\nCompare %s · %s · %s\n", comparison.RunID, comparison.Project, comparison.Grade)
+		fmt.Printf("  rule: %s\n", comparison.Rule)
+		fmt.Printf("  aligned %d · only left %d · only right %d\n", len(comparison.Alignments), len(comparison.OnlyLeft), len(comparison.OnlyRight))
 	}
 	return 0
 }
@@ -120,8 +166,32 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	out.Sources["agents"] = replaySource{CapturedAt: now, DurationMS: time.Since(started).Milliseconds(), Count: 1}
 	add := func(e replayEvent) { e.Summary = clipLine(e.Summary, 180); out.Events = append(out.Events, e) }
 	add(replayEvent{ID: "run:" + runID + ":queued", TS: out.Run.EnqueuedAt, Source: "agents", Kind: "phase", Actor: "commandem", Grade: "observed", Relation: "structural", Summary: "run queued", Ref: &replayRef{Kind: "run", ID: runID, URL: "commandem://replay/" + runID}})
+	planID := ""
+	if strings.TrimSpace(out.Run.Plan) != "" {
+		planID = "run:" + runID + ":plan"
+		planBound := out.Run.StartedAt
+		if planBound.IsZero() {
+			planBound = out.Run.EnqueuedAt
+		}
+		add(replayEvent{ID: planID, TS: planBound, Source: "agents", Kind: "plan", Actor: "agent",
+			Parent: "run:" + runID + ":queued", Grade: "reconstructed", Relation: "structural",
+			Summary: out.Run.Plan, Ref: &replayRef{Kind: "run", ID: runID},
+			Detail: map[string]any{"timestamp": "upper bound; exact plan completion time was not recorded"}})
+		out.Limits = append(out.Limits, replayLimit{Code: "plan_timestamp_unavailable", Detail: "the plan body is stored, but legacy run state records only its enqueue and execution bounds"})
+	}
 	if !out.Run.StartedAt.IsZero() {
-		add(replayEvent{ID: "run:" + runID + ":started", TS: out.Run.StartedAt, Source: "agents", Kind: "phase", Actor: "commandem", Parent: "run:" + runID + ":queued", Grade: "observed", Relation: "authorized-effect", Summary: "run started"})
+		parent := "run:" + runID + ":queued"
+		if planID != "" {
+			approvalID := "run:" + runID + ":authorization"
+			add(replayEvent{ID: approvalID, TS: out.Run.StartedAt, Source: "agents", Kind: "approval", Actor: "commandem",
+				Parent: planID, Grade: "reconstructed", Relation: "authorized-effect",
+				Summary: "execution authorization reconstructed from the stored plan and executing transition",
+				Ref:     &replayRef{Kind: "run", ID: runID}, Detail: map[string]any{"approval_actor_recorded": false}})
+			out.Limits = append(out.Limits, replayLimit{Code: "approval_actor_unavailable", Detail: "legacy run state proves plan-to-execution authorization but does not record whether it was interactive or --auto-execute"})
+			out.Sources["approval"] = replaySource{CapturedAt: now, Count: 1}
+			parent = approvalID
+		}
+		add(replayEvent{ID: "run:" + runID + ":started", TS: out.Run.StartedAt, Source: "agents", Kind: "phase", Actor: "commandem", Parent: parent, Grade: "observed", Relation: "authorized-effect", Summary: "run started"})
 	}
 	if out.Run.LimitAction != "" {
 		add(replayEvent{ID: "run:" + runID + ":limit", TS: out.Run.StartedAt, Source: "agents", Kind: "limit", Actor: "commandem", Parent: "run:" + runID + ":started", Grade: "observed", Relation: "authorized-effect", Summary: "quota action " + out.Run.LimitAction + " from " + out.Run.LimitRuleSource, Detail: map[string]any{"window": out.Run.QuotaWindow, "reset_at": out.Run.QuotaResetAt, "rule_revision": out.Run.LimitRuleRevision}})
@@ -148,13 +218,46 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	if out.Receipt == nil {
 		out.Limits = append(out.Limits, replayLimit{Code: "receipt_missing", Detail: "no receipt has been written for this run"})
 	} else {
+		diffID := ""
+		if strings.TrimSpace(out.Receipt.DiffStat) != "" {
+			diffID = "run:" + runID + ":diff"
+			add(replayEvent{ID: diffID, TS: out.Receipt.FinishedAt, Source: "git", Kind: "diff", Actor: "agent",
+				Parent: "run:" + runID + ":started", Grade: "observed", Relation: "authorized-effect",
+				Summary: "working-tree diff: " + out.Receipt.DiffStat,
+				Ref:     &replayRef{Kind: "branch", ID: out.Receipt.Branch}, Detail: map[string]any{"diff_stat": out.Receipt.DiffStat}})
+			out.Sources["git"] = replaySource{CapturedAt: now, Count: 1}
+		}
+		verifyID := ""
+		if out.Receipt.Gate != nil || out.Receipt.VerifyFails > 0 || out.Receipt.Graded != "" || out.Receipt.VacuousVerify {
+			verifyID = "run:" + runID + ":verify"
+			parent := "run:" + runID + ":started"
+			if diffID != "" {
+				parent = diffID
+			}
+			summary := "verification completed"
+			if out.Receipt.Gate != nil {
+				summary = "Gate " + string(out.Receipt.Gate.Status)
+			} else if out.Receipt.Graded != "" {
+				summary = "project check " + out.Receipt.Graded
+			}
+			add(replayEvent{ID: verifyID, TS: out.Receipt.FinishedAt, Source: "receipt", Kind: "verify", Actor: "verifier",
+				Parent: parent, Grade: "observed", Relation: "evidence-for", Summary: summary,
+				Detail: map[string]any{"verify_fails": out.Receipt.VerifyFails, "vacuous": out.Receipt.VacuousVerify, "graded": out.Receipt.Graded}})
+		}
 		if out.Receipt.Gate != nil {
 			out.Gate = out.Receipt.Gate
 			for _, claim := range out.Receipt.Gate.Claims {
-				add(replayEvent{ID: "run:" + runID + ":gate:" + claim.ClaimID, TS: out.Receipt.Gate.FinishedAt, Source: "gate", Kind: "gate_claim", Actor: "verifier", Grade: "observed", Relation: "evidence-for", Summary: claim.Statement + " — " + string(claim.Status), Ref: &replayRef{Kind: "contract", ID: out.Receipt.Gate.ContractRevision}})
+				add(replayEvent{ID: "run:" + runID + ":gate:" + claim.ClaimID, TS: out.Receipt.Gate.FinishedAt, Source: "gate", Kind: "gate_claim", Actor: "verifier", Parent: verifyID, Grade: "observed", Relation: "evidence-for", Summary: claim.Statement + " — " + string(claim.Status), Ref: &replayRef{Kind: "contract", ID: out.Receipt.Gate.ContractRevision}})
 			}
+			out.Sources["gate"] = replaySource{CapturedAt: now, Count: len(out.Receipt.Gate.Claims)}
 		}
-		add(replayEvent{ID: "run:" + runID + ":receipt", TS: out.Receipt.FinishedAt, Source: "receipt", Kind: "receipt", Actor: "commandem", Parent: "run:" + runID + ":started", Grade: "observed", Relation: "structural", Summary: "run finished: " + out.Receipt.Reason, Ref: &replayRef{Kind: "receipt", ID: runID}})
+		receiptParent := "run:" + runID + ":started"
+		if verifyID != "" {
+			receiptParent = verifyID
+		} else if diffID != "" {
+			receiptParent = diffID
+		}
+		add(replayEvent{ID: "run:" + runID + ":receipt", TS: out.Receipt.FinishedAt, Source: "receipt", Kind: "receipt", Actor: "commandem", Parent: receiptParent, Grade: "observed", Relation: "structural", Summary: "run finished: " + out.Receipt.Reason, Ref: &replayRef{Kind: "receipt", ID: runID, URL: "commandem://receipts/" + runID}, Detail: map[string]any{"cost_usd": out.Receipt.CostUSD, "turns": out.Receipt.Turns, "duration_s": out.Receipt.DurationS}})
 	}
 
 	configs, _ := registry.Load()
@@ -190,7 +293,7 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 				TS: record.Timestamp, Source: "privacy", Kind: "privacy", Actor: "commandem",
 				Parent: "run:" + runID + ":started", Grade: "observed", Relation: "authorized-effect",
 				Summary: "privacy " + record.Decision + ": " + record.Rule,
-				Ref:     &replayRef{Kind: "privacy_receipt", ID: record.DecisionID},
+				Ref:     &replayRef{Kind: "privacy_receipt", ID: record.DecisionID}, Redacted: true,
 				Detail: map[string]any{"classification": record.Classification, "posture": record.Posture,
 					"retention": record.Retention, "finding_counts": record.FindingCounts}})
 		}
@@ -198,6 +301,10 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	}
 	if privateRetention {
 		out.Limits = append(out.Limits, replayLimit{Code: "conversation_purged_by_privacy_mode", Detail: "Incognito deliberately retained only content-free Privacy receipts"})
+	}
+	if !privateRetention && out.Receipt != nil && out.Receipt.SessionID != "" && workingDir == "" {
+		out.Sources["transcript"] = replaySource{CapturedAt: now, Error: "project working directory unavailable"}
+		out.Limits = append(out.Limits, replayLimit{Code: "permission", Detail: "the project is absent from the current registry, so its transcript path cannot be resolved"})
 	}
 	if !privateRetention && out.Receipt != nil && out.Receipt.SessionID != "" && workingDir != "" {
 		traceStart := time.Now()
@@ -227,7 +334,7 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 						for _, tev := range tr.Events {
 							id := fmt.Sprintf("run:%s:transcript:%d", runID, tev.Seq)
 							kind, actor := tev.Kind, "operator"
-							if kind == "tool" {
+							if kind == "tool" || kind == "assistant" {
 								actor = "agent"
 							}
 							add(replayEvent{ID: id, TS: tev.TS, Source: "transcript", Kind: kind, Actor: actor, Parent: "run:" + runID + ":started", Grade: "observed", Relation: "structural", Summary: firstNonEmpty(tev.Tool, tev.Detail), Ref: &replayRef{Kind: "transcript", ID: out.Receipt.SessionID}, Detail: map[string]any{"duration_ms": tev.DurMS, "error": tev.IsError}})
@@ -281,18 +388,34 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 		}
 		if sessionErr != nil {
 			source.Error = sessionErr.Error()
+			if errors.Is(sessionErr, os.ErrPermission) {
+				out.Limits = append(out.Limits, replayLimit{Code: "permission", Detail: "the session transcript exists but is not readable by this process"})
+			}
 		}
 		out.Sources["transcript"] = source
 	}
 	if out.Run.GateContract == nil {
 		out.Limits = append(out.Limits, replayLimit{Code: "legacy_run_no_manifest", Detail: "run has no frozen Gate/Context manifest"})
 	}
-	for _, entry := range busEventsFor(out.Run, a2a.Ledger(500)) {
+	a2aEntries := busEventsFor(out.Run, a2a.Ledger(500))
+	for _, entry := range a2aEntries {
 		add(replayEvent{ID: "run:" + runID + ":a2a:" + entry.ID, TS: entry.TS, Source: "a2a", Kind: "a2a", Actor: "agent", Grade: "reconstructed", Relation: "window-correlated", Summary: entry.Event + " from " + entry.FromProject, Ref: &replayRef{Kind: "ledger", ID: entry.ID}})
 	}
-	for i, decision := range evidenceDecisionsFor(out.Run, readEvidenceDecisions()) {
-		add(replayEvent{ID: fmt.Sprintf("run:%s:policy:%d", runID, i), TS: parseReplayTime(decision.TS), Source: "policy", Kind: "policy", Actor: "commandem", Grade: "reconstructed", Relation: "window-correlated", Summary: decision.Decision + " " + decision.Tool, Detail: map[string]any{"reason": decision.Reason}})
+	out.Sources["a2a"] = replaySource{CapturedAt: now, Count: len(a2aEntries)}
+	decisions := evidenceDecisionsFor(out.Run, readEvidenceDecisions())
+	windowEnd := out.Run.EndedAt
+	if windowEnd.IsZero() {
+		windowEnd = now
 	}
+	for i, decision := range decisions {
+		add(replayEvent{ID: fmt.Sprintf("run:%s:policy:%d", runID, i), TS: parseReplayTime(decision.TS), Source: "policy", Kind: "policy", Actor: "commandem", Grade: "reconstructed", Relation: "window-correlated", Summary: decision.Decision + " " + decision.Tool, Detail: map[string]any{"reason": decision.Reason, "window_start": out.Run.EnqueuedAt, "window_end": windowEnd}})
+	}
+	out.Sources["policy"] = replaySource{CapturedAt: now, Count: len(decisions)}
+	finalizeReplay(&out, maxEvents)
+	return out, nil
+}
+
+func finalizeReplay(out *replaySnapshot, maxEvents int) {
 	sort.SliceStable(out.Events, func(i, j int) bool { return out.Events[i].TS.Before(out.Events[j].TS) })
 	for i := range out.Events {
 		out.Events[i].Seq = i + 1
@@ -303,7 +426,64 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 		out.Truncated = true
 		out.Limits = append(out.Limits, replayLimit{Code: "transcript_truncated", Detail: fmt.Sprintf("%d events omitted", out.Dropped)})
 	}
-	return out, nil
+}
+
+func compareReplays(left, right replaySnapshot) replayComparison {
+	comparison := replayComparison{
+		RunID: right.Run.RunID, Project: right.Run.Project, Grade: "descriptive",
+		Rule:        "same source, kind, relation, and occurrence index; timestamps are never join keys",
+		Differences: []replayDifference{}, Alignments: []replayAlignment{},
+		OnlyLeft: []string{}, OnlyRight: []string{}, Limits: []replayLimit{{
+			Code:   "not_a_measured_effect",
+			Detail: "structural alignment describes two runs; only a frozen Experiments protocol may attribute a measured effect",
+		}},
+	}
+	fields := []struct{ name, left, right string }{
+		{"project", left.Run.Project, right.Run.Project}, {"provider", left.Run.Agent, right.Run.Agent},
+		{"profile", left.Run.Account, right.Run.Account}, {"model", left.Run.Model, right.Run.Model},
+		{"mode", left.Run.Mode, right.Run.Mode}, {"gate_revision", left.Run.GateContractRevision, right.Run.GateContractRevision},
+		{"limit_rule_revision", left.Run.LimitRuleRevision, right.Run.LimitRuleRevision},
+	}
+	for _, field := range fields {
+		if field.left != field.right {
+			comparison.Differences = append(comparison.Differences, replayDifference{Field: field.name, Left: field.left, Right: field.right})
+		}
+	}
+	type keyedEvent struct {
+		key   string
+		event replayEvent
+	}
+	keyed := func(events []replayEvent) []keyedEvent {
+		counts := map[string]int{}
+		out := make([]keyedEvent, 0, len(events))
+		for _, event := range events {
+			base := event.Source + "|" + event.Kind + "|" + event.Relation
+			counts[base]++
+			out = append(out, keyedEvent{key: fmt.Sprintf("%s|%d", base, counts[base]), event: event})
+		}
+		return out
+	}
+	rightByKey := map[string]replayEvent{}
+	for _, event := range keyed(right.Events) {
+		rightByKey[event.key] = event.event
+	}
+	seen := map[string]bool{}
+	for _, item := range keyed(left.Events) {
+		if other, ok := rightByKey[item.key]; ok {
+			comparison.Alignments = append(comparison.Alignments, replayAlignment{Key: item.key,
+				LeftEventID: item.event.ID, RightEventID: other.ID, Kind: item.event.Kind,
+				Source: item.event.Source, Relation: item.event.Relation, SummaryEqual: item.event.Summary == other.Summary})
+			seen[item.key] = true
+		} else {
+			comparison.OnlyLeft = append(comparison.OnlyLeft, item.event.ID)
+		}
+	}
+	for _, item := range keyed(right.Events) {
+		if !seen[item.key] {
+			comparison.OnlyRight = append(comparison.OnlyRight, item.event.ID)
+		}
+	}
+	return comparison
 }
 
 func replayTime(t time.Time) string {

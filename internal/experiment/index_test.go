@@ -65,3 +65,28 @@ func TestProtocolHashDetectsSourceEdit(t *testing.T) {
 		t.Fatal("editing a protocol source did not change its revision")
 	}
 }
+
+func TestListLinksResolvablePairsToStructuralReplayComparison(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "results.jsonl"), []byte(
+		"{\"run_id\":\"left\",\"unit\":\"u1\",\"pair_id\":\"p1\",\"arm\":\"a\",\"model\":\"m\",\"metric\":\"pass\",\"value\":1,\"status\":\"observed\"}\n"+
+			"{\"run_id\":\"right\",\"unit\":\"u1\",\"pair_id\":\"p1\",\"arm\":\"b\",\"model\":\"m\",\"metric\":\"pass\",\"value\":0,\"status\":\"observed\"}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifest := filepath.Join(root, "commandem.toml")
+	if err := os.WriteFile(manifest, []byte(
+		"[[experiment]]\nname='paired'\nmetric='pass'\narms=['a','b']\nresults=['results.jsonl']\npaired=true\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, err := List(manifest, map[string]bool{"left": true, "right": true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cells := got.Suites[0].Cells
+	if len(cells) != 2 || cells[0].PairID != "p1" || cells[0].CompareReplay != "commandem://replay/left?compare=right" {
+		t.Fatalf("paired cells = %+v", cells)
+	}
+	if cells[1].CompareReplay != "" {
+		t.Fatalf("comparison link should be emitted once per pair: %+v", cells)
+	}
+}

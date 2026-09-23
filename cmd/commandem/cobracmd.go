@@ -1174,6 +1174,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the versioned replay read model.")
 				fs.Int("max-events", 2000, "Maximum projected events (1-50000).")
+				fs.String("compare", "", "Structurally align a second run without claiming a measured effect.")
 			}, cmdReplay),
 		withProjectCompletion(leafCobra("limits [test|set] [<project>]",
 			"Show the effective quota-limit rule and each field's source, simulate a quota window, or set the all-project/project rule from JSON on stdin.",
