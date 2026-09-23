@@ -1,0 +1,10 @@
+Limits · golden-fixture
+  on exhausted  failover   (project)
+  wait max      2h         (project)
+  then          queue      (project)
+  notify        false      (project)
+  failover      account:work -> agent:codex@work  (project)
+  seven_day     wait       (project)
+  revision      sha256:52b330c198f8799af7fa09d159415c6db75e662e57e06bd100744935496f001e
+
+  seven_day window -> wait (project rule) up to 2h; then queue

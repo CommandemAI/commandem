@@ -96,6 +96,15 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	limitSession := limitpolicy.Session{OnExhausted: onLimit}
+	if cmd.Flags().Changed("failover") {
+		links, _ := cmd.Flags().GetStringSlice("failover")
+		// Non-nil even when empty: an explicit empty --failover disables the
+		// chain for this run, which is the narrowest selection, not "inherit".
+		if links == nil {
+			links = []string{}
+		}
+		limitSession.Failover = links
+	}
 	if cmd.Flags().Changed("wait-quota") {
 		limitSession.OnExhausted = string(limitpolicy.Wait)
 		limitSession.WaitMax = waitQuota.String()

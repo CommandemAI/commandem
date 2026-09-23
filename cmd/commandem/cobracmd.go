@@ -564,6 +564,7 @@ func subcommands() []*cobra.Command {
 				fs.String("agent", "", "Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).")
 				fs.String("account", "", "Named provider Profile (empty = inherited default; unknown names fail before spawn).")
 				fs.String("on-limit", "", "This run only: wait, failover, queue, or stop when provider quota is exhausted.")
+				fs.StringSlice("failover", nil, "This run only: narrow the project's declared failover chain to these links (dropping is allowed, adding an undeclared link is refused). Pass an empty value to disable failover for this run.")
 				fs.Duration("wait-quota", 6*time.Hour, "This run only: park for a known quota reset, up to this duration.")
 				fs.String("model", "", "Model override (empty = role binding or the explicit agent default).")
 				fs.String("effort", "", "Reasoning effort for the chosen agent (empty = its default).")
