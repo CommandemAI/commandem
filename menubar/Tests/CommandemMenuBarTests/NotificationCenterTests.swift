@@ -97,6 +97,28 @@ final class NotificationCenterTests: XCTestCase {
     }
 
     @MainActor
+    func testModelOwnedClearAllUpdatesTheSharedBadgeProjection() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel(notificationCenter: store)
+        store.inboxItems = [Self.inboxItem(kind: "review", urgency: 60,
+                                           project: "demo", ref: "42")]
+        model.refreshNotificationCount()
+        XCTAssertEqual(model.notificationCount, 1)
+
+        defaults.set(false, forKey: NotificationPreferences.badgeKey)
+        store.preferencesDidChange()
+        XCTAssertEqual(model.notificationCount, 0)
+        XCTAssertTrue(store.hasClearableItems(model: model),
+                      "Clear All must remain available when badge display is disabled")
+
+        XCTAssertEqual(model.clearAllNotifications(), 1)
+        XCTAssertEqual(model.notificationCount, 0,
+                       "pane and bell context actions must publish through one projection")
+        XCTAssertTrue(store.items(model: model).isEmpty)
+    }
+
+    @MainActor
     func testVisibleItemsMemoizedAcrossReads() {
         let (store, defaults, suite) = isolatedStore()
         defer { defaults.removePersistentDomain(forName: suite) }

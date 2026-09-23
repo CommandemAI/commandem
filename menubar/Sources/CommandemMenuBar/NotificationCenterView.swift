@@ -196,6 +196,10 @@ final class NotificationCenterStore {
         return cachedVisibleItems ?? []
     }
 
+    func hasClearableItems(model: CommandemModel) -> Bool {
+        !clearableItems(model: model).isEmpty
+    }
+
     func count(model: CommandemModel) -> Int {
         guard NotificationPreferences.badgesEnabled(defaults) else { return 0 }
         return clearableItems(model: model).count
@@ -381,6 +385,14 @@ final class NotificationCenterStore {
 
     var hasUnreadBoardMessages: Bool {
         boardMessages.contains { !$0.read }
+    }
+
+    /// A precise inbox row can suppress the generic attention row for the same
+    /// project. Clear All still represents that project observation on Home.
+    static func attentionClearTargets(items: [NotifItem],
+                                      attention: [CommandemProject]) -> [CommandemProject] {
+        let visibleProjects = Set(items.map(\.project).filter { !$0.isEmpty })
+        return attention.filter { visibleProjects.contains($0.name) }
     }
 
     func markBoardProjectRead(_ project: String) {
@@ -806,7 +818,7 @@ struct NotificationCenterView: View {
         guard !clearingBoardMessages else { return }
         clearingBoardMessages = true
         defer { clearingBoardMessages = false }
-        guard let ids = await model.clearAllBoardMessages()
+        guard await model.clearAllBoardMessages() != nil
         else {
             store.restore(keys)
             return
@@ -821,32 +833,8 @@ struct NotificationCenterView: View {
     /// Approvals/reviews/runs remain unresolved in their owning work surfaces;
     /// clearing a notification must never fabricate a decision or completion.
     private func clearAllNotifications() {
-        let current = clearableItems
-        guard !current.isEmpty else { return }
-        _ = store.markSeen(current)
+        guard model.clearAllNotifications() > 0 else { return }
         highlight = 0
-
-        // A precise inbox row can suppress the generic attention row for the
-        // same project. Intersect by project name rather than `.attention` kind
-        // so Clear All cannot disappear from Notifications while the matching
-        // Home attention card remains behind.
-        let attention = Self.attentionClearTargets(
-            items: current, attention: model.attentionProjects)
-        for project in attention {
-            let keys = Set(current.filter { $0.project == project.name }
-                .map(NotificationCenterStore.observationKey))
-            model.dismissAttention(project) { succeeded in
-                if !succeeded { store.restore(keys) }
-            }
-        }
-
-        let messages = current.filter { $0.kind == .message }
-        if !messages.isEmpty {
-            let keys = Set(messages.map(NotificationCenterStore.observationKey))
-            Task { await clearBoardMessages(restoringOnFailure: keys) }
-        }
-        let count = current.count
-        model.flash("Cleared \(count) notification\(count == 1 ? "" : "s")")
     }
 
     private var clearableItems: [NotifItem] {
@@ -860,8 +848,7 @@ struct NotificationCenterView: View {
     /// Notifications and therefore must acknowledge it once.
     static func attentionClearTargets(items: [NotifItem],
                                       attention: [CommandemProject]) -> [CommandemProject] {
-        let visibleProjects = Set(items.map(\.project).filter { !$0.isEmpty })
-        return attention.filter { visibleProjects.contains($0.name) }
+        NotificationCenterStore.attentionClearTargets(items: items, attention: attention)
     }
 
     // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
