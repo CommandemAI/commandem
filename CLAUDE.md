@@ -290,6 +290,10 @@ commandem replay <run-id>     # bounded causal timeline over run, transcript,
                               #   policy, gate, limit, diff, and receipt
                               #   evidence; --compare <run-id> aligns by
                               #   structural identity, never timestamp.
+commandem context-inspect <run-or-session-id> [turn]
+                              # bounded, redacted request-boundary context:
+                              #   delivered, considered, and available sources,
+                              #   retrieval ranks, revisions, and unknowns.
 commandem links [<pat>]         # run each project's links_check_command hook
                               #   + report broken links. --json, --install
                               #   (launchd, --interval 24h default),

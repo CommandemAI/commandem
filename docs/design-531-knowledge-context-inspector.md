@@ -1,7 +1,7 @@
-# Mission 531 design: Knowledge & Context inspector, first slice
+# Mission 531 design: Knowledge & Context inspector
 
-Status: first-slice specification (fable, 2026-09-22); Codex implementation
-pending. Parent contract: `docs/design-527-causal-analysis-workspaces.md`
+Status: shipped (Codex, 2026-09-23). Parent contract:
+`docs/design-527-causal-analysis-workspaces.md`
 (the available / considered / delivered / referenced states are defined
 there and not restated). Mission numbers as of 2026-09-22.
 
@@ -97,7 +97,7 @@ them.
 tool events (a `Read` of a path that matches an entry identity) and is
 never written at capture time.
 
-## App surface (first slice)
+## App surface
 
 Opened from Replay at a turn (`commandem://context/<session>/<turn>`), and
 from the chat pane's turn hover bar as "What did the model get?". One
@@ -107,9 +107,10 @@ entry one line with kind, identity, size, and flags, link run to open the
 source at its revision. The selected entry's detail (retrieval scores,
 precedence, exclusion reason, redaction) is the single live row.
 
-**Fork as experiment** is NOT in the first slice; it depends on mission
-529's suite manifest. The slice ships the read path and a stable entry id
-that the fork will later reference.
+**Fork as experiment** freezes a two-arm, no-spend draft against the selected
+entry and captured manifest revision, then exposes it in Experiments. It does
+not run either arm, mutate the historical request, or claim a counterfactual
+effect.
 
 ## Acceptance (gates that fail without the work)
 
@@ -131,8 +132,70 @@ that the fork will later reference.
 - Doctrine: capture cost per turn measured and stated in the commit body
   (target under 5 ms; hashing is over bytes already in memory).
 
-## Out of scope for this slice
+## Implementation record
 
-Fork as experiment, provider-side context inference, coderag/`context`
-verb manifests (the verb is not a model request), and any UI for editing
-what gets delivered (that is policy and brief, not this inspector).
+Trigger: Replay could reconstruct execution and Experiments could compare runs,
+but neither could prove what Commandem delivered to an individual model turn.
+The same ambiguity affected interactive chat: a provider session id could
+change across fallback or resume while the app needed one stable inspector
+identity.
+
+Evidence: request assembly was distributed across autopilot, orchestrate,
+runner, Claude chat, and the Codex/Gemini/local chat adapter. Memory retrieval
+returned only the delivered top three even though the omitted candidates were
+the evidence needed to explain selection. Provider-owned prompts and file reads
+were not observable.
+
+Mechanism: there was no versioned artifact at the request boundary, so Replay
+could only infer context after the fact and chat could not route a message to
+the exact captured turn.
+
+Change:
+
+- Added schema-v1, 0600, atomic context manifests capped at 64 KiB. Commandem-
+  owned retained text is capped at 16 KiB and passes secret redaction; project
+  directives, skills, agent definitions, and MCP configuration are identity +
+  revision only.
+- Captured unattended turns in autopilot, orchestrate, and runner, plus Claude,
+  Codex, Gemini, Antigravity, and local interactive turns. Interactive manifests
+  use the stable Commandem conversation identity while retaining the provider
+  session id where known. Proxy restarts continue the owner's sequence;
+  privacy refusals record a metadata-only denied boundary without retaining
+  prompt text. Incognito deliberately writes no manifest.
+- Expanded seeded memory retrieval to seven candidates while still delivering
+  only the top three, making the other four explicit `considered` /
+  `not_selected` entries without widening the prompt.
+- Added `commandem context-inspect`, Replay context events and limits, global
+  `commandem://context/<owner>/<turn>` routing, and the chat action “What did
+  the model get?” in both the visible action bar and context menu.
+- Added the single-document Knowledge & Context view, one live inspector row,
+  and a frozen “Fork as experiment” draft consumed by Experiments.
+
+Effect: Commandem can now reproduce the context it assembled, distinguish
+delivered/considered/available sources, show missing evidence instead of
+guessing, and turn a suspected context mechanism into a frozen experiment
+draft. `referenced` remains a defined state that the inspector renders; v1 does
+not promote an entry merely because a later timestamp or prose resembles it.
+
+Verification: Go coverage includes redaction, injection-shaped content,
+permissions, 64 KiB bounding, sub-5 ms capture, conflict/precedence,
+compaction unknowns, reranking, stale overwrite/cache behavior, legacy Replay,
+write failure, stable interactive identity, and no-spend experiment import.
+Focused Swift coverage passed 28/28 tests. The complete 153-view snapshot
+catalog rendered, and `44g-context` was inspected at 1080x700 with the source,
+revision, permission, retrieval, exclusion, retention, copy, and fork controls
+visible without clipping.
+
+Confidence: high for Commandem-owned request assembly, redaction, stable
+identity, bounded storage, and descriptive experiment drafting. Provider system
+prompts, provider-side file reads, cognitive use, and provider compaction remain
+explicitly unknown. Capture is best-effort observational state and deliberately
+does not fsync on the hot request boundary; atomic rename protects readers, and
+Replay reports write/read failures.
+
+## Out of scope after v1
+
+Provider-side context inference, automatic claims that a delivered source was
+cognitively used, coderag/`context` verb manifests (the verb is not a model
+request), and UI for editing what gets delivered (that is policy and brief,
+not this inspector).

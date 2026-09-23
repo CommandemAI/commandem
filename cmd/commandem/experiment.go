@@ -4,8 +4,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"sort"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/spf13/cobra"
 )
@@ -38,6 +40,8 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
 		}
+		appendContextContrasts(&index)
+		sort.Slice(index.Suites, func(i, j int) bool { return index.Suites[i].Name < index.Suites[j].Name })
 		if jsonOut {
 			return emitJSON(index)
 		}
@@ -74,4 +78,22 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println(report.Limitation)
 	return 0
+}
+
+func appendContextContrasts(index *experiment.Index) {
+	for _, contrast := range contextmanifest.Contrasts() {
+		index.Suites = append(index.Suites, experiment.Suite{
+			Declaration: experiment.Declaration{
+				Name: contrast.ID, Metric: "task_outcome", Arms: contrast.Arms, Paired: true,
+				Hypothesis: "Removing one frozen context entry changes the task outcome relative to the captured request.",
+				Decision:   "pending", Threshold: "must be preregistered before either arm executes",
+				StoppingRule: "draft only; no model run or result-based stopping is authorized",
+				Design:       contrast.OpenContext, ProtocolHash: contrast.ManifestRevision,
+				Controls: []string{"same frozen request manifest", "one declared context-entry removal"},
+				UnitKind: "task",
+			},
+			ProtocolHashActual: contrast.ManifestRevision, Claim: "descriptive", Cells: []experiment.Cell{},
+			LastUpdated: contrast.CreatedAt.UTC().Format("2006-01-02T15:04:05Z"),
+		})
+	}
 }

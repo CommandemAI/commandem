@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
@@ -169,5 +170,36 @@ func TestBuildReplayBounded(t *testing.T) {
 	}
 	if !got.Truncated || got.Dropped < 1 || len(got.Events) != 1 {
 		t.Fatalf("bounds = truncated %t dropped %d events %d", got.Truncated, got.Dropped, len(got.Events))
+	}
+}
+
+func TestBuildReplayLinksCapturedContextManifest(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Now().UTC()
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "with-context", Project: "P", Task: "x", Phase: agents.Done, EnqueuedAt: now, StartedAt: now.Add(time.Second)}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	m := contextmanifest.New(run.RunID, "session-1", 1, "codex", "fixture", "high", "P", "work", 10)
+	m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "task", "turn:1", "ship", "P", "work", "user", nil))
+	if _, err := contextmanifest.Write(m); err != nil {
+		t.Fatal(err)
+	}
+	got, err := buildReplay(nil, run.RunID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.ContextManifestRef == nil || *got.ContextManifestRef != "commandem://context/with-context/1" {
+		t.Fatalf("context ref = %#v", got.ContextManifestRef)
+	}
+	seen := false
+	for _, event := range got.Events {
+		if event.Kind == "context_manifest" && event.Ref != nil && event.Ref.URL == *got.ContextManifestRef {
+			seen = true
+		}
+	}
+	if !seen || got.Sources["context"].Count != 1 {
+		t.Fatalf("context source not projected: %+v %+v", got.Events, got.Sources["context"])
 	}
 }

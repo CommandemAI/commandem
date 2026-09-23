@@ -269,6 +269,8 @@ final class CommandemModel {
     var pendingWindowCommand: String? = nil
     var pendingReplayRunID: String? = nil
     var pendingReplayCompareID: String? = nil
+    var pendingContextOwner: String? = nil
+    var pendingContextTurn: Int? = nil
     // Installed themes + the active one, for the menu-bar Theme switcher. Loaded
     // at launch and refreshed after any theme change (import/activate).
     var themeNames: [String] = []

@@ -12,8 +12,44 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
+
+func TestCaptureInteractiveContextUsesStableCommandemOwner(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	opts := ChatOpts{Project: "P", Account: "work", Model: "fixture",
+		approvalConversation: "conversation-stable"}
+	captureInteractiveContext(opts, "codex", "ship it", "provider-session", 2)
+	m, _, err := contextmanifest.Read("conversation-stable", 2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.RunID != "conversation-stable" || m.SessionID != "provider-session" {
+		t.Fatalf("manifest identity = run %q session %q", m.RunID, m.SessionID)
+	}
+}
+
+func TestCaptureDeniedContextRecordsBoundaryWithoutRetainingPrompt(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	opts := ChatOpts{Project: "P", Account: "work", Model: "fixture",
+		approvalConversation: "conversation-denied"}
+	captureDeniedContext(opts, "codex", opts.approvalConversation, ResumeLatest, "private payload", 1)
+	m, path, err := contextmanifest.Read("conversation-denied", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "private payload") || m.SessionID != "" || len(m.Entries) != 1 ||
+		m.Entries[0].State != "considered" || m.Entries[0].Permission != "denied" ||
+		m.Entries[0].Exclusion != "denied" || m.Entries[0].Content != "" ||
+		len(m.Limits) != 1 || m.Limits[0].Code != "privacy_gate_blocked" {
+		t.Fatalf("denied manifest = %+v", m)
+	}
+}
 
 func TestSessionHandoffRecorderWritesOnceAfterDestinationExists(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())

@@ -70,6 +70,8 @@ struct ChatRowActions {
     var readAloud: ((String) -> Void)? = nil
     /// Open a tool-result image in Commandem's existing image pane.
     var openImage: ((URL) -> Void)? = nil
+    /// Inspect the bounded context manifest captured for this user turn.
+    var openContext: ((Int) -> Void)? = nil
 }
 
 private struct ToolResultImagePreview: View {
@@ -158,6 +160,9 @@ struct ChatMessageRow: View, Equatable {
     // 1-based index among the conversation's user messages (nil for
     // non-user rows) -- the rewind anchor, precomputed by the list.
     let userIndex: Int?
+    // 1-based turn within this proxy connection's captured context stream.
+    // Historical provider messages do not have locally captured manifests.
+    var contextTurn: Int? = nil
     // Show the "dot + You/Claude" sender header above this bubble. Precomputed
     // by the list (showSender pref AND this row starts a new speaker group), so
     // the live rows match the document renderer. Defaulted for fixtures/tests.
@@ -303,6 +308,7 @@ struct ChatMessageRow: View, Equatable {
             && l.busy == r.busy
             && l.toolExpanded == r.toolExpanded
             && l.userIndex == r.userIndex
+            && l.contextTurn == r.contextTurn
             && l.showSenderHeader == r.showSenderHeader
     }
 
@@ -689,6 +695,9 @@ struct ChatMessageRow: View, Equatable {
             Button("Read Aloud") { readAloud(text) }
         }
         if isUser {
+            if let contextTurn, let openContext = actions.openContext {
+                Button("What did the model get?") { openContext(contextTurn) }
+            }
             // True edit + rewind: load the text to edit, mark this message as the
             // rewind point; the next send branches the session to before here and
             // re-sends the edit.
@@ -733,6 +742,11 @@ struct ChatMessageRow: View, Equatable {
                     actionBarButton("Copy", "doc.on.doc") { actions.copy(text) }
                     actionBarButton("Reply", "arrowshape.turn.up.left") { actions.reply(text) }
                     if isUser {
+                        if let contextTurn, let openContext = actions.openContext {
+                            actionBarButton("What did the model get?", "books.vertical") {
+                                openContext(contextTurn)
+                            }
+                        }
                         if userIndex != nil, !busy {
                             actionBarButton("Edit & rewind to here", "pencil") {
                                 actions.editRewind(message)
@@ -762,6 +776,11 @@ struct ChatMessageRow: View, Equatable {
                             items.append(.init(title: "Read Aloud") { readAloud(message.text) })
                         }
                         if message.role == "user" {
+                            if let contextTurn, let openContext = actions.openContext {
+                                items.append(.init(title: "What did the model get?") {
+                                    openContext(contextTurn)
+                                })
+                            }
                             if userIndex != nil, !busy {
                                 items.append(.init(title: "Edit & rewind to here") {
                                     actions.editRewind(message)
@@ -1494,6 +1513,9 @@ struct ChatTranscriptView: View, Equatable {
         // hashed every user message). They are now maintained on mutation --
         // same values, computed once per change instead of once per frame.
         let userIdx = chat.userIndexByID
+        let historicalUserCount = chat.messages.reduce(into: 0) { count, message in
+            if message.role == "user" && message.historical { count += 1 }
+        }
         return ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 10) {
@@ -1602,6 +1624,9 @@ struct ChatTranscriptView: View, Equatable {
                                        busy: busy,
                                        toolExpanded: expandedTools.contains(m.id),
                                        userIndex: userIdx[m.id],
+                                       contextTurn: m.role == "user" && !m.historical && !m.queued
+                                           ? userIdx[m.id].map { max(1, $0 - historicalUserCount) }
+                                           : nil,
                                        // Header on the FIRST message of each
                                        // speaker group (same rule as the doc's
                                        // `grouped`), gated on the pref + skipped
@@ -1854,6 +1879,11 @@ extension ChatPaneView {
             },
             openImage: { url in
                 model.openImageRequest = url
+            },
+            openContext: { turn in
+                model.pendingContextOwner = chat.contextOwnerID
+                model.pendingContextTurn = turn
+                model.pendingWindowCommand = "context"
             })
     }
 

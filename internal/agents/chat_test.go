@@ -15,9 +15,24 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
+
+func TestCaptureClaudeContextUsesConversationOwnerAndResumeSession(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	opts := ChatOpts{Project: "P", Account: "work", Model: "fixture",
+		ResumeID: "claude-provider-session", approvalConversation: "conversation-stable"}
+	captureClaudeContext(opts, opts.approvalConversation, 1, "ship it", "ship it", "")
+	m, _, err := contextmanifest.Read("conversation-stable", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m.RunID != "conversation-stable" || m.SessionID != "claude-provider-session" {
+		t.Fatalf("manifest identity = run %q session %q", m.RunID, m.SessionID)
+	}
+}
 
 // chatArgs must carry the SAME capability floor as claudeArgs (mode +
 // denylist) — chat can never be a hole around what ask/approve enforce.

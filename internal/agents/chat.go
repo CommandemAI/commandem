@@ -35,6 +35,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -1469,6 +1470,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	if opts.Mode == "" {
 		opts.Mode = "default"
 	}
+	if opts.approvalConversation == "" {
+		opts.approvalConversation = approvalConversation()
+	}
 	// Load the agent store once: it drives @latest resolution (below),
 	// the WaitingInput sidebar flag, and recording this session as the
 	// next @latest target (after Wait). Non-fatal if unavailable -- but a
@@ -1713,7 +1717,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		} else {
 			gate = g
 			g.workingDir = opts.WorkingDir
-			g.conversation = approvalConversation()
+			g.conversation = opts.approvalConversation
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
@@ -1754,7 +1758,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			g.policy = eff
 			gate = g
 			g.workingDir = opts.WorkingDir
-			g.conversation = approvalConversation()
+			g.conversation = opts.approvalConversation
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			settingsJSON = g.settingsJSON(exe, false)
@@ -2118,6 +2122,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 	// loop exit indistinguishably from clean EOF, silently ending the
 	// session. The sc.Err() check below now surfaces that instead.
 	sc.Buffer(make([]byte, 0, 64*1024), maxUserTurnBytes)
+	contextOwner := opts.approvalConversation
+	if contextOwner == "" && opts.ResumeID != ResumeLatest {
+		contextOwner = opts.ResumeID
+	}
+	contextTurn := contextmanifest.NextSequence(contextOwner) - 1
 	for sc.Scan() {
 		line := strings.TrimSpace(sc.Text())
 		if line == "" {
@@ -2165,7 +2174,11 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 			(t.Text == "" && len(t.Images) == 0) {
 			continue
 		}
+		if !opts.Incognito {
+			contextTurn++
+		}
 		if err := privacyPreflight(opts, "claude", t.Text, true); err != nil {
+			captureDeniedContext(opts, "claude", contextOwner, opts.ResumeID, t.Text, contextTurn)
 			emit(ChatEvent{Event: "error", Ts: time.Now().UTC().Format(time.RFC3339), Message: err.Error()})
 			continue
 		}
@@ -2198,6 +2211,9 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		// from the pump can name it (seed kept separate from the user's
 		// own text -- that separation IS the bisect).
 		rec.recordTurn(t.Text, injectedSeed)
+		if !opts.Incognito {
+			captureClaudeContext(opts, contextOwner, contextTurn, t.Text, turnText, injectedSeed)
+		}
 		msg, err := claudeUserMessage(turnText, paths)
 		if err != nil {
 			continue
@@ -2240,6 +2256,35 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 		emit(ChatEvent{Event: "error",
 			Ts:      time.Now().UTC().Format(time.RFC3339),
 			Message: "chat: could not read your message (" + err.Error() + "); it may be too large"})
+	}
+}
+
+func captureClaudeContext(opts ChatOpts, owner string, turnSeq int, userText, requestText, injectedSeed string) {
+	if owner == "" || turnSeq < 1 {
+		return
+	}
+	sessionID := opts.ResumeID
+	if sessionID == ResumeLatest {
+		sessionID = ""
+	}
+	m := contextmanifest.New(owner, sessionID, turnSeq, "claude", opts.Model, opts.Effort,
+		opts.Project, opts.Account, len([]byte(requestText)))
+	m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "task",
+		fmt.Sprintf("turn:%d", turnSeq), userText, opts.Project, opts.Account, "user",
+		&contextmanifest.Ref{Kind: "transcript", ID: owner}))
+	if injectedSeed != "" {
+		m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "prior_summary",
+			fmt.Sprintf("compaction-seed:%d", turnSeq), injectedSeed, opts.Project, opts.Account, "mission", nil))
+		for i, unknown := range m.Unknown {
+			if unknown == "compaction_summary" {
+				m.Unknown = append(m.Unknown[:i], m.Unknown[i+1:]...)
+				break
+			}
+		}
+	}
+	m.Entries = append(m.Entries, contextmanifest.ProjectEntries(opts.WorkingDir, opts.Project, opts.Account)...)
+	if _, err := contextmanifest.Write(m); err != nil {
+		contextmanifest.RecordFailure(owner, turnSeq, err)
 	}
 }
 

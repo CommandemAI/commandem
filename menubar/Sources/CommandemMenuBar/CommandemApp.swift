@@ -817,6 +817,15 @@ struct CommandemApp: App {
             NSApp.activate(ignoringOtherApps: true)
             return
         }
+        if url.scheme == "commandem", url.host == "context" {
+            let parts = url.pathComponents.dropFirst()
+            guard let owner = parts.first, !owner.isEmpty else { return }
+            model.pendingContextOwner = owner
+            model.pendingContextTurn = parts.count > 1 ? Int(parts[1]) : nil
+            model.pendingWindowCommand = "context"
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }

@@ -6850,25 +6850,38 @@ unit_kind = "task"
   id = "m-3161d944"
   design = "docs/design-531-knowledge-context-inspector.md"
   title = "Build Knowledge and Context inspector with retrieval provenance"
-  status = "next"
+  status = "done"
   note = "Trigger: Commandem measures retrieval quality and records chats, directives, memories, tools, and handoffs, but it cannot show the exact information boundary delivered to a model turn. Mechanism: missing, stale, conflicting, truncated, or injected context can alter work while post-hoc explanations cannot distinguish what was available, considered, delivered, or explicitly referenced. Change: capture a bounded redacted context manifest at the request boundary and inspect source identity, revision, permission, retrieval/ranking, precedence, token budget, truncation, and quarantine. Effect to prove: a run's delivered context is reproducible without secrets, omissions are visible, and a suspected context mechanism can be converted into a controlled add/remove experiment rather than asserted from correlation."
   campaign = "Make unattended execution provably safe"
   issue = 0
 
   [[mission.task]]
     title = "Define available, considered, delivered, and explicitly referenced context states"
+    done = true
 
   [[mission.task]]
     title = "Capture bounded redacted context manifests at the model-request boundary"
+    done = true
 
   [[mission.task]]
     title = "Build source, revision, permission, rank, precedence, token, and truncation inspection"
+    done = true
 
   [[mission.task]]
     title = "Verify injection, conflict, compaction, cache, reranking, secret, and legacy cases"
+    done = true
 
   [[mission.task]]
     title = "Add Fork as experiment into a frozen context contrast in Experiments"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex implementation in final verification — Trigger: Replay and Experiments could not prove the exact information boundary assembled for one model turn. Evidence: request construction was split across unattended and interactive paths, provider-owned additions were unobservable, and memory retrieval discarded non-selected candidates. Mechanism: no stable bounded artifact existed at the request boundary. Change in verification: schema-v1 redacted manifests, stable run/conversation ownership, delivered/considered/available provenance, Replay and chat entry points, one-document inspector, and frozen no-spend context contrasts. Focused Go tests and 28 Swift tests pass; 153 snapshots rendered and the 1080x700 Context view was inspected. Status remains now until the complete release gate passes."
+    at = "2026-09-23T17:57:04Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 shipped — Change: schema-v1 private context manifests now capture Commandem-owned request assembly across autopilot, orchestrate, runner, and interactive Claude/Codex/Gemini/Antigravity/local turns; Replay and chat open the one-document inspector; selected sources freeze into no-spend Experiments drafts. Effect: delivered, considered, and available context is reproducible with stable run/conversation identity, while provider prompts, provider file reads, cognitive use, and compaction remain explicit unknowns. Verification: go test ./..., go vet ./..., and go build ./... passed; the full Swift suite passed 1,534 tests with 31 intentional skips; 153 snapshots rendered; 44g-context was visually inspected at 1080x700 without clipping. Capture is bounded/redacted, permissions are 0600, the measured write-path target is under 5 ms, and read/write failures remain visible without blocking model work. Confidence: high for Commandem-owned request provenance and descriptive context contrasts; no causal effect is claimed until an experiment actually runs."
+    at = "2026-09-23T18:00:21Z"
 
 [[mission]]
   id = "m-c5179ff7"

@@ -34,6 +34,7 @@ final class ChatMessageRowTests: XCTestCase {
                      busy: Bool = false,
                      toolExpanded: Bool = false,
                      userIndex: Int? = nil,
+                     contextTurn: Int? = nil,
                      actionsTag: String = "a") -> ChatMessageRow {
         ChatMessageRow(message: message,
                        bubbleColorName: bubbleColorName,
@@ -43,6 +44,7 @@ final class ChatMessageRowTests: XCTestCase {
                        busy: busy,
                        toolExpanded: toolExpanded,
                        userIndex: userIndex,
+                       contextTurn: contextTurn,
                        actions: Self.actions(tag: actionsTag))
     }
 
@@ -54,6 +56,11 @@ final class ChatMessageRowTests: XCTestCase {
         let b = row(message: m, userIndex: 3, actionsTag: "second")
         XCTAssertEqual(a, b,
                        "identical value data must compare equal even with different closures; otherwise every parent re-render re-runs every row body")
+    }
+
+    func testNotEqualWhenContextTurnChanges() {
+        let m = CommandemChat.ChatMessage(role: "user", text: "ship it")
+        XCTAssertNotEqual(row(message: m, contextTurn: 1), row(message: m, contextTurn: 2))
     }
 
     func testNotEqualWhenMessageDiffers() {

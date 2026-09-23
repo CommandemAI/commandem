@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -192,6 +193,33 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 			parent = approvalID
 		}
 		add(replayEvent{ID: "run:" + runID + ":started", TS: out.Run.StartedAt, Source: "agents", Kind: "phase", Actor: "commandem", Parent: parent, Grade: "observed", Relation: "authorized-effect", Summary: "run started"})
+	}
+	manifestStart := time.Now()
+	manifests, manifestErr := contextmanifest.List(runID)
+	for _, failure := range contextmanifest.Failures(runID) {
+		out.Limits = append(out.Limits, replayLimit{Code: "manifest_write_failed",
+			Detail: fmt.Sprintf("turn %d context capture failed: %s", failure.TurnSeq, failure.Error)})
+	}
+	if manifestErr != nil {
+		out.Sources["context"] = replaySource{CapturedAt: now, Error: manifestErr.Error()}
+		out.Limits = append(out.Limits, replayLimit{Code: "manifest_read_failed", Detail: manifestErr.Error()})
+	} else if len(manifests) == 0 {
+		out.Sources["context"] = replaySource{CapturedAt: now, DurationMS: time.Since(manifestStart).Milliseconds()}
+		out.Limits = append(out.Limits, replayLimit{Code: "context_manifest_missing", Detail: "this run predates request-boundary context capture or capture was unavailable"})
+	} else {
+		latest := manifests[len(manifests)-1]
+		ref := fmt.Sprintf("commandem://context/%s/%d", runID, latest.TurnSeq)
+		out.ContextManifestRef = &ref
+		for _, manifest := range manifests {
+			parent := "run:" + runID + ":started"
+			id := fmt.Sprintf("run:%s:context:%d", runID, manifest.TurnSeq)
+			add(replayEvent{ID: id, TS: manifest.CapturedAt, Source: "context", Kind: "context_manifest",
+				Actor: "commandem", Parent: parent, Grade: "observed", Relation: "structural",
+				Summary: fmt.Sprintf("turn %d context: %d captured source(s), %d estimated tokens", manifest.TurnSeq, len(manifest.Entries), manifest.TokenEstimate),
+				Ref:     &replayRef{Kind: "context_manifest", ID: fmt.Sprintf("%s/%d", runID, manifest.TurnSeq), URL: fmt.Sprintf("commandem://context/%s/%d", runID, manifest.TurnSeq)},
+				Detail:  map[string]any{"unknown": manifest.Unknown, "limits": manifest.Limits}})
+		}
+		out.Sources["context"] = replaySource{CapturedAt: now, DurationMS: time.Since(manifestStart).Milliseconds(), Count: len(manifests)}
 	}
 	if out.Run.LimitAction != "" {
 		add(replayEvent{ID: "run:" + runID + ":limit", TS: out.Run.StartedAt, Source: "agents", Kind: "limit", Actor: "commandem", Parent: "run:" + runID + ":started", Grade: "observed", Relation: "authorized-effect", Summary: "quota action " + out.Run.LimitAction + " from " + out.Run.LimitRuleSource, Detail: map[string]any{"window": out.Run.QuotaWindow, "reset_at": out.Run.QuotaResetAt, "rule_revision": out.Run.LimitRuleRevision}})

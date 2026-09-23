@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/localchat"
@@ -290,6 +291,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	var cancelTurn context.CancelFunc
 	var pending [][]byte
 	pendingBytes := 0
+	turnSeq := contextmanifest.NextSequence(opts.approvalConversation) - 1
 	for lines != nil || cancelTurn != nil || len(pending) > 0 {
 		if cancelTurn == nil && len(pending) > 0 {
 			line := pending[0]
@@ -321,7 +323,9 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				decisions = make(chan decisionLine, 16)
 				turnOpts.approvalDecisions = decisions
 			}
-			go func(roadmapRef string) {
+			turnSeq++
+			seq := turnSeq
+			go func(roadmapRef, prompt string, sequence int) {
 				// Publish the terminal only from the owner loop. Otherwise a
 				// Stop between a vendor result and this completion can emit
 				// both success and interrupted for the same desktop turn.
@@ -333,12 +337,30 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 						emit(e)
 					}
 				}
-				next, err := runAgentTurn(turnCtx, agent, turnOpts, sid, msg.Text, emitTurn)
+				var manifest contextmanifest.Manifest
+				var next string
+				err := privacyPreflight(turnOpts, agent.Name(), prompt, agent.Name() != "local")
+				if err != nil {
+					captureDeniedContext(turnOpts, agent.Name(), turnOpts.approvalConversation, sid, prompt, sequence)
+				} else {
+					manifest = captureInteractiveContext(turnOpts, agent.Name(), prompt, sid, sequence)
+					next, err = runAgentTurnPreflighted(turnCtx, agent, turnOpts, sid, prompt, emitTurn)
+				}
+				providerSession := next
+				if providerSession == "" {
+					providerSession = sid
+				}
+				if providerSession != "" && providerSession != manifest.SessionID {
+					manifest.SessionID = providerSession
+					if _, writeErr := contextmanifest.Write(manifest); writeErr != nil {
+						contextmanifest.RecordFailure(manifest.RunID, sequence, writeErr)
+					}
+				}
 				if turnCtx.Err() != nil {
 					err = fmt.Errorf("%s: turn interrupted; the conversation is retained", agent.Name())
 				}
 				done <- completion{sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
-			}(msg.RoadmapRef)
+			}(msg.RoadmapRef, msg.Text, seq)
 		}
 		select {
 		case <-ctx.Done():
@@ -418,6 +440,47 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	return <-readErr
 }
 
+func captureInteractiveContext(opts ChatOpts, agentName, prompt, sessionID string, turnSeq int) contextmanifest.Manifest {
+	owner := opts.approvalConversation
+	if owner == "" {
+		owner = sessionID
+	}
+	if owner == "" || turnSeq < 1 {
+		return contextmanifest.Manifest{}
+	}
+	m := contextmanifest.New(owner, sessionID, turnSeq, agentName, opts.Model, opts.Effort,
+		opts.Project, opts.Account, len([]byte(prompt)))
+	m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "task",
+		fmt.Sprintf("turn:%d", turnSeq), prompt, opts.Project, opts.Account, "user",
+		&contextmanifest.Ref{Kind: "transcript", ID: owner}))
+	m.Entries = append(m.Entries, contextmanifest.ProjectEntries(opts.WorkingDir, opts.Project, opts.Account)...)
+	if _, err := contextmanifest.Write(m); err != nil {
+		contextmanifest.RecordFailure(owner, turnSeq, err)
+	}
+	return m
+}
+
+func captureDeniedContext(opts ChatOpts, agentName, owner, sessionID, prompt string, turnSeq int) {
+	if owner == "" || turnSeq < 1 || opts.Incognito {
+		return
+	}
+	if sessionID == ResumeLatest {
+		sessionID = ""
+	}
+	m := contextmanifest.New(owner, sessionID, turnSeq, agentName, opts.Model, opts.Effort,
+		opts.Project, opts.Account, 0)
+	entry := contextmanifest.TextEntry("considered", "task", fmt.Sprintf("turn:%d", turnSeq),
+		prompt, opts.Project, opts.Account, "user", &contextmanifest.Ref{Kind: "transcript", ID: owner})
+	entry.Content = ""
+	entry.Permission = "denied"
+	entry.Exclusion = "denied"
+	m.Entries = append(m.Entries, entry)
+	m.Limits = append(m.Limits, contextmanifest.Limit{Code: "privacy_gate_blocked", Detail: "the request was refused before provider launch"})
+	if _, err := contextmanifest.Write(m); err != nil {
+		contextmanifest.RecordFailure(owner, turnSeq, err)
+	}
+}
+
 // runAgentTurn runs one resume-per-turn invocation: spawn, stream-map its events
 // to the client, and return the session id to resume next turn. The session id
 // is stamped onto the turn's result event so the client tracks it.
@@ -425,6 +488,10 @@ func runAgentTurn(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID,
 	if err := privacyPreflight(opts, agent.Name(), text, agent.Name() != "local"); err != nil {
 		return "", err
 	}
+	return runAgentTurnPreflighted(ctx, agent, opts, resumeID, text, emit)
+}
+
+func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts, resumeID, text string, emit func(ChatEvent)) (string, error) {
 	release, err := acquireAgentTurnSlot(ctx, agent.Name(), opts, emit)
 	if err != nil {
 		return "", err

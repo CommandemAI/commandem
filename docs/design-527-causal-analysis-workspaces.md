@@ -1,9 +1,9 @@
 # Missions 528-531 design: causal analysis workspaces
 
-Status: shared product contract established. Run Replay (528), Experiments
-(529), and Automations (530) are shipped; Knowledge & Context (531) remains the
-open implementation boundary. See each first-slice spec and its implementation
-record for verified scope.
+Status: shipped. Run Replay (528), Experiments (529), Automations (530), and
+Knowledge & Context (531) now share the connected causal-analysis contract.
+See each workspace's implementation record for verified scope and explicit
+unknowns.
 
 ## Mission mapping
 
@@ -158,6 +158,9 @@ No schedule silently widens execution authority. A trigger that only stages a
 plan remains visually distinct from one authorized to dispatch work.
 
 ## Mission 531: Knowledge & Context inspector
+
+Status: shipped. The implementation and provider-owned unknowns are recorded in
+`docs/design-531-knowledge-context-inspector.md`.
 
 The inspector reconstructs the information boundary for one model turn or run.
 It distinguishes four sets:
