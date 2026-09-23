@@ -12,7 +12,7 @@ import (
 
 // RegistryRevision is recorded with every posture derived from the bundled
 // provider-policy facts. Updating a fact requires a new revision.
-const RegistryRevision = "2026-09-23.1"
+const RegistryRevision = "2026-09-23.2"
 
 const AnthropicModelImprovementURL = "https://claude.ai/settings/data-privacy-controls"
 

@@ -319,21 +319,26 @@ Privacy suite remains a mandatory system gate.
 
 ## Implementation record
 
-The Anthropic correctness baseline is implemented in registry revision
-`2026-09-23.1`. `internal/privacy/provider_postures.json` is the shipped data
+The provider correctness baseline is implemented in registry revision
+`2026-09-23.2`. `internal/privacy/provider_postures.json` is the shipped data
 source; it records product/auth family, posture, first-party evidence URL and
 revision, the observed fact, review time, retention caveats, settings URL, and
 an expiry. The loader validates identities, statuses, evidence completeness,
 timestamps, HTTPS sources, and revision agreement. Unknown identities and
 expired or invalid evidence fail closed to `unknown`.
 
-`doctor` and the node startup disclosure now derive their Anthropic result from
-that registry. Consumer subscription auth remains `unknown` because Commandem
+The registry includes Anthropic consumer/commercial, OpenAI consumer/business/API,
+and Gemini paid/unpaid API facts. `doctor` and the node startup disclosure now
+derive their Anthropic result from that registry. Consumer subscription auth remains `unknown` because Commandem
 cannot inspect Model Improvement; commercial API auth is
 `verified_no_training` only while its qualified first-party evidence is
-current. Tests pin both decisions, the expiry downgrade, unrecognized-family
-behavior, and defensive registry reads. OpenAI, Gemini, and local baselines are
-still to be added before Profile binding begins.
+current. OpenAI consumer is likewise unknown until attested; business/API facts
+are qualified verified defaults. Gemini unpaid API is training-eligible (with
+the documented regional exception retained as a caveat), while paid API is a
+qualified verified default with explicit retention caveats. Tests pin every
+baseline, expiry downgrade, unrecognized-family behavior, and defensive
+registry reads. Local transport validation remains part of the gate rather than
+a provider-label shortcut.
 
 ## Acceptance gates
 
