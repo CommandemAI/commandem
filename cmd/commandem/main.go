@@ -12,6 +12,7 @@ package main
 import (
 	"os"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/log"
 )
@@ -22,5 +23,6 @@ func main() {
 	} else if purged > 0 {
 		log.Infof("incognito crash cleanup purged %d abandoned session(s)", purged)
 	}
+	agents.OnAuthFailure = alertAuthFailure
 	os.Exit(execute(os.Args[1:]))
 }

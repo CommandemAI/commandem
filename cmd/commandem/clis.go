@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -77,6 +78,8 @@ func cliInstalledVersion(bin string) string {
 // models response; only touching it surfaced that.
 func cliCanary(name string) string {
 	switch name {
+	case "claude":
+		return claudeCanary()
 	case "codex":
 		if _, err := os.Stat(os.ExpandEnv("$HOME/.codex/auth.json")); err != nil {
 			return "not logged in (codex login)"
@@ -96,6 +99,91 @@ func cliCanary(name string) string {
 		}
 	}
 	return ""
+}
+
+// claudeCanary answers "can an unattended claude run authenticate right now?".
+// `claude auth status` cannot: it kept reporting loggedIn while every run failed
+// with "OAuth session expired and could not be refreshed" (2026-09-23). So it
+// first reads the evidence runs already produced, then makes one tiny live call.
+func claudeCanary() string {
+	if note := recentClaudeAuthFailure(6 * time.Hour); note != "" {
+		return note
+	}
+	bin := claudebin.Path()
+	if bin == "" {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	probe := exec.CommandContext(ctx, bin, "-p", "Reply with the single word ok.",
+		"--model", "haiku", "--max-turns", "1", "--output-format", "json",
+		"--no-session-persistence")
+	probe.Env = claudebin.CleanEnv()
+	out, err := probe.CombinedOutput()
+	return classifyClaudeProbe(out, err, ctx.Err())
+}
+
+// classifyClaudeProbe is the pure half of claudeCanary. claude -p reports
+// failures with is_error (and prose in result) even on subtype "success", so
+// the exit code alone is not the verdict.
+func classifyClaudeProbe(out []byte, runErr, ctxErr error) string {
+	var res struct {
+		IsError bool   `json:"is_error"`
+		Result  string `json:"result"`
+	}
+	parsed := json.Unmarshal(lastJSONLine(out), &res) == nil
+	text := strings.TrimSpace(string(out))
+	if parsed {
+		text = res.Result
+	}
+	if agents.IsAuthFailure(string(out)) {
+		return "sign-in expired: " + agents.SignInFix("claude")
+	}
+	if ctxErr != nil {
+		return "live probe timed out (claude did not answer in 60s)"
+	}
+	if runErr != nil || !parsed || res.IsError {
+		if len(text) > 160 {
+			text = text[:160] + "..."
+		}
+		return "live probe failed: " + text
+	}
+	return ""
+}
+
+func lastJSONLine(out []byte) []byte {
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := strings.TrimSpace(lines[i]); strings.HasPrefix(l, "{") {
+			return []byte(l)
+		}
+	}
+	return nil
+}
+
+// recentClaudeAuthFailure reports a claude run that failed on sign-in within
+// window, unless a later claude run succeeded (the sign-in was since fixed).
+func recentClaudeAuthFailure(window time.Duration) string {
+	store, err := agents.LoadStore()
+	if err != nil {
+		return ""
+	}
+	var lastFail, lastOK time.Time
+	for _, r := range store.ListRuns() {
+		if r.Agent != "" && r.Agent != "claude" {
+			continue
+		}
+		switch {
+		case r.Phase == agents.Failed && agents.IsAuthFailure(r.Err) && r.EndedAt.After(lastFail):
+			lastFail = r.EndedAt
+		case r.Phase == agents.Done && r.EndedAt.After(lastOK):
+			lastOK = r.EndedAt
+		}
+	}
+	if lastFail.IsZero() || time.Since(lastFail) > window || lastOK.After(lastFail) {
+		return ""
+	}
+	return "runs failing on sign-in since " + lastFail.Local().Format("15:04") + ": " + agents.SignInFix("claude")
 }
 
 func cmdCLIs(cmd *cobra.Command, _ []string) int {

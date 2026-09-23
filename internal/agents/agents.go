@@ -1076,13 +1076,12 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		// reports the failure; fall back to stderr for OS-level or
 		// claude-startup failures.
 		if errMsg != "" {
-			return "", sessionID, cost, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+			return "", sessionID, cost, claudeRunFailure(mode, errMsg)
 		}
-		return "", sessionID, cost, fmt.Errorf("claude (%s) failed: %s",
-			mode, strings.TrimSpace(stderr.String()))
+		return "", sessionID, cost, claudeRunFailure(mode, strings.TrimSpace(stderr.String()))
 	}
 	if errMsg != "" {
-		return "", sessionID, cost, fmt.Errorf("claude (%s) failed: %s", mode, errMsg)
+		return "", sessionID, cost, claudeRunFailure(mode, errMsg)
 	}
 	// claude exited cleanly but we couldn't read its whole stream (e.g. a
 	// line past the 8MB cap): the result is incomplete, so fail loudly
