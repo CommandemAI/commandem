@@ -74,6 +74,32 @@ final class AgentAccountProfilesTests: XCTestCase {
         }
     }
 
+    func testPrivacyPostureDecodesEvidenceAndAttestation() throws {
+        let account = try JSONDecoder().decode(
+            AgentAccountProfiles.Account.self,
+            from: Data(#"{"name":"work","managed":true,"product_family":"consumer","attestation":"attested_no_training","data_use":{"status":"attested_no_training","reason":"current_account_attestation","registry_revision":"2026-09-23.2","expires_at":"2026-12-22T00:00:00Z","attested_at":"2026-09-23T00:00:00Z","valid_until":"2026-10-23T00:00:00Z","evidence":[{"source_url":"https://example.test/policy","source_revision":"rev-1","observed_fact":"Account control exists."}],"retention_caveats":["Safety review remains separate."],"settings_url":"https://example.test/settings"}}"#.utf8))
+        XCTAssertEqual(account.productFamily, "consumer")
+        XCTAssertEqual(account.attestation, "attested_no_training")
+        XCTAssertEqual(account.dataUse.status, "attested_no_training")
+        XCTAssertEqual(account.dataUse.registryRevision, "2026-09-23.2")
+        XCTAssertEqual(account.dataUse.evidence.first?.sourceRevision, "rev-1")
+        XCTAssertEqual(account.dataUse.retentionCaveats, ["Safety review remains separate."])
+    }
+
+    func testPrivacyUpdateArgumentsAreExplicitAndBounded() {
+        XCTAssertEqual(
+            AgentAccountProfiles.privacyArguments(
+                provider: "codex", account: "work", productFamily: "consumer",
+                attestation: "no_training", validityDays: 30),
+            ["account", "--agent", "codex", "privacy", "work",
+             "--product-family", "consumer", "--attestation", "no_training",
+             "--valid-for", "720h", "--json"])
+        XCTAssertTrue(AgentAccountProfiles.permitsAttestation(
+            provider: "codex", productFamily: "consumer"))
+        XCTAssertFalse(AgentAccountProfiles.permitsAttestation(
+            provider: "gemini", productFamily: "unpaid_api"))
+    }
+
     func testDefaultAccountPreservesExistingCommandContract() {
         XCTAssertFalse(ProviderAccountView.launchArguments("codex").contains("--account"))
         XCTAssertFalse(CommandemChat.launchArguments(
