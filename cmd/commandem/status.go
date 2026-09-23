@@ -143,6 +143,9 @@ func humanHistoryEvent(event string) string {
 
 func humanReceipt(r agents.Receipt) string {
 	s := fmt.Sprintf("%s run finished (%s", r.Kind, r.Reason)
+	if r.Account != "" {
+		s += ", account " + r.Account
+	}
 	if r.Turns > 0 {
 		s += fmt.Sprintf(", %d turns", r.Turns)
 	}

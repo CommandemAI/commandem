@@ -53,6 +53,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	readOnly, _ := cmd.Flags().GetBool("read-only")
 	model, _ := cmd.Flags().GetString("model")
 	agentName, _ := cmd.Flags().GetString("agent")
+	accountName, _ := cmd.Flags().GetString("account")
 	effort, _ := cmd.Flags().GetString("effort")
 	verifyGuard, _ := cmd.Flags().GetBool("verify-guard")
 	allowStr, _ := cmd.Flags().GetString("allow")
@@ -266,7 +267,7 @@ func cmdConduct(cmd *cobra.Command, args []string) int {
 	}
 	results, rerr := runAcrossProjects(ctx, assignments, acrossRunOpts{
 		fanout: fanout, maxTurns: maxTurns, maxBudget: maxBudget,
-		agent: agentName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
+		agent: agentName, account: accountName, model: model, effort: effort, verifyCmd: verifyCmd, verifyGuard: verifyGuard,
 		allow: allowList, kind: "conduct", branchTag: "conduct", role: workerRole, readOnly: readOnly,
 	})
 	if rerr != nil {

@@ -43,7 +43,7 @@ func TestReceiptJoinKeysRoundTrip(t *testing.T) {
 
 	if err := AppendReceipt(Receipt{
 		Project: "p", Reason: "verified",
-		RunID: "1700000000-abcd", SessionID: "sess-1234-uuid",
+		RunID: "1700000000-abcd", SessionID: "sess-1234-uuid", Account: "work",
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -54,5 +54,8 @@ func TestReceiptJoinKeysRoundTrip(t *testing.T) {
 	if got[0].RunID != "1700000000-abcd" || got[0].SessionID != "sess-1234-uuid" {
 		t.Errorf("join keys did not round-trip: run_id=%q session_id=%q",
 			got[0].RunID, got[0].SessionID)
+	}
+	if got[0].Account != "work" {
+		t.Errorf("account did not round-trip: %q", got[0].Account)
 	}
 }

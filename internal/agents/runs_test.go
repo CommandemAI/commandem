@@ -196,7 +196,7 @@ func TestRunsRoundTripAndQuery(t *testing.T) {
 	}
 
 	r1 := &AgentRun{RunID: NewRunID(), Project: "A", Task: "t1",
-		Mode: "plan", Phase: Queued, Unattended: true,
+		Mode: "plan", Account: "work", Phase: Queued, Unattended: true,
 		EnqueuedAt: time.Now().UTC()}
 	r2 := &AgentRun{RunID: NewRunID(), Project: "B", Task: "t2",
 		Phase: AwaitingApproval, EnqueuedAt: time.Now().UTC()}
@@ -216,7 +216,7 @@ func TestRunsRoundTripAndQuery(t *testing.T) {
 	}
 	got := s2.GetRun(r1.RunID)
 	if got == nil || got.Project != "A" || got.Phase != Queued ||
-		!got.Unattended || got.Mode != "plan" {
+		!got.Unattended || got.Mode != "plan" || got.Account != "work" {
 		t.Errorf("r1 round-trip mismatch: %+v", got)
 	}
 	if q := s2.RunsByPhase(Queued); len(q) != 1 || q[0].RunID != r1.RunID {

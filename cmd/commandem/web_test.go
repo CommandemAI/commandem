@@ -443,7 +443,7 @@ func TestWebQueueEnrichedRunFields(t *testing.T) {
 	started := time.Date(2026, 7, 1, 12, 30, 0, 0, time.UTC)
 	if err := store.PutRun(&agents.AgentRun{
 		RunID: "1000-aaaaaa", Project: "alpha", Task: "refactor the frobnicator",
-		Phase: agents.Executing, Kind: "orchestrate", OutTokens: 1234,
+		Phase: agents.Executing, Kind: "orchestrate", Account: "work", OutTokens: 1234,
 		EnqueuedAt: started.Add(-time.Minute), StartedAt: started,
 	}); err != nil {
 		t.Fatal(err)
@@ -480,6 +480,9 @@ func TestWebQueueEnrichedRunFields(t *testing.T) {
 	}
 	if exec["kind"] != "orchestrate" {
 		t.Errorf("kind = %v, want orchestrate", exec["kind"])
+	}
+	if exec["account"] != "work" {
+		t.Errorf("account = %v, want work", exec["account"])
 	}
 	if got := exec["out_tokens"]; got != float64(1234) {
 		t.Errorf("out_tokens = %v, want 1234", got)

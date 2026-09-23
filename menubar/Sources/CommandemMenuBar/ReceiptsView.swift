@@ -133,6 +133,9 @@ struct ReceiptRow: View, Equatable {
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
                 Spacer()
+                if let account = r.account, !account.isEmpty {
+                    Text("profile=\(account)").font(.caption2).foregroundStyle(.secondary)
+                }
                 Text(r.reasonLabel)
                     .font(.caption).foregroundStyle(receiptReasonColor(r.reason))
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
@@ -204,6 +207,7 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let task: String
     let kind: String
     let model: String?
+    var account: String? = nil
     let reason: String
     let turns: Int?
     let cost_usd: Double?
@@ -217,7 +221,7 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     var id: String { finished_at + project + task }
 
     func matches(_ lowercasedQuery: String) -> Bool {
-        let fields: [String?] = [project, reason, task, model, run_id, branch]
+        let fields: [String?] = [project, reason, task, model, account, run_id, branch]
         return fields
             .compactMap { $0?.lowercased() }
             .contains { $0.contains(lowercasedQuery) }

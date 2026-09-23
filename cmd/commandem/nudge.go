@@ -54,15 +54,21 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 	maxBudget, _ := cmd.Flags().GetFloat64("max-budget-usd")
 	model, _ := cmd.Flags().GetString("model")
 	effort, _ := cmd.Flags().GetString("effort")
+	accountName, _ := cmd.Flags().GetString("account")
 
 	cfg, code := resolveConfig(args[0])
 	if code != 0 {
 		return code
 	}
+	selected, err := resolveDispatchAccount("claude", accountName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
 
 	// Ownership gate: commandem can nudge only a session it can resume by id (its
 	// last chat here IS the newest transcript). External / absent -> adopt-only.
-	owned := claude.OwnedSessionID(cfg.WorkingDir, lastChatSession(cfg.Name))
+	owned := claude.OwnedSessionIDAt(selected.Home, cfg.WorkingDir, lastChatSession(cfg.Name))
 	if owned == "" {
 		fmt.Fprintf(os.Stderr,
 			"commandem: no polaris-owned session to nudge in %s -- it's external (raw claude / an IDE) or absent.\n"+
@@ -79,7 +85,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		// standing goal, classify the agent's last reply. Falls back to the
 		// legacy generic line if the transcript is unreadable.
 		continuation = defaultNudge
-		if p, ok := claude.SessionPath(cfg.WorkingDir, owned); ok {
+		if p, ok := claude.SessionPathAt(selected.Home, cfg.WorkingDir, owned); ok {
 			turns := claude.TailTurns(p, 40)
 			goal, lastAssistant := "", ""
 			for i := len(turns) - 1; i >= 0; i-- {
@@ -154,8 +160,8 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		}
 		// RunTurn applies the RiskyToolDenylist floor + the per-turn single-flight
 		// quota flock; allowWeb=false and a nil allowlist keep the full floor.
-		result, session, cost, err := agents.RunTurn(
-			ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resumeID, memLimit, false, nil)
+		result, session, cost, err := agents.RunTurnWithAccount(
+			ctx, cfg.WorkingDir, task, "bypassPermissions", model, effort, resumeID, memLimit, false, nil, selected.Name, selected.Home)
 		totalCost += cost
 		if err != nil {
 			if strings.Contains(err.Error(), "No conversation found") {

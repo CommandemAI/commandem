@@ -742,7 +742,12 @@ func TranscriptTail(path string, n int, maxBytes int64) ([]Turn, error) {
 // callers pairing it with TranscriptTail get zero turns for those and
 // should degrade to "no activity".
 func NewestSessionFile(workingDir string) (path string, mod time.Time, ok bool) {
-	dir, found := sessionDir(workingDir)
+	return NewestSessionFileAt("", workingDir)
+}
+
+// NewestSessionFileAt is NewestSessionFile inside one provider Profile.
+func NewestSessionFileAt(configDir, workingDir string) (path string, mod time.Time, ok bool) {
+	dir, found := sessionDirAt(configDir, workingDir)
 	if !found {
 		return "", time.Time{}, false
 	}
@@ -774,10 +779,17 @@ func NewestSessionFile(workingDir string) (path string, mod time.Time, ok bool) 
 // nudge would resume the wrong one. The single ownership rule shared by the
 // snapshot stamp and the `nudge` verb, so they can't drift.
 func OwnedSessionID(workingDir, lastChat string) string {
+	return OwnedSessionIDAt("", workingDir, lastChat)
+}
+
+// OwnedSessionIDAt applies the same ownership test inside one selected
+// Profile, preventing a named-account nudge from resuming a default-account
+// transcript with a coincidentally reused project path.
+func OwnedSessionIDAt(configDir, workingDir, lastChat string) string {
 	if lastChat == "" {
 		return ""
 	}
-	path, _, ok := NewestSessionFile(workingDir)
+	path, _, ok := NewestSessionFileAt(configDir, workingDir)
 	if !ok {
 		return ""
 	}

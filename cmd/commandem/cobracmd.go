@@ -487,6 +487,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {
 				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
+				fs.String("account", "", "Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).")
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("model", "", "Model override (empty = role binding).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
@@ -558,6 +559,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-turns", 25, "Hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 10.0, "Cumulative cost cap across turns (0 = no cap).")
 				fs.String("agent", "", "Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).")
+				fs.String("account", "", "Named provider Profile (empty = inherited default; unknown names fail before spawn).")
 				fs.String("model", "", "Model override (empty = role binding or the explicit agent default).")
 				fs.String("effort", "", "Reasoning effort for the chosen agent (empty = its default).")
 				fs.String("continue", "", "Custom continuation prompt (default nudges toward the goal).")
@@ -588,12 +590,14 @@ func subcommands() []*cobra.Command {
 				fs.Bool("llm", false, "Generate the continuation with a FREE local/on-device model (composed prompt is the fallback; never spends cloud quota).")
 				fs.Int("max-turns", 6, "With --watch, the hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 5.0, "Cumulative cost cap across turns (0 = no cap).")
+				fs.String("account", "", "Named Claude Profile owning the session (empty = inherited default).")
 				fs.String("model", "", "Claude model for the turn (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 			}, cmdNudge)),
 		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
+				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
 				fs.String("goal", "", "Cross-project mode: broadcast this ONE goal to each project selected by --all/--group/--tag (one isolated autopilot run per project).")
 				fs.Bool("all", false, "Cross-project: broadcast --goal to every registered project.")
@@ -618,6 +622,7 @@ func subcommands() []*cobra.Command {
 		withLong(leafCobra("conduct [flags] <goal...>", "Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).",
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
+				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
 				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
 				fs.String("group", "", "Conduct across the projects in this group.")
 				fs.String("tag", "", "Conduct across the projects with this tag.")
@@ -741,6 +746,7 @@ func subcommands() []*cobra.Command {
 				fs.String("budget-runs", "0", "Stop after this many successful runs (0 = unlimited).")
 				fs.Int("workers", 3, fmt.Sprintf("Max queued projects processed concurrently (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("auto-execute", false, "Also EXECUTE awaiting-approval runs (opt-in).")
+				fs.String("account", "", "Fallback named Profile for legacy queued runs without an account; stored run selection wins.")
 				fs.Bool("worktree", false, "Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).")
 				fs.String("verify", "", "Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. \"go test ./...\"). Per-task --verify set at enqueue time takes precedence.")
 				fs.Bool("install", false, "Install + load the launchd agent so the runner survives logout.")

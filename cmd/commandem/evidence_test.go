@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,5 +21,18 @@ func TestEvidenceDecisionsForRunWindow(t *testing.T) {
 	got := evidenceDecisionsFor(run, all)
 	if len(got) != 1 || got[0].Decision != "allow" {
 		t.Fatalf("decisions = %+v", got)
+	}
+}
+
+func TestEvidenceBundleCarriesProfileAttribution(t *testing.T) {
+	b, err := json.Marshal(runEvidenceBundle{
+		Run:     agents.AgentRun{RunID: "run-1", Account: "work"},
+		Receipt: &agents.Receipt{RunID: "run-1", Account: "work"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Count(string(b), `"account":"work"`); got != 2 {
+		t.Fatalf("account attribution occurrences = %d, want run and receipt: %s", got, b)
 	}
 }

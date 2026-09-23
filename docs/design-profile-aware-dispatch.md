@@ -1,6 +1,6 @@
 # Design: profile-aware dispatch
 
-Status: proposed (fable, 2026-09-23); Codex implementation pending. Sits
+Status: implementing (fable + Codex, 2026-09-23). Sits
 ahead of the Privacy suite's slice 2 (`docs/design-545-privacy-suite.md`),
 which binds data-use posture to Profiles and therefore cannot gate a launch
 that does not know its account.
@@ -70,3 +70,18 @@ record carries it.
   with a Loadout fallback, a second run on the fallback account is recorded
   with `failover_from`.
 - `roles`/Loadout binding round-trips the account through `roles --json`.
+
+## Implementation record
+
+The first two slices are implemented. Every unattended entry point now accepts
+`--account`; a queued run retains its explicit selection; runner dispatch
+prefers that stored selection; and an unknown Profile is refused before a
+provider process starts. The resolved non-secret Profile name is carried by
+`AgentRun`, `Receipt`, CLI/web/fleet queue JSON, evidence bundles, the Runs and
+Receipts panes, and Claude's per-account usage cache. Existing callers keep
+their default behavior through compatibility wrappers.
+
+The evidence for this slice is the fake-Codex child-environment test, the
+pre-spawn refusal test, run/receipt persistence tests, queue and evidence JSON
+tests, and the full Go suite. Role/Loadout bindings, explicit quota exhaustion,
+and declared failover remain pending; no automatic identity switch exists.

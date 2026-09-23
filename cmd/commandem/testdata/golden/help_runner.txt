@@ -4,6 +4,7 @@ Usage:
   commandem runner [flags]
 
 Flags:
+      --account string       Fallback named Profile for legacy queued runs without an account; stored run selection wins.
       --auto-execute         Also EXECUTE awaiting-approval runs (opt-in).
       --budget-runs string   Stop after this many successful runs (0 = unlimited). (default "0")
       --from-launchd         Honor a commandem kill stop sentinel by exiting (used by launchd).

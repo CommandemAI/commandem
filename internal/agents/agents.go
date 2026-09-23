@@ -457,6 +457,17 @@ func ExecuteTurn(ctx context.Context, workingDir, task, mode, model, effort stri
 	return runClaudeTurn(ctx, workingDir, task, executeMode(mode), model, effort, "", memLimitMB, false, nil)
 }
 
+// PlanWithAccount and ExecuteTurnWithAccount preserve the queued runner's
+// plan/approve lifecycle while binding both turns to the same Profile.
+func PlanWithAccount(ctx context.Context, workingDir, task, model, effort string, memLimitMB int, account, agentHome string) (string, float64, error) {
+	result, _, cost, err := runClaudeTurnAt(ctx, workingDir, task, "plan", model, effort, "", memLimitMB, false, nil, account, agentHome)
+	return result, cost, err
+}
+
+func ExecuteTurnWithAccount(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int, account, agentHome string) (string, string, float64, error) {
+	return runClaudeTurnAt(ctx, workingDir, task, executeMode(mode), model, effort, "", memLimitMB, false, nil, account, agentHome)
+}
+
 // executeMode resolves a stored mode to the permission mode used for
 // EXECUTION: plan / "" -> acceptEdits (the safe write default); any other mode
 // is forwarded verbatim (the user's explicit choice, still floored by the
@@ -677,6 +688,12 @@ const maxStreamLineBytes = 64 * 1024 * 1024
 func parseAgentRun(r io.Reader, projectName string,
 	record func(project, session string, ev ChatEvent),
 ) (resultText, sessionID, errMsg string, costUSD float64, mcpServers []string, scanErr error) {
+	return parseAgentRunForAccount(r, projectName, "default", record)
+}
+
+func parseAgentRunForAccount(r io.Reader, projectName, account string,
+	record func(project, session string, ev ChatEvent),
+) (resultText, sessionID, errMsg string, costUSD float64, mcpServers []string, scanErr error) {
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	now := time.Now()
@@ -690,7 +707,7 @@ func parseAgentRun(r io.Reader, projectName string,
 		// so the runner quota gate (RunnerShouldPause) sees agent-side
 		// telemetry too -- that was the unblocked premise the probe
 		// confirmed.
-		for _, ev := range mapClaudeEvent(line, now) {
+		for _, ev := range mapClaudeEventForAccount(line, now, account) {
 			switch ev.Event {
 			case "session":
 				if ev.Session != "" {
@@ -771,7 +788,13 @@ func runClaude(ctx context.Context, workingDir, task, mode, model, effort string
 // `--allow` escape hatch (nil for none): the named denylist entries lifted for
 // THIS run, hard-floor entries refused. See EffectiveDenylistWith.
 func RunTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
-	return runClaudeTurn(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow)
+	return RunTurnWithAccount(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, "", "")
+}
+
+// RunTurnWithAccount binds a headless Claude turn to one validated Profile.
+// The empty values preserve the inherited provider default exactly.
+func RunTurnWithAccount(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string, account, agentHome string) (result, session string, costUSD float64, err error) {
+	return runClaudeTurnAt(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, account, agentHome)
 }
 
 // RunSidecar runs a one-shot side query WITHOUT taking the single-flight
@@ -815,6 +838,10 @@ func turnTimeout() time.Duration {
 // result text + session id + cost. runClaude wraps it for the plain
 // (string, error) callers; RunTurn exposes it for the autopilot loop.
 func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
+	return runClaudeTurnAt(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, "", "")
+}
+
+func runClaudeTurnAt(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string, account, agentHome string) (result, session string, costUSD float64, err error) {
 	// Single-flight: agents share the user's Claude quota, so a second
 	// concurrent run (another terminal, a script, the menubar) is
 	// refused with a clear ErrBusy rather than silently doubling the
@@ -824,7 +851,7 @@ func runClaudeTurn(ctx context.Context, workingDir, task, mode, model, effort, r
 		return "", "", 0, lerr
 	}
 	defer release()
-	return runClaudeTurnLocked(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow)
+	return runClaudeTurnLockedAt(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, account, agentHome)
 }
 
 // runClaudeTurnLocked is runClaudeTurn WITHOUT the single-flight Acquire.
@@ -939,6 +966,10 @@ func setupEgressSandbox(name string, args []string, workingDir ...string) (strin
 }
 
 func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string) (result, session string, costUSD float64, err error) {
+	return runClaudeTurnLockedAt(ctx, workingDir, task, mode, model, effort, resumeID, memLimitMB, allowWeb, allow, "", "")
+}
+
+func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, effort, resumeID string, memLimitMB int, allowWeb bool, allow []string, account, agentHome string) (result, session string, costUSD float64, err error) {
 	claudeBin := claudebin.Path()
 	if claudeBin == "" {
 		return "", "", 0, errors.New(claudebin.NotFoundMsg)
@@ -993,7 +1024,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 	// interactive chat MAIN turn spawns separately (chat.go) and is NOT marked
 	// -- a human gates every tool call there. Best-effort floor (an agent with
 	// Bash can strip the env), documented as such in docs/plugin-security.md.
-	cmd.Env = append(append(append(claudeEnv(), "COMMANDEM_AGENT_RUN=1"), egressEnv...), tierEnv...)
+	cmd.Env = append(append(append(claudebin.CleanEnvAt(agentHome), "COMMANDEM_AGENT_RUN=1"), egressEnv...), tierEnv...)
 	reapProcessGroup(cmd)
 	stdout, perr := cmd.StdoutPipe()
 	if perr != nil {
@@ -1011,7 +1042,7 @@ func runClaudeTurnLocked(ctx context.Context, workingDir, task, mode, model, eff
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	resultText, sessionID, errMsg, cost, mcpServers, scanErr := parseAgentRun(stdout, filepath.Base(workingDir), recordRateLimitEvent)
+	resultText, sessionID, errMsg, cost, mcpServers, scanErr := parseAgentRunForAccount(stdout, filepath.Base(workingDir), account, recordRateLimitEvent)
 
 	RecordMCPTools(sessionID, mcpServers)
 
