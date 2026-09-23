@@ -375,7 +375,7 @@ struct WeekView: View {
                             .help("Open \(ref)")
                     }
                     if let runID = item.run_id, !runID.isEmpty {
-                        Button("Receipt") { onOpenReceipt(runID) }.controlSize(.small)
+                        Button("Replay") { onOpenReceipt(runID) }.controlSize(.small)
                     } else {
                         Button("Open") { onOpenProject(item.project) }.controlSize(.small)
                     }

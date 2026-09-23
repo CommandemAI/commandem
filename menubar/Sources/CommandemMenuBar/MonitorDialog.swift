@@ -10,6 +10,7 @@ struct MonitorView: View {
     var previewSelectedID: String? = nil
     var initialScope: CommandemMonitor.Scope? = nil
     var onOpenRuns: (() -> Void)? = nil
+    var onOpenReplay: ((String) -> Void)? = nil
     var onOpenApprovals: (() -> Void)? = nil
     var onOpenReceipt: ((String) -> Void)? = nil
     var onOpenProfiles: (() -> Void)? = nil
@@ -646,6 +647,10 @@ struct MonitorView: View {
             guard let onOpenReceipt else { return }
             dismiss()
             onOpenReceipt(receipt)
+        case .replay(let runID):
+            guard let onOpenReplay else { return }
+            dismiss()
+            onOpenReplay(runID)
         case .externalURL(let raw):
             if let url = URL(string: raw) { NSWorkspace.shared.open(url) }
         case .approvals:

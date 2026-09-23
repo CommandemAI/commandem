@@ -263,6 +263,7 @@ Reconstruct one run's bounded causal timeline from durable runs, transcripts, po
 
 | flag | meaning |
 |---|---|
+| `--compare` | Structurally align a second run without claiming a measured effect. |
 | `--json` | Emit the versioned replay read model. |
 | `--max-events` | Maximum projected events (1-50000). |
 

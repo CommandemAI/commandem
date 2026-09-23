@@ -1,5 +1,5 @@
 // Package sessiontrace reconstructs a structured, replayable timeline from a
-// claude session transcript: the prompts you sent and every tool the agent ran
+// claude session transcript: messages and every tool the agent ran
 // (with its key argument, whether it errored, and how long it took). It is the
 // "what did the agent actually do" inspector -- the data the power-user agent
 // community gets from a hosted tracing UI, recovered natively from the on-disk
@@ -33,7 +33,7 @@ type Event struct {
 	Seq     int           `json:"seq"`
 	TS      time.Time     `json:"ts,omitempty"`
 	Role    string        `json:"role"`             // "user" | "assistant"
-	Kind    string        `json:"kind"`             // "prompt" | "tool"
+	Kind    string        `json:"kind"`             // "prompt" | "assistant" | "tool"
 	Tool    string        `json:"tool,omitempty"`   // tool name when Kind=="tool"
 	Detail  string        `json:"detail,omitempty"` // prompt head, or the tool's key arg
 	IsError bool          `json:"is_error,omitempty"`
@@ -119,13 +119,19 @@ func parseReader(r io.Reader, id string) (Trace, error) {
 
 		blocks, plain := decodeContent(tl.Message)
 
-		// A user turn with plain text (not tool results) is a prompt.
-		if tl.Type == "user" && plain != "" && len(blocks) == 0 {
+		// Plain user and assistant turns are causal messages. Tool-bearing
+		// assistant records continue into block handling below so calls and
+		// results retain their stable identities.
+		if plain != "" && len(blocks) == 0 {
 			seq++
-			tr.Prompts++
+			kind, role := "assistant", "assistant"
+			if tl.Type == "user" {
+				kind, role = "prompt", "user"
+				tr.Prompts++
+			}
 			if len(tr.Events) < maxEvents {
 				tr.Events = append(tr.Events, Event{
-					Seq: seq, TS: ts, Role: "user", Kind: "prompt", Detail: trunc(plain, 120),
+					Seq: seq, TS: ts, Role: role, Kind: kind, Detail: trunc(plain, 120),
 				})
 			}
 			continue
