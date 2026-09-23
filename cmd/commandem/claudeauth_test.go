@@ -65,16 +65,15 @@ func TestTokenAgeThresholdOverride(t *testing.T) {
 	}
 }
 
-// TestClaudeTrainingPosture pins the honest semantics: only an API key (commercial
-// terms) is safe-by-default; BOTH a subscription token AND the common "no env
-// credential" case (an interactive `claude` login, which is still a subscription)
-// are consumer terms -> trained on by default, and we must say we can't verify.
+// TestClaudeTrainingPosture pins the honest semantics: an API key establishes
+// commercial terms, while BOTH a subscription token AND the common "no env
+// credential" case leave the provider-owned consumer setting unknown.
 func TestClaudeTrainingPosture(t *testing.T) {
 	// API key -> commercial terms, certain, no warning.
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "")
 	t.Setenv("ANTHROPIC_API_KEY", "sk-ant-key")
 	if st, detail, fix := claudeTrainingPosture(); st != depOK ||
-		!strings.Contains(detail, "NOT used to train") || fix != "" {
+		!strings.Contains(strings.ToLower(detail), "not used to train") || fix != "" {
 		t.Errorf("api_key posture = (%q,%q,%q), want ok/not-trained/no-fix", st, detail, fix)
 	}
 
@@ -82,9 +81,9 @@ func TestClaudeTrainingPosture(t *testing.T) {
 	t.Setenv("ANTHROPIC_API_KEY", "")
 	t.Setenv("CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-abc")
 	st, detail, fix := claudeTrainingPosture()
-	if st != depWarn || !strings.Contains(detail, "BY DEFAULT") ||
+	if st != depWarn || strings.Contains(detail, "BY DEFAULT") ||
 		!strings.Contains(detail, "CANNOT verify") || !strings.Contains(fix, "data-privacy-controls") {
-		t.Errorf("oauth posture = (%q,%q,%q), want warn + BY DEFAULT + CANNOT verify + opt-out url", st, detail, fix)
+		t.Errorf("oauth posture = (%q,%q,%q), want warn + unknown setting + settings url", st, detail, fix)
 	}
 
 	// No env credential (interactive claude login) is STILL a subscription --
