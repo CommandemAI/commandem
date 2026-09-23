@@ -173,7 +173,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
@@ -1179,6 +1179,11 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-events", 2000, "Maximum projected events (1-50000).")
 				fs.String("compare", "", "Structurally align a second run without claiming a measured effect.")
 			}, cmdReplay),
+		leafCobra("context-inspect <run-or-session-id> [turn]",
+			"Inspect the bounded, redacted context manifest captured at one model-request boundary.",
+			func(fs *pflag.FlagSet) {
+				fs.String("fork-experiment", "", "Freeze a no-spend paired contrast that removes this context entry.")
+			}, cmdContextInspect),
 		withProjectCompletion(leafCobra("limits [test|set] [<project>]",
 			"Show the effective quota-limit rule and each field's source, simulate a quota window, or set the all-project/project rule from JSON on stdin.",
 			func(fs *pflag.FlagSet) {

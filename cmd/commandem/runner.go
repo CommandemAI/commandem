@@ -646,6 +646,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		},
 		Log: func(message string) { logf("run %s: %s", run.RunID, message) },
 	})
+	contextSeq := 0
+	planTurn = withContextCapture(planTurn, binding, turnContextCapture{
+		RunID: func() string { return run.RunID }, Project: cfg.Name, WorkingDir: runDir,
+		FirstTask: run.Task, FirstPrompt: run.Task, Sequence: &contextSeq,
+	})
 	var out string
 	var perr error
 	if run.SessionID != "" && autoExec {
@@ -823,6 +828,10 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	if run.SessionID != "" {
 		execTask, execResume = "Please continue where you left off after the provider quota reset.", run.SessionID
 	}
+	executeTurn = withContextCapture(executeTurn, binding, turnContextCapture{
+		RunID: func() string { return run.RunID }, Project: cfg.Name, WorkingDir: runDir,
+		FirstTask: execTask, FirstPrompt: execTask, Sequence: &contextSeq,
+	})
 	xout, sessionID, execCost, xerr := executeTurn(ctx, execTask, execResume)
 	if sessionID != "" {
 		run.SessionID = sessionID
@@ -840,7 +849,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		if xerr == nil && !agents.StopRequested() {
 			discloseRole(binding, "resume worker execute")
 			var workerCost float64
-			xout, sessionID, workerCost, xerr = roleWorkerTurn(binding, cfg.Name, runDir, run.Effort, resolveMemLimit(cfg), false, nil)(ctx, "Super guidance:\n"+guidance, sessionID)
+			workerTurn := withContextCapture(roleWorkerTurn(binding, cfg.Name, runDir, run.Effort, resolveMemLimit(cfg), false, nil), binding, turnContextCapture{
+				RunID: func() string { return run.RunID }, Project: cfg.Name, WorkingDir: runDir,
+				Sequence: &contextSeq,
+			})
+			xout, sessionID, workerCost, xerr = workerTurn(ctx, "Super guidance:\n"+guidance, sessionID)
 			execCost += workerCost
 		}
 	}

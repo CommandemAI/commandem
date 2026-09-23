@@ -368,6 +368,8 @@ struct CommandemWindowView: View {
     @State private var showAutomations = false
     @State private var replayRunID: String?
     @State private var replayCompareRunID: String?
+    @State private var contextOwner: String?
+    @State private var contextTurn: Int?
     // The unified notification center (phase 138) is hosted as a SUPER-PANE
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
@@ -2557,6 +2559,11 @@ struct CommandemWindowView: View {
             })) {
                 if let replayRunID { ReplayView(model: model, runID: replayRunID, compareRunID: replayCompareRunID) }
             }
+            .sheet(isPresented: Binding(get: { contextOwner != nil }, set: {
+                if !$0 { contextOwner = nil; contextTurn = nil }
+            })) {
+                if let contextOwner { ContextInspectorView(model: model, owner: contextOwner, turn: contextTurn) }
+            }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
             }
@@ -3037,6 +3044,11 @@ struct CommandemWindowView: View {
                 replayCompareRunID = model.pendingReplayCompareID
                 model.pendingReplayRunID = nil
                 model.pendingReplayCompareID = nil
+            case "context":
+                contextOwner = model.pendingContextOwner
+                contextTurn = model.pendingContextTurn
+                model.pendingContextOwner = nil
+                model.pendingContextTurn = nil
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "inbox": showInbox = true
