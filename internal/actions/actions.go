@@ -227,7 +227,11 @@ func OpenCloud(workingDir, name, task string) int {
 		fmt.Fprintln(os.Stderr, "commandem: "+claudebin.NotFoundMsg+". Install Claude Code first.")
 		return 1
 	}
-	bareCmd := "claude --cloud " + shellQuote(task)
+	bareCmd, err := cloudLaunchCommand(task)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: failed to stage the cloud task: %v\n", err)
+		return 1
+	}
 	if inTmux() {
 		return openInTmux(workingDir, name+" (cloud)", bareCmd)
 	}
@@ -245,6 +249,32 @@ func OpenCloud(workingDir, name, task string) int {
 		"commandem: needs a GitHub remote on the repo and the Claude GitHub App (or `/web-setup`) with access to it.\n",
 		name, workingDir)
 	return 0
+}
+
+// cloudLaunchCommand builds the shell command that dispatches a cloud
+// session for a (possibly long) task description. AppleScript's `do script`
+// has an undocumented practical LENGTH limit for its literal argument --
+// verified 2026-09-23: a real ~1.4KB task hung with no `claude` process ever
+// spawned, and a quote-free 1289-char filler string reproduced the identical
+// hang, ruling out a quoting bug. So the task is staged to a temp file and
+// read back by the INNER shell at execution time (never embedded in the
+// AppleScript literal itself, which stays short regardless of task length);
+// the inner shell reads then deletes the file before exec'ing claude, so
+// nothing lingers on disk even though this process's Go code returns long
+// before the spawned Terminal tab actually runs the command.
+func cloudLaunchCommand(task string) (string, error) {
+	tmp, err := os.CreateTemp("", "commandem-cloud-task-*.txt")
+	if err != nil {
+		return "", err
+	}
+	defer tmp.Close()
+	if _, err := tmp.WriteString(task); err != nil {
+		os.Remove(tmp.Name())
+		return "", err
+	}
+	inner := fmt.Sprintf(`T=$(cat %s); rm -f %s; exec claude --cloud "$T"`,
+		shellQuote(tmp.Name()), shellQuote(tmp.Name()))
+	return "sh -c " + shellQuote(inner), nil
 }
 
 // OpenTeleport pulls a cloud session into a local terminal via `claude

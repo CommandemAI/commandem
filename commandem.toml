@@ -7616,4 +7616,11 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: 2026-09-23 16:44 claude OAuth expiry failed unattended runs; only the raw error surfaced and the clis checkup was unarmed with no claude canary. Change: agents.IsAuthFailure at the one claude run-error seam names the fix (commandem model --agent claude --sign-in) and pages once per 30m; clis claude canary reads recent auth-failed runs then makes one haiku call; clis launchd job armed; chatsearch walks every account home (was blind to codex-accounts/<name>). Evidence: unit tests, chatsearch test seen red without the fix. Commit 58dbeede."
   issue = 0
+
+[[mission]]
+  id = "m-fe9b0e9b"
+  title = "Claude Code cloud-session dispatch (open --cloud/--teleport)"
+  status = "done"
+  note = "Trigger: Anthropic gifted $250 in Claude Code cloud-session credits; user asked whether Commandem could initiate them, matching the internal/execsurface pattern (cloud sessions are a third execution surface alongside local runs and Outpost nodes). Shipped: open <pat> --cloud \"<task>\" shells claude --cloud in a real Terminal tab (verified empirically that session CREATION is interactive-only -- -p/--output-format json only work for messaging an EXISTING session, not creating one); open <pat> --teleport pulls a cloud session back via the interactive picker. Bug found and fixed live: AppleScript do script has an undocumented practical length limit (~1.3KB) on its literal argument, unrelated to quoting (a quote-free 1289-char filler reproduced the identical hang) -- fixed by staging the task to a temp file the spawned shell reads-then-deletes before exec'ing claude, keeping the AppleScript literal short regardless of task length. e2e test pins the --cloud/--teleport mutual-exclusion contract (caught a real pflag bug: a string --teleport flag silently swallowed the next flag as its value); a unit test proves the temp-file round-trip via a fake claude binary. Live-verified end to end: a real cloud session was created (a design_rung_table markdown-table-boundary bug in scripts/capstone/tool_loop_arm.py), returning a real claude.ai/code session URL. Commits 4c15f1d2, 5278e3a6."
+  issue = 0
 # <<< commandem roadmap <<<
