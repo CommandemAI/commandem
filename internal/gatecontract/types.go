@@ -135,6 +135,7 @@ type Readiness string
 const (
 	ReadinessMissing     Readiness = "missing"
 	ReadinessDraft       Readiness = "draft"
+	ReadinessNeedsReview Readiness = "needs_review"
 	ReadinessPreflighted Readiness = "preflighted"
 	ReadinessStale       Readiness = "stale"
 	ReadinessFailed      Readiness = "failed"

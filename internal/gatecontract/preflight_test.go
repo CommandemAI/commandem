@@ -196,3 +196,54 @@ func writeTestFile(t *testing.T, path string, data []byte) {
 		t.Fatal(err)
 	}
 }
+
+func TestPreflightEnvironmentStripsCredentials(t *testing.T) {
+	for _, key := range []string{"ANTHROPIC_API_KEY", "AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_APPLICATION_CREDENTIALS", "CUSTOM_API_KEY", "CUSTOM_TOKEN", "ENV", "BASH_ENV", "COMMANDEM_GATE_UNKNOWN"} {
+		t.Setenv(key, "fake-test-value")
+	}
+	t.Setenv("COMMANDEM_GATE_CONTROL", "parent-value")
+	for _, key := range []string{"PATH", "HOME", "TMPDIR", "LANG", "GOCACHE", "GOPATH"} {
+		if _, ok := os.LookupEnv(key); !ok {
+			t.Setenv(key, "/test/"+key)
+		}
+	}
+	env := preflightEnvironment("check", "/fixture", "positive")
+	if len(env) != 9 {
+		t.Fatalf("unexpected allowlist: %v", env)
+	}
+	for _, entry := range env[:6] {
+		key, value, _ := strings.Cut(entry, "=")
+		if value != os.Getenv(key) {
+			t.Fatalf("allowed value not preserved for %s", key)
+		}
+	}
+	check := GateCheck{ID: "check", Command: "/usr/bin/env", TimeoutSeconds: 5}
+	result := RunControl(context.Background(), t.TempDir(), check, "/fixture", "positive")
+	if result.StartError != nil || result.ExitCode != 0 {
+		t.Fatalf("runner failed: %#v", result)
+	}
+	for _, line := range strings.Split(strings.TrimSpace(string(result.Output)), "\n") {
+		key, _, _ := strings.Cut(line, "=")
+		switch key {
+		case "PATH", "HOME", "TMPDIR", "LANG", "GOCACHE", "GOPATH", "COMMANDEM_GATE_CONTROL", "COMMANDEM_GATE_FIXTURE", "COMMANDEM_GATE_CHECK_ID", "PWD", "SHLVL", "_":
+		default:
+			t.Errorf("unexpected check environment variable %s", key)
+		}
+	}
+	if !strings.Contains(string(result.Output), "COMMANDEM_GATE_CONTROL=positive") {
+		t.Fatal("parent context overrode generated control")
+	}
+}
+
+func TestPreflightRefusesUnreviewedContract(t *testing.T) {
+	contract := preflightContract(strings.Repeat("a", 64))
+	contract.Provenance.Reviewed = false
+	result := Preflight(context.Background(), contract, t.TempDir(), time.Now(),
+		func(context.Context, string, GateCheck, string, string) CommandExecution {
+			t.Fatal("unreviewed command executed")
+			return CommandExecution{}
+		})
+	if result.Status != PreflightFailed || len(result.Diagnostics) != 1 || result.Diagnostics[0].Code != "needs_review" {
+		t.Fatalf("unreviewed preflight = %#v", result)
+	}
+}

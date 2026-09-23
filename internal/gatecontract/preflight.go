@@ -43,6 +43,12 @@ func Preflight(ctx context.Context, contract GateContract, projectRoot string, n
 		StartedAt: now.UTC(), Checks: []PreflightCheck{}, ProtectedInputs: []ProtectedInputSnapshot{},
 		Diagnostics: []PreflightDiagnostic{},
 	}
+	if !contract.Provenance.Reviewed {
+		out.Status = PreflightFailed
+		out.Diagnostics = append(out.Diagnostics, preflightDiagnostic("needs_review", "review the contract before preflight"))
+		out.FinishedAt = out.StartedAt
+		return out
+	}
 	if revisionErr != nil {
 		out.Status = PreflightInfrastructureError
 		out.Diagnostics = append(out.Diagnostics, preflightDiagnostic("schema", revisionErr.Error()))
@@ -163,9 +169,25 @@ func runControl(ctx context.Context, root string, check GateCheck, controlKind s
 	return evidence, nil
 }
 
-// RunControl is the default bounded shell runner. The environment is additive
-// and intentionally contains no fixture content, only a local path and stable
-// identifiers.
+// preflightEnvironment permits only build/runtime paths and locale from the
+// parent. Contract context is generated here, never inherited; credentials and
+// shell startup variables cannot enter through the parent environment.
+func preflightEnvironment(checkID, fixturePath, controlKind string) []string {
+	env := make([]string, 0, 10)
+	for _, key := range []string{"PATH", "HOME", "TMPDIR", "LANG", "GOCACHE", "GOPATH"} {
+		if value, ok := os.LookupEnv(key); ok {
+			env = append(env, key+"="+value)
+		}
+	}
+	return append(env,
+		"COMMANDEM_GATE_CONTROL="+controlKind,
+		"COMMANDEM_GATE_FIXTURE="+fixturePath,
+		"COMMANDEM_GATE_CHECK_ID="+checkID,
+	)
+}
+
+// RunControl is the default bounded, non-login shell runner with an allowlisted
+// environment. It passes fixture paths and identifiers, never fixture contents.
 func RunControl(parent context.Context, root string, check GateCheck, fixturePath, controlKind string) CommandExecution {
 	started := time.Now()
 	timeout := time.Duration(check.TimeoutSeconds) * time.Second
@@ -178,13 +200,9 @@ func RunControl(parent context.Context, root string, check GateCheck, fixturePat
 	if check.WorkingDirectory != "" && check.WorkingDirectory != "." {
 		workingDir = filepath.Join(root, filepath.FromSlash(check.WorkingDirectory))
 	}
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-lc", check.Command)
+	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", check.Command)
 	cmd.Dir = workingDir
-	cmd.Env = append(os.Environ(),
-		"COMMANDEM_GATE_CONTROL="+controlKind,
-		"COMMANDEM_GATE_FIXTURE="+fixturePath,
-		"COMMANDEM_GATE_CHECK_ID="+check.ID,
-	)
+	cmd.Env = preflightEnvironment(check.ID, fixturePath, controlKind)
 	var output bytes.Buffer
 	cmd.Stdout = &output
 	cmd.Stderr = &output
