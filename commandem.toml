@@ -6397,6 +6397,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 audit (docs/audit-codex-2026-09-22.md F1, F7): the badge poll now runs for the app's lifetime every 25 s and spawns inbox --json WITHOUT --no-prs (measured 7.5 s gh fan-out; 0.04 s with the flag). One-token fix first, then a minutes-scale background cadence; the count path also re-hashes every item per body eval (memoize)."
     at = "2026-09-23T00:53:04Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 F1 one-token fix shipped (ce942774): the app-lifetime badge poll passes --no-prs (NotificationCenterStore.backgroundIncludesPRs = false, CommandemInbox.arguments); an on-demand pane refresh keeps PR items. Measured before: 7.5 s gh fan-out per 25 s tick; after: 0.04 s. Test: NotificationCenterTests.testBackgroundPollSkipsPRFanOut. Remaining for Codex: minutes-scale background cadence + memoized count (F7)."
+    at = "2026-09-23T01:30:06Z"
+
 [[mission]]
   title = "Separate notification seen state from unresolved work"
   status = "done"
