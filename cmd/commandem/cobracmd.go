@@ -1132,7 +1132,8 @@ func subcommands() []*cobra.Command {
 				fs.String("file", "", "Project-relative contract path; overrides --id.")
 				fs.Bool("json", false, "Emit machine-readable JSON (show preserves unknown additive fields).")
 				fs.Duration("max-age", 24*time.Hour, "Maximum age of a passed preflight before readiness becomes stale.")
-				fs.Bool("no-write", false, "Run preflight without saving its evidence into the contract.")
+				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
+				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
 			}, cmdGate),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
