@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"os"
 	"strings"
-	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -19,6 +19,7 @@ type privacyCLIResult struct {
 	Policy        privacydata.ProjectPolicy `json:"policy"`
 	Agent         string                    `json:"agent,omitempty"`
 	Account       string                    `json:"account,omitempty"`
+	Scope         string                    `json:"scope,omitempty"`
 	Posture       *privacydata.Posture      `json:"posture,omitempty"`
 	Scan          *privacydata.ScanResult   `json:"scan,omitempty"`
 	Decision      *privacydata.Decision     `json:"decision,omitempty"`
@@ -51,20 +52,6 @@ func cmdPrivacy(cmd *cobra.Command, args []string) int {
 	if mode == "show" {
 		return printPrivacyResult(result, jsonOut)
 	}
-	paths, _ := cmd.Flags().GetStringSlice("path")
-	maxFiles, _ := cmd.Flags().GetInt("max-files")
-	maxMB, _ := cmd.Flags().GetInt64("max-mb")
-	scan, err := privacydata.ScanProject(cfg.WorkingDir, cfg.Privacy, privacydata.ScanOptions{
-		Paths: paths, MaxFiles: maxFiles, MaxBytes: maxMB << 20,
-	})
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "commandem: privacy scan:", err)
-		return 1
-	}
-	result.Scan = &scan
-	if mode == "scan" {
-		return printPrivacyResult(result, jsonOut)
-	}
 	agent, _ := cmd.Flags().GetString("agent")
 	if strings.TrimSpace(agent) == "" {
 		agent = strings.TrimSpace(cfg.Agent)
@@ -76,19 +63,49 @@ func cmdPrivacy(cmd *cobra.Command, args []string) int {
 	if account == "" {
 		account = agentaccount.DefaultName
 	}
-	profile, err := agentaccount.Resolve(agent, account)
+	if mode == "evaluate" {
+		// The preview calls the SAME decision function the launch seam calls.
+		// Previously it ran its own unbounded workspace walk while the gate
+		// scanned only the prompt, so `evaluate` could report block on a project
+		// every real launch allowed (the 2026-09-23 audit defect).
+		if _, err := agentaccount.Resolve(agent, account); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
+			return 2
+		}
+		decided, err := privacygate.Decide(privacygate.Request{
+			Project:    cfg.Name,
+			WorkingDir: cfg.WorkingDir,
+			Provider:   agent,
+			Account:    account,
+		})
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
+			return 1
+		}
+		scan := decided.Scan
+		decision := decided.Decision
+		posture := decided.Posture
+		result.Scan, result.Decision, result.Posture = &scan, &decision, &posture
+		result.Agent, result.Account, result.Scope = agent, decided.Account, string(decided.Scope)
+		code = printPrivacyResult(result, jsonOut)
+		if code == 0 && decision.Decision == privacydata.DecisionBlock {
+			return 3
+		}
+		return code
+	}
+	paths, _ := cmd.Flags().GetStringSlice("path")
+	maxFiles, _ := cmd.Flags().GetInt("max-files")
+	maxMB, _ := cmd.Flags().GetInt64("max-mb")
+	scan, err := privacydata.ScanProject(cfg.WorkingDir, cfg.Privacy, privacydata.ScanOptions{
+		Paths: paths, MaxFiles: maxFiles, MaxBytes: maxMB << 20,
+	})
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
-		return 2
+		fmt.Fprintln(os.Stderr, "commandem: privacy scan:", err)
+		return 1
 	}
-	posture := agentaccount.EffectiveDataUse(agent, profile, time.Now())
-	decision := privacydata.EvaluateProject(cfg.Privacy, posture.Status, scan)
-	result.Agent, result.Account, result.Posture, result.Decision = agent, profile.Name, &posture, &decision
-	code = printPrivacyResult(result, jsonOut)
-	if code == 0 && decision.Decision == privacydata.DecisionBlock {
-		return 3
-	}
-	return code
+	result.Scan = &scan
+	result.Scope = string(privacygate.ScopeWorkspace)
+	return printPrivacyResult(result, jsonOut)
 }
 
 func printPrivacyResult(result privacyCLIResult, jsonOut bool) int {
@@ -120,7 +137,7 @@ func printPrivacyResult(result privacyCLIResult, jsonOut bool) int {
 		}
 	}
 	if result.Decision != nil {
-		fmt.Printf("\nDecision · %s\n", result.Decision.Decision)
+		fmt.Printf("\nDecision · %s (scope %s)\n", result.Decision.Decision, result.Scope)
 		fmt.Printf("  Profile         %s/%s (%s)\n", result.Agent, result.Account, result.Decision.ObservedPosture)
 		fmt.Printf("  Why             %s\n", result.Decision.Reason)
 	}

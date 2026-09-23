@@ -1706,7 +1706,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
 				Text: "interactive approval unavailable (cannot resolve commandem path); using static permissions"})
-		} else if g, err := newPermGate(emit, opts.Project); err != nil {
+		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito); err != nil {
 			emit(ChatEvent{Event: "message", Role: "system",
 				Ts:   time.Now().UTC().Format(time.RFC3339),
 				Text: "interactive approval unavailable (" + err.Error() + "); using static permissions"})
@@ -1747,7 +1747,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// fails, so a setup failure can never widen permissions.
 		if exe, err := os.Executable(); err != nil {
 			opts.Autonomy = AutonomyStandard
-		} else if g, err := newPermGate(emit, opts.Project); err != nil {
+		} else if g, err := newPermGate(emit, opts.Project, opts.Incognito); err != nil {
 			opts.Autonomy = AutonomyStandard
 		} else {
 			g.tier = opts.Autonomy

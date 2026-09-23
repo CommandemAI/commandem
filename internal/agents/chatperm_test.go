@@ -62,7 +62,7 @@ func waitConfirm(t *testing.T, ev <-chan ChatEvent) ChatEvent {
 func TestPermGateAllowAndDeny(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
 	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
-	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -139,7 +139,7 @@ func TestDiffForTool(t *testing.T) {
 func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ev := make(chan ChatEvent, 8)
-	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "myproj")
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "myproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -221,7 +221,7 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 func TestPermGateCtxCancelDenies(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
 	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
-	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestPermGateCtxCancelDenies(t *testing.T) {
 func TestPermGateCloseDrainsPendingToDeny(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
 	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
-	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -267,7 +267,7 @@ func TestPermGateCloseDrainsPendingToDeny(t *testing.T) {
 func TestPermGateMalformedRequestDenies(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
 	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
-	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj")
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -283,7 +283,7 @@ func TestPermGateMalformedRequestDenies(t *testing.T) {
 
 func TestSettingsJSON(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	g, err := newPermGate(func(ChatEvent) {}, "testproj")
+	g, err := newPermGate(func(ChatEvent) {}, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -329,7 +329,7 @@ func TestSettingsJSON(t *testing.T) {
 // already ride the existing "Bash" matcher, so only WebFetch is added.
 func TestSettingsJSONElevatedMatcher(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
-	g, err := newPermGate(func(ChatEvent) {}, "testproj")
+	g, err := newPermGate(func(ChatEvent) {}, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
@@ -427,7 +427,7 @@ func TestShellQuote(t *testing.T) {
 func TestSocketDecisionTrustModel(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	ev := make(chan ChatEvent, 8)
-	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "trustproj")
+	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "trustproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}

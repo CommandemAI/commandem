@@ -37,10 +37,13 @@ type Request struct {
 }
 
 type Result struct {
-	Project  string             `json:"project,omitempty"`
-	Provider string             `json:"provider"`
-	Account  string             `json:"account"`
-	Posture  privacy.Posture    `json:"posture"`
+	Project  string          `json:"project,omitempty"`
+	Provider string          `json:"provider"`
+	Account  string          `json:"account"`
+	Posture  privacy.Posture `json:"posture"`
+	// Scope names what the decision was computed over. A prompt-scope decision
+	// is not a claim about the workspace, and says so rather than implying one.
+	Scope    Scope              `json:"scope"`
 	Scan     privacy.ScanResult `json:"scan"`
 	Decision privacy.Decision   `json:"decision"`
 }
@@ -73,45 +76,24 @@ func IsRefusal(err error) bool {
 // outgoing text locally, and returns before any provider process or HTTP
 // request is created.
 func Check(req Request) (Result, error) {
-	req.Provider = canonicalProvider(req.Provider)
-	if strings.TrimSpace(req.Account) == "" {
-		req.Account = agentaccount.DefaultName
-	}
-	policy, project, err := projectPolicy(req.WorkingDir, req.Project)
+	result, err := Decide(req)
 	if err != nil {
-		return Result{}, fmt.Errorf("privacy gate: load project policy: %w", err)
+		return result, err
 	}
-	posture, err := providerPosture(req.Provider, req.Account)
-	if err != nil {
-		return Result{}, fmt.Errorf("privacy gate: resolve provider posture: %w", err)
-	}
-	scan, err := privacy.ScanText(req.Prompt, policy)
-	if err != nil {
-		return Result{}, fmt.Errorf("privacy gate: scan context: %w", err)
-	}
-	if req.OpaqueWorkspace && (policy.EffectiveClassification() == privacy.ClassificationRestricted || len(policy.RestrictedPaths) > 0) {
-		scan.RestrictedContext = true
-	}
-	decision := privacy.EvaluateProject(policy, posture.Status, scan)
-	if decision.Decision != privacy.DecisionBlock && strings.EqualFold(req.PrivacyMode, "strict") &&
-		posture.Status != privacy.StatusLocal &&
-		posture.Status != privacy.StatusVerifiedNoTraining &&
-		posture.Status != privacy.StatusAttestedNoTraining {
-		decision.Decision = privacy.DecisionBlock
-		decision.RequiredPosture = privacy.StatusAttestedNoTraining
-		decision.Reason = "Strict Privacy requires a local or no-training Profile"
-	}
-	result := Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scan: scan, Decision: decision}
-	digests, err := privacyreceipt.DigestFindings(scan.Findings)
+	decision := result.Decision
+	digests, err := privacyreceipt.DigestFindings(result.Scan.Findings)
 	if err != nil {
 		return result, fmt.Errorf("privacy gate: hash content-free findings: %w", err)
 	}
 	unknowns := []string{}
-	if posture.Status == privacy.StatusUnknown {
+	if result.Posture.Status == privacy.StatusUnknown {
 		unknowns = append(unknowns, "provider_data_use_unknown")
 	}
 	if req.OpaqueWorkspace {
 		unknowns = append(unknowns, "provider_native_workspace_reads_not_fully_observable")
+	}
+	if result.Scan.Truncated {
+		unknowns = append(unknowns, "workspace_scan_truncated_at_cap")
 	}
 	retention := strings.ToLower(strings.TrimSpace(req.PrivacyMode))
 	if retention == "" {
@@ -119,19 +101,19 @@ func Check(req Request) (Result, error) {
 	}
 	if err := privacyreceipt.Append(privacyreceipt.Receipt{
 		DecisionID:       privacyreceipt.NewID(),
-		Project:          project,
+		Project:          result.Project,
 		Classification:   string(decision.Classification),
 		Provider:         req.Provider,
-		Account:          req.Account,
-		ProductFamily:    posture.ProductFamily,
-		Posture:          string(posture.Status),
-		EvidenceRevision: posture.RegistryRevision,
+		Account:          result.Account,
+		ProductFamily:    result.Posture.ProductFamily,
+		Posture:          string(result.Posture.Status),
+		EvidenceRevision: result.Posture.RegistryRevision,
 		Retention:        retention,
 		Decision:         string(decision.Decision),
 		Rule:             decision.Reason,
-		FindingCounts:    scan.Counts,
+		FindingCounts:    result.Scan.Counts,
 		FindingDigests:   digests,
-		Restricted:       scan.RestrictedContext,
+		Restricted:       result.Scan.RestrictedContext,
 		Acknowledged:     req.Acknowledged && !req.Unattended,
 		Unattended:       req.Unattended,
 		Unknowns:         unknowns,
@@ -151,6 +133,71 @@ func Check(req Request) (Result, error) {
 	default:
 		return result, &Refusal{Result: result}
 	}
+}
+
+// Decide is the ONE decision function. `commandem privacy evaluate` and the
+// mandatory launch seam both call it, so a preview and the launch it previews
+// consume identical inputs and produce identical output. Decide performs no
+// network access and writes no receipt; Check adds the receipt and the refusal.
+func Decide(req Request) (Result, error) {
+	req.Provider = canonicalProvider(req.Provider)
+	if strings.TrimSpace(req.Account) == "" {
+		req.Account = agentaccount.DefaultName
+	}
+	policy, project, dir, err := projectPolicy(req.WorkingDir, req.Project)
+	if err != nil {
+		return Result{}, fmt.Errorf("privacy gate: load project policy: %w", err)
+	}
+	posture, err := providerPosture(req.Provider, req.Account)
+	if err != nil {
+		return Result{}, fmt.Errorf("privacy gate: resolve provider posture: %w", err)
+	}
+	scan, err := privacy.ScanText(req.Prompt, policy)
+	if err != nil {
+		return Result{}, fmt.Errorf("privacy gate: scan context: %w", err)
+	}
+	scope := ScopeFor(policy)
+	if scope == ScopeWorkspace && dir != "" {
+		// A provider-native client can read these files after spawn, so the
+		// classification that authorizes workspace enforcement also obliges the
+		// gate to look at the workspace, not only at this turn's text.
+		workspace, wsErr := WorkspaceScan(dir, policy)
+		if wsErr != nil {
+			return Result{}, fmt.Errorf("privacy gate: scan workspace: %w", wsErr)
+		}
+		scan = mergeScans(scan, workspace)
+	}
+	if req.OpaqueWorkspace && (policy.EffectiveClassification() == privacy.ClassificationRestricted || len(policy.RestrictedPaths) > 0) {
+		scan.RestrictedContext = true
+	}
+	decision := privacy.EvaluateProject(policy, posture.Status, scan)
+	if decision.Decision != privacy.DecisionBlock && strings.EqualFold(req.PrivacyMode, "strict") &&
+		posture.Status != privacy.StatusLocal &&
+		posture.Status != privacy.StatusVerifiedNoTraining &&
+		posture.Status != privacy.StatusAttestedNoTraining {
+		decision.Decision = privacy.DecisionBlock
+		decision.RequiredPosture = privacy.StatusAttestedNoTraining
+		decision.Reason = "Strict Privacy requires a local or no-training Profile"
+	}
+	return Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision}, nil
+}
+
+func mergeScans(prompt, workspace privacy.ScanResult) privacy.ScanResult {
+	merged := privacy.ScanResult{
+		SchemaVersion:     1,
+		FilesScanned:      workspace.FilesScanned,
+		BytesScanned:      prompt.BytesScanned + workspace.BytesScanned,
+		Findings:          append(append([]privacy.Finding{}, prompt.Findings...), workspace.Findings...),
+		Counts:            map[string]int{},
+		RestrictedContext: prompt.RestrictedContext || workspace.RestrictedContext,
+		Truncated:         prompt.Truncated || workspace.Truncated,
+	}
+	for _, counts := range []map[string]int{prompt.Counts, workspace.Counts} {
+		for key, value := range counts {
+			merged.Counts[key] += value
+		}
+	}
+	return merged
 }
 
 func canonicalProvider(provider string) string {
@@ -182,26 +229,28 @@ func providerPosture(provider, account string) (privacy.Posture, error) {
 	return agentaccount.EffectiveDataUse(provider, profile, time.Now()), nil
 }
 
-func projectPolicy(workingDir, fallbackName string) (privacy.ProjectPolicy, string, error) {
+// projectPolicy also returns the resolved project root so a workspace-scope
+// decision scans the manifest's directory, never the caller's cwd.
+func projectPolicy(workingDir, fallbackName string) (privacy.ProjectPolicy, string, string, error) {
 	dir := strings.TrimSpace(workingDir)
 	if dir == "" {
 		var err error
 		dir, err = os.Getwd()
 		if err != nil {
-			return privacy.ProjectPolicy{}, fallbackName, err
+			return privacy.ProjectPolicy{}, fallbackName, "", err
 		}
 	}
 	abs, err := filepath.Abs(dir)
 	if err != nil {
-		return privacy.ProjectPolicy{}, fallbackName, err
+		return privacy.ProjectPolicy{}, fallbackName, "", err
 	}
 	for current := filepath.Clean(abs); ; current = filepath.Dir(current) {
 		if registry.HasManifest(current) {
 			cfg, loadErr := registry.LoadManifest(current)
 			if loadErr != nil {
-				return privacy.ProjectPolicy{}, fallbackName, loadErr
+				return privacy.ProjectPolicy{}, fallbackName, "", loadErr
 			}
-			return cfg.Privacy, cfg.Name, nil
+			return cfg.Privacy, cfg.Name, current, nil
 		}
 		parent := filepath.Dir(current)
 		if parent == current {
@@ -209,5 +258,5 @@ func projectPolicy(workingDir, fallbackName string) (privacy.ProjectPolicy, stri
 		}
 	}
 	// Unmanaged paths retain the safe, backward-compatible internal default.
-	return privacy.ProjectPolicy{}, fallbackName, nil
+	return privacy.ProjectPolicy{}, fallbackName, "", nil
 }

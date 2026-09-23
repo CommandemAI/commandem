@@ -20,6 +20,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/claudebin"
+	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -201,6 +202,18 @@ func runTriageClaude(ctx context.Context, c triageCandidate) (string, error) {
 		return "", errors.New(claudebin.NotFoundMsg)
 	}
 	prompt := buildTriagePrompt(c)
+	// Triage sends real project context to a provider, so it is a model-spawning
+	// seam like any other and passes the Data Use Gate before the process exists.
+	if _, err := privacygate.Check(privacygate.Request{
+		Project:         c.Name,
+		WorkingDir:      c.WorkingDir,
+		Provider:        "claude",
+		Prompt:          prompt,
+		Unattended:      true,
+		OpaqueWorkspace: true,
+	}); err != nil {
+		return "", err
+	}
 	cmd := exec.CommandContext(ctx, bin,
 		"-p",
 		"--output-format", "text",

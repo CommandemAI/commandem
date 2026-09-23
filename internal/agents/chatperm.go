@@ -26,6 +26,7 @@ package agents
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -118,8 +119,13 @@ type permGate struct {
 	dir                string // 0700 temp dir holding the socket
 	sock               string // absolute unix socket path
 	project            string // owning project (for the cross-project approvals registry)
-	ln                 net.Listener
-	emit               func(ChatEvent)
+	// incognito suppresses tool ARGUMENTS in the durable ledgers. The audit
+	// and approvals records must still exist (a retention mode is not an
+	// excuse to lose the decision history), so the tool name, kind, decision
+	// and reason are kept and the arguments become a salted-free digest.
+	incognito bool
+	ln        net.Listener
+	emit      func(ChatEvent)
 
 	// tier, when a bypass tier (Guarded / GuardedWeb), makes handle() CLASSIFY
 	// each call: a reversible/local (or, under GuardedWeb, web-read) call is
@@ -140,7 +146,7 @@ type permGate struct {
 // newPermGate creates the owner-only socket the hook will dial. project
 // labels the entries this gate publishes to the cross-project approvals
 // registry so the inbox can attribute each prompt.
-func newPermGate(emit func(ChatEvent), project string) (*permGate, error) {
+func newPermGate(emit func(ChatEvent), project string, incognito bool) (*permGate, error) {
 	dir, err := os.MkdirTemp("", "polchat")
 	if err != nil {
 		return nil, fmt.Errorf("perm gate: tempdir: %w", err)
@@ -160,7 +166,7 @@ func newPermGate(emit func(ChatEvent), project string) (*permGate, error) {
 		return nil, fmt.Errorf("perm gate: listen: %w", err)
 	}
 	return &permGate{
-		dir: dir, sock: sock, project: project, ln: ln, emit: emit,
+		dir: dir, sock: sock, project: project, ln: ln, emit: emit, incognito: incognito,
 		pending: map[string]chan permDecision{},
 	}, nil
 }
@@ -332,7 +338,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	g.mu.Unlock()
 	if sessAllowed {
 		writeDecision(conn, permDecision{Decision: "allow"})
-		appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 			Project: g.project, Tool: p.ToolName,
 			Preview: bashCommand(p.ToolName, p.ToolInput),
 			Kind:    "session-allow", Decision: "allow"})
@@ -393,7 +399,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				kind = "elevated"
 			}
 			if isElev || isFlr {
-				appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+				g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 					Project: g.project, Tool: p.ToolName, Preview: cmd,
 					Kind: kind, Decision: "allow"})
 			}
@@ -442,7 +448,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		g.mu.Unlock()
 		if floorSessAllowed {
 			writeDecision(conn, permDecision{Decision: "allow"})
-			appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName,
 				Preview: bashCommand(p.ToolName, p.ToolInput),
 				Kind:    "override", Decision: "allow"})
@@ -471,7 +477,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			// cost a full session. An allow is audited (above); a deny is the
 			// half you actually need when something is mysteriously blocked.
 			reason := floorDenyReason(g.policy)
-			appendAudit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
+			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName,
 				Preview: bashCommand(p.ToolName, p.ToolInput),
 				Kind:    "override", Decision: "deny", Reason: reason})
@@ -510,11 +516,19 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	}
 	g.nonces[id] = nonce
 	g.mu.Unlock()
-	_ = approvals.Write(approvals.Entry{
+	entry := approvals.Entry{
 		ID: id, Project: g.project, Tool: p.ToolName,
 		Preview: preview, Diff: diff, Socket: g.sock, Nonce: nonce,
 		Pattern: allowPattern, Kind: auditKind,
-	})
+	}
+	if g.incognito {
+		// The live card still shows the argument (it is held in memory by the
+		// pane); only the DURABLE registry entry loses it.
+		entry.ArgsHash = HashToolArgs(preview)
+		entry.Preview, entry.Diff, entry.Pattern = "", "", ""
+		entry.Incognito = true
+	}
+	_ = approvals.Write(entry)
 
 	g.emit(ChatEvent{
 		Event:         "confirm",
@@ -544,7 +558,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// did not. Idempotent Swift-side (id match -> clear, else no-op).
 		g.emit(ChatEvent{Event: "confirm_resolved",
 			Ts: time.Now().UTC().Format(time.RFC3339), ConfirmID: id})
-		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: d.Decision, Reason: d.Reason})
 		// Log an approved escalation: a normally-blocked tool ran because the
 		// human said so (the doctrine: escalations are explicit AND logged).
@@ -564,13 +578,13 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// deny a SAFE call because the chat ended before a (never-needed) human
 		// answer. Floor/elevated/ask still fail closed.
 		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
-			appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
 				Reason: "auto (bypass tier; chat ended, safe call)"})
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
-		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
@@ -582,7 +596,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// Fail toward the tier's intent -- allow. Floor/elevated/ask still fail
 		// closed; those need a real human decision by design.
 		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
-			appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
 				Reason: "auto (bypass tier; timed out, safe call)"})
 			writeDecision(conn, permDecision{Decision: "allow"})
@@ -593,7 +607,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			Ts:   time.Now().UTC().Format(time.RFC3339),
 			Text: fmt.Sprintf("permission prompt for %s timed out - denied", p.ToolName),
 		})
-		appendAudit(auditEntry{Project: g.project, Tool: p.ToolName,
+		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "timed out"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval timed out"})
@@ -1177,6 +1191,40 @@ type auditEntry struct {
 	Kind     string `json:"kind"` // "ask" (policy ask-tier) | "elevated" | "gate"
 	Decision string `json:"decision"`
 	Reason   string `json:"reason,omitempty"`
+	// ArgsHash replaces Preview when the session is incognito; Incognito says
+	// so explicitly so a reader never mistakes an absent preview for an
+	// argument-free call.
+	ArgsHash  string `json:"args_hash,omitempty"`
+	Incognito bool   `json:"incognito,omitempty"`
+}
+
+// audit writes one gate outcome, redacting tool arguments when the session is
+// incognito. Incognito's promise is "no conversational artifacts", and a tool
+// argument (a Bash command line, an Edit payload preview) is conversational
+// content -- it was surviving in policy_audit.jsonl and the approvals registry
+// after a purge until the 2026-09-23 audit named it.
+func (g *permGate) audit(e auditEntry) {
+	if g != nil && g.incognito {
+		e = redactIncognitoAudit(e)
+	}
+	appendAudit(e)
+}
+
+// redactIncognitoAudit replaces the argument preview with a digest so two
+// identical calls still correlate without the content being recoverable.
+func redactIncognitoAudit(e auditEntry) auditEntry {
+	if e.Preview != "" {
+		e.ArgsHash = HashToolArgs(e.Preview)
+		e.Preview = ""
+	}
+	e.Incognito = true
+	return e
+}
+
+// HashToolArgs is the content-free correlator for a redacted tool argument.
+func HashToolArgs(args string) string {
+	sum := sha256.Sum256([]byte(args))
+	return "sha256:" + hex.EncodeToString(sum[:])
 }
 
 // appendAudit best-effort logs a gate outcome. Never blocks or fails a
