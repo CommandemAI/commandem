@@ -45,6 +45,42 @@ stale_branch_days = 9
 	}
 }
 
+func TestLimitManifestFieldsRoundTripPreservesRoadmap(t *testing.T) {
+	dir := writeManifest(t, `name = "Demo"
+working_dir = "."
+
+[[mission]]
+id = "m-keep"
+title = "Keep me"
+status = "next"
+`)
+	f, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	noNotify := false
+	f.Limits.OnExhausted = "failover"
+	f.Limits.WaitMax = "4h"
+	f.Limits.Failover = []string{"model:small", "account:personal"}
+	f.Limits.Then = "queue"
+	f.Limits.Notify = &noNotify
+	f.Limits.Windows = map[string]string{"seven_day": "wait"}
+	if err := WriteManifestFields(dir, f); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadManifestFields(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Limits.OnExhausted != "failover" || len(got.Limits.Failover) != 2 || got.Limits.Windows["seven_day"] != "wait" {
+		t.Fatalf("limits did not round-trip: %+v", got.Limits)
+	}
+	raw, _ := os.ReadFile(ManifestPath(dir))
+	if !strings.Contains(string(raw), `id = "m-keep"`) || !strings.Contains(string(raw), "[limits.windows]") {
+		t.Fatalf("roadmap or limits lost:\n%s", raw)
+	}
+}
+
 func writeManifest(t *testing.T, body string) string {
 	t.Helper()
 	dir := t.TempDir()

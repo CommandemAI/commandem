@@ -594,6 +594,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-turns", 6, "With --watch, the hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 5.0, "Cumulative cost cap across turns (0 = no cap).")
 				fs.String("account", "", "Named Claude Profile owning the session (empty = inherited default).")
+				fs.Duration("wait-quota", 6*time.Hour, "With --watch: park for a known quota reset, up to this duration.")
 				fs.String("model", "", "Claude model for the turn (empty = default).")
 				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
 			}, cmdNudge)),
@@ -601,6 +602,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
+				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
+				fs.Duration("wait-quota", 6*time.Hour, "This dispatch only: park workers for a known quota reset, up to this duration.")
 				fs.StringArray("task", nil, "A sub-task to run (repeatable; at least 2). Each runs in its own worktree.")
 				fs.String("goal", "", "Cross-project mode: broadcast this ONE goal to each project selected by --all/--group/--tag (one isolated autopilot run per project).")
 				fs.Bool("all", false, "Cross-project: broadcast --goal to every registered project.")
@@ -626,6 +629,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("agent", "", "Agent override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for every dispatched worker (validated per resolved agent).")
+				fs.String("on-limit", "", "This dispatch only: wait, failover, queue, or stop when provider quota is exhausted.")
+				fs.Duration("wait-quota", 6*time.Hour, "This dispatch only: park workers for a known quota reset, up to this duration.")
 				fs.Bool("all", false, "Conduct across every registered project (the default candidate pool when no --group/--tag).")
 				fs.String("group", "", "Conduct across the projects in this group.")
 				fs.String("tag", "", "Conduct across the projects with this tag.")
@@ -750,6 +755,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("workers", 3, fmt.Sprintf("Max queued projects processed concurrently (ceiling %d).", maxFanoutCeiling()))
 				fs.Bool("auto-execute", false, "Also EXECUTE awaiting-approval runs (opt-in).")
 				fs.String("account", "", "Fallback named Profile for legacy queued runs without an account; stored run selection wins.")
+				fs.Duration("wait-quota", 6*time.Hour, "Park a run for a known quota reset, up to this duration.")
 				fs.Bool("worktree", false, "Isolate each run in a throwaway git worktree on a fresh branch (meaningful with --auto-execute; same isolation as autopilot --worktree).")
 				fs.String("verify", "", "Global verify gate: run this check after every auto-executed task; non-zero marks the run failed (e.g. \"go test ./...\"). Per-task --verify set at enqueue time takes precedence.")
 				fs.Bool("install", false, "Install + load the launchd agent so the runner survives logout.")
@@ -1158,8 +1164,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the versioned replay read model.")
 				fs.Int("max-events", 2000, "Maximum projected events (1-50000).")
 			}, cmdReplay),
-		withProjectCompletion(leafCobra("limits [test] [<project>]",
-			"Show the effective quota-limit rule and each field's source, or simulate a quota window without spending.",
+		withProjectCompletion(leafCobra("limits [test|set] [<project>]",
+			"Show the effective quota-limit rule and each field's source, simulate a quota window, or set the all-project/project rule from JSON on stdin.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("window", "unknown", "With test: five_hour, seven_day, daily, or unknown.")
