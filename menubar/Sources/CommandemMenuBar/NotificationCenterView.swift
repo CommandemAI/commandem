@@ -111,6 +111,13 @@ final class NotificationCenterStore {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var seenOrder: [String]
+    // Audit F7: count/items used to merge and SHA-256 every observation on
+    // every body read. Track the inputs once per generation; cache hits only
+    // read this observable generation so SwiftUI still subscribes to changes.
+    private var visibilityGeneration = 0
+    @ObservationIgnored private var cachedVisibleItems: [NotifItem]?
+    @ObservationIgnored private weak var cachedModel: CommandemModel?
+    @ObservationIgnored private(set) var visibilityHashCount = 0
     /// Bridges this nested store back to CommandemModel's explicit badge
     /// projection. MenuBarExtra and Dock live in separate SwiftUI graphs; an
     /// implicit nested-observation dependency was not a reliable invalidation
@@ -118,6 +125,7 @@ final class NotificationCenterStore {
     @ObservationIgnored var onPresentationChange: (() -> Void)?
 
     static let pollInterval: TimeInterval = 25
+    static let backgroundPollInterval: TimeInterval = 120
     /// The app-lifetime poll only badges a count; the PR fan-out runs when the
     /// pane refreshes on demand (2026-09-22 audit F1).
     static let backgroundIncludesPRs = false
@@ -144,7 +152,28 @@ final class NotificationCenterStore {
     }
 
     func items(model: CommandemModel) -> [NotifItem] {
-        Self.visibleItems(rawItems(model: model), seen: seenObservationKeys)
+        let generation = visibilityGeneration
+        if cachedModel === model, let cachedVisibleItems { return cachedVisibleItems }
+        cachedModel = model
+        let visible = withObservationTracking {
+            let raw = rawItems(model: model)
+            let seen = seenObservationKeys
+            return raw.filter {
+                visibilityHashCount += 1
+                return !seen.contains(Self.observationKey($0))
+            }
+        } onChange: { [weak self] in
+            // All source mutations are main-actor isolated. Invalidate
+            // synchronously so a count read immediately after a mutation is
+            // fresh, including the model's didSet badge projection.
+            MainActor.assumeIsolated {
+                guard let self, self.visibilityGeneration == generation else { return }
+                self.cachedVisibleItems = nil
+                self.visibilityGeneration += 1
+            }
+        }
+        cachedVisibleItems = visible
+        return visible
     }
 
     func count(model: CommandemModel) -> Int { items(model: model).count }
@@ -158,7 +187,7 @@ final class NotificationCenterStore {
             guard let self, let model else { return }
             await refresh(model: model, force: true, includePRs: Self.backgroundIncludesPRs)
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: UInt64(Self.pollInterval * 1_000_000_000))
+                try? await Task.sleep(nanoseconds: UInt64(Self.backgroundPollInterval * 1_000_000_000))
                 guard !Task.isCancelled else { break }
                 await refresh(model: model, force: true, includePRs: Self.backgroundIncludesPRs)
             }
@@ -373,7 +402,13 @@ struct NotificationCenterView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task {
-            if preview == nil { await store.refresh(model: model, force: true) }
+            guard preview == nil else { return }
+            await store.refresh(model: model, force: true, includePRs: true)
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(NotificationCenterStore.pollInterval * 1_000_000_000))
+                guard !Task.isCancelled else { break }
+                await store.refresh(model: model, force: true, includePRs: true)
+            }
         }
     }
 

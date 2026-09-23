@@ -73,6 +73,70 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertEqual(CommandemInbox.arguments(includePRs: true), ["inbox", "--json"])
     }
 
+    func testBackgroundCadenceIsMinutesScale() {
+        XCTAssertGreaterThanOrEqual(NotificationCenterStore.backgroundPollInterval, 60)
+        XCTAssertLessThan(NotificationCenterStore.pollInterval,
+                          NotificationCenterStore.backgroundPollInterval)
+    }
+
+    @MainActor
+    func testVisibleItemsMemoizedAcrossReads() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel()
+        store.inboxItems = [Self.inboxItem(kind: "review", urgency: 60,
+                                         project: "demo", ref: "42")]
+        let initial = store.items(model: model)
+        XCTAssertEqual(initial.count, 1)
+        XCTAssertEqual(store.visibilityHashCount, 1)
+        for _ in 0..<20 {
+            XCTAssertEqual(store.count(model: model), 1)
+            XCTAssertEqual(store.items(model: model), initial)
+        }
+        XCTAssertEqual(store.visibilityHashCount, 1,
+                       "cached badge and pane reads must not rehash observations")
+
+        let keys = store.markSeen(initial)
+        XCTAssertEqual(store.count(model: model), 0)
+        XCTAssertTrue(store.items(model: model).isEmpty)
+        XCTAssertEqual(store.visibilityHashCount, 2,
+                       "changing the seen ledger must recompute visibility once")
+
+        store.restore(keys)
+        XCTAssertEqual(store.count(model: model), 1)
+        XCTAssertEqual(store.visibilityHashCount, 3)
+        store.inboxItems.append(Self.inboxItem(kind: "review", urgency: 60,
+                                               project: "demo", ref: "43"))
+        XCTAssertEqual(store.count(model: model), 2)
+        XCTAssertEqual(store.visibilityHashCount, 5,
+                       "changing a raw source must invalidate the cache")
+        model.pendingApprovals = [Self.approval("approval", project: "other")]
+        XCTAssertEqual(store.count(model: model), 3)
+        XCTAssertEqual(store.visibilityHashCount, 8,
+                       "model-owned sources must invalidate the cache too")
+        XCTAssertEqual(store.count(model: model), 3)
+        XCTAssertEqual(store.visibilityHashCount, 8)
+    }
+
+    @MainActor
+    func testCachedVisibilityRemainsObservable() {
+        let (store, defaults, suite) = isolatedStore()
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = CommandemModel()
+        store.inboxItems = [Self.inboxItem(kind: "review", urgency: 60,
+                                         project: "demo", ref: "42")]
+        let items = store.items(model: model)
+        let changed = expectation(description: "a cache-hit reader observes invalidation")
+        withObservationTracking {
+            XCTAssertEqual(store.count(model: model), 1)
+        } onChange: {
+            changed.fulfill()
+        }
+        store.markSeen(items)
+        wait(for: [changed], timeout: 1)
+        XCTAssertEqual(store.count(model: model), 0)
+    }
+
     func testUpdatePinnedTopThenUrgencyOrder() {
         let items = NotificationCenterView.merge(
             inbox: [Self.inboxItem(kind: "plan", urgency: 70, project: "p1", ref: "r1"),

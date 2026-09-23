@@ -140,6 +140,25 @@ code, not measured.
   and an `.onChange`. Not measured. Memoize on (rawItems, seen) and add a
   `RenderWatch` tick site to the tray label.
 
+## Follow-up verification: notification badge cadence and memoization
+
+The F1 remainder and F7 badge path now use a 120 s app-lifetime cadence
+(still `--no-prs`) and an immediate forced PR-inclusive pane refresh followed
+by a pane-lifetime 25 s cadence. Previously every count read merged the feed
+and hashed each observation. The store now caches visibility and count until
+an observed raw-source or seen-ledger mutation, with an observable generation
+preserving invalidation for readers that hit the cache. Unchanged reads do
+neither merging nor hashing.
+
+Local verification: `cd menubar && ./swiftpm.sh test --skip-update --filter
+NotificationCenterTests` passed all 25 tests. The hashing-path counter proves
+one hash for a one-item feed across repeated items/count reads, then a fresh
+computation after markSeen, undo, inbox changes, and model approval changes.
+A cache-hit observation test verifies that consumers still receive changes.
+The cadence test pins background >= 60 s and pane < background. No new live
+CLI wall-time measurement was taken: this task prohibits Commandem verbs in
+the sandbox. Commandem owns the commit and roadmap update outside it.
+
 ## Verified non-findings
 
 No Go name collisions (12 new identifiers unique; `sendNotification` is a
