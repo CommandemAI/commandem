@@ -17,6 +17,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/codexbin"
 	"github.com/CommandemAI/commandem/internal/geminibin"
+	"github.com/CommandemAI/commandem/internal/incognito"
 	"github.com/CommandemAI/commandem/internal/localchat"
 	"github.com/CommandemAI/commandem/internal/sessiongraph"
 	"github.com/CommandemAI/commandem/internal/sources/codex"
@@ -166,6 +167,10 @@ func GeminiKeyReady() bool {
 // Each turn takes the per-project single-flight quota lock (like autopilot),
 // serializing against other agent work on the project.
 func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Reader, out io.Writer) error {
+	if opts.Incognito {
+		support := incognito.ProviderSupport(agent.Name())
+		return fmt.Errorf("incognito unavailable for %s: %s", support.Provider, support.Reason)
+	}
 	var emitMu sync.Mutex
 	enc := json.NewEncoder(out)
 	emit := func(e ChatEvent) { emitMu.Lock(); _ = enc.Encode(e); emitMu.Unlock() }

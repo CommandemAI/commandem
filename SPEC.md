@@ -118,6 +118,18 @@ the prompt or matched value. Provider-native clients are evaluated as opaque
 workspace readers; a configured restricted path therefore applies before
 process creation even when the typed prompt does not mention that path.
 
+`commandem chat --incognito <project>` starts a fresh Claude session with
+provider session persistence disabled. Resume/fork and sidecar sessions are
+refused; Commandem does not write last-session, handoff, Mission-anchor,
+re-seed, or refusal-content records; attachments live under a 0700 session
+root. End & Purge removes and verifies that root. A 0600 content-free tombstone
+lets the next Commandem process remove an abandoned root after a crash. Codex,
+Gemini, Local, Antigravity, and Goose chat adapters currently report Incognito
+as unsupported because they lack a verified ephemeral conversation mechanism;
+they never silently fall back to normal retention. Incognito does not erase
+repository changes, external effects, user-redirected output, or content
+already sent to a provider.
+
 ## 3. Check output contract (mode A)
 
 `check_command` MUST:
