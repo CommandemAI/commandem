@@ -7144,4 +7144,48 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Follow-up 7299d2e3: added Clear All Notifications to the bell context menu and moved source-aware clearing onto CommandemModel, so the pane and context action share immediate seen-state projection, durable board acknowledgement, and attention dismissal. Availability stays independent of badge-display preferences. Verified by 40 focused notification/render tests, the full Swift commit gate, and all 143 UI snapshots."
     at = "2026-09-23T05:02:13Z"
+
+[[mission]]
+  id = "m-c910d20c"
+  title = "Make the macOS Dock menu an operational switchboard"
+  status = "done"
+  note = "Trigger: the owner wants the system Dock icon context menu to switch Profiles and Loadouts instead of serving only as a project list. Evidence: applicationDockMenu currently exposes attention/active projects and Open Window, while the same app already owns global account-profile selection, Loadout application, Notifications routing, and direct configuration destinations. Mechanism: these controls are reusable, but absent at the OS-level entry point. Change: expose live Notifications count/access, provider-scoped account Profiles, checked global Loadouts, and direct manager routes without duplicating state. Effect to prove: reopening the Dock menu reflects current selections and every action uses the canonical app store or route."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Expose Notifications, provider Profiles, and Loadouts in the Dock menu"
+    done = true
+
+  [[mission.task]]
+    title = "Route selections through shared account, Loadout, and window-command owners"
+    done = true
+
+  [[mission.task]]
+    title = "Verify menu structure, checked state, full tests, and installed release build"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented in ef2d801c. The native Dock menu retains one-click attention/active project routes and adds the unified Notifications count/open action, Profiles grouped by Claude/Codex/Gemini with checked global accounts, and checked global Loadouts plus direct manager links. Non-secret profile names warm asynchronously at launch; a failed refresh retains the selected profile rather than falsely checking default. Every action calls the existing notification route, AgentAccountPrefs, WorkModeApplier, or configuration route. Verification: 37 focused profile/Loadout/Dock/render tests and the complete Swift commit gate pass; the actual AppKit NSMenu hierarchy is asserted; the optimized release build links, wraps, architecture-checks, and signs. Confidence: high for menu composition, state projection, and routing; macOS owns final Dock-menu presentation."
+    at = "2026-09-23T05:23:23Z"
+
+[[mission]]
+  id = "m-3724e00d"
+  title = "Build verifiable Incognito sessions"
+  status = "next"
+  note = "Trigger: the owner asked whether Commandem has an Incognito mode. Evidence: the Private / Local Loadout restricts routing but normal chat, draft, attachment, provider-session, cache, and indexing persistence still applies. Mechanism: privacy cannot be claimed from UI hiding or local inference while artifacts survive in Commandem or provider-owned roots. Change: define and enforce an ephemeral-session boundary across transcript, draft, attachment, provider state, memory/indexing, crash cleanup, and minimal safety evidence, with a visible active-state and end-session purge. Effect to prove: an artifact inventory before and after an Incognito session shows no conversational content persists, while any retained safety receipt is explicitly bounded and content-free."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Define the no-persistence contract and the minimal content-free safety receipt exception"
+
+  [[mission.task]]
+    title = "Implement provider-neutral ephemeral chat, draft, attachment, cache, and indexing boundaries"
+
+  [[mission.task]]
+    title = "Add visible Incognito state, explicit end-and-purge, and crash-recovery cleanup"
+
+  [[mission.task]]
+    title = "Verify artifact deletion across supported providers and interrupted sessions"
 # <<< commandem roadmap <<<
