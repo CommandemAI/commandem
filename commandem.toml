@@ -7241,9 +7241,17 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Report quota exhaustion as an explicit reason with account and reset time; record any failover"
+    done = true
 
   [[mission.task]]
     title = "Verify env, receipt, refusal, and failover with fake providers (e2e + unit)"
+    done = true
+
+  [[mission.task]]
+    title = "Add provider/account/window identity and deduplicate Monitor signals by exhausted quota window"
+
+  [[mission.task]]
+    title = "Extend Profile fallback to an ordered account/model/provider chain with Privacy-gate refusal"
 
   [[mission.task]]
     title = "Wait-for-reset: --wait-quota parks a run in phase waiting_quota with the reset time, resumes at reset, killable; research runners get resume_at_reset.sh"
@@ -7273,6 +7281,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 fable audit of Codex slices 1-3 (d8f91550, f84aefaf): CONFIRMED resolution order explicit > role > default with pre-spawn refusal (exit 2, no spawn); --account on all six verbs; account stamped on runs/receipts/queue/evidence; role and Loadout bindings with declared fallback and NO silent switching. Gaps, fix-first order: (1) an env-selected profile (CODEX_HOME set, --account empty) is recorded as account=default, undermining the 498/545 evidence chain; (2) usage read path ignores account for claude (usage.go:519, statusline.go:311 hardcode default) so attribution is half-shipped; (3) the app's global-default rung exists only in Swift UserDefaults, Go never reads it; (4) no blackbox e2e, zero account keys seen in live queue/receipts yet; (5) tokens absent on receipts; (6) codex has no usage-limit classification anywhere. Opus chain A (dispatched 03:43) builds account_source, tokens on receipts, the quota_exhausted detection table, usage --account for claude, and the e2e cases; chain B follows with failover chains, --wait-quota, and scoped limit rules."
     at = "2026-09-23T07:43:44Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex slice 4-5 — Trigger: a generic provider error hid the exhausted Profile and made account switching untraceable. Evidence: fake Codex usage-limit events previously produced reason=error with no reset or failover identity. Mechanism: provider diagnostics lost type at the turn boundary, while dispatch had no persist-before-switch seam. Change: typed quota_exhausted classification with normalized reset; one shared turn-one/one-retry declared-fallback path across autopilot, orchestrate/conduct, runner planning/execution, and approved runs; account/fallback/failover/reset on runs, receipts, evidence, UI, and Monitor. Effect: fake-provider e2e proves exhausted work retries only declared personal, persists before spawn, and receipts work -> personal; refusal without fallback remains critical quota_exhausted. Verification: go test ./... passes including e2e; 21 focused Swift tests pass; 145 snapshots render and 44b-profile-failover is visually clean. Confidence: high for recognized provider quota messages and declared failover; absent provider reset data remains explicitly unavailable and no undeclared account is ever selected."
+    at = "2026-09-23T07:33:22Z"
 
 [[mission]]
   id = "m-8d8f0aa1"

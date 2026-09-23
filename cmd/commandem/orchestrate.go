@@ -338,7 +338,8 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			effort = binding.Effort
 		}
 		rec, rerr := registerFleetRun(runStore, cfg.Name, st.Task, acrossRunOpts{
-			kind: "orchestrate", agent: binding.Agent, account: binding.Account, model: model, effort: effort,
+			kind: "orchestrate", agent: binding.Agent, account: binding.Account,
+			fallbackAccount: binding.FallbackAccount, model: model, effort: effort,
 		})
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run: %v", rerr)}
@@ -364,7 +365,17 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		}
 
 		discloseRole(binding)
-		turn := roleWorkerTurn(binding, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
+		turn, failover := withDeclaredFailover(binding,
+			func(active roleRow) autopilot.TurnFunc {
+				return roleWorkerTurn(active, cfg.Name, w.Dir, effort, memLimit, allowWeb, allowList)
+			},
+			func(_, fallback roleRow, resetAt string) error {
+				rec.Account = fallback.Account
+				rec.FailoverFrom = binding.Account
+				rec.QuotaResetAt = resetAt
+				return runStore.PutRun(rec)
+			},
+			func(message string) { fmt.Fprintf(os.Stderr, "commandem: orchestrate: %s\n", message) })
 		hooks := autopilot.Hooks{ShouldStop: func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
 		}}
@@ -402,13 +413,15 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 			Branch: branch, DiffStat: stat, Note: note,
 			Graded: graded, GradeDetail: gradeDetail,
-			SessionID:    out.SessionID,
+			SessionID: out.SessionID, Account: failover.Account,
+			FallbackAccount: failover.FallbackAccount, FailoverFrom: failover.FailoverFrom,
+			QuotaResetAt: firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt),
 			ReadOnlyBase: snap.Base, ReadOnlyDivergence: readOnlyDivergence,
 		}
 		if rec != nil {
 			res.RunID = rec.RunID
 		}
-		if out.Reason == "error" && out.Err != nil {
+		if (out.Reason == "error" || out.Reason == "quota_exhausted") && out.Err != nil {
 			res.Err = out.Err.Error()
 		}
 		finishFleetRun(runStore, rec, res)
@@ -439,8 +452,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	for _, r := range results {
 		totalCost += r.CostUSD
 		if rerr := agents.AppendReceipt(agents.Receipt{
-			Role:     string(roles.Worker),
-			Account:  taskBindings[r.ID].Account,
+			Role:            string(roles.Worker),
+			Account:         r.Account,
+			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
@@ -557,7 +571,7 @@ func orchestrateStatus(r orchestrate.SubResult) string {
 	switch {
 	case r.Skipped:
 		return "skipped (stopped)"
-	case r.Reason == "error":
+	case r.Reason == "error" || r.Reason == "quota_exhausted":
 		return "error: " + r.Err
 	case r.Branch == "":
 		return autopilotReason(r.Reason) + ", no changes"
@@ -804,20 +818,21 @@ type projectAssignment struct {
 // callers (orchestrateAcross's verbatim broadcast and conduct's LLM-tailored
 // plan).
 type acrossRunOpts struct {
-	role          string
-	fanout        int
-	maxTurns      int
-	maxBudget     float64
-	agent         string
-	account       string
-	model, effort string
-	verifyCmd     string
-	verifyGuard   bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
-	allowWeb      bool
-	allow         []string // per-run --allow escape hatch (lifted denylist entries)
-	kind          string   // receipt kind + progress label ("orchestrate" | "conduct")
-	branchTag     string   // worktree branch prefix ("orch" | "conduct")
-	readOnly      bool
+	role            string
+	fanout          int
+	maxTurns        int
+	maxBudget       float64
+	agent           string
+	account         string
+	fallbackAccount string
+	model, effort   string
+	verifyCmd       string
+	verifyGuard     bool // after a --verify PASS, reject a verifier-subverting run (phase 313, extended to the fleet)
+	allowWeb        bool
+	allow           []string // per-run --allow escape hatch (lifted denylist entries)
+	kind            string   // receipt kind + progress label ("orchestrate" | "conduct")
+	branchTag       string   // worktree branch prefix ("orch" | "conduct")
+	readOnly        bool
 }
 
 // runAcrossProjects is the SHARED cross-project dispatch core: each assignment
@@ -885,6 +900,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		binding := bindings[st.ID]
 		workerOpts := o
 		workerOpts.model, workerOpts.agent, workerOpts.account = binding.Model, binding.Agent, binding.Account
+		workerOpts.fallbackAccount = binding.FallbackAccount
 		rec, rerr := registerFleetRun(runStore, p.Name, st.Task, workerOpts)
 		if rerr != nil {
 			return orchestrate.SubResult{Reason: "error", Err: fmt.Sprintf("register run record: %v", rerr)}
@@ -906,7 +922,17 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			}
 			memLimit := resolveMemLimit(&p)
 			discloseRole(binding)
-			turn := roleWorkerTurn(binding, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+			turn, failover := withDeclaredFailover(binding,
+				func(active roleRow) autopilot.TurnFunc {
+					return roleWorkerTurn(active, p.Name, w.Dir, o.effort, memLimit, o.allowWeb, o.allow)
+				},
+				func(_, fallback roleRow, resetAt string) error {
+					rec.Account = fallback.Account
+					rec.FailoverFrom = binding.Account
+					rec.QuotaResetAt = resetAt
+					return runStore.PutRun(rec)
+				},
+				func(message string) { fmt.Fprintf(os.Stderr, "commandem: %s: %s\n", o.kind, message) })
 			// Between turns: stop on the global sentinel (`commandem kill`) OR
 			// when THIS worker's own run was moved terminal by another process
 			// (`commandem kill --run <id>` marks it Killed) -- the surgical
@@ -971,13 +997,15 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 				Branch: branch, DiffStat: stat, Note: note,
 				Graded: graded, GradeDetail: gradeDetail,
-				SessionID:    out.SessionID,
+				SessionID: out.SessionID, Account: failover.Account,
+				FallbackAccount: failover.FallbackAccount, FailoverFrom: failover.FailoverFrom,
+				QuotaResetAt: firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt),
 				ReadOnlyBase: snap.Base, ReadOnlyDivergence: readOnlyDivergence,
 			}
 			if rec != nil {
 				res.RunID = rec.RunID
 			}
-			if out.Reason == "error" && out.Err != nil {
+			if (out.Reason == "error" || out.Reason == "quota_exhausted") && out.Err != nil {
 				res.Err = out.Err.Error()
 			}
 			return res
@@ -1006,8 +1034,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	for _, r := range results {
 		p := projByID[r.ID]
 		if rerr := agents.AppendReceipt(agents.Receipt{
-			Role:     string(roles.Worker),
-			Account:  bindings[r.ID].Account,
+			Role:            string(roles.Worker),
+			Account:         r.Account,
+			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: bindings[r.ID].Model,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
@@ -1037,22 +1066,23 @@ func registerFleetRun(store *agents.Store, project, task string, o acrossRunOpts
 	}
 	now := time.Now().UTC()
 	r := &agents.AgentRun{
-		Role:        string(roles.Worker),
-		Agent:       o.agent,
-		Account:     o.account,
-		RunID:       agents.NewRunID(),
-		Project:     project,
-		Task:        task,
-		Kind:        o.kind,
-		Mode:        "bypassPermissions",
-		Model:       o.model,
-		Effort:      o.effort,
-		Phase:       agents.Executing,
-		Unattended:  true,
-		PID:         os.Getpid(),
-		ProcStarted: agents.ProcLstart(os.Getpid()),
-		EnqueuedAt:  now,
-		StartedAt:   now,
+		Role:            string(roles.Worker),
+		Agent:           o.agent,
+		Account:         o.account,
+		FallbackAccount: o.fallbackAccount,
+		RunID:           agents.NewRunID(),
+		Project:         project,
+		Task:            task,
+		Kind:            o.kind,
+		Mode:            "bypassPermissions",
+		Model:           o.model,
+		Effort:          o.effort,
+		Phase:           agents.Executing,
+		Unattended:      true,
+		PID:             os.Getpid(),
+		ProcStarted:     agents.ProcLstart(os.Getpid()),
+		EnqueuedAt:      now,
+		StartedAt:       now,
 	}
 	if err := store.PutRun(r); err != nil {
 		return nil, err
@@ -1071,8 +1101,17 @@ func finishFleetRun(store *agents.Store, r *agents.AgentRun, res orchestrate.Sub
 		return
 	}
 	r.EndedAt = time.Now().UTC()
+	r.Reason = res.Reason
+	if res.Account != "" {
+		r.Account = res.Account
+	}
+	if res.FallbackAccount != "" {
+		r.FallbackAccount = res.FallbackAccount
+	}
+	r.FailoverFrom = res.FailoverFrom
+	r.QuotaResetAt = res.QuotaResetAt
 	switch res.Reason {
-	case "error", "read-only-diverged", "read-only-check-error":
+	case "error", "quota_exhausted", "read-only-diverged", "read-only-check-error":
 		r.Phase = agents.Failed
 		r.Err = res.Err
 	case "stopped":

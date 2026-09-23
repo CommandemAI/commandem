@@ -450,7 +450,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// first-consumer caveat closes). Best-effort: a store failure degrades
 	// to the v1 project-keyed behavior, never blocks the run.
 	rec, _ := registerFleetRun(agentStore, cfg.Name, goal,
-		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account, model: model, effort: effort})
+		acrossRunOpts{kind: "autopilot", agent: agentName, account: binding.Account,
+			fallbackAccount: binding.FallbackAccount, model: model, effort: effort})
 	if rec != nil {
 		runIDSlot = rec.RunID
 		fmt.Printf("commandem: run id %s (steer --run / kill --run address it).\n", rec.RunID)
@@ -460,6 +461,21 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		prevStop := hooks.ShouldStop
 		hooks.ShouldStop = func() bool { return prevStop() || runHalted(rec.RunID) }
 	}
+	turn, failover := withDeclaredFailover(binding,
+		func(active roleRow) autopilot.TurnFunc {
+			return roleWorkerTurn(active, cfg.Name, runDir, effort, memLimit, allowWeb, allowList)
+		},
+		func(_, fallback roleRow, resetAt string) error {
+			if rec == nil || agentStore == nil {
+				return fmt.Errorf("queue record unavailable")
+			}
+			rec.Account = fallback.Account
+			rec.FallbackAccount = binding.FallbackAccount
+			rec.FailoverFrom = binding.Account
+			rec.QuotaResetAt = resetAt
+			return agentStore.PutRun(rec)
+		},
+		func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) })
 
 	// --cap (phase 136): mint hard-floor grants via a live human ceremony at
 	// SPAWN, start the per-run broker, and export its socket into the env the
@@ -573,6 +589,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 
 	if rec != nil {
+		rec.Account = failover.Account
+		rec.FallbackAccount = failover.FallbackAccount
+		rec.FailoverFrom = failover.FailoverFrom
+		rec.QuotaResetAt = firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt)
 		res := orchestrate.SubResult{Reason: out.Reason}
 		if out.Err != nil {
 			res.Err = out.Err.Error()
@@ -581,7 +601,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	}
 	if agentStore != nil {
 		phase := agents.Executed
-		if out.Reason == "error" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
+		if out.Reason == "error" || out.Reason == "quota_exhausted" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
 			phase = agents.Failed
 		}
 		_ = agentStore.Set(&agents.State{
@@ -641,10 +661,13 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
 	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
-		Role:     string(roles.Worker),
-		Account:  binding.Account,
-		MCPTools: agents.MCPToolsForSession(out.SessionID),
-		Project:  cfg.Name, Task: goal, Kind: "autopilot", Model: model,
+		Role:            string(roles.Worker),
+		Account:         failover.Account,
+		FallbackAccount: failover.FallbackAccount,
+		FailoverFrom:    failover.FailoverFrom,
+		QuotaResetAt:    firstNonEmpty(out.QuotaResetAt, failover.QuotaResetAt),
+		MCPTools:        agents.MCPToolsForSession(out.SessionID),
+		Project:         cfg.Name, Task: goal, Kind: "autopilot", Model: model,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
@@ -656,7 +679,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
 	}
 
-	if out.Reason == "error" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
+	if out.Reason == "error" || out.Reason == "quota_exhausted" || out.Reason == "read-only-diverged" || out.Reason == "read-only-check-error" {
 		fmt.Fprintf(os.Stderr, "commandem: autopilot error: %v\n", out.Err)
 		return 1
 	}
@@ -834,6 +857,8 @@ func autopilotReason(r string) string {
 		return "stopped (kill switch / interrupt)"
 	case "error":
 		return "error"
+	case "quota_exhausted":
+		return "provider Profile quota exhausted"
 	case "read-only-diverged":
 		return "rejected: inspection-only run changed repository state"
 	case "read-only-check-error":

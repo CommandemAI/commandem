@@ -199,6 +199,13 @@ struct AgentRunRow: View, Equatable {
             }
             Text(r.task).font(.caption).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
+            if let from = r.failover_from, !from.isEmpty, let account = r.account {
+                Label("Quota failover: \(from) → \(account)", systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption2).foregroundStyle(StatusPalette.warn)
+            } else if r.reason == "quota_exhausted" {
+                Label(r.quotaResetLabel, systemImage: "gauge.with.dots.needle.67percent")
+                    .font(.caption2).foregroundStyle(StatusPalette.bad)
+            }
             if live, let l = r.live, !l.isEmpty {
                 Text(l).font(.system(.caption2, design: .monospaced)).foregroundStyle(StatusPalette.info)
                     .lineLimit(1).truncationMode(.tail)
@@ -218,11 +225,19 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
     let phase: String
     let model: String?
     var account: String? = nil
+    var fallback_account: String? = nil
+    var failover_from: String? = nil
+    var quota_reset_at: String? = nil
+    var reason: String? = nil
     let out_tokens: Int?
     let started_at: String?
     let live: String?
 
     var id: String { run_id }
+    var quotaResetLabel: String {
+        guard let reset = quota_reset_at, !reset.isEmpty else { return "Profile quota exhausted; reset time unavailable" }
+        return "Profile quota exhausted; resets \(reset)"
+    }
     var isInFlight: Bool { phase == "planning" || phase == "executing" }
     var isPending: Bool { phase == "queued" || phase == "awaiting_approval" || phase == "awaiting-approval" }
     var isTerminal: Bool { phase == "done" || phase == "failed" || phase == "killed" }

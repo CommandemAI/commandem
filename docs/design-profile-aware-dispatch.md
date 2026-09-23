@@ -95,8 +95,29 @@ focused Go and Swift suites cover persistence, precedence, validation, account
 reference replacement, and generated `roles set` commands; the full scrollable
 Loadout editor also has a visual snapshot contract.
 
-Explicit quota exhaustion and execution on the declared fallback remain
-pending. Merely naming a fallback does not switch identity yet.
+Provider-capacity failures now cross the execution boundary as a typed
+`quota_exhausted` error. The classifier preserves the provider diagnostic and
+normalizes a reported RFC3339, Unix, or clock reset to RFC3339 UTC; it does not
+relabel authentication, network, policy, or ordinary execution errors. Runs,
+receipts, evidence, Runs/Receipts UI, and Monitor signals carry the selected
+Profile, reset, declared fallback, and `failover_from`.
+
+Autopilot, both orchestrate paths (including conduct), queued runner planning
+and execution, and approved queued execution share one Profile-fallback seam.
+It retries only turn 1, only for typed quota exhaustion, only once, and only on
+the prevalidated fallback named by the role/Loadout. The identity transition is
+persisted before the fallback provider process starts; if that write fails, the
+switch fails closed. Continuation turns remain on the fallback Profile. An
+explicit `--account` supersedes a matching fallback declaration and clears it,
+so the same identity is never retried under two labels.
+
+The decisive tests use fake Codex processes: one proves an exhausted Profile
+produces `reason=quota_exhausted` with account and reset; another gives only the
+declared fallback headroom and proves the receipt records `work -> personal`.
+Pure tests pin error classification, reset parsing, turn-one/one-retry bounds,
+persist-before-spawn ordering, Monitor severity/evidence, role persistence, and
+Swift decoding/rendering. No automatic "pick any account with quota" path
+exists.
 
 ## Refinement 2026-09-23: limits, fallback chains, and waiting for reset
 
@@ -104,7 +125,9 @@ Codex landed slices 1-3 on 2026-09-23 (`d8f91550`, `f84aefaf`): `--account`
 on the unattended verbs with pre-spawn validation (`bindDispatchAccount`,
 `cmd/commandem/autopilot.go`), `AgentRun.Account` / `Receipt.Account`,
 `RunTurnWithAccount` / `UnattendedTurnWithAccount`, and role-to-Profile
-bindings. What remains is what happens AT a limit.
+bindings. The Profile-only quota/fallback primitive described above has since
+landed; provider-window identity, ordered cross-model/provider chains, and
+wait-for-reset remain the refinements below.
 
 Evidence for the shape: on 2026-09-22 the ImpossibleBench v2 study stopped
 at 22:06 when the Claude 5-hour window ran out; the research runner

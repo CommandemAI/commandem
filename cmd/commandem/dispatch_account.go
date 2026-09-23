@@ -1,10 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/roles"
 )
 
@@ -40,6 +43,7 @@ func resolveDispatchAccount(agent, requested string) (dispatchAccount, error) {
 
 func bindDispatchAccount(row roleRow, requested string) (roleRow, error) {
 	primary := strings.TrimSpace(requested)
+	explicit := primary != ""
 	if primary == "" {
 		primary = row.Account
 	}
@@ -55,6 +59,14 @@ func bindDispatchAccount(row roleRow, requested string) (roleRow, error) {
 			return row, fmt.Errorf("fallback: %w", err)
 		}
 		if fallback.Name == row.Account {
+			if explicit {
+				// An explicit identity overrides the role declaration. Selecting
+				// the declared fallback as primary does not authorize a second
+				// attempt on the same identity; clear it deterministically.
+				row.FallbackAccount = ""
+				row.fallbackHome = ""
+				return row, nil
+			}
 			return row, fmt.Errorf("fallback account %q is the selected primary account", fallback.Name)
 		}
 		row.FallbackAccount = fallback.Name
@@ -65,6 +77,59 @@ func bindDispatchAccount(row roleRow, requested string) (roleRow, error) {
 
 func validateRoleAccounts(binding roles.Binding) error {
 	row := roleRow{Agent: binding.Agent, Account: binding.Account, FallbackAccount: binding.FallbackAccount}
-	_, err := bindDispatchAccount(row, binding.Account)
+	_, err := bindDispatchAccount(row, "")
 	return err
+}
+
+// dispatchFailover records the one identity transition a role binding may
+// authorize. It contains Profile names only; credentials remain in the
+// provider-owned homes resolved on roleRow.
+type dispatchFailover struct {
+	Account         string
+	FallbackAccount string
+	FailoverFrom    string
+	QuotaResetAt    string
+	attempted       bool
+}
+
+// withDeclaredFailover retries a turn exactly once and only when all three
+// conditions hold: this is turn 1, the provider returned typed quota
+// exhaustion, and the role declared a fallback Profile. onSwitch must persist
+// the identity transition before the fallback process starts; a failed write
+// fails closed rather than creating an invisible switch.
+func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc,
+	onSwitch func(from roleRow, to roleRow, resetAt string) error, logf func(string),
+) (autopilot.TurnFunc, *dispatchFailover) {
+	state := &dispatchFailover{Account: row.Account, FallbackAccount: row.FallbackAccount}
+	active := makeTurn(row)
+	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
+		result, session, cost, err := active(ctx, task, resumeID)
+		_, _, resetAt, exhausted := agents.QuotaDetails(err)
+		if err == nil || !exhausted || resumeID != "" || state.attempted || row.FallbackAccount == "" {
+			return result, session, cost, err
+		}
+		state.attempted = true
+		fallback := row
+		fallback.Account = row.FallbackAccount
+		fallback.accountHome = row.fallbackHome
+		fallback.FallbackAccount = ""
+		fallback.fallbackHome = ""
+		if onSwitch != nil {
+			if persistErr := onSwitch(row, fallback, resetAt); persistErr != nil {
+				return result, session, cost, fmt.Errorf("record declared Profile failover: %w", persistErr)
+			}
+		}
+		state.Account = fallback.Account
+		state.FailoverFrom = row.Account
+		state.QuotaResetAt = resetAt
+		if logf != nil {
+			logf(fmt.Sprintf("quota exhausted for Profile %s; retrying once with declared fallback %s", row.Account, fallback.Account))
+		}
+		active = makeTurn(fallback)
+		fallbackResult, fallbackSession, fallbackCost, fallbackErr := active(ctx, task, "")
+		if _, _, fallbackReset, fallbackExhausted := agents.QuotaDetails(fallbackErr); fallbackExhausted && fallbackReset != "" {
+			state.QuotaResetAt = fallbackReset
+		}
+		return fallbackResult, fallbackSession, cost + fallbackCost, fallbackErr
+	}, state
 }

@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/i18n"
@@ -120,17 +121,39 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	}
 	discloseRole(binding)
 	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
+	r.FallbackAccount = binding.FallbackAccount
 	if err := store.PutRun(r); err != nil {
 		return err
 	}
-	var out string
+	var out, sessionID string
+	var cost float64
 	adapter, xerr := resolveAutopilotAgent(binding.Agent)
+	if xerr == nil && adapter != nil {
+		xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, r.VerifyCmd, false)
+	}
 	if xerr == nil {
-		if adapter == nil {
-			out, _, _, xerr = agents.ExecuteTurnWithAccount(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg), binding.Account, binding.accountHome)
-		} else if xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, r.VerifyCmd, false); xerr == nil {
-			out, _, _, xerr = agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, cfg.WorkingDir, r.Model, r.Effort, r.Task, "", binding.Account, binding.accountHome)
-		}
+		turn, failover := withDeclaredFailover(binding,
+			func(active roleRow) autopilot.TurnFunc {
+				return func(ctx context.Context, task, resume string) (string, string, float64, error) {
+					if adapter == nil {
+						return agents.ExecuteTurnWithAccount(ctx, cfg.WorkingDir, task, r.Mode, active.Model,
+							r.Effort, resolveMemLimit(cfg), active.Account, active.accountHome)
+					}
+					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, cfg.WorkingDir,
+						active.Model, r.Effort, task, resume, active.Account, active.accountHome)
+				}
+			},
+			func(from, fallback roleRow, resetAt string) error {
+				r.Account = fallback.Account
+				r.FailoverFrom = from.Account
+				r.QuotaResetAt = resetAt
+				return store.PutRun(r)
+			},
+			func(message string) { fmt.Fprintf(os.Stderr, "commandem: run %s: %s\n", r.RunID, message) })
+		out, sessionID, cost, xerr = turn(ctx, r.Task, "")
+		r.Account = failover.Account
+		r.FailoverFrom = failover.FailoverFrom
+		r.QuotaResetAt = firstNonEmpty(r.QuotaResetAt, failover.QuotaResetAt)
 	}
 	if xerr == nil && r.VerifyCmd != "" {
 		check := exec.CommandContext(ctx, "sh", "-c", r.VerifyCmd)
@@ -143,13 +166,33 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 	if xerr != nil {
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()
+		r.Reason = "error"
+		if _, _, resetAt, exhausted := agents.QuotaDetails(xerr); exhausted {
+			r.Reason = "quota_exhausted"
+			r.QuotaResetAt = firstNonEmpty(resetAt, r.QuotaResetAt)
+		}
 		_ = store.PutRun(r) // best-effort; execute error returned below
+		_ = agents.AppendReceipt(agents.Receipt{
+			Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
+			FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
+			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
+			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
+		})
 		return xerr
 	}
 	r.Phase = agents.Done
+	r.Reason = "done"
 	r.Err = ""
 	r.Plan = r.Plan + "\n\n--- executed ---\n" + out
-	return store.PutRun(r)
+	if err := store.PutRun(r); err != nil {
+		return err
+	}
+	return agents.AppendReceipt(agents.Receipt{
+		Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
+		FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
+		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
+		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
+	})
 }
 
 // cmdEnqueue records a cross-project agent task as a queued AgentRun.

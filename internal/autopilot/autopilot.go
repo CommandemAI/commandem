@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/quarantine"
 
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -182,7 +183,7 @@ type Hooks struct {
 
 // Outcome reports why the loop stopped.
 type Outcome struct {
-	Reason      string  // sentinel | verified | blocked | until | max-turns | budget | stopped | error
+	Reason      string  // sentinel | verified | blocked | until | max-turns | budget | stopped | quota_exhausted | error
 	Turns       int     // turns actually run
 	CostUSD     float64 // cumulative cost across turns
 	LastText    string  // the final turn's result text
@@ -192,7 +193,10 @@ type Outcome struct {
 	// BlockedNote is the model's stated reason, captured when it emits
 	// BlockedSentinel (Reason == "blocked"). Clipped; empty otherwise.
 	BlockedNote string
-	Err         error // set iff Reason == "error"
+	// QuotaResetAt is the provider-reported reset normalized to RFC3339 UTC.
+	// Empty means the provider refused the turn without a usable reset time.
+	QuotaResetAt string
+	Err          error // set for error and quota_exhausted outcomes
 }
 
 // Run drives the loop. It returns when a stop condition is met; it never
@@ -323,6 +327,11 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		if err != nil {
 			out.Err = err
 			out.Reason = "error"
+			var quota interface{ QuotaResetAt() string }
+			if errors.As(err, &quota) {
+				out.Reason = "quota_exhausted"
+				out.QuotaResetAt = quota.QuotaResetAt()
+			}
 			return out
 		}
 		if sid != "" && !isEscalation {

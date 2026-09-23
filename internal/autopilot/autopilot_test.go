@@ -218,6 +218,22 @@ func TestRunStopsOnError(t *testing.T) {
 	}
 }
 
+type quotaFixtureError struct{ reset string }
+
+func (e quotaFixtureError) Error() string        { return "usage limit reached" }
+func (e quotaFixtureError) QuotaResetAt() string { return e.reset }
+
+func TestRunClassifiesTypedQuotaExhaustion(t *testing.T) {
+	reset := "2026-09-23T14:30:00Z"
+	out := Run(context.Background(), Config{Goal: "x", MaxTurns: 2},
+		func(context.Context, string, string) (string, string, float64, error) {
+			return "", "", 0, quotaFixtureError{reset: reset}
+		}, Hooks{})
+	if out.Reason != "quota_exhausted" || out.QuotaResetAt != reset || out.Turns != 1 {
+		t.Fatalf("outcome = %+v", out)
+	}
+}
+
 // The first turn gets an empty resumeID; every later turn gets the session
 // id returned by the first, so the conversation actually continues.
 func TestRunChainsSessionViaResume(t *testing.T) {

@@ -88,18 +88,25 @@ type AgentRun struct {
 	// Account is the non-secret named provider Profile selected for this run.
 	// It is resolved and validated before a provider process starts so queue,
 	// privacy, and usage surfaces never have to infer an identity afterward.
-	Account    string `json:"account,omitempty"`
-	Role       string `json:"role,omitempty"`
-	RunID      string `json:"run_id"`
-	Project    string `json:"project"`
-	Task       string `json:"task"`
-	Mode       string `json:"mode,omitempty"`
-	Model      string `json:"model,omitempty"`
-	Effort     string `json:"effort,omitempty"`
-	Phase      Phase  `json:"phase"`
-	Plan       string `json:"plan,omitempty"`
-	Err        string `json:"err,omitempty"`
-	Unattended bool   `json:"unattended,omitempty"`
+	Account string `json:"account,omitempty"`
+	// FallbackAccount is the only alternate identity this run is authorized to
+	// use. FailoverFrom is set before that alternate process starts, making an
+	// identity switch visible even if the process crashes mid-turn.
+	FallbackAccount string `json:"fallback_account,omitempty"`
+	FailoverFrom    string `json:"failover_from,omitempty"`
+	QuotaResetAt    string `json:"quota_reset_at,omitempty"`
+	Role            string `json:"role,omitempty"`
+	RunID           string `json:"run_id"`
+	Project         string `json:"project"`
+	Task            string `json:"task"`
+	Mode            string `json:"mode,omitempty"`
+	Model           string `json:"model,omitempty"`
+	Effort          string `json:"effort,omitempty"`
+	Phase           Phase  `json:"phase"`
+	Plan            string `json:"plan,omitempty"`
+	Reason          string `json:"reason,omitempty"`
+	Err             string `json:"err,omitempty"`
+	Unattended      bool   `json:"unattended,omitempty"`
 	// Kind tags where the run came from: "conduct" | "orchestrate" for a
 	// cross-project fleet worker (registered by runAcrossProjects so the
 	// dispatch is queue-visible); empty for enqueue/ask-originated runs.

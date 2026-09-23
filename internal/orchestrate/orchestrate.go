@@ -54,6 +54,10 @@ type SubResult struct {
 	// queue-visible AgentRun id + the claude session id of its transcript.
 	RunID              string   `json:"run_id,omitempty"`
 	SessionID          string   `json:"session_id,omitempty"`
+	Account            string   `json:"account,omitempty"`
+	FallbackAccount    string   `json:"fallback_account,omitempty"`
+	FailoverFrom       string   `json:"failover_from,omitempty"`
+	QuotaResetAt       string   `json:"quota_reset_at,omitempty"`
 	ReadOnlyBase       string   `json:"read_only_base,omitempty"`
 	ReadOnlyDivergence []string `json:"read_only_divergence,omitempty"`
 }
