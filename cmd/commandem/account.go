@@ -1,11 +1,11 @@
 package main
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -13,6 +13,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 )
 
 // cmdAccount preserves the original commandem account Claude-auth shorthand,
@@ -24,7 +25,7 @@ func cmdAccount(cmd *cobra.Command, args []string) int {
 	if !cmd.Flags().Changed("agent") {
 		return cmdLegacyClaudeAccount(args, asJSON)
 	}
-	return cmdAgentAccount(cmd.Context(), strings.ToLower(agent), args, asJSON)
+	return cmdAgentAccount(cmd, strings.ToLower(agent), args, asJSON)
 }
 
 func cmdLegacyClaudeAccount(args []string, asJSON bool) int {
@@ -45,7 +46,7 @@ func cmdLegacyClaudeAccount(args []string, asJSON bool) int {
 	}
 }
 
-func cmdAgentAccount(ctx context.Context, agent string, args []string, asJSON bool) int {
+func cmdAgentAccount(cmd *cobra.Command, agent string, args []string, asJSON bool) int {
 	if !agentaccount.Supports(agent) {
 		if agent == "antigravity" {
 			fmt.Fprintln(os.Stderr, "commandem: Antigravity does not document an isolated profile root; named accounts would share its keyring and are disabled")
@@ -70,12 +71,23 @@ func cmdAgentAccount(ctx context.Context, agent string, args []string, asJSON bo
 			return 1
 		}
 		type safeProfile struct {
-			Name    string `json:"name"`
-			Managed bool   `json:"managed"`
+			Name          string              `json:"name"`
+			Managed       bool                `json:"managed"`
+			ProductFamily string              `json:"product_family"`
+			Attestation   privacydata.Status  `json:"attestation,omitempty"`
+			DataUse       privacydata.Posture `json:"data_use"`
 		}
 		out := make([]safeProfile, 0, len(profiles))
 		for _, p := range profiles {
-			out = append(out, safeProfile{Name: p.Name, Managed: p.Managed})
+			family := p.DataUse.ProductFamily
+			if family == "" {
+				family = agentaccount.DefaultProductFamily(agent)
+			}
+			out = append(out, safeProfile{
+				Name: p.Name, Managed: p.Managed, ProductFamily: family,
+				Attestation: p.DataUse.Attestation,
+				DataUse:     agentaccount.EffectiveDataUse(agent, p, time.Now()),
+			})
 		}
 		if asJSON {
 			return emitJSON(map[string]any{"agent": agent, "accounts": out})
@@ -85,8 +97,33 @@ func cmdAgentAccount(ctx context.Context, agent string, args []string, asJSON bo
 			if p.Managed {
 				label = "isolated"
 			}
-			fmt.Printf("%s\t%s\n", p.Name, label)
+			fmt.Printf("%s\t%s\t%s\t%s\n", p.Name, label, p.ProductFamily, p.DataUse.Status)
 		}
+		return 0
+	case "privacy":
+		if len(args) > 2 {
+			fmt.Fprintf(os.Stderr, "commandem: usage: commandem account --agent %s privacy [name] --product-family <family> [--attestation unknown|no_training|training_eligible]\n", agent)
+			return 2
+		}
+		productFamily, _ := cmd.Flags().GetString("product-family")
+		attestation, _ := cmd.Flags().GetString("attestation")
+		validFor, _ := cmd.Flags().GetDuration("valid-for")
+		profile, err := agentaccount.SetDataUse(agent, name, productFamily, attestation, validFor, time.Now())
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		posture := agentaccount.EffectiveDataUse(agent, profile, time.Now())
+		if asJSON {
+			return emitJSON(map[string]any{
+				"agent": agent, "name": profile.Name,
+				"product_family": profile.DataUse.ProductFamily,
+				"attestation":    profile.DataUse.Attestation,
+				"data_use":       posture,
+			})
+		}
+		fmt.Printf("commandem: %s/%s privacy posture is %s (%s; registry %s).\n",
+			agent, profile.Name, posture.Status, posture.Reason, posture.RegistryRevision)
 		return 0
 	case "add":
 		if len(args) != 2 {
@@ -132,11 +169,11 @@ func cmdAgentAccount(ctx context.Context, agent string, args []string, asJSON bo
 				fmt.Fprintln(os.Stderr, "commandem: Gemini CLI exposes no noninteractive account-status command; start sign-in to inspect or change this profile")
 				return 2
 			}
-			return cmdCheckProviderAccountAt(ctx, agent, p.RuntimeHome(agent), p.Name)
+			return cmdCheckProviderAccountAt(cmd.Context(), agent, p.RuntimeHome(agent), p.Name)
 		}
 		switch agent {
 		case "codex":
-			command := codexbin.CommandAt(ctx, p.RuntimeHome(agent), "logout")
+			command := codexbin.CommandAt(cmd.Context(), p.RuntimeHome(agent), "logout")
 			command.Stdout, command.Stderr = os.Stdout, os.Stderr
 			if command.Run() != nil {
 				return 1
@@ -149,7 +186,7 @@ func cmdAgentAccount(ctx context.Context, agent string, args []string, asJSON bo
 			return 2
 		}
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: usage: commandem account --agent %s [list|add|remove|status|login|logout] [name]\n", agent)
+		fmt.Fprintf(os.Stderr, "commandem: usage: commandem account --agent %s [list|add|remove|privacy|status|login|logout] [name]\n", agent)
 		return 2
 	}
 }

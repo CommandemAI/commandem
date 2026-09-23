@@ -22,6 +22,10 @@ struct ProviderAccountView: View {
     @State private var accountError = ""
     @State private var showLoadouts = false
     @State private var confirmRemove = false
+    @State private var privacyProductFamily = ""
+    @State private var privacyAttestation = "unknown"
+    @State private var privacyValidityDays = 90
+    @State private var privacyBusy = false
     private var terminalKey: String { "commandem-account:" + provider + ":" + selectedAccount }
 
     init(provider: String = "antigravity", account: String = "default",
@@ -32,6 +36,8 @@ struct ProviderAccountView: View {
         self.projects = projects
         self.commandemPath = commandemPath
         _selectedAccount = State(initialValue: account)
+        _privacyProductFamily = State(
+            initialValue: AgentAccountProfiles.productFamilies(for: provider).first ?? "")
     }
 
     static func launchArguments(_ provider: String, account: String = "default") -> [String] {
@@ -134,6 +140,7 @@ struct ProviderAccountView: View {
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
                 profileRoutingSection
+                privacySection
             }
             HStack {
                 Button(terminalID == nil ? "Start sign-in" : "Start new sign-in") { launch() }
@@ -180,6 +187,7 @@ struct ProviderAccountView: View {
             guard AgentAccountProfiles.supports(provider) else { return }
             await AgentAccountProfiles.refresh(provider, commandemPath: commandemPath)
             accounts = AgentAccountProfiles.accounts(for: provider)
+            syncPrivacyEditor()
         }
         .sheet(isPresented: $showLoadouts) {
             WorkModesManagerView(projects: projects, commandemPath: commandemPath)
@@ -247,6 +255,128 @@ struct ProviderAccountView: View {
         }
     }
 
+    private var selectedProfile: AgentAccountProfiles.Account? {
+        accounts.first { $0.name == selectedAccount }
+    }
+
+    private var effectiveDataUse: AgentAccountProfiles.DataUse {
+        selectedProfile?.dataUse ?? .init(
+            status: "unknown", reason: "account_not_loaded")
+    }
+
+    private var privacyColor: Color {
+        switch effectiveDataUse.status {
+        case "local", "verified_no_training": .green
+        case "attested_no_training": .blue
+        case "training_eligible": .orange
+        default: .secondary
+        }
+    }
+
+    private var privacyIcon: String {
+        switch effectiveDataUse.status {
+        case "local", "verified_no_training": "checkmark.shield.fill"
+        case "attested_no_training": "person.badge.shield.checkmark.fill"
+        case "training_eligible": "exclamationmark.triangle.fill"
+        default: "questionmark.diamond.fill"
+        }
+    }
+
+    private var privacyStatusLabel: String {
+        switch effectiveDataUse.status {
+        case "local": "Local"
+        case "verified_no_training": "No training · provider verified"
+        case "attested_no_training": "No training · you attested"
+        case "training_eligible": "Training eligible"
+        default: "Unknown data use"
+        }
+    }
+
+    private var privacyReason: String {
+        switch effectiveDataUse.reason {
+        case "current_policy_evidence": "Derived from current provider policy evidence."
+        case "current_account_attestation": "Derived from your bounded account attestation and current provider policy."
+        case "account_attestation_missing": "Commandem cannot read this provider-owned account setting. Confirm it below or leave the Profile unknown."
+        case "account_attestation_expired": "The account attestation expired. Reconfirm it before using this Profile for sensitive work."
+        case "policy_evidence_expired": "The bundled provider-policy evidence expired. Commandem has failed closed to unknown."
+        default: "Commandem does not have enough current evidence to claim a data-use posture."
+        }
+    }
+
+    private var privacySection: some View {
+        GroupBox("Privacy") {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Image(systemName: privacyIcon).foregroundStyle(privacyColor)
+                    Text(privacyStatusLabel).font(.subheadline.weight(.semibold))
+                    Spacer()
+                    if !effectiveDataUse.registryRevision.isEmpty {
+                        Text("Registry \(effectiveDataUse.registryRevision)")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+                Text(privacyReason).font(.caption).foregroundStyle(.secondary)
+
+                Picker("Product family", selection: $privacyProductFamily) {
+                    ForEach(AgentAccountProfiles.productFamilies(for: provider), id: \.self) { family in
+                        Text(AgentAccountProfiles.productFamilyLabel(family)).tag(family)
+                    }
+                }
+                .onChange(of: privacyProductFamily) { _, family in
+                    if !AgentAccountProfiles.permitsAttestation(provider: provider, productFamily: family) {
+                        privacyAttestation = "unknown"
+                    }
+                }
+
+                if AgentAccountProfiles.permitsAttestation(
+                    provider: provider, productFamily: privacyProductFamily) {
+                    Picker("Account setting", selection: $privacyAttestation) {
+                        Text("Not confirmed").tag("unknown")
+                        Text("Model improvement off — attest").tag("no_training")
+                        Text("Model improvement allowed").tag("training_eligible")
+                    }
+                    if privacyAttestation != "unknown" {
+                        Stepper("Reconfirm in \(privacyValidityDays) days",
+                                value: $privacyValidityDays, in: 1...365, step: 30)
+                            .font(.caption)
+                    }
+                } else {
+                    Text("This product family uses provider-policy evidence; an account attestation cannot override it.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+
+                HStack {
+                    Button(privacyBusy ? "Saving…" : "Save privacy posture") {
+                        Task { await savePrivacy() }
+                    }
+                    .disabled(privacyBusy || privacyProductFamily.isEmpty || commandemPath == nil)
+                    Spacer()
+                    if let evidence = effectiveDataUse.evidence.first,
+                       let url = URL(string: evidence.sourceURL) {
+                        Link("Provider evidence · \(evidence.sourceRevision)", destination: url)
+                            .font(.caption)
+                    }
+                    if !effectiveDataUse.settingsURL.isEmpty,
+                       let url = URL(string: effectiveDataUse.settingsURL) {
+                        Link("Open provider setting", destination: url).font(.caption)
+                    }
+                }
+                if !effectiveDataUse.validUntil.isEmpty {
+                    Text("Attestation valid until \(Self.shortPrivacyDate(effectiveDataUse.validUntil)).")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                if let caveat = effectiveDataUse.retentionCaveats.first, !caveat.isEmpty {
+                    Text(caveat).font(.caption2).foregroundStyle(.secondary).lineLimit(3)
+                }
+            }.padding(8)
+        }
+    }
+
+    static func shortPrivacyDate(_ value: String) -> String {
+        guard let date = ISO8601DateFormatter().date(from: value) else { return value }
+        return date.formatted(date: .abbreviated, time: .omitted)
+    }
+
     private func launch() {
         guard let commandemPath else { return }
         connected = false
@@ -299,6 +429,36 @@ struct ProviderAccountView: View {
         catalog = ""
         status = "Selected \(name). Sign in or check its connection."
         accountError = ""
+        syncPrivacyEditor()
+    }
+
+    private func syncPrivacyEditor() {
+        guard let profile = accounts.first(where: { $0.name == selectedAccount }) else {
+            privacyProductFamily = AgentAccountProfiles.productFamilies(for: provider).first ?? ""
+            privacyAttestation = "unknown"
+            return
+        }
+        privacyProductFamily = profile.productFamily.isEmpty
+            ? (AgentAccountProfiles.productFamilies(for: provider).first ?? "")
+            : profile.productFamily
+        switch profile.attestation {
+        case "attested_no_training": privacyAttestation = "no_training"
+        case "training_eligible": privacyAttestation = "training_eligible"
+        default: privacyAttestation = "unknown"
+        }
+    }
+
+    @MainActor private func savePrivacy() async {
+        privacyBusy = true
+        defer { privacyBusy = false }
+        accountError = await AgentAccountProfiles.updatePrivacy(
+            account: selectedAccount, provider: provider,
+            productFamily: privacyProductFamily, attestation: privacyAttestation,
+            validityDays: privacyValidityDays, commandemPath: commandemPath) ?? ""
+        guard accountError.isEmpty else { return }
+        accounts = AgentAccountProfiles.accounts(for: provider)
+        syncPrivacyEditor()
+        status = "Saved privacy posture for \(selectedAccount)."
     }
 
     @MainActor private func addAccount() async {

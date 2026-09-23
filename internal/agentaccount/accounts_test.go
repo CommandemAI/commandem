@@ -5,6 +5,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 )
 
 func TestProfilesAreProviderScopedAndEnvironmentIsolated(t *testing.T) {
@@ -124,5 +127,66 @@ func TestStorageProfilesIgnoreSelectedRuntimeHome(t *testing.T) {
 	}
 	if profiles[1].Name != "work" || profiles[1].Home != named.Home {
 		t.Fatalf("named profile = %+v, want work at %s", profiles[1], named.Home)
+	}
+}
+
+func TestProfileDataUseBindingAndExpiry(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	if _, err := Add("codex", "work"); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := SetDataUse("codex", "work", "consumer", "no_training", 30*24*time.Hour, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	posture := EffectiveDataUse("codex", updated, now.Add(time.Hour))
+	if posture.Status != privacydata.StatusAttestedNoTraining || posture.Reason != "current_account_attestation" {
+		t.Fatalf("current posture = %#v, want attested_no_training", posture)
+	}
+	if posture.AttestedAt == "" || posture.ValidUntil == "" {
+		t.Fatalf("attestation evidence missing from posture: %#v", posture)
+	}
+
+	resolved, err := Resolve("codex", "work")
+	if err != nil || resolved.DataUse.ProductFamily != "consumer" {
+		t.Fatalf("persisted profile = %#v, %v", resolved, err)
+	}
+	expired := EffectiveDataUse("codex", resolved, now.Add(31*24*time.Hour))
+	if expired.Status != privacydata.StatusUnknown || expired.Reason != "account_attestation_expired" {
+		t.Fatalf("expired posture = %#v, want fail-closed unknown", expired)
+	}
+}
+
+func TestDefaultProfileDataUseAndProviderBaselines(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	updated, err := SetDataUse("gemini", DefaultName, "paid_api", "unknown", 0, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := EffectiveDataUse("gemini", updated, now); got.Status != privacydata.StatusVerifiedNoTraining {
+		t.Fatalf("paid Gemini posture = %#v, want verified provider fact", got)
+	}
+	resolved, err := Resolve("gemini", DefaultName)
+	if err != nil || resolved.DataUse.ProductFamily != "paid_api" {
+		t.Fatalf("persisted default = %#v, %v", resolved, err)
+	}
+
+	if _, err := SetDataUse("gemini", DefaultName, "unpaid_api", "no_training", 30*24*time.Hour, now); err == nil || !strings.Contains(err.Error(), "cannot override") {
+		t.Fatalf("unpaid override error = %v, want provider-policy refusal", err)
+	}
+}
+
+func TestExistingProfileDefaultsToUnknownWithoutRegistryRewrite(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	profile, err := Add("claude", "legacy")
+	if err != nil {
+		t.Fatal(err)
+	}
+	posture := EffectiveDataUse("claude", profile, now)
+	if posture.Status != privacydata.StatusUnknown || posture.Reason != "account_attestation_missing" {
+		t.Fatalf("legacy posture = %#v, want unknown missing attestation", posture)
 	}
 }

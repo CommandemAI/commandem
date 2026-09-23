@@ -340,6 +340,22 @@ baseline, expiry downgrade, unrecognized-family behavior, and defensive
 registry reads. Local transport validation remains part of the gate rather than
 a provider-label shortcut.
 
+Profiles now persist a non-secret product-family binding and an optional bounded
+operator attestation beside their provider-owned credential root. Existing
+registries decode without migration and default conservatively: Claude and
+Codex consumer Profiles are `unknown` until attested; Gemini unpaid API is
+`training_eligible`. Verified business/API facts come only from current registry
+evidence. A consumer operator statement can yield `attested_no_training` or
+`training_eligible`, carries recorded/expiry times, and automatically returns to
+`unknown` when stale. It cannot override a verified or training-eligible
+provider fact, and it cannot upgrade expired registry evidence.
+
+`commandem account --agent <provider> privacy [profile]` owns the mutation;
+`account ... list --json` projects the effective posture, evidence revision,
+caveats, reason, and attestation window without exposing a credential path. The
+Profiles manager presents the same causal fields and first-party links next to
+routing and Loadouts. Snapshot `26e-account-profile` pins the 600×760 layout.
+
 ## Acceptance gates
 
 - A stale policy source or changed/unknown credential family becomes `unknown`;

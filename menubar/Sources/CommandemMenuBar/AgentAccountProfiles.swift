@@ -3,10 +3,99 @@ import Foundation
 /// Non-secret named identities. Each native CLI owns every credential inside
 /// its documented profile root; Commandem transports only provider + name.
 enum AgentAccountProfiles {
+    struct Evidence: Decodable, Hashable {
+        let sourceURL: String
+        let sourceRevision: String
+        let observedFact: String
+
+        enum CodingKeys: String, CodingKey {
+            case sourceURL = "source_url"
+            case sourceRevision = "source_revision"
+            case observedFact = "observed_fact"
+        }
+    }
+
+    struct DataUse: Decodable, Hashable {
+        let status: String
+        let reason: String
+        let registryRevision: String
+        let expiresAt: String
+        let settingsURL: String
+        let evidence: [Evidence]
+        let retentionCaveats: [String]
+        let attestedAt: String
+        let validUntil: String
+
+        enum CodingKeys: String, CodingKey {
+            case status, reason, evidence
+            case registryRevision = "registry_revision"
+            case expiresAt = "expires_at"
+            case settingsURL = "settings_url"
+            case retentionCaveats = "retention_caveats"
+            case attestedAt = "attested_at"
+            case validUntil = "valid_until"
+        }
+
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            status = try box.decodeIfPresent(String.self, forKey: .status) ?? "unknown"
+            reason = try box.decodeIfPresent(String.self, forKey: .reason) ?? "unavailable"
+            registryRevision = try box.decodeIfPresent(String.self, forKey: .registryRevision) ?? ""
+            expiresAt = try box.decodeIfPresent(String.self, forKey: .expiresAt) ?? ""
+            settingsURL = try box.decodeIfPresent(String.self, forKey: .settingsURL) ?? ""
+            evidence = try box.decodeIfPresent([Evidence].self, forKey: .evidence) ?? []
+            retentionCaveats = try box.decodeIfPresent([String].self, forKey: .retentionCaveats) ?? []
+            attestedAt = try box.decodeIfPresent(String.self, forKey: .attestedAt) ?? ""
+            validUntil = try box.decodeIfPresent(String.self, forKey: .validUntil) ?? ""
+        }
+
+        init(status: String = "unknown", reason: String = "unavailable",
+             registryRevision: String = "", expiresAt: String = "", settingsURL: String = "",
+             evidence: [Evidence] = [], retentionCaveats: [String] = [],
+             attestedAt: String = "", validUntil: String = "") {
+            self.status = status
+            self.reason = reason
+            self.registryRevision = registryRevision
+            self.expiresAt = expiresAt
+            self.settingsURL = settingsURL
+            self.evidence = evidence
+            self.retentionCaveats = retentionCaveats
+            self.attestedAt = attestedAt
+            self.validUntil = validUntil
+        }
+    }
+
     struct Account: Decodable, Identifiable, Hashable {
         let name: String
         let managed: Bool
+        let productFamily: String
+        let attestation: String
+        let dataUse: DataUse
         var id: String { name }
+
+        enum CodingKeys: String, CodingKey {
+            case name, managed, attestation
+            case productFamily = "product_family"
+            case dataUse = "data_use"
+        }
+
+        init(name: String, managed: Bool, productFamily: String = "",
+             attestation: String = "", dataUse: DataUse = .init()) {
+            self.name = name
+            self.managed = managed
+            self.productFamily = productFamily
+            self.attestation = attestation
+            self.dataUse = dataUse
+        }
+
+        init(from decoder: Decoder) throws {
+            let box = try decoder.container(keyedBy: CodingKeys.self)
+            name = try box.decode(String.self, forKey: .name)
+            managed = try box.decode(Bool.self, forKey: .managed)
+            productFamily = try box.decodeIfPresent(String.self, forKey: .productFamily) ?? ""
+            attestation = try box.decodeIfPresent(String.self, forKey: .attestation) ?? ""
+            dataUse = try box.decodeIfPresent(DataUse.self, forKey: .dataUse) ?? .init()
+        }
     }
     private struct Envelope: Decodable { let accounts: [Account] }
     /// Stable display order shared by Profile pickers and quick-access menus.
@@ -16,6 +105,38 @@ enum AgentAccountProfiles {
     @MainActor private static var cache: [String: [Account]] = [:]
 
     static func supports(_ provider: String) -> Bool { supported.contains(provider) }
+
+    static func productFamilies(for provider: String) -> [String] {
+        switch provider {
+        case "claude": ["consumer", "commercial"]
+        case "codex": ["consumer", "business", "api"]
+        case "gemini": ["unpaid_api", "paid_api"]
+        default: []
+        }
+    }
+
+    static func productFamilyLabel(_ value: String) -> String {
+        switch value {
+        case "consumer": "Consumer subscription"
+        case "commercial": "Commercial API"
+        case "business": "Business / Enterprise"
+        case "api": "API"
+        case "unpaid_api": "Unpaid API / AI Studio"
+        case "paid_api": "Paid API"
+        default: value.replacingOccurrences(of: "_", with: " ").capitalized
+        }
+    }
+
+    static func permitsAttestation(provider: String, productFamily: String) -> Bool {
+        (provider == "claude" || provider == "codex") && productFamily == "consumer"
+    }
+
+    static func privacyArguments(provider: String, account: String, productFamily: String,
+                                 attestation: String, validityDays: Int) -> [String] {
+        ["account", "--agent", provider, "privacy", account,
+         "--product-family", productFamily, "--attestation", attestation,
+         "--valid-for", "\(max(1, validityDays) * 24)h", "--json"]
+    }
 
     @MainActor static func accounts(for provider: String) -> [Account] {
         cache[provider] ?? [.init(name: "default", managed: false)]
@@ -56,6 +177,20 @@ enum AgentAccountProfiles {
         await refresh(provider, commandemPath: commandemPath)
         AgentAccountPrefs.removeReferences(to: name, agent: provider)
         WorkModeStore.replaceAccountReferences(provider: provider, account: name)
+        return nil
+    }
+
+    @MainActor static func updatePrivacy(account: String, provider: String,
+                                         productFamily: String, attestation: String,
+                                         validityDays: Int,
+                                         commandemPath: String?) async -> String? {
+        let result = await CommandemExec.capture(
+            commandemPath: commandemPath,
+            privacyArguments(provider: provider, account: account,
+                             productFamily: productFamily, attestation: attestation,
+                             validityDays: validityDays))
+        guard result.ok else { return result.combined.trimmingCharacters(in: .whitespacesAndNewlines) }
+        await refresh(provider, commandemPath: commandemPath)
         return nil
     }
 }

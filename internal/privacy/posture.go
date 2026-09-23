@@ -48,6 +48,8 @@ type Posture struct {
 	PolicyFact
 	RegistryRevision string `json:"registry_revision"`
 	Reason           string `json:"reason"`
+	AttestedAt       string `json:"attested_at,omitempty"`
+	ValidUntil       string `json:"valid_until,omitempty"`
 }
 
 type registryFile struct {

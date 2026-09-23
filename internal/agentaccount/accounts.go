@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -28,10 +29,20 @@ type Provider struct {
 }
 
 type Profile struct {
-	Name      string    `json:"name"`
-	Home      string    `json:"home"`
-	Managed   bool      `json:"managed"`
-	CreatedAt time.Time `json:"created_at,omitempty"`
+	Name      string         `json:"name"`
+	Home      string         `json:"home"`
+	Managed   bool           `json:"managed"`
+	CreatedAt time.Time      `json:"created_at,omitempty"`
+	DataUse   DataUseBinding `json:"data_use,omitempty"`
+}
+
+// DataUseBinding stores only non-secret operator metadata. Effective posture
+// is always re-derived from the current provider-policy registry.
+type DataUseBinding struct {
+	ProductFamily string             `json:"product_family,omitempty"`
+	Attestation   privacydata.Status `json:"attestation,omitempty"`
+	AttestedAt    time.Time          `json:"attested_at,omitempty"`
+	ValidUntil    time.Time          `json:"valid_until,omitempty"`
 }
 
 // RuntimeHome is the state root to export when spawning the provider CLI.
@@ -52,7 +63,8 @@ func (p Profile) RuntimeHome(agent string) string {
 }
 
 type registry struct {
-	Profiles []Profile `json:"profiles"`
+	Profiles       []Profile       `json:"profiles"`
+	DefaultDataUse *DataUseBinding `json:"default_data_use,omitempty"`
 }
 
 var validName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]{0,47}$`)
@@ -120,30 +132,43 @@ func registryPath(agent string) string {
 	return support.Path("agent-accounts", agent, "accounts.json")
 }
 
-func load(agent string) ([]Profile, error) {
+func readRegistry(agent string) (registry, error) {
 	b, err := os.ReadFile(registryPath(agent))
 	if os.IsNotExist(err) {
-		return nil, nil
+		return registry{}, nil
 	}
 	if err != nil {
-		return nil, err
+		return registry{}, err
 	}
 	var r registry
 	if json.Unmarshal(b, &r) != nil {
-		return nil, fmt.Errorf("cannot decode %s account registry", agent)
+		return registry{}, fmt.Errorf("cannot decode %s account registry", agent)
 	}
 	seen := map[string]bool{}
 	for _, p := range r.Profiles {
 		if !validName.MatchString(p.Name) || strings.EqualFold(p.Name, DefaultName) || !filepath.IsAbs(p.Home) {
-			return nil, fmt.Errorf("%s account registry contains an invalid profile", agent)
+			return registry{}, fmt.Errorf("%s account registry contains an invalid profile", agent)
 		}
 		folded := strings.ToLower(p.Name)
 		if seen[folded] {
-			return nil, fmt.Errorf("%s account registry contains a duplicate profile", agent)
+			return registry{}, fmt.Errorf("%s account registry contains a duplicate profile", agent)
+		}
+		if err := validateDataUseBinding(agent, p.DataUse); err != nil {
+			return registry{}, fmt.Errorf("%s account %q: %w", agent, p.Name, err)
 		}
 		seen[folded] = true
 	}
-	return r.Profiles, nil
+	if r.DefaultDataUse != nil {
+		if err := validateDataUseBinding(agent, *r.DefaultDataUse); err != nil {
+			return registry{}, fmt.Errorf("default %s account: %w", agent, err)
+		}
+	}
+	return r, nil
+}
+
+func load(agent string) ([]Profile, error) {
+	r, err := readRegistry(agent)
+	return r.Profiles, err
 }
 
 func List(agent string) ([]Profile, error) {
@@ -155,12 +180,17 @@ func List(agent string) ([]Profile, error) {
 	if err != nil {
 		return nil, err
 	}
-	ps, err := load(p.Name)
+	r, err := readRegistry(p.Name)
 	if err != nil {
 		return nil, err
 	}
+	ps := r.Profiles
 	sort.Slice(ps, func(i, j int) bool { return strings.ToLower(ps[i].Name) < strings.ToLower(ps[j].Name) })
-	return append([]Profile{{Name: DefaultName, Home: home}}, ps...), nil
+	defaultProfile := Profile{Name: DefaultName, Home: home}
+	if r.DefaultDataUse != nil {
+		defaultProfile.DataUse = *r.DefaultDataUse
+	}
+	return append([]Profile{defaultProfile}, ps...), nil
 }
 
 // StorageProfiles returns every configured on-disk account root, independent
@@ -188,12 +218,17 @@ func StorageProfiles(agent string) ([]Profile, error) {
 	default:
 		return nil, fmt.Errorf("isolated account profiles are unavailable for agent %q", agent)
 	}
-	ps, err := load(p.Name)
+	r, err := readRegistry(p.Name)
 	if err != nil {
 		return nil, err
 	}
+	ps := r.Profiles
 	sort.Slice(ps, func(i, j int) bool { return strings.ToLower(ps[i].Name) < strings.ToLower(ps[j].Name) })
-	return append([]Profile{{Name: DefaultName, Home: home}}, ps...), nil
+	defaultProfile := Profile{Name: DefaultName, Home: home}
+	if r.DefaultDataUse != nil {
+		defaultProfile.DataUse = *r.DefaultDataUse
+	}
+	return append([]Profile{defaultProfile}, ps...), nil
 }
 
 func Resolve(agent, name string) (Profile, error) {
@@ -231,10 +266,11 @@ func Add(agent, name string) (Profile, error) {
 	}
 	var created Profile
 	err = store.WithLock(path, func() error {
-		ps, err := load(p.Name)
+		r, err := readRegistry(p.Name)
 		if err != nil {
 			return err
 		}
+		ps := r.Profiles
 		for _, existing := range ps {
 			if strings.EqualFold(existing.Name, name) {
 				return fmt.Errorf("%s account %q already exists", p.Name, name)
@@ -264,8 +300,8 @@ func Add(agent, name string) (Profile, error) {
 			}
 		}
 		created = Profile{Name: name, Home: home, Managed: true, CreatedAt: time.Now().UTC()}
-		ps = append(ps, created)
-		b, err := json.MarshalIndent(registry{Profiles: ps}, "", "  ")
+		r.Profiles = append(ps, created)
+		b, err := json.MarshalIndent(r, "", "  ")
 		if err != nil {
 			return err
 		}
@@ -285,16 +321,17 @@ func Remove(agent, name string) error {
 	}
 	path := registryPath(p.Name)
 	return store.WithLock(path, func() error {
-		ps, err := load(p.Name)
+		r, err := readRegistry(p.Name)
 		if err != nil {
 			return err
 		}
+		ps := r.Profiles
 		for i, existing := range ps {
 			if !strings.EqualFold(existing.Name, name) {
 				continue
 			}
-			ps = append(ps[:i], ps[i+1:]...)
-			b, err := json.MarshalIndent(registry{Profiles: ps}, "", "  ")
+			r.Profiles = append(ps[:i], ps[i+1:]...)
+			b, err := json.MarshalIndent(r, "", "  ")
 			if err != nil {
 				return err
 			}
@@ -302,6 +339,197 @@ func Remove(agent, name string) error {
 		}
 		return fmt.Errorf("%s account %q not found", p.Name, name)
 	})
+}
+
+func ProductFamilies(agent string) []string {
+	switch strings.ToLower(strings.TrimSpace(agent)) {
+	case "claude":
+		return []string{"consumer", "commercial"}
+	case "codex":
+		return []string{"consumer", "business", "api"}
+	case "gemini":
+		return []string{"unpaid_api", "paid_api"}
+	default:
+		return nil
+	}
+}
+
+func DefaultProductFamily(agent string) string {
+	families := ProductFamilies(agent)
+	if len(families) == 0 {
+		return ""
+	}
+	return families[0]
+}
+
+func authFamily(agent, productFamily string) string {
+	switch strings.ToLower(agent) + "/" + productFamily {
+	case "claude/consumer", "codex/consumer":
+		return "subscription"
+	case "claude/commercial", "codex/api", "gemini/unpaid_api", "gemini/paid_api":
+		return "api_key"
+	case "codex/business":
+		return "managed"
+	default:
+		return ""
+	}
+}
+
+func policyProvider(agent string) string {
+	switch strings.ToLower(strings.TrimSpace(agent)) {
+	case "claude":
+		return "anthropic"
+	case "codex":
+		return "openai"
+	default:
+		return strings.ToLower(strings.TrimSpace(agent))
+	}
+}
+
+func validateDataUseBinding(agent string, binding DataUseBinding) error {
+	if binding.ProductFamily == "" && binding.Attestation == "" && binding.AttestedAt.IsZero() && binding.ValidUntil.IsZero() {
+		return nil
+	}
+	family := binding.ProductFamily
+	if family == "" {
+		family = DefaultProductFamily(agent)
+	}
+	validFamily := false
+	for _, candidate := range ProductFamilies(agent) {
+		if family == candidate {
+			validFamily = true
+			break
+		}
+	}
+	if !validFamily {
+		return fmt.Errorf("unknown product family %q", family)
+	}
+	switch binding.Attestation {
+	case "":
+		if !binding.AttestedAt.IsZero() || !binding.ValidUntil.IsZero() {
+			return errors.New("attestation timestamps require an attestation")
+		}
+	case privacydata.StatusAttestedNoTraining, privacydata.StatusTrainingEligible:
+		if binding.AttestedAt.IsZero() || binding.ValidUntil.IsZero() || !binding.AttestedAt.Before(binding.ValidUntil) {
+			return errors.New("attestation requires a valid recorded_at and valid_until window")
+		}
+	default:
+		return fmt.Errorf("invalid data-use attestation %q", binding.Attestation)
+	}
+	return nil
+}
+
+// EffectiveDataUse derives a Profile's current posture from versioned provider
+// evidence plus a bounded operator attestation. An attestation never upgrades
+// stale or unrecognized provider evidence.
+func EffectiveDataUse(agent string, profile Profile, now time.Time) privacydata.Posture {
+	family := profile.DataUse.ProductFamily
+	if family == "" {
+		family = DefaultProductFamily(agent)
+	}
+	auth := authFamily(strings.ToLower(strings.TrimSpace(agent)), family)
+	posture := privacydata.Evaluate(policyProvider(agent), family, auth, now)
+	if posture.Status != privacydata.StatusUnknown || posture.Reason != "current_policy_evidence" {
+		return posture
+	}
+	binding := profile.DataUse
+	if binding.Attestation == "" {
+		posture.Reason = "account_attestation_missing"
+		return posture
+	}
+	if now.UTC().Before(binding.AttestedAt.UTC()) || !now.UTC().Before(binding.ValidUntil.UTC()) {
+		posture.Reason = "account_attestation_expired"
+		posture.AttestedAt = binding.AttestedAt.UTC().Format(time.RFC3339)
+		posture.ValidUntil = binding.ValidUntil.UTC().Format(time.RFC3339)
+		return posture
+	}
+	posture.Status = binding.Attestation
+	posture.Reason = "current_account_attestation"
+	posture.AttestedAt = binding.AttestedAt.UTC().Format(time.RFC3339)
+	posture.ValidUntil = binding.ValidUntil.UTC().Format(time.RFC3339)
+	return posture
+}
+
+// SetDataUse binds non-secret privacy metadata to a named or inherited Profile.
+// attestation accepts unknown (clear), no_training, or training_eligible.
+func SetDataUse(agent, name, productFamily, attestation string, validity time.Duration, now time.Time) (Profile, error) {
+	provider, err := ProviderFor(agent)
+	if err != nil {
+		return Profile{}, err
+	}
+	if strings.TrimSpace(name) == "" {
+		name = DefaultName
+	}
+	productFamily = strings.ToLower(strings.TrimSpace(productFamily))
+	if productFamily == "" {
+		productFamily = DefaultProductFamily(provider.Name)
+	}
+	binding := DataUseBinding{ProductFamily: productFamily}
+	switch strings.ToLower(strings.TrimSpace(attestation)) {
+	case "", "unknown", "clear":
+	case "no_training", string(privacydata.StatusAttestedNoTraining):
+		binding.Attestation = privacydata.StatusAttestedNoTraining
+	case string(privacydata.StatusTrainingEligible):
+		binding.Attestation = privacydata.StatusTrainingEligible
+	default:
+		return Profile{}, fmt.Errorf("invalid attestation %q (use unknown, no_training, or training_eligible)", attestation)
+	}
+	if binding.Attestation != "" {
+		if validity < time.Hour || validity > 365*24*time.Hour {
+			return Profile{}, errors.New("attestation validity must be between 1h and 8760h")
+		}
+		binding.AttestedAt = now.UTC()
+		binding.ValidUntil = now.UTC().Add(validity)
+	}
+	if err := validateDataUseBinding(provider.Name, binding); err != nil {
+		return Profile{}, err
+	}
+	if authFamily(provider.Name, productFamily) == "" {
+		return Profile{}, fmt.Errorf("unknown product family %q for %s", productFamily, provider.Name)
+	}
+	baseline := privacydata.Evaluate(policyProvider(provider.Name), productFamily, authFamily(provider.Name, productFamily), now)
+	if binding.Attestation != "" && (baseline.Reason != "current_policy_evidence" || baseline.Status != privacydata.StatusUnknown) {
+		return Profile{}, fmt.Errorf("%s/%s posture is %s from provider policy; an account attestation cannot override it", provider.Name, productFamily, baseline.Status)
+	}
+
+	path := registryPath(provider.Name)
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		return Profile{}, err
+	}
+	var updated Profile
+	err = store.WithLock(path, func() error {
+		r, err := readRegistry(provider.Name)
+		if err != nil {
+			return err
+		}
+		if strings.EqualFold(name, DefaultName) {
+			r.DefaultDataUse = &binding
+			home, err := provider.DefaultHome()
+			if err != nil {
+				return err
+			}
+			updated = Profile{Name: DefaultName, Home: home, DataUse: binding}
+		} else {
+			found := false
+			for i := range r.Profiles {
+				if strings.EqualFold(r.Profiles[i].Name, name) {
+					r.Profiles[i].DataUse = binding
+					updated = r.Profiles[i]
+					found = true
+					break
+				}
+			}
+			if !found {
+				return fmt.Errorf("%s account %q not found", provider.Name, name)
+			}
+		}
+		b, err := json.MarshalIndent(r, "", "  ")
+		if err != nil {
+			return err
+		}
+		return store.WriteAtomic(path, append(b, '\n'), 0600)
+	})
+	return updated, err
 }
 
 // ApplyEnv replaces only the provider's documented profile-root variable.

@@ -7196,6 +7196,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Bind verified, attested, eligible, and unknown data-use posture to Profiles"
+    done = true
 
   [[mission.task]]
     title = "Add project classification, restricted paths, and deterministic local sensitivity scans"
@@ -7231,6 +7232,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 Codex registry baseline expansion — Evidence: current first-party OpenAI policy (updated 2026-03-13) says individual-service content may train models unless opted out and business/API data is excluded by default unless explicitly shared; current Gemini terms distinguish unpaid improvement/human-review eligibility from paid no-improvement terms, with separate retention paths and an EEA/CH/UK exception. Change: registry 2026-09-23.2 adds OpenAI consumer/business/API and Gemini paid/unpaid API facts with review expiry and retention/region caveats. Effect: every cloud-provider family in the design now starts from evidence rather than a provider-name guess; consumer settings stay unknown until attested. Verification: table tests pin all seven baseline facts and the registry validator requires unique identities, allowed statuses, HTTPS evidence, revision agreement, and checked-before-expiry timestamps. Confidence: high for cited policy wording as checked today; account product-family discovery and attestations remain the next slice, while local posture still requires transport/tool validation."
     at = "2026-09-23T08:03:10Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex Profile binding — Trigger: registry facts existed, but selected Profiles still carried no product family or operator evidence, so a future launch gate could not distinguish two accounts at the same provider. Evidence: account registries stored only name/home/created_at and the manager exposed routing but no data-use cause. Mechanism: privacy evidence stopped before the provider identity selected at dispatch. Change: Profiles now persist product family plus bounded attestation metadata; effective posture is re-derived from registry evidence on every read and expires fail-closed. Consumer no-training is attested, never verified; provider-policy facts cannot be overridden. Added account privacy CLI/JSON and a causal Privacy panel with status, reason, registry revision, evidence/settings links, expiry, and caveats. Effect: legacy Profiles become explicit unknown, while verified, attested, eligible, stale, and missing states are distinguishable without reading credentials. Verification: focused Go and 13 Swift tests pass; snapshot 26e-account-profile is clean at 600×760. Confidence: high for persistence, evaluation, refusal, decoding, and UI routing; sensitivity classification and mandatory launch enforcement remain open."
+    at = "2026-09-23T08:23:24Z"
 
 [[mission]]
   id = "m-bfbfcd7e"
