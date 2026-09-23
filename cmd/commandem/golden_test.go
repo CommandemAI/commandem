@@ -60,6 +60,12 @@ type goldenCase struct {
 	name      string
 	args      []string
 	normalize func(home, out string) string // nil = no normalization needed
+	// setup seeds state this case needs before the verb runs (e.g. a
+	// registered project for a project-scoped verb). Most cases golden an
+	// EMPTY environment and leave this nil; a case that sets it owns undoing
+	// nothing, since each case still shares the one seeded HOME and must
+	// therefore seed only additively.
+	setup func(t *testing.T, home string)
 }
 
 // normalizePolarisHome replaces every occurrence of the seeded HOME
@@ -122,6 +128,52 @@ var goldenCases = []goldenCase{
 		args:      []string{"projects", "--json"},
 		normalize: normalizePolarisHome,
 	},
+
+	// ---- limits test (the quota-rule simulation) -------------------------
+	// This is the surface a user reads to answer "what happens when I run out
+	// of quota, and WHY" before spending anything. Its value is the per-field
+	// SOURCE attribution and the frozen revision hash, both of which are easy
+	// to change accidentally -- the rule is hashed over its own fields, so any
+	// silent precedence change moves the revision and fails here loudly.
+	{
+		name:  "limits_test_seven_day",
+		args:  []string{"limits", "test", "golden-fixture", "--window", "seven_day"},
+		setup: seedGoldenLimitsProject,
+	},
+	{
+		name:  "limits_test_json",
+		args:  []string{"limits", "test", "golden-fixture", "--window", "five_hour", "--agent", "claude", "--account", "work", "--json"},
+		setup: seedGoldenLimitsProject,
+	},
+}
+
+// seedGoldenLimitsProject registers one project whose committed manifest
+// declares a full limit rule, so the goldened simulation exercises project
+// precedence and a declared failover chain rather than the built-in defaults.
+func seedGoldenLimitsProject(t *testing.T, home string) {
+	t.Helper()
+	dir := filepath.Join(home, "golden-fixture")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	manifest := `name = "golden-fixture"
+
+[limits]
+on_exhausted = "failover"
+wait_max = "2h"
+then = "queue"
+notify = false
+failover = ["account:work", "agent:codex@work"]
+
+[limits.windows]
+seven_day = "wait"
+`
+	if err := os.WriteFile(filepath.Join(dir, "commandem.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "add", dir); code != 0 {
+		t.Fatalf("seed add = exit %d: %s", code, out)
+	}
 }
 
 // TestGoldenOutputs runs each golden case and either writes or verifies the
@@ -146,6 +198,9 @@ func TestGoldenOutputs(t *testing.T) {
 	for _, tc := range goldenCases {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.setup != nil {
+				tc.setup(t, home)
+			}
 			_, raw := execVerb(t, tc.args...)
 
 			// Apply normalization if this case needs it.

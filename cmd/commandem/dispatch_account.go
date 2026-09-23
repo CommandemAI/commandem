@@ -362,10 +362,11 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 		result, session, totalCost, err := activeTurn(ctx, task, resumeID)
 		_, _, resetAt, exhausted := agents.QuotaDetails(err)
 		allowed := shouldFailover == nil || shouldFailover(err)
-		if err == nil || !exhausted || !allowed || resumeID != "" || state.attempted || len(fallbacks) == 0 {
+		if err == nil || !exhausted || !allowed || state.attempted || len(fallbacks) == 0 {
 			return result, session, totalCost, err
 		}
 		state.attempted = true
+		noteMidRunFailover(resumeID, logf)
 		state.QuotaResetAt = resetAt
 		transitionReason := "quota_exhausted"
 		terminalQuotaErr := err
@@ -410,6 +411,20 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 	}, state
 }
 
+// noteMidRunFailover discloses the one cost of switching identity after turn
+// one. A session id belongs to the exhausted Profile: the fallback cannot
+// resume it, so the retried turn starts fresh and carries only the task text.
+// Refusing to fail over at all was the older behaviour, and it was worse --
+// exhaustion at turn 12 killed the run outright with a declared fallback
+// sitting unused. The loss is real, so it is stated rather than hidden.
+func noteMidRunFailover(resumeID string, logf func(string)) {
+	if resumeID == "" || logf == nil {
+		return
+	}
+	logf("failing over mid-run: the fallback identity cannot resume the exhausted " +
+		"Profile's session, so this turn restarts from the task text without prior context")
+}
+
 // withDeclaredFailover retries a turn exactly once and only when all three
 // conditions hold: this is turn 1, the provider returned typed quota
 // exhaustion, and the role declared a fallback Profile. onSwitch must persist
@@ -423,10 +438,11 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 		result, session, cost, err := active(ctx, task, resumeID)
 		_, _, resetAt, exhausted := agents.QuotaDetails(err)
-		if err == nil || !exhausted || resumeID != "" || state.attempted || row.FallbackAccount == "" {
+		if err == nil || !exhausted || state.attempted || row.FallbackAccount == "" {
 			return result, session, cost, err
 		}
 		state.attempted = true
+		noteMidRunFailover(resumeID, logf)
 		fallback := row
 		fallback.Account = row.FallbackAccount
 		fallback.accountHome = row.fallbackHome

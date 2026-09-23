@@ -351,7 +351,7 @@ func TestRoleBindingSuppliesPrimaryAndFallbackProfiles(t *testing.T) {
 	}
 }
 
-func TestDeclaredFailoverRetriesOnlyTurnOneAndPersistsBeforeSpawn(t *testing.T) {
+func TestDeclaredFailoverRetriesOnceAndPersistsBeforeSpawn(t *testing.T) {
 	row := roleRow{Agent: "codex", Account: "work", accountHome: "/work",
 		FallbackAccount: "personal", fallbackHome: "/personal"}
 	var calls []string
@@ -389,6 +389,128 @@ func TestDeclaredFailoverRetriesOnlyTurnOneAndPersistsBeforeSpawn(t *testing.T) 
 	}
 	_, _, _, _ = turn(context.Background(), "continue", "fallback-session")
 	if got := strings.Join(calls, ","); got != "work,personal,personal" {
-		t.Fatalf("fallback retried after turn one: %s", got)
+		t.Fatalf("fallback re-attempted after the one allowed switch: %s", got)
+	}
+}
+
+// TestAccountSourceEnv pins the attribution answer for an omitted --account.
+// The inherited "default" Profile is not evidence of the provider default: a
+// parent that exported the provider's home variable already chose a credential
+// namespace, and when that home is one commandem manages, the honest record is
+// that Profile's name with source "env".
+func TestAccountSourceEnv(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	work, err := agentaccount.Add("codex", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// No provider home exported: the run really is the provider default.
+	t.Setenv("CODEX_HOME", "")
+	plain, err := bindDispatchAccount(roleRow{Agent: "codex"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain.Account != agentaccount.DefaultName || plain.AccountSource != accountSourceDefault {
+		t.Fatalf("unbound env = %q/%q, want default/default", plain.Account, plain.AccountSource)
+	}
+
+	// The parent env names a managed profile home: record that profile.
+	t.Setenv("CODEX_HOME", work.Home)
+	inherited, err := bindDispatchAccount(roleRow{Agent: "codex"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if inherited.Account != "work" || inherited.AccountSource != accountSourceEnv {
+		t.Fatalf("inherited = %q/%q, want work/env", inherited.Account, inherited.AccountSource)
+	}
+
+	// An explicit flag still outranks the inherited environment.
+	flagged, err := bindDispatchAccount(roleRow{Agent: "codex"}, "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if flagged.Account != "work" || flagged.AccountSource != accountSourceFlag {
+		t.Fatalf("flagged = %q/%q, want work/flag", flagged.Account, flagged.AccountSource)
+	}
+}
+
+// TestFailoverMidRun pins the boundary the declared fallback is allowed to
+// cross. Trigger (2026-09-23 audit): both wrappers bailed whenever resumeID
+// was non-empty, so a fallback Profile was reachable ONLY if the very first
+// turn exhausted -- exhaustion at turn 12, the common case for a long run,
+// killed the run with a pre-authorized identity sitting unused. Mechanism: a
+// session id belongs to the exhausted Profile and cannot be resumed by
+// another, so the switch rebinds and the retried turn starts fresh; that cost
+// is disclosed, not hidden. The once-per-run cap is unchanged.
+func TestFailoverMidRun(t *testing.T) {
+	row := roleRow{Agent: "codex", Account: "work", accountHome: "/work",
+		FallbackAccount: "personal", fallbackHome: "/personal"}
+	var calls, resumes, logs []string
+	makeTurn := func(active roleRow) autopilot.TurnFunc {
+		return func(_ context.Context, _, resumeID string) (string, string, float64, error) {
+			calls = append(calls, active.Account)
+			resumes = append(resumes, resumeID)
+			if active.Account == "work" {
+				return "", "", 0.1, agents.ClassifyQuotaError("codex", "work",
+					errors.New("usage limit; resets at 2026-09-23T10:30:00-04:00"))
+			}
+			return "carried on", "fresh-session", 0.2, nil
+		}
+	}
+	switched := 0
+	turn, state := withDeclaredFailover(row, makeTurn,
+		func(from, to roleRow, _ string) error {
+			switched++
+			if from.Account != "work" || to.Account != "personal" {
+				t.Fatalf("switch = %q -> %q", from.Account, to.Account)
+			}
+			return nil
+		}, func(msg string) { logs = append(logs, msg) })
+
+	// Turn 12: the loop resumes an existing session and the Profile is spent.
+	result, session, cost, err := turn(context.Background(), "continue", "turn-11-session")
+	if err != nil || result != "carried on" || session != "fresh-session" || cost < 0.29 || cost > 0.31 {
+		t.Fatalf("mid-run turn = %q %q %.2f %v", result, session, cost, err)
+	}
+	if switched != 1 || state.FailoverFrom != "work" || state.Account != "personal" {
+		t.Fatalf("switch not recorded: switched=%d state=%+v", switched, state)
+	}
+	if got := strings.Join(calls, ","); got != "work,personal" {
+		t.Fatalf("calls = %s", got)
+	}
+	// The fallback must NOT be handed the exhausted Profile's session id.
+	if resumes[0] != "turn-11-session" || resumes[1] != "" {
+		t.Fatalf("resume ids = %q (the fallback cannot resume the spent session)", resumes)
+	}
+	if len(logs) == 0 || !strings.Contains(logs[0], "cannot resume") {
+		t.Fatalf("the context loss was not disclosed: %q", logs)
+	}
+}
+
+// TestOrderedFailoverMidRun is the same boundary for the frozen limit chain.
+func TestOrderedFailoverMidRun(t *testing.T) {
+	primary := roleRow{Agent: "claude", Model: "opus", Account: "default"}
+	fallback := roleRow{Agent: "codex", Model: "gpt-5-codex", Account: "work"}
+	var calls []string
+	makeTurn := func(active roleRow) autopilot.TurnFunc {
+		return func(context.Context, string, string) (string, string, float64, error) {
+			calls = append(calls, failoverIdentity(active))
+			if active.Agent == "claude" {
+				return "", "", 0, agents.ClassifyQuotaError("claude", "default",
+					errors.New("usage limit reached (7-day window)"))
+			}
+			return "ok", "s2", 0, nil
+		}
+	}
+	turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil)
+	if result, _, _, err := turn(context.Background(), "continue", "mid-run-session"); err != nil || result != "ok" {
+		t.Fatalf("ordered mid-run = %q %v", result, err)
+	}
+	if len(state.History) != 1 || state.History[0].Reason != "quota_exhausted" {
+		t.Fatalf("history = %+v", state.History)
+	}
+	if state.FailoverFrom != "claude/opus@default" || len(calls) != 2 {
+		t.Fatalf("state = %+v calls = %v", state, calls)
 	}
 }

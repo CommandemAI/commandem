@@ -725,6 +725,16 @@ func parseAgentRunForAccount(r io.Reader, projectName, account string,
 				if record != nil {
 					record(projectName, sessionID, ev)
 				}
+				// A BLOCKED window is a refusal, not telemetry. claude
+				// reports it on the rate_limit_event and then ends the turn
+				// without an error result, so a run that spent nothing used
+				// to finish "successfully" with empty output -- the quota
+				// story readable only in the telemetry nobody joined to the
+				// receipt. Convert it here, in the words ClassifyQuotaError
+				// already reads, so the window + reset survive to the run.
+				if quotaBlockedStatus(ev.RateStatus) && errMsg == "" {
+					errMsg = claudeRateLimitRefusal(ev)
+				}
 			case "result":
 				if len(tally) > 0 {
 					tally[0].Add(int64(ev.PromptTokens), int64(ev.OutputTokens))
@@ -1109,4 +1119,36 @@ func reapProcessGroup(cmd *exec.Cmd) {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 	}
 	cmd.WaitDelay = 5 * time.Second
+}
+
+// quotaBlockedStatus reports whether a claude rate_limit_event status means
+// the turn was REFUSED rather than merely observed. "allowed" and
+// "allowed_warning" are headroom telemetry; the blocked/rejected family is a
+// refusal. External contract (claude stream-json): re-verify on upgrade.
+func quotaBlockedStatus(status string) bool {
+	switch strings.ToLower(strings.TrimSpace(status)) {
+	case "blocked", "rejected", "exhausted":
+		return true
+	}
+	return false
+}
+
+// claudeRateLimitRefusal renders a blocked rate_limit_event as the refusal
+// text ClassifyQuotaError parses: "usage limit" triggers the typed error, the
+// window word selects QuotaExhaustedError.Window, and an RFC3339 reset is
+// lifted into ResetAt.
+func claudeRateLimitRefusal(ev ChatEvent) string {
+	msg := "claude usage limit reached"
+	switch strings.ToLower(strings.TrimSpace(ev.RateType)) {
+	case "five_hour", "5h", "session":
+		msg += " (5-hour window)"
+	case "seven_day", "7d", "weekly":
+		msg += " (7-day window)"
+	case "daily":
+		msg += " (daily window)"
+	}
+	if ev.ResetsAt != "" {
+		msg += "; resets at " + ev.ResetsAt
+	}
+	return msg
 }

@@ -1,8 +1,10 @@
 package limitpolicy
 
 import (
-	"github.com/Scarcrux/commandem/internal/support"
+	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func TestResolveFieldPrecedenceAndWindow(t *testing.T) {
@@ -36,5 +38,63 @@ func TestResolveRejectsInvalidPolicy(t *testing.T) {
 	_, err := Resolve(support.LimitsConfig{OnExhausted: "guess"}, support.LimitsConfig{}, Session{})
 	if err == nil {
 		t.Fatal("expected invalid action")
+	}
+}
+
+// TestSessionChainNarrowsOnly pins the authorization direction of the frozen
+// rule. The declared chain in a project's committed config is where an
+// identity is AUTHORIZED; one flag on one invocation is not. A session may
+// therefore drop links (reach fewer Profiles than authorized) but never add
+// one, and never resequence them -- order is part of the authorization,
+// since the chain states which identity is tried after which.
+func TestSessionChainNarrowsOnly(t *testing.T) {
+	project := support.LimitsConfig{
+		OnExhausted: "failover",
+		Failover:    []string{"account:work", "model:sonnet", "agent:codex@work"},
+	}
+
+	// No session chain: the declared chain applies untouched.
+	inherited, err := Resolve(support.LimitsConfig{}, project, Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(inherited.Failover) != 3 || inherited.Sources["failover"] != "project" {
+		t.Fatalf("inherited = %v (%s)", inherited.Failover, inherited.Sources["failover"])
+	}
+
+	// Narrowing: an ordered subsequence is accepted and attributed.
+	narrowed, err := Resolve(support.LimitsConfig{}, project,
+		Session{Failover: []string{"account:work", "agent:codex@work"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(narrowed.Failover) != 2 || narrowed.Failover[1] != "agent:codex@work" {
+		t.Fatalf("narrowed = %v", narrowed.Failover)
+	}
+	if narrowed.Sources["failover"] != "session" {
+		t.Fatalf("source = %q, want session", narrowed.Sources["failover"])
+	}
+	if narrowed.Revision == inherited.Revision {
+		t.Fatal("a narrowed chain must produce a different frozen revision")
+	}
+
+	// Empty (but non-nil): failover disabled for this run, the narrowest choice.
+	off, err := Resolve(support.LimitsConfig{}, project, Session{Failover: []string{}})
+	if err != nil || len(off.Failover) != 0 {
+		t.Fatalf("empty session chain = %v, %v", off.Failover, err)
+	}
+
+	// Widening: an undeclared link is refused outright.
+	if _, err := Resolve(support.LimitsConfig{}, project,
+		Session{Failover: []string{"account:work", "account:personal"}}); err == nil {
+		t.Fatal("an undeclared link was accepted: a session widened the authorized chain")
+	} else if !strings.Contains(err.Error(), "narrow") {
+		t.Fatalf("refusal does not explain the rule: %v", err)
+	}
+
+	// Reordering is widening in disguise and is refused too.
+	if _, err := Resolve(support.LimitsConfig{}, project,
+		Session{Failover: []string{"agent:codex@work", "account:work"}}); err == nil {
+		t.Fatal("a resequenced chain was accepted")
 	}
 }

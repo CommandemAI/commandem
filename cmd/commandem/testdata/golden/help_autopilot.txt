@@ -15,6 +15,7 @@ Flags:
       --continue string                  Custom continuation prompt (default nudges toward the goal).
       --detach commandem queue --watch   Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with `commandem kill`.
       --effort string                    Reasoning effort for the chosen agent (empty = its default).
+      --failover strings                 This run only: narrow the project's declared failover chain to these links (dropping is allowed, adding an undeclared link is refused). Pass an empty value to disable failover for this run.
       --force                            Run even if the project's checks are failing.
   -h, --help                             help for autopilot
       --max-budget-usd float             Cumulative cost cap across turns (0 = no cap). (default 10)

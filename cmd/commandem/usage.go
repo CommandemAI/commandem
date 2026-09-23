@@ -138,6 +138,9 @@ type usageReport struct {
 	// (the REAL Claude /usage numbers). Nil unless the statusline is
 	// installed and has fired; consumers prefer it over the estimate above.
 	Real *claudeRealUsage `json:"claude,omitempty"`
+	// Account names the claude Profile this report is scoped to. Additive +
+	// omitempty: absent means the inherited default identity.
+	Account string `json:"account,omitempty"`
 	// Weekly activity analysis from claude's own stats-cache.json (the data
 	// behind its in-app /usage). Nil when the cache is absent/unreadable.
 	Activity *activityReport `json:"activity,omitempty"`
@@ -516,9 +519,18 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage --agent must be claude or codex")
 		return 1
 	}
-	if accountName, _ := cmd.Flags().GetString("account"); accountName != "" && accountName != agentaccount.DefaultName {
-		fmt.Fprintln(os.Stderr, "commandem: --account is only supported with --agent codex")
-		return 2
+	// Claude keeps ONE statusline cache per Profile, so the subscription
+	// meter is per-identity too: a Max account and a work account do not
+	// share a window. Resolving the Profile here is what makes "whose quota
+	// paid for this" answerable for claude, not only codex.
+	claudeAccount := agentaccount.DefaultName
+	if accountName, _ := cmd.Flags().GetString("account"); strings.TrimSpace(accountName) != "" {
+		profile, err := agentaccount.Resolve("claude", accountName)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		claudeAccount = profile.Name
 	}
 
 	// --refresh harvests the EXACT usage % first (statusLine is terminal-only,
@@ -534,7 +546,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		// $0.00057 warm) now carries unifiedWindows, so the PTY probe is the
 		// fallback for a claude too old to emit it rather than the default.
 		if err := agents.HarvestRealUsage(context.Background(), 45*time.Second); err == nil {
-			if u := loadClaudeRealUsage(); u != nil && !jsonOut {
+			if u := loadClaudeRealUsageForAccount(claudeAccount); u != nil && !jsonOut {
 				fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
 					pctOf(u.FiveHour), pctOf(u.SevenDay))
 			}
@@ -650,7 +662,10 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// Ground-truth subscription usage (the REAL Claude /usage numbers),
 	// harvested by `commandem statusline` if installed. Preferred over the
 	// estimate above.
-	rep.Real = loadClaudeRealUsage()
+	rep.Real = loadClaudeRealUsageForAccount(claudeAccount)
+	if claudeAccount != agentaccount.DefaultName {
+		rep.Account = claudeAccount
+	}
 
 	// Weekly activity analysis from claude's own stats-cache.json (the data
 	// behind its in-app /usage). Always attached for --json; printed in text
