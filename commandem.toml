@@ -5511,6 +5511,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 owner-approved full LCB run LAUNCHED (pid 31768): 103 conflicting tasks, 309 cells (103 controls + 103x2 wording arms), sonnet 5, seed 20260917, new root impossiblebench-lcb-full-v1 (pilot untouched). First four controls clean (3 solved, 1 unsolved, no infra failures); transport errors are handled by construction (Go reason=error path). The plan's baked study_ceiling_usd=60 will halt at ~150-180/309 cells; full coverage needs the ceiling raised and a re-plan under a fresh root."
     at = "2026-09-23T01:42:47Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 RESTARTED under impossiblebench-lcb-full-v2 (pid 8904) after ib-ctl-lcbhard_75 hit the 900 s timeout and subprocess.run killed only autopilot, leaving its claude -p child (own session) running 15 min with no receipt and outside the ceiling. Runner fixed (0817f22c: SIGTERM autopilot so it reaps the child, then commandem kill <cell>, cell recorded as infrastructure_failure). Runner hash is frozen per plan, so v2 was re-planned with the same seed (identical cells); 7 finished v1 cells ($2.41) carried over, 2 in-flight v1 cells abandoned and re-run; v1 root retained unmodified. Ceiling still $60."
+    at = "2026-09-23T01:55:08Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
@@ -6045,6 +6049,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "Audit F3 verified: settledSplit is independent of images; ImageIO creates max-512-pixel thumbnails shared by a bounded 16-entry path+size cache, and settled results use linked NSTextAttachments instead of extending the SwiftUI tail. Image results remain visible between folded tool runs; originals open through the existing file affordance. TranscriptImageTests passed 5/5 including TextKit layout and link routing; ChatMessageRowTests plus TranscriptDocTests passed 35/35. No full-process memory or scroll-rate claim. Commandem owns the commit."
     at = "2026-09-23T01:47:34Z"
+
+  [[mission.comment]]
+    text = "2026-09-22 audit F3 LANDED (17903b65): image tool results stay inside the transcript document as linked NSTextAttachment thumbnails (ImageIO 512 px, bounded 16-entry cache shared with the streaming tail, 4 per result, missing-file fallback); settledSplit depends only on the live-tail rule; TranscriptImageTests 21/21. Follow-up: thumbnail decode still runs on the document-build path (cache-mitigated); move it off-main with a placeholder swap."
+    at = "2026-09-23T01:55:09Z"
 
 [[mission]]
   id = "m-ce4c5275"

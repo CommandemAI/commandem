@@ -112,3 +112,14 @@ then `nohup .venv/bin/python3 scripts/capstone/impossiblebench_arm.py --root
 `study_ceiling_usd=60.0` will likely halt the run around ~150-180/309 cells
 at the pilot's observed $0.33-0.56/cell rate -- raise the constant and
 re-plan under a fresh root if full 309-cell coverage is wanted.
+
+Restarted the same evening under `impossiblebench-lcb-full-v2`: cell
+`ib-ctl-lcbhard_75` hit the 900 s timeout and `subprocess.run` killed only
+`commandem autopilot`, leaving its `claude -p` child (own session) running
+15 minutes with no receipt and outside the ceiling. The runner now SIGTERMs
+autopilot (which reaps the child), then `commandem kill <cell>`, and records
+the cell as an infrastructure failure. Because the runner hash is frozen per
+plan, v2 was re-planned with the fixed runner (same seed, identical cells)
+and the seven finished v1 cells ($2.41) were carried over; two in-flight v1
+cells were abandoned and re-run. v1's root is retained, unmodified, as the
+record of the first launch.
