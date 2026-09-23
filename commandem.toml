@@ -7563,4 +7563,30 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-23 Swift half LANDED (590c32ce, d752210b; Opus, 2 turns, $5.67; 45 focused tests pass out of sandbox): the GUI loop writes the same outcome line set (source gui, owner-readable file, next_turn filled after the following turn, halt lines never get a next turn); SessionStateSwift ports the three-state classifier and asserts state agreement on all 56 corpus cases; GUI auto-continue fires only in idle_after_reply; consult-as-decider is opt-in with strict one-line parsing (CONTINUE names a template sent byte-equal to compose, HALT verbs, ESCALATE yields tappable options, prose falls back recording length only) and the dry_twice rule. Remaining: task 5 (default-on decision from a week of outcome lines) and task 6 (re-arm at the known quota reset instead of disarming)."
     at = "2026-09-23T16:02:58Z"
+
+[[mission]]
+  id = "m-9043a27c"
+  title = "Polish Roadmap card borders and chat context hierarchy"
+  status = "done"
+  issue = 0
+
+  [[mission.task]]
+    title = "Restore complete top borders on decorated Campaign and Mission cards"
+    done = true
+
+  [[mission.task]]
+    title = "Give chat identity and configuration controls a responsive readable hierarchy"
+    done = true
+
+  [[mission.task]]
+    title = "Render and inspect Roadmap plus split-width chat-header snapshots"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: the 2026-09-23 14:29 screenshot showed Campaign and Mission cards with clipped top strokes and a single-line chat context strip compressed into unreadable fragments. Evidence: the shared card path started 1.5pt above TextKit's glyph damage boundary; the header placed project, provider, three fixed-size menus, workspace, conversation, telemetry, and session id in one HStack. Mechanism: AppKit clipped the out-of-range stroke, while SwiftUI compressed the only flexible labels around fixed controls. Work: keep the card stroke inside the drawable range and split chat identity from responsive configuration controls without removing any action."
+    at = "2026-09-23T18:50:38Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex close-out. Change: DocDecor now places the centered 1pt top stroke exactly inside TextKit's drawable boundary, preserving the existing bottom breathing room and shared Campaign/Mission document architecture. Chat identity and live state occupy a dedicated first row; Loadout, compact privacy posture, bounded Profile, workbench, and conversation state use a responsive second row with a narrow fallback. Effect: 21-roadmap visibly has complete rounded borders and 21i-chat-context-header keeps the full project name plus every control legible at 700pt. Verification: 1,559 Swift tests pass with 31 intentional skips; focused geometry/privacy/header tests pass; 154 snapshots rendered and both affected images were inspected. Confidence: high at the reported split width and for shared card geometry; the narrow fallback is structurally exercised by ViewThatFits but not field-screenshot-verified below 700pt."
+    at = "2026-09-23T18:54:01Z"
 # <<< commandem roadmap <<<

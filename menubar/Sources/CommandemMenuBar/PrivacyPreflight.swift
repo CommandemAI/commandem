@@ -17,6 +17,17 @@ struct PrivacyPreflight: Equatable {
             .joined(separator: " · ")
     }
 
+    /// Header-sized privacy state. The Profile is already a neighboring
+    /// control, so repeating it here spent scarce horizontal space without
+    /// adding information. The full three-part evidence stays in compactLabel
+    /// for the tooltip and Privacy details.
+    var toolbarLabel: String {
+        if !allowsLaunch { return "Privacy: Blocked" }
+        return [classification, posture]
+            .map(Self.display)
+            .joined(separator: " · ")
+    }
+
     var allowsLaunch: Bool { decision == "allow" }
 
     static func fetch(commandemPath: String?, project: String,

@@ -312,6 +312,181 @@ struct ChatPaneView: View {
         Button("Appearance Settings…") { model.openSettings(.appearance) }
     }
 
+    /// Keep long Profile identifiers useful in the header without letting one
+    /// credential namespace compress the project and conversation labels into
+    /// unreadable fragments. The full value remains in the menu and tooltip.
+    static func compactHeaderValue(_ value: String, cap: Int = 18) -> String {
+        guard value.count > cap, cap > 1 else { return value }
+        return String(value.prefix(cap - 1)) + "…"
+    }
+
+    private var loadoutHeaderControl: some View {
+        DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Loadout",
+                     contextItems: {
+                         [.init(title: "Loadout Settings…") {
+                             model.openSettings(.loadouts)
+                         }]
+                     }) {
+            WorkModeStore.all().map { workMode in
+                DeferredMenu.Item(
+                    title: "\(workMode.name) — \(workMode.summary)",
+                    checked: workMode.id == activeWorkModeID,
+                    disabled: chat.busy) { applyWorkModeToPane(workMode) }
+            }
+        }
+        .font(.caption2)
+        .fixedSize()
+        .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
+    }
+
+    private var privacyHeaderControl: some View {
+        DeferredMenu(title: privacyPreflight?.toolbarLabel ?? "Privacy: \(privacyMode.label)",
+                     accessibilityLabel: "Privacy preflight",
+                     contextItems: {
+                         [.init(title: "Privacy Settings…") {
+                             model.openSettings(.security)
+                         }]
+                     }) {
+            PrivacyMode.allCases.map { candidate in
+                DeferredMenu.Item(
+                    title: candidate.label,
+                    checked: candidate == privacyMode,
+                    disabled: chat.busy || !candidate.isSupported(agent: chatAgent)) {
+                        setPrivacyMode(candidate)
+                    }
+            }
+        }
+        .font(.caption2)
+        .fixedSize()
+        .foregroundStyle(privacyPreflight?.allowsLaunch == false ? Color.orange : Color.secondary)
+        .help((privacyPreflight.map {
+            "Privacy preflight: \($0.compactLabel). \($0.reason)"
+        } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
+    }
+
+    @ViewBuilder private var profileHeaderControl: some View {
+        if AgentAccountProfiles.supports(chatAgent) {
+            DeferredMenu(
+                title: "Profile: \(Self.compactHeaderValue(agentAccount))",
+                accessibilityLabel: "Agent Profile \(agentAccount)",
+                contextItems: {
+                    [.init(title: "Agent Settings…") {
+                        model.openSettings(.agents)
+                    }]
+                }) {
+                    var items = agentAccounts.map { account in
+                        DeferredMenu.Item(title: account.name,
+                                          checked: account.name == agentAccount,
+                                          disabled: chat.busy) {
+                            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+                            AgentAccountPrefs.set(account.name, agent: chatAgent,
+                                                  for: project, preferenceKey: base)
+                            agentAccount = account.name
+                            pick = ChatPickPrefs.pick(
+                                for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent, account: account.name),
+                                agent: chatAgent)
+                        }
+                    }
+                    items.append(.separator)
+                    items.append(.init(title: "Use \(agentAccount) as global default") {
+                        AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
+                    })
+                    if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
+                        preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
+                        let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+                        let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
+                            : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
+                        items.append(.init(title: "Use inherited account (\(inherited))",
+                                           disabled: chat.busy) {
+                            AgentAccountPrefs.clear(agent: chatAgent, for: project, preferenceKey: base)
+                            agentAccount = inherited
+                        })
+                    }
+                    return items
+                }
+                .font(.caption2)
+                .fixedSize()
+                .help("Profile \(agentAccount). Each Profile has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
+        }
+    }
+
+    private var chatIdentityHeaderRow: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "bubble.left.and.bubble.right")
+                .font(.caption).foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            Text(project)
+                .font(.callout.weight(.semibold))
+                .lineLimit(1).truncationMode(.tail)
+                .layoutPriority(1)
+            if chatAgent != "claude" {
+                Text(ChatAgentPrefs.label(chatAgent))
+                    .font(.caption2.weight(.semibold))
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    .fixedSize()
+                    .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
+            }
+            Spacer(minLength: Space.sm)
+            ChatHeaderTelemetry(chat: chat)
+            if let sid = chat.sessionID, !sid.isEmpty,
+               !sessionLabel.hasSuffix(sid.prefix(8)) {
+                Text(sid.prefix(8))
+                    .font(.caption.monospaced())
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize()
+                    .help("\(ChatAgentPrefs.label(chatAgent)) session \(sid)")
+            }
+        }
+    }
+
+    /// Two semantic rows at normal pane widths, three only when the pane is
+    /// genuinely narrow. `ViewThatFits` chooses before text compression, so a
+    /// control moves rather than degrading into fragments such as “Co…” and
+    /// “Mos…”.
+    private var chatConfigurationHeaderRow: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Space.sm) {
+                loadoutHeaderControl
+                privacyHeaderControl
+                profileHeaderControl
+                workbenchControls
+                Spacer(minLength: Space.sm)
+                Text(sessionLabel)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+            }
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: Space.sm) {
+                    loadoutHeaderControl
+                    privacyHeaderControl
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: Space.sm) {
+                    profileHeaderControl
+                    workbenchControls
+                    Spacer(minLength: Space.sm)
+                    Text(sessionLabel)
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.tail)
+                }
+            }
+        }
+    }
+
+    /// Internal snapshot seam: the shipped header without mounting the
+    /// transcript, composer, or provider-start tasks.
+    var chatContextHeader: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            chatIdentityHeaderRow
+            chatConfigurationHeaderRow
+        }
+        .padding(.horizontal, Space.sm)
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Divider() }
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatPaneView[\(project)]")
         VStack(spacing: 0) {
@@ -321,144 +496,10 @@ struct ChatPaneView: View {
             // own scaffolding (header bar / banners / composer box chain).
             Color.clear.frame(width: 0, height: 0)
                 .background(LayoutBeaconProbe(sub: .paneRoot))
-            HStack(spacing: Space.sm) {
-                // Upper bar (claude-chat style): the conversation title on
-                // the left, then status + appearance/actions on the right.
-                // Mode/Model/Effort/session live in the composer bar now.
-                Image(systemName: "bubble.left.and.bubble.right")
-                    .font(.caption).foregroundStyle(.secondary)
-                Text(project)
-                    .font(.callout.weight(.semibold))
-                    .lineLimit(1).truncationMode(.tail)
-                // Which agent is proxying, shown only when it isn't the default
-                // (claude) -- so a codex/gemini session is obvious at a glance.
-                if chatAgent != "claude" {
-                    Text(ChatAgentPrefs.label(chatAgent))
-                        .font(.caption2.weight(.semibold))
-                        .padding(.horizontal, 6).padding(.vertical, 1)
-                        .background(Color.accentColor.opacity(0.18), in: Capsule())
-                        .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
-                }
-                DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Loadout",
-                             contextItems: {
-                                 [.init(title: "Loadout Settings…") {
-                                     model.openSettings(.loadouts)
-                                 }]
-                             }) {
-                    WorkModeStore.all().map { workMode in
-                        DeferredMenu.Item(
-                            title: "\(workMode.name) — \(workMode.summary)",
-                            checked: workMode.id == activeWorkModeID,
-                            disabled: chat.busy) { applyWorkModeToPane(workMode) }
-                    }
-                }
-                .font(.caption2)
-                .fixedSize()
-                .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
-                DeferredMenu(title: privacyPreflight?.compactLabel ?? privacyMode.label,
-                             accessibilityLabel: "Privacy preflight",
-                             contextItems: {
-                                 [.init(title: "Privacy Settings…") {
-                                     model.openSettings(.security)
-                                 }]
-                             }) {
-                    PrivacyMode.allCases.map { candidate in
-                        DeferredMenu.Item(
-                            title: candidate.label,
-                            checked: candidate == privacyMode,
-                            disabled: chat.busy || !candidate.isSupported(agent: chatAgent)) {
-                                setPrivacyMode(candidate)
-                            }
-                    }
-                }
-                .font(.caption2)
-                .fixedSize()
-                .foregroundStyle(privacyPreflight?.allowsLaunch == false ? Color.orange : Color.secondary)
-                .help((privacyPreflight.map {
-                    "Privacy preflight: \($0.compactLabel). \($0.reason)"
-                } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
-                if AgentAccountProfiles.supports(chatAgent) {
-                    DeferredMenu(title: "Account: \(agentAccount)", accessibilityLabel: "Agent account",
-                                 contextItems: {
-                                     [.init(title: "Agent Settings…") {
-                                         model.openSettings(.agents)
-                                     }]
-                                 }) {
-                        var items = agentAccounts.map { account in
-                            DeferredMenu.Item(title: account.name,
-                                              checked: account.name == agentAccount,
-                                              disabled: chat.busy) {
-                                let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-                                AgentAccountPrefs.set(account.name, agent: chatAgent,
-                                                      for: project, preferenceKey: base)
-                                agentAccount = account.name
-                                pick = ChatPickPrefs.pick(
-                                    for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent, account: account.name),
-                                    agent: chatAgent)
-                            }
-                        }
-                        items.append(.separator)
-                        items.append(.init(title: "Use \(agentAccount) as global default") {
-                            AgentAccountPrefs.setGlobal(agentAccount, agent: chatAgent)
-                        })
-                        if AgentAccountPrefs.hasOverride(agent: chatAgent, for: project,
-                            preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey) {
-                            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-                            let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
-                                : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
-                            items.append(.init(title: "Use inherited account (\(inherited))",
-                                               disabled: chat.busy) {
-                                AgentAccountPrefs.clear(agent: chatAgent, for: project, preferenceKey: base)
-                                agentAccount = inherited
-                            })
-                        }
-                        return items
-                    }
-                    .font(.caption2)
-                    .fixedSize()
-                    .help("Each account has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
-                }
-                workbenchControls
-                Text(sessionLabel)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).truncationMode(.tail)
-                Spacer()
-                // LIVE TELEMETRY LIVES IN A LEAF (2026-08-19 consult).
-                //
-                // These reads -- promptTokens, contextWindow, costUSD,
-                // filesTouchedCount, connected -- are the fastest-changing
-                // properties the pane shows, and under @Observable a body READ
-                // is a subscription. Read here, a single token update dirtied
-                // the pane ROOT: the whole header VStack, its siblings, and
-                // every platform child in them, all re-entering layout.
-                //
-                // That is the same extraction StreamingTail and
-                // ConnectionStatusBar already are, applied to the last place in
-                // this pane that still subscribed the root to streaming state.
-                // It shrinks the DIRTY SET per publish, which is what makes a
-                // pass cheap -- and pass cost, not publish frequency, is what
-                // the samples say a wedge is made of (one transaction measured
-                // ~300ms; at that unit cost no frequency reduction can win).
-                ChatHeaderTelemetry(chat: chat)
-                // The live session id, but NOT when the label beside it already
-                // shows the same thing (owner: "it seems redundant to list the
-                // session twice" -- the header read "Session 44235611 ...
-                // 44235611"). The two have different SOURCES: the label is the
-                // session this pane was configured to drive, this is the id
-                // claude actually reported. They coincide on a resumed session,
-                // which is the redundant case -- but on "New conversation" or
-                // "Most recent" the label is a WORD and this is the only place
-                // the real id appears, so it is suppressed rather than removed.
-                if let sid = chat.sessionID, !sid.isEmpty,
-                   !sessionLabel.hasSuffix(sid.prefix(8)) {
-                    Text(sid.prefix(8))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                        .help("\(ChatAgentPrefs.label(chatAgent)) session \(sid)")
-                }
-            }
-            .padding(Space.sm)
+            // Identity and live state get the whole first line. Controls live
+            // below instead of competing with the project name until SwiftUI
+            // compresses both into unreadable fragments.
+            chatContextHeader
 
             if let flagged = chat.flaggedTurn {
                 flaggedBanner(flagged)

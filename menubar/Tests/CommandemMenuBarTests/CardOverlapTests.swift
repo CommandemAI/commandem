@@ -50,10 +50,9 @@ final class CardOverlapTests: XCTestCase {
                 frags = frags.isEmpty ? frag : frags.union(frag)
                 used = used.isEmpty ? usedRect : used.union(usedRect)
             }
-            // Calls the PRODUCTION formula (DocDecor.cardBox), not a copy, then
-            // the same inset the draw pass applies.
+            // Calls the PRODUCTION formulas, not copies.
             guard let box = DocDecor.cardBox(frags: frags, used: used) else { return }
-            rects.append(box.insetBy(dx: 2, dy: -1))
+            rects.append(DocDecor.cardDrawBox(box))
         }
         return rects
     }
@@ -100,6 +99,16 @@ final class CardOverlapTests: XCTestCase {
         let r = cardRects(paragraphSpacing: 5)
         guard r.count == 2 else { return XCTFail("expected two cards") }
         XCTAssertEqual(r[0].width, r[1].width, accuracy: 0.5, "ragged card widths")
+    }
+
+    /// The top stroke must live inside TextKit's glyph damage rectangle. A
+    /// centred 1pt stroke whose path starts 0.5pt below `box.minY` reaches the
+    /// boundary exactly; the former -1pt outset crossed it and was clipped.
+    func testTopBorderStaysInsideDrawableRange() {
+        let box = NSRect(x: 0, y: 10, width: 400, height: 42)
+        let drawn = DocDecor.cardDrawBox(box)
+        XCTAssertEqual(drawn.minY - 0.5, box.minY, accuracy: 0.001)
+        XCTAssertGreaterThan(drawn.width, 0)
     }
 
     /// The first card's raw unions, for the contract assertion above.
