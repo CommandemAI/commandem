@@ -6970,6 +6970,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
     text = "2026-09-22 F1 one-token fix shipped (ce942774): the app-lifetime badge poll passes --no-prs (NotificationCenterStore.backgroundIncludesPRs = false, CommandemInbox.arguments); an on-demand pane refresh keeps PR items. Measured before: 7.5 s gh fan-out per 25 s tick; after: 0.04 s. Test: NotificationCenterTests.testBackgroundPollSkipsPRFanOut. Remaining for Codex: minutes-scale background cadence + memoized count (F7)."
     at = "2026-09-23T01:30:06Z"
 
+  [[mission.comment]]
+    text = "2026-09-22 audit F1 remainder + F7 built by the last Codex chain (landing after its Swift suite): app-lifetime badge cadence 120 s with --no-prs, pane open forces a PR-inclusive refresh then 25 s for the pane's lifetime; visible items/count memoized on (raw sources, seen ledger) with an observable generation; NotificationCenterTests 25/25. With this, all seven findings of docs/audit-codex-2026-09-22.md are addressed; the only recorded follow-up is F3's off-main thumbnail decode."
+    at = "2026-09-23T01:58:37Z"
+
 [[mission]]
   id = "m-eb7a704a"
   title = "Separate notification seen state from unresolved work"
