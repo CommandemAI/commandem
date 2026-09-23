@@ -124,13 +124,13 @@ func roleWorkerTurn(r roleRow, project, dir, effort string, mem int, allowWeb bo
 	}
 	return func(ctx context.Context, task, resume string) (string, string, float64, error) {
 		if r.Agent == "claude" {
-			return agents.RunTurn(ctx, dir, task, "bypassPermissions", r.Model, effort, resume, mem, allowWeb, allow)
+			return agents.RunTurnWithAccount(ctx, dir, task, "bypassPermissions", r.Model, effort, resume, mem, allowWeb, allow, r.Account, r.accountHome)
 		}
 		a, err := resolveAutopilotAgent(r.Agent)
 		if err != nil {
 			return "", "", 0, err
 		}
-		return agents.UnattendedTurn(ctx, a, project, dir, r.Model, effort, task, resume)
+		return agents.UnattendedTurnWithAccount(ctx, a, project, dir, r.Model, effort, task, resume, r.Account, r.accountHome)
 	}
 }
 
@@ -205,9 +205,14 @@ func explicitCommandRole(cmd *cobra.Command) string {
 
 // Escalation inherits the run's permission floor and verifies a non-Claude
 // destination before spending. Each call creates a fresh super turn.
-func roleEscalation(cfg registry.ProjectConfig, dir, verify string, mem int, allowWeb bool, allow []string) func(context.Context, string, string) (string, string, float64, error) {
+func roleEscalation(cfg registry.ProjectConfig, dir, verify string, mem int, allowWeb bool, allow []string, account string) func(context.Context, string, string) (string, string, float64, error) {
 	return func(ctx context.Context, task, resume string) (string, string, float64, error) {
 		r := resolveRunRole(cfg, roles.Super, "", "")
+		var err error
+		r, err = bindDispatchAccount(r, account)
+		if err != nil {
+			return "", "", 0, fmt.Errorf("super Profile: %w", err)
+		}
 		if err := validateAgentFlags(r.Agent, false, allowWeb, allow, nil, verify, false); err != nil {
 			return "", "", 0, err
 		}

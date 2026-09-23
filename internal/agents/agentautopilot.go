@@ -37,18 +37,34 @@ const UnattendedAgentMode = "acceptEdits"
 // subscription reports none, so --max-budget-usd cannot bound such a run and
 // --max-turns is the operative cap (disclosed by the caller).
 func UnattendedTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID string) (result, sessionID string, costUSD float64, err error) {
-	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, resumeID, UnattendedAgentMode)
+	return UnattendedTurnWithAccount(ctx, agent, project, workingDir, model, effort, task, resumeID, "", "")
+}
+
+// UnattendedTurnWithAccount is UnattendedTurn bound to one already-resolved
+// provider Profile. account is the non-secret durable name; agentHome is the
+// provider-owned runtime root. Resolution belongs to the command layer so an
+// unknown Profile is refused before this execution seam is reached.
+func UnattendedTurnWithAccount(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, account, agentHome string) (result, sessionID string, costUSD float64, err error) {
+	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, resumeID, UnattendedAgentMode, account, agentHome)
 }
 
 // PlanAgentTurn preserves read-only planning for role-selected adapters.
 func PlanAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task string) (string, string, float64, error) {
-	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, "", "plan")
+	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, "", "plan", "", "")
 }
 
-func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, mode string) (result, sessionID string, costUSD float64, err error) {
+// PlanAgentTurnWithAccount is the profile-bound planning sibling used by the
+// queued runner before an execution is approved.
+func PlanAgentTurnWithAccount(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, account, agentHome string) (string, string, float64, error) {
+	return headlessAgentTurn(ctx, agent, project, workingDir, model, effort, task, "", "plan", account, agentHome)
+}
+
+func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir, model, effort, task, resumeID, mode, account, agentHome string) (result, sessionID string, costUSD float64, err error) {
 	opts := ChatOpts{
 		Project:    project,
 		WorkingDir: workingDir,
+		AgentHome:  agentHome,
+		Account:    account,
 		Mode:       mode,
 		Model:      model,
 		Effort:     effort,

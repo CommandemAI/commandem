@@ -109,15 +109,27 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 		return err
 	}
 	binding := runnerRole(*cfg, r, true)
+	binding = executionRole(binding)
+	binding, xerr := bindDispatchAccount(binding, r.Account)
+	if xerr != nil {
+		r.Phase = agents.Failed
+		r.Err = xerr.Error()
+		r.EndedAt = time.Now().UTC()
+		_ = store.PutRun(r)
+		return xerr
+	}
 	discloseRole(binding)
-	r.Role, r.Model, r.Agent = string(binding.Role), binding.Model, binding.Agent
+	r.Role, r.Model, r.Agent, r.Account = string(binding.Role), binding.Model, binding.Agent, binding.Account
+	if err := store.PutRun(r); err != nil {
+		return err
+	}
 	var out string
 	adapter, xerr := resolveAutopilotAgent(binding.Agent)
 	if xerr == nil {
 		if adapter == nil {
-			out, _, xerr = agents.Execute(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg))
+			out, _, _, xerr = agents.ExecuteTurnWithAccount(ctx, cfg.WorkingDir, r.Task, r.Mode, r.Model, r.Effort, resolveMemLimit(cfg), binding.Account, binding.accountHome)
 		} else if xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, r.VerifyCmd, false); xerr == nil {
-			out, _, _, xerr = agents.UnattendedTurn(ctx, adapter, cfg.Name, cfg.WorkingDir, r.Model, r.Effort, r.Task, "")
+			out, _, _, xerr = agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, cfg.WorkingDir, r.Model, r.Effort, r.Task, "", binding.Account, binding.accountHome)
 		}
 	}
 	if xerr == nil && r.VerifyCmd != "" {
@@ -152,6 +164,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	model, _ := cmd.Flags().GetString("model")
+	accountName, _ := cmd.Flags().GetString("account")
 	effort, _ := cmd.Flags().GetString("effort")
 	force, _ := cmd.Flags().GetBool("force")
 	tag, _ := cmd.Flags().GetString("tag")
@@ -176,7 +189,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		if !cmd.Flags().Changed("role") {
 			role = ""
 		}
-		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force, string(role), verifyCmd)
+		return enqueueMany(tag, group, strings.Join(args, " "), mode, model, effort, force, string(role), verifyCmd, accountName, cmd.Flags().Changed("account"))
 	}
 
 	if len(args) < 2 {
@@ -193,6 +206,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	// still resolves locally (the colon alone doesn't hijack it).
 	if nodeName, project, ok := fleet.SplitRunID(args[0]); ok {
 		if n, found := fleet.FindNode(nodeName); found {
+			if cmd.Flags().Changed("account") {
+				fmt.Fprintln(os.Stderr, "commandem: --account for fleet-node enqueue is not supported until the node dispatch contract carries Profiles; refusing to drop it")
+				return 2
+			}
 			task := strings.Join(args[1:], " ")
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
@@ -217,6 +234,16 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	task := strings.Join(args[1:], " ")
+	runAgent, runAccount := "", ""
+	if cmd.Flags().Changed("account") {
+		row := executionRole(resolveRunRole(*cfg, role, "", model))
+		row, err := bindDispatchAccount(row, accountName)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		runAgent, runAccount = row.Agent, row.Account
+	}
 
 	agentStore, err := agents.LoadStore()
 	if err != nil {
@@ -229,6 +256,8 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 	r := &agents.AgentRun{
+		Agent:      runAgent,
+		Account:    runAccount,
 		Role:       string(role),
 		RunID:      agents.NewRunID(),
 		Project:    cfg.Name,
@@ -253,7 +282,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 // enqueueMany stages the same plan-only task for every project matching the
 // tag/group filter -- the "queue work for the whole group" path. Still
 // plan-only: nothing executes until the runner is started.
-func enqueueMany(tag, group, task, mode, model, effort string, force bool, role, verifyCmd string) int {
+func enqueueMany(tag, group, task, mode, model, effort string, force bool, role, verifyCmd, accountName string, accountExplicit bool) int {
 	set, err := projectsMatchingTagGroup(tag, group)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -268,6 +297,27 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool, role,
 		names = append(names, n)
 	}
 	sort.Strings(names)
+	accounts := make(map[string]roleRow, len(names))
+	if accountExplicit {
+		// Validate the entire batch before writing its first run so a typo never
+		// leaves a surprising half-queued fan-out.
+		for _, name := range names {
+			cfg := projectByName(name)
+			if cfg == nil {
+				continue
+			}
+			projectRole := roles.Role(role)
+			if projectRole == "" {
+				projectRole = resolveTaskRunRole(*cfg, "implement", task, "", model, "").Role
+			}
+			row, rerr := bindDispatchAccount(executionRole(resolveRunRole(*cfg, projectRole, "", model)), accountName)
+			if rerr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: %s: %v\n", name, rerr)
+				return 2
+			}
+			accounts[name] = row
+		}
+	}
 
 	agentStore, err := agents.LoadStore()
 	if err != nil {
@@ -291,6 +341,8 @@ func enqueueMany(tag, group, task, mode, model, effort string, force bool, role,
 			}
 		}
 		r := &agents.AgentRun{
+			Agent:      accounts[name].Agent,
+			Account:    accounts[name].Account,
 			Role:       projectRole,
 			RunID:      agents.NewRunID(),
 			Project:    name,
@@ -672,6 +724,9 @@ func runMeta(r *agents.AgentRun) string {
 	if r.Kind != "" {
 		parts = append(parts, r.Kind)
 	}
+	if r.Account != "" {
+		parts = append(parts, "account="+r.Account)
+	}
 	if !r.StartedAt.IsZero() {
 		end := r.EndedAt
 		if end.IsZero() {
@@ -762,6 +817,9 @@ func printReceipts(jsonOut, md bool) int {
 			if r.Role != "" {
 				delivered += " role=" + r.Role
 			}
+			if r.Account != "" {
+				delivered += " account=" + r.Account
+			}
 			if len(r.ReadOnlyDivergence) > 0 {
 				delivered += " read-only-rejected=" + strings.Join(r.ReadOnlyDivergence, ";")
 			}
@@ -784,6 +842,9 @@ func printReceipts(jsonOut, md bool) int {
 			r.Reason, r.Turns, costStr, r.DurationS)
 		if r.Role != "" {
 			line += " · role=" + r.Role
+		}
+		if r.Account != "" {
+			line += " · account=" + r.Account
 		}
 		if r.VerifyFails > 0 {
 			line += fmt.Sprintf(" · %d verify-fail", r.VerifyFails)

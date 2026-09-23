@@ -15,9 +15,15 @@ import (
 type fakeTurnAgent struct {
 	gotMode string
 	script  string
+	name    string
 }
 
-func (f *fakeTurnAgent) Name() string { return "fake" }
+func (f *fakeTurnAgent) Name() string {
+	if f.name != "" {
+		return f.name
+	}
+	return "fake"
+}
 func (f *fakeTurnAgent) Command(ctx context.Context, dir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	f.gotMode = mode
 	c := exec.CommandContext(ctx, "sh", "-c", f.script)
@@ -84,6 +90,18 @@ func TestUnattendedTurn_ChildCarriesTheUnattendedMarker(t *testing.T) {
 	}
 	if !strings.Contains(res, "marker=1") {
 		t.Errorf("child env lacked COMMANDEM_AGENT_RUN=1: %q", res)
+	}
+}
+
+func TestUnattendedTurnWithAccountSelectsCodexHome(t *testing.T) {
+	home := t.TempDir()
+	f := &fakeTurnAgent{name: "codex", script: `printf '{"T":"msg","Text":"home=%s"}\n{"T":"result","Sid":"s"}\n' "$CODEX_HOME"`}
+	res, _, _, err := UnattendedTurnWithAccount(context.Background(), f, "p", t.TempDir(), "", "", "x", "", "work", home)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(res, "home="+home) {
+		t.Fatalf("child did not receive selected CODEX_HOME: %q", res)
 	}
 }
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -102,6 +103,19 @@ func TestNamedClaudeAccountPersistsSeparately(t *testing.T) {
 	evs := mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "second")
 	if len(evs) != 1 || evs[0].Event != "ratelimit" {
 		t.Fatalf("named profile lost its live rate-limit event: %+v", evs)
+	}
+}
+
+func TestHeadlessParserAttributesUsageToSelectedAccount(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	_, _, _, _, _, err := parseAgentRunForAccount(
+		strings.NewReader(headlessRateLimitEvent+"\n"), "p", "work", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(ClaudeRealUsagePath("work"))
+	if err != nil || !bytes.Contains(b, []byte(`"used_percentage": 97`)) {
+		t.Fatalf("selected account usage was not preserved: %v %s", err, b)
 	}
 }
 

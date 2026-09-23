@@ -10,6 +10,7 @@ enum CommandemAgentRuns {
         let runID: String
         let project: String
         let task: String
+        let account: String?
         let mode: String?
         let phase: String
         let plan: String?
@@ -28,7 +29,7 @@ enum CommandemAgentRuns {
 
         enum CodingKeys: String, CodingKey {
             case runID = "run_id"
-            case project, task, mode, phase, plan, err, unattended, pid, live
+            case project, task, account, mode, phase, plan, err, unattended, pid, live
             case enqueuedAt = "enqueued_at"
             case startedAt = "started_at"
             case endedAt = "ended_at"

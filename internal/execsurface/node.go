@@ -53,6 +53,7 @@ func (s NodeSurface) Runs(ctx context.Context) ([]Run, error) {
 		ar := &agents.AgentRun{
 			RunID:   id,
 			Node:    r.Node,
+			Account: stripControl(r.Account),
 			Project: stripControl(r.Project),
 			Task:    stripControl(r.Task),
 			Phase:   agents.Phase(r.Phase),
@@ -81,7 +82,7 @@ func (s NodeSurface) Receipts(ctx context.Context) ([]Receipt, error) {
 	out := make([]Receipt, 0, len(remote))
 	for _, rc := range remote {
 		out = append(out, Receipt{
-			Node: rc.Node, Project: rc.Project, Task: rc.Task, Kind: rc.Kind,
+			Node: rc.Node, Account: rc.Account, Project: rc.Project, Task: rc.Task, Kind: rc.Kind,
 			Reason: rc.Reason, CostUSD: rc.CostUSD, Branch: rc.Branch,
 			DiffStat: rc.DiffStat, FinishedAt: rc.FinishedAt,
 		})

@@ -13,11 +13,13 @@ import (
 )
 
 type roleRow struct {
-	Effort string     `json:"effort,omitempty"`
-	Role   roles.Role `json:"role"`
-	Agent  string     `json:"agent"`
-	Model  string     `json:"model"`
-	Source string     `json:"source"`
+	Effort      string     `json:"effort,omitempty"`
+	Role        roles.Role `json:"role"`
+	Agent       string     `json:"agent"`
+	Model       string     `json:"model"`
+	Account     string     `json:"account,omitempty"`
+	Source      string     `json:"source"`
+	accountHome string
 }
 
 func cmdRoles(cmd *cobra.Command, args []string) int {

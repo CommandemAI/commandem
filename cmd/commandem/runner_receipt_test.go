@@ -46,7 +46,7 @@ func TestRunnerReceiptSessionID(t *testing.T) {
 				t.Fatalf("receipts = %d, want 1", len(receipts))
 			}
 			r := receipts[0]
-			if r.SessionID != "turn-session" || r.RunID != run.RunID || r.Reason != tc.reason || r.CostUSD != 0.25 {
+			if r.SessionID != "turn-session" || r.RunID != run.RunID || r.Reason != tc.reason || r.CostUSD != 0.25 || r.Account != "default" {
 				t.Fatalf("receipt lost turn metadata: %+v", r)
 			}
 		})

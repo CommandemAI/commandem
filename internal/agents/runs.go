@@ -84,7 +84,11 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 // worker process executing it (the kill switch / crash reconciler
 // target); 0 while queued.
 type AgentRun struct {
-	Agent      string `json:"agent,omitempty"`
+	Agent string `json:"agent,omitempty"`
+	// Account is the non-secret named provider Profile selected for this run.
+	// It is resolved and validated before a provider process starts so queue,
+	// privacy, and usage surfaces never have to infer an identity afterward.
+	Account    string `json:"account,omitempty"`
 	Role       string `json:"role,omitempty"`
 	RunID      string `json:"run_id"`
 	Project    string `json:"project"`
