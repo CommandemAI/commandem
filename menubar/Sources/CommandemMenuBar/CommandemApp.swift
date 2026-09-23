@@ -825,7 +825,7 @@ private struct MenuBarLabel: View {
     // is a per-display, per-eyesight judgement, not something to hard-code.
     @AppStorage("commandem.trayIconSize") private var trayIconSize: Int = 20
     private var notificationCount: Int {
-        model.notificationCenter.count(model: model)
+        model.notificationCount
     }
 
     var body: some View {
@@ -870,7 +870,7 @@ private struct MenuBarLabel: View {
 
     private func badgeText(_ m: CommandemModel) -> String {
         // The same deduplicated count shown on the in-app bell and Dock.
-        let n = m.notificationCenter.count(model: m)
+        let n = m.notificationCount
         return n == 0 ? "" : "\(n)"
     }
 }

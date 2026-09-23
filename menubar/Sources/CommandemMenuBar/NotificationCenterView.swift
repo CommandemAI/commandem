@@ -111,6 +111,11 @@ final class NotificationCenterStore {
     @ObservationIgnored private var pollTask: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private var seenOrder: [String]
+    /// Bridges this nested store back to CommandemModel's explicit badge
+    /// projection. MenuBarExtra and Dock live in separate SwiftUI graphs; an
+    /// implicit nested-observation dependency was not a reliable invalidation
+    /// boundary for those graphs.
+    @ObservationIgnored var onPresentationChange: (() -> Void)?
 
     static let pollInterval: TimeInterval = 25
     private static let coalesceWindow: TimeInterval = 2
@@ -179,6 +184,7 @@ final class NotificationCenterStore {
             reconcileActive(rawItems(model: model))
         }
         loading = false
+        onPresentationChange?()
     }
 
     /// Mark exactly the currently rendered observation instances seen. Source
@@ -224,6 +230,7 @@ final class NotificationCenterStore {
     private func commitSeenOrder() {
         seenObservationKeys = Set(seenOrder)
         defaults.set(Self.encodeSeen(seenOrder), forKey: Self.seenDefaultsKey)
+        onPresentationChange?()
     }
 
     static func observationKey(_ item: NotifItem) -> String {
@@ -267,6 +274,7 @@ final class NotificationCenterStore {
     func applyReadIDs(_ ids: Set<String>) {
         readBoardMessageIDs = ids
         boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
+        onPresentationChange?()
     }
 
     func markBoardProjectRead(_ project: String) {
@@ -275,6 +283,12 @@ final class NotificationCenterStore {
             if CommandemBoard.targetProject(for: next) == project { next.read = true }
             return next
         }
+        onPresentationChange?()
+    }
+
+    func dismissDenial(_ id: String) {
+        guard dismissedDenials.insert(id).inserted else { return }
+        onPresentationChange?()
     }
 
     private static func fetchDenials(commandemPath: String?) async -> [NotificationDenialRow]? {
@@ -607,7 +621,7 @@ struct NotificationCenterView: View {
     }
 
     private func dismissDenial(_ it: NotifItem) {
-        store.dismissedDenials.insert(String(it.id.dropFirst("blocked:".count)))
+        store.dismissDenial(String(it.id.dropFirst("blocked:".count)))
         model.flash("Dismissed blocked \(it.title.prefix(30))")
     }
 

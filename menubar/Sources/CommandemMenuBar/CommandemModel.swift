@@ -11,7 +11,24 @@ final class CommandemModel {
     // App-lifetime unified notification state. It is deliberately owned by the
     // model rather than the Notifications pane so unread counts exist before
     // that pane is opened and remain available when every window is closed.
-    let notificationCenter = NotificationCenterStore()
+    let notificationCenter: NotificationCenterStore
+    /// One explicit projection drives the window bell, menu-bar count, and
+    /// Dock badge. Keeping it on the root model avoids relying on nested
+    /// Observation propagation across SwiftUI's separate scene graphs.
+    private(set) var notificationCount = 0
+
+    init() {
+        let center = NotificationCenterStore()
+        notificationCenter = center
+        center.onPresentationChange = { [weak self] in
+            self?.refreshNotificationCount()
+        }
+    }
+
+    func refreshNotificationCount() {
+        let next = notificationCenter.count(model: self)
+        if notificationCount != next { notificationCount = next }
+    }
 
     var projects: [CommandemProject] = [] {
         didSet {
@@ -28,6 +45,7 @@ final class CommandemModel {
             // state is N cheap reads and ZERO defaults writes per reassign
             // (the render doctrine's no-hot-writes rule).
             ChatAgentPrefs.syncManifestMirrors(projects.map { ($0.name, $0.agentCli) })
+            refreshNotificationCount()
         }
     }
 
@@ -130,10 +148,14 @@ final class CommandemModel {
     /// A newer build is installed than the one running (see AppUpdateWatch).
     /// Flips false -> true once per process; a newer installed build advances
     /// updateObservationRevision so a cleared notification can surface again.
-    var updateAvailable = false
+    var updateAvailable = false {
+        didSet { refreshNotificationCount() }
+    }
     /// Installed-build identity used by the Notifications seen layer. A later
     /// build is a new observation even though the visible row copy is the same.
-    var updateObservationRevision = ""
+    var updateObservationRevision = "" {
+        didSet { refreshNotificationCount() }
+    }
 
     /// A pending request to open a file in the detail's second pane (set by a
     /// file-link tap via FileLinkOpen, consumed + cleared by CommandemWindow).
@@ -196,7 +218,9 @@ final class CommandemModel {
     // Cross-project approval inbox: pending tool approvals from every
     // live chat, fed by the stream's `approvals` event (replaced
     // wholesale each time it changes).
-    var pendingApprovals: [ApprovalItem] = []
+    var pendingApprovals: [ApprovalItem] = [] {
+        didSet { refreshNotificationCount() }
+    }
 
     // Remote execution-surface (Outpost fleet node) runs that need YOU --
     // failed or awaiting-approval, folded into the SAME attention view as
@@ -204,7 +228,9 @@ final class CommandemModel {
     // `fleet_attention` key (internal/stream SnapshotFull), so the home shows
     // node attention with no extra subprocess poll. Empty in the common case
     // (no `commandem fleet` nodes registered); guarded-assigned on change.
-    var fleetAttention: [FleetAttnItem] = []
+    var fleetAttention: [FleetAttnItem] = [] {
+        didSet { refreshNotificationCount() }
+    }
 
     // An undoable action just ran (a bulk dismiss/snooze/group change):
     // shows an "… · Undo" banner that reverses it. Auto-clears after a

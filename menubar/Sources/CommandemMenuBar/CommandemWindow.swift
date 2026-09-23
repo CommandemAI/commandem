@@ -370,7 +370,7 @@ struct CommandemWindowView: View {
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
     private var notificationCount: Int {
-        model.notificationCenter.count(model: model)
+        model.notificationCount
     }
     @State private var showApprovals = false
     @State private var showInbox = false
