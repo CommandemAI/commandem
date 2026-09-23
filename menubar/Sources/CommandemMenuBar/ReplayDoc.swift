@@ -1,23 +1,44 @@
+import AppKit
 import SwiftUI
 
 // ReplayDoc renders commandem replay's bounded causal projection as one text
 // document. The CLI owns joins and grades; Swift never upgrades a reconstructed
-// relationship into an observed fact.
+// relationship or descriptive comparison into a measured effect.
 enum ReplayDoc {
+    enum ViewMode: String, CaseIterable, Identifiable {
+        case timeline
+        case narrative
+        var id: String { rawValue }
+        var title: String { rawValue.capitalized }
+    }
+
     struct Snapshot: Decodable {
         let run: Run
         let events: [Event]
         let limits: [Limit]
         let truncated: Bool?
         let dropped: Int?
+        let comparison: Comparison?
     }
     struct Run: Decodable { let run_id: String; let project: String; let phase: String }
-    struct Event: Decodable, Equatable {
-        let seq: Int; let ts: String?; let source: String; let kind: String
+    struct Ref: Decodable, Equatable { let kind: String; let id: String; let url: String? }
+    struct Event: Decodable, Identifiable, Equatable {
+        let id: String; let seq: Int; let ts: String?; let source: String; let kind: String
         let actor: String; let parent: String?; let grade: String
         let relation: String; let summary: String
+        let ref: Ref?; let hash: String?; let redacted: Bool
     }
     struct Limit: Decodable, Equatable { let code: String; let detail: String }
+    struct Difference: Decodable, Equatable { let field: String; let left: String?; let right: String? }
+    struct Alignment: Decodable, Equatable {
+        let key: String; let left_event_id: String?; let right_event_id: String?
+        let kind: String; let source: String; let relation: String; let summary_equal: Bool
+    }
+    struct Comparison: Decodable, Equatable {
+        let run_id: String; let project: String; let grade: String; let rule: String
+        let differences: [Difference]; let alignments: [Alignment]
+        let only_left: [String]; let only_right: [String]; let limits: [Limit]
+    }
 
     static let maxRows = 2_000
     static let summarySlice = 180
@@ -26,22 +47,23 @@ enum ReplayDoc {
         decodeJSON(Snapshot.self, from: data, context: "replay")
     }
 
-    static func docText(_ snapshot: Snapshot) -> AttributedString {
+    static func docText(_ snapshot: Snapshot, mode: ViewMode = .timeline) -> AttributedString {
         var out = AttributedString()
         var heading = AttributedString("Replay · \(snapshot.run.project) · \(snapshot.run.phase)\n")
         heading.font = .headline
         out += heading
         for event in snapshot.events.prefix(maxRows) {
-            var prefix = AttributedString("\(time(event.ts))  \(event.grade.uppercased())  ")
-            prefix.font = .system(.caption, design: .monospaced)
-            prefix.foregroundColor = event.grade == "observed" ? StatusPalette.good : StatusPalette.warn
-            out += prefix
-            var kind = AttributedString("\(event.kind)  ")
-            kind.font = .system(.caption, design: .monospaced, weight: .semibold)
-            out += kind
-            var summary = AttributedString(slice(event.summary) + "\n")
-            summary.font = .system(.caption)
-            out += summary
+            var line: AttributedString
+            switch mode {
+            case .timeline:
+                line = AttributedString("\(time(event.ts))  \(event.grade.uppercased())  \(event.kind)  \(slice(event.summary))\n")
+            case .narrative:
+                line = AttributedString("\(event.grade.capitalized): \(event.actor) recorded \(event.kind) — \(slice(event.summary))\n")
+            }
+            line.font = .system(.caption, design: mode == .timeline ? .monospaced : .default)
+            line.foregroundColor = event.grade == "observed" ? StatusPalette.good : StatusPalette.warn
+            line.link = URL(string: "commandem://replay-event/" + urlPart(event.id))
+            out += line
             if let parent = event.parent, !parent.isEmpty {
                 var causal = AttributedString("          ↳ \(event.relation) · trigger \(short(parent))\n")
                 causal.font = .system(.caption2, design: .monospaced)
@@ -61,6 +83,39 @@ enum ReplayDoc {
             line.foregroundColor = .secondary
             out += line
         }
+        if let comparison = snapshot.comparison {
+            var title = AttributedString("\n\nCompare · \(comparison.run_id) · \(comparison.grade.uppercased())\n")
+            title.font = .headline; out += title
+            var rule = AttributedString("Rule · \(comparison.rule)\n")
+            rule.font = .caption; rule.foregroundColor = .secondary; out += rule
+            for difference in comparison.differences.prefix(24) {
+                var line = AttributedString("Δ \(difference.field): \(difference.left ?? "∅") → \(difference.right ?? "∅")\n")
+                line.font = .system(.caption, design: .monospaced); out += line
+            }
+            var totals = AttributedString("Aligned \(comparison.alignments.count) · only this run \(comparison.only_left.count) · only compared run \(comparison.only_right.count)\n")
+            totals.font = .caption; totals.foregroundColor = .secondary; out += totals
+            for limit in comparison.limits {
+                var line = AttributedString("Comparison limit · \(limit.code): \(slice(limit.detail))\n")
+                line.font = .caption; line.foregroundColor = StatusPalette.warn; out += line
+            }
+        }
+        return out
+    }
+
+    static func inspectorText(_ snapshot: Snapshot, event: Event) -> AttributedString {
+        var out = AttributedString()
+        func section(_ title: String, _ value: String) {
+            var heading = AttributedString(title + "\n"); heading.font = .caption.bold(); out += heading
+            var body = AttributedString(slice(value) + "\n\n"); body.font = .caption; body.foregroundColor = .secondary; out += body
+        }
+        section("TRIGGER", event.parent.flatMap { id in snapshot.events.first(where: { $0.id == id })?.summary } ?? "No explicit parent is recorded.")
+        let evidence = [event.source, event.ref.map { "\($0.kind):\($0.id)" }, event.hash].compactMap { $0 }.joined(separator: " · ")
+        section("OBSERVED EVIDENCE", evidence + (event.redacted ? " · content redacted" : ""))
+        section("DECLARED MECHANISM", "\(event.relation). This edge is \(event.grade); Replay does not infer a cognitive cause from temporal order.")
+        let children = snapshot.events.filter { $0.parent == event.id }.prefix(8).map { "\($0.kind): \($0.summary)" }
+        section("DOWNSTREAM EFFECTS", children.isEmpty ? "No explicitly linked child event." : children.joined(separator: " | "))
+        section("ALTERNATIVES", "No alternative parent candidate was recorded; absence is not proof that alternatives did not exist.")
+        section("CLAIM GRADE", event.grade.uppercased())
         return out
     }
 
@@ -73,40 +128,119 @@ enum ReplayDoc {
         let one = value.replacingOccurrences(of: "\n", with: " ")
         return one.count > summarySlice ? String(one.prefix(summarySlice)) + "…" : one
     }
+    private static func urlPart(_ value: String) -> String {
+        value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? value
+    }
 }
 
 struct ReplayView: View {
     let model: CommandemModel
     let runID: String
+    let previewSnapshot: ReplayDoc.Snapshot?
     @Environment(\.dismiss) private var dismiss
+    @State private var snapshot: ReplayDoc.Snapshot?
     @State private var document = AttributedString("Loading Replay…")
+    @State private var selectedEventID: String?
+    @State private var mode: ReplayDoc.ViewMode = .timeline
+    @State private var compareRunID: String
+    @State private var loading = false
+
+    init(model: CommandemModel, runID: String, compareRunID: String? = nil,
+         previewSnapshot: ReplayDoc.Snapshot? = nil) {
+        self.model = model; self.runID = runID
+        self.previewSnapshot = previewSnapshot
+        _snapshot = State(initialValue: previewSnapshot)
+        _document = State(initialValue: previewSnapshot.map { ReplayDoc.docText($0) } ?? AttributedString("Loading Replay…"))
+        _selectedEventID = State(initialValue: previewSnapshot?.events.first?.id)
+        _compareRunID = State(initialValue: compareRunID ?? "")
+    }
+
+    private var selectedEvent: ReplayDoc.Event? {
+        guard let snapshot else { return nil }
+        return selectedEventID.flatMap { id in snapshot.events.first { $0.id == id } } ?? snapshot.events.first
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Label(ProductWorkspace.replay.title, systemImage: ProductWorkspace.replay.systemImage)
                     .font(.title2).bold()
+                Picker("", selection: $mode) {
+                    ForEach(ReplayDoc.ViewMode.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .accessibilityLabel("View")
+                .frame(width: 190)
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }.padding()
+            HStack {
+                TextField("Compare with run ID", text: $compareRunID).textFieldStyle(.roundedBorder)
+                Button("Compare") { Task { await load() } }.disabled(compareRunID.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || loading)
+                if snapshot?.comparison != nil {
+                    Button("Clear") { compareRunID = ""; Task { await load() } }
+                }
+                Text("Structural alignment is descriptive; Experiments owns measured effects.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }.padding(.horizontal).padding(.bottom, Space.sm)
             Divider()
-            ScrollView {
-                Text(document).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading).padding()
+            HSplitView {
+                ScrollView {
+                    Text(document).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding()
+                        .environment(\.openURL, OpenURLAction { url in
+                            guard url.scheme == "commandem", url.host == "replay-event" else { return .systemAction }
+                            let encoded = url.pathComponents.dropFirst().joined(separator: "/")
+                            selectedEventID = encoded.removingPercentEncoding ?? encoded
+                            return .handled
+                        })
+                }.frame(minWidth: 500)
+                VStack(alignment: .leading, spacing: Space.sm) {
+                    Text("CAUSAL INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
+                    if let snapshot, let event = selectedEvent {
+                        Text(ReplayDoc.inspectorText(snapshot, event: event)).textSelection(.enabled)
+                        if let ref = event.ref {
+                            Button("Copy raw source identity") {
+                                NSPasteboard.general.clearContents()
+                                NSPasteboard.general.setString("\(ref.kind):\(ref.id)", forType: .string)
+                                model.flash("Copied source identity")
+                            }
+                        }
+                    } else {
+                        Text("Select an event in the Replay document.").foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                }.padding().frame(minWidth: 270, idealWidth: 320, maxWidth: 380, alignment: .topLeading)
             }
         }
-        .frame(minWidth: 680, idealWidth: 780, minHeight: 460, idealHeight: 600)
-        .task { await load() }
+        .frame(minWidth: 860, idealWidth: 1040, minHeight: 520, idealHeight: 680)
+        .onChange(of: mode) { _ in rebuild() }
+        .task { if previewSnapshot == nil { await load() } }
+    }
+
+    private func rebuild() {
+        guard let snapshot else { return }
+        document = ReplayDoc.docText(snapshot, mode: mode)
+        if selectedEventID == nil { selectedEventID = snapshot.events.first?.id }
     }
 
     private func load() async {
-        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                                  ["replay", runID, "--json"])
-        guard let snapshot = ReplayDoc.decode(Data(result.output.utf8)) else {
-            document = AttributedString(result.output.isEmpty ? "Replay could not be loaded." : result.output)
+        loading = true
+        var args = ["replay", runID, "--json"]
+        let compare = compareRunID.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !compare.isEmpty { args += ["--compare", compare] }
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        loading = false
+        guard let decoded = ReplayDoc.decode(Data(result.output.utf8)) else {
+            document = AttributedString(result.combined.isEmpty ? "Replay could not be loaded." : result.combined)
             return
         }
-        document = ReplayDoc.docText(snapshot)
+        snapshot = decoded
+        if selectedEventID.flatMap({ id in decoded.events.first(where: { $0.id == id }) }) == nil {
+            selectedEventID = decoded.events.first?.id
+        }
+        rebuild()
     }
 }

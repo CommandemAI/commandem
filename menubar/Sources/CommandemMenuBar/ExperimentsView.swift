@@ -47,6 +47,8 @@ enum ExperimentsDoc {
         let cost_usd: Double?
         let source: String
         let open_replay: String?
+        let pair_id: String?
+        let compare_replay: String?
         let archived: String?
     }
     struct Report: Decodable {
@@ -157,6 +159,10 @@ enum ExperimentsDoc {
             } else {
                 out += metadata("  archived · \(cell.archived ?? cell.source)\n")
             }
+            if let compare = cell.compare_replay {
+                var link = AttributedString("  Compare paired Replays\n")
+                link.font = .caption.bold(); link.link = URL(string: compare); out += link
+            }
         }
         if suite.cells.count > cellBudget {
             out += note("… \(suite.cells.count - cellBudget) cell(s) omitted by the render budget.")
@@ -190,6 +196,7 @@ struct ExperimentsView: View {
     @State private var selectedName: String?
     @State private var document = AttributedString("Loading Experiments…")
     @State private var replayRunID: String?
+    @State private var replayCompareID: String?
 
     init(model: CommandemModel, fixture: ExperimentsDoc.Index? = nil, initialSuite: String? = nil) {
         self.model = model; self.fixture = fixture
@@ -219,7 +226,10 @@ struct ExperimentsView: View {
                         }
                         if url.scheme == "commandem", url.host == "replay",
                            let id = url.pathComponents.dropFirst().first {
-                            replayRunID = id; return .handled
+                            replayRunID = id
+                            replayCompareID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                                .queryItems?.first(where: { $0.name == "compare" })?.value
+                            return .handled
                         }
                         return .systemAction
                     })
@@ -227,8 +237,10 @@ struct ExperimentsView: View {
         }
         .frame(minWidth: 760, idealWidth: 900, minHeight: 520, idealHeight: 700)
         .task { if fixture != nil { rebuild() } else { await load() } }
-        .sheet(isPresented: Binding(get: { replayRunID != nil }, set: { if !$0 { replayRunID = nil } })) {
-            if let replayRunID { ReplayView(model: model, runID: replayRunID) }
+        .sheet(isPresented: Binding(get: { replayRunID != nil }, set: {
+            if !$0 { replayRunID = nil; replayCompareID = nil }
+        })) {
+            if let replayRunID { ReplayView(model: model, runID: replayRunID, compareRunID: replayCompareID) }
         }
     }
 

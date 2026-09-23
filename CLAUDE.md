@@ -276,14 +276,20 @@ commandem observe --json       # versioned Monitor workspace snapshot over
                               #   concurrently; every source reports timing,
                               #   freshness, count, and any partial error.
 commandem gate <operation> <project>
-commandem limits [<project>] # effective quota rule + per-field source; `limits test` simulates without spend; `limits set [project]` validates JSON from stdin and writes the all-project/project rule
-commandem replay <run-id>    # bounded causal timeline over run, transcript, policy, gate, limit, and receipt evidence
                               # evidence-backed completion contracts:
                               #   show, validate, resolve, or preflight one
                               #   project-owned .commandem/gates/*.json file.
                               #   Preflight runs declared controls without an
                               #   agent and stores bounded, hashed evidence;
                               #   --no-write previews and --json is available.
+commandem limits [<project>]  # effective quota rule + per-field source;
+                              #   `limits test` simulates without spend;
+                              #   `limits set [project]` validates JSON from
+                              #   stdin and writes the all/project rule.
+commandem replay <run-id>     # bounded causal timeline over run, transcript,
+                              #   policy, gate, limit, diff, and receipt
+                              #   evidence; --compare <run-id> aligns by
+                              #   structural identity, never timestamp.
 commandem links [<pat>]         # run each project's links_check_command hook
                               #   + report broken links. --json, --install
                               #   (launchd, --interval 24h default),

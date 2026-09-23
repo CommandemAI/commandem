@@ -57,6 +57,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("Snapshot.swift", "\"claude\":{\"session_count\":3"), // Wire-format fixture for the Claude stats source.
         ("Snapshot.swift", "24 sessions across 6 projects  (claude 12, codex 6, gemini 6)"), // Fixture counts actual provider sources.
         ("Snapshot.swift", "claude code"), // Names the actual competing product in the comparison fixture.
+        ("Snapshot.swift", "\"right\":\"claude-opus\""), // Replay fixture compares two actual provider-model configurations.
         ("Snapshot.swift", "Claude"), // Provider quota fixture explicitly renders Claude and Codex accounts.
         ("UsageDialog.swift", "claude.ai"), // Tab for the actual subscription website.
         ("UsageDialog.swift", "Claude subscription: live (from /usage)"), // Claude subscription rate windows.

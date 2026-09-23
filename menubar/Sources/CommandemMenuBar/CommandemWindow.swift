@@ -367,6 +367,8 @@ struct CommandemWindowView: View {
     @State private var monitorInitialScope: CommandemMonitor.Scope? = nil
     @State private var showExperiments = false
     @State private var showAutomations = false
+    @State private var replayRunID: String?
+    @State private var replayCompareRunID: String?
     // The unified notification center (phase 138) is hosted as a SUPER-PANE
     // over the panes (like Home/Settings), not a modal sheet.
     @State private var notifCenterActive = false
@@ -1744,7 +1746,8 @@ struct CommandemWindowView: View {
                 model.flash("Drafted \(project)#\(mission) in chat — review and send")
             }, onOpenReceipt: { runID in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
-                openReceipts(filter: runID)
+                replayRunID = runID
+                replayCompareRunID = nil
             })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2512,6 +2515,11 @@ struct CommandemWindowView: View {
                         showMonitor = false
                         showAgents = true
                     },
+                    onOpenReplay: { runID in
+                        showMonitor = false
+                        replayRunID = runID
+                        replayCompareRunID = nil
+                    },
                     onOpenApprovals: {
                         showMonitor = false
                         showApprovals = true
@@ -2546,6 +2554,11 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showReceipts) {
                 ReceiptsView(model: model, initialFilter: receiptsInitialFilter)
                     .id(receiptsInitialFilter)
+            }
+            .sheet(isPresented: Binding(get: { replayRunID != nil }, set: {
+                if !$0 { replayRunID = nil; replayCompareRunID = nil }
+            })) {
+                if let replayRunID { ReplayView(model: model, runID: replayRunID, compareRunID: replayCompareRunID) }
             }
             .sheet(isPresented: $showShortcuts) {
                 KeyBindingsView()
@@ -3022,6 +3035,11 @@ struct CommandemWindowView: View {
 			case "monitor:services": openMonitor(.services)
 			case "experiments": showExperiments = true
 			case "automations": showAutomations = true
+            case "replay":
+                replayRunID = model.pendingReplayRunID
+                replayCompareRunID = model.pendingReplayCompareID
+                model.pendingReplayRunID = nil
+                model.pendingReplayCompareID = nil
             case "activity": showActivity = true
             case "approvals": showApprovals = true
             case "inbox": showInbox = true

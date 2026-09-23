@@ -6,8 +6,8 @@ final class ReplayDocTests: XCTestCase {
     {
       "run":{"run_id":"r1","project":"Commandem","phase":"done"},
       "events":[
-        {"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run queued","redacted":false},
-        {"id":"e2","seq":2,"ts":"2026-09-23T12:00:01Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"tests pass — passed","redacted":false}
+        {"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run queued","ref":{"kind":"run","id":"r1"},"redacted":false},
+        {"id":"e2","seq":2,"ts":"2026-09-23T12:00:01Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"tests pass — passed","ref":{"kind":"contract","id":"sha256:g"},"hash":"sha256:g","redacted":false}
       ],
       "limits":[{"code":"legacy_run_no_manifest","detail":"no context manifest"}],
       "truncated":false
@@ -26,5 +26,16 @@ final class ReplayDocTests: XCTestCase {
     func testSummaryIsBounded() {
         let snapshot = ReplayDoc.decode(fixture)!
         XCTAssertLessThan(String(ReplayDoc.docText(snapshot).characters).count, 1_000)
+    }
+
+    func testNarrativeLinksAndCausalInspectorUseTheSameEvents() {
+        let snapshot = ReplayDoc.decode(fixture)!
+        let narrative = ReplayDoc.docText(snapshot, mode: .narrative)
+        XCTAssertTrue(String(narrative.characters).contains("verifier recorded gate_claim"))
+        XCTAssertTrue(narrative.runs.contains { $0.link?.host == "replay-event" })
+        let inspector = String(ReplayDoc.inspectorText(snapshot, event: snapshot.events[1]).characters)
+        for expected in ["TRIGGER", "run queued", "OBSERVED EVIDENCE", "contract:sha256:g", "DOWNSTREAM EFFECTS", "CLAIM GRADE"] {
+            XCTAssertTrue(inspector.contains(expected), "missing \(expected) in \(inspector)")
+        }
     }
 }

@@ -1,11 +1,14 @@
 package main
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
 
 func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
@@ -15,12 +18,12 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	run := &agents.AgentRun{RunID: "run-1", Project: "P", Task: "ship", Phase: agents.Done, EnqueuedAt: now, StartedAt: now.Add(time.Second), EndedAt: now.Add(2 * time.Second), LimitAction: "stop", LimitRuleSource: "project", LimitRuleRevision: "sha256:l", QuotaWindow: "seven_day"}
+	run := &agents.AgentRun{RunID: "run-1", Project: "P", Task: "ship", Plan: "make the bounded change", Phase: agents.Done, EnqueuedAt: now, StartedAt: now.Add(time.Second), EndedAt: now.Add(2 * time.Second), LimitAction: "stop", LimitRuleSource: "project", LimitRuleRevision: "sha256:l", QuotaWindow: "seven_day"}
 	if err := store.PutRun(run); err != nil {
 		t.Fatal(err)
 	}
 	gate := &gatecontract.GateResult{ContractID: "default", ContractRevision: "sha256:g", Status: gatecontract.ResultPassed, FinishedAt: now.Add(2 * time.Second), Claims: []gatecontract.ClaimResult{{ClaimID: "tests", Statement: "tests pass", Status: gatecontract.ResultPassed}}}
-	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: "P", Task: "ship", Kind: "runner", Reason: "done", FinishedAt: now.Add(2 * time.Second), Gate: gate}); err != nil {
+	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: "P", Task: "ship", Kind: "runner", Reason: "done", Branch: "agent/test", DiffStat: "2 files changed", FinishedAt: now.Add(2 * time.Second), Gate: gate}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := buildReplay(nil, run.RunID, 100)
@@ -34,7 +37,7 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 			t.Fatalf("invalid grade %q", event.Grade)
 		}
 	}
-	for _, kind := range []string{"phase", "limit", "gate_claim", "receipt"} {
+	for _, kind := range []string{"phase", "plan", "approval", "limit", "diff", "verify", "gate_claim", "receipt"} {
 		if !seen[kind] {
 			t.Fatalf("missing %s in %+v", kind, got.Events)
 		}
@@ -50,6 +53,106 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	}
 	if !foundLegacy {
 		t.Fatal("legacy manifest limit missing")
+	}
+}
+
+func TestBuildReplayExposesPermissionAndRedactedPrivacyBoundaries(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "private", Project: "missing", Agent: "claude", Account: "default", Task: "x", Phase: agents.Done, EnqueuedAt: now, StartedAt: now.Add(time.Second), EndedAt: now.Add(2 * time.Second)}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: run.Project, Task: run.Task, Kind: "runner", Reason: "done", SessionID: "session-1", FinishedAt: run.EndedAt}); err != nil {
+		t.Fatal(err)
+	}
+	if err := privacyreceipt.Append(privacyreceipt.Receipt{DecisionID: "privacy-1", Timestamp: now.Add(time.Second), Project: run.Project, Provider: "claude", Account: "default", Classification: "restricted", Posture: "unknown", Retention: "strict", Decision: "allow", Rule: "owner-approved"}); err != nil {
+		t.Fatal(err)
+	}
+
+	got, err := buildReplay(nil, run.RunID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenRedacted, seenPurged := false, false
+	for _, event := range got.Events {
+		if event.Kind == "privacy" && event.Redacted {
+			seenRedacted = true
+		}
+		if event.Source == "transcript" {
+			t.Fatalf("strict retention exposed transcript event: %+v", event)
+		}
+	}
+	for _, limit := range got.Limits {
+		if limit.Code == "conversation_purged_by_privacy_mode" {
+			seenPurged = true
+		}
+	}
+	if !seenRedacted || !seenPurged {
+		t.Fatalf("privacy boundary missing: redacted=%t purged=%t limits=%+v", seenRedacted, seenPurged, got.Limits)
+	}
+
+	missing := &agents.AgentRun{RunID: "missing-project", Project: "another-missing", Agent: "claude", Task: "y", Phase: agents.Done, EnqueuedAt: now.Add(10 * time.Minute), StartedAt: now.Add(10*time.Minute + time.Second), EndedAt: now.Add(10*time.Minute + 2*time.Second)}
+	if err := store.PutRun(missing); err != nil {
+		t.Fatal(err)
+	}
+	if err := agents.AppendReceipt(agents.Receipt{RunID: missing.RunID, Project: missing.Project, Task: missing.Task, Kind: "runner", Reason: "done", SessionID: "session-2", FinishedAt: missing.EndedAt}); err != nil {
+		t.Fatal(err)
+	}
+	permissionReplay, err := buildReplay(nil, missing.RunID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenPermission := false
+	for _, limit := range permissionReplay.Limits {
+		if limit.Code == "permission" {
+			seenPermission = true
+		}
+	}
+	if !seenPermission {
+		t.Fatalf("missing explicit permission boundary: %+v", permissionReplay.Limits)
+	}
+}
+
+func TestCompareReplaysUsesStructuralOccurrenceKeysNotTime(t *testing.T) {
+	left := replaySnapshot{Run: agents.AgentRun{RunID: "left", Project: "P", Agent: "codex", Model: "a"}, Events: []replayEvent{
+		{ID: "l1", TS: time.Unix(1, 0), Source: "agents", Kind: "phase", Relation: "structural", Summary: "queued"},
+		{ID: "l2", TS: time.Unix(2, 0), Source: "transcript", Kind: "tool", Relation: "structural", Summary: "go test"},
+	}}
+	right := replaySnapshot{Run: agents.AgentRun{RunID: "right", Project: "P", Agent: "codex", Model: "b"}, Events: []replayEvent{
+		{ID: "r1", TS: time.Unix(500, 0), Source: "agents", Kind: "phase", Relation: "structural", Summary: "queued"},
+		{ID: "r2", TS: time.Unix(900, 0), Source: "receipt", Kind: "receipt", Relation: "structural", Summary: "done"},
+	}}
+	got := compareReplays(left, right)
+	if got.Grade != "descriptive" || len(got.Alignments) != 1 || got.Alignments[0].LeftEventID != "l1" || got.Alignments[0].RightEventID != "r1" {
+		t.Fatalf("alignment = %+v", got)
+	}
+	if len(got.OnlyLeft) != 1 || len(got.OnlyRight) != 1 || len(got.Differences) != 1 || got.Differences[0].Field != "model" {
+		t.Fatalf("comparison differences = %+v", got)
+	}
+}
+
+func TestFinalizeReplayBoundsFiftyThousandEventsUnderTwoMiB(t *testing.T) {
+	events := make([]replayEvent, 50_000)
+	for i := range events {
+		events[i] = replayEvent{ID: "event-" + strings.Repeat("x", 24), TS: time.Unix(int64(50_000-i), 0),
+			Source: "transcript", Kind: "tool_result", Actor: "commandem", Grade: "observed",
+			Relation: "evidence-for", Summary: strings.Repeat("bounded ", 20)}
+	}
+	snapshot := replaySnapshot{Events: events, Limits: []replayLimit{}}
+	started := time.Now()
+	finalizeReplay(&snapshot, 2_000)
+	if elapsed := time.Since(started); elapsed >= time.Second {
+		t.Fatalf("50,000-event finalization took %s", elapsed)
+	}
+	data, err := json.Marshal(snapshot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Events) != 2_000 || !snapshot.Truncated || snapshot.Dropped != 48_000 || len(data) >= 2*1024*1024 {
+		t.Fatalf("bounds events=%d truncated=%t dropped=%d bytes=%d", len(snapshot.Events), snapshot.Truncated, snapshot.Dropped, len(data))
 	}
 }
 

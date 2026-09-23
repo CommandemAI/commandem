@@ -13,6 +13,7 @@ func TestParseStitchesToolResults(t *testing.T) {
 	lines := []string{
 		`{"type":"ai-title","title":"fix the retry race"}`,
 		`{"type":"user","timestamp":"2026-06-25T10:00:00Z","message":{"content":"please fix the flaky test"}}`,
+		`{"type":"assistant","timestamp":"2026-06-25T10:00:00.500Z","message":{"content":"I will inspect the failing package first."}}`,
 		`{"type":"assistant","timestamp":"2026-06-25T10:00:01Z","message":{"content":[` +
 			`{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"go test ./..."}},` +
 			`{"type":"tool_use","id":"t2","name":"Edit","input":{"file_path":"/x/chat.go"}}]}}`,
@@ -40,18 +41,21 @@ func TestParseStitchesToolResults(t *testing.T) {
 	if tr.ToolCounts["Bash"] != 1 || tr.ToolCounts["Edit"] != 1 {
 		t.Errorf("tool counts = %v", tr.ToolCounts)
 	}
-	// 3 events: prompt, Bash (errored, 2s), Edit (ok, 2s).
-	if len(tr.Events) != 3 {
-		t.Fatalf("events = %d, want 3", len(tr.Events))
+	// 4 events: prompt, assistant message, Bash (errored, 2s), Edit (ok, 2s).
+	if len(tr.Events) != 4 {
+		t.Fatalf("events = %d, want 4", len(tr.Events))
 	}
 	if tr.Events[0].Kind != "prompt" || tr.Events[0].Detail != "please fix the flaky test" {
 		t.Errorf("prompt event = %+v", tr.Events[0])
 	}
-	bash := tr.Events[1]
+	if tr.Events[1].Kind != "assistant" || tr.Events[1].Detail != "I will inspect the failing package first." {
+		t.Errorf("assistant event = %+v", tr.Events[1])
+	}
+	bash := tr.Events[2]
 	if bash.Tool != "Bash" || bash.Detail != "go test ./..." || !bash.IsError || bash.DurMS != 2000 {
 		t.Errorf("bash event = %+v, want Bash/'go test ./...'/error/2000ms", bash)
 	}
-	edit := tr.Events[2]
+	edit := tr.Events[3]
 	if edit.Tool != "Edit" || edit.Detail != "/x/chat.go" || edit.IsError {
 		t.Errorf("edit event = %+v", edit)
 	}

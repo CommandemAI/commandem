@@ -6731,7 +6731,7 @@ unit_kind = "task"
   id = "m-947cd496"
   design = "docs/design-528-run-replay.md"
   title = "Build causal Run Replay across decisions, context, effects, and evidence"
-  status = "now"
+  status = "done"
   note = "Trigger: phase 382 ships a lane/turn timeline, while messages, tool effects, policy verdicts, diffs, gate results, receipts, context, and collection limits remain split across sources. Mechanism: operators can establish order but must invent the explanatory chain and may mistake temporal adjacency for causation. Change: build Replay over stable event identities and captured revisions, with an inspector that grades observed facts, reconstructed links, suggested mechanisms, and measured effects. Effect to prove: one run is traceable from plan or trigger through delivered context and authorized effects to gate and receipt without timestamp-only joins or unsupported causal language."
   campaign = "Make unattended execution provably safe"
   issue = 0
@@ -6742,19 +6742,27 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Extend the shipped run timeline with messages, tools, approvals, diffs, gates, receipts, and limits"
+    done = true
 
   [[mission.task]]
     title = "Add the observation/reconstruction/hypothesis/measured-effect causal inspector"
+    done = true
 
   [[mission.task]]
     title = "Verify deterministic joins, legacy gaps, permissions, redaction, and bounded rendering"
+    done = true
 
   [[mission.task]]
     title = "Add structural two-run comparison and Experiments linkage"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-23 Codex Replay foundation — Trigger: durable run, receipt, transcript, policy, Gate, A2A, and limit evidence existed but required manual correlation. Mechanism: no bounded identity-first read model joined those sources or graded reconstructed links. Change: added commandem replay <run-id> with stable causal events, observed/reconstructed grades, identity joins, explicit legacy/missing/truncation limits, and bounded summaries; the Monitor Runs rows now open a one-document Replay sheet, with an off-screen snapshot contract. Effect: Go fixtures prove receipt, Gate-claim, limit, policy, A2A, phase, and transcript/tool joins plus legacy and truncation behavior; focused Swift tests pass. Confidence: high for the additive read model and initial surface. Exact approval/git-diff events, the selected-event causal inspector, all deep links, context manifests, comparison, and Experiments linkage remain open, so only task 1 is complete."
     at = "2026-09-23T09:05:49Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex Replay completion — Trigger: the identity-first foundation still left assistant messages, execution authorization, diffs, verification, entry-point routing, and paired-run comparison split or absent. Evidence: Claude traces projected only prompts/tools; stored plans and receipts carried authorization, diff, verification, and Gate fields without complete Replay events; Monitor, Week, Receipts, and Experiments did not converge on Replay. Mechanism: projection stopped at the initial joins and the UI remained a passive single-document list. Change: extended the bounded projection with assistant messages, reconstructed plan/approval links, receipt-backed diff/verify/Gate evidence, permission and redaction limits; added the causal inspector and direct entry points; and added deterministic structural comparison plus paired Experiment links. Effect: all five tasks are complete; Go fixtures cover legacy gaps, permissions, strict privacy, deterministic comparison, and a 50,000-event bounded case; 1,529 Swift tests exercised the full UI catalog with the one copy-guard exception corrected and reverified; 152 snapshots rendered and Replay was visually inspected. Confidence: high for deterministic joins, redaction, bounded rendering, and descriptive comparison. Legacy approval actors remain explicitly unavailable, reconstructed plan time is an upper bound, comparisons are not measured effects, and context manifests remain Mission 531 rather than being inferred."
+    at = "2026-09-23T15:34:34Z"
 
 [[mission]]
   id = "m-c0458601"

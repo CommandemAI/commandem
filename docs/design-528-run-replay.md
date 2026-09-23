@@ -1,7 +1,9 @@
-# Mission 528 design: Run Replay, first slice
+# Mission 528 design: Run Replay
 
-Status: causal read-model foundation and initial Runs-pane sheet shipped
-(Codex, 2026-09-23); causal inspector and remaining entry points pending.
+Status: complete (Codex, 2026-09-23). The identity-first read model, bounded
+document, causal inspector, entry points, descriptive structural comparison,
+and Experiments pairing are shipped. Context manifests remain owned by mission
+531 and appear as an explicit legacy/missing boundary until captured.
 Parent contract: `docs/design-527-causal-analysis-workspaces.md`
 (the shared event projection and causal-claim boundary; this doc does not
 restate them). Mission numbers here are as of 2026-09-22; see
@@ -119,8 +121,13 @@ existed), grade. The raw source opens in one click (transcript at seq,
 file at path, contract at revision).
 
 Two views over the same events: timeline (default) and narrative (a
-prose rendering of the same list; no additional data). Compare Replay is
-NOT in the first slice.
+prose rendering of the same list; no additional data).
+
+Compare Replay aligns by `source + kind + relation + occurrence index`, never
+by timestamp. The projection names configuration differences and unpaired event
+identities, and always grades this surface `descriptive`. A paired Experiments
+cell may deep-link to this alignment, but the frozen experiment report remains
+the only surface allowed to call its estimate a measured effect.
 
 ## Acceptance (gates that fail without the work)
 
@@ -139,11 +146,11 @@ NOT in the first slice.
 - Doctrine: no verb spawned on a poll tick; Replay loads on open and on
   explicit refresh only.
 
-## Out of scope for this slice
+## Out of scope
 
-Compare Replay, `suggested` mechanisms, any LLM narration, context manifest
-capture (mission 531), and Experiments linkage (mission 529 consumes
-`run_id`; Replay does not know about cells).
+`suggested` mechanisms, any LLM narration, and context manifest capture
+(mission 531). Replay consumes experiment links but deliberately does not
+reinterpret experiment statistics.
 
 ## Implementation record
 
@@ -161,7 +168,20 @@ limit rather than fabricating tool relationships from prose.
 
 The Monitor Runs rows open a one-document `ReplayDoc` sheet on demand; no
 Replay subprocess runs on a poll tick. Fixtures cover the identity joins,
-legacy limitations, and truncation, and `44c-replay` is the first visual
-contract. Approval and git-diff events, the selected-event causal inspector,
-the remaining deep-link entry points, context manifests, two-run comparison,
-and Experiments linkage remain deliberately open.
+legacy limitations, and truncation.
+
+The completion slice adds stored plans, reconstructed execution authorization,
+receipt-backed diffs and verification, Gate-claim parentage, content-free
+redacted Privacy decisions, explicit permission gaps, and complete source
+counts. Replay offers timeline and narrative renderings over the same event
+array; selecting a link run opens the observation/reconstruction inspector with
+trigger, evidence identity/hash, declared relation, downstream children,
+alternative-evidence boundary, and grade. Monitor run references, Week
+completions, receipt rows, `commandem://replay/<id>`, Automations, and
+Experiments all reach the same sheet.
+
+`commandem replay <id> --compare <other>` performs the deterministic structural
+alignment described above. Paired, resolvable experiment cells emit a single
+`compare_replay` link per pair. The full fixture contract is rendered at
+1040x680 in `44c-replay`; the Experiments linkage remains visible in
+`44e-experiments-suite`.

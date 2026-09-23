@@ -267,6 +267,8 @@ final class CommandemModel {
     // runs the named action (palette/add/allGraph/usage/health/activity/
     // approvals). Auto-cleared once the window dispatches it.
     var pendingWindowCommand: String? = nil
+    var pendingReplayRunID: String? = nil
+    var pendingReplayCompareID: String? = nil
     // Installed themes + the active one, for the menu-bar Theme switcher. Loaded
     // at launch and refreshed after any theme change (import/activate).
     var themeNames: [String] = []

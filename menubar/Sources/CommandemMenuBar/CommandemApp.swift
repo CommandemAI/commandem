@@ -808,6 +808,15 @@ struct CommandemApp: App {
 			NSApp.activate(ignoringOtherApps: true)
 			return
 		}
+        if url.scheme == "commandem", url.host == "replay",
+           let runID = url.pathComponents.dropFirst().first, !runID.isEmpty {
+            model.pendingReplayRunID = runID
+            model.pendingReplayCompareID = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+                .queryItems?.first(where: { $0.name == "compare" })?.value
+            model.pendingWindowCommand = "replay"
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
         guard url.scheme == "commandem", url.host == "open" else { return }
         let project = url.pathComponents.dropFirst().joined(separator: "/")
         guard !project.isEmpty else { return }

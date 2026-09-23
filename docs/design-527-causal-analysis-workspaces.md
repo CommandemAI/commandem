@@ -1,8 +1,9 @@
 # Missions 528-531 design: causal analysis workspaces
 
-Status: shared product contract drafted; first-slice specs written
-2026-09-22 (`design-528-run-replay.md`, `design-529-experiments-workspace.md`,
-`design-531-knowledge-context-inspector.md`); implementation pending.
+Status: shared product contract established. Run Replay (528), Experiments
+(529), and Automations (530) are shipped; Knowledge & Context (531) remains the
+open implementation boundary. See each first-slice spec and its implementation
+record for verified scope.
 
 ## Mission mapping
 
