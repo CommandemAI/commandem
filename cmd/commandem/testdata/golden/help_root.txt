@@ -44,6 +44,7 @@ Status & observation:
   observe                Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.
   plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.
   pressure               Machine compute pressure: load, memory, heaviest processes (attributed to projects). The "why is it laggy?" answer.
+  privacy                Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.
   projects               List all projects in polaris's registry.
   replay                 Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.
   repos                  Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.

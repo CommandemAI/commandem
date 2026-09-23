@@ -422,6 +422,20 @@ enum Snapshot {
         shot("27-links", into: dir, size: CGSize(width: 640, height: 480)) {
             PinnedLinksPaneView(project: "API Server", model: m)
         }
+        var privacyManifest = ManifestFields()
+        privacyManifest.name = "Customer Intelligence"
+        privacyManifest.working_dir = "/Users/dev/customer-intelligence"
+        privacyManifest.agent = "codex"
+        privacyManifest.privacy.classification = "confidential"
+        privacyManifest.privacy.minimum_posture = "attested_no_training"
+        privacyManifest.privacy.restricted_paths = ["private/**", "exports/customers.csv"]
+        privacyManifest.privacy.categories = ["customer_data", "financial"]
+        privacyManifest.privacy.sensitive_patterns = ["(?i)patient-[0-9]+"]
+        trace("28-privacy-project-config")
+        shot("28-privacy-project-config", into: dir, size: CGSize(width: 680, height: 1120)) {
+            CommandemManifestForm(project: "Customer Intelligence", model: m,
+                                  fixtureFields: privacyManifest)
+        }
         // The composed CommandemWindowView (NavigationSplitView with
         // a sidebar + per-project detail) aborts under the
         // off-screen NSHostingView render in newer macOS SDKs --

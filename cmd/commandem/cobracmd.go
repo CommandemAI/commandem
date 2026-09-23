@@ -177,7 +177,7 @@ var verbGroupID = map[string]string{
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
-	"digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "cost": "status", "tokens": "status", "projects": "status",
+	"digest": "status", "week": "status", "plan": "status", "gate": "status", "limits": "status", "privacy": "status", "cost": "status", "tokens": "status", "projects": "status",
 	// Dispatch
 	"open": "dispatch", "ack": "dispatch", "snooze": "dispatch", "check": "dispatch",
 	"run": "dispatch", "stop": "dispatch", "exec": "dispatch", "announce": "dispatch", "steer": "dispatch", "next": "dispatch", "ask": "dispatch",
@@ -1166,6 +1166,16 @@ func subcommands() []*cobra.Command {
 				fs.String("on-limit", "", "Session override: wait, failover, queue, or stop.")
 				fs.Duration("wait-quota", 6*time.Hour, "Session override: wait for a known reset, at most this long.")
 			}, cmdLimits)),
+		withProjectCompletion(leafCobra("privacy [show|scan|evaluate] <project>",
+			"Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit a content-free machine-readable result.")
+				fs.StringSlice("path", nil, "Project-relative file or directory to scan (repeatable; default: bounded workspace scan).")
+				fs.Int("max-files", 2000, "Maximum regular text files to inspect.")
+				fs.Int64("max-mb", 20, "Maximum total MiB to inspect.")
+				fs.String("agent", "", "With evaluate: provider (defaults to project preference, then claude).")
+				fs.String("account", "", "With evaluate: named Profile (default: inherited default Profile).")
+			}, cmdPrivacy)),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",
 			func(fs *pflag.FlagSet) {

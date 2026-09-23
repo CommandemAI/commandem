@@ -1,0 +1,167 @@
+package privacy
+
+import (
+	"errors"
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strings"
+)
+
+// Classification is the sensitivity of project context before any content is
+// inspected. It is deliberately small so launch decisions remain auditable.
+type Classification string
+
+const (
+	ClassificationPublic       Classification = "public"
+	ClassificationInternal     Classification = "internal"
+	ClassificationConfidential Classification = "confidential"
+	ClassificationRestricted   Classification = "restricted"
+)
+
+// ProjectPolicy is the committed, non-secret privacy contract in a project's
+// [privacy] manifest table. SensitivePatterns are regular expressions, but
+// neither the expressions nor their matched values appear in scan findings.
+type ProjectPolicy struct {
+	Classification    Classification `toml:"classification" json:"classification"`
+	MinimumPosture    Status         `toml:"minimum_posture" json:"minimum_posture,omitempty"`
+	RestrictedPaths   []string       `toml:"restricted_paths" json:"restricted_paths,omitempty"`
+	Categories        []string       `toml:"categories" json:"categories,omitempty"`
+	SensitivePatterns []string       `toml:"sensitive_patterns" json:"sensitive_patterns,omitempty"`
+}
+
+func (p ProjectPolicy) EffectiveClassification() Classification {
+	if p.Classification == "" {
+		return ClassificationInternal
+	}
+	return p.Classification
+}
+
+func (p ProjectPolicy) EffectiveMinimumPosture() Status {
+	if p.MinimumPosture != "" {
+		return p.MinimumPosture
+	}
+	switch p.EffectiveClassification() {
+	case ClassificationConfidential:
+		return StatusAttestedNoTraining
+	case ClassificationRestricted:
+		return StatusVerifiedNoTraining
+	default:
+		return StatusUnknown
+	}
+}
+
+func (p ProjectPolicy) Validate() error {
+	switch p.EffectiveClassification() {
+	case ClassificationPublic, ClassificationInternal, ClassificationConfidential, ClassificationRestricted:
+	default:
+		return fmt.Errorf("privacy.classification must be public, internal, confidential, or restricted (got %q)", p.Classification)
+	}
+	switch p.EffectiveMinimumPosture() {
+	case StatusUnknown, StatusAttestedNoTraining, StatusVerifiedNoTraining, StatusLocal:
+	default:
+		return fmt.Errorf("privacy.minimum_posture must be unknown, attested_no_training, verified_no_training, or local (got %q)", p.MinimumPosture)
+	}
+	for _, raw := range p.RestrictedPaths {
+		path := filepath.ToSlash(strings.TrimSpace(raw))
+		if path == "" || filepath.IsAbs(path) || path == ".." || strings.HasPrefix(path, "../") {
+			return fmt.Errorf("privacy.restricted_paths entry %q must be project-relative", raw)
+		}
+	}
+	for i, pattern := range p.SensitivePatterns {
+		if strings.TrimSpace(pattern) == "" {
+			return fmt.Errorf("privacy.sensitive_patterns[%d] is empty", i)
+		}
+		if _, err := regexp.Compile(pattern); err != nil {
+			return fmt.Errorf("privacy.sensitive_patterns[%d] is invalid: %w", i, err)
+		}
+	}
+	return nil
+}
+
+type DecisionName string
+
+const (
+	DecisionAllow      DecisionName = "allow"
+	DecisionRequireAck DecisionName = "require_ack"
+	DecisionBlock      DecisionName = "block"
+)
+
+type Decision struct {
+	Decision          DecisionName   `json:"decision"`
+	Classification    Classification `json:"classification"`
+	ObservedPosture   Status         `json:"observed_posture"`
+	RequiredPosture   Status         `json:"required_posture"`
+	Reason            string         `json:"reason"`
+	FindingCount      int            `json:"finding_count"`
+	RestrictedContext bool           `json:"restricted_context"`
+}
+
+// EvaluateProject is the no-egress preview used by the CLI and composer. It
+// does not launch a provider; the mandatory launch seam consumes this same
+// decision in the following Mission slice.
+func EvaluateProject(policy ProjectPolicy, posture Status, scan ScanResult) Decision {
+	classification := policy.EffectiveClassification()
+	required := policy.EffectiveMinimumPosture()
+	decision := Decision{
+		Decision:          DecisionAllow,
+		Classification:    classification,
+		ObservedPosture:   posture,
+		RequiredPosture:   required,
+		FindingCount:      len(scan.Findings),
+		RestrictedContext: scan.RestrictedContext,
+		Reason:            "project posture requirement satisfied",
+	}
+	for _, finding := range scan.Findings {
+		if finding.Category == "credential" {
+			decision.Decision = DecisionBlock
+			decision.Reason = "credential-like material must not leave the workspace"
+			return decision
+		}
+	}
+	if scan.RestrictedContext && required == StatusUnknown {
+		required = StatusVerifiedNoTraining
+		decision.RequiredPosture = required
+	}
+	if !postureSatisfies(posture, required) {
+		decision.Decision = DecisionBlock
+		decision.Reason = fmt.Sprintf("provider posture %s does not satisfy %s", posture, required)
+		return decision
+	}
+	if len(policy.Categories) > 0 && (classification == ClassificationPublic || classification == ClassificationInternal) {
+		decision.Decision = DecisionRequireAck
+		decision.Reason = "project declares sensitive data categories; confirm classification before launch"
+		return decision
+	}
+	if len(scan.Findings) > 0 && (classification == ClassificationPublic || classification == ClassificationInternal) {
+		decision.Decision = DecisionRequireAck
+		decision.Reason = "local scan found sensitive context; review findings before launch"
+	}
+	return decision
+}
+
+func postureSatisfies(observed, required Status) bool {
+	if required == StatusUnknown {
+		return observed != ""
+	}
+	switch required {
+	case StatusAttestedNoTraining:
+		return observed == StatusAttestedNoTraining || observed == StatusVerifiedNoTraining || observed == StatusLocal
+	case StatusVerifiedNoTraining:
+		return observed == StatusVerifiedNoTraining || observed == StatusLocal
+	case StatusLocal:
+		return observed == StatusLocal
+	default:
+		return false
+	}
+}
+
+func ValidateProjectPolicy(p ProjectPolicy) error {
+	if err := p.Validate(); err != nil {
+		return err
+	}
+	if p.MinimumPosture == StatusTrainingEligible {
+		return errors.New("training_eligible is an observed posture, not a safe minimum")
+	}
+	return nil
+}

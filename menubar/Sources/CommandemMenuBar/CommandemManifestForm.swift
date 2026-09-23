@@ -11,6 +11,14 @@ import SwiftUI
 // ManifestFields mirrors registry.ManifestFields (snake_case JSON keys). Only
 // the fields the form exposes; name/working_dir are read-only.
 struct ManifestFields: Codable, Equatable {
+    struct Privacy: Codable, Equatable {
+        var classification = ""
+        var minimum_posture = ""
+        var restricted_paths: [String] = []
+        var categories: [String] = []
+        var sensitive_patterns: [String] = []
+    }
+
     var name = ""
     var working_dir = ""
     var icon_emoji = ""
@@ -26,6 +34,35 @@ struct ManifestFields: Codable, Equatable {
     var agent = ""
     var tags: [String] = []
     var mem_limit_mb = 0
+    var privacy = Privacy()
+
+    enum CodingKeys: String, CodingKey {
+        case name, working_dir, icon_emoji, check_command, check_interval_minutes
+        case process_pattern, log_glob, completion_marker, run_command, deploy_command
+        case links_check_command, health_url, agent, tags, mem_limit_mb, privacy
+    }
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let box = try decoder.container(keyedBy: CodingKeys.self)
+        name = try box.decodeIfPresent(String.self, forKey: .name) ?? ""
+        working_dir = try box.decodeIfPresent(String.self, forKey: .working_dir) ?? ""
+        icon_emoji = try box.decodeIfPresent(String.self, forKey: .icon_emoji) ?? ""
+        check_command = try box.decodeIfPresent(String.self, forKey: .check_command) ?? ""
+        check_interval_minutes = try box.decodeIfPresent(Int.self, forKey: .check_interval_minutes) ?? 0
+        process_pattern = try box.decodeIfPresent(String.self, forKey: .process_pattern) ?? ""
+        log_glob = try box.decodeIfPresent(String.self, forKey: .log_glob) ?? ""
+        completion_marker = try box.decodeIfPresent(String.self, forKey: .completion_marker) ?? ""
+        run_command = try box.decodeIfPresent(String.self, forKey: .run_command) ?? ""
+        deploy_command = try box.decodeIfPresent(String.self, forKey: .deploy_command) ?? ""
+        links_check_command = try box.decodeIfPresent(String.self, forKey: .links_check_command) ?? ""
+        health_url = try box.decodeIfPresent(String.self, forKey: .health_url) ?? ""
+        agent = try box.decodeIfPresent(String.self, forKey: .agent) ?? ""
+        tags = try box.decodeIfPresent([String].self, forKey: .tags) ?? []
+        mem_limit_mb = try box.decodeIfPresent(Int.self, forKey: .mem_limit_mb) ?? 0
+        privacy = try box.decodeIfPresent(Privacy.self, forKey: .privacy) ?? Privacy()
+    }
 
     struct Envelope: Codable { let manifest: ManifestFields }
 }
@@ -33,14 +70,17 @@ struct ManifestFields: Codable, Equatable {
 struct CommandemManifestForm: View {
     let project: String
     let model: CommandemModel
+    private let fixtureFields: ManifestFields?
 
-    @State private var fields = ManifestFields()
-    @State private var original = ManifestFields()
-    @State private var loading = true
+    @State private var fields: ManifestFields
+    @State private var original: ManifestFields
+    @State private var loading: Bool
     @State private var saving = false
     @State private var error: String?
     @State private var newTag = ""
     @State private var mode: Mode = .observe
+    @State private var scanningPrivacy = false
+    @State private var privacyScanSummary: String?
 
     // The two run modes are mutually exclusive (the Go writer refuses both);
     // the picker enforces that. Mode is explicit state so picking "Periodic"
@@ -50,6 +90,15 @@ struct CommandemManifestForm: View {
         var id: String { rawValue }
     }
     private var dirty: Bool { fields != original }
+
+    init(project: String, model: CommandemModel, fixtureFields: ManifestFields? = nil) {
+        self.project = project
+        self.model = model
+        self.fixtureFields = fixtureFields
+        _fields = State(initialValue: fixtureFields ?? ManifestFields())
+        _original = State(initialValue: fixtureFields ?? ManifestFields())
+        _loading = State(initialValue: fixtureFields == nil)
+    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -114,6 +163,48 @@ struct CommandemManifestForm: View {
                         }
                         intField("Memory limit (MB)", $fields.mem_limit_mb)
                     }
+                    Section("Privacy") {
+                        Picker("Classification", selection: $fields.privacy.classification) {
+                            Text("Internal (default)").tag("")
+                            Text("Public").tag("public")
+                            Text("Internal").tag("internal")
+                            Text("Confidential").tag("confidential")
+                            Text("Restricted").tag("restricted")
+                        }
+                        Picker("Minimum provider posture", selection: $fields.privacy.minimum_posture) {
+                            Text("Use classification default").tag("")
+                            Text("Unknown allowed").tag("unknown")
+                            Text("Attested no training").tag("attested_no_training")
+                            Text("Verified no training").tag("verified_no_training")
+                            Text("Local only").tag("local")
+                        }
+                        TextField("Restricted paths (one per line)", text: linesBinding($fields.privacy.restricted_paths), axis: .vertical)
+                            .lineLimit(2...5)
+                        TextField("Data categories (one per line)", text: linesBinding($fields.privacy.categories), axis: .vertical)
+                            .lineLimit(2...4)
+                        TextField("Sensitive patterns (one regex per line)", text: linesBinding($fields.privacy.sensitive_patterns), axis: .vertical)
+                            .lineLimit(2...5)
+                        HStack {
+                            Button {
+                                Task { await scanPrivacy() }
+                            } label: {
+                                if scanningPrivacy {
+                                    ProgressView().controlSize(.small)
+                                } else {
+                                    Label("Run local scan", systemImage: "checkmark.shield")
+                                }
+                            }
+                            .disabled(scanningPrivacy || dirty)
+                            if dirty {
+                                Text("Save policy before scanning.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                        if let privacyScanSummary {
+                            Text(privacyScanSummary)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
                     Section("Tags") { tagsEditor }
                 }
                 .formStyle(.grouped)
@@ -137,6 +228,17 @@ struct CommandemManifestForm: View {
 
     @ViewBuilder private func intField(_ label: String, _ value: Binding<Int>) -> some View {
         TextField(label, value: value, format: .number)
+    }
+
+    private func linesBinding(_ values: Binding<[String]>) -> Binding<String> {
+        Binding(
+            get: { values.wrappedValue.joined(separator: "\n") },
+            set: { raw in
+                values.wrappedValue = raw.split(whereSeparator: \.isNewline)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+            }
+        )
     }
 
     private var tagsEditor: some View {
@@ -163,6 +265,7 @@ struct CommandemManifestForm: View {
     }
 
     private func load() async {
+        if fixtureFields != nil { return }
         loading = true; error = nil
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                           ["manifest", project, "--json"])
@@ -197,6 +300,36 @@ struct CommandemManifestForm: View {
             error = r.combined.isEmpty ? "Save failed." : r.combined
         }
         saving = false
+    }
+
+    private struct PrivacyScanOutput: Decodable {
+        struct Scan: Decodable {
+            let files_scanned: Int
+            let findings: [Finding]
+            let truncated: Bool
+            let restricted_context: Bool
+        }
+        struct Finding: Decodable { let category: String }
+        let scan: Scan
+    }
+
+    private func scanPrivacy() async {
+        scanningPrivacy = true
+        privacyScanSummary = nil
+        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                                 ["privacy", "scan", project, "--json"])
+        if result.ok, let data = result.output.data(using: .utf8),
+           let output = try? JSONDecoder().decode(PrivacyScanOutput.self, from: data) {
+            var categories: [String: Int] = [:]
+            for finding in output.scan.findings { categories[finding.category, default: 0] += 1 }
+            let detail = categories.keys.sorted().map { "\($0): \(categories[$0]!)" }.joined(separator: ", ")
+            privacyScanSummary = "Scanned \(output.scan.files_scanned) files · \(output.scan.findings.count) findings" +
+                (detail.isEmpty ? "" : " (\(detail))") +
+                (output.scan.truncated ? " · capped" : "")
+        } else {
+            privacyScanSummary = result.combined.isEmpty ? "Local scan failed." : result.combined
+        }
+        scanningPrivacy = false
     }
 }
 

@@ -7211,6 +7211,7 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
 
   [[mission.task]]
     title = "Add project classification, restricted paths, and deterministic local sensitivity scans"
+    done = true
 
   [[mission.task]]
     title = "Gate every interactive, unattended, scheduled, mobile, and remote provider launch"
@@ -7247,6 +7248,10 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 Codex Profile binding — Trigger: registry facts existed, but selected Profiles still carried no product family or operator evidence, so a future launch gate could not distinguish two accounts at the same provider. Evidence: account registries stored only name/home/created_at and the manager exposed routing but no data-use cause. Mechanism: privacy evidence stopped before the provider identity selected at dispatch. Change: Profiles now persist product family plus bounded attestation metadata; effective posture is re-derived from registry evidence on every read and expires fail-closed. Consumer no-training is attested, never verified; provider-policy facts cannot be overridden. Added account privacy CLI/JSON and a causal Privacy panel with status, reason, registry revision, evidence/settings links, expiry, and caveats. Effect: legacy Profiles become explicit unknown, while verified, attested, eligible, stale, and missing states are distinguishable without reading credentials. Verification: focused Go and 13 Swift tests pass; snapshot 26e-account-profile is clean at 600×760. Confidence: high for persistence, evaluation, refusal, decoding, and UI routing; sensitivity classification and mandatory launch enforcement remain open."
     at = "2026-09-23T08:23:24Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 Codex project-policy slice — Trigger: Profile posture was available, but launches had no project sensitivity contract or local evidence preview. Evidence: commandem.toml carried no classification/restricted-path fields and no surface could identify credentials, PII, payment cards, or operator patterns before egress. Mechanism: provider eligibility cannot be decided from account posture alone; it must combine that posture with the exact project context. Change: added validated [privacy] policy (classification, minimum posture, restricted paths, categories, patterns), a bounded no-egress scanner with content-free findings, Profile-aware privacy evaluate preview, structured Config controls, and a local Scan action. The manifest writer remains comment-preserving and older app payloads decode safe defaults. Effect: public/internal/confidential/restricted projects now produce deterministic allow/ack/block previews without launching a provider; credentials always block and restricted paths elevate the required posture. Verification: full Go suite, 1,517 Swift tests plus 2 new compatibility tests, e2e no-leak test, and required Config snapshot passed. Confidence: high for local policy persistence, scanner caps/output, and preview logic; mandatory launch enforcement is intentionally task 5."
+    at = "2026-09-23T10:00:37Z"
 
 [[mission]]
   id = "m-bfbfcd7e"

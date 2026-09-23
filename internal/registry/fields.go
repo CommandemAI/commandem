@@ -20,6 +20,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/tomledit"
 )
@@ -34,22 +35,23 @@ type ManifestFields struct {
 	RolesTasks        map[string]string `json:"roles_tasks,omitempty" toml:"roles_tasks,omitempty"`
 	Roles             map[string]string `json:"roles,omitempty"` // nil leaves existing bindings untouched
 
-	Name                 string   `json:"name"`        // read-only (rename is separate)
-	WorkingDir           string   `json:"working_dir"` // read-only
-	IconEmoji            string   `json:"icon_emoji"`
-	CheckCommand         string   `json:"check_command"`
-	CheckIntervalMinutes int      `json:"check_interval_minutes"`
-	ProcessPattern       string   `json:"process_pattern"`
-	LogGlob              string   `json:"log_glob"`
-	CompletionMarker     string   `json:"completion_marker"`
-	RunCommand           string   `json:"run_command"`
-	DeployCommand        string   `json:"deploy_command"`
-	LinksCheckCommand    string   `json:"links_check_command"`
-	HealthURL            string   `json:"health_url"`
-	Agent                string   `json:"agent"`
-	Tags                 []string `json:"tags"`
-	PinnedLinks          []string `json:"pinned_links"`
-	MemLimitMB           int      `json:"mem_limit_mb"`
+	Name                 string                    `json:"name"`        // read-only (rename is separate)
+	WorkingDir           string                    `json:"working_dir"` // read-only
+	IconEmoji            string                    `json:"icon_emoji"`
+	CheckCommand         string                    `json:"check_command"`
+	CheckIntervalMinutes int                       `json:"check_interval_minutes"`
+	ProcessPattern       string                    `json:"process_pattern"`
+	LogGlob              string                    `json:"log_glob"`
+	CompletionMarker     string                    `json:"completion_marker"`
+	RunCommand           string                    `json:"run_command"`
+	DeployCommand        string                    `json:"deploy_command"`
+	LinksCheckCommand    string                    `json:"links_check_command"`
+	HealthURL            string                    `json:"health_url"`
+	Agent                string                    `json:"agent"`
+	Tags                 []string                  `json:"tags"`
+	PinnedLinks          []string                  `json:"pinned_links"`
+	MemLimitMB           int                       `json:"mem_limit_mb"`
+	Privacy              privacydata.ProjectPolicy `json:"privacy"`
 }
 
 // ReadManifestFields decodes the editable fields from a project's in-repo
@@ -83,6 +85,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		Tags:                 tp.Tags,
 		PinnedLinks:          tp.PinnedLinks,
 		MemLimitMB:           tp.MemLimitMB,
+		Privacy:              tp.Privacy,
 	}, nil
 }
 
@@ -169,6 +172,31 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	if f.Roles != nil {
 		lines = tomledit.SetStringMapInSection(lines, "roles", f.Roles, cur.Roles, missionBlockStartPrefix)
 	}
+	privacyString := func(key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = tomledit.RemoveKeyInSection(lines, "privacy", key, missionBlockStartPrefix)
+			return
+		}
+		lines = tomledit.SetKeyInSection(lines, "privacy", key, encTOMLString(want), missionBlockStartPrefix)
+	}
+	privacyStrings := func(key string, want, have []string) {
+		if equalStrings(want, have) {
+			return
+		}
+		if len(want) == 0 {
+			lines = tomledit.RemoveKeyInSection(lines, "privacy", key, missionBlockStartPrefix)
+			return
+		}
+		lines = tomledit.SetKeyInSection(lines, "privacy", key, encTOMLStringArray(want), missionBlockStartPrefix)
+	}
+	privacyString("classification", string(f.Privacy.Classification), string(cur.Privacy.Classification))
+	privacyString("minimum_posture", string(f.Privacy.MinimumPosture), string(cur.Privacy.MinimumPosture))
+	privacyStrings("restricted_paths", f.Privacy.RestrictedPaths, cur.Privacy.RestrictedPaths)
+	privacyStrings("categories", f.Privacy.Categories, cur.Privacy.Categories)
+	privacyStrings("sensitive_patterns", f.Privacy.SensitivePatterns, cur.Privacy.SensitivePatterns)
 
 	out := strings.Join(lines, "\n")
 
@@ -179,6 +207,9 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	}
 	if strings.TrimSpace(check.CheckCommand) != "" && strings.TrimSpace(check.ProcessPattern) != "" {
 		return fmt.Errorf("refusing to write: a project is periodic (check_command) OR long-running (process_pattern), not both")
+	}
+	if err := privacydata.ValidateProjectPolicy(check.Privacy); err != nil {
+		return fmt.Errorf("refusing to write: %w", err)
 	}
 	return store.WriteAtomic(mp, []byte(out), 0o644)
 }

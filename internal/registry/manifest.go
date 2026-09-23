@@ -11,6 +11,7 @@ import (
 
 	"github.com/BurntSushi/toml"
 
+	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -53,6 +54,14 @@ name = "%s"
 # and makes it uncommittable (which is why 37 of 47 manifests were once
 # gitignored or left untracked). Set it ONLY to point somewhere else.
 # icon_emoji = "🛰️"
+
+# --- Privacy -----------------------------------------------------
+# Project data classification controls which provider Profile may receive
+# context. commandem privacy scan <project> is a local, no-egress preview.
+# [privacy]
+# classification = "internal" # public | internal | confidential | restricted
+# restricted_paths = ["private/**"]
+# categories = ["customer_data"]
 
 # --- Mode A: periodic checks -------------------------------------
 # Provide check_command to run a health check on an interval. It must
@@ -200,6 +209,8 @@ func LoadManifest(repoPath string) (ProjectConfig, error) {
 		RolesTasks:           tp.RolesTasks,
 		Forge:                tp.Forge,
 		Hooks:                tp.Hooks,
+		Limits:               tp.Limits,
+		Privacy:              tp.Privacy,
 		ConfigPath:           mp,
 	}
 	if err := Validate(cfg); err != nil {
@@ -576,6 +587,9 @@ func Validate(c ProjectConfig) error {
 	if c.IsPeriodic() && c.IsLongRunning() {
 		return errors.New("declare at most one mode: check_command (periodic) OR process_pattern (long-running), not both")
 	}
+	if err := privacydata.ValidateProjectPolicy(c.Privacy); err != nil {
+		return err
+	}
 	return nil
 }
 
@@ -617,6 +631,8 @@ func Register(c ProjectConfig) (string, error) {
 		MemLimitMB:           c.MemLimitMB,
 		Tags:                 c.Tags,
 		Attention:            c.Attention,
+		Limits:               c.Limits,
+		Privacy:              c.Privacy,
 	}
 	var buf bytes.Buffer
 	if err := toml.NewEncoder(&buf).Encode(tp); err != nil {

@@ -1,0 +1,264 @@
+package privacy
+
+import (
+	"bufio"
+	"bytes"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/secrets"
+)
+
+const (
+	DefaultMaxFiles = 2000
+	DefaultMaxBytes = int64(20 << 20)
+)
+
+type Finding struct {
+	Category string `json:"category"`
+	Kind     string `json:"kind"`
+	Severity string `json:"severity"`
+	Path     string `json:"path,omitempty"`
+	Line     int    `json:"line,omitempty"`
+}
+
+type ScanResult struct {
+	SchemaVersion     int            `json:"schema_version"`
+	FilesScanned      int            `json:"files_scanned"`
+	BytesScanned      int64          `json:"bytes_scanned"`
+	Findings          []Finding      `json:"findings"`
+	Counts            map[string]int `json:"counts"`
+	RestrictedContext bool           `json:"restricted_context"`
+	Truncated         bool           `json:"truncated"`
+}
+
+type ScanOptions struct {
+	Paths    []string
+	MaxFiles int
+	MaxBytes int64
+}
+
+var (
+	emailPattern = regexp.MustCompile(`(?i)\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b`)
+	ssnPattern   = regexp.MustCompile(`\b\d{3}-\d{2}-\d{4}\b`)
+	cardPattern  = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
+)
+
+// ScanProject reads only local files, within explicit caps, and never returns
+// matched text. Symlinks, VCS metadata, build products, and binary files are
+// skipped so the dry run is predictable and cannot escape the workspace.
+func ScanProject(root string, policy ProjectPolicy, opts ScanOptions) (ScanResult, error) {
+	result := ScanResult{SchemaVersion: 1, Counts: map[string]int{}, Findings: []Finding{}}
+	if err := policy.Validate(); err != nil {
+		return result, err
+	}
+	if opts.MaxFiles <= 0 {
+		opts.MaxFiles = DefaultMaxFiles
+	}
+	if opts.MaxBytes <= 0 {
+		opts.MaxBytes = DefaultMaxBytes
+	}
+	root, err := filepath.Abs(root)
+	if err != nil {
+		return result, err
+	}
+	var files []string
+	if len(opts.Paths) > 0 {
+		for _, rel := range opts.Paths {
+			clean, err := safeRelative(rel)
+			if err != nil {
+				return result, err
+			}
+			path := filepath.Join(root, filepath.FromSlash(clean))
+			info, err := os.Lstat(path)
+			if err != nil {
+				return result, err
+			}
+			if info.Mode().IsRegular() {
+				files = append(files, clean)
+				continue
+			}
+			if info.IsDir() {
+				if err := collectFiles(root, path, &files); err != nil {
+					return result, err
+				}
+			}
+		}
+	} else if err := collectFiles(root, root, &files); err != nil {
+		return result, err
+	}
+	sort.Strings(files)
+	files = compactStrings(files)
+	patterns := make([]*regexp.Regexp, 0, len(policy.SensitivePatterns))
+	for _, raw := range policy.SensitivePatterns {
+		patterns = append(patterns, regexp.MustCompile(raw)) // policy validation precedes scanning
+	}
+	for _, rel := range files {
+		if result.FilesScanned >= opts.MaxFiles || result.BytesScanned >= opts.MaxBytes {
+			result.Truncated = true
+			break
+		}
+		path := filepath.Join(root, filepath.FromSlash(rel))
+		remaining := opts.MaxBytes - result.BytesScanned
+		file, err := os.Open(path)
+		if err != nil {
+			continue
+		}
+		data, readErr := io.ReadAll(io.LimitReader(file, remaining+1))
+		_ = file.Close()
+		if readErr != nil {
+			continue
+		}
+		if bytes.IndexByte(data, 0) >= 0 {
+			continue
+		}
+		if int64(len(data)) > remaining {
+			data = data[:remaining]
+			result.Truncated = true
+		}
+		result.FilesScanned++
+		result.BytesScanned += int64(len(data))
+		restricted := matchesRestrictedPath(rel, policy.RestrictedPaths)
+		if restricted {
+			result.RestrictedContext = true
+			addFinding(&result, Finding{Category: "restricted_path", Kind: "configured_path", Severity: "high", Path: rel})
+		}
+		scanText(&result, string(data), rel, patterns)
+	}
+	return result, nil
+}
+
+func collectFiles(root, start string, files *[]string) error {
+	return filepath.WalkDir(start, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil {
+			return nil
+		}
+		if entry.Type()&os.ModeSymlink != 0 {
+			if entry.IsDir() {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if entry.IsDir() {
+			name := entry.Name()
+			if path != start && (name == ".git" || name == ".build" || name == "build" || name == "DerivedData" || name == "node_modules") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !entry.Type().IsRegular() {
+			return nil
+		}
+		rel, relErr := filepath.Rel(root, path)
+		if relErr == nil && rel != "." {
+			*files = append(*files, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+}
+
+func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) {
+	for _, found := range secrets.Scan(text) {
+		addFinding(result, Finding{Category: "credential", Kind: found.Kind, Severity: "critical", Path: path, Line: found.Line})
+	}
+	scanner := bufio.NewScanner(strings.NewReader(text))
+	scanner.Buffer(make([]byte, 64*1024), len(text)+1)
+	line := 0
+	for scanner.Scan() {
+		line++
+		value := scanner.Text()
+		if emailPattern.MatchString(value) {
+			addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line})
+		}
+		if ssnPattern.MatchString(value) {
+			addFinding(result, Finding{Category: "personal_data", Kind: "us_ssn", Severity: "high", Path: path, Line: line})
+		}
+		if candidate := cardPattern.FindString(value); candidate != "" && validLuhn(candidate) {
+			addFinding(result, Finding{Category: "financial", Kind: "payment_card", Severity: "high", Path: path, Line: line})
+		}
+		for _, pattern := range patterns {
+			if pattern.MatchString(value) {
+				addFinding(result, Finding{Category: "operator_pattern", Kind: "configured_pattern", Severity: "high", Path: path, Line: line})
+			}
+		}
+	}
+}
+
+func addFinding(result *ScanResult, finding Finding) {
+	result.Findings = append(result.Findings, finding)
+	result.Counts[finding.Category]++
+}
+
+func safeRelative(raw string) (string, error) {
+	clean := filepath.ToSlash(filepath.Clean(strings.TrimSpace(raw)))
+	if clean == "." {
+		return clean, nil
+	}
+	if clean == "" || filepath.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", &os.PathError{Op: "scan", Path: raw, Err: fs.ErrPermission}
+	}
+	return clean, nil
+}
+
+func matchesRestrictedPath(rel string, patterns []string) bool {
+	rel = filepath.ToSlash(rel)
+	for _, raw := range patterns {
+		pattern := strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(raw)), "./")
+		if pattern == "" {
+			continue
+		}
+		if ok, _ := filepath.Match(filepath.FromSlash(pattern), filepath.FromSlash(rel)); ok {
+			return true
+		}
+		prefix := strings.TrimSuffix(pattern, "/**")
+		if prefix != pattern && (rel == prefix || strings.HasPrefix(rel, prefix+"/")) {
+			return true
+		}
+		if !strings.ContainsAny(pattern, "*?[") && (rel == pattern || strings.HasPrefix(rel, strings.TrimSuffix(pattern, "/")+"/")) {
+			return true
+		}
+	}
+	return false
+}
+
+func validLuhn(candidate string) bool {
+	digits := strings.Map(func(r rune) rune {
+		if r >= '0' && r <= '9' {
+			return r
+		}
+		return -1
+	}, candidate)
+	if len(digits) < 13 || len(digits) > 19 {
+		return false
+	}
+	sum, parity := 0, len(digits)%2
+	for i, r := range digits {
+		d := int(r - '0')
+		if i%2 == parity {
+			d *= 2
+			if d > 9 {
+				d -= 9
+			}
+		}
+		sum += d
+	}
+	return sum%10 == 0
+}
+
+func compactStrings(values []string) []string {
+	if len(values) < 2 {
+		return values
+	}
+	out := values[:1]
+	for _, value := range values[1:] {
+		if value != out[len(out)-1] {
+			out = append(out, value)
+		}
+	}
+	return out
+}
