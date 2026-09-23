@@ -3181,6 +3181,17 @@ struct CommandemWindowView: View {
                     .buttonStyle(.borderless)
                     .foregroundStyle(notifCenterActive ? Color.accentColor : .secondary)
                     .help("Notifications: everything that needs you in one ranked, inline-actionable stream. Cmd-Shift-B")
+                    .contextMenu {
+                        Button("Open Notifications") { openNotificationCenter() }
+                        Button("Clear Board Notifications") {
+                            Task { await model.clearAllBoardMessages() }
+                        }
+                        .disabled(!model.notificationCenter.hasUnreadBoardMessages)
+                        Divider()
+                        Button("Notification Settings…") {
+                            model.openSettings(.notifications)
+                        }
+                    }
                     TitlebarPalettePill(action: { showPalette = true })
                 }
             },

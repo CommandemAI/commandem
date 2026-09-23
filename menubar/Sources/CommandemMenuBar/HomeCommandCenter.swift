@@ -1529,17 +1529,8 @@ struct HomeFleetFeed: View {
         guard !clearingBoardMessages else { return }
         clearingBoardMessages = true
         defer { clearingBoardMessages = false }
-        guard let ids = await CommandemBoard.markAllRead(commandemPath: model.commandemPath)
-        else {
-            model.flash("Couldn't clear board-message notifications")
-            return
-        }
+        guard let ids = await model.clearAllBoardMessages() else { return }
         boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
-        model.notificationCenter.applyReadIDs(ids)
-        model.refreshProjectsFromStatus()
-        model.flash(ids.isEmpty
-            ? "No unread board messages"
-            : "Cleared \(ids.count) board-message notification\(ids.count == 1 ? "" : "s")")
     }
     // Recent cross-project lessons via `recall --recent --json`. Assigns @State
     // only on change (an unchanged poll is a render no-op). Capped at 8 (the
