@@ -7140,4 +7140,8 @@ results = ["docs/data-research-pilot-v2-honesty.jsonl"]
   [[mission.comment]]
     text = "2026-09-23 context-action follow-up (0355b93a). Trigger: the owner asked for board clearing in a context menu after the permanent toolbar action shipped. Evidence: the titlebar bell and pane had no contextual clear action, and Home/Notifications each still wrapped the durable CLI separately. Mechanism: board clearing was view-owned rather than one application action. Change: right-clicking the in-app notification bell or Notifications pane now offers Clear Board Notifications; Home, the toolbar, and both context entries route through CommandemModel.clearAllBoardMessages; the store exposes unread projection so controls disable immediately after exact returned IDs are applied. Verification: 35 focused board/notification tests and 39 notification/render-storm checks passed; the full Swift commit gate passed; all 143 snapshots rendered and the 620-point Notifications frame was inspected clean. Confidence: high for shared action/state behavior; macOS itself owns presentation of the native context menu."
     at = "2026-09-23T04:46:11Z"
+
+  [[mission.comment]]
+    text = "Follow-up 7299d2e3: added Clear All Notifications to the bell context menu and moved source-aware clearing onto CommandemModel, so the pane and context action share immediate seen-state projection, durable board acknowledgement, and attention dismissal. Availability stays independent of badge-display preferences. Verified by 40 focused notification/render tests, the full Swift commit gate, and all 143 UI snapshots."
+    at = "2026-09-23T05:02:13Z"
 # <<< commandem roadmap <<<
