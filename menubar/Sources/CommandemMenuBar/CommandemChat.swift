@@ -1621,6 +1621,26 @@ final class CommandemChat {
             // each provider's own session when returning after a worker turn.
             if let sid = self.sessionID { self.tierSessions[args.agent] = sid }
             let resume = args.agent == target.agent ? self.sessionID : self.tierSessions[target.agent]
+            // A restart with no resume id (this pane's own session is unknown,
+            // or the target provider has never been used in this pane) leaves
+            // prepareTranscriptForStart no way to tell "genuinely fresh" from
+            // "this conversation just doesn't have an id for that provider
+            // yet" -- it hard-clears the visible transcript either way. That
+            // silently discarded live, non-empty history under a tier-routing
+            // restart (2026-09-23 field report: "it was like a new session
+            // was automatically started"; chat_events.log showed
+            // CLEARED .../resume=<fresh> against a session with real
+            // messages). A cost-tier switch is never worth losing visible
+            // conversation history, so skip it this turn and send on the
+            // CURRENT provider instead; routing can retry once a resumable
+            // session exists.
+            guard resume != nil || self.messages.isEmpty else {
+                self.tierDemotionText = nil
+                self.tierDemotionDraft = nil
+                self.send(draft, images: images, wire: wire, roadmapRef: roadmapRef,
+                          force: force, tierRouted: true)
+                return
+            }
             self.pendingResend = draft
             self.pendingResendRoadmapRef = roadmapRef
             self.pendingTierResend = true
