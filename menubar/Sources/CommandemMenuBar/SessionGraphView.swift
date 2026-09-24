@@ -66,8 +66,8 @@ struct SessionGraphView: View {
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
                 Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
-                    .buttonStyle(.borderless).help("Reload the Matrix")
-                    .accessibilityLabel("Reload Matrix")
+                    .buttonStyle(.borderless).help("Reload the \(ProductWorkspace.matrix.title)")
+                    .accessibilityLabel("Reload \(ProductWorkspace.matrix.title)")
             }
             .padding(.horizontal, Space.sm).padding(.vertical, Space.xs)
             .themedSurface(.surface, fallback: .bar)
@@ -93,7 +93,7 @@ struct SessionGraphView: View {
         } else {
             VStack(spacing: 6) {
                 Image(systemName: "bubble.left.and.bubble.right").font(.largeTitle).foregroundStyle(.tertiary)
-                Text("No conversations in the Matrix yet").font(.callout).foregroundStyle(.secondary)
+                Text("No conversations in the \(ProductWorkspace.matrix.title) yet").font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -207,7 +207,7 @@ struct SessionGraphView: View {
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
             if data == nil { // keep showing the cached graph if we have one
-                loadError = res.combined.isEmpty ? "Couldn't load the Matrix." :
+                loadError = res.combined.isEmpty ? "Couldn't load the \(ProductWorkspace.matrix.title)." :
                     res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             return
@@ -218,7 +218,7 @@ struct SessionGraphView: View {
             SessionGraphCache.set(project, fresh)
         } catch {
             if data == nil {
-                loadError = "Couldn't parse the Matrix: \(error.localizedDescription)"
+                loadError = "Couldn't parse the \(ProductWorkspace.matrix.title): \(error.localizedDescription)"
             }
         }
     }

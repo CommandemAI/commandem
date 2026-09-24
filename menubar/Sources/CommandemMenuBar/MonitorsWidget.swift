@@ -42,7 +42,7 @@ struct MonitorsWidgetData: Equatable {
 enum MonitorsWidgetDocument {
     static func render(_ rows: MonitorsWidgetData) -> AttributedString {
         var doc = AttributedString()
-        if rows.checks == nil { doc.append(AttributedString("Monitor checks unavailable.\n")) }
+        if rows.checks == nil { doc.append(AttributedString("\(ProductWorkspace.monitor.title) checks unavailable.\n")) }
         for (i, row) in (rows.checks ?? []).enumerated() {
             HomeWidgetLink.append(row.project, url: HomeWidgetLink.url("monitors", i, "open"), to: &doc)
             doc.append(AttributedString(" · \(row.status) · \(row.latency_ms) ms · \(row.url)\n"))

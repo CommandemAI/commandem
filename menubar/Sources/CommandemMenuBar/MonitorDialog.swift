@@ -71,7 +71,7 @@ struct MonitorView: View {
             Divider()
             if let lastError, snapshot == nil {
                 ContentUnavailableCompat(
-                    title: "Monitor unavailable",
+                    title: "\(ProductWorkspace.monitor.title) unavailable",
                     systemImage: "exclamationmark.triangle",
                     description: lastError) {
                         Button("Retry") { Task { await refresh() } }
@@ -83,7 +83,7 @@ struct MonitorView: View {
                 ContentUnavailableCompat(
                     title: "No operational signals",
                     systemImage: "antenna.radiowaves.left.and.right",
-                    description: "Monitor found no runs, services, health findings, notifications, capacity, or receipts.")
+                    description: "\(ProductWorkspace.monitor.title) found no runs, services, health findings, notifications, capacity, or receipts.")
             } else {
                 HStack(spacing: 0) {
                     scopeRail
@@ -166,7 +166,7 @@ struct MonitorView: View {
                 + staleSources.map { "\(sourceTitle($0)): stale" }
             monitorBanner(
                 icon: "exclamationmark.triangle.fill",
-                message: "Monitor is partial — " + details.joined(separator: " · "),
+                message: "\(ProductWorkspace.monitor.title) is partial — " + details.joined(separator: " · "),
                 color: StatusPalette.warn)
         }
     }
@@ -208,7 +208,7 @@ struct MonitorView: View {
                 .fill(Color.secondary.opacity(0.10)))
             if loading { ProgressView().controlSize(.small) }
             Button { Task { await refresh() } } label: { Image(systemName: "arrow.clockwise") }
-                .buttonStyle(.borderless).help("Refresh all Monitor sources")
+                .buttonStyle(.borderless).help("Refresh all \(ProductWorkspace.monitor.title) sources")
                 .keyboardShortcut("r", modifiers: .command)
             Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
         }

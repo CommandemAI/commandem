@@ -76,7 +76,7 @@ enum ExperimentsDoc {
     }
 
     static func indexText(_ index: Index) -> AttributedString {
-        var out = heading("Experiments\n")
+        var out = heading(ProductWorkspace.experiments.title + "\n")
         var intro = AttributedString("Declared studies · read-only · \(index.suites.count) suites\n\n")
         intro.font = .caption; intro.foregroundColor = .secondary; out += intro
         for suite in index.suites.prefix(suiteBudget) {
@@ -155,7 +155,7 @@ enum ExperimentsDoc {
             if let replay = cell.open_replay { line.link = URL(string: replay) }
             out += line
             if cell.open_replay != nil {
-                out += metadata("  Open Replay\n")
+                out += metadata("  Open \(ProductWorkspace.replay.title)\n")
             } else {
                 out += metadata("  archived · \(cell.archived ?? cell.source)\n")
             }
@@ -194,7 +194,7 @@ struct ExperimentsView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var index: ExperimentsDoc.Index?
     @State private var selectedName: String?
-    @State private var document = AttributedString("Loading Experiments…")
+    @State private var document = AttributedString("Loading \(ProductWorkspace.experiments.title)…")
     @State private var replayRunID: String?
     @State private var replayCompareID: String?
 
@@ -207,7 +207,7 @@ struct ExperimentsView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                if selectedName != nil { Button("All Experiments") { selectedName = nil; rebuild() } }
+                if selectedName != nil { Button("All \(ProductWorkspace.experiments.title)") { selectedName = nil; rebuild() } }
                 Label(ProductWorkspace.experiments.title, systemImage: ProductWorkspace.experiments.systemImage)
                     .font(.title2).bold()
                 Spacer()
@@ -261,7 +261,7 @@ struct ExperimentsView: View {
         let result = await CommandemExec.capture(commandemPath: model.commandemPath,
                                                   ["experiment", "--list", "--json", "--manifest", manifest])
         guard let decoded = ExperimentsDoc.decode(Data(result.output.utf8)) else {
-            document = AttributedString(result.output.isEmpty ? "Experiments could not be loaded." : result.output)
+            document = AttributedString(result.output.isEmpty ? "\(ProductWorkspace.experiments.title) could not be loaded." : result.output)
             return
         }
         index = decoded

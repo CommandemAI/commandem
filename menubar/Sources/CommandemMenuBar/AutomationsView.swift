@@ -250,7 +250,7 @@ struct AutomationsView: View {
                             if let error = event.error, !error.isEmpty { Text(error).font(.caption).foregroundStyle(StatusPalette.bad) }
                         }
                         Spacer()
-                        if let run = event.downstream_run { Button("Replay") { replayRunID = run }.font(.caption) }
+                        if let run = event.downstream_run { Button(ProductWorkspace.replay.title) { replayRunID = run }.font(.caption) }
                     }
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
