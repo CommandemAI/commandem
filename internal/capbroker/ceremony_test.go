@@ -84,6 +84,14 @@ func TestAuthorizeRefusesBroadPattern(t *testing.T) {
 // a TTY). [new] enrolls; [current, new] replaces only if current verifies.
 func TestEnrollPassphraseStdin(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	// Hermetic w.r.t. the ambient environment: EnrollPassphraseStdin refuses
+	// by design when COMMANDEM_AGENT_RUN=1 (see
+	// TestEnrollPassphraseStdinRefusesInAgentRun below), so this test -- which
+	// exercises the ALLOWED path -- must not inherit that marker from
+	// whatever process happens to be running `go test` (including a real
+	// agent run, where it would otherwise be set and this test would fail
+	// for a reason that has nothing to do with the behavior under test).
+	t.Setenv("COMMANDEM_AGENT_RUN", "")
 	if err := EnrollPassphraseStdin(strings.NewReader("first-pass-123456")); err != nil {
 		t.Fatalf("first enroll from stdin: %v", err)
 	}
@@ -107,5 +115,21 @@ func TestEnrollPassphraseStdin(t *testing.T) {
 	// A too-short new passphrase is refused (Enroll's length gate).
 	if EnrollPassphraseStdin(strings.NewReader("second-pass-123456\nshort")) == nil {
 		t.Error("a too-short new passphrase must be refused")
+	}
+}
+
+// TestEnrollPassphraseStdinRefusesInAgentRun pins the behavior
+// TestEnrollPassphraseStdin above deliberately isolates itself from: an agent
+// run (COMMANDEM_AGENT_RUN=1) must never be able to mint or replace the cap
+// passphrase seal, GUI path included.
+func TestEnrollPassphraseStdinRefusesInAgentRun(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_AGENT_RUN", "1")
+	err := EnrollPassphraseStdin(strings.NewReader("first-pass-123456"))
+	if err == nil || !strings.Contains(err.Error(), "agent run") {
+		t.Fatalf("EnrollPassphraseStdin inside an agent run = %v, want a refusal naming the agent run", err)
+	}
+	if Enrolled() {
+		t.Error("a refused agent-run enroll must not leave a seal")
 	}
 }
