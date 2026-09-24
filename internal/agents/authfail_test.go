@@ -39,3 +39,27 @@ func TestClaudeRunFailureNamesFixAndAlertsOnce(t *testing.T) {
 		t.Fatalf("non-auth failure misclassified: %v alerts=%v", err, alerts)
 	}
 }
+
+// 2026-09-24 Outpost rehearsal (mission 506): a node's dead-sign-in hint said
+// "commandem model --agent claude --sign-in", the Mac's Terminal-based fix --
+// useless on a headless node with no display. node.go marks its supervised
+// runner child with COMMANDEM_NODE_RUNNER=1; SignInFix must swap in the
+// actual node remedy only then, and only for claude.
+func TestSignInFixNamesTheNodeRemedyOnlyOnANode(t *testing.T) {
+	if got := SignInFix("claude"); !strings.Contains(got, "commandem model --agent claude --sign-in") {
+		t.Fatalf("off-node claude fix = %q, want the Mac sign-in flow", got)
+	}
+	t.Setenv("COMMANDEM_NODE_RUNNER", "1")
+	got := SignInFix("claude")
+	if !strings.Contains(got, "claude setup-token") || !strings.Contains(got, "CLAUDE_CODE_OAUTH_TOKEN") {
+		t.Fatalf("on-node claude fix = %q, want claude setup-token + CLAUDE_CODE_OAUTH_TOKEN", got)
+	}
+	if strings.Contains(got, "--sign-in") {
+		t.Fatalf("on-node claude fix still names the Mac-only flow: %q", got)
+	}
+	// Scoped to claude: no other agent has a documented node sign-in path,
+	// so a node marker must not invent one.
+	if got := SignInFix("codex"); !strings.Contains(got, "commandem model --agent codex --sign-in") {
+		t.Fatalf("on-node codex fix = %q, want the unchanged generic flow (not a fabricated node remedy)", got)
+	}
+}

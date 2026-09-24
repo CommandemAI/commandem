@@ -263,6 +263,10 @@ func superviseRunner(ctx context.Context, binPath string) error {
 	backoff := time.Second
 	for ctx.Err() == nil {
 		cmd := exec.CommandContext(ctx, binPath, "runner", "--auto-execute")
+		// Marks this child (and only this child) as running on a headless
+		// node, not the Mac: agents.SignInFix reads it to swap the Mac-only
+		// `--sign-in` remedy for `claude setup-token`, the actual node fix.
+		cmd.Env = append(os.Environ(), "COMMANDEM_NODE_RUNNER=1")
 		cmd.Stdout = os.Stderr
 		cmd.Stderr = os.Stderr
 		start := time.Now()

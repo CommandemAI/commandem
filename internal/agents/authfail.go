@@ -2,6 +2,7 @@ package agents
 
 import (
 	"fmt"
+	"os"
 	"strings"
 )
 
@@ -32,8 +33,20 @@ func IsAuthFailure(msg string) bool {
 	return false
 }
 
-// SignInFix is the in-product remedy for agent's dead sign-in.
+// SignInFix is the in-product remedy for agent's dead sign-in. On a headless
+// Outpost node the Mac's remedy is wrong: `--sign-in` opens a native Terminal
+// sign-in flow, and a node has no display to open one on. node.go sets
+// COMMANDEM_NODE_RUNNER=1 on its supervised runner child (the only place this
+// failure is classified off the Mac), so this names the actual node fix --
+// `claude setup-token` on a machine with a browser, then export the token --
+// instead of the Mac's advice (mission 506's 2026-09-24 Outpost rehearsal:
+// "the node's not-logged-in hint says 'commandem model --agent claude
+// --sign-in' (Mac advice); on a node it should say claude setup-token").
+// Scoped to claude: no other agent has a documented node-friendly sign-in.
 func SignInFix(agent string) string {
+	if agent == "claude" && os.Getenv("COMMANDEM_NODE_RUNNER") != "" {
+		return "run `claude setup-token` on a machine with a browser, then export CLAUDE_CODE_OAUTH_TOKEN on this node, and retry"
+	}
 	return fmt.Sprintf("run `commandem model --agent %s --sign-in` (opens native sign-in in Terminal), then retry", agent)
 }
 
