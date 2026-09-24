@@ -431,8 +431,11 @@ func TestViewNoProjects(t *testing.T) {
 func TestViewHeader(t *testing.T) {
 	m := newTestModel()
 	v := m.View()
-	if !strings.Contains(v, "polaris") {
-		t.Errorf("View missing 'polaris' header: %q", v)
+	if !strings.Contains(v, "commandem") {
+		t.Errorf("View missing 'commandem' header: %q", v)
+	}
+	if strings.Contains(v, "polaris") {
+		t.Errorf("View still carries the old 'polaris' header: %q", v)
 	}
 }
 
@@ -1073,5 +1076,351 @@ func TestCtrlCQuitsInFilterMode(t *testing.T) {
 	}
 	if cmd == nil {
 		t.Error("ctrl+c should return a Quit command")
+	}
+}
+
+// --- Urgency sort (audit 2026-09-23: attention was alphabetical) ---
+
+// TestAttentionSortsByUrgencyNotName: within the attention bucket, higher
+// rules.Urgency comes first even when the alphabetically-earlier project has
+// a lower one. Active/quiet are unaffected -- they carry no urgency signal.
+func TestAttentionSortsByUrgencyNotName(t *testing.T) {
+	m := newTestModel()
+	rows := []Row{
+		{Name: "Alpha", Bucket: "attention", Urgency: 45}, // finished run
+		{Name: "Zeta", Bucket: "attention", Urgency: 100}, // pending approval
+		{Name: "Mid", Bucket: "attention", Urgency: 70},   // plan awaiting approve
+		{Name: "B-active", Bucket: "active"},
+		{Name: "A-active", Bucket: "active"},
+	}
+	nm, _ := m.Update(fetchedMsg{rows: rows})
+	m = nm.(Model)
+	got := make([]string, len(m.rows))
+	for i, r := range m.rows {
+		got[i] = r.Name
+	}
+	want := []string{"Zeta", "Mid", "Alpha", "A-active", "B-active"}
+	for i, name := range want {
+		if got[i] != name {
+			t.Fatalf("order = %v, want %v (position %d)", got, want, i)
+		}
+	}
+}
+
+// TestAttentionUrgencyTiesBreakByName: equal urgency falls back to name, so
+// the order stays deterministic rather than depending on fetch order.
+func TestAttentionUrgencyTiesBreakByName(t *testing.T) {
+	m := newTestModel()
+	rows := []Row{
+		{Name: "Zeta", Bucket: "attention", Urgency: 50},
+		{Name: "Alpha", Bucket: "attention", Urgency: 50},
+	}
+	nm, _ := m.Update(fetchedMsg{rows: rows})
+	m = nm.(Model)
+	if m.rows[0].Name != "Alpha" || m.rows[1].Name != "Zeta" {
+		t.Errorf("tie-break order = %v, want [Alpha Zeta]", m.rows)
+	}
+}
+
+// --- Widened filter (audit 2026-09-23: no group/tag filter) ---
+
+// TestFilterMatchesGroupAndTags: `/` narrows on group and tags too, not just
+// name -- the audit's "no group/tag filter" gap, closed without a new key.
+func TestFilterMatchesGroupAndTags(t *testing.T) {
+	m := newTestModel()
+	rows := []Row{
+		{Name: "alpha", Group: "backend", Tags: "git gh"},
+		{Name: "beta", Group: "frontend", Tags: "claude"},
+		{Name: "gamma", Group: "backend", Tags: ""},
+	}
+	nm, _ := m.Update(fetchedMsg{rows: rows})
+	m = nm.(Model)
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("backend"))
+	m = nm.(Model)
+	vis := m.visibleRows()
+	if len(vis) != 2 {
+		t.Fatalf("group filter matched %d rows, want 2 (alpha, gamma): %+v", len(vis), vis)
+	}
+
+	// A fresh filter on a tag substring matches only the tagged row.
+	nm, _ = m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m = nm.(Model)
+	nm, _ = m.Update(key("/"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("claude"))
+	m = nm.(Model)
+	vis = m.visibleRows()
+	if len(vis) != 1 || vis[0].Name != "beta" {
+		t.Fatalf("tag filter = %+v, want just beta", vis)
+	}
+}
+
+// --- Kill key ---
+
+// TestKillDispatchesKillVerb: x on the cursor row dispatches "kill" for that
+// project alone -- the audit's missing "kill switch", promptless and
+// single-target (unlike a/s's bulk mode) by design.
+func TestKillDispatchesKillVerb(t *testing.T) {
+	var got string
+	m := New(
+		func(context.Context) ([]Row, error) { return nil, nil },
+		func(verb, project string) error { got = verb + ":" + project; return nil },
+		3*time.Second,
+	)
+	nm, _ := m.Update(fetchedMsg{rows: []Row{{Name: "a"}, {Name: "b"}}})
+	m = nm.(Model)
+	nm, _ = m.Update(key("j")) // cursor -> b
+	m = nm.(Model)
+	nm, cmd := m.Update(key("x"))
+	m = nm.(Model)
+	if cmd == nil {
+		t.Fatal("x should return a command")
+	}
+	cmd()
+	if got != "kill:b" {
+		t.Errorf("dispatched %q, want kill:b", got)
+	}
+}
+
+// --- Inbox mode ---
+
+func inboxTestModel(items []InboxItem, fetchErr error, act InboxActFunc) (Model, *[]string) {
+	calls := &[]string{}
+	m := New(
+		func(context.Context) ([]Row, error) { return nil, nil },
+		func(verb, project string) error {
+			*calls = append(*calls, verb+":"+project)
+			return nil
+		},
+		3*time.Second,
+	).WithInbox(
+		func(context.Context) ([]InboxItem, error) { return items, fetchErr },
+		act,
+	)
+	return m, calls
+}
+
+// inboxModelReady enters inbox mode and drains the resulting fetch, so the
+// returned Model's inboxItems is already populated -- what every y/n/x/nav
+// test below actually needs (i alone only issues the fetch command; it takes
+// feeding its result back through Update, exactly like the real bubbletea
+// loop does, to land in inboxItems).
+func inboxModelReady(t *testing.T, items []InboxItem, act InboxActFunc) (Model, *[]string) {
+	t.Helper()
+	m, calls := inboxTestModel(items, nil, act)
+	nm, cmd := m.Update(key("i"))
+	m = nm.(Model)
+	if cmd == nil {
+		t.Fatal("entering inbox mode should fetch")
+	}
+	nm, _ = m.Update(cmd())
+	m = nm.(Model)
+	return m, calls
+}
+
+// TestInboxTogglesAndFetches: i enters inbox mode and issues a fetch; the
+// resulting inboxFetchedMsg populates inboxItems. i (or Esc) leaves it.
+func TestInboxTogglesAndFetches(t *testing.T) {
+	items := []InboxItem{{Kind: "approval", Project: "p1", Title: "Bash: rm -rf"}}
+	m, _ := inboxTestModel(items, nil, nil)
+	nm, cmd := m.Update(key("i"))
+	m = nm.(Model)
+	if !m.inboxMode {
+		t.Fatal("i should enter inbox mode")
+	}
+	if cmd == nil {
+		t.Fatal("entering inbox mode should fetch")
+	}
+	msg := cmd()
+	fm, ok := msg.(inboxFetchedMsg)
+	if !ok {
+		t.Fatalf("want inboxFetchedMsg, got %T", msg)
+	}
+	nm, _ = m.Update(fm)
+	m = nm.(Model)
+	if len(m.inboxItems) != 1 || m.inboxItems[0].Project != "p1" {
+		t.Fatalf("inboxItems = %+v", m.inboxItems)
+	}
+	nm, _ = m.Update(key("i"))
+	m = nm.(Model)
+	if m.inboxMode {
+		t.Error("i again should leave inbox mode")
+	}
+}
+
+// TestInboxKeyNoopWithoutSource: i without WithInbox wired is a silent no-op
+// (no crash on a nil inboxFetch), not an error.
+func TestInboxKeyNoopWithoutSource(t *testing.T) {
+	m := newTestModel()
+	nm, cmd := m.Update(key("i"))
+	m = nm.(Model)
+	if m.inboxMode || cmd != nil {
+		t.Errorf("i with no inbox source should no-op: mode=%v cmd=%v", m.inboxMode, cmd)
+	}
+}
+
+// TestInboxApprovalYesDispatchesAllow: y on an "approval" item calls
+// InboxActFunc with decision "allow".
+func TestInboxApprovalYesDispatchesAllow(t *testing.T) {
+	var gotItem InboxItem
+	var gotDecision string
+	items := []InboxItem{{Kind: "approval", Project: "p1", Ref: "appr-1"}}
+	m, _ := inboxModelReady(t, items, func(it InboxItem, decision string) error {
+		gotItem, gotDecision = it, decision
+		return nil
+	})
+	nm, cmd := m.Update(key("y"))
+	m = nm.(Model)
+	if cmd == nil {
+		t.Fatal("y on an approval should dispatch")
+	}
+	msg := cmd()
+	am, ok := msg.(inboxActedMsg)
+	if !ok {
+		t.Fatalf("want inboxActedMsg, got %T", msg)
+	}
+	if am.err != nil {
+		t.Fatalf("unexpected error: %v", am.err)
+	}
+	if gotDecision != "allow" || gotItem.Ref != "appr-1" {
+		t.Errorf("decision=%q item=%+v, want allow on appr-1", gotDecision, gotItem)
+	}
+}
+
+// TestInboxApprovalNoDispatchesDeny: n on an "approval" item calls
+// InboxActFunc with decision "deny".
+func TestInboxApprovalNoDispatchesDeny(t *testing.T) {
+	var gotDecision string
+	items := []InboxItem{{Kind: "approval", Project: "p1", Ref: "appr-1"}}
+	m, _ := inboxModelReady(t, items, func(it InboxItem, decision string) error {
+		gotDecision = decision
+		return nil
+	})
+	nm, cmd := m.Update(key("n"))
+	m = nm.(Model)
+	if cmd == nil {
+		t.Fatal("n on an approval should dispatch")
+	}
+	cmd()
+	if gotDecision != "deny" {
+		t.Errorf("decision=%q, want deny", gotDecision)
+	}
+}
+
+// TestInboxPlanYesApproves: y on a "plan" item calls InboxActFunc with
+// decision "approve"; n on the same item is a no-op (a plan has no deny).
+func TestInboxPlanYesApproves(t *testing.T) {
+	var calls []string
+	items := []InboxItem{{Kind: "plan", Project: "p1", Ref: "run-1"}}
+	m, _ := inboxModelReady(t, items, func(it InboxItem, decision string) error {
+		calls = append(calls, decision)
+		return nil
+	})
+	nm, cmd := m.Update(key("y"))
+	m = nm.(Model)
+	cmd()
+	nm, cmd = m.Update(key("n"))
+	m = nm.(Model)
+	if cmd != nil {
+		t.Error("n on a plan should not dispatch (nothing to deny)")
+	}
+	if len(calls) != 1 || calls[0] != "approve" {
+		t.Errorf("calls = %v, want [approve]", calls)
+	}
+	if !strings.Contains(m.status, `"plan"`) {
+		t.Errorf("status should explain why n did nothing: %q", m.status)
+	}
+}
+
+// TestInboxYesOnUnsupportedKindNeverDispatches: y/n on a kind neither
+// approves nor denies (killed, run, review, blocked) never calls
+// InboxActFunc -- the whole point of checking Kind before dispatch.
+func TestInboxYesOnUnsupportedKindNeverDispatches(t *testing.T) {
+	called := false
+	for _, kind := range []string{"killed", "run", "review", "blocked"} {
+		items := []InboxItem{{Kind: kind, Project: "p1", Ref: "r1"}}
+		m, _ := inboxModelReady(t, items, func(InboxItem, string) error { called = true; return nil })
+		for _, k := range []string{"y", "n"} {
+			nm, cmd := m.Update(key(k))
+			m = nm.(Model)
+			if cmd != nil {
+				cmd()
+			}
+		}
+		if called {
+			t.Fatalf("kind %q: InboxActFunc was called, want never", kind)
+		}
+	}
+}
+
+// TestInboxKillDispatchesProjectKill: x in inbox mode kills the SELECTED
+// ITEM's project (not the cursor row underneath, which doesn't exist here).
+func TestInboxKillDispatchesProjectKill(t *testing.T) {
+	items := []InboxItem{{Kind: "killed", Project: "p1", Ref: "r1"}}
+	m, calls := inboxModelReady(t, items, nil)
+	nm, cmd := m.Update(key("x"))
+	m = nm.(Model)
+	if cmd == nil {
+		t.Fatal("x in inbox mode should dispatch")
+	}
+	cmd()
+	if len(*calls) != 1 || (*calls)[0] != "kill:p1" {
+		t.Errorf("calls = %v, want [kill:p1]", *calls)
+	}
+}
+
+// TestInboxNavigation: j/k/g/G move the inbox cursor, bounded like the
+// project list's.
+func TestInboxNavigation(t *testing.T) {
+	items := []InboxItem{{Project: "a"}, {Project: "b"}, {Project: "c"}}
+	m, _ := inboxModelReady(t, items, nil)
+	nm, _ := m.Update(key("G"))
+	m = nm.(Model)
+	if m.inboxSel != 2 {
+		t.Fatalf("G: inboxSel = %d, want 2", m.inboxSel)
+	}
+	nm, _ = m.Update(key("g"))
+	m = nm.(Model)
+	if m.inboxSel != 0 {
+		t.Fatalf("g: inboxSel = %d, want 0", m.inboxSel)
+	}
+	nm, _ = m.Update(key("j"))
+	m = nm.(Model)
+	nm, _ = m.Update(key("k"))
+	m = nm.(Model)
+	if m.inboxSel != 0 {
+		t.Fatalf("j then k: inboxSel = %d, want 0", m.inboxSel)
+	}
+}
+
+// TestInboxFetchErrorSurfaces: a failed inbox fetch surfaces in m.err without
+// crashing on a nil items slice.
+func TestInboxFetchErrorSurfaces(t *testing.T) {
+	m, _ := inboxTestModel(nil, errors.New("gh: rate limited"), nil)
+	nm, cmd := m.Update(key("i"))
+	m = nm.(Model)
+	msg := cmd()
+	nm, _ = m.Update(msg)
+	m = nm.(Model)
+	if !strings.Contains(m.err, "rate limited") {
+		t.Errorf("err = %q, want it to mention the fetch failure", m.err)
+	}
+}
+
+// TestInboxViewRendersSelectedItem: viewInboxDetail shows the selected
+// item's title/detail and a kind-appropriate action hint.
+func TestInboxViewRendersSelectedItem(t *testing.T) {
+	items := []InboxItem{{Kind: "approval", Project: "p1", Title: "Bash: rm -rf /", Detail: "d1"}}
+	m, _ := inboxModelReady(t, items, nil)
+	nm, _ := m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m = nm.(Model)
+	v := m.View()
+	if !strings.Contains(v, "p1") || !strings.Contains(v, "Bash: rm -rf") {
+		t.Errorf("inbox view missing item content: %q", v)
+	}
+	if !strings.Contains(v, "y approves") {
+		t.Errorf("inbox view missing the approval action hint: %q", v)
 	}
 }

@@ -26,6 +26,14 @@ type Row struct {
 	Tags    string // rules.Tags (git/gh/claude/agent annotations)
 	Group   string // first-class group name ("" when ungrouped)
 	Action  string // rules.Suggest (shown for the selected attention row)
+	// Urgency ranks an attention row within its bucket (rules.Urgency: the
+	// same reason chain `commandem status`/the inbox sort by -- approvals
+	// 100 down to a finished run 45). Zero for active/quiet rows, where it
+	// is not meaningful; sortRows only reads it for bucket == attention.
+	// Before this field existed, attention rows sorted alphabetically, so
+	// a pending approval could sit below an unrelated Z-named project with
+	// a stale failing check (audit 2026-09-23: "no urgency ordering").
+	Urgency int
 
 	// Detail fields for the right pane (populated by cmd/commandem).
 	WorkingDir   string
@@ -42,8 +50,42 @@ type Row struct {
 type FetchFunc func(ctx context.Context) ([]Row, error)
 type DispatchFunc func(action, project string) error
 
+// InboxItem is one thing that needs review -- a pending tool approval, an
+// agent plan awaiting approve, a killed/failed/finished run, or a PR -- as
+// the TUI needs it. The caller (cmd/commandem) fills it from the same
+// gatherInbox aggregation `commandem inbox` and the menubar's unified inbox
+// use, so all three surfaces rank the same items in the same order.
+type InboxItem struct {
+	Kind    string // approval | plan | killed | run | review | blocked
+	Project string
+	Title   string
+	Detail  string
+	Ref     string // approval id / run id / PR number -- what an action targets
+	Node    string // remote Outpost origin, "" for local
+}
+
+// InboxFunc returns the current inbox, already sorted most-urgent-first.
+type InboxFunc func(ctx context.Context) ([]InboxItem, error)
+
+// InboxActFunc delivers a decision on one inbox item. decision is "allow" or
+// "deny" for an approval, "approve" for a plan; any other kind has no
+// decision and the TUI never calls this for one (checked before dispatch,
+// so a mistaken keypress can't shell out for nothing).
+type InboxActFunc func(item InboxItem, decision string) error
+
 type fetchedMsg struct {
 	rows []Row
+	err  error
+}
+
+type inboxFetchedMsg struct {
+	items []InboxItem
+	err   error
+}
+
+type inboxActedMsg struct {
+	verb string
+	item InboxItem
 	err  error
 }
 
@@ -85,6 +127,27 @@ type Model struct {
 
 	// Help overlay: `?` toggles.
 	showHelp bool
+
+	// Inbox: `i` toggles a full-screen review inbox (approvals, plans
+	// awaiting approve, killed/failed/finished runs, PRs) alongside the
+	// project list -- audit 2026-09-23 found the TUI had "no inbox,
+	// approvals or kill switch", the one thing the Mac app's core loop has
+	// that the SSH surface didn't. Optional: nil funcs mean `i` is a no-op
+	// (a caller that doesn't wire WithInbox still gets the plain list).
+	inboxFetch InboxFunc
+	inboxAct   InboxActFunc
+	inboxMode  bool
+	inboxItems []InboxItem
+	inboxSel   int
+}
+
+// WithInbox wires the review inbox in. Separate from New (rather than
+// widening its signature) so the 60-odd existing tests that construct a
+// Model with New(fetch, dispatch, interval) are untouched; a caller that
+// wants the inbox chains New(...).WithInbox(inboxFetch, inboxAct).
+func (m Model) WithInbox(fetch InboxFunc, act InboxActFunc) Model {
+	m.inboxFetch, m.inboxAct = fetch, act
+	return m
 }
 
 func New(fetch FetchFunc, dispatch DispatchFunc, interval time.Duration) Model {
@@ -108,6 +171,25 @@ func (m Model) fetchCmd() tea.Cmd {
 	}
 }
 
+func (m Model) inboxFetchCmd() tea.Cmd {
+	fetch := m.inboxFetch
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		items, err := fetch(ctx)
+		return inboxFetchedMsg{items: items, err: err}
+	}
+}
+
+// selectedInboxItem returns the item under the inbox cursor, or nil.
+func (m Model) selectedInboxItem() *InboxItem {
+	if len(m.inboxItems) == 0 || m.inboxSel >= len(m.inboxItems) {
+		return nil
+	}
+	it := m.inboxItems[m.inboxSel]
+	return &it
+}
+
 func (m Model) tickCmd() tea.Cmd {
 	return tea.Tick(m.interval, func(t time.Time) tea.Msg { return tickMsg(t) })
 }
@@ -127,11 +209,15 @@ func (m Model) visibleRows() []Row {
 }
 
 // refilter rebuilds the filtered index set from filterText.
+// refilter rebuilds the filtered index set from filterText, matched against
+// name, group, and tags -- so `/` doubles as the group/tag filter that was
+// otherwise missing (audit 2026-09-23), with no new keybinding to learn.
 func (m *Model) refilter() {
 	m.filtered = m.filtered[:0]
 	low := strings.ToLower(m.filterText)
 	for i, r := range m.rows {
-		if strings.Contains(strings.ToLower(r.Name), low) {
+		hay := strings.ToLower(r.Name + " " + r.Group + " " + r.Tags)
+		if strings.Contains(hay, low) {
 			m.filtered = append(m.filtered, i)
 		}
 	}
@@ -200,6 +286,31 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.status = st
 		return m, nil
 
+	case inboxFetchedMsg:
+		if msg.err != nil {
+			m.err = msg.err.Error()
+			m.status = "inbox fetch failed"
+			return m, nil
+		}
+		m.err = ""
+		m.inboxItems = msg.items
+		if m.inboxSel >= len(m.inboxItems) {
+			m.inboxSel = maxInt(0, len(m.inboxItems)-1)
+		}
+		m.status = fmt.Sprintf("inbox: %d item(s) | updated %s",
+			len(m.inboxItems), time.Now().Format("15:04:05"))
+		return m, nil
+
+	case inboxActedMsg:
+		if msg.err != nil {
+			m.err = msg.err.Error()
+			m.status = msg.verb + " failed: " + msg.item.Project
+			return m, nil
+		}
+		m.err = ""
+		m.status = msg.verb + "ed: " + msg.item.Project
+		return m, m.inboxFetchCmd() // re-fetch so the acted item drops off the list
+
 	case tea.KeyMsg:
 		return m.handleKey(msg)
 	}
@@ -216,8 +327,26 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.showHelp = false
 		return m, nil
 	}
+	// Inbox mode has its own key map (y/n/x act on the selected ITEM, not
+	// the project cursor underneath it).
+	if m.inboxMode {
+		return m.handleInboxKey(msg)
+	}
 
 	switch msg.String() {
+	case "i":
+		if m.inboxFetch == nil {
+			return m, nil // no inbox source wired -- silently ignore, not an error
+		}
+		m.inboxMode = true
+		m.status = "loading inbox..."
+		return m, m.inboxFetchCmd()
+	case "x":
+		// The kill switch: stop this project's in-flight runs. Deliberately
+		// promptless (CLAUDE.md: kill is the emergency brake and must never
+		// block) and single-target, unlike a/s's bulk mode -- killing N
+		// projects from one keypress is not a mistake worth making easy.
+		return m, m.act("x")
 	case "q", "ctrl+c":
 		m.quit = true
 		return m, tea.Quit
@@ -331,6 +460,99 @@ func (m Model) handleFilterKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
+// handleInboxKey is the key map while the review inbox is on screen: j/k
+// navigate the item list, y/n deliver an approval decision, x kills the
+// item's project, o opens it, r refetches, and Esc/i return to the project
+// list. Approve/deny is checked against the item's Kind BEFORE dispatch (an
+// unsupported combination sets a status message and never shells out) so a
+// stray keypress on a "killed" or "review" row can't misfire a decision.
+func (m Model) handleInboxKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
+	switch msg.String() {
+	case "q", "ctrl+c":
+		m.quit = true
+		return m, tea.Quit
+	case "esc", "i":
+		m.inboxMode = false
+		return m, nil
+	case "j", "down":
+		if m.inboxSel < len(m.inboxItems)-1 {
+			m.inboxSel++
+		}
+		return m, nil
+	case "k", "up":
+		if m.inboxSel > 0 {
+			m.inboxSel--
+		}
+		return m, nil
+	case "g", "home":
+		m.inboxSel = 0
+		return m, nil
+	case "G", "end":
+		m.inboxSel = maxInt(0, len(m.inboxItems)-1)
+		return m, nil
+	case "r":
+		m.status = "refreshing inbox..."
+		return m, m.inboxFetchCmd()
+	case "?":
+		m.showHelp = true
+		return m, nil
+	case "y":
+		return m.inboxDecide("approval", "allow", "plan", "approve")
+	case "n":
+		return m.inboxDecide("approval", "deny")
+	case "x":
+		it := m.selectedInboxItem()
+		if it == nil {
+			return m, nil
+		}
+		dispatch, proj := m.dispatch, it.Project
+		return m, func() tea.Msg {
+			err := dispatch("kill", proj)
+			return inboxActedMsg{verb: "kill", item: *it, err: err}
+		}
+	case "o":
+		it := m.selectedInboxItem()
+		if it == nil {
+			return m, nil
+		}
+		dispatch, proj := m.dispatch, it.Project
+		return m, func() tea.Msg {
+			err := dispatch("open", proj)
+			return inboxActedMsg{verb: "open", item: *it, err: err}
+		}
+	}
+	return m, nil
+}
+
+// inboxDecide delivers `decision` if the selected item's Kind matches one of
+// the given (kind, decision) pairs; kindDecisions is read two at a time
+// (kind, decision, kind, decision, ...). A non-matching kind never touches
+// the subprocess layer -- it just says so in the status line, so a stray y/n
+// on a "killed" or "review" row can't misfire a decision that kind has no
+// concept of.
+func (m Model) inboxDecide(kindDecisions ...string) (Model, tea.Cmd) {
+	it := m.selectedInboxItem()
+	if it == nil {
+		return m, nil
+	}
+	var decision string
+	for i := 0; i+1 < len(kindDecisions); i += 2 {
+		if kindDecisions[i] == it.Kind {
+			decision = kindDecisions[i+1]
+			break
+		}
+	}
+	if decision == "" {
+		m.status = fmt.Sprintf("nothing to approve/deny on a %q item", it.Kind)
+		return m, nil
+	}
+	act, item := m.inboxAct, *it
+	return m, func() tea.Msg {
+		err := act(item, decision)
+		return inboxActedMsg{verb: decision, item: item, err: err}
+	}
+}
+
 // act runs the injected dispatch for the selected row, off the UI
 // goroutine, surfacing the result in the status line on completion.
 func (m Model) act(key string) tea.Cmd {
@@ -338,7 +560,7 @@ func (m Model) act(key string) tea.Cmd {
 	if len(vis) == 0 || m.sel >= len(vis) {
 		return nil
 	}
-	verb := map[string]string{"o": "open", "a": "ack", "s": "snooze"}[key]
+	verb := map[string]string{"o": "open", "a": "ack", "s": "snooze", "x": "kill"}[key]
 	name := vis[m.sel].Name
 	dispatch := m.dispatch
 	return func() tea.Msg {
@@ -427,14 +649,89 @@ func (m Model) View() string {
 	rightW := maxInt(20, w-leftW-5)
 	contentH := h - 3
 
-	left := border.Width(leftW).Height(contentH).Render(m.viewList(leftW, contentH))
-	right := border.Width(rightW).Height(contentH).Render(m.viewDetail(rightW, contentH))
+	var left, right string
+	if m.inboxMode {
+		left = border.Width(leftW).Height(contentH).Render(m.viewInboxList(leftW, contentH))
+		right = border.Width(rightW).Height(contentH).Render(m.viewInboxDetail(rightW, contentH))
+	} else {
+		left = border.Width(leftW).Height(contentH).Render(m.viewList(leftW, contentH))
+		right = border.Width(rightW).Height(contentH).Render(m.viewDetail(rightW, contentH))
+	}
 	return lipgloss.JoinHorizontal(lipgloss.Top, left, right) + "\n" + m.viewBottomBar(w)
+}
+
+// viewInboxList renders the review inbox -- kind, project, title, one item
+// per line, oldest-tier-first (gatherInbox's own sort: approvals ahead of
+// plans ahead of killed/review/failed/finished). Same list styling as
+// viewList so switching between the two feels like the same app.
+func (m Model) viewInboxList(w, h int) string {
+	var b strings.Builder
+	b.WriteString(hdr.Render("Review inbox") + "  " + dim.Render(m.status) + "\n")
+	if m.err != "" {
+		b.WriteString(warn.Render("error: "+m.err) + "\n")
+	}
+	b.WriteString("\n")
+	if len(m.inboxItems) == 0 {
+		b.WriteString(dim.Render("  (nothing needs you)\n"))
+	}
+	for i, it := range m.inboxItems {
+		cursor := " "
+		if i == m.inboxSel {
+			cursor = ">"
+		}
+		proj := it.Project
+		if it.Node != "" {
+			proj = it.Node + ":" + proj
+		}
+		kind := fmt.Sprintf("%-8s", it.Kind)
+		body := fmt.Sprintf("%s %-*s %s", kind, minInt(20, w-16), truncStr(proj, minInt(20, w-16)),
+			truncStr(it.Title, maxInt(0, w-32)))
+		if i == m.inboxSel {
+			b.WriteString(selS.Render(cursor+" "+body) + "\n")
+		} else {
+			b.WriteString(cursor + " " + body + "\n")
+		}
+	}
+	return b.String()
+}
+
+// viewInboxDetail shows the selected item's title/detail plus a hint for
+// which of y/n/x actually apply to its Kind -- so the keys named on the
+// bottom bar are never a guess.
+func (m Model) viewInboxDetail(w, h int) string {
+	it := m.selectedInboxItem()
+	if it == nil {
+		return dim.Render("Nothing selected.")
+	}
+	var b strings.Builder
+	proj := it.Project
+	if it.Node != "" {
+		proj = it.Node + ":" + proj
+	}
+	b.WriteString(detailLabel.Render(proj) + "\n\n")
+	b.WriteString(detailLabel.Render("Kind:  ") + it.Kind + "\n")
+	b.WriteString(detailLabel.Render("Title: ") + it.Title + "\n")
+	if it.Detail != "" {
+		b.WriteString(detailLabel.Render("Detail:") + "\n  " + it.Detail + "\n")
+	}
+	if it.Ref != "" {
+		b.WriteString(detailLabel.Render("Ref:   ") + it.Ref + "\n")
+	}
+	b.WriteString("\n")
+	switch it.Kind {
+	case "approval":
+		b.WriteString(dim.Render("y approves, n denies this tool call."))
+	case "plan":
+		b.WriteString(dim.Render("y approves this plan to run."))
+	default:
+		b.WriteString(dim.Render("No approve/deny here; x kills the project's runs, o opens it."))
+	}
+	return b.String()
 }
 
 func (m Model) viewList(w, h int) string {
 	var b strings.Builder
-	b.WriteString(hdr.Render("polaris") + "  " + dim.Render(m.status) + "\n")
+	b.WriteString(hdr.Render("commandem") + "  " + dim.Render(m.status) + "\n")
 	if m.err != "" {
 		b.WriteString(warn.Render("error: "+m.err) + "\n")
 	}
@@ -540,11 +837,14 @@ func (m Model) viewDetail(w, h int) string {
 }
 
 func (m Model) viewBottomBar(w int) string {
-	bar := "q:quit  /:search  space:select  o:open  a:ack  s:snooze  r:refresh  ?:help"
-	if m.filterMode {
-		bar = "Enter:confirm  Esc:cancel  type to filter"
-	} else if n := len(m.selected); n > 0 {
-		bar = fmt.Sprintf("%d selected  space:toggle  c:clear  a:ack all  s:snooze all  o:open  q:quit", n)
+	bar := "q:quit  /:search  space:select  o:open  a:ack  s:snooze  x:kill  i:inbox  r:refresh  ?:help"
+	switch {
+	case m.inboxMode:
+		bar = "y:approve  n:deny  x:kill project  o:open  r:refresh  Esc/i:back  q:quit"
+	case m.filterMode:
+		bar = "Enter:confirm  Esc:cancel  type to filter (name, group, or tag)"
+	case len(m.selected) > 0:
+		bar = fmt.Sprintf("%d selected  space:toggle  c:clear  a:ack all  s:snooze all  o:open  q:quit", len(m.selected))
 	}
 	return dim.Render(bar)
 }
@@ -556,15 +856,23 @@ func (m Model) viewHelp() string {
   j / Down     Move down          o   Open project
   k / Up       Move up            a   Ack (mute until change)
   g / Home     First project      s   Snooze (mute 24h)
-  G / End      Last project       r   Refresh
+  G / End      Last project       x   Kill this project's runs
+                                  r   Refresh
 
   Space   Select/deselect a project (build a set)
   a / s   With a selection: ack / snooze ALL selected
   c       Clear the selection
 
-  /   Search/filter mode    ?   This help    q / Ctrl+C   Quit
+  /   Search/filter mode (matches name, group, or tag)
+  i   Review inbox: approvals, plans, killed/failed/finished runs, PRs
+  ?   This help    q / Ctrl+C   Quit
 
   Filter: type to narrow, Enter to confirm, Esc to cancel.
+
+  In the review inbox:
+    j/k/g/G  Move            y   Approve (a pending approval or plan)
+    o        Open project    n   Deny (a pending approval)
+    x        Kill project    r   Refresh          Esc / i   Back to projects
 
   Press any key to dismiss.
 `
@@ -591,6 +899,12 @@ func sortRows(rows []Row) []Row {
 		if ri != rj {
 			return ri < rj
 		}
+		// Attention orders most-urgent-first, matching `commandem status`
+		// and the review inbox; active/quiet have no urgency signal and
+		// stay alphabetical (a stable, predictable order to scan).
+		if out[i].Bucket == rules.BucketAttention && out[i].Urgency != out[j].Urgency {
+			return out[i].Urgency > out[j].Urgency
+		}
 		return out[i].Name < out[j].Name
 	})
 	return out
@@ -608,6 +922,23 @@ func minInt(a, b int) int {
 		return a
 	}
 	return b
+}
+
+// truncStr shortens s to at most n runes, "..." replacing the tail when it
+// doesn't fit. n <= 0 is treated as "show nothing" rather than panicking on
+// a negative slice bound (a narrow terminal can propose w-32 < 0).
+func truncStr(s string, n int) string {
+	r := []rune(s)
+	if n <= 0 {
+		return ""
+	}
+	if len(r) <= n {
+		return s
+	}
+	if n <= 3 {
+		return string(r[:n])
+	}
+	return string(r[:n-3]) + "..."
 }
 
 // Run starts the program with the alt-screen (restores scrollback on
