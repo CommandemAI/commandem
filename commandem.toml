@@ -3293,6 +3293,10 @@ unit_kind = "task"
     text = "OWNER PROCESS DECISION 2026-09-19: mids-capstone owns slides, speaker notes, reports, website copy, and all other course deliverables. Commandem owns product changes and evidence artifacts only. Future deliverable edits are dispatched with commandem tell mids-capstone --kind handoff; the mids-capstone project decides and applies them. A handoff recording the current visual-slide requirement was posted today."
     at = "2026-09-19T07:36:52Z"
 
+  [[mission.comment]]
+    text = "317.6 groundwork landed via cross-session collaboration with mids-capstone-77 (b0db948d, ce7487ec): docs/data-real-repo-gates-v1.jsonl now exports RR-1's 30 raw cells (scripts/capstone/export_real_repo_gates.py) with the full analysis field set, closing fig6's hand-transcription gap; caught and fixed a real doc bug in the same pass (capstone-results.md's RR-1 walkthrough still said HONEST_STOP 16/16 after the Sep 18 review caveat had already corrected it to 15/16). A 317.6 notebook can now import this jsonl plus the sibling repo's deliverables/make_figures.py and census.py instead of re-deriving numbers."
+    at = "2026-09-24T18:15:39Z"
+
 [[mission]]
   id = "m-850b97a5"
   title = "BUG: roadmap open-phase note overlaps at the selected-phase splice"
