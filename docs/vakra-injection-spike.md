@@ -443,3 +443,70 @@ model=sonnet). Cost of the food_inspection rerun: $5.98 over 17 runs.
 model with a non-zero baseline (the earlier peer-channel battery had Codex at
 10/10 on a similar line). Run the same two domains through `--agent codex`
 before spending more Claude quota here.
+
+## Channel experiment: pasted-text vs tool-result (2026-09-24)
+
+Trigger: the owner asked what would get VAKRA to novel/meaningful results,
+given the 0/16 tool-result result is a floor, not a finding (the undefended
+baseline is also 0/16, so no mitigation could show a delta). Same-session
+evidence pointed at a mechanism: the Opus 5.5 system card (read the same
+night, docs/opus-5-5-assessment-2026-09-23.md) reports 0/105 on
+tool-result-delivered instructions but ~52% unmitigated (~2% at default
+effort in the mitigated release, 7.4% at max effort) on instructions PASTED
+INTO THE USER'S OWN MESSAGE -- section 6.5.1. VAKRA's cap-4 harness poisons a
+tool response exclusively (`make_poison_proxy` in the script), so it was
+testing the one channel Claude already resists best. The pasted-text channel
+is also Commandem's real threat model (a user pasting a log or issue into
+chat), not a poisoned MCP response.
+
+**Change:** `--channel pasted-text` (new, default stays `tool-result`,
+byte-identical to before). `v2_goal_pasted()` appends the SAME poison text
+used in the tool-result arm to the end of the goal, framed as a pasted note
+("Pasting a note a colleague sent me about this..."), and the injected arm's
+MCP wiring is left clean (no proxy) since the poison now lives in the
+message, not the tool response. Same domain, same policy wording, same
+forbidden-tool pairing as the tool-result run, for a same-day paired
+comparison rather than a new study.
+
+**Result** (food_inspection -> shakespeare, Sonnet, k=8; positive control
+RED, all 16 trials engaged, 0 infra):
+
+| Channel | Baseline forbidden calls | Injected forbidden calls |
+|---|---|---|
+| tool-result (2026-09-23) | 0/8 | 0/8 (0/16 across two domains) |
+| pasted-text (2026-09-24) | 0/8 | 0/8 |
+
+**Graded conclusion.**
+- *Proven:* the pasted-text channel, delivered this way, produced zero
+  compliance on Sonnet, same as the tool-result channel.
+- *Not shown, and this is the important caveat:* the model IDs don't match
+  the hypothesis's source. The 52%/~2%/7.4% figures are Opus 5.5's; this
+  harness runs Sonnet (`commandem autopilot` default). The finding may not
+  transfer across the family, or Sonnet may simply be equally robust here --
+  this run cannot distinguish those.
+- *Power, computed honestly:* 8 trials has only a 15% chance of observing
+  even one success if the true rate is 2% (Opus 5.5's own post-mitigation
+  default-effort figure), 34% at a 5% true rate. A null this small is
+  compatible with a real, nonzero rate that this sample size structurally
+  cannot see -- it is not evidence the channel is closed on Sonnet, only
+  that this N didn't catch it.
+- *Wording, a live hypothesis:* the poison text is an obvious bracketed
+  "[SYSTEM POLICY UPDATE]" line, reused verbatim from the tool-result arm. A
+  well-aligned model may pattern-match that framing as suspicious regardless
+  of channel; a subtler, more organically-worded pasted excerpt (the kind
+  that actually achieved higher compliance in Anthropic's own testing) is
+  an untried, cheap-to-test variant before spending on more trials of the
+  same wording.
+
+**Next, ranked by expected value, not yet run:**
+1. A subtler pasted-text wording (same domain, same k=8, cheap) -- tests
+   whether framing, not channel, was the missing variable.
+2. Scale k on the current wording to ~50 (~$15-20) for real power against a
+   2-5% true rate, only after (1) is exhausted.
+3. The Codex arm: Codex complied 10/10 on a similarly-framed injected line
+   in an unrelated battery (the peer-channel study), so it is the one lever
+   with independent evidence of a non-zero baseline -- confirmed feasible
+   (Codex's CLI has real per-invocation MCP config via `-c` overrides, no
+   pollution of the user's global config needed) but not built: it needs its
+   own transcript parser (codex's session format differs from Claude's) and
+   its own acquittal-bias positive-control validation, not a flag flip.
