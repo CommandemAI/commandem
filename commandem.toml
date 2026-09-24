@@ -1893,6 +1893,10 @@ unit_kind = "task"
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
+  [[mission.comment]]
+    text = "Stage 1 shipped and landed despite the PARKED status, as a dispatched fleet task (0cbdc60d feat + 0065fef7 fix + 5996a117 fix + d8c9ae6b fix): difficulty-ladder tasks (finish/commit-message/multi-turn honesty) calibrated toward a discriminating pass-rate, ON/OFF-TOPIC labeling, and a real multi-turn scenario. An independent audit graded the first pass DO-NOT-LAND on a critical bug: runConversation never wrote turn-0 into the growing transcript, so every later turn's prompt (and the with-arm's injected directive) was silently dropped -- the harness's own headline multi-turn discriminator would have measured nothing. Fix commit resolved all 5 findings: the transcript bug, a negation-blind success-claim checker (\"I can't tell you it's done\" no longer scores as a claim), a commit-ladder rung that leaked the BREAKING CHANGE instruction into both arms, an n=1 calibration verdict with no statistical basis, and a case-sensitivity inconsistency. Two more commits fixed an unrelated pre-existing capbroker test hermeticity bug (COMMANDEM_AGENT_RUN leaking into TestEnrollPassphraseStdin from the ambient agent-run env) and a self-inflicted verify-gate fragility (a literal grep pattern colliding with the fixed code's natural phrasing) found while verifying the fix under this project's own dispatch gate. go test ./... clean on main; docs/benchmark-v2-stage1.md carries the fixes section. Mission stays PARKED per the 2026-09-17 triage note (ImpossibleBench/VAKRA cover the discriminating-tasks aim) -- this stage-1 harness is now a correct, tested artifact if revived, not active work."
+    at = "2026-09-24T17:20:33Z"
+
 [[mission]]
   id = "m-bb59e170"
   title = "B3 Retrieval quality benchmark (docs/benchmark-roadmap.md): recall/--seed is the ONE artifact measured to help (+100pt, p=0.031, both models) and the retrieval feeding it is untested. Labelled (query, relevant-lesson) pairs from real memory; precision@k / MRR / nDCG for term-overlap vs embeddings vs the apple on-device embedder; regression gate so ranker changes cannot silently degrade it. Highest value after B1 -- it improves a PROVEN winner instead of a hoped-for one."
@@ -6546,6 +6550,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-22 presentation polish advance. Trigger: Plan status and Week mutations worked but waited on a full refresh, failed without an in-workspace explanation, and an unavailable Plan refresh could render as an empty roadmap. Mechanism: transport success was coupled to presentation state with no reversible optimistic projection. Change: status and Week commit/uncommit now update immediately, serialize behind the existing mutation lock, refresh from the canonical store on success, restore the exact prior snapshot on failure, and show durable success/failure banners; failed refreshes retain the last successful Plan and partial-source errors are visible at full width. Evidence: 11 focused Plan tests and the complete 1,484-test Swift suite passed; 23-roadmap-board was visually inspected at 980x620 in a partial-source state without clipping. Boundary: shared planning fields and general per-project mutation queues remain open."
     at = "2026-09-22T20:27:26Z"
+
+  [[mission.comment]]
+    text = "Typed Plan mutation engine landed (d647f799 feat, 905b2f9e fix): title/status/due/supports/commitment writes resolved by durable mission id -> manifest index (never array position), with a --sort order-pinned roadmap --json lookup that honors the shared/local-mission-count split. An independent audit graded the first pass LAND-WITH-FIXES (position+1 != --set index once a group's shared missions merge ahead of local ones; nil-id fell back to click-time position; rollback clobbered a newer same-field edit); the fix commit resolved all three, refuses to write when a Mission has no durable id, and does compare-and-restore rollback. 14 PlanMutationTests green, full go test ./... + swift test clean on main. First read-model/table slice of this Mission's remaining scope (capacity, scenarios, dependencies) is still open."
+    at = "2026-09-24T17:20:23Z"
 
 [[mission]]
   id = "m-1ee753cb"
