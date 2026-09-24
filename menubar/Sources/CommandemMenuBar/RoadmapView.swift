@@ -622,8 +622,22 @@ extension RoadmapView {
         out.append(NSAttributedString(string: "\n"))
 
         if let why = m.why, !why.isEmpty {
-            out.append(line(why, body, .secondaryLabelColor, before: 4, after: 4))
-            out.append(NSAttributedString(string: "\n"))
+            // Most Campaign "why" text follows CLAUDE.md's causal-design shape
+            // (Trigger/Evidence/Mechanism/Change/Effect/Confidence) and reads as
+            // one giant unscannable paragraph when rendered flat. Splitting on
+            // those labels turns it into a mini list; plain short text (no
+            // labels found) renders exactly as before.
+            for (label, part) in Self.causalSections(why) {
+                if let label {
+                    out.append(line(label, .systemFont(ofSize: 10, weight: .semibold),
+                                    .secondaryLabelColor, before: 6))
+                    out.append(NSAttributedString(string: "\n"))
+                    out.append(line(part, body, .secondaryLabelColor, indent: 8))
+                } else {
+                    out.append(line(part, body, .secondaryLabelColor, before: 4, after: 4))
+                }
+                out.append(NSAttributedString(string: "\n"))
+            }
         }
         if let due = m.due, !due.isEmpty {
             out.append(line("Due \(due)", small, .tertiaryLabelColor))
@@ -649,8 +663,22 @@ extension RoadmapView {
                     out.append(line(at, small, .tertiaryLabelColor, before: 6, indent: 8))
                     out.append(NSAttributedString(string: "\n"))
                 }
-                out.append(line(c.text, body, .labelColor, indent: 8))
-                out.append(NSAttributedString(string: "\n"))
+                // Roadmap comments are often causal-design writeups (Trigger/
+                // Evidence/Mechanism/Change/Effect/Confidence, per CLAUDE.md) --
+                // one giant paragraph is hard to scan. Render each labeled
+                // section as its own line; plain comments (no labels) render
+                // exactly as before.
+                for (label, part) in Self.causalSections(c.text) {
+                    if let label {
+                        out.append(line(label, .systemFont(ofSize: 10, weight: .semibold),
+                                        .secondaryLabelColor, before: 4, indent: 8))
+                        out.append(NSAttributedString(string: "\n"))
+                        out.append(line(part, body, .labelColor, indent: 16))
+                    } else {
+                        out.append(line(part, body, .labelColor, indent: 8))
+                    }
+                    out.append(NSAttributedString(string: "\n"))
+                }
             }
         }
         // NB the thread is emitted ABOVE this early return on purpose: a
@@ -708,6 +736,38 @@ extension RoadmapView {
         section("LATER", g.other, statusNSColor(""))
         section("COMPLETED", g.done, statusNSColor("done"))
         return out
+    }
+
+    /// Splits a causal-design write-up ("Trigger: ... Evidence: ...
+    /// Mechanism: ... Change: ... Effect: ... Confidence: ...", the shape
+    /// CLAUDE.md's causal-design directive asks every roadmap comment/why to
+    /// follow) into (label, body) pairs, so a document can render each
+    /// section as its own paragraph instead of one giant undifferentiated
+    /// block of prose. Text with no recognized labels comes back as a single
+    /// unlabeled part -- a short plain comment renders exactly as before.
+    static func causalSections(_ text: String) -> [(label: String?, body: String)] {
+        let labels = "Trigger|Evidence|Mechanism|Change|Fix|Effect|Confidence|Why"
+        guard let re = try? NSRegularExpression(
+            pattern: "(?<=^|\\s)(\(labels))(?: \\([^)]*\\))?:\\s"
+        ) else { return [(nil, text)] }
+        let ns = text as NSString
+        let matches = re.matches(in: text, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return [(nil, text)] }
+        var result: [(String?, String)] = []
+        if matches[0].range.location > 0 {
+            let lead = ns.substring(to: matches[0].range.location)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            if !lead.isEmpty { result.append((nil, lead)) }
+        }
+        for (idx, m) in matches.enumerated() {
+            let label = ns.substring(with: m.range(at: 1))
+            let bodyStart = m.range.location + m.range.length
+            let bodyEnd = idx + 1 < matches.count ? matches[idx + 1].range.location : ns.length
+            let part = ns.substring(with: NSRange(location: bodyStart, length: bodyEnd - bodyStart))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            result.append((label, part))
+        }
+        return result
     }
 
     static func statusNSColor(_ s: String) -> NSColor {
@@ -1591,7 +1651,15 @@ struct RoadmapView: View {
                     onSaveWhy: { why in Task { await setCampaignWhy(ref.index, why) } },
                     onOpenMission: { i in
                         detailCampaign = nil
+                        // A campaign's mission link used to only set selectedOpen
+                        // (the inline in-list expand toggle), which does nothing
+                        // useful once the campaign sheet that triggered it is
+                        // already gone -- it read as "clicking a mission does
+                        // nothing". Open the actual MissionDetailSheet, same as
+                        // the main roadmap document's "pdetail" links do.
+                        guard i >= 0, i < missions.count else { return }
                         selectedOpen = i
+                        detailMission = MissionRef(index: i, stableID: missions[i].stableID)
                     },
                     onClose: { detailCampaign = nil })
             }

@@ -90,6 +90,40 @@ final class CampaignDetailTests: XCTestCase {
         XCTAssertTrue(doc.contains("second thought"), "thread truncated: \(doc)")
     }
 
+    /// A causal-design comment ("Trigger: ... Evidence: ... Mechanism: ...")
+    /// used to render as one undifferentiated paragraph -- unreadable at the
+    /// lengths these write-ups actually reach. Each recognized label now
+    /// starts its own line; the full text must still be present in substance
+    /// (nothing dropped, just reflowed).
+    func testCausalCommentRendersAsLabeledSections() {
+        let m = RoadmapCampaign(title: "Ship v1", why: "the goal", status: "now",
+                                 due: nil, missions_done: nil, missions_total: nil,
+                                 comments: [RoadmapComment(
+                                    text: "Trigger: the thing broke. Evidence: the log shows it. Mechanism: a race.",
+                                    at: "2026-09-23")])
+        let doc = RoadmapView.campaignDetailDoc(m, index: 0, missions: []).string
+        XCTAssertTrue(doc.contains("Trigger"), doc)
+        XCTAssertTrue(doc.contains("the thing broke."), doc)
+        XCTAssertTrue(doc.contains("Evidence"), doc)
+        XCTAssertTrue(doc.contains("the log shows it."), doc)
+        XCTAssertTrue(doc.contains("Mechanism"), doc)
+        XCTAssertTrue(doc.contains("a race."), doc)
+        // The label must lead its OWN line, not sit inline with the label
+        // before it -- otherwise this "list" is the same wall of text with
+        // extra bold words in it.
+        XCTAssertFalse(doc.contains("broke. Evidence"), "labels must break onto their own line: \(doc)")
+    }
+
+    /// A plain short comment (the common case) has no causal labels and must
+    /// render completely unchanged -- the splitter is additive, not a rewrite
+    /// of ordinary text.
+    func testPlainCommentIsUnaffectedByCausalSplitting() {
+        let sections = RoadmapView.causalSections("scope cut to F&F")
+        XCTAssertEqual(sections.count, 1)
+        XCTAssertNil(sections[0].label)
+        XCTAssertEqual(sections[0].body, "scope cut to F&F")
+    }
+
     /// A campaign with no thread must not grow an empty section.
     func testNoCommentSectionWhenThreadIsEmpty() {
         let m = RoadmapCampaign(title: "Bare", why: nil, status: nil, due: nil,

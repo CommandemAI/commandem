@@ -582,10 +582,12 @@ Open a project in a coding agent (claude default), VS Code, Terminal, or Pathem.
 |---|---|
 | `--agent` | Coding agent CLI to launch (claude/codex/gemini/copilot/aider); overrides the project's commandem.toml `agent`. |
 | `--claude` | Open a claude session in the project working_dir (default). |
+| `--cloud` | Dispatch a Claude Code `<task>` cloud session for this project instead of opening locally. Needs a claude.ai account and GitHub access to the repo (Claude GitHub App or /web-setup); opens in a real Terminal tab because Anthropic's CLI refuses to create a cloud session outside an interactive terminal. |
 | `--code` | Open the project in VS Code. |
 | `--list-agents` | List the known agent CLIs and whether each is installed, then exit. |
 | `--pathem` | Open the project in the Pathem file manager (if installed). |
 | `--print` | Print the `cd <dir> && exec <agent>` launch line to stdout and spawn nothing (for your own keybind / tmux binding). |
+| `--teleport` | Pull a cloud session into a local terminal (claude --teleport), via the interactive session picker. |
 | `--terminal` | Open a Terminal window in the project working_dir. |
 
 ### `commandem pull [flags] [<pattern>]`
@@ -742,6 +744,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--continue` | Custom continuation prompt (default nudges toward the goal). |
 | `--detach` | Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`. |
 | `--effort` | Reasoning effort for the chosen agent (empty = its default). |
+| `--failover` | This run only: narrow the project's declared failover chain to these links (dropping is allowed, adding an undeclared link is refused). Pass an empty value to disable failover for this run. |
 | `--force` | Run even if the project's checks are failing. |
 | `--max-budget-usd` | Cumulative cost cap across turns (0 = no cap). |
 | `--max-turns` | Hard cap on continuation turns. |
@@ -1503,7 +1506,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--title` | New Mission title (with --set). |
 | `--to` | ...to position M (1-indexed). Used with --move. |
 | `--toggle-task` | With --set N: toggle task M of Mission N done/undone. |
-| `--why` | How the Campaign serves the thesis / its definition of done (with --add-campaign/--set-campaign). |
+| `--why` | How the Campaign serves the thesis / its objectives (with --add-campaign/--set-campaign). |
 | `--yes` | Skip the --promote confirmation. |
 
 ### `commandem scan`
@@ -1870,3 +1873,4 @@ Print the build-stamped version; --check notifies if newer.
 |---|---|
 | `--check` | Check GitHub for a newer release (notify only). |
 | `--json` | Emit machine-readable JSON. |
+
