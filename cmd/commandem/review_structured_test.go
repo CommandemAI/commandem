@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -105,5 +106,78 @@ func TestGetRangeDiffForReviewEmptyForSameRef(t *testing.T) {
 		"-c", "user.email=x@x", "-c", "user.name=x").Run()
 	if d := getRangeDiffForReview(dir, "HEAD..HEAD"); strings.TrimSpace(d) != "" {
 		t.Errorf("same-ref range should be empty, got: %q", d)
+	}
+}
+
+// fakeStructuredProvider implements llm.StructuredProvider: it proves
+// queryForStructuredReview prefers QueryStructured over Query when the
+// resolved provider offers it (Mission 560).
+type fakeStructuredProvider struct {
+	structuredOut    string
+	structuredErr    error
+	structuredCalled bool
+	queryCalled      bool
+}
+
+func (f *fakeStructuredProvider) Name() string                  { return "fake-structured" }
+func (f *fakeStructuredProvider) Available() bool               { return true }
+func (f *fakeStructuredProvider) CostPerMillionTokens() float64 { return 0 }
+func (f *fakeStructuredProvider) Query(prompt string, maxTokens int) (string, error) {
+	f.queryCalled = true
+	return "", errors.New("Query should not be called when QueryStructured is available")
+}
+func (f *fakeStructuredProvider) QueryStructured(prompt string, schema map[string]any, maxTokens int) (string, error) {
+	f.structuredCalled = true
+	return f.structuredOut, f.structuredErr
+}
+
+func TestReviewStructuredUsesStructuredOutputWhenAvailable(t *testing.T) {
+	f := &fakeStructuredProvider{structuredOut: `{"groups":[],"contracts":[],"migrations":[],"risks":[]}`}
+	out, err := queryForStructuredReview(f, "prompt", 1600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.structuredCalled || f.queryCalled {
+		t.Fatalf("expected QueryStructured only: structuredCalled=%v queryCalled=%v", f.structuredCalled, f.queryCalled)
+	}
+	if out != f.structuredOut {
+		t.Fatalf("got %q", out)
+	}
+	if _, ok := parseStructuredReview(out); !ok {
+		t.Fatalf("expected parseStructuredReview to accept structured output")
+	}
+}
+
+// fakePlainProvider implements only llm.Provider (no QueryStructured), so
+// llm.AsStructuredProvider must return ok=false on it and
+// queryForStructuredReview must fall back to Query unchanged.
+type fakePlainProvider struct {
+	out    string
+	err    error
+	called bool
+}
+
+func (f *fakePlainProvider) Name() string                  { return "fake-plain" }
+func (f *fakePlainProvider) Available() bool               { return true }
+func (f *fakePlainProvider) CostPerMillionTokens() float64 { return 0 }
+func (f *fakePlainProvider) Query(prompt string, maxTokens int) (string, error) {
+	f.called = true
+	return f.out, f.err
+}
+
+func TestReviewStructuredFallsBackWithoutRegression(t *testing.T) {
+	f := &fakePlainProvider{out: "```json\n{\"groups\":[],\"contracts\":[],\"migrations\":[],\"risks\":[]}\n```"}
+	out, err := queryForStructuredReview(f, "prompt", 1600)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.called {
+		t.Fatal("expected Query to be called (fallback path)")
+	}
+	if out != f.out {
+		t.Fatal("fallback output must be byte-for-byte unchanged from provider.Query")
+	}
+	if _, ok := parseStructuredReview(out); !ok {
+		t.Fatal("expected the existing tolerant bracket-scan parse to still handle fenced JSON unchanged")
 	}
 }

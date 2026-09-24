@@ -79,13 +79,17 @@ type guardedProvider struct {
 func (p guardedProvider) Name() string                  { return p.base.Name() }
 func (p guardedProvider) Available() bool               { return p.base.Available() }
 func (p guardedProvider) CostPerMillionTokens() float64 { return p.base.CostPerMillionTokens() }
-func (p guardedProvider) Query(prompt string, maxTokens int) (string, error) {
+func (p guardedProvider) privacyCheck(prompt string) error {
 	_, err := privacygate.Check(privacygate.Request{
 		Project: p.opts.Project, WorkingDir: p.opts.WorkingDir,
 		Provider: p.base.Name(), Account: p.opts.Account, Prompt: prompt,
 		Unattended: true, OpaqueWorkspace: p.base.Name() != "local" && p.base.Name() != "apple",
 	})
-	if err != nil {
+	return err
+}
+
+func (p guardedProvider) Query(prompt string, maxTokens int) (string, error) {
+	if err := p.privacyCheck(prompt); err != nil {
 		return "", err
 	}
 	return p.base.Query(prompt, maxTokens)
@@ -557,14 +561,23 @@ func queryClaudeConfigured(prompt string, maxTokens int, opts QueryOptions) (str
 	if bin == "" {
 		return "", errors.New(claudebin.NotFoundMsg)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
-	defer cancel()
 	// NB: the `claude` CLI (a coding agent, not the raw API) has no
 	// --max-tokens flag -- passing it errors ("unknown option '--max-tokens'").
 	// maxTokens is advisory only for this provider; the model decides length.
 	_ = maxTokens
-	cmd := exec.CommandContext(ctx, bin, claudeQueryArgs(prompt, opts)...)
-	cmd.Env = claudebin.CleanEnvAt(opts.agentHome)
+	return runClaudeCLI(bin, claudeQueryArgs(prompt, opts), opts.agentHome)
+}
+
+// runClaudeCLI runs the `claude` CLI binary with the given argv (already
+// built by claudeQueryArgs / claudeQueryArgsStructured) and agentHome
+// (CLAUDE_CONFIG_DIR override for a named account Profile), returning
+// trimmed stdout. Shared by queryClaudeConfigured and
+// queryClaudeStructuredConfigured -- only the argv differs.
+func runClaudeCLI(bin string, args []string, agentHome string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), cliQueryTimeout)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.Env = claudebin.CleanEnvAt(agentHome)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

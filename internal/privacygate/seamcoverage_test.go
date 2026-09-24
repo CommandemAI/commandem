@@ -39,6 +39,8 @@ var spawnSeams = map[string]seamStatus{
 		reason: "subscription usage probe; a fixed argv with no project context or prompt"},
 	"internal/agents/geminiacp.go": {
 		reason: "ACP transport reached only from the gated agentproxy turn path"},
+	"internal/llm/structured.go": {
+		reason: "structured-output entrypoints (claudeProvider/openaiProvider.QueryStructured) are reached in production only through AsStructuredProvider's guardedStructured decorator, which calls guardedProvider.privacyCheck (llm.go) before delegating -- the same gate llm.go's Query path uses"},
 	"internal/actions/actions.go": {
 		reason: "commandem open hands the user their own terminal; Commandem sends no payload"},
 	"cmd/commandem/clis.go": {
