@@ -1573,7 +1573,8 @@ struct ChatTranscriptView: View, Equatable {
                                           // SAME action the hover bar's "open" uses, so
                                           // the settled region and the live tail behave
                                           // identically instead of one silently no-oping.
-                                          onOpenFile: { actions.openFile($0) })
+                                          onOpenFile: { actions.openFile($0) },
+                                          onOpenImage: { actions.openImage?($0) })
                             .id("settledDoc")
                         // The seam between the doc's last message and the
                         // first SwiftUI row (the doc can only check seams
