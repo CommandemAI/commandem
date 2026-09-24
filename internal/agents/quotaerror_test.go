@@ -27,3 +27,33 @@ func TestQuotaResetAtClockUsesNextOccurrence(t *testing.T) {
 		t.Fatalf("unix reset = %q", got)
 	}
 }
+
+// The exact refusal that stopped a --wait-quota autopilot on 2026-09-24
+// instead of parking it: the marker was unknown AND the reset unparseable.
+func TestClaudeSessionLimitIsQuotaWithReset(t *testing.T) {
+	msg := "claude (bypassPermissions) failed: You've hit your session limit · resets 9am (America/New_York)"
+	err := ClassifyQuotaError("claude", "default", errors.New(msg))
+	var q *QuotaExhaustedError
+	if !errors.As(err, &q) {
+		t.Fatalf("session limit not classified as quota: %v", err)
+	}
+	if q.Window != "five_hour" {
+		t.Fatalf("window = %q, want five_hour", q.Window)
+	}
+	ny, _ := time.LoadLocation("America/New_York")
+	now := time.Date(2026, 9, 24, 7, 18, 0, 0, ny)
+	if got := quotaResetAt(msg, now); got != "2026-09-24T13:00:00Z" {
+		t.Fatalf("reset = %q, want 9am New York today (13:00Z)", got)
+	}
+	// Past the stated time -> next day; minutes and pm; zone differs from now's.
+	if got := quotaResetAt("session limit · resets 3:10pm (America/New_York)", time.Date(2026, 9, 24, 16, 0, 0, 0, ny)); got != "2026-09-25T19:10:00Z" {
+		t.Fatalf("pm reset = %q", got)
+	}
+	if got := quotaResetAt("resets 9am (America/New_York)", now.In(time.UTC)); got != "2026-09-24T13:00:00Z" {
+		t.Fatalf("zone must come from the message, not now: %q", got)
+	}
+	// Never a clock without am/pm.
+	if got := quotaResetAt("usage limit; resets 5 times a day", now); got != "" {
+		t.Fatalf("non-clock text parsed as reset: %q", got)
+	}
+}

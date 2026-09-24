@@ -39,6 +39,11 @@ var (
 	rfc3339ResetPattern = regexp.MustCompile(`(?i)reset(?:s|ting)?(?:\s+at|\s*[:=])?\s*["']?([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]+)?)?(?:Z|[+-][0-9]{2}:[0-9]{2}))`)
 	unixResetPattern    = regexp.MustCompile(`(?i)resets?At["']?\s*[:=]\s*["']?([0-9]{10,13})`)
 	clockResetPattern   = regexp.MustCompile(`(?i)reset(?:s|ting)?\s+at\s+([0-9]{1,2}):([0-9]{2})(?:\s*([ap])\.?m\.?)?`)
+	// Claude CLI 2.1.x session refusal (observed 2026-09-24 07:18, a detached
+	// autopilot log): "You've hit your session limit · resets 9am
+	// (America/New_York)". No "at", minutes optional, am/pm REQUIRED (so
+	// "resets 5 times" can never read as a clock), IANA zone optional.
+	meridiemResetPattern = regexp.MustCompile(`(?i)resets?\s+([0-9]{1,2})(?::([0-9]{2}))?\s*([ap])\.?m\.?(?:\s*\(([A-Za-z]+(?:/[A-Za-z0-9_+-]+)+)\))?`)
 )
 
 // ClassifyQuotaError converts only provider-capacity failures. Authentication,
@@ -74,6 +79,7 @@ func ClassifyQuotaError(provider, account string, err error) error {
 // rather than branching on the provider, so the classification stays uniform.
 var quotaMarkers = []string{
 	"usage limit",          // claude (and the converted blocked rate_limit_event)
+	"session limit",        // claude CLI 2.1.x: "You've hit your session limit · resets 9am (...)"
 	"quota exhausted",      //
 	"quota exceeded",       // codex / gemini
 	"quota is unavailable", //
@@ -110,7 +116,8 @@ func QuotaWindowOf(err error) string {
 func quotaWindow(detail string) string {
 	lower := strings.ToLower(detail)
 	switch {
-	case strings.Contains(lower, "5-hour") || strings.Contains(lower, "5 hour") || strings.Contains(lower, "five-hour"):
+	case strings.Contains(lower, "5-hour") || strings.Contains(lower, "5 hour") || strings.Contains(lower, "five-hour") ||
+		strings.Contains(lower, "session limit"): // claude's "session" IS the 5-hour window
 		return "five_hour"
 	case strings.Contains(lower, "7-day") || strings.Contains(lower, "7 day") || strings.Contains(lower, "weekly"):
 		return "seven_day"
@@ -164,6 +171,35 @@ func quotaResetAt(detail string, now time.Time) string {
 			}
 			return candidate.UTC().Format(time.RFC3339)
 		}
+	}
+	if match := meridiemResetPattern.FindStringSubmatch(detail); len(match) == 5 {
+		hour, herr := strconv.Atoi(match[1])
+		minute := 0
+		if match[2] != "" {
+			minute, _ = strconv.Atoi(match[2])
+		}
+		if herr != nil || hour < 1 || hour > 12 || minute > 59 {
+			return ""
+		}
+		if strings.ToLower(match[3]) == "p" && hour != 12 {
+			hour += 12
+		} else if strings.ToLower(match[3]) == "a" && hour == 12 {
+			hour = 0
+		}
+		// The named zone wins over the local one: the CLI states the reset in
+		// the account's zone, which need not be this machine's (a node).
+		loc := now.Location()
+		if match[4] != "" {
+			if l, err := time.LoadLocation(match[4]); err == nil {
+				loc = l
+			}
+		}
+		local := now.In(loc)
+		candidate := time.Date(local.Year(), local.Month(), local.Day(), hour, minute, 0, 0, loc)
+		if !candidate.After(local) {
+			candidate = candidate.AddDate(0, 0, 1)
+		}
+		return candidate.UTC().Format(time.RFC3339)
 	}
 	return ""
 }
