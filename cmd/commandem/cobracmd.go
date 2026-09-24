@@ -1367,7 +1367,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("set-campaign", 0, "Edit Campaign N (1-indexed): --campaign-title/--why/--status/--due.")
 				fs.Int("rm-campaign", 0, "Remove Campaign N (1-indexed); its Missions become unaligned.")
 				fs.String("campaign-title", "", "New Campaign title (with --set-campaign).")
-				fs.String("why", "", "How the Campaign serves the thesis / its definition of done (with --add-campaign/--set-campaign).")
+				fs.String("why", "", "How the Campaign serves the thesis / its objectives (with --add-campaign/--set-campaign).")
 				fs.String("supports", "", "With --add/--set N: the Campaign TITLE this Mission supports (\"\" clears the link).")
 				fs.String("add-milestone", "", "Deprecated alias for --add-campaign.")
 				fs.Int("set-milestone", 0, "Deprecated alias for --set-campaign.")
