@@ -7672,4 +7672,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Pasted-text injection through the chat composer (the card's regression channel)"
+
+[[mission]]
+  id = "m-f4325480"
+  title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
+  status = "done"
+  note = "Trigger: 2026-09-23 audit of web/mobile/TUI surfaces (owner: how is our CLI gui as well?) found commandem ui was a status viewer -- attention sorted alphabetically instead of by rules.Urgency, no group/tag filter, no kill switch, none of the queue/approvals/inbox the Mac app's core loop has. Ranked #1 fix by value/effort: the only GUI a Linux/SSH user has until the web-dashboard decision (item 2) lands. Change: Row.Urgency + attention-bucket urgency sort (proven red without it); refilter matches group/tags so / doubles as the missing filter; x is a promptless single-target kill switch; i opens a full-screen review inbox built on the same gatherInbox aggregation commandem inbox and the menubar's unified inbox use (y/n approve/deny checked against Kind before any subprocess runs, proven red without the check); header polaris -> commandem. 75 tests (18 new), go build/vet/test clean, manual smoke of the non-TTY path and the real gatherInbox data. Next per the audit: the desktop web page decision (item 2)."
+  issue = 0
 # <<< commandem roadmap <<<
