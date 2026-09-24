@@ -1079,16 +1079,18 @@ struct ActionsPaneView: View {
             if let a = agent, let phase = a.phase {
                 if AgentPhase.matches(phase, AgentPhase.needsApproval) {
                     if let t = a.task, !t.isEmpty {
-                        Label("Plan ready: \(t)", systemImage: "checklist")
-                            .font(.callout)
+                        AgentPlanCard(runID: a.runID ?? "", task: t,
+                                      commandemPath: model.commandemPath)
+                            .equatable()
+                            .id(a.runID ?? project)
                     }
                     Button("Approve & Execute") {
                         Task { await runApprove(runID: a.runID) }
                     }
                     .disabled(agentBusy)
                     Text(a.runID?.isEmpty == false
-                         ? "A runner plan is waiting. Approve executes it (write permission)."
-                         : "A dry-run plan is waiting. Approve runs it with write permission.")
+                         ? "A runner plan is waiting. Approve executes this plan on an isolated branch for you to review and merge."
+                         : "A dry-run plan is waiting. Approve executes it on an isolated branch for you to review and merge.")
                         .font(.caption2).foregroundStyle(.secondary)
                 } else if AgentPhase(rawValue: phase) == .queued {
                     Label("Queued for the runner…", systemImage: "tray.and.arrow.down")

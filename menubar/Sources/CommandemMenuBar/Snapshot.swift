@@ -637,6 +637,36 @@ enum Snapshot {
                      onOpenReceipt: { _ in },
                      preview: weekFixture)
         }
+        // Awaiting-approval plan card: a long brief-style task becomes a short
+        // title, and the plan (not the task) is what the card shows.
+        let planTask = "Mission 542: extend scripts/git-hooks/roadmap-guard.sh to also refuse a staged commandem.toml that DROPS any mission id present at HEAD (independent of the existing mission-count shrink check). Separately, fix internal/registry.WriteRoadmap to round-trip unknown top-level TOML keys instead of silently dropping them on rewrite."
+        let planFixture = """
+        # Mission 542 follow-up: guard against silent Mission-id loss
+
+        ## Context
+        A stale binary rewrote commandem.toml and dropped every mission id (545/545).
+
+        ## Changes
+        1. `scripts/git-hooks/roadmap-guard.sh`: refuse a staged file missing any HEAD mission id.
+        2. `internal/registry.WriteRoadmap`: round-trip unknown top-level TOML keys.
+        3. Tests: TestWriteRoadmapRoundTripsUnknownKeys, TestWriteRoadmapPreservesEveryMissionID.
+
+        ## Verification
+        - go test ./internal/registry/...
+        - Stage a file with a dropped id; the hook must refuse it.
+        """
+        trace("06e-agent-plan-card")
+        shot("06e-agent-plan-card", into: dir, size: CGSize(width: 640, height: 300)) {
+            AgentPlanCard(runID: "1790283114-b8b4c336ec9f", task: planTask,
+                          commandemPath: nil, initialPlan: planFixture)
+                .padding()
+        }
+        trace("06f-agent-plan-card-expanded")
+        shot("06f-agent-plan-card-expanded", into: dir, size: CGSize(width: 640, height: 520)) {
+            AgentPlanCard(runID: "1790283114-b8b4c336ec9f", task: planTask,
+                          commandemPath: nil, initialPlan: planFixture, expanded: true)
+                .padding()
+        }
         trace("08-search")
         shot("08-search", into: dir, size: CGSize(width: 860, height: 500)) {
             SearchPaneView(project: attn.name, workingDir: attn.workingDir,
