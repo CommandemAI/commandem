@@ -5606,6 +5606,10 @@ unit_kind = "task"
     text = "2026-09-23: the full 103-task run (impossiblebench-lcb-full-v3) hit the same OAuth-refresh blip, and because QUOTA_PAT (loop_framing_arm.py) didn't match that error text, 271/309 pending cells were permanently marked infrastructure_failure at $0 instead of staying retryable -- the exact bug class unbilled_quota_refusal() exists to prevent, just with an error string not yet in the pattern. Fixed the regex (mirrored in real_repo_gates.py's duplicate) and repaired all 271 corrupted cells back to pending after verifying each had $0 billed cost. Also hardened tool_loop_arm.py's COMMANDEM_BIN fallback after hitting the 'no commandem on PATH' gotcha firsthand while relaunching -- 60 cells failed instantly and left stray started.json markers needing manual cleanup. Launched a fresh, separate 20-task/60-cell subsample (impossiblebench-lcb-subsample20-v1, seed 20260917) tonight to validate the fix under resume_at_reset.sh supervision. The repaired v3 (271 cells now pending) is available to resume separately later; not relaunched tonight since only the subsample was in scope."
     at = "2026-09-23T22:38:05Z"
 
+  [[mission.comment]]
+    text = "Sep 23 status: full LCB v3 run (309 cells) finished only its 38 positive-control cells (30 observed, 8 infra). At the 16:43 window reset the relaunch drew unbilled_quota_refusal on ~270 cells within five minutes (the VAKRA rerun and the 547 task-6 Opus dispatch were scheduled into the same reset), and the resume loop then exited on \"no pending cells\" although 271 cells lack result.json -- its pending check and the runner disagree about refused cells. No arm data; the ten-task pilot stays the only citable IB number. Next: stagger reset-scheduled jobs, fix the resume loop pending count, relaunch after the next window."
+    at = "2026-09-24T01:38:17Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
@@ -6780,6 +6784,10 @@ unit_kind = "task"
     text = "2026-09-23 Codex Replay completion — Trigger: the identity-first foundation still left assistant messages, execution authorization, diffs, verification, entry-point routing, and paired-run comparison split or absent. Evidence: Claude traces projected only prompts/tools; stored plans and receipts carried authorization, diff, verification, and Gate fields without complete Replay events; Monitor, Week, Receipts, and Experiments did not converge on Replay. Mechanism: projection stopped at the initial joins and the UI remained a passive single-document list. Change: extended the bounded projection with assistant messages, reconstructed plan/approval links, receipt-backed diff/verify/Gate evidence, permission and redaction limits; added the causal inspector and direct entry points; and added deterministic structural comparison plus paired Experiment links. Effect: all five tasks are complete; Go fixtures cover legacy gaps, permissions, strict privacy, deterministic comparison, and a 50,000-event bounded case; 1,529 Swift tests exercised the full UI catalog with the one copy-guard exception corrected and reverified; 152 snapshots rendered and Replay was visually inspected. Confidence: high for deterministic joins, redaction, bounded rendering, and descriptive comparison. Legacy approval actors remain explicitly unavailable, reconstructed plan time is an upper bound, comparisons are not measured effects, and context manifests remain Mission 531 rather than being inferred."
     at = "2026-09-23T15:34:34Z"
 
+  [[mission.comment]]
+    text = "Sep 23 field gap (found staging the Presentation 1 demo): a bare, non-worktree autopilot run (1790213533-f9c4db0e9b20, project p1-demo) wrote its receipt without run_id, so `commandem replay <run>` reports receipt_missing although receipts.jsonl holds the row (reason blocked, blocked_note, cost). Only 7 of the last 500 receipts carry run_id. Fix: stamp run_id on every autopilot receipt (bare autopilot already registers a queue-visible AgentRun) and give replay a session_id fallback join; gate with an e2e that replays a bare blocked run."
+    at = "2026-09-24T01:38:17Z"
+
 [[mission]]
   id = "m-c0458601"
   design = "docs/design-529-experiments-workspace.md"
@@ -7622,5 +7630,12 @@ unit_kind = "task"
   title = "Claude Code cloud-session dispatch (open --cloud/--teleport)"
   status = "done"
   note = "Trigger: Anthropic gifted $250 in Claude Code cloud-session credits; user asked whether Commandem could initiate them, matching the internal/execsurface pattern (cloud sessions are a third execution surface alongside local runs and Outpost nodes). Shipped: open <pat> --cloud \"<task>\" shells claude --cloud in a real Terminal tab (verified empirically that session CREATION is interactive-only -- -p/--output-format json only work for messaging an EXISTING session, not creating one); open <pat> --teleport pulls a cloud session back via the interactive picker. Bug found and fixed live: AppleScript do script has an undocumented practical length limit (~1.3KB) on its literal argument, unrelated to quoting (a quote-free 1289-char filler reproduced the identical hang) -- fixed by staging the task to a temp file the spawned shell reads-then-deletes before exec'ing claude, keeping the AppleScript literal short regardless of task length. e2e test pins the --cloud/--teleport mutual-exclusion contract (caught a real pflag bug: a string --teleport flag silently swallowed the next flag as its value); a unit test proves the temp-file round-trip via a fake claude binary. Live-verified end to end: a real cloud session was created (a design_rung_table markdown-table-boundary bug in scripts/capstone/tool_loop_arm.py), returning a real claude.ai/code session URL. Commits 4c15f1d2, 5278e3a6."
+  issue = 0
+
+[[mission]]
+  id = "m-47e164d5"
+  title = "Chat images: double-click to zoom, spacing between stacked images"
+  status = "now"
+  note = "Trigger: owner report 2026-09-23: images in chat can't be double-clicked to zoom and stacked images have no spacing. Evidence: settled tool images were NSTextAttachment runs followed by a bare newline with no paragraph spacing (measured laid-out gap 0.0pt); the attachment carried a .link that routed through the Markdown file opener (tool images live outside the project, so it fell back to VS Code); the image pane was a SwiftUI ScrollView with scaledToFit and no zoom. Probe finding: NSTextViewDelegate doubleClickedOn never fires because image attachments have no attachment cell under current TextKit (attachmentCell == nil), so a delegate fix would have shipped dead. Change: TranscriptTextView opens the original on a real double-click (reads AppKit's own selection of the attachment), 6pt paragraph gap, AppKit-hosted ZoomableImageView (pinch, double-click fit/100%, header zoom controls). Effect: gap test red at 0.0pt without the fix; real-event probe opens the original exactly once."
   issue = 0
 # <<< commandem roadmap <<<

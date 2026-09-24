@@ -1,9 +1,14 @@
 import AppKit
 import ImageIO
 
-// Affordance ledger (audit F3): settled tool images stay in the TextKit
-// document as thumbnails; opening the original moves to the attachment's
-// file-link run. The streaming tail keeps its button with the same thumbnail.
+// Affordance ledger (audit F3; revised 2026-09-23): settled tool images stay
+// in the TextKit document as thumbnails, separated by paragraph spacing.
+// DOUBLE-CLICK opens the original in the image pane, which zooms
+// (TranscriptTextView). The earlier file-link run on the attachment is gone:
+// it routed through the Markdown file opener, which sends paths outside the
+// project to VS Code. Lost with it: activating an image from the keyboard /
+// VoiceOver as a link. The streaming tail keeps its button with the same
+// thumbnail.
 // No inline full-resolution decode or per-image SwiftUI history row remains.
 // Missing images retain a textual fallback. At most four images per result.
 enum TranscriptImage {
@@ -38,22 +43,79 @@ enum TranscriptImage {
         return image
     }
 
+    /// Vertical gap above and below each image paragraph. Stacked images used
+    /// to touch (owner report 2026-09-23: "no line spacing separation between
+    /// multiple images"): each was an attachment plus a bare newline, with no
+    /// paragraph spacing, so consecutive thumbnails sat edge to edge.
+    static let paragraphGap: CGFloat = 6
+
     static func append(_ references: [ChatImageReference], to text: NSMutableAttributedString) {
+        let para = NSMutableParagraphStyle()
+        para.paragraphSpacingBefore = paragraphGap
+        para.paragraphSpacing = paragraphGap
         for reference in references.prefix(4) {
             guard let image = thumbnail(reference) else {
                 text.append(NSAttributedString(string: "[image] Image unavailable\n"))
                 continue
             }
-            let attachment = NSTextAttachment()
+            let attachment = Attachment(url: reference.localURL)
             attachment.image = image
             let scale = min(1, min(320 / image.size.width, 200 / image.size.height))
             attachment.bounds = NSRect(origin: .zero, size: NSSize(
                 width: image.size.width * scale, height: image.size.height * scale))
+            // No `.link` on the attachment any more. A link on an attachment
+            // character competes with the attachment cell's own click
+            // tracking, and when it did fire it went through the Markdown
+            // file-link router, which sends a path outside the project (tool
+            // images live in a transient dir) to VS Code. Double-click is
+            // routed explicitly instead: see `open(cell:)`.
             let run = NSMutableAttributedString(attachment: attachment)
-            run.addAttribute(.link, value: reference.localURL,
+            run.append(NSAttributedString(string: "\n"))
+            run.addAttribute(.paragraphStyle, value: para,
                              range: NSRange(location: 0, length: run.length))
             text.append(run)
-            text.append(NSAttributedString(string: "\n"))
         }
+    }
+
+    /// An image attachment that remembers the original file, so a double-click
+    /// can open the full-resolution image rather than the 512px thumbnail.
+    final class Attachment: NSTextAttachment {
+        let url: URL
+        init(url: URL) {
+            self.url = url
+            super.init(data: nil, ofType: nil)
+        }
+        required init?(coder: NSCoder) { nil }
+    }
+
+    /// The original image when `range` is exactly one of our image
+    /// attachments -- what a double-click on an image leaves selected.
+    static func url(selected range: NSRange, in text: NSAttributedString) -> URL? {
+        guard range.length == 1, range.location < text.length else { return nil }
+        return (text.attribute(.attachment, at: range.location, effectiveRange: nil)
+                as? Attachment)?.url
+    }
+}
+
+/// The transcript text view both renderers use. It adds one behavior:
+/// DOUBLE-CLICK AN IMAGE TO OPEN THE ORIGINAL (in Commandem's image pane,
+/// which zooms). Owner report 2026-09-23: images "can't be double clicked to
+/// zoom".
+///
+/// WHY NOT THE DELEGATE: NSTextViewDelegate's
+/// textView(_:doubleClickedOn:in:at:) is keyed to an attachment CELL, and an
+/// image attachment has none under current TextKit (measured: attachmentCell
+/// == nil), so that hook never fires. A real double-click through
+/// NSTextView.mouseDown does select exactly the attachment character, so the
+/// decision reads AppKit's own resolution instead of re-deriving a hit test
+/// (TranscriptImageDoubleClickProbeTests drives a real event through this).
+class TranscriptTextView: NSTextView {
+    var onOpenImage: ((URL) -> Void)?
+
+    override func mouseDown(with event: NSEvent) {
+        super.mouseDown(with: event)
+        guard event.clickCount == 2, let ts = textStorage,
+              let url = TranscriptImage.url(selected: selectedRange(), in: ts) else { return }
+        onOpenImage?(url)
     }
 }

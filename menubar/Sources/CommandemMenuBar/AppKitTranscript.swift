@@ -550,6 +550,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 c?.messages.last(where: { $0.role == "user" || $0.role == "assistant" })?.text
             }
             htv.onEmptyCopy = { [weak c] in c?.flashCopiedPublic() }
+            // Double-click a tool image: open the original in the image pane.
+            htv.onOpenImage = { [weak c] url in c?.actions?.openImage?(url) }
         }
         (tv.layoutManager as? BubbleLayoutManager)?.bubbleRadius = ChatAppearancePrefs.bubbleRadius
         c.onShowAllHistory = onShowAllHistory

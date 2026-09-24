@@ -57,6 +57,12 @@ struct ImagePaneView: View {
     @State private var analysis: String?
     @State private var analysisFailed = false
     @State private var saveError: String?
+    // Zoom: the header buttons send a command; the token makes a repeated
+    // press re-apply. `zoom` is only the % label, reported back when a zoom
+    // settles (never per frame).
+    @State private var zoomCommand: ZoomCommand?
+    @State private var zoomToken = 0
+    @State private var zoom: CGFloat = 1
 
     var body: some View {
         VStack(spacing: 0) {
@@ -90,6 +96,18 @@ struct ImagePaneView: View {
             Text(url.lastPathComponent)
                 .font(.caption).lineLimit(1).truncationMode(.middle)
             Spacer()
+            if image != nil {
+                zoomButton("minus.magnifyingglass", "Zoom out", .zoomOut)
+                Button { send(.fit) } label: {
+                    Text("\(Int((zoom * 100).rounded()))%").font(.caption.monospacedDigit())
+                        .frame(minWidth: 36)
+                }
+                .buttonStyle(.borderless).help("Fit to pane (double-click the image to toggle 100%)")
+                .accessibilityLabel("Zoom \(Int((zoom * 100).rounded())) percent, fit to pane")
+                zoomButton("1.magnifyingglass", "Actual size", .actual)
+                zoomButton("plus.magnifyingglass", "Zoom in", .zoomIn)
+                Divider().frame(height: 12)
+            }
             Button { NSWorkspace.shared.activateFileViewerSelecting([url]) } label: {
                 Image(systemName: "folder")
             }
@@ -116,12 +134,9 @@ struct ImagePaneView: View {
 
     @ViewBuilder private var preview: some View {
         if let image {
-            ScrollView([.horizontal, .vertical]) {
-                Image(nsImage: image)
-                    .resizable().scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .padding(Space.sm)
-            }
+            ZoomableImageView(image: image, command: zoomCommand, commandToken: zoomToken,
+                              onZoom: { value in if abs(value - zoom) > 0.001 { zoom = value } })
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if loadError {
             VStack(spacing: 6) {
                 Image(systemName: "photo.badge.exclamationmark")
@@ -132,6 +147,16 @@ struct ImagePaneView: View {
         } else {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+
+    private func zoomButton(_ symbol: String, _ label: String, _ command: ZoomCommand) -> some View {
+        Button { send(command) } label: { Image(systemName: symbol) }
+            .buttonStyle(.borderless).help(label).accessibilityLabel(label)
+    }
+
+    private func send(_ command: ZoomCommand) {
+        zoomCommand = command
+        zoomToken &+= 1
     }
 
     private func load() async {

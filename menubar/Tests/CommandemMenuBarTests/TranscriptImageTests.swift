@@ -45,7 +45,7 @@ final class TranscriptImageTests: XCTestCase {
         XCTAssertTrue(image === TranscriptImage.thumbnail(ref))
     }
 
-    func testDocumentContainsOneLinkedAttachmentEvenBetweenToolCalls() throws {
+    func testDocumentContainsOneImageAttachmentEvenBetweenToolCalls() throws {
         let ref = try fixture()
         var message = CommandemChat.ChatMessage(role: "tool", text: "")
         message.toolImages = [ref]
@@ -60,7 +60,11 @@ final class TranscriptImageTests: XCTestCase {
             XCTAssertEqual(range.length, 1)
             XCTAssertLessThanOrEqual(attachment.bounds.width, 320)
             XCTAssertLessThanOrEqual(attachment.bounds.height, 200)
-            XCTAssertEqual(doc.attribute(.link, at: range.location, effectiveRange: nil) as? URL, ref.localURL)
+            // The original rides the attachment, not a `.link`: a link on the
+            // attachment went through the Markdown file router, which sends a
+            // tool image (outside the project) to VS Code.
+            XCTAssertEqual((attachment as? TranscriptImage.Attachment)?.url, ref.localURL)
+            XCTAssertNil(doc.attribute(.link, at: range.location, effectiveRange: nil))
         }
         XCTAssertEqual(count, 1)
         var without = message
@@ -69,7 +73,7 @@ final class TranscriptImageTests: XCTestCase {
                           TranscriptDoc.docKey([without], style: style, newMarker: nil))
     }
 
-    func testTextKitLaysOutThumbnailAndRoutesItsFileLink() throws {
+    func testTextKitLaysOutThumbnailAndDoubleClickOpensTheOriginal() throws {
         let ref = try fixture()
         let text = NSMutableAttributedString()
         TranscriptImage.append([ref], to: text)
@@ -83,10 +87,42 @@ final class TranscriptImageTests: XCTestCase {
         XCTAssertGreaterThan(rect.width, 200)
         XCTAssertGreaterThanOrEqual(rect.height, 200)
         XCTAssertLessThanOrEqual(rect.width, 320)
-        let url = try XCTUnwrap(text.attribute(.link, at: 0, effectiveRange: nil) as? URL)
-        var opened: String?
-        XCTAssertTrue(FileLinkOpen.routeMarkdownURL(url) { opened = $0 })
-        XCTAssertEqual(opened, ref.path)
+        XCTAssertNil(text.attribute(.link, at: 0, effectiveRange: nil))
+        // What a double-click on the image leaves selected -> the original.
+        XCTAssertEqual(TranscriptImage.url(selected: NSRange(location: 0, length: 1), in: text),
+                       ref.localURL)
+        // Anything else selected (the newline, a wider range, nothing) is not an image.
+        XCTAssertNil(TranscriptImage.url(selected: NSRange(location: 1, length: 1), in: text))
+        XCTAssertNil(TranscriptImage.url(selected: NSRange(location: 0, length: 2), in: text))
+        XCTAssertNil(TranscriptImage.url(selected: NSRange(location: 0, length: 0), in: text))
+        // A foreign attachment (a Markdown image, say) is not ours to open.
+        let foreign = NSAttributedString(attachment: NSTextAttachment())
+        XCTAssertNil(TranscriptImage.url(selected: NSRange(location: 0, length: 1), in: foreign))
+    }
+
+    /// Owner report 2026-09-23: "no line spacing separation between multiple
+    /// images". Measured at layout, not just asserted on attributes: the gap
+    /// between two stacked thumbnails must be at least the paragraph gap.
+    func testStackedImagesHaveLaidOutSeparation() throws {
+        let first = try fixture(), second = try fixture()
+        let text = NSMutableAttributedString()
+        TranscriptImage.append([first, second], to: text)
+        let storage = NSTextStorage(attributedString: text)
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(size: NSSize(width: 400, height: 4000))
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        layout.ensureLayout(for: container)
+        var rects: [NSRect] = []
+        text.enumerateAttribute(.attachment, in: NSRange(location: 0, length: text.length)) { value, range, _ in
+            guard value is TranscriptImage.Attachment else { return }
+            let glyphs = layout.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            rects.append(layout.boundingRect(forGlyphRange: glyphs, in: container))
+        }
+        XCTAssertEqual(rects.count, 2)
+        let gap = rects[1].minY - rects[0].maxY
+        XCTAssertGreaterThanOrEqual(gap, TranscriptImage.paragraphGap,
+            "stacked images must not touch (gap \(gap)pt)")
     }
 
     func testMissingImageFallbackAndFourImageRenderCap() throws {
@@ -103,5 +139,51 @@ final class TranscriptImageTests: XCTestCase {
             if value is NSTextAttachment { count += 1 }
         }
         XCTAssertEqual(count, 4)
+    }
+}
+
+/// The claim the delegate tests cannot make: that AppKit itself delivers a
+/// real double-click on the image to `textView(_:doubleClickedOn:in:at:)`.
+/// A synthesized click-count-2 mouse-down goes through NSTextView.mouseDown
+/// (with its mouse-up already queued so the tracking loop returns).
+final class TranscriptImageDoubleClickProbeTests: XCTestCase {
+    func testRealDoubleClickOpensTheOriginal() throws {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString).appendingPathExtension("png")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        let rep = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 600, pixelsHigh: 400,
+            bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+            colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        try XCTUnwrap(rep.representation(using: .png, properties: [:])).write(to: url)
+        let ref = ChatImageReference(id: "probe", path: url.path, mediaType: "image/png", sizeBytes: 1)
+        let text = NSMutableAttributedString()
+        TranscriptImage.append([ref], to: text)
+
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 500, height: 400),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        let tv = TranscriptTextView(frame: NSRect(x: 0, y: 0, width: 500, height: 400))
+        tv.isEditable = false
+        tv.isSelectable = true
+        tv.textStorage?.setAttributedString(text)
+        window.contentView = tv
+        var opened: [URL] = []
+        tv.onOpenImage = { opened.append($0) }
+        let lm = try XCTUnwrap(tv.layoutManager), tc = try XCTUnwrap(tv.textContainer)
+        lm.ensureLayout(for: tc)
+        let rect = lm.boundingRect(forGlyphRange: NSRange(location: 0, length: 1), in: tc)
+        let inView = NSPoint(x: rect.midX + tv.textContainerOrigin.x, y: rect.midY + tv.textContainerOrigin.y)
+        let inWindow = tv.convert(inView, to: nil)
+        func event(_ type: NSEvent.EventType, clicks: Int) -> NSEvent {
+            NSEvent.mouseEvent(with: type, location: inWindow, modifierFlags: [],
+                               timestamp: ProcessInfo.processInfo.systemUptime,
+                               windowNumber: window.windowNumber, context: nil,
+                               eventNumber: 0, clickCount: clicks, pressure: 1)!
+        }
+        for clicks in 1...2 {
+            NSApp.postEvent(event(.leftMouseUp, clicks: clicks), atStart: false)
+            tv.mouseDown(with: event(.leftMouseDown, clicks: clicks))
+        }
+        XCTAssertEqual(opened, [url], "one real double-click opens the original exactly once")
+        withExtendedLifetime(window) {}
     }
 }
