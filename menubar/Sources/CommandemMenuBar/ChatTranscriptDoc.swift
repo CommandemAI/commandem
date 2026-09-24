@@ -2462,7 +2462,7 @@ enum HoverBarPlacement {
     }
 }
 
-final class HoverTextView: NSTextView {
+final class HoverTextView: TranscriptTextView {
     private var tracking: NSTrackingArea?
 
     /// The newest message's text, for the empty-selection copy.
@@ -2770,6 +2770,10 @@ struct TranscriptDocView: NSViewRepresentable {
     /// updateNSView resolves id -> filePath where `messages` is in scope, so
     /// the call site matches the existing `openFile: (String) -> Void` action.
     var onOpenFile: ((String) -> Void)? = nil
+    /// A tool image was double-clicked: open the ORIGINAL in Commandem's image
+    /// pane, which zooms (owner report 2026-09-23: images "can't be double
+    /// clicked to zoom").
+    var onOpenImage: ((URL) -> Void)? = nil
 
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
@@ -2869,7 +2873,7 @@ struct TranscriptDocView: NSViewRepresentable {
         container.lineFragmentPadding = 0
         storage.addLayoutManager(layout)
         layout.addTextContainer(container)
-        let tv = NSTextView(frame: .zero, textContainer: container)
+        let tv = TranscriptTextView(frame: .zero, textContainer: container)
         tv.isEditable = false
         tv.isSelectable = true
         tv.drawsBackground = false
@@ -2910,6 +2914,7 @@ struct TranscriptDocView: NSViewRepresentable {
         // the same (String) -> Void shape the hover bar's openFile already uses.
         let openCB = onOpenFile
         context.coordinator.onOpenPath = openCB
+        (tv as? TranscriptTextView)?.onOpenImage = onOpenImage
         context.coordinator.onOpenFile = { id in
             guard let m = msgs.first(where: { $0.id == id }), !m.filePath.isEmpty else { return }
             openCB?(m.filePath)
