@@ -11,7 +11,7 @@
 # submissions to the queue but no one can approve them, so nothing is ever
 # installable).
 
-FROM golang:1.25-bookworm AS build
+FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download

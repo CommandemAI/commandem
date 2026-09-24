@@ -16,8 +16,11 @@ services:
     image: commandem-node:latest
     restart: unless-stopped
     ports:
-      # Host:container. The phone connects to the host's 7375.
-      - "7375:7375"
+      # Host:container. The phone connects to the host's 7375. COMMANDEM_NODE_PORT
+      # remaps the HOST side: rehearsing on a Mac that already runs the menubar's
+      # own `commandem web` on 7375 otherwise makes localhost:7375 answer with the
+      # Mac's server (a 401 for the node's token) -- found 2026-09-24.
+      - "${COMMANDEM_NODE_PORT:-7375}:7375"
     environment:
       # The web bearer token (>= 32 chars). The phone authenticates with this,
       # or with a per-device token minted by `commandem pair`.
