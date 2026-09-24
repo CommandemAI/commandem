@@ -115,13 +115,34 @@ func withQuotaWait(base autopilot.TurnFunc, rule limitpolicy.Resolved, hooks quo
 				return result, session, cost, persistErr
 			}
 		}
-		if hooks.Log != nil {
-			hooks.Log("quota reset reached; resuming the refused turn")
+		// Resume the REFUSED turn's own session when the provider reported
+		// one. The limit can land mid-turn, after the agent already ran tools
+		// and built context; retrying with the pre-turn resumeID (empty on
+		// turn 1) re-sent the task into a brand-new session and discarded
+		// that work (2026-09-24: session 8f375191 refused at 18:40 after
+		// ~90s of tool use, and the 19:10 retry opened 296e41bb from
+		// scratch). The task is already in that session's history, so the
+		// retry sends a continuation rather than the task a second time.
+		retryTask, retryResume := task, resumeID
+		if session != "" {
+			retryTask, retryResume = quotaResumePrompt, session
 		}
-		retryResult, retrySession, retryCost, retryErr := base(ctx, task, resumeID)
+		if hooks.Log != nil {
+			if retryResume != "" {
+				hooks.Log(fmt.Sprintf("quota reset reached; resuming the refused turn in session %s", retryResume))
+			} else {
+				hooks.Log("quota reset reached; retrying the refused turn (no session to resume)")
+			}
+		}
+		retryResult, retrySession, retryCost, retryErr := base(ctx, retryTask, retryResume)
 		return retryResult, retrySession, cost + retryCost, retryErr
 	}
 }
+
+// quotaResumePrompt continues a turn a provider usage limit cut off. The
+// session already holds the task and any work done before the refusal.
+const quotaResumePrompt = "Your previous turn was interrupted by a provider usage limit, which has now reset. " +
+	"Continue the task from where you left off; do not restart work that is already done."
 
 // resolveDispatchAccount fails before spawn for an unknown Profile. Supported
 // providers always resolve an omitted name to the inherited "default" Profile
