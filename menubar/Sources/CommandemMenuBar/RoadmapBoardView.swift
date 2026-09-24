@@ -35,6 +35,7 @@ struct RoadmapBoardView: View {
     @AppStorage("commandem.plan.scope") private var scopeKey = "active"
     @State private var selectedCardID: String?
     @State private var committedRefs: Set<String> = []
+    @State private var planMutator: PlanMutator?
     @State private var needsYouCount = 0
     @State private var sourceErrors: [String: String] = [:]
     @State private var loadError: String?
@@ -587,29 +588,39 @@ struct RoadmapBoardView: View {
     private func toggleWeek(_ card: CommandemRoadmapBoard.Mission) async {
         guard !working else { return }
         working = true
-        let ref = "\(card.project)#\(card.index)"
+        let ref = PlanMutation.weekRef(project: card.project, index: card.index)
         let wasCommitted = committedRefs.contains(ref)
-        committedRefs = CommandemRoadmapBoard.replacingCommitment(
-            in: committedRefs, ref: ref, committed: !wasCommitted)
-        recomputeColumns()
-        let flag = wasCommitted ? "--uncommit" : "--commit"
-        let result = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                                  ["week", flag, ref, "--json"])
-        if result.ok {
+        let error = await submitPlanMutation(.commitment(!wasCommitted), to: card)
+        if let error {
+            actionOutcome = PlanActionOutcome(succeeded: false, message: error.message)
+            model.flash("Couldn't update Week for \(ref)")
+        } else {
             actionOutcome = PlanActionOutcome(
                 succeeded: true,
                 message: wasCommitted ? "Removed \(ref) from this week." : "Committed \(ref) to this week.")
             await refresh()
-        } else {
-            committedRefs = CommandemRoadmapBoard.replacingCommitment(
-                in: committedRefs, ref: ref, committed: wasCommitted)
-            recomputeColumns()
-            let detail = commandFailureDetail(result)
-            actionOutcome = PlanActionOutcome(
-                succeeded: false, message: "Week update failed for \(ref): \(detail)")
-            model.flash("Couldn't update Week for \(ref)")
         }
         working = false
+    }
+
+    // submitPlanMutation routes every Plan edit through the ONE typed mutation
+    // layer (PlanMutator): optimistic projection, per-project serialized write,
+    // id-resolved index, and exact rollback on failure.
+    private func submitPlanMutation(_ mutation: PlanMutation,
+                                    to card: CommandemRoadmapBoard.Mission) async -> PlanMutationError? {
+        let mutator = planMutator ?? PlanMutator(
+            state: PlanState(missions: cards, committed: committedRefs),
+            run: PlanMutator.liveRunner(commandemPath: model.commandemPath),
+            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath))
+        planMutator = mutator
+        mutator.onStateChange = nil
+        mutator.replaceState(PlanState(missions: cards, committed: committedRefs))
+        mutator.onStateChange = { next in
+            cards = next.missions
+            committedRefs = next.committed
+            recomputeColumns()
+        }
+        return await mutator.submit(mutation, to: card)
     }
 
     private func refresh() async {
@@ -674,21 +685,14 @@ struct RoadmapBoardView: View {
         guard !working,
               let card = cards.first(where: { $0.id == cardID }), card.status != status else { return }
         working = true
-        let priorCards = cards
-        cards = CommandemRoadmapBoard.replacingStatus(in: cards, id: cardID, with: status)
-        recomputeColumns()
-        let ok = await CommandemRoadmapBoard.move(commandemPath: model.commandemPath, card: card, to: status)
-        if ok {
+        let error = await submitPlanMutation(.status(status), to: card)
+        if let error {
+            actionOutcome = PlanActionOutcome(succeeded: false, message: error.message)
+        } else {
             actionOutcome = PlanActionOutcome(
                 succeeded: true,
                 message: "Moved \(card.project)#\(card.index) to \(boardLabel(status)).")
             await refresh()
-        } else {
-            cards = priorCards
-            recomputeColumns()
-            actionOutcome = PlanActionOutcome(
-                succeeded: false,
-                message: "Status update failed for \(card.project)#\(card.index); the previous status was restored.")
         }
         working = false
     }
