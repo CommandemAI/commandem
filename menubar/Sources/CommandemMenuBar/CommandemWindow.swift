@@ -414,6 +414,9 @@ struct CommandemWindowView: View {
     // "branch". User-chosen via Sidebar options -> Row status.
     @AppStorage("commandem.sidebarStatus") private var sidebarStatusRaw = "action"
     @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
+    /// Settings > Sidebar: show agent workbenches and research fixtures as
+    /// ordinary rows (default off -- see SidebarTree.rowHidden).
+    @AppStorage("commandem.sidebarShowInfra") private var sidebarShowInfra = false
     // The VS Code-style activity destination. Persisted manually (rather than
     // another @AppStorage subscription on this expensive window body) whenever
     // the user selects an icon. `sidebarCollapsed` owns panel visibility; the
@@ -665,6 +668,14 @@ struct CommandemWindowView: View {
 
     private func visible(_ ps: [CommandemProject]) -> [CommandemProject] {
         var out = showHidden ? ps : ps.filter { !hidden.contains($0.name) }
+        // Workbench/fixture hide applies HERE, the one path every layout reads
+        // (status sections, Pinned, smart groups, and the tag/group layouts).
+        // It used to live only in section(), so grouping the sidebar by tag or
+        // group skipped it -- tag mode even gave workbenches their own
+        // "agent-worktree" section (found 2026-09-24).
+        out = out.filter {
+            !SidebarTree.rowHidden($0, among: model.projects, search: search, showInfra: sidebarShowInfra)
+        }
         // Self-heal a stale focus: if the focused group no longer exists
         // (e.g. it was deleted), ignore it rather than blanking the list.
         if !focusGroup.isEmpty && availableGroups.contains(focusGroup) {
@@ -3274,7 +3285,7 @@ struct CommandemWindowView: View {
             guard let p = byName[name] else { return nil }
             // Same hide as the named sidebar (the rail has no search box, so
             // the search override never applies here).
-            if SidebarTree.rowHidden(p, among: model.projects, search: "") { return nil }
+            if SidebarTree.rowHidden(p, among: model.projects, search: "", showInfra: sidebarShowInfra) { return nil }
             return p
         }
     }
@@ -3341,7 +3352,9 @@ struct CommandemWindowView: View {
         // one still finds it, an orphan still shows). The parent project
         // carries a compact badge instead, and its context menu opens them --
         // the registry, locks, palette and dispatch are all unchanged.
-        let rows = projects.filter { !SidebarTree.rowHidden($0, among: model.projects, search: search) }
+        let rows = projects.filter {
+            !SidebarTree.rowHidden($0, among: model.projects, search: search, showInfra: sidebarShowInfra)
+        }
         if !rows.isEmpty {
             Section(title) {
                 ForEach(rows) { p in
