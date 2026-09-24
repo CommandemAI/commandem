@@ -153,7 +153,7 @@ struct ReceiptRow: View, Equatable {
                 Text(r.timestamp).font(.caption2).foregroundStyle(.secondary)
                 if let runID = r.run_id, !runID.isEmpty,
                    let url = URL(string: "commandem://replay/" + runID) {
-                    Link("Replay", destination: url).font(.caption)
+                    Link(ProductWorkspace.replay.title, destination: url).font(.caption)
                 }
             }
             Text(r.task)

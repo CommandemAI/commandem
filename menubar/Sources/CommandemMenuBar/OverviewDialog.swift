@@ -226,7 +226,7 @@ struct OverviewView: View {
                         Label("Health", systemImage: "stethoscope")
                     }
                     Button { onMonitor() } label: {
-                        Label("Monitor", systemImage: "antenna.radiowaves.left.and.right")
+                        Label(ProductWorkspace.monitor.title, systemImage: ProductWorkspace.monitor.systemImage)
                     }
                     Spacer()
                 }

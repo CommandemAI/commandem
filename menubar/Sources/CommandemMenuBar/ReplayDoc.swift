@@ -50,7 +50,7 @@ enum ReplayDoc {
 
     static func docText(_ snapshot: Snapshot, mode: ViewMode = .timeline) -> AttributedString {
         var out = AttributedString()
-        var heading = AttributedString("Replay · \(snapshot.run.project) · \(snapshot.run.phase)\n")
+        var heading = AttributedString("\(ProductWorkspace.replay.title) · \(snapshot.run.project) · \(snapshot.run.phase)\n")
         heading.font = .headline
         out += heading
         for event in snapshot.events.prefix(maxRows) {
@@ -140,7 +140,7 @@ struct ReplayView: View {
     let previewSnapshot: ReplayDoc.Snapshot?
     @Environment(\.dismiss) private var dismiss
     @State private var snapshot: ReplayDoc.Snapshot?
-    @State private var document = AttributedString("Loading Replay…")
+    @State private var document = AttributedString("Loading \(ProductWorkspace.replay.title)…")
     @State private var selectedEventID: String?
     @State private var mode: ReplayDoc.ViewMode = .timeline
     @State private var compareRunID: String
@@ -152,7 +152,7 @@ struct ReplayView: View {
         self.model = model; self.runID = runID
         self.previewSnapshot = previewSnapshot
         _snapshot = State(initialValue: previewSnapshot)
-        _document = State(initialValue: previewSnapshot.map { ReplayDoc.docText($0) } ?? AttributedString("Loading Replay…"))
+        _document = State(initialValue: previewSnapshot.map { ReplayDoc.docText($0) } ?? AttributedString("Loading \(ProductWorkspace.replay.title)…"))
         _selectedEventID = State(initialValue: previewSnapshot?.events.first?.id)
         _compareRunID = State(initialValue: compareRunID ?? "")
     }
@@ -244,7 +244,7 @@ struct ReplayView: View {
         let result = await CommandemExec.capture(commandemPath: model.commandemPath, args)
         loading = false
         guard let decoded = ReplayDoc.decode(Data(result.output.utf8)) else {
-            document = AttributedString(result.combined.isEmpty ? "Replay could not be loaded." : result.combined)
+            document = AttributedString(result.combined.isEmpty ? "\(ProductWorkspace.replay.title) could not be loaded." : result.combined)
             return
         }
         snapshot = decoded
