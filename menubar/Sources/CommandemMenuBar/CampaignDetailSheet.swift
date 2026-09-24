@@ -44,7 +44,7 @@ struct CampaignDetailSheet: View {
             Divider()
 
             VStack(alignment: .leading, spacing: 6) {
-                Text("Definition of done").font(.caption.weight(.semibold))
+                Text("Objectives").font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 TextEditor(text: $whyDraft)
                     .font(.callout)
@@ -53,7 +53,7 @@ struct CampaignDetailSheet: View {
                         .strokeBorder(Color.secondary.opacity(0.25)))
                 HStack {
                     Spacer()
-                    Button("Save definition") {
+                    Button("Save objectives") {
                         onSaveWhy(whyDraft.trimmingCharacters(in: .whitespacesAndNewlines))
                     }
                     .disabled(whyDraft == (campaign.why ?? ""))
