@@ -2867,6 +2867,11 @@ final class CommandemChat {
             if let id = ev.sidecarID, !id.isEmpty {
                 markSidecar(id, answer: ev.message ?? "sidecar failed", isError: true)
             }
+        case "notice":
+            // Informational only: never touches busy/loading or the queue.
+            // The proxy's drift alarm used to arrive as "error", which ended
+            // the turn locally while claude was still working.
+            if let t = ev.text ?? ev.message, !t.isEmpty { notice = t }
         case "ratelimit":
             guard let st = ev.rateStatus, !st.isEmpty else { break }
             rateLimit = RateLimit(

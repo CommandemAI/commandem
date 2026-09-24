@@ -1017,6 +1017,10 @@ var knownClaudeTypes = map[string]bool{
 	// be missing" wording wrongly implied a broken session (owner screenshot
 	// 2026-09-06, after upgrading to claude 2.1.263).
 	"tool_progress": true,
+	// claude 2.1.281 added command_lifecycle: the fate of each queued stdin
+	// message (queued/started/completed/cancelled/...). Informational; the
+	// turn's own frames already carry the content, so it maps to nothing.
+	"command_lifecycle": true,
 }
 
 // claudeEventType returns a line's top-level `type`, or "" if the line
@@ -2377,12 +2381,14 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 		if !unknownReported {
 			if typ := claudeEventType(raw); typ != "" && !knownClaudeTypes[typ] {
 				unknownReported = true
+				// A NOTICE, not an error: consumers treat "error" as turn-
+				// terminal, so an informational unknown frame mid-turn used
+				// to clear the app's busy state while claude kept working.
 				emit(ChatEvent{
-					Event: "error",
+					Event: "notice",
 					Ts:    time.Now().UTC().Format(time.RFC3339),
-					Message: fmt.Sprintf("chat: unrecognized claude event type %q "+
-						"(the claude CLI output schema may have changed); some "+
-						"chat updates may be missing", typ),
+					Text: fmt.Sprintf("claude emitted an unrecognized event type %q "+
+						"(CLI upgrade?); the turn continues, but that event is not shown", typ),
 				})
 			}
 		}

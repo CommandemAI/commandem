@@ -868,3 +868,38 @@ func TestMapClaudeEventReplaysThinkingBlocks(t *testing.T) {
 		t.Fatalf("thinking text = %q", evs[ti].Text)
 	}
 }
+
+// claude 2.1.281 emits command_lifecycle frames for every queued stdin
+// message. Unknown to the proxy, the first one tripped the drift alarm as an
+// "error" event, which the app treats as turn-terminal: it cleared busy while
+// claude kept working, so a later send's tier router restarted the session
+// mid-turn (owner screenshots 2026-09-24).
+func TestCommandLifecycleKnownAndIgnored(t *testing.T) {
+	raw := []byte(`{"type":"command_lifecycle","command_uuid":"c1","state":"queued","uuid":"u1","session_id":"s1"}`)
+	if !knownClaudeTypes[claudeEventType(raw)] {
+		t.Fatal("command_lifecycle must be known, else the drift alarm fires on every turn")
+	}
+	if evs := mapClaudeEvent(raw, time.Now()); len(evs) != 0 {
+		t.Fatalf("command_lifecycle should map to no events, got %+v", evs)
+	}
+}
+
+// The drift alarm must never emit a turn-terminal event.
+func TestDriftAlarmIsNonTerminalNotice(t *testing.T) {
+	in := strings.NewReader(`{"type":"brand_new_frame_type","session_id":"s1"}` + "\n")
+	var got []ChatEvent
+	var pending atomic.Int32
+	if _, err := pumpOutput(in, t.TempDir(), "p", "", func(e ChatEvent) { got = append(got, e) },
+		&pending, nil, nil, nil, nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 {
+		t.Fatalf("want exactly one drift event, got %+v", got)
+	}
+	if got[0].Event == "error" || got[0].Event == "result" {
+		t.Fatalf("drift alarm must not be turn-terminal, got event %q", got[0].Event)
+	}
+	if got[0].Event != "notice" || !strings.Contains(got[0].Text, "brand_new_frame_type") {
+		t.Fatalf("want a notice naming the type, got %+v", got[0])
+	}
+}
