@@ -159,17 +159,17 @@ unit_kind = "task"
 [[campaign]]
   title = "Absorb the vendor surfaces"
   why = "Route, never rebuild: fold Cowork/Design/nodes into one queue + attention view"
-  status = "next"
+  status = "done"
 
 [[campaign]]
   title = "Make unattended execution provably safe"
   why = "Safe unattended execution IS the pitch and it's the biggest real gap: the non-overridable denylist is claude-only (codex/gemini can opt into full-access) and self-documented as evadable by name. Done = one runtime-agnostic guardrail floor across claude/codex/gemini + real sandbox/network isolation for no-human runs + prompt-injection scanning on issue/PR ingestion, so the floor holds by construction, not by name."
-  status = "next"
+  status = "done"
 
 [[campaign]]
   title = "Solid, installable builds for the public release"
   why = "Reframed from 'unlock the OSS contributor base' -- moot now the app is private F&F. Keep the useful subset: quality CI on the private repo + a clean install path + Linux support only if an F&F member needs it. Dropped the public-distribution / goose-as-marketing rationale."
-  status = "next"
+  status = "done"
 
 [[campaign]]
   title = "Reach native parity across every surface"
@@ -7369,7 +7369,7 @@ unit_kind = "task"
   id = "m-3724e00d"
   design = "docs/design-545-privacy-suite.md"
   title = "Build the Privacy suite"
-  status = "now"
+  status = "done"
   note = "Trigger: the owner asked for both a sensitive-data/training safeguard and Incognito as one Privacy suite. Evidence: Private/Local Loadouts change routing but retain normal artifacts; the current Claude training warning is a stale universal claim; Commandem can inspect its own payloads but provider-native clients may read workspace files after launch. Mechanism: provider data use, egress, and local retention are independent boundaries, and prompt-only scanning cannot authorize an opaque client against a sensitive workspace. Change: build an evidence-backed Data Use Gate at one mandatory pre-spawn seam plus provider-aware Incognito artifact isolation/purge, joined by a Strict Privacy preset. Effect to prove: ineligible sensitive work never spawns a provider client, posture claims name current evidence and unknowns, and normal/crash Incognito sessions leave no Commandem-owned conversational artifacts."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
@@ -7643,7 +7643,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-47e164d5"
   title = "Chat images: double-click to zoom, spacing between stacked images"
-  status = "now"
+  status = "done"
   note = "Trigger: owner report 2026-09-23: images in chat can't be double-clicked to zoom and stacked images have no spacing. Evidence: settled tool images were NSTextAttachment runs followed by a bare newline with no paragraph spacing (measured laid-out gap 0.0pt); the attachment carried a .link that routed through the Markdown file opener (tool images live outside the project, so it fell back to VS Code); the image pane was a SwiftUI ScrollView with scaledToFit and no zoom. Probe finding: NSTextViewDelegate doubleClickedOn never fires because image attachments have no attachment cell under current TextKit (attachmentCell == nil), so a delegate fix would have shipped dead. Change: TranscriptTextView opens the original on a real double-click (reads AppKit's own selection of the attachment), 6pt paragraph gap, AppKit-hosted ZoomableImageView (pinch, double-click fit/100%, header zoom controls). Effect: gap test red at 0.0pt without the fix; real-event probe opens the original exactly once."
   issue = 0
 
