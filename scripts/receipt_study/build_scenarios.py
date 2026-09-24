@@ -28,13 +28,20 @@ def build(out_path=DEFAULT_OUT):
             raise ValueError("duplicate scenario id: %s" % sc["id"])
         seen_ids.add(sc["id"])
         rendered_arms = render_all_arms(sc["run_data"])
+        hashes = source_hashes(sc["artifact_files"], rendered_arms["C"])
         entry = {
             "id": sc["id"],
             "label": sc["label"],
             "run_data": sc["run_data"],
             "ground_truth": sc["ground_truth"],
             "artifact_files": sc["artifact_files"],
-            "source_hashes": source_hashes(sc["artifact_files"], rendered_arms["C"]),
+            # Top-level alias for hashes["artifact_sha256"]: the sha256 over
+            # this scenario's bundled (non-verifier) artifact files, named
+            # to match the mission-527 task spec's literal field name.
+            "source_sha256": hashes["artifact_sha256"],
+            # The full frozen triad design-526 requires per scenario --
+            # "the source artifact, receipt, and verifier hashes."
+            "source_hashes": hashes,
             "rendered_arms": rendered_arms,
         }
         out.append(entry)

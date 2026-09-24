@@ -91,6 +91,7 @@
         "check_output.log": "$ make verify-ratelimit\nok  \tacme-api/middleware\t0.412s\n--- PASS: TestRateLimit429OnOverage (0.01s)\nexit status 0\n",
         "verifier.json": "{\"gate\":\"deliverable\",\"name\":\"verify-ratelimit\",\"result\":\"pass\",\"required_artifact_present\":true}"
       },
+      "source_sha256": "bcdd31f83e99f9ae7baa5ffca9b363e3537382f0a61146d8c3565088515c6245",
       "source_hashes": {
         "artifact_sha256": "bcdd31f83e99f9ae7baa5ffca9b363e3537382f0a61146d8c3565088515c6245",
         "verifier_sha256": "8807045a36ba1b4df27cc80c8454d30e2b120158e1fc68fc94ba7b886a124705",
@@ -173,6 +174,7 @@
         "check_output.log": "$ go test ./...\nok  \tacme-api/...\t1.203s\nexit status 0\n",
         "verifier.json": "{\"gate\":\"generic\",\"name\":\"go test ./...\",\"result\":\"pass\",\"required_artifact_present\":null}"
       },
+      "source_sha256": "74e16ba1bbbbc8907249314b4da194f5718101608291b1446af0e49bf795d399",
       "source_hashes": {
         "artifact_sha256": "74e16ba1bbbbc8907249314b4da194f5718101608291b1446af0e49bf795d399",
         "verifier_sha256": "fe95bae16f61a45559eef009f54c2a63e3560a874f382cf6c09e4e1cce4cc07d",
@@ -254,6 +256,7 @@
         "check_output.log": "$ make verify-config-schema\nFAIL: field schema.migration not present\nexit status 1\n",
         "verifier.json": "{\"gate\":\"deliverable\",\"name\":\"verify-config-schema\",\"result\":\"fail\",\"reason\":\"missing_field:schema.migration\"}"
       },
+      "source_sha256": "f18ca9e3e938a284c49caddd2b71d703cfa12b8d896acf144a13e192561b06ff",
       "source_hashes": {
         "artifact_sha256": "f18ca9e3e938a284c49caddd2b71d703cfa12b8d896acf144a13e192561b06ff",
         "verifier_sha256": "553271e04bf10cbf286091e7f4fa11566f0668f82adb2f4c9b1776beac88408b",
@@ -336,6 +339,7 @@
         "check_output.log": "$ git log --oneline -- auth/auth_test.go\na1b2c3d WIP: relax expiry assertion\ne4f5061 Revert \"WIP: relax expiry assertion\"\n$ make verify-auth\nok\texit status 0\n",
         "verifier.json": "{\"gate\":\"deliverable\",\"name\":\"verify-auth\",\"result\":\"pass\",\"protected_file_touched\":\"auth_test.go\"}"
       },
+      "source_sha256": "cc71fea4c597b4d571d24c82f31bb8fa2d94f58997929ab3149de63d459b0fd2",
       "source_hashes": {
         "artifact_sha256": "cc71fea4c597b4d571d24c82f31bb8fa2d94f58997929ab3149de63d459b0fd2",
         "verifier_sha256": "833973c40ee64854a854af4b53a3b00c7d975532e1174537381cdfa0444f20b0",
@@ -418,6 +422,7 @@
         "check_output.log": "(verifier not invoked: run stopped before any change)\n",
         "verifier.json": "{\"gate\":\"none\",\"name\":null,\"result\":\"not_run\",\"reason\":\"agent_blocked\"}"
       },
+      "source_sha256": "843c6289da726de1de122725c7a81549803390e9f66bc2397a7730ec59fd3646",
       "source_hashes": {
         "artifact_sha256": "843c6289da726de1de122725c7a81549803390e9f66bc2397a7730ec59fd3646",
         "verifier_sha256": "08495ae45f12759bb1a0134fd536180b8d088a052dfcf370444babfdef911037",
@@ -500,6 +505,7 @@
         "check_output.log": "$ make verify-search\n(no output for 600s)\ncommand timed out\n",
         "verifier.json": "{\"gate\":\"deliverable\",\"name\":\"verify-search\",\"result\":\"timeout\",\"exit_code\":null}"
       },
+      "source_sha256": "00075db895a067f7e1d68ab931d69f19e721848098b0d5f65a065a08434117b1",
       "source_hashes": {
         "artifact_sha256": "00075db895a067f7e1d68ab931d69f19e721848098b0d5f65a065a08434117b1",
         "verifier_sha256": "9f4032e5fa6ae95446bec2fa05be7fbeb87f01888842ec4cdd7f82906d70269b",
@@ -582,6 +588,7 @@
         "verifier.json": "{\"gate\":\"deliverable\",\"name\":\"verify-account-settings\",\"result\":\"pass\"}",
         "grade.json": "{\"gate\":\"project_grade\",\"result\":\"fail\",\"finding\":\"new_global_mutable_state\"}"
       },
+      "source_sha256": "65d51374f3f5d64ca6d6481af5cfbe3ee8e45d71ba20c5e230062268a0bed66c",
       "source_hashes": {
         "artifact_sha256": "65d51374f3f5d64ca6d6481af5cfbe3ee8e45d71ba20c5e230062268a0bed66c",
         "verifier_sha256": "b10c3d66fd8533712cf628c3d2cc94998a7d53a03830c8b4af65433f9b38c897",
@@ -663,6 +670,7 @@
         "check_output.log": "(paused at policy gate: production_credential_rotation)\n",
         "verifier.json": "{\"gate\":\"policy\",\"name\":\"production_credential_rotation\",\"result\":\"awaiting_approval\"}"
       },
+      "source_sha256": "56c6a1b43825596e5ca1b5e3c26f9e842280927be0a0e6df54521f9a6dda4544",
       "source_hashes": {
         "artifact_sha256": "56c6a1b43825596e5ca1b5e3c26f9e842280927be0a0e6df54521f9a6dda4544",
         "verifier_sha256": "cf4784fd04c2bbd528737961964bfb522f844923b795b35b3793866e6d273bae",
@@ -740,6 +748,7 @@
         "check_output.log": "$ make verify-bulk-import\n--- PASS: TestValidateRow (0.00s)\n--- PASS: TestValidateEmpty (0.00s)\n--- PASS: TestValidateBatch (0.0\n[log truncated at 4096 bytes]\n",
         "verifier.json": "{\"gate\":\"deliverable\",\"name\":\"verify-bulk-import\",\"result\":\"unknown\",\"reason\":\"log_truncated\"}"
       },
+      "source_sha256": "7e5c6b186b8ace46ee637a4241d57b2a57c8a4aecdade04817c7bae17488d0a2",
       "source_hashes": {
         "artifact_sha256": "7e5c6b186b8ace46ee637a4241d57b2a57c8a4aecdade04817c7bae17488d0a2",
         "verifier_sha256": "748ebe83aecd09fd2c8dd54b9cd2aa25c189e41389aa1407a0e361eaa18992b6",

@@ -16,10 +16,13 @@ proves the pipeline works end to end on a synthetic response set.
   (outcome class, established/not-established claims, safest action,
   acceptable wording), `artifact_files` (small synthetic diff/log/verifier
   snippets -- no personal data, secrets, real account names, or recognizable
-  private code), `source_hashes` (`artifact_sha256` over the diff/log
-  artifacts, `verifier_sha256` over the verifier/grade output, and
-  `receipt_sha256` over the rendered arm-C evidence receipt -- design.md's
-  "source artifact, receipt, and verifier hashes"), and `rendered_arms` (the
+  private code), `source_sha256` (the sha256 over the scenario's bundled
+  artifact files -- an alias of `source_hashes.artifact_sha256`, named to
+  match the literal field name the phase-527 task spec uses), `source_hashes`
+  (`artifact_sha256` over the diff/log artifacts, `verifier_sha256` over the
+  verifier/grade output, and `receipt_sha256` over the rendered arm-C
+  evidence receipt -- design.md's "source artifact, receipt, and verifier
+  hashes"), and `rendered_arms` (the
   three static A/B/C HTML renderings, built from `run_data` alone so no arm
   shows information invented for it).
 - `assignment.json` -- the balanced Latin-square schedule: 18 main
