@@ -7684,6 +7684,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Second-read every card figure in the assessment against the PDF page before any slide cites it"
+    done = true
 
   [[mission.task]]
     title = "ImpossibleBench plain vs test-gated arms on Opus 5.5 after the Sonnet v3 run"

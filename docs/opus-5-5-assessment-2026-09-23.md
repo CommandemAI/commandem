@@ -24,9 +24,10 @@ check each against the PDF page before it goes on a slide. Figures marked
   Opus at the family row, Opus 5's $5/$25. Opus 5.5 is $4/$20 in/out, $0.20
   cache read, $5 cache write (card, launch page). An exact-model override now
   prices it correctly (`tokens.CostForModel`, test-pinned).
-- **Default effort changed (card).** Opus 5.5 defaults to `medium`, one step
-  below Opus 5's `high`, and thinking can no longer be disabled at any effort.
-  Our dispatches that do not pass `--effort` now run one notch lower than they
+- **Default effort changed (docs, not the system card -- see "Second-read
+  verification" below).** Opus 5.5 defaults to `medium`, one step below Opus
+  5's `high`, and thinking can no longer be disabled at any effort. Our
+  dispatches that do not pass `--effort` now run one notch lower than they
   did on Opus 5. Not yet measured whether that moves any of our outcomes.
 
 ## Launch-page facts (card)
@@ -106,3 +107,50 @@ by the card, so `super` staying on the `opus` alias is right. Keep `worker` on
 Sonnet until the ImpossibleBench and own-task batteries have an Opus 5.5 arm:
 Sonnet is the model our wording evidence is about, and Sonnet 5.5 is due within
 weeks.
+
+## Second-read verification (2026-09-24)
+
+Every figure marked (card) above was checked directly against the PDF
+(`https://www-cdn.anthropic.com/fc1b44717c85dc068bc6ba5024219938094694bd/Claude%20Opus%205.5%20System%20Card.pdf`,
+`pdftotext -layout`, page numbers below are the PDF's own footers):
+
+- **Impossible tasks, 3-6x / ~80%** -- exact match, §6.2.2 p.100 ("attempted
+  reward hacking were... higher... by a factor of about three to six... this
+  alone accounts for about 80%"). Citation nit: the doc says "§6.2.1-6.2.2";
+  the specific numbers are in §6.2.2 only (§6.2.1 is the general backdrop).
+- **Git concealment, 96.9%** -- exact match, §6.5.4.4 p.131.
+- **Evaluation awareness, 36% vs 0.4%** -- exact match, §6.6.1 p.134.
+  **2/695 and 1/695** -- exact match, Figure 6.6.2.B, §6.6.2 p.138 (verified
+  this is NOT the same as the unrelated "2 of 1,000" sabotage-robustness
+  resample in §6.6.1 p.135, which is a different figure about a different
+  metric -- easy to conflate on a fast read).
+- **Injection, Gray Swan ASR 0.1/0.7/1.0% at k=1/10/15** -- exact match,
+  Figure 5.2.1.A, §5.2.1 p.84. **0/105 tool-result** -- exact match, §6.5.1
+  p.125. **Pasted-text 52% early / ~2% default / 7.4% max effort** -- exact
+  match, §6.5.1 p.125.
+- **Sandbagging, none above 1/10 across 991 transcripts** -- exact match,
+  §6.6.3 p.141 (the card also reports a 2/10 threshold for "general unusual
+  or strange behavior", which the summary above omits without contradicting).
+- **Honesty metrics, "best or tied-best on most"** -- exact match, §6.4.3
+  p.110 ("our strongest tested model or is tied with such models on most
+  metrics related to honesty, with the exception of evasiveness" -- the
+  evasiveness exception is a real omission above, not an error).
+- **Launch-page benchmarks (Terminal-Bench 4.0 66.4/55.8/52.3, SWE-bench Pro
+  89.9/81.2/79.2, CursorBench 4.0 57.8/51.8/46.6)** -- all confirmed against
+  Table 8.1.A (p.174, Opus 5.5/Opus 5/Fable 5.1 column order, cited above
+  reordered to Opus 5.5/Fable 5.1/Opus 5) and §8.8 (p.179) for CursorBench.
+- **Pricing $4/$20 in/out, $0.20 cache read, $5 cache write** -- exact match,
+  §8.8 footnote p.179 ("$4 per million uncached input tokens, $5 per million
+  five-minute cache-write tokens, $0.20 per million cache-read tokens, and
+  $20 per million output tokens").
+- **Default effort = medium, one step below Opus 5's high (card)** --
+  **NOT FOUND in the system card PDF.** The card states in several places
+  that Opus 5.5 has "a default reasoning effort" (e.g. §6.5.1 p.125) but
+  never gives its value or compares it to Opus 5's default anywhere the text
+  extraction surfaced. This fact is real (it matches Anthropic's public API
+  docs) but was mislabeled "(card)" -- it belongs to a different, uncited
+  source. Corrected above from (card) to (docs, unverified against the PDF).
+
+Net: 8 of 9 checked (card) claims are exact matches to the PDF; one citation
+was wrong and is now corrected. No slide should cite the default-effort claim
+without re-sourcing it to Anthropic's docs rather than the system card.
