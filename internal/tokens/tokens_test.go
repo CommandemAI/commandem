@@ -144,3 +144,25 @@ func TestBuildSinceFilter(t *testing.T) {
 		t.Errorf("future since must yield no turns, got %+v", rep.Total)
 	}
 }
+
+// Opus 5.5 is priced below the Opus family row (Opus 5's $5/$25), so an exact
+// model override must win, including for a dated snapshot id, and must not
+// leak onto other Opus versions.
+func TestCostForModelOpus55Override(t *testing.T) {
+	in := Usage{Input: 1_000_000}
+	if got := CostForModel(in, "claude-opus-5-5"); got != 4 {
+		t.Errorf("opus 5.5 input = %v, want 4", got)
+	}
+	if got := CostForModel(Usage{Output: 1_000_000}, "claude-opus-5-5-20260922"); got != 20 {
+		t.Errorf("dated opus 5.5 output = %v, want 20", got)
+	}
+	if got := CostForModel(Usage{CacheRead: 1_000_000}, "claude-opus-5-5"); got != 0.2 {
+		t.Errorf("opus 5.5 cache read = %v, want 0.2", got)
+	}
+	if got := CostForModel(in, "claude-opus-5"); got != 5 {
+		t.Errorf("opus 5 must keep the family rate, got %v", got)
+	}
+	if got := CostForModel(in, "claude-sonnet-5"); got != 3 {
+		t.Errorf("sonnet must be unaffected, got %v", got)
+	}
+}
