@@ -756,6 +756,8 @@ func parseAgentRunDetail(r io.Reader, projectName, account string,
 				if ev.Tool == "Write" && isPlanFile(ev.FilePath) {
 					d.planFile = ev.FilePath
 				}
+			case "tool_result":
+				ScreenForInjection(projectName, "tool_result", ev.Text)
 			case "plan":
 				d.planText = ev.Text
 			case "ratelimit":

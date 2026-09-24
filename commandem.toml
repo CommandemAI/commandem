@@ -7770,9 +7770,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-7a4a2e59"
   title = "Continuous injection monitoring on live dispatched runs (vs offline red-team batteries only)"
-  status = "next"
+  status = "now"
   note = "Trigger: the 2026-09-24/25 strengthen-guardrails reviews found Commandem injection defenses are all OFFLINE, pre-deployment battery tests -- internal/redteam guardrail-escape-rate corpus, the VAKRA program, the A2A-B1/B2 release-gate batteries -- and nothing watches a LIVE dispatched autopilot/chat run actual tool-result, board, or a2a content for injection signs as they happen. The guide names continuous monitoring as a distinct practice from red-teaming for exactly this reason: a battery proves the defense held on its corpus, not that it is holding on today real traffic. Mechanism, scoped to DETECTION only (no new enforcement authority -- the existing RiskyToolDenylist/CapBroker stay the actual backstop, per the no-scope-creep discipline): a free, deterministic first-pass pattern screen (the same known-marker-list approach authfail.go already uses for auth-failure classification) over tool-result/board/a2a content flowing into an unattended run, logging a flagged hit to a durable record the way policy_audit.jsonl already does -- visibility, never blocking, never a silent cloud-quota spend. A labelled corpus with an accuracy floor is required before this ships as anything beyond a log line, per the scored-evals-not-vibes precedent; confirmed real hits should feed back into the existing redteam corpus so the offline battery grows from real incidents over time."
   issue = 0
+
+  [[mission.comment]]
+    text = "Shipped the first slice (detection + logging only; no new enforcement authority): ScreenForInjection (internal/agents/injectionwatch.go) reuses internal/injectscan's existing deterministic regex detector (already used for issue/PR ingestion screening) rather than duplicating authfail.go's marker-list style as a second vocabulary -- disclosed deviation, same free/no-LLM-call spirit. Logs each hit to injection_watch.jsonl (support.Path + store.AppendLine, mirroring policy_audit.jsonl's appendAudit pattern). Wired at three choke points: claude unattended turns (parseAgentRunDetail's tool_result case), non-claude unattended turns (headlessAgentTurn's emit closure), and A2A peer messages drained in cmd/commandem/autopilot.go's Steer hook. Board notes converge into the tool_result path via the MCP board tool, so they are covered there rather than with a separate choke point. Test: TestInjectionScreenLogsKnownMarkersOnly. STILL OPEN, NOT DONE: the labelled-corpus accuracy-floor validation (scored-evals-not-vibes precedent) the mission's own note requires before a hit becomes anything beyond a log line -- explicitly deferred, not attempted in this slice."
+    at = "2026-09-24T22:45:53Z"
 
 [[mission]]
   id = "m-dc1147ae"

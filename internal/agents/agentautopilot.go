@@ -86,6 +86,8 @@ func headlessAgentTurn(ctx context.Context, agent TurnAgent, project, workingDir
 			// Token totals for the run receipt: cost is zero under a
 			// subscription, so usage is the only size signal there.
 			TallyFrom(ctx).Add(int64(e.PromptTokens), int64(e.OutputTokens))
+		case "tool_result":
+			ScreenForInjection(opts.Project, "tool_result", e.Text)
 		case "error":
 			turnErr = e.Message
 		}
