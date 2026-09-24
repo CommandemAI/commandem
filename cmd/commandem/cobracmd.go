@@ -474,6 +474,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("all", false, "Execute every awaiting-approval AgentRun.")
 				fs.String("run", "", "Execute exactly this AgentRun id.")
 				fs.Bool("force", false, "Execute even if the project's checks are failing.")
+				fs.Bool("in-place", false, "Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock).")
 			}, cmdApprove)),
 		leafCobra("approvals", "List pending tool approvals across all live chats (cross-project inbox).",
 			func(fs *pflag.FlagSet) {
@@ -684,6 +685,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("receipts", false, "List recent finished-run receipts (cost/duration/reason/branch) instead of the queue.")
 				fs.Bool("md", false, "With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).")
 				fs.Bool("timeline", false, "Run observability (phase 382): lanes grouped by dispatch kind with per-run turns/cost/verify-fails/branch-grade; `queue --timeline <run-id>` for one run's detail.")
+				fs.String("run", "", "Show exactly this local run, including its full plan (no fleet pull). With --json: {\"run\": {...}}.")
 			}, cmdQueue),
 		leafCobra("evidence <run-id>", "Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.",
 			func(fs *pflag.FlagSet) {

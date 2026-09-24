@@ -1,0 +1,124 @@
+package main
+
+import (
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/agents"
+)
+
+// approveFixture registers a git-backed project and a fake claude that
+// records its working directory and prompt, then edits a file there.
+func approveFixture(t *testing.T) (projectDir, cwdLog, argsLog string) {
+	t.Helper()
+	projectDir = roleFixture(t, "")
+	for _, args := range [][]string{
+		{"init", "-q"}, {"config", "user.email", "t@example.com"}, {"config", "user.name", "t"},
+		{"add", "."}, {"commit", "-qm", "init"},
+	} {
+		c := exec.Command("git", args...)
+		c.Dir = projectDir
+		if out, err := c.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	binDir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(binDir, "ps"), []byte("#!/bin/sh\nprintf 'fixture-process-start\\n'\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", binDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	t.Setenv("COMMANDEM_AGENT_MEM_MB", "0")
+	cwdLog = filepath.Join(t.TempDir(), "cwd")
+	argsLog = filepath.Join(t.TempDir(), "args")
+	script := "#!/bin/sh\npwd -P > '" + cwdLog + "'\nprintf '%s\\n' \"$@\" > '" + argsLog + "'\n" +
+		"echo changed > agent-output.txt\n" +
+		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"done\",\"session_id\":\"s1\",\"total_cost_usd\":0.01}'\n"
+	bin := filepath.Join(binDir, "claude-fixture")
+	if err := os.WriteFile(bin, []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+	return projectDir, cwdLog, argsLog
+}
+
+// 2026-09-24: Approve & Execute from the app failed with "an agent (chat) is
+// already running" because the owner's open chat on the project held its
+// lock, and approval executed in that same directory. It also ran the bare
+// task, so the reviewed plan never reached the executing agent. An approved
+// run must execute in an isolated worktree, WITH the plan, even while a
+// chat holds the project.
+func TestApproveExecutesThePlanInAWorktreeWhileAChatHoldsTheProject(t *testing.T) {
+	projectDir, cwdLog, argsLog := approveFixture(t)
+	realProject, _ := filepath.EvalSymlinks(projectDir)
+	release, err := agents.Acquire(projectDir, "role-fixture", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "approve-wt-1", Project: "role-fixture", Task: "do the thing",
+		Plan: "STEP ONE: the reviewed plan marker", Phase: agents.AwaitingApproval, Mode: "acceptEdits"}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeRun(context.Background(), store, run, true); err != nil {
+		t.Fatalf("execute: %v (run err %q)", err, run.Err)
+	}
+	cwd, _ := os.ReadFile(cwdLog)
+	if got := strings.TrimSpace(string(cwd)); got == "" || got == realProject {
+		t.Fatalf("agent ran in %q, want an isolated worktree (project %q)", got, realProject)
+	}
+	args, _ := os.ReadFile(argsLog)
+	if !strings.Contains(string(args), "STEP ONE: the reviewed plan marker") ||
+		!strings.Contains(string(args), "APPROVED PLAN") {
+		t.Fatalf("approved plan never reached the agent; args:\n%s", args)
+	}
+	if run.Phase != agents.Done || run.WorktreeBranch == "" {
+		t.Fatalf("phase %q branch %q, want done with a review branch", run.Phase, run.WorktreeBranch)
+	}
+	if _, err := os.Stat(filepath.Join(projectDir, "agent-output.txt")); !os.IsNotExist(err) {
+		t.Fatal("agent edited the project checkout instead of its worktree")
+	}
+}
+
+// --in-place keeps the old behavior (and so still hits the lock).
+func TestApproveInPlaceStillRespectsTheProjectLock(t *testing.T) {
+	projectDir, _, _ := approveFixture(t)
+	release, err := agents.Acquire(projectDir, "role-fixture", "chat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	store, _ := agents.LoadStore()
+	run := &agents.AgentRun{RunID: "approve-inplace-1", Project: "role-fixture", Task: "t",
+		Plan: "p", Phase: agents.AwaitingApproval, Mode: "acceptEdits"}
+	_ = store.PutRun(run)
+	if err := executeRun(context.Background(), store, run, false); err == nil ||
+		!strings.Contains(err.Error(), "already running") {
+		t.Fatalf("in-place execute beside a held lock: err = %v", err)
+	}
+}
+
+func TestPlanExecutionTaskLabelsHonestly(t *testing.T) {
+	if got := approvedPlanTask("task", ""); got != "task" {
+		t.Fatalf("empty plan must leave the task unchanged: %q", got)
+	}
+	human := approvedPlanTask("task", "the plan")
+	if !strings.Contains(human, "reviewed and approved by the owner") || !strings.Contains(human, "the plan") {
+		t.Fatalf("human-approved: %q", human)
+	}
+	auto := planExecutionTask("task", "the plan", false)
+	if strings.Contains(auto, "approved by the owner") || !strings.Contains(auto, "not human-reviewed") {
+		t.Fatalf("auto-executed plan must not claim owner approval: %q", auto)
+	}
+}

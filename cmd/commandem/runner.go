@@ -824,7 +824,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		},
 		Log: func(message string) { logf("run %s: %s", run.RunID, message) },
 	})
-	execTask, execResume := run.Task, ""
+	execTask, execResume := planExecutionTask(run.Task, out, false), ""
 	if run.SessionID != "" {
 		execTask, execResume = "Please continue where you left off after the provider quota reset.", run.SessionID
 	}

@@ -492,6 +492,7 @@ Execute the plan a prior `ask` stored, or runner-awaiting runs.
 |---|---|
 | `--all` | Execute every awaiting-approval AgentRun. |
 | `--force` | Execute even if the project's checks are failing. |
+| `--in-place` | Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock). |
 | `--run` | Execute exactly this AgentRun id. |
 
 ### `commandem ask [flags] <pattern> <task...>`
@@ -1077,6 +1078,7 @@ List queued/in-flight/finished runner runs.
 | `--md` | With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run). |
 | `--prune` | Drop terminal runs (done/failed/killed) - in-flight kept - then list. |
 | `--receipts` | List recent finished-run receipts (cost/duration/reason/branch) instead of the queue. |
+| `--run` | Show exactly this local run, including its full plan (no fleet pull). With --json: {"run": {...}}. |
 | `--timeline` | Run observability (phase 382): lanes grouped by dispatch kind with per-run turns/cost/verify-fails/branch-grade; `queue --timeline <run-id>` for one run's detail. |
 | `--watch` | Live monitor: re-render the queue every 2s until Ctrl-C (P6 run monitor). |
 

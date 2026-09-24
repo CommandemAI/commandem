@@ -1690,11 +1690,11 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	allRuns, _ := cmd.Flags().GetBool("all")
 	runID, _ := cmd.Flags().GetString("run")
 	force, _ := cmd.Flags().GetBool("force")
+	inPlace, _ := cmd.Flags().GetBool("in-place")
 
-	// AgentRun aggregated-approval path (runner output). The legacy
-	// single-pattern State path below is byte-unchanged.
+	// AgentRun aggregated-approval path (runner output).
 	if allRuns || runID != "" {
-		return approveRuns(allRuns, runID)
+		return approveRuns(allRuns, runID, inPlace)
 	}
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem approve` requires a single project pattern (or --run/--all).")
@@ -1729,15 +1729,35 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	_ = agentStore.Set(st)
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
+	// Same two fixes as the runner path (executeRun): run in an isolated
+	// worktree unless --in-place, and execute the reviewed plan, not the
+	// bare task.
+	runDir := cfg.WorkingDir
+	var wt *worktree.Worktree
+	if !inPlace {
+		w, werr := worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+		if werr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: isolated worktree: %v (retry with --in-place)\n", werr)
+			st.Phase = agents.Planned
+			_ = agentStore.Set(st)
+			return 1
+		}
+		wt, runDir = w, w.Dir
+		fmt.Printf("commandem: executing in isolated worktree %s (branch %s)\n", w.Dir, w.Branch)
+	}
+	execTask := approvedPlanTask(st.Task, agents.ResolveStoredPlan(st.Plan, os.ReadFile))
 	var out string
 	var runErr error
 	adapter, runErr := resolveAutopilotAgent(st.Agent)
 	if runErr == nil {
 		if adapter == nil {
-			out, _, runErr = agents.Execute(ctx, cfg.WorkingDir, st.Task, "", st.Model, st.Effort, resolveMemLimit(cfg))
+			out, _, runErr = agents.Execute(ctx, runDir, execTask, "", st.Model, st.Effort, resolveMemLimit(cfg))
 		} else {
-			out, _, _, runErr = agents.UnattendedTurn(ctx, adapter, cfg.Name, cfg.WorkingDir, st.Model, st.Effort, st.Task, "")
+			out, _, _, runErr = agents.UnattendedTurn(ctx, adapter, cfg.Name, runDir, st.Model, st.Effort, execTask, "")
 		}
+	}
+	if wt != nil {
+		presentWorktree(wt, "commandem approve: "+shorten(st.Task, 50))
 	}
 	if runErr != nil {
 		st.Phase = agents.Failed

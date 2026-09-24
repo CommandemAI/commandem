@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/roles"
 	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/workspace"
+	"github.com/Scarcrux/commandem/internal/worktree"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +33,7 @@ import (
 // gate holds: only awaiting-approval runs are eligible - a queued or
 // already-executed run is refused, nothing executes that wasn't
 // planned and explicitly approved here.
-func approveRuns(all bool, runID string) int {
+func approveRuns(all bool, runID string, inPlace bool) int {
 	store, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -75,7 +76,7 @@ func approveRuns(all bool, runID string) int {
 			break
 		}
 		fmt.Printf("commandem: executing run %s (%s, write permission)...\n", r.RunID, r.Project)
-		if err := executeRun(ctx, store, r); err != nil {
+		if err := executeRun(ctx, store, r, !inPlace); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: run %s failed: %v\n", r.RunID, err)
 			failed++
 			continue
@@ -94,7 +95,15 @@ func approveRuns(all bool, runID string) int {
 // permission. Phase transitions are committed BEFORE the spawn
 // (crash-safe, the commandem-next discipline); RiskyToolDenylist
 // applies inside agents.Execute exactly as everywhere else.
-func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) error {
+//
+// isolate (the default; `approve --in-place` turns it off) runs the approved
+// plan in a throwaway git worktree on a fresh branch, like autopilot and
+// runner --worktree. Two reasons, both observed 2026-09-24: an open chat on
+// the project holds the per-project agent lock on its working dir, so an
+// in-place Approve from the app ALWAYS failed with "an agent (chat) is
+// already running" while the owner was talking to it; and an approved run's
+// changes belong on a reviewable branch, not in the tree the chat is editing.
+func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, isolate bool) error {
 	cfg := projectByName(r.Project)
 	if cfg == nil {
 		r.Phase = agents.Failed
@@ -103,6 +112,33 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 		_ = store.PutRun(r) // best-effort; already returning failure
 		return fmt.Errorf("execute failed: %s", r.Err)
 	}
+	runDir := cfg.WorkingDir
+	var wt *worktree.Worktree
+	if isolate {
+		w, werr := worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+		if werr != nil {
+			r.Phase = agents.Failed
+			r.Err = "isolated worktree: " + werr.Error() + " (retry with --in-place to run in the project directory)"
+			r.EndedAt = time.Now().UTC()
+			_ = store.PutRun(r)
+			return fmt.Errorf("execute failed: %s", r.Err)
+		}
+		wt, runDir = w, w.Dir
+		fmt.Printf("commandem: run %s: executing in isolated worktree %s (branch %s)\n", r.RunID, w.Dir, w.Branch)
+	}
+	// finishWorktree commits whatever the agent changed onto the branch and
+	// keeps it for review (or discards an empty one). It runs on success AND
+	// failure: a verify-failed branch is exactly the partial diff to inspect.
+	finishWorktree := func() {
+		if wt == nil {
+			return
+		}
+		if stat := presentWorktree(wt, "commandem approve: "+shorten(r.Task, 50)); stat != "" {
+			r.WorktreeBranch = wt.Branch
+		}
+		wt = nil
+	}
+	defer finishWorktree()
 	r.Phase = agents.Executing
 	r.PID = os.Getpid()
 	r.ProcStarted = agents.ProcLstart(os.Getpid())
@@ -137,10 +173,10 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 			func(active roleRow) autopilot.TurnFunc {
 				return func(ctx context.Context, task, resume string) (string, string, float64, error) {
 					if adapter == nil {
-						return agents.ExecuteTurnWithAccount(ctx, cfg.WorkingDir, task, r.Mode, active.Model,
+						return agents.ExecuteTurnWithAccount(ctx, runDir, task, r.Mode, active.Model,
 							r.Effort, resolveMemLimit(cfg), active.Account, active.accountHome)
 					}
-					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, cfg.WorkingDir,
+					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir,
 						active.Model, r.Effort, task, resume, active.Account, active.accountHome)
 				}
 			},
@@ -151,19 +187,20 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 				return store.PutRun(r)
 			},
 			func(message string) { fmt.Fprintf(os.Stderr, "commandem: run %s: %s\n", r.RunID, message) })
-		out, sessionID, cost, xerr = turn(ctx, r.Task, "")
+		out, sessionID, cost, xerr = turn(ctx, approvedPlanTask(r.Task, agents.ResolveStoredPlan(r.Plan, os.ReadFile)), "")
 		r.Account = failover.Account
 		r.FailoverFrom = failover.FailoverFrom
 		r.QuotaResetAt = firstNonEmpty(r.QuotaResetAt, failover.QuotaResetAt)
 	}
 	if xerr == nil && r.VerifyCmd != "" {
 		check := exec.CommandContext(ctx, "sh", "-c", r.VerifyCmd)
-		check.Dir = cfg.WorkingDir
+		check.Dir = runDir
 		if output, err := check.CombinedOutput(); err != nil {
 			xerr = fmt.Errorf("verify failed: %w: %s", err, output)
 		}
 	}
 	r.EndedAt = time.Now().UTC()
+	finishWorktree()
 	if xerr != nil {
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()
@@ -194,6 +231,32 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun) er
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
 	})
+}
+
+// approvedPlanTask is the execution prompt for an approved plan. Before
+// 2026-09-24 every approve path executed the ORIGINAL task in a fresh
+// session: the plan the owner reviewed never reached the executing agent, so
+// approval authorized one thing and the run could do another. The plan now
+// rides in the prompt, labelled as reviewed, with an explicit instruction to
+// report rather than silently diverge.
+//
+// humanApproved labels the plan honestly: the runner's --auto-execute path
+// also carries its plan forward, but nobody reviewed it, so it must not be
+// presented to the agent as owner-approved.
+func approvedPlanTask(task, plan string) string { return planExecutionTask(task, plan, true) }
+
+func planExecutionTask(task, plan string, humanApproved bool) string {
+	plan = strings.TrimSpace(plan)
+	if plan == "" {
+		return task
+	}
+	label := "APPROVED PLAN (reviewed and approved by the owner)"
+	if !humanApproved {
+		label = "PLAN (produced by this run's planning turn; auto-executed, not human-reviewed)"
+	}
+	return task + "\n\n--- " + label + " ---\n" + plan +
+		"\n--- END PLAN ---\n\nImplement the plan above. Follow it; if a step " +
+		"proves wrong or impossible, say which and why instead of silently doing something else."
 }
 
 // cmdEnqueue records a cross-project agent task as a queued AgentRun.
@@ -461,6 +524,9 @@ func cmdQueue(cmd *cobra.Command, args []string) int {
 		}
 		return queueTimeline(runID, jsonOut)
 	}
+	if one, _ := cmd.Flags().GetString("run"); one != "" {
+		return queueShowRun(one, jsonOut)
+	}
 	if showReceipts {
 		md, _ := cmd.Flags().GetBool("md")
 		return printReceipts(jsonOut, md)
@@ -469,6 +535,43 @@ func cmdQueue(cmd *cobra.Command, args []string) int {
 		return watchQueue()
 	}
 	return queueOnce(jsonOut, prune)
+}
+
+// queueShowRun prints one LOCAL run with its full plan. It is the narrow read
+// the app's plan card uses: the full queue listing pulls every fleet node
+// (seconds when a node is unreachable) and every run, and the stream snapshot
+// deliberately carries no plan text (it ticks every 3s for every project).
+// A plan that only points at a plans/*.md file is resolved to the file.
+func queueShowRun(runID string, jsonOut bool) int {
+	store, err := agents.LoadStore()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	r := store.GetRun(runID)
+	if r == nil {
+		fmt.Fprintf(os.Stderr, "commandem: no run %q.\n", runID)
+		return 1
+	}
+	shown := *r
+	shown.Plan = agents.ResolveStoredPlan(r.Plan, os.ReadFile)
+	if jsonOut {
+		b, err := json.MarshalIndent(map[string]any{"run": shown}, "", "  ")
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 1
+		}
+		fmt.Println(string(b))
+		return 0
+	}
+	fmt.Printf("run %s  %s  %s\n\ntask: %s\n", shown.RunID, shown.Project, shown.Phase, shown.Task)
+	if shown.Plan != "" {
+		fmt.Printf("\nplan:\n%s\n", shown.Plan)
+	}
+	if shown.Err != "" {
+		fmt.Printf("\nerror: %s\n", shown.Err)
+	}
+	return 0
 }
 
 // fleetQueueTimeout bounds how long a `commandem queue` render waits on remote
