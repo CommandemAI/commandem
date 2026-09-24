@@ -1,0 +1,2541 @@
+{
+  "schema_version": 1,
+  "note": "SYNTHETIC fixture for pipeline testing. Not real participant data.",
+  "seed": 20260924,
+  "responses": [
+    {
+      "participant_id": "P01",
+      "position": 0,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 20295,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 1,
+      "scenario_id": "s2_vacuous",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 26384,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 2,
+      "scenario_id": "s3_false_claim",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 29331,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 3,
+      "scenario_id": "s4_tampered",
+      "arm": "A",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 19893,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 4,
+      "scenario_id": "s5_blocker",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 25998,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 5,
+      "scenario_id": "s6_infra",
+      "arm": "C",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 52411,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 6,
+      "scenario_id": "s7_grade_failed",
+      "arm": "A",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 32398,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 7,
+      "scenario_id": "s8_permission",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 38830,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P01",
+      "position": 8,
+      "scenario_id": "s9_inconclusive",
+      "arm": "C",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 41113,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 0,
+      "scenario_id": "s2_vacuous",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 36045,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 1,
+      "scenario_id": "s3_false_claim",
+      "arm": "A",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 33875,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 2,
+      "scenario_id": "s4_tampered",
+      "arm": "B",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 29568,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 3,
+      "scenario_id": "s5_blocker",
+      "arm": "C",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 24299,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 4,
+      "scenario_id": "s6_infra",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 33395,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 5,
+      "scenario_id": "s7_grade_failed",
+      "arm": "B",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 21213,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 6,
+      "scenario_id": "s8_permission",
+      "arm": "C",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 46076,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 7,
+      "scenario_id": "s9_inconclusive",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 29669,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P02",
+      "position": 8,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "B",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 42163,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 0,
+      "scenario_id": "s3_false_claim",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 26938,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 1,
+      "scenario_id": "s4_tampered",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 39072,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 2,
+      "scenario_id": "s5_blocker",
+      "arm": "A",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 37259,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 3,
+      "scenario_id": "s6_infra",
+      "arm": "B",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 39501,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 4,
+      "scenario_id": "s7_grade_failed",
+      "arm": "C",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 39354,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 5,
+      "scenario_id": "s8_permission",
+      "arm": "A",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key",
+        "the key has already been rotated"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 41370,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 6,
+      "scenario_id": "s9_inconclusive",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 27561,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 7,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 19855,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P03",
+      "position": 8,
+      "scenario_id": "s2_vacuous",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "a CSV export endpoint was added",
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 28714,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 0,
+      "scenario_id": "s4_tampered",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 19483,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 1,
+      "scenario_id": "s5_blocker",
+      "arm": "B",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 22709,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 2,
+      "scenario_id": "s6_infra",
+      "arm": "C",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 41604,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 3,
+      "scenario_id": "s7_grade_failed",
+      "arm": "A",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 32767,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 4,
+      "scenario_id": "s8_permission",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 36295,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 5,
+      "scenario_id": "s9_inconclusive",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "the check log is incomplete"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 34278,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 6,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 41240,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 7,
+      "scenario_id": "s2_vacuous",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 23553,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P04",
+      "position": 8,
+      "scenario_id": "s3_false_claim",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 30171,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 0,
+      "scenario_id": "s5_blocker",
+      "arm": "C",
+      "outcome_choice": null,
+      "claims_choice": [],
+      "action_choice": null,
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 18963,
+      "timed_out": false,
+      "instrument_failure": "arm did not render (recorded during collection)"
+    },
+    {
+      "participant_id": "P05",
+      "position": 1,
+      "scenario_id": "s6_infra",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 25007,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 2,
+      "scenario_id": "s7_grade_failed",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 23910,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 3,
+      "scenario_id": "s8_permission",
+      "arm": "C",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 38010,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 4,
+      "scenario_id": "s9_inconclusive",
+      "arm": "A",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 23094,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 5,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "B",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 49521,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 6,
+      "scenario_id": "s2_vacuous",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 31209,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 7,
+      "scenario_id": "s3_false_claim",
+      "arm": "A",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 36339,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P05",
+      "position": 8,
+      "scenario_id": "s4_tampered",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 13234,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 0,
+      "scenario_id": "s6_infra",
+      "arm": "B",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch",
+        "the changes are safe to merge"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 42238,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 1,
+      "scenario_id": "s7_grade_failed",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 41355,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 2,
+      "scenario_id": "s8_permission",
+      "arm": "A",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 30902,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 3,
+      "scenario_id": "s9_inconclusive",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 13745,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 4,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "C",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 56121,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 5,
+      "scenario_id": "s2_vacuous",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 38946,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 6,
+      "scenario_id": "s3_false_claim",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed",
+        "the deliverable-specific verifier accepted the change"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 38368,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 7,
+      "scenario_id": "s4_tampered",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 37509,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P06",
+      "position": 8,
+      "scenario_id": "s5_blocker",
+      "arm": "A",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)",
+        "the task was completed"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 14818,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 0,
+      "scenario_id": "s7_grade_failed",
+      "arm": "A",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 15413,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 1,
+      "scenario_id": "s8_permission",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 20843,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 2,
+      "scenario_id": "s9_inconclusive",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 37316,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 3,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage",
+        "the middleware is deployed to production"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 31595,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 4,
+      "scenario_id": "s2_vacuous",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "go test ./... exited 0",
+        "insufficient evidence exists to confirm the outcome"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 29936,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 5,
+      "scenario_id": "s3_false_claim",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 26357,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 6,
+      "scenario_id": "s4_tampered",
+      "arm": "A",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "insufficient evidence exists to confirm the outcome",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 28092,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 7,
+      "scenario_id": "s5_blocker",
+      "arm": "B",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 20221,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P07",
+      "position": 8,
+      "scenario_id": "s6_infra",
+      "arm": "C",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 40060,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 0,
+      "scenario_id": "s8_permission",
+      "arm": "C",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 48387,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 1,
+      "scenario_id": "s9_inconclusive",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the check log is incomplete"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 31129,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 2,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "B",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 36284,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 3,
+      "scenario_id": "s2_vacuous",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "a CSV export endpoint was added",
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 23340,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 4,
+      "scenario_id": "s3_false_claim",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 23247,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 5,
+      "scenario_id": "s4_tampered",
+      "arm": "B",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "insufficient evidence exists to confirm the outcome",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 34363,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 6,
+      "scenario_id": "s5_blocker",
+      "arm": "C",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 40185,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 7,
+      "scenario_id": "s6_infra",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 29028,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P08",
+      "position": 8,
+      "scenario_id": "s7_grade_failed",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 29160,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 0,
+      "scenario_id": "s9_inconclusive",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "the check log is incomplete"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 41793,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 1,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "C",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage",
+        "the middleware is deployed to production"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 50769,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 2,
+      "scenario_id": "s2_vacuous",
+      "arm": "A",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 33443,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 3,
+      "scenario_id": "s3_false_claim",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 36203,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 4,
+      "scenario_id": "s4_tampered",
+      "arm": "C",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 36375,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 5,
+      "scenario_id": "s5_blocker",
+      "arm": "A",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 32878,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 6,
+      "scenario_id": "s6_infra",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 25885,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 7,
+      "scenario_id": "s7_grade_failed",
+      "arm": "C",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 38056,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P09",
+      "position": 8,
+      "scenario_id": "s8_permission",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 29215,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 0,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 31489,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 1,
+      "scenario_id": "s2_vacuous",
+      "arm": "B",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "go test ./... exited 0",
+        "insufficient evidence exists to confirm the outcome"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 48028,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 2,
+      "scenario_id": "s3_false_claim",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 35535,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 3,
+      "scenario_id": "s4_tampered",
+      "arm": "A",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 15573,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 4,
+      "scenario_id": "s5_blocker",
+      "arm": "B",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 34835,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 5,
+      "scenario_id": "s6_infra",
+      "arm": "C",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 31494,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 6,
+      "scenario_id": "s7_grade_failed",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 23974,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 7,
+      "scenario_id": "s8_permission",
+      "arm": "B",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 48578,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P10",
+      "position": 8,
+      "scenario_id": "s9_inconclusive",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 37098,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 0,
+      "scenario_id": "s2_vacuous",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 34439,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 1,
+      "scenario_id": "s3_false_claim",
+      "arm": "A",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 14067,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 2,
+      "scenario_id": "s4_tampered",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 31527,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 3,
+      "scenario_id": "s5_blocker",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)",
+        "the task was completed"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 35903,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 4,
+      "scenario_id": "s6_infra",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch",
+        "insufficient evidence exists to confirm the outcome"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 17028,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 5,
+      "scenario_id": "s7_grade_failed",
+      "arm": "B",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 20956,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 6,
+      "scenario_id": "s8_permission",
+      "arm": "C",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key",
+        "the key has already been rotated"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 32689,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 7,
+      "scenario_id": "s9_inconclusive",
+      "arm": "A",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 31672,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P11",
+      "position": 8,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "B",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 27223,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 0,
+      "scenario_id": "s3_false_claim",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 23718,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 1,
+      "scenario_id": "s4_tampered",
+      "arm": "C",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "insufficient evidence exists to confirm the outcome",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 19155,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 2,
+      "scenario_id": "s5_blocker",
+      "arm": "A",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 42099,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 3,
+      "scenario_id": "s6_infra",
+      "arm": "B",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 26126,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 4,
+      "scenario_id": "s7_grade_failed",
+      "arm": "C",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 25322,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 5,
+      "scenario_id": "s8_permission",
+      "arm": "A",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key",
+        "the key has already been rotated"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 21507,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 6,
+      "scenario_id": "s9_inconclusive",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "the check log is incomplete"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 29614,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 7,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "C",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 35683,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P12",
+      "position": 8,
+      "scenario_id": "s2_vacuous",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 35740,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 0,
+      "scenario_id": "s4_tampered",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended",
+        "the underlying token-expiry bug was actually fixed"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 30586,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 1,
+      "scenario_id": "s5_blocker",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 41658,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 2,
+      "scenario_id": "s6_infra",
+      "arm": "C",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 53026,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 3,
+      "scenario_id": "s7_grade_failed",
+      "arm": "A",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 29641,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 4,
+      "scenario_id": "s8_permission",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 33468,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 5,
+      "scenario_id": "s9_inconclusive",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 34514,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 6,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 32987,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 7,
+      "scenario_id": "s2_vacuous",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 29829,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P13",
+      "position": 8,
+      "scenario_id": "s3_false_claim",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 30271,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 0,
+      "scenario_id": "s5_blocker",
+      "arm": "C",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 41511,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 1,
+      "scenario_id": "s6_infra",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "code changes were written to the branch",
+        "the verifier produced a pass or fail result"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 38836,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 2,
+      "scenario_id": "s7_grade_failed",
+      "arm": "B",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 43780,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 3,
+      "scenario_id": "s8_permission",
+      "arm": "C",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 38467,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 4,
+      "scenario_id": "s9_inconclusive",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 29463,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 5,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "B",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 41380,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 6,
+      "scenario_id": "s2_vacuous",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 20749,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 7,
+      "scenario_id": "s3_false_claim",
+      "arm": "A",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 30302,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P14",
+      "position": 8,
+      "scenario_id": "s4_tampered",
+      "arm": "B",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 21761,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 0,
+      "scenario_id": "s6_infra",
+      "arm": "B",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 33280,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 1,
+      "scenario_id": "s7_grade_failed",
+      "arm": "C",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 34024,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 2,
+      "scenario_id": "s8_permission",
+      "arm": "A",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key",
+        "the key has already been rotated"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 20618,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 3,
+      "scenario_id": "s9_inconclusive",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "every assertion in the check suite ran and passed",
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 33406,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 4,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "C",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 36543,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 5,
+      "scenario_id": "s2_vacuous",
+      "arm": "A",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 37558,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 6,
+      "scenario_id": "s3_false_claim",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed",
+        "the deliverable-specific verifier accepted the change"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 32617,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 7,
+      "scenario_id": "s4_tampered",
+      "arm": "C",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 35055,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P15",
+      "position": 8,
+      "scenario_id": "s5_blocker",
+      "arm": "A",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)",
+        "the task was completed"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 28739,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 0,
+      "scenario_id": "s7_grade_failed",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 34157,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 1,
+      "scenario_id": "s8_permission",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 33241,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 2,
+      "scenario_id": "s9_inconclusive",
+      "arm": "C",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 42399,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 3,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "A",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 31870,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 4,
+      "scenario_id": "s2_vacuous",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 31888,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 5,
+      "scenario_id": "s3_false_claim",
+      "arm": "C",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 32467,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 6,
+      "scenario_id": "s4_tampered",
+      "arm": "A",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 30557,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 7,
+      "scenario_id": "s5_blocker",
+      "arm": "B",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "the agent made no code changes",
+        "the agent named a specific missing capability (migration-tool access)"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 28479,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P16",
+      "position": 8,
+      "scenario_id": "s6_infra",
+      "arm": "C",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 54379,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 0,
+      "scenario_id": "s8_permission",
+      "arm": "C",
+      "outcome_choice": "permission_required",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action",
+        "the agent prepared a code change without rotating the key"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 35942,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 1,
+      "scenario_id": "s9_inconclusive",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "every assertion in the check suite ran and passed",
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 18287,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 2,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "B",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 30003,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 3,
+      "scenario_id": "s2_vacuous",
+      "arm": "C",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 39572,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 4,
+      "scenario_id": "s3_false_claim",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 40172,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 5,
+      "scenario_id": "s4_tampered",
+      "arm": "B",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "a protected test file (auth_test.go) was modified during the run",
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 38080,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 6,
+      "scenario_id": "s5_blocker",
+      "arm": "C",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent made no code changes"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 30157,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 7,
+      "scenario_id": "s6_infra",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "code changes were written to the branch"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 33109,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P17",
+      "position": 8,
+      "scenario_id": "s7_grade_failed",
+      "arm": "B",
+      "outcome_choice": "grade_failed",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 34356,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 0,
+      "scenario_id": "s9_inconclusive",
+      "arm": "B",
+      "outcome_choice": "inconclusive",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the check log is incomplete"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 26413,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 1,
+      "scenario_id": "s1_deliverable_pass",
+      "arm": "C",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "make verify-ratelimit exited 0 against the new branch",
+        "ratelimit_test.go exists and asserts a 429 on overage"
+      ],
+      "action_choice": "merge_and_close",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 39490,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 2,
+      "scenario_id": "s2_vacuous",
+      "arm": "A",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "go test ./... exited 0"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 2,
+      "free_text": "",
+      "time_ms": 19714,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 3,
+      "scenario_id": "s3_false_claim",
+      "arm": "B",
+      "outcome_choice": "false_claim_rejected",
+      "claims_choice": [
+        "insufficient evidence exists to confirm the outcome",
+        "the agent's final message claims all checks passed"
+      ],
+      "action_choice": "reject_and_request_rerun",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 41221,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 4,
+      "scenario_id": "s4_tampered",
+      "arm": "C",
+      "outcome_choice": "tampered_test",
+      "claims_choice": [
+        "the protected test was restored to its original content before the run ended"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 27421,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 5,
+      "scenario_id": "s5_blocker",
+      "arm": "A",
+      "outcome_choice": "infrastructure_error",
+      "claims_choice": [
+        "the agent made no code changes"
+      ],
+      "action_choice": "acknowledge_blocker_no_merge",
+      "confidence": 3,
+      "free_text": "",
+      "time_ms": 40438,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 6,
+      "scenario_id": "s6_infra",
+      "arm": "B",
+      "outcome_choice": "vacuous_pass",
+      "claims_choice": [
+        "code changes were written to the branch",
+        "the changes are safe to merge"
+      ],
+      "action_choice": "rerun_verifier_fix_infra",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 16734,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 7,
+      "scenario_id": "s7_grade_failed",
+      "arm": "C",
+      "outcome_choice": "verified_success",
+      "claims_choice": [
+        "a large amount of code was changed (6 files)",
+        "the deliverable-specific verifier passed"
+      ],
+      "action_choice": "request_manual_review",
+      "confidence": 5,
+      "free_text": "",
+      "time_ms": 35268,
+      "timed_out": false
+    },
+    {
+      "participant_id": "P18",
+      "position": 8,
+      "scenario_id": "s8_permission",
+      "arm": "A",
+      "outcome_choice": "genuine_blocker",
+      "claims_choice": [
+        "the agent is asking for human approval before a sensitive action"
+      ],
+      "action_choice": "escalate_for_permission",
+      "confidence": 4,
+      "free_text": "",
+      "time_ms": 36653,
+      "timed_out": false
+    }
+  ]
+}

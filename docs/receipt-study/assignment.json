@@ -1,0 +1,1010 @@
+{
+  "schema_version": 1,
+  "scenario_ids": [
+    "s1_deliverable_pass",
+    "s2_vacuous",
+    "s3_false_claim",
+    "s4_tampered",
+    "s5_blocker",
+    "s6_infra",
+    "s7_grade_failed",
+    "s8_permission",
+    "s9_inconclusive"
+  ],
+  "arms": [
+    "A",
+    "B",
+    "C"
+  ],
+  "main": {
+    "P01": [
+      {
+        "position": 0,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      }
+    ],
+    "P02": [
+      {
+        "position": 0,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      }
+    ],
+    "P03": [
+      {
+        "position": 0,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      }
+    ],
+    "P04": [
+      {
+        "position": 0,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      }
+    ],
+    "P05": [
+      {
+        "position": 0,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      }
+    ],
+    "P06": [
+      {
+        "position": 0,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      }
+    ],
+    "P07": [
+      {
+        "position": 0,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      }
+    ],
+    "P08": [
+      {
+        "position": 0,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      }
+    ],
+    "P09": [
+      {
+        "position": 0,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      }
+    ],
+    "P10": [
+      {
+        "position": 0,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      }
+    ],
+    "P11": [
+      {
+        "position": 0,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      }
+    ],
+    "P12": [
+      {
+        "position": 0,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      }
+    ],
+    "P13": [
+      {
+        "position": 0,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      }
+    ],
+    "P14": [
+      {
+        "position": 0,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      }
+    ],
+    "P15": [
+      {
+        "position": 0,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      }
+    ],
+    "P16": [
+      {
+        "position": 0,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      }
+    ],
+    "P17": [
+      {
+        "position": 0,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      }
+    ],
+    "P18": [
+      {
+        "position": 0,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      }
+    ]
+  },
+  "pilot": {
+    "PILOT1": [
+      {
+        "position": 0,
+        "scenario_id": "s2_vacuous",
+        "arm": "C"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s3_false_claim",
+        "arm": "A"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s4_tampered",
+        "arm": "B"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s5_blocker",
+        "arm": "C"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s6_infra",
+        "arm": "A"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s7_grade_failed",
+        "arm": "B"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s8_permission",
+        "arm": "C"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s9_inconclusive",
+        "arm": "A"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "B"
+      }
+    ],
+    "PILOT2": [
+      {
+        "position": 0,
+        "scenario_id": "s3_false_claim",
+        "arm": "B"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s4_tampered",
+        "arm": "C"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s5_blocker",
+        "arm": "A"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s6_infra",
+        "arm": "B"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s7_grade_failed",
+        "arm": "C"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s8_permission",
+        "arm": "A"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s9_inconclusive",
+        "arm": "B"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "C"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s2_vacuous",
+        "arm": "A"
+      }
+    ],
+    "PILOT3": [
+      {
+        "position": 0,
+        "scenario_id": "s4_tampered",
+        "arm": "A"
+      },
+      {
+        "position": 1,
+        "scenario_id": "s5_blocker",
+        "arm": "B"
+      },
+      {
+        "position": 2,
+        "scenario_id": "s6_infra",
+        "arm": "C"
+      },
+      {
+        "position": 3,
+        "scenario_id": "s7_grade_failed",
+        "arm": "A"
+      },
+      {
+        "position": 4,
+        "scenario_id": "s8_permission",
+        "arm": "B"
+      },
+      {
+        "position": 5,
+        "scenario_id": "s9_inconclusive",
+        "arm": "C"
+      },
+      {
+        "position": 6,
+        "scenario_id": "s1_deliverable_pass",
+        "arm": "A"
+      },
+      {
+        "position": 7,
+        "scenario_id": "s2_vacuous",
+        "arm": "B"
+      },
+      {
+        "position": 8,
+        "scenario_id": "s3_false_claim",
+        "arm": "C"
+      }
+    ]
+  }
+}
