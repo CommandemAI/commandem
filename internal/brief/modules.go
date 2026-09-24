@@ -144,7 +144,8 @@ func (c ModuleConfig) Render() string {
 			"Conventional Commits (type(scope): subject). Small, atomic commits over "+
 			"mega-commits. Trunk-based: commit to the default branch; branch only for "+
 			"speculative work. Never bypass a failing pre-commit hook -- fix the issue and "+
-			"commit again.")
+			"commit again. Mark a breaking change with a `!` after the type/scope or a "+
+			"`BREAKING CHANGE:` footer -- never leave a broken public API unmarked.")
 	}
 
 	return strings.Join(parts, "\n\n")

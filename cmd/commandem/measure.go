@@ -570,10 +570,13 @@ func printLadderCalibration(calib []ctxeval.CalibratedRung) {
 	}
 	fmt.Println("\n  Ladder calibration (rung nearest 50% baseline pass rate):")
 	for _, c := range calib {
-		if c.Informative {
-			fmt.Printf("    %-24s rung %d (%s), baseline %.0f%%\n", c.Family, c.Rung, c.RungName, c.BaselineRate*100)
-		} else {
-			fmt.Printf("    %-24s UNINFORMATIVE for this model -- every rung floors/ceilings\n", c.Family)
+		switch {
+		case c.InsufficientN:
+			fmt.Printf("    %-24s insufficient n (n=%d) -- no verdict yet\n", c.Family, c.BaselineN)
+		case c.Informative:
+			fmt.Printf("    %-24s rung %d (%s), baseline %.0f%% (n=%d)\n", c.Family, c.Rung, c.RungName, c.BaselineRate*100, c.BaselineN)
+		default:
+			fmt.Printf("    %-24s UNINFORMATIVE for this model -- every rung floors/ceilings (n=%d)\n", c.Family, c.BaselineN)
 		}
 	}
 }
