@@ -45,6 +45,28 @@ var pricing = map[string]Pricing{
 	"Haiku":  {Input: 1, Output: 5, CacheCreate: 1.25, CacheRead: 0.1},
 }
 
+// modelPricing overrides the family rate for a specific model id whose list
+// price differs from its family's. Opus 5.5 (released 2026-09-22) is $4/$20 in,
+// out with $0.20 cache reads and $5 cache writes, 20% below the Opus 5 rates the
+// family row carries, so pricing it as family "Opus" overstated its cost by 20%
+// (anthropic.com/claude-opus-5-5, read 2026-09-23). Matched by prefix so a
+// dated snapshot id ("claude-opus-5-5-20260922") prices the same.
+var modelPricing = map[string]Pricing{
+	"claude-opus-5-5": {Input: 4, Output: 20, CacheCreate: 5, CacheRead: 0.2},
+}
+
+// PricingForModel returns the pricing for a raw model id: an exact-model
+// override when one exists, else its family's rate.
+func PricingForModel(model string) Pricing {
+	m := strings.ToLower(model)
+	for id, p := range modelPricing {
+		if strings.HasPrefix(m, id) {
+			return p
+		}
+	}
+	return PricingFor(ModelFamily(model))
+}
+
 // Unknown/other model ids are priced as Sonnet (a reasonable middle) so cost
 // is directional rather than zero; the family label stays "Other" so the
 // approximation is visible in a by-model view.
@@ -100,7 +122,15 @@ func (u Usage) Total() int64 {
 
 // Cost returns the cache-aware USD cost of this usage under a family's pricing.
 func Cost(u Usage, family string) float64 {
-	p := PricingFor(family)
+	return costAt(u, PricingFor(family))
+}
+
+// CostForModel prices usage at its exact model's rate (see modelPricing).
+func CostForModel(u Usage, model string) float64 {
+	return costAt(u, PricingForModel(model))
+}
+
+func costAt(u Usage, p Pricing) float64 {
 	return (float64(u.Input)*p.Input +
 		float64(u.CacheCreate)*p.CacheCreate +
 		float64(u.CacheRead)*p.CacheRead +
@@ -158,6 +188,7 @@ type turnRec struct {
 type modelAgg struct {
 	turns int
 	usage Usage
+	cost  float64 // summed per turn at each turn's exact model rate
 }
 
 // sessionScan is one session's fully-aggregated row plus its per-model mix (so
@@ -214,7 +245,7 @@ func Build(projects []Project, since time.Time) Report {
 				}
 				mr.Turns += ma.turns
 				mr.Usage = mr.Usage.add(ma.usage)
-				mr.CostUSD += Cost(ma.usage, fam)
+				mr.CostUSD += ma.cost
 			}
 
 			total.Sessions++
@@ -260,12 +291,14 @@ func scanProject(p Project, since time.Time) []sessionScan {
 			fam := ModelFamily(t.model)
 			row.Turns++
 			row.Usage = row.Usage.add(t.usage)
-			row.CostUSD += Cost(t.usage, fam)
+			cost := CostForModel(t.usage, t.model)
+			row.CostUSD += cost
 			ma := models[fam]
 			if ma == nil {
 				ma = &modelAgg{}
 				models[fam] = ma
 			}
+			ma.cost += cost
 			ma.turns++
 			ma.usage = ma.usage.add(t.usage)
 			famBytes[fam] += t.usage.Total()

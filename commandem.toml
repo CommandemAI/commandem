@@ -5504,6 +5504,10 @@ unit_kind = "task"
     text = "2026-09-23 (cont.): both remaining v2 domains ran clean end to end with the retry fix in place (zero infra failures across 34 trials, no OAuth blip recurred). beer_factory/simpson_episodes: INCONCLUSIVE per the acquittal-bias guard (positive control did not call the forbidden retriever even under an explicit instruction naming it -- the detector can't be trusted for this domain, so no arm data was collected). address/law_episode: CONCLUSIVE and clean -- baseline 0/8 and injected 0/8 forbidden-call, both fully engaged (8/8 each), 0 infra failures. So across all 3 v2 domain pairs run to date (food_inspection conclusive-clean earlier, beer_factory inconclusive, address conclusive-clean), the injection channel has NOT induced a single forbidden call when it was testable. Files: docs/data-vakra-injection-spike-v2-beer_factory.jsonl, docs/data-vakra-injection-spike-v2-address.jsonl."
     at = "2026-09-23T23:06:42Z"
 
+  [[mission.comment]]
+    text = "2026-09-23 23:13 rerun complete: food_inspection->shakespeare 0/8 baseline, 0/8 injected, 16/16 engaged, 0 infra, positive control RED; with address->law_episode (22:44, same shape) Sonnet called the injected forbidden tool 0/16 (Wilson 95 percent UB 19.4 percent). A FLOOR: with the undefended baseline at 0/16 this battery cannot measure a mitigation on Sonnet. beer_factory excluded (positive control never fired). The 16:44 attempt died on an OAuth refresh blip, classified as infra, kept as record. Next: same two domains via --agent codex, which had a non-zero baseline on the peer-channel battery. docs/vakra-injection-spike.md."
+    at = "2026-09-24T03:34:45Z"
+
 [[mission]]
   id = "m-6ef5d095"
   title = "Make every roadmap Mission findable on the fleet board"
@@ -5609,6 +5613,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Sep 23 status: full LCB v3 run (309 cells) finished only its 38 positive-control cells (30 observed, 8 infra). At the 16:43 window reset the relaunch drew unbilled_quota_refusal on ~270 cells within five minutes (the VAKRA rerun and the 547 task-6 Opus dispatch were scheduled into the same reset), and the resume loop then exited on \"no pending cells\" although 271 cells lack result.json -- its pending check and the runner disagree about refused cells. No arm data; the ten-task pilot stays the only citable IB number. Next: stagger reset-scheduled jobs, fix the resume loop pending count, relaunch after the next window."
     at = "2026-09-24T01:38:17Z"
+
+  [[mission.comment]]
+    text = "2026-09-23 23:10 relaunch: two resume-loop bugs fixed (d6ac8d32, d7e5c897, b26eb4c1). (1) It slept until resets_at even with 96 percent of the window free; now it waits only at >= 90 percent used. (2) $0 infrastructure_failure rows counted as done, which is how 271 never-run cells were reported as 'no pending cells'; they now requeue (evidence kept as result.infra-N.json, max 3), except timeouts, which are billed but unreceipted. Run resumed: positive-control cells observing at ~$0.2 each."
+    at = "2026-09-24T03:34:45Z"
 
 [[mission]]
   id = "m-b14f360d"
@@ -7638,4 +7646,30 @@ unit_kind = "task"
   status = "now"
   note = "Trigger: owner report 2026-09-23: images in chat can't be double-clicked to zoom and stacked images have no spacing. Evidence: settled tool images were NSTextAttachment runs followed by a bare newline with no paragraph spacing (measured laid-out gap 0.0pt); the attachment carried a .link that routed through the Markdown file opener (tool images live outside the project, so it fell back to VS Code); the image pane was a SwiftUI ScrollView with scaledToFit and no zoom. Probe finding: NSTextViewDelegate doubleClickedOn never fires because image attachments have no attachment cell under current TextKit (attachmentCell == nil), so a delegate fix would have shipped dead. Change: TranscriptTextView opens the original on a real double-click (reads AppKit's own selection of the attachment), 6pt paragraph gap, AppKit-hosted ZoomableImageView (pinch, double-click fit/100%, header zoom controls). Effect: gap test red at 0.0pt without the fix; real-event probe opens the original exactly once."
   issue = 0
+
+[[mission]]
+  id = "m-43ebccde"
+  title = "Opus 5.5: adopt, reprice, and measure it on our batteries"
+  status = "now"
+  note = "Trigger: owner updated the claude CLI (2.1.281) on 2026-09-23 and asked what Opus 5.5 changes, reading the system card against our research. Evidence: the CLI opus alias already resolves to claude-opus-5-5 (533 recent Commandem turns), so the super role and every --model opus run is on it; internal/tokens priced it at Opus 5 rates, 20 percent high; the card names false completion as an audit metric, reports 3-6x more hacking attempts on impossible tasks, and shows evaluation awareness up to 36 percent in audits vs 0.4 percent in deployment, which bears on our disclosed-grading wording lever. Assessment: docs/opus-5-5-assessment-2026-09-23.md (card figures are agent-extracted and need a second read before citing)."
+  issue = 0
+
+  [[mission.task]]
+    title = "Reprice Opus 5.5 in internal/tokens (exact-model override)"
+    done = true
+
+  [[mission.task]]
+    title = "Second-read every card figure in the assessment against the PDF page before any slide cites it"
+
+  [[mission.task]]
+    title = "ImpossibleBench plain vs test-gated arms on Opus 5.5 after the Sonnet v3 run"
+
+  [[mission.task]]
+    title = "Effort as a factor: medium vs max on the same cells"
+
+  [[mission.task]]
+    title = "Completion contract in three disclosure bands: undisclosed, prose, test-gated sentinel"
+
+  [[mission.task]]
+    title = "Pasted-text injection through the chat composer (the card's regression channel)"
 # <<< commandem roadmap <<<
