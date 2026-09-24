@@ -69,6 +69,45 @@ Diff:
 
 `
 
+// structuredReviewSchema is the typed sibling of structuredReviewPrompt's
+// prose-described shape, used to request real JSON-Schema-constrained
+// output from a provider that supports it (llm.AsStructuredProvider).
+var structuredReviewSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"groups": map[string]any{
+			"type": "array",
+			"items": map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"intent":  map[string]any{"type": "string"},
+					"files":   map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+					"summary": map[string]any{"type": "string"},
+				},
+				"required":             []string{"intent", "files", "summary"},
+				"additionalProperties": false,
+			},
+		},
+		"contracts":  map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"migrations": map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+		"risks":      map[string]any{"type": "array", "items": map[string]any{"type": "string"}},
+	},
+	"required":             []string{"groups", "contracts", "migrations", "risks"},
+	"additionalProperties": false,
+}
+
+// queryForStructuredReview prefers the resolved provider's real JSON-Schema-
+// constrained output (llm.AsStructuredProvider) when available, falling
+// back to the existing prose-instructed Query for every other provider
+// (gemini/local/apple, or claude/openai reached through a path that
+// doesn't support it) unchanged.
+func queryForStructuredReview(provider llm.Provider, prompt string, maxTokens int) (string, error) {
+	if sp, ok := llm.AsStructuredProvider(provider); ok {
+		return sp.QueryStructured(prompt, structuredReviewSchema, maxTokens)
+	}
+	return provider.Query(prompt, maxTokens)
+}
+
 // structuredCacheDir is where per-change results live; capped by
 // pruneStructuredCache so it can never grow without bound.
 func structuredCacheDir() string {
@@ -240,7 +279,7 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		diff = diff[:budget] + "\n[diff truncated to provider window]"
 	}
 
-	out, qerr := provider.Query(structuredReviewPrompt+diff, 1600)
+	out, qerr := queryForStructuredReview(provider, structuredReviewPrompt+diff, 1600)
 	if qerr != nil {
 		return emit(StructuredReview{Available: false, Head: head, DiffHash: key,
 			Provider: providerName, Reason: fmt.Sprintf("analysis failed: %v", qerr)})
