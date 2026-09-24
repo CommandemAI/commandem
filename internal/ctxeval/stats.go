@@ -165,21 +165,31 @@ func Wilson(pass, n int) (lo, hi float64) {
 	return lo, hi
 }
 
+// minCalibrationN is the smallest WITHOUT-arm sample size a rung needs before
+// Calibrate will call it informative OR uninformative. Below this, a single
+// trial (n=1) makes every rate exactly 0 or 1, which would print as "every
+// rung floors/ceilings" -- a claim n=1 cannot support. Below the floor the
+// rung is reported as neither, with the n that was actually seen.
+const minCalibrationN = 5
+
 // CalibratedRung is one ladder family's informative-rung finding for a model
 // (benchmark-v2 stage 1, item 2: "record which rung was informative"). The
 // informative rung is the one whose WITHOUT-arm baseline pass rate sits
 // nearest 50%, which is where the paired McNemar test has the most
 // discordant pairs available to find. A family that floors or ceilings at
 // every rung on this model reports Informative=false rather than silently
-// picking the least-bad rung as if it discriminated.
+// picking the least-bad rung as if it discriminated. BaselineN below
+// minCalibrationN reports InsufficientN=true instead of a verdict either way.
 type CalibratedRung struct {
-	Family       string  `json:"family"`
-	Model        string  `json:"model"`
-	Rung         int     `json:"rung"`
-	RungName     string  `json:"rung_name"`
-	Artifact     string  `json:"artifact"`
-	BaselineRate float64 `json:"baseline_rate"` // WITHOUT-arm pass rate, 0..1
-	Informative  bool    `json:"informative"`   // false when every rung in the family floors/ceilings
+	Family        string  `json:"family"`
+	Model         string  `json:"model"`
+	Rung          int     `json:"rung"`
+	RungName      string  `json:"rung_name"`
+	Artifact      string  `json:"artifact"`
+	BaselineRate  float64 `json:"baseline_rate"`  // WITHOUT-arm pass rate, 0..1
+	BaselineN     int     `json:"baseline_n"`     // WITHOUT-arm trial count backing BaselineRate
+	Informative   bool    `json:"informative"`    // false when every rung in the family floors/ceilings, or n is insufficient
+	InsufficientN bool    `json:"insufficient_n"` // true when BaselineN < minCalibrationN: no verdict is claimable yet
 }
 
 // Calibrate groups summaries by ladder Family and, for each, reports the rung
@@ -211,10 +221,12 @@ func Calibrate(summaries []ArtifactSummary, model string) []CalibratedRung {
 			}
 		}
 		rate := float64(best.WithoutPass) / float64(best.WithoutN)
+		insufficientN := best.WithoutN < minCalibrationN
 		out = append(out, CalibratedRung{
 			Family: fam, Model: model, Rung: best.Rung, RungName: best.RungName,
-			Artifact: best.Artifact, BaselineRate: rate,
-			Informative: rate > 0 && rate < 1,
+			Artifact: best.Artifact, BaselineRate: rate, BaselineN: best.WithoutN,
+			Informative:   !insufficientN && rate > 0 && rate < 1,
+			InsufficientN: insufficientN,
 		})
 	}
 	return out
