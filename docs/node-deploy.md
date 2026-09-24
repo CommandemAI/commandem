@@ -131,6 +131,26 @@ does opt into auto-execute so queued work runs, but the denylist confines it.
 
 ---
 
+## Rehearse on your Mac first (OrbStack)
+
+Before touching a real box, you can run the whole node on your Mac under
+[OrbStack](https://orbstack.dev) (or any Docker engine) to check your config.
+Two things differ from a real remote node:
+
+- **Port.** The Commandem app already serves its own dashboard on `:7375`, so
+  `localhost:7375` reaches the Mac's server, not the node. Either set
+  `COMMANDEM_NODE_PORT=7376` in the env file, or use OrbStack's per-container
+  hostname, which needs no host port at all:
+  `http://node.<compose-project>.orb.local:7375`.
+- **It is not the field test.** A node on your Mac stops when the Mac sleeps,
+  so it proves the software path (bootstrap, auth, dispatch, fleet view), not
+  "close the laptop and it keeps working". Do that on a second machine or a
+  cloud VM.
+
+Keep the env file outside the repo (`--env-file ~/somewhere/outpost.env`,
+mode 0600) and register it from the Mac with
+`commandem fleet add <name> <url> --token-file <file>`.
+
 ## Running without Docker
 
 The node is just a verb. On any Linux box with `git`, the `claude` CLI, and the

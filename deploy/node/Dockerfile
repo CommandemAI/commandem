@@ -11,7 +11,7 @@
 # So the runtime base is node-slim (for the claude CLI + git), not distroless.
 # All mutable state lives under /data (COMMANDEM_HOME) -- mount a volume.
 
-FROM golang:1.25-bookworm AS build
+FROM golang:1.26-bookworm AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
