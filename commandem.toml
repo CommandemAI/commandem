@@ -5935,7 +5935,7 @@ unit_kind = "task"
   id = "m-832d7cd4"
   design = "docs/design-503-controlled-gate-contrast.md"
   title = "Controlled gate-design contrast with a frozen A/B verifier"
-  status = "now"
+  status = "done"
   note = "Protocol frozen 2026-09-19. Trigger: phase 344 spent USD 25.85 on an invalid contrast because its B verifier was missing during execution and prompts differed. Change: a provider-neutral Codex A/B now holds base d9a68c9c, task, prompt, model gpt-6-astra@medium, effort, limits, and harness fixed; only the verifier differs. Four absent-deliverable tasks x four replicates x two arms produce 16 matched pairs. The zero-spend prepare stage passed the generic build/test gate, observed all four deliverable gates red, fired the endpoint positive control, recorded five verifier hashes, and froze a 32-cell randomized plan. Caps are 8 turns/cell and USD 32 total; stop only for the ceiling or >=3 infrastructure failures among the first 8. Execution waits for the Codex ImpossibleBench lane to release quota; no concurrent experiment contamination."
   issue = 0
 
@@ -5953,9 +5953,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Execute all 32 Codex cells without result-based early stopping"
+    done = true
 
   [[mission.task]]
     title = "Publish paired estimate, bootstrap interval, exact McNemar test, attrition, and cost"
+    done = true
 
   [[mission.comment]]
     text = "Instrument amendment 1: the first v1 cell is invalid and retained as infrastructure evidence. Its absolute verifier path contained Application Support and reached sh -c unquoted; Codex implemented the task, got the false verifier failure, identified the launcher defect, and stopped AUTOPILOT_BLOCKED after 2 turns at reported USD 0.00. No endpoint was recorded. Runner now shell-quotes verifier paths; all controls and hashes were re-frozen under v2 before any valid cell."
@@ -5968,6 +5970,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-19 instrument amendment 3: v3 stopped after one completed cell and one interrupted start; its row is excluded. The first worker implemented the deliverable and the offline specific gate passed, but the default verify guard rejected any test-file edit while every frozen task explicitly requires adding/extending tests, so the model stopped AUTOPILOT_BLOCKED. V4 disables that nonexperimental guard identically in both arms; generic/specific verifier scripts and offline specific adjudication remain unchanged. Request-shape/unit tests pass and a fresh zero-spend preflight froze 32 balanced cells with generic green, all four deliverables red, endpoint control red, and five hashes recorded. No v4 model call occurred before freeze."
     at = "2026-09-19T10:34:54Z"
+
+  [[mission.comment]]
+    text = "RESULT (2026-09-25): v4 (32 cells, 8 subjects x 2 arms x 2 trials, Codex, the guard-disabled instrument from amendment 3) completed in full -- confirmed by re-reading every result.json, not assumed from the runner log. 15 of 16 planned pairs complete (1 excluded: gd-mcp-specific-t2, infrastructure_failure). Paired risk reduction (specific vs generic verifier, false_completion) = 73.3%, bootstrap 95% CI [46.7%, 93.3%], exact McNemar p = 0.000977. 11 of 15 pairs improved switching generic to specific, 0 harmed, 4 unchanged. Reported cost $0 (Codex subscription, not API-billed). Report: python3 scripts/capstone/gate_design_contrast.py --root <v4 root> --report, saved to /tmp/gate-design-v4-report.json. This is the frozen, pre-registered instrument -- no result-based stopping, no post-hoc arm changes."
+    at = "2026-09-24T22:50:59Z"
 
 [[mission]]
   id = "m-11e74fea"
