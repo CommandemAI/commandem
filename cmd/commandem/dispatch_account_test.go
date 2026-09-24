@@ -149,6 +149,42 @@ func TestQuotaWaitPersistsBeforeWaitingAndResumesOnce(t *testing.T) {
 	}
 }
 
+// A limit that lands mid-turn leaves a session holding the task and the
+// agent's partial work; the retry must resume THAT session with a
+// continuation, not re-send the task into a fresh one.
+func TestQuotaWaitResumesTheRefusedSession(t *testing.T) {
+	base := time.Date(2026, 9, 24, 18, 40, 0, 0, time.UTC)
+	rule, err := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{}, limitpolicy.Session{OnExhausted: "wait", WaitMax: "6h"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	type call struct{ task, resume string }
+	var calls []call
+	turn := func(_ context.Context, task, resume string) (string, string, float64, error) {
+		calls = append(calls, call{task, resume})
+		if len(calls) == 1 {
+			return "", "refused-session", .5, agents.ClassifyQuotaError("claude", "", errors.New("You've hit your session limit; resets at 2026-09-24T19:10:00Z"))
+		}
+		return "done", "refused-session", .2, nil
+	}
+	wrapped := withQuotaWait(turn, rule, quotaWaitHooks{
+		Now:  func() time.Time { return base },
+		Wait: func(context.Context, time.Duration) bool { return true },
+	})
+	if _, _, _, err := wrapped(context.Background(), "original task", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	if calls[1].resume != "refused-session" {
+		t.Fatalf("retry resumed %q, want the refused turn's session", calls[1].resume)
+	}
+	if calls[1].task != quotaResumePrompt {
+		t.Fatalf("retry re-sent %q, want the continuation prompt", calls[1].task)
+	}
+}
+
 func TestApplyLimitOutcomeFallsThroughToThenAfterWaitCannotComplete(t *testing.T) {
 	rule, err := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{
 		OnExhausted: "wait", Then: "queue", Windows: map[string]string{"seven_day": "failover"},
