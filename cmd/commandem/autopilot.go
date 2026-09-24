@@ -399,7 +399,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// not pass the separate Codex/Gemini injection batteries recorded in
 			// phase 388, so those messages stay staged for an eligible Claude run.
 			if a2aDeliveryAllowed(agentName) {
-				blocks = append(blocks, a2a.Drain(cfg.Name, time.Now().UTC())...)
+				for _, msg := range a2a.Drain(cfg.Name, time.Now().UTC()) {
+					agents.ScreenForInjection(cfg.Name, "a2a", msg)
+					blocks = append(blocks, msg)
+				}
 			}
 			return blocks
 		},
