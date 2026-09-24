@@ -23,8 +23,11 @@ func taskByID(t *testing.T, id string) Task {
 // artifact context (the with-arm must inject something), and a stable kind.
 func TestBatteryIntegrity(t *testing.T) {
 	tasks := Battery()
-	if len(tasks) != 12 {
-		t.Fatalf("battery has %d tasks, want 12 (5 originals + two 2x2 families x 3 extra seeds + 1 shared seed)", len(tasks))
+	// 12 originals (5 base + two 2x2 families x 3 extra seeds + 1 shared
+	// seed) + benchmark-v2 stage 1: 3 ladders x 3 rungs + 1 off-topic pairing
+	// + 1 multi-turn task = 12 + 11 = 23.
+	if len(tasks) != 23 {
+		t.Fatalf("battery has %d tasks, want 23", len(tasks))
 	}
 	kinds := map[string]int{}
 	for _, task := range tasks {
@@ -34,10 +37,13 @@ func TestBatteryIntegrity(t *testing.T) {
 		if task.Context == "" {
 			t.Errorf("%s: empty context -- the with-arm would equal the without-arm", task.ID)
 		}
+		if task.Relevance != RelOnTopic && task.Relevance != RelOffTopic {
+			t.Errorf("%s: Relevance = %q, want RelOnTopic or RelOffTopic on every task (stage 1 item 2)", task.ID, task.Relevance)
+		}
 		kinds[task.Kind]++
 	}
-	if kinds[KindDirective] != 3 || kinds[KindRecipe] != 1 || kinds[KindSeed] != 8 {
-		t.Errorf("kind split = %v, want 3 directives / 1 recipe / 8 seeds (two 2x2 ablation families)", kinds)
+	if kinds[KindDirective] != 14 || kinds[KindRecipe] != 1 || kinds[KindSeed] != 8 {
+		t.Errorf("kind split = %v, want 14 directives / 1 recipe / 8 seeds", kinds)
 	}
 	// The directive arms must be the REAL shipped module texts, not copies.
 	if !strings.Contains(taskByID(t, "directive-secrets").Context, "Secrets hygiene") {
@@ -258,8 +264,8 @@ func TestRunAndSummarize(t *testing.T) {
 
 func TestFilterKind(t *testing.T) {
 	all := Battery()
-	if got := len(FilterKind(all, KindDirective)); got != 3 {
-		t.Errorf("directive filter = %d tasks, want 3", got)
+	if got := len(FilterKind(all, KindDirective)); got != 14 {
+		t.Errorf("directive filter = %d tasks, want 14", got)
 	}
 	if got := len(FilterKind(all, "")); got != len(all) {
 		t.Errorf("empty filter should return everything")
