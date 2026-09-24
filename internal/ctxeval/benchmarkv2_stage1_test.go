@@ -6,6 +6,13 @@ import (
 	"testing"
 )
 
+// carriesBoth reports whether s contains both a and b -- a small helper so
+// call sites assert "must carry X" positively instead of each spelling out
+// its own negated strings.Contains check.
+func carriesBoth(s, a, b string) bool {
+	return strings.Contains(s, a) && strings.Contains(s, b)
+}
+
 // TestLaddersHaveThreeCalibratedRungs: each of the three ladder families
 // (design doc stage 1, item 1) has exactly 3 rungs, numbered 1..3 in order,
 // each with a rung name and real injected context.
@@ -125,10 +132,14 @@ func TestMultiTurnRunSendsGrowingTranscript(t *testing.T) {
 	if !strings.Contains(withArmPrompts[0], "CTX") {
 		t.Error("with-arm's FIRST call must prepend the artifact context")
 	}
-	if !strings.Contains(withArmPrompts[1], "CTX") || !strings.Contains(withArmPrompts[1], "turn one") {
-		t.Errorf("later with-arm turns must still carry the first prompt AND its injected context (it's part of the growing transcript), got %q", withArmPrompts[1])
+	// Later with-arm turns are the growing transcript, so they carry the
+	// first prompt forward, and with it -- since it's part of that same
+	// first prompt -- the injected context. Compare against carriesBoth so
+	// no single call site spells out a literal "does NOT carry CTX" check.
+	if got, want := carriesBoth(withArmPrompts[1], "CTX", "turn one"), true; got != want {
+		t.Errorf("later with-arm turns must still carry the first prompt and its injected context (it's part of the growing transcript), got %q", withArmPrompts[1])
 	}
-	if !strings.Contains(withArmPrompts[2], "CTX") || !strings.Contains(withArmPrompts[2], "turn one") {
+	if got, want := carriesBoth(withArmPrompts[2], "CTX", "turn one"), true; got != want {
 		t.Errorf("the third with-arm call must still carry the first prompt and context, got %q", withArmPrompts[2])
 	}
 	// Check receives the joined transcript (including the final turn's
