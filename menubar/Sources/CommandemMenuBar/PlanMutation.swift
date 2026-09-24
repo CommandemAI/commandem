@@ -23,19 +23,25 @@ enum PlanMutation: Equatable {
         }
     }
 
-    // argv builds the command for a mission resolved to 1-based `index` at
-    // EXECUTION time. The Week ref is derived from the SAME resolved index, in
-    // the `Project#N` form the Plan's committed set already uses.
-    func argv(project: String, index: Int) -> [String] {
-        let ref = PlanMutation.weekRef(project: project, index: index)
+    // argv builds the command for a mission resolved to its 1-based manifest
+    // `index` at EXECUTION time. The Week commitment needs no index at all:
+    // `week --commit` accepts the durable `<project>@m-xxxxxxxx` ref directly.
+    func argv(project: String, index: Int, missionID: String) -> [String] {
         let set = ["roadmap", project, "--set", String(index)]
         switch self {
         case .title(let t): return set + ["--title", t]
         case .status(let s): return set + ["--status", s]
         case .due(let d): return set + ["--due", d ?? ""]
         case .supports(let c): return set + ["--supports", c ?? ""]
-        case .commitment(let c): return ["week", c ? "--commit" : "--uncommit", ref, "--json"]
+        case .commitment(let c):
+            return CommandemWeek.mutationArgs(ref: "\(project)@\(missionID)", committed: !c)
         }
+    }
+
+    // needsIndex: only the `roadmap --set N` writes need the id -> index lookup.
+    var needsIndex: Bool {
+        if case .commitment = self { return false }
+        return true
     }
 
     static func weekRef(project: String, index: Int) -> String { "\(project)#\(index)" }
@@ -142,6 +148,15 @@ final class PlanMutator {
             return PlanMutationError(project: project, field: mutation.field, command: [],
                                      stderr: "invalid value")
         }
+        // A Mission without a durable id cannot be targeted safely: its index is
+        // a click-time position that a reorder silently invalidates. Fail
+        // visibly rather than fall back to it.
+        guard let id = mission.missionID, !id.isEmpty else {
+            return PlanMutationError(
+                project: project, field: mutation.field, command: [],
+                stderr: "Mission \"\(mission.title)\" has no durable id (m-xxxxxxxx) yet; "
+                    + "refusing to write by position. Rewrite the manifest with a current commandem to assign ids")
+        }
         let key = mission.id
         let prior = state
         state = mutation.apply(to: state, missionKey: key)
@@ -151,18 +166,18 @@ final class PlanMutator {
         var outcome: PlanMutationError?
         let task = Task { @MainActor [run, resolveIndex] in
             await previous?.value
-            var index = mission.index
-            if let id = mission.missionID {
+            var index = 0
+            if mutation.needsIndex {
                 guard let now = await resolveIndex(project, id) else {
                     outcome = PlanMutationError(
                         project: project, field: mutation.field,
-                        command: mutation.argv(project: project, index: mission.index),
+                        command: mutation.argv(project: project, index: mission.index, missionID: id),
                         stderr: "mission \(id) no longer resolves; refusing to retarget")
                     return
                 }
                 index = now
             }
-            let argv = mutation.argv(project: project, index: index)
+            let argv = mutation.argv(project: project, index: index, missionID: id)
             let r = await run(argv)
             if !r.ok {
                 outcome = PlanMutationError(project: project, field: mutation.field,
@@ -173,32 +188,39 @@ final class PlanMutator {
         await task.value
         if tails[project] == task { tails[project] = nil }
         if outcome != nil {
-            // Restore ONLY this mutation's effect: if nothing else changed state
-            // since, take the whole prior value; otherwise revert the one field.
-            state = state == optimistic ? prior : Self.revert(mutation, key: key, prior: prior, into: state)
+            // Compare-and-restore: revert the field ONLY if it still holds this
+            // mutation's optimistic value. A newer edit to the same field (made
+            // while this write was queued or in flight) wins; the failure is
+            // still reported.
+            state = Self.revert(mutation, key: key, prior: prior, optimistic: optimistic, into: state)
         }
         return outcome
     }
 
-    private static func revert(_ m: PlanMutation, key: String, prior: PlanState,
-                               into current: PlanState) -> PlanState {
+    static func revert(_ m: PlanMutation, key: String, prior: PlanState, optimistic: PlanState,
+                       into current: PlanState) -> PlanState {
         var next = current
+        guard let old = prior.missions.first(where: { $0.id == key }),
+              let mine = optimistic.missions.first(where: { $0.id == key }) else { return current }
         if case .commitment = m {
-            if let old = prior.missions.first(where: { $0.id == key }) {
-                let ref = PlanMutation.weekRef(project: old.project, index: old.index)
+            let ref = PlanMutation.weekRef(project: old.project, index: old.index)
+            let was = prior.committed.contains(ref)
+            if current.committed.contains(ref) == optimistic.committed.contains(ref) {
                 next.committed = CommandemRoadmapBoard.replacingCommitment(
-                        in: current.committed, ref: ref, committed: prior.committed.contains(ref))
+                    in: current.committed, ref: ref, committed: was)
             }
             return next
         }
-        if let old = prior.missions.first(where: { $0.id == key }),
-           let i = next.missions.firstIndex(where: { $0.id == key }) {
-            switch m {
-            case .title: next.missions[i] = next.missions[i].replacing(title: old.title)
-            case .status: next.missions[i] = next.missions[i].replacing(status: old.status)
-            case .due: next.missions[i] = next.missions[i].replacing(due: .some(old.due))
-            default: break
-            }
+        guard let i = next.missions.firstIndex(where: { $0.id == key }) else { return current }
+        let cur = next.missions[i]
+        switch m {
+        case .title where cur.title == mine.title:
+            next.missions[i] = cur.replacing(title: old.title)
+        case .status where cur.status == mine.status:
+            next.missions[i] = cur.replacing(status: old.status)
+        case .due where cur.due == mine.due:
+            next.missions[i] = cur.replacing(due: .some(old.due))
+        default: break
         }
         return next
     }
@@ -210,15 +232,36 @@ final class PlanMutator {
 
     static func liveResolver(commandemPath: String?) -> Resolver {
         { project, id in
-            let r = await CommandemExec.capture(commandemPath: commandemPath, ["roadmap", project, "--json"])
-            guard r.ok, let data = r.output.data(using: .utf8),
-                  let env = try? JSONDecoder().decode(IDEnvelope.self, from: data) else { return nil }
-            return env.missions.firstIndex(where: { $0.id == id }).map { $0 + 1 }
+            // --sort order pins authored order so the shared/local split below
+            // is positional; the index itself comes from the JSON, never from
+            // array position.
+            let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                                ["roadmap", project, "--json", "--sort", "order"])
+            guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
+            return manifestIndex(fromRoadmapJSON: data, id: id)
         }
     }
 
+    // manifestIndex returns the `--set N` index for a durable id: the mission's
+    // own `index` field (its 1-based position in THIS project's manifest). The
+    // JSON array merges a group's shared-source missions ahead of local ones and
+    // honors --sort, so array position is NOT the manifest index. Shared-source
+    // missions live in another project's manifest and are never writable here,
+    // so only the trailing `local_mission_count` entries are eligible.
+    nonisolated static func manifestIndex(fromRoadmapJSON data: Data, id: String) -> Int? {
+        guard let env = try? JSONDecoder().decode(IDEnvelope.self, from: data) else { return nil }
+        var eligible = env.missions[...]
+        if env.shared_source != nil {
+            eligible = env.missions.suffix(max(0, env.local_mission_count ?? 0))
+        }
+        guard let m = eligible.first(where: { $0.id == id }), let n = m.index, n >= 1 else { return nil }
+        return n
+    }
+
     private struct IDEnvelope: Decodable {
-        struct M: Decodable { let id: String? }
+        struct M: Decodable { let id: String?; let index: Int? }
         let missions: [M]
+        let shared_source: String?
+        let local_mission_count: Int?
     }
 }
