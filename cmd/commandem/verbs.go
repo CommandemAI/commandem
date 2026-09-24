@@ -1798,6 +1798,7 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 				Tags:       rules.Tags(p),
 				Group:      p.Group,
 				Action:     rules.Suggest(p),
+				Urgency:    rules.Urgency(p),
 				WorkingDir: p.WorkingDir,
 			}
 			if p.Git != nil {
@@ -1822,8 +1823,8 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 	if exErr != nil {
 		self = "polaris"
 	}
-	dispatch := func(action, project string) error {
-		out, err := exec.Command(self, action, project).CombinedOutput()
+	runSelf := func(args ...string) error {
+		out, err := exec.Command(self, args...).CombinedOutput()
 		if err != nil {
 			msg := strings.TrimSpace(string(out))
 			if msg == "" {
@@ -1833,8 +1834,46 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 		}
 		return nil
 	}
+	dispatch := func(action, project string) error {
+		return runSelf(action, project)
+	}
 
-	if err := tui.Run(tui.New(fetch, dispatch, interval)); err != nil {
+	// inboxFetch reuses gatherInbox -- the SAME aggregation `commandem inbox`
+	// and the menubar's unified inbox read, so the TUI ranks and shows the
+	// same items in the same order (audit 2026-09-23: the TUI had "no inbox,
+	// approvals or kill switch", the one thing the Mac app's core loop has
+	// that the SSH surface didn't). PRs included: `i`/`r` are interactive,
+	// on-demand presses, never a background poll, so the gh fan-out's cost is
+	// paid only when asked for, bounded by inboxFetchCmd's 20s context.
+	inboxFetch := func(ctx context.Context) ([]tui.InboxItem, error) {
+		items := gatherInbox(ctx, time.Now().Add(-48*time.Hour), "", false)
+		out := make([]tui.InboxItem, len(items))
+		for i, it := range items {
+			out[i] = tui.InboxItem{
+				Kind: it.Kind, Project: it.Project, Title: it.Title,
+				Detail: it.Detail, Ref: it.Ref, Node: it.Node,
+			}
+		}
+		return out, nil
+	}
+	// inboxAct translates a decision into the same verbs a human would type:
+	// approve-tool for an approval, approve --run for a plan. The TUI only
+	// ever calls this after checking Kind against the decision (inboxDecide),
+	// so kind/decision here are always one of the two known-valid pairs.
+	inboxAct := func(item tui.InboxItem, decision string) error {
+		switch {
+		case item.Kind == "approval" && decision == "allow":
+			return runSelf("approve-tool", item.Ref, "--allow")
+		case item.Kind == "approval" && decision == "deny":
+			return runSelf("approve-tool", item.Ref, "--deny")
+		case item.Kind == "plan" && decision == "approve":
+			return runSelf("approve", "--run", item.Ref)
+		default:
+			return fmt.Errorf("no %q decision for a %q item", decision, item.Kind)
+		}
+	}
+
+	if err := tui.Run(tui.New(fetch, dispatch, interval).WithInbox(inboxFetch, inboxAct)); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: tui: %v\n", err)
 		return 1
 	}
