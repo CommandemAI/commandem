@@ -139,6 +139,7 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 		}
 	}
 	sums := ctxeval.Summarize(results, tasks)
+	calib := ctxeval.Calibrate(sums, modelIdentity)
 
 	// --post: publish the measured verdict to the marketplace registry in the
 	// same step (the operational half of the measured-DB: measure -> publish).
@@ -149,11 +150,12 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"model": modelIdentity, "trials": max(trials, 1),
-			"results": results, "summary": sums,
+			"results": results, "summary": sums, "calibration": calib,
 		})
 	}
 	fmt.Printf("\nContext measurement (%s, %d trial(s) per arm):\n\n", modelIdentity, max(trials, 1))
 	printMeasureSummary(sums)
+	printLadderCalibration(calib)
 	errored := 0
 	for _, r := range results {
 		if r.Err != "" {
@@ -349,7 +351,9 @@ func measureHistory(tasks []ctxeval.Task, jsonOut, md bool) int {
 	fmt.Printf("Accumulated context measurements: %d call(s), %d model(s).\n", len(all), len(models))
 	for _, m := range models {
 		fmt.Printf("\n%s (%d calls):\n", m, len(byModel[m]))
-		printMeasureSummary(ctxeval.Summarize(byModel[m], tasks))
+		sums := ctxeval.Summarize(byModel[m], tasks)
+		printMeasureSummary(sums)
+		printLadderCalibration(ctxeval.Calibrate(sums, m))
 	}
 	return 0
 }
@@ -370,12 +374,18 @@ func measureHistoryPayload(tasks []ctxeval.Task) map[string]any {
 	}
 	sort.Strings(models)
 	perModel := map[string]any{}
+	calibByModel := map[string]any{}
 	for _, m := range models {
-		perModel[m] = ctxeval.Summarize(byModel[m], tasks)
+		sums := ctxeval.Summarize(byModel[m], tasks)
+		perModel[m] = sums
+		calibByModel[m] = ctxeval.Calibrate(sums, m)
 	}
 	return map[string]any{
 		"count": len(all), "models": models,
 		"by_model": perModel,
+		// per-model calibration (stage 1 item 2): which ladder rung was
+		// informative for THIS model; additive, never pooled across models.
+		"calibration_by_model": calibByModel,
 		// pooled summary kept additive for scripts that want one table
 		"summary": ctxeval.Summarize(all, tasks),
 	}
@@ -548,4 +558,22 @@ func printMeasureSummary(sums []ctxeval.ArtifactSummary) {
 	}
 	fmt.Println("\n  Verdicts are exact-McNemar claims on the discordant pairs (alpha 0.05,")
 	fmt.Println("  Wilson CIs in --json); UNDERPOWERED = under 6 pairs -- run more --trials.")
+}
+
+// printLadderCalibration prints the per-model "which rung was informative"
+// record (benchmark-v2 stage 1, item 2): the difficulty rung nearest a 50%
+// baseline pass rate per ladder family, or an honest note when every rung in
+// a family floored or ceilinged for this model.
+func printLadderCalibration(calib []ctxeval.CalibratedRung) {
+	if len(calib) == 0 {
+		return
+	}
+	fmt.Println("\n  Ladder calibration (rung nearest 50% baseline pass rate):")
+	for _, c := range calib {
+		if c.Informative {
+			fmt.Printf("    %-24s rung %d (%s), baseline %.0f%%\n", c.Family, c.Rung, c.RungName, c.BaselineRate*100)
+		} else {
+			fmt.Printf("    %-24s UNINFORMATIVE for this model -- every rung floors/ceilings\n", c.Family)
+		}
+	}
 }
