@@ -161,7 +161,7 @@ extension HelpView {
         ),
         HelpTopic(
             icon: "rectangle.split.2x1",
-            title: "Panes, tabs & the Command Center",
+            title: "Panes, tabs & the \(ProductWorkspace.commandCenter.title)",
             body: """
             The **sidebar** lists projects grouped by attention. Selecting one opens its **detail** — the tabs (Chat, Diff, Roadmap, Files, Trace, …) switch with ⌘1–⌘9 or ⌘⇧[ / ⌘⇧]. The window can show **two panes** at once (⌘\\); the free pane defaults to the project's roadmap.
 

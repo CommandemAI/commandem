@@ -1525,7 +1525,7 @@ enum Snapshot {
                 VStack(spacing: 0) {
                     HStack(spacing: 6) {
                         Image(systemName: "square.stack.3d.up.fill").foregroundStyle(Color.accentColor)
-                        Text("Command Center").font(.headline)
+                        Text(ProductWorkspace.commandCenter.title).font(.headline)
                         Spacer()
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).font(.title3)
                     }.padding(.horizontal, Space.md).padding(.vertical, Space.sm)

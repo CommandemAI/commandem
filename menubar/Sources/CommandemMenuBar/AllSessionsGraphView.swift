@@ -38,7 +38,7 @@ struct AllSessionsGraphView: View {
         VStack(spacing: 0) {
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Label(showAnalysis ? "Matrix analysis" : ProductWorkspace.matrix.title,
+                    Label(showAnalysis ? "\(ProductWorkspace.matrix.title) analysis" : ProductWorkspace.matrix.title,
                           systemImage: showAnalysis ? "sparkles" : ProductWorkspace.matrix.systemImage)
                         .font(.headline)
                     if !showAnalysis {
@@ -56,8 +56,8 @@ struct AllSessionsGraphView: View {
                     Image(systemName: showAnalysis ? "point.3.connected.trianglepath.dotted" : "sparkles")
                 }
                 .buttonStyle(.borderless)
-                .help(showAnalysis ? "Back to Matrix" : "AI analysis of cross-project work")
-                .accessibilityLabel(showAnalysis ? "Back to Matrix" : "Analyze Matrix")
+                .help(showAnalysis ? "Back to \(ProductWorkspace.matrix.title)" : "AI analysis of cross-project work")
+                .accessibilityLabel(showAnalysis ? "Back to \(ProductWorkspace.matrix.title)" : "Analyze \(ProductWorkspace.matrix.title)")
                 .disabled(analyzing || loading)
                 if !showAnalysis {
                     Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
@@ -281,7 +281,7 @@ struct AllSessionsGraphView: View {
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
             if data == nil {
-                loadError = res.combined.isEmpty ? "Couldn't load the Matrix." :
+                loadError = res.combined.isEmpty ? "Couldn't load the \(ProductWorkspace.matrix.title)." :
                     res.combined.trimmingCharacters(in: .whitespacesAndNewlines)
             }
             return
@@ -292,7 +292,7 @@ struct AllSessionsGraphView: View {
             SessionGraphCache.set("", fresh)
             analysis = nil   // re-fetched -> the LLM analysis may be stale
         } else if data == nil {
-            loadError = "Couldn't parse the Matrix."
+            loadError = "Couldn't parse the \(ProductWorkspace.matrix.title)."
         }
     }
 }

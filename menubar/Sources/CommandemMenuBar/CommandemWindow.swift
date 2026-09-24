@@ -882,12 +882,13 @@ struct CommandemWindowView: View {
                 openHome(inlet: "announce")
             },
             PaletteCommand(title: "Review & merge agent branches") { showBranchReview = true },
-            PaletteCommand(title: "Agent runs (Monitor)") { openMonitor(.runs) },
+            PaletteCommand(title: "Agent runs (\(ProductWorkspace.monitor.title))") { openMonitor(.runs) },
             PaletteCommand(title: "Git across projects") { showGitRollup = true },
             PaletteCommand(title: "Standing directives (brief)") { showBrief = true },
-            PaletteCommand(title: "Engineering health (Monitor)") { openMonitor(.projects) },
+            PaletteCommand(title: "Engineering health (\(ProductWorkspace.monitor.title))") { openMonitor(.projects) },
             PaletteCommand(title: ProductWorkspace.monitor.title) { showMonitor = true },
             PaletteCommand(title: ProductWorkspace.automations.title) { showAutomations = true },
+            PaletteCommand(title: ProductWorkspace.experiments.title) { showExperiments = true },
             PaletteCommand(title: ProductWorkspace.matrix.title + " (cross-project relationships)") {
                 showAllGraph = true
             },
@@ -1638,7 +1639,7 @@ struct CommandemWindowView: View {
                 }
                 .buttonStyle(.borderless)
                 .keyboardShortcut(.cancelAction)
-                .help("Close the Command Center (Esc)")
+                .help("Close the \(ProductWorkspace.commandCenter.title) (Esc)")
             }
             .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
             Divider()
