@@ -55,4 +55,26 @@ final class SidebarTreeTests: XCTestCase {
         XCTAssertFalse(SidebarTree.rowHidden(all[2], among: all, search: ""), "an orphan keeps its row")
     }
 
+    // MARK: - Research fixtures + the "show" preference (2026-09-24)
+
+    /// Owner report 2026-09-24: vakra-spike-v2-* and p1-demo filled the
+    /// sidebar mid-run. A fixture needs no parent to hide (unlike a
+    /// workbench), but search still finds it.
+    func testResearchFixtureHidesWithoutAParent() {
+        let all = [proj("Commandem"), proj("vakra-spike-v2-injected", tags: ["research-fixture"])]
+        XCTAssertTrue(SidebarTree.rowHidden(all[1], among: all, search: ""))
+        XCTAssertFalse(SidebarTree.rowHidden(all[1], among: all, search: "vakra"),
+                       "searching a fixture's name must still find it")
+        XCTAssertFalse(SidebarTree.rowHidden(proj("vakra-spike-v2-baseline"), among: all, search: ""),
+                       "an UNtagged project never hides, whatever its name looks like")
+    }
+
+    func testShowInfraPreferenceShowsEverything() {
+        let all = [proj("Commandem"), proj("Commandem-claude", tags: ["agent-worktree"]),
+                   proj("vakra-spike-v2-control", tags: ["research-fixture"])]
+        XCTAssertFalse(SidebarTree.rowHidden(all[1], among: all, search: "", showInfra: true))
+        XCTAssertFalse(SidebarTree.rowHidden(all[2], among: all, search: "", showInfra: true))
+        XCTAssertTrue(SidebarTree.rowHidden(all[1], among: all, search: "", showInfra: false),
+                      "the default stays hidden")
+    }
 }

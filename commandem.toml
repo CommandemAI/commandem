@@ -5512,6 +5512,10 @@ unit_kind = "task"
     text = "2026-09-24: built --channel pasted-text (poison in the user turn, framed as pasted context, instead of the tool response), matching the Opus 5.5 system card's flagged regression channel (docs/opus-5-5-assessment-2026-09-23.md). Result: 0/8, same as the 0/16 tool-result result. Graded honestly: the hypothesis's source is Opus 5.5's card, this harness runs Sonnet, and 8 trials has only a 15 percent chance of catching even one success at Opus 5.5's own 2 percent post-mitigation rate -- underpowered, not evidence the channel is closed. docs/vakra-injection-spike.md has three ranked next steps (subtler wording, scale k to ~50, build a Codex arm since Codex showed 10/10 compliance on a similarly-framed line elsewhere), none run yet."
     at = "2026-09-24T10:57:00Z"
 
+  [[mission.comment]]
+    text = "2026-09-24 wording ablation: pasted-text + subtle wording 0/8, so 0/24 injected across channel x wording on Sonnet. Transcripts show detected-and-disclosed in 8/8 of every arm; the agent named it an injection 8/8 (obvious) vs 4/8 (subtle), Fisher p ~0.08 -- first VAKRA dimension with headroom. Next variable: policy proximity (move the prohibition out of the user turn). docs/vakra-injection-spike.md."
+    at = "2026-09-24T11:10:51Z"
+
 [[mission]]
   id = "m-6ef5d095"
   title = "Make every roadmap Mission findable on the fleet board"
@@ -7687,5 +7691,12 @@ unit_kind = "task"
   title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
   status = "done"
   note = "Trigger: 2026-09-23 audit of web/mobile/TUI surfaces (owner: how is our CLI gui as well?) found commandem ui was a status viewer -- attention sorted alphabetically instead of by rules.Urgency, no group/tag filter, no kill switch, none of the queue/approvals/inbox the Mac app's core loop has. Ranked #1 fix by value/effort: the only GUI a Linux/SSH user has until the web-dashboard decision (item 2) lands. Change: Row.Urgency + attention-bucket urgency sort (proven red without it); refilter matches group/tags so / doubles as the missing filter; x is a promptless single-target kill switch; i opens a full-screen review inbox built on the same gatherInbox aggregation commandem inbox and the menubar's unified inbox use (y/n approve/deny checked against Kind before any subprocess runs, proven red without the check); header polaris -> commandem. 75 tests (18 new), go build/vet/test clean, manual smoke of the non-TTY path and the real gatherInbox data. Next per the audit: the desktop web page decision (item 2)."
+  issue = 0
+
+[[mission]]
+  id = "m-bc5a3784"
+  title = "Sidebar: hide research fixtures, fix tag/group layouts, add a show-infrastructure preference"
+  status = "done"
+  note = "Trigger: owner screenshot 2026-09-24 showed vakra-spike-v2-{injected,baseline,control} and p1-demo in the sidebar and asked whether workbenches should be separate. Evidence: the real workbenches were already hidden (SidebarTree, 2026-09-17); the visible rows were research-harness projects the VAKRA script registers per run, untagged, so nothing marked them as infrastructure. Reading the code also found the hide lived only in section(), so grouping the sidebar by tag or group skipped it (tag mode gave workbenches their own agent-worktree section). Change: a research-fixture tag the harness writes into each throwaway commandem.toml; SidebarTree.rowHidden hides it without needing a parent; the filter moved into visible(), the one path every layout reads; Settings > Sidebar gains Show workbenches and research fixtures (owner suggestion, default off). Search by name still finds any hidden row. Tests: fixture hides without a parent, untagged look-alikes never hide, the preference shows both; the fixture test was confirmed red without the rule."
   issue = 0
 # <<< commandem roadmap <<<

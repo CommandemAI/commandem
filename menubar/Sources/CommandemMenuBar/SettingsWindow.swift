@@ -171,6 +171,7 @@ struct SettingsWindowView: View {
     // SidebarFileBrowser read this same key.
     @AppStorage("commandem.files.showIgnored") private var showHiddenFiles = true
     @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
+    @AppStorage("commandem.sidebarShowInfra") private var sidebarShowInfra = false
     @AppStorage("commandem.sortMode") private var sortMode = "name"
     // Pinned / hidden projects (user data, managed here; NOT reset by defaults).
     @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
@@ -679,6 +680,9 @@ struct SettingsWindowView: View {
                     Text("Name").tag("name")
                     Text("Recently active").tag("recent")
                 }
+                Toggle("Show workbenches and research fixtures", isOn: $sidebarShowInfra)
+                Text("Agent workbenches and experiment projects stay hidden by default; a workbench is still in its parent project's right-click menu, and typing any hidden project's name in search finds it.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             }
             if showsTab("projects") { Section("Projects") {
@@ -858,7 +862,7 @@ struct SettingsWindowView: View {
         "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",
         "commandem.files.showIgnored", "commandem.sidebarCollapsed", SidebarActivityPrefs.key,
-        "commandem.sidebarGroup", "commandem.sortMode",
+        "commandem.sidebarGroup", "commandem.sidebarShowInfra", "commandem.sortMode",
         // Audit quick-win #4: the omitted-from-reset stragglers.
         "commandem.chatSuggestions", "commandem.chatSmartReplies",
         "commandem.chatAutonomy", "commandem.fullAutoRestartMode",

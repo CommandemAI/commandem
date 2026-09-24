@@ -50,13 +50,28 @@ enum SidebarTree {
         return out
     }
 
-    /// Whether a project's SIDEBAR ROW is suppressed. Only a workbench whose
-    /// parent is registered hides (an orphan keeps its row so it can never
-    /// silently vanish), and an explicit search that matches the workbench's
-    /// own name overrides the hide -- "type its name to find it" must keep
-    /// working when the everyday list no longer shows it.
-    static func rowHidden(_ p: CommandemProject, among all: [CommandemProject], search: String) -> Bool {
-        guard parent(of: p, among: all) != nil else { return false }
+    /// Research-harness projects (VAKRA spike arms, demo fixtures) register
+    /// themselves so `commandem autopilot <name>` resolves, exactly like a
+    /// workbench, and are just as much infrastructure rather than a project
+    /// the user works on. Owner report 2026-09-24: vakra-spike-v2-* and
+    /// p1-demo filled the sidebar mid-run and read as workbenches leaking.
+    static let fixtureTag = "research-fixture"
+
+    static func isFixture(_ p: CommandemProject) -> Bool {
+        p.tags?.contains(fixtureTag) ?? false
+    }
+
+    /// Whether a project's SIDEBAR ROW is suppressed. A workbench whose parent
+    /// is registered hides (an orphan keeps its row so it can never silently
+    /// vanish); a research fixture always hides. An explicit search that
+    /// matches the project's own name overrides both -- "type its name to find
+    /// it" must keep working when the everyday list no longer shows it -- and
+    /// `showInfra` (Settings > Sidebar, "Show workbenches and research
+    /// fixtures") turns the hide off entirely.
+    static func rowHidden(_ p: CommandemProject, among all: [CommandemProject],
+                          search: String, showInfra: Bool = false) -> Bool {
+        if showInfra { return false }
+        guard isFixture(p) || parent(of: p, among: all) != nil else { return false }
         let q = search.trimmingCharacters(in: .whitespaces).lowercased()
         if !q.isEmpty && p.name.lowercased().contains(q) { return false }
         return true
