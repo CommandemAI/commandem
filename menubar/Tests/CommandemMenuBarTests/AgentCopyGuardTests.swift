@@ -68,6 +68,9 @@ final class AgentCopyGuardTests: XCTestCase {
         ("UsageWebView.swift", "Clears the embedded claude.ai session"), // That website's authentication session.
         ("UsageWebView.swift", "Live, authenticated claude.ai page rendered in-app."), // That website's authentication disclosure.
         ("WorkModes.swift", "claude/"), // Built-in Mission role bindings use provider/model routing IDs, never display copy.
+        ("CloudDispatch.swift", "claude --teleport "), // Parses claude's own literal CLI output ("Resume with: claude --teleport <id>"), not app copy.
+        ("CloudDispatch.swift", "__resolve-claude-bin"), // Literal hidden commandem verb name (cmd/commandem/cloudresolve.go), not display copy.
+        ("CloudDispatch.swift", "empty claude path from __resolve-claude-bin"), // Internal error string naming that same verb; cloud sessions are Claude Code only.
     ]
 
     private static func violations(_ source: String, file: String) -> [CopyLiteral] {

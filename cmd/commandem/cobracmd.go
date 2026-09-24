@@ -1569,6 +1569,7 @@ func subcommands() []*cobra.Command {
 				fs.String("revoke", "", "With `grants`: revoke this exact grant ID.")
 			}, cmdPolicy),
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
+		hidden("__resolve-claude-bin", cmdResolveClaudeBin),
 		hidden("local-turn", cmdLocalTurn),
 	}
 }

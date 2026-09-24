@@ -3718,6 +3718,22 @@ struct CommandemWindowView: View {
             }
             Divider()
         }
+        // Cloud session: dispatches off-screen (CloudDispatch.swift), no
+        // external Terminal.app window -- see its header for why. A plain
+        // NSAlert prompt rather than new @State/@Published on this view:
+        // CommandemWindow.body has a documented type-check ceiling, and a
+        // context-menu action closure can call arbitrary AppKit code with
+        // zero risk to it.
+        Button("Dispatch cloud session…") {
+            guard let task = CloudDispatchPrompt.ask(projectName: p.name) else { return }
+            NotificationManager.shared.post(kind: .run, title: "Dispatching cloud session",
+                body: "\(p.name): \(task.prefix(80))\(task.count > 80 ? "…" : "")")
+            CloudDispatcher.dispatch(project: p.name, workingDir: p.workingDir, task: task,
+                                     commandemPath: model.commandemPath) { outcome in
+                CloudDispatchPrompt.notify(outcome)
+            }
+        }
+        Divider()
         // Open in second pane leads the menu (owner ask 2026-08-29): it's the
         // primary "look at this alongside what I'm on" gesture, and the split
         // is what the window is built around. Opening the SAME project as the
