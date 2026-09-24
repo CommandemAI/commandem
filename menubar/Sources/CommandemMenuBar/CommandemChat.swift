@@ -1,3 +1,4 @@
+import AppKit
 import Darwin
 import Foundation
 import Observation
@@ -476,6 +477,14 @@ final class CommandemChat {
         var hits: Int             // limit responses absorbed in this episode
         var startedAt: Date
         var sendAtReset: Bool     // user armed auto-dispatch of held messages
+        // The limit landed while a turn was actively running (not merely
+        // queued behind one) -- there is a reply in flight with no
+        // "held" bubble representing it. Distinct from heldSends: those are
+        // TYPED follow-ups the sendAtReset toggle decides whether to fire;
+        // this is the turn that was already in progress when the provider
+        // cut it off, which has no such decision to make -- see
+        // scheduleHoldRelease.
+        var midTurn: Bool = false
     }
     var quotaHold: QuotaHold? = nil
     // Messages sent while held: kept HERE (never in the proxy's stdin, which
@@ -490,6 +499,9 @@ final class CommandemChat {
     private(set) var heldSends: [HeldSend] = []
     var heldCount: Int { heldSends.count }
     @ObservationIgnored private var holdReleaseItem: DispatchWorkItem?
+    // NSWorkspace wake observer backing armWakeRecheck's sleep-proofing;
+    // removed in deinit like the other resources below.
+    @ObservationIgnored private var wakeObserver: NSObjectProtocol?
     // Set by an agent switch or a release that had to respawn the proxy:
     // dispatch the held messages once the new session reports `ready`.
     private var pendingHeldDispatch = false
@@ -725,6 +737,7 @@ final class CommandemChat {
         fallbackTask?.cancel()
         try? stdin?.close()
         process?.terminate()
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
     }
 
     struct ChatMessage: Identifiable, Hashable {
@@ -2157,16 +2170,17 @@ final class CommandemChat {
     // by one into the limit, each returning the same message -- the "~10
     // copies" report. Their bubbles stay queued in the transcript; their text
     // moves to heldSends so release can deliver them in order.
-    func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, now: Date = Date()) {
+    func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false, now: Date = Date()) {
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
         let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
         if var h = quotaHold {
             h.hits += 1
             if h.resetsAt == nil { h.resetsAt = reset }
+            h.midTurn = h.midTurn || midTurn
             quotaHold = h
         } else {
             quotaHold = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
-                                  startedAt: now, sendAtReset: false)
+                                  startedAt: now, sendAtReset: false, midTurn: midTurn)
             freezeQueuedIntoHold()
         }
         lastError = nil   // the hold banner is the one surface for this
@@ -2187,24 +2201,64 @@ final class CommandemChat {
         }
     }
 
+    // WALL-CLOCK deadline, not DispatchTime.now()'s monotonic uptime clock.
+    // Uptime pauses across a Mac sleep, so a countdown armed before the lid
+    // closes resumes from where it paused on wake instead of accounting for
+    // the sleep -- firing however-many-hours late relative to the real
+    // reset time (owner report 2026-09-24: "didn't see the chat session
+    // automatically continue after reset"). DispatchWallTime tracks wall
+    // time, which keeps advancing asleep, so a deadline already in the past
+    // on wake fires as soon as the process is next scheduled rather than
+    // resuming a paused countdown.
     private func scheduleHoldRelease() {
         holdReleaseItem?.cancel(); holdReleaseItem = nil
         guard let h = quotaHold, let at = h.resetsAt else { return }
         let item = DispatchWorkItem { [weak self] in
-            guard let self, let cur = self.quotaHold else { return }
-            self.holdReleaseItem = nil
-            if cur.sendAtReset {
-                self.releaseQuotaHold(dispatch: true)
-            } else {
-                self.quotaHold = nil
-                let n = self.heldSends.count
-                self.notice = n > 0
-                    ? "The limit has reset. \(n) held message\(n == 1 ? "" : "s") -- Send delivers \(n == 1 ? "it" : "them")."
-                    : "The limit has reset."
-            }
+            self?.holdReleaseItem = nil
+            self?.fireHoldRelease()
         }
         holdReleaseItem = item
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(1, at.timeIntervalSinceNow + 5), execute: item)
+        let deadline = DispatchWallTime.now() + max(1, at.timeIntervalSinceNow + 5)
+        DispatchQueue.main.asyncAfter(wallDeadline: deadline, execute: item)
+        armWakeRecheck()
+    }
+
+    // Belt-and-suspenders for the same sleep gap: a wall-time GCD timer that
+    // was already past-due is documented to fire as soon as the process is
+    // next scheduled, but "a full-system sleep spans the reset" is exactly
+    // the untested edge this fix exists for, so also recheck explicitly on
+    // wake instead of trusting the timer alone. Armed once for the life of
+    // this chat instance (idempotent; the closure reads `quotaHold` fresh
+    // each time, so it costs nothing across holds that never sleep through
+    // their reset).
+    private func armWakeRecheck() {
+        guard wakeObserver == nil else { return }
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            guard let self, let h = self.quotaHold, let at = h.resetsAt, at <= Date() else { return }
+            self.holdReleaseItem?.cancel(); self.holdReleaseItem = nil
+            self.fireHoldRelease()
+        }
+    }
+
+    // Fires at the reset, from either the wall-time timer or the wake
+    // recheck. A mid-turn interruption with nothing queued has no "held
+    // message" decision to honor -- Wait-then-send / Queue-for-me both
+    // describe what happens to a TYPED follow-up, and there isn't one; there
+    // is only the reply that was already in flight, so it always resumes
+    // rather than stranding it at the passive notice.
+    private func fireHoldRelease() {
+        guard let cur = quotaHold else { return }
+        if cur.sendAtReset || (cur.midTurn && heldSends.isEmpty) {
+            releaseQuotaHold(dispatch: true)
+        } else {
+            quotaHold = nil
+            let n = heldSends.count
+            notice = n > 0
+                ? "The limit has reset. \(n) held message\(n == 1 ? "" : "s") -- Send delivers \(n == 1 ? "it" : "them")."
+                : "The limit has reset."
+        }
     }
 
     func armSendAtReset(_ on: Bool) {
@@ -2215,22 +2269,51 @@ final class CommandemChat {
     // respawning the proxy (resuming this session) first if the hold tore it
     // down; the `ready` hook then drains. Without dispatch the held messages
     // stay held (and queued in the transcript) for the next explicit Send.
+    // With no held messages but a mid-turn interruption, resume the session
+    // with a continuation instead of leaving the reply dead-ended: mirrors
+    // the CLI autopilot fix (dispatch_account.go's withQuotaWait) -- the
+    // task is already in the session's history, so this sends a
+    // continuation, never the original prompt again.
     func releaseQuotaHold(dispatch: Bool) {
         holdReleaseItem?.cancel(); holdReleaseItem = nil
+        let wasMidTurn = quotaHold?.midTurn == true
         quotaHold = nil
         notice = nil
-        guard dispatch, !heldSends.isEmpty else { return }
+        guard dispatch else { return }
+        if !heldSends.isEmpty {
+            if process?.isRunning == true {
+                dispatchHeldSends()
+            } else if let args = lastStartArgs {
+                pendingHeldDispatch = true
+                start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                      resume: sessionID, model: args.model, effort: args.effort,
+                      agent: args.agent, account: args.account,
+                      workbench: args.workbench, noSeed: args.noSeed,
+                      privacyMode: args.privacyMode)
+            } else {
+                notice = "Held messages are ready; reopen the chat to send them."
+            }
+            return
+        }
+        guard wasMidTurn else { return }
+        resumeInterruptedTurn()
+    }
+
+    private func resumeInterruptedTurn() {
+        guard let args = lastStartArgs else {
+            notice = "The limit has reset. Reopen the chat to continue."
+            return
+        }
+        messages.append(ChatMessage(role: "system", text: "Limit reset -- resuming the reply that was cut off."))
         if process?.isRunning == true {
-            dispatchHeldSends()
-        } else if let args = lastStartArgs {
-            pendingHeldDispatch = true
+            send(CommandemChat.autoContinuePrompt)
+        } else {
+            pendingResend = CommandemChat.autoContinuePrompt
             start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
                   resume: sessionID, model: args.model, effort: args.effort,
                   agent: args.agent, account: args.account,
                   workbench: args.workbench, noSeed: args.noSeed,
                   privacyMode: args.privacyMode)
-        } else {
-            notice = "Held messages are ready; reopen the chat to send them."
         }
     }
 
@@ -2813,12 +2896,18 @@ final class CommandemChat {
             }
             let raw = ev.message ?? "chat error"
             if let kind = ChatCapacityError.kind(raw) {
+                // Capture BEFORE clearing: `busy` is true here exactly when
+                // this error terminated a turn that was actively running
+                // (not one merely queued behind it), i.e. the limit cut off
+                // a reply mid-flight. enterQuotaHold needs that to decide
+                // whether there is an interrupted reply to resume at reset.
+                let midTurn = busy
                 loading = false
                 streamingBuf = ""; thinkingBuf = ""; flushRender()
                 busy = false
                 pendingConfirm = nil
                 clearSteering()
-                enterQuotaHold(kind: kind, raw: raw)
+                enterQuotaHold(kind: kind, raw: raw, midTurn: midTurn)
                 break  // NOT advanceQueue: nothing may drain into the limit
             }
             lastError = ChatCapacityError.message(raw)
@@ -3023,6 +3112,16 @@ final class CommandemChat {
     func setHistoryBufferForTesting(_ b: [ChatMessage]) { historyBuffer = b }
     func setSessionIDForTesting(_ id: String?) { sessionID = id }
     func reconcileHistoryForTesting() { reconcileHistory() }
+    // A nil commandemPath makes start() bail out at its own early guard
+    // (sets `notice`, spawns nothing), so a test can exercise the
+    // restart-with-resume path of releaseQuotaHold/resumeInterruptedTurn
+    // synchronously with no real subprocess.
+    func setLastStartArgsForTesting(commandemPath: String? = nil, project: String = "test-project",
+                                     agent: String = "claude") {
+        lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
+                                  model: "", effort: "", agent: agent, account: "default",
+                                  workbench: false, noSeed: false, privacyMode: .standard)
+    }
 #endif
 
     private func reconcileHistory() {

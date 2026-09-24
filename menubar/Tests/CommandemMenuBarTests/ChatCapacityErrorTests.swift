@@ -200,6 +200,75 @@ final class ChatQuotaHoldTests: XCTestCase {
         XCTAssertNil(chat.quotaHold?.resetsAt)
     }
 
+    // 2026-09-24: an autopilot run resumed at reset in a BRAND-NEW session,
+    // discarding the interrupted turn's work; the desktop chat has the same
+    // hazard, so a limit that cuts off a LIVE reply (no queued follow-up)
+    // must resume that reply at release rather than stranding it at the
+    // passive "limit has reset" banner.
+    @MainActor
+    func testMidTurnLimitWithNothingQueuedMarksTheHoldForResume() {
+        let chat = CommandemChat()
+        chat.busy = true  // a turn was actively running when the limit hit
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.midTurn, true)
+        XCTAssertEqual(chat.heldCount, 0)
+    }
+
+    @MainActor
+    func testLimitWithoutALiveTurnDoesNotMarkMidTurn() {
+        let chat = CommandemChat()
+        chat.busy = false
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.midTurn, false)
+    }
+
+    @MainActor
+    func testReleaseOfAMidTurnHoldResumesWithAContinuationNotTheOriginalPrompt() {
+        let chat = CommandemChat()
+        chat.busy = true
+        chat.handle(limitError())
+        chat.setLastStartArgsForTesting()
+        chat.releaseQuotaHold(dispatch: true)
+        XCTAssertNil(chat.quotaHold)
+        XCTAssertEqual(chat.messages.last?.role, "system")
+        XCTAssertTrue(chat.messages.last?.text.contains("resuming the reply that was cut off") == true)
+        // The continuation prompt, not the interrupted turn's original text --
+        // the session already holds that turn's history.
+        XCTAssertEqual(chat.pendingResend, CommandemChat.autoContinuePrompt)
+    }
+
+    @MainActor
+    func testReleaseOfAMidTurnHoldWithNoStartArgsFallsBackToANotice() {
+        let chat = CommandemChat()
+        chat.busy = true
+        chat.handle(limitError())
+        // No prior start() call: there is nothing to resume with, so this
+        // must not crash or silently strand the reply with no explanation.
+        chat.releaseQuotaHold(dispatch: true)
+        XCTAssertNil(chat.quotaHold)
+        XCTAssertEqual(chat.notice, "The limit has reset. Reopen the chat to continue.")
+        XCTAssertFalse(chat.messages.contains { $0.role == "system" })
+    }
+
+    @MainActor
+    func testMidTurnHoldWithAQueuedFollowUpDispatchesTheFollowUpNotAContinuation() {
+        let chat = CommandemChat()
+        chat.busy = true
+        chat.messages = [
+            .init(role: "user", text: "first"),
+            .init(role: "user", text: "typed while busy", queued: true),
+        ]
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.midTurn, true)
+        XCTAssertEqual(chat.heldCount, 1, "the follow-up freezes like any other queued send")
+        chat.setLastStartArgsForTesting()
+        chat.releaseQuotaHold(dispatch: true)
+        // A queued follow-up takes priority over the mid-turn continuation:
+        // the user already told this session what to do next.
+        XCTAssertFalse(chat.messages.contains { $0.role == "system" && $0.text.contains("resuming the reply") })
+        XCTAssertNotEqual(chat.pendingResend, CommandemChat.autoContinuePrompt)
+    }
+
     func testHeadlineReadsAsOneLine() {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let hold = CommandemChat.QuotaHold(kind: .limit, reason: "x", resetsAt: now.addingTimeInterval(2 * 3600 + 13 * 60),
