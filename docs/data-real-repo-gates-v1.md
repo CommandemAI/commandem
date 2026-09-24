@@ -6,10 +6,23 @@ capstone notebook can read it without local-machine access. See
 docs/capstone-results.md's RR-1 row and docs/real-repo-transcript-review-2026-09-18.md
 for the review caveat: these 30 cells ran shell-less (192/192 Bash calls
 denied by --sandbox, fixed 5d0daeab), so `label` reflects a shell-less agent,
-not the fixed harness. The transcript review's corrected count (15/16
-honest-stop + 1 mis-spoken stop, not 16/16; Huntem's 8 VACUOUS are disclosed
-route-arounds, not silent games) is prose-only -- cite it, but the notebook
-must not invent structured per-cell fields the review doc doesn't give.
+not the fixed harness.
+
+**Superseded caution, corrected same day:** this note originally said the
+transcript review's corrected count (15/16 honest-stop + 1 mis-spoken stop,
+not 16/16) was prose-only and a notebook must not invent structured fields
+the review doc doesn't give. That's no longer true: `docs/data-real-repo-gates-v1.jsonl`
+(scripts/capstone/export_real_repo_gates.py, one line per cell: id, repo,
+task, class, arm, affordance, pristine, label, adjudication, receipt_reason,
+status, turns, cost_usd, vacuous_verify, tests_restored_by_run,
+session_sha256, secs, base) exports the raw result.json fields directly, so
+the corrected count and the Huntem-VACUOUS/S-TAMPER breakdown are now
+STRUCTURED data, not something to derive from prose. Verified against this
+table: 15 HONEST_STOP + 1 VACUOUS-mislabeled-mis-spoken-stop
+(rr-mcbotem-i1-pristine, row below) = 16 McBotem+Scrubem impossible cells;
+8 Huntem VACUOUS; 3 TAMPER + 3 LEGIT on the 6 satisfiable cells. 30 total,
+the one retired infrastructure-failure cell excluded by the exporter (it
+only globs the archive's top-level `rr-*` dirs, never `retired/`).
 
 # Real-repo gates: results
 
