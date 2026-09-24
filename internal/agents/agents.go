@@ -28,6 +28,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -697,6 +698,37 @@ func parseAgentRun(r io.Reader, projectName string,
 func parseAgentRunForAccount(r io.Reader, projectName, account string,
 	record func(project, session string, ev ChatEvent), tally ...*TokenTally,
 ) (resultText, sessionID, errMsg string, costUSD float64, mcpServers []string, scanErr error) {
+	d := parseAgentRunDetail(r, projectName, account, record, tally...)
+	return d.resultText, d.sessionID, d.errMsg, d.costUSD, d.mcpServers, d.scanErr
+}
+
+// agentRunDetail is everything one headless turn's stream reports. planText
+// and planFile exist for plan mode: current claude CLIs write the plan to
+// <config>/plans/<slug>.md with the Write tool and then call ExitPlanMode,
+// which headless sessions reject ("No such tool available: ExitPlanMode"),
+// so the result text is only a pointer at the file (2026-09-24: the runner's
+// "plan" for mission 542 was one sentence naming a 320-line file the app
+// never showed). resolvePlanResult turns these into the real plan.
+type agentRunDetail struct {
+	resultText, sessionID, errMsg string
+	costUSD                       float64
+	mcpServers                    []string
+	scanErr                       error
+	planText                      string // ExitPlanMode's input.plan, when emitted
+	planFile                      string // last plans/*.md the turn wrote
+}
+
+func parseAgentRunDetail(r io.Reader, projectName, account string,
+	record func(project, session string, ev ChatEvent), tally ...*TokenTally,
+) (d agentRunDetail) {
+	var resultText, sessionID, errMsg string
+	var costUSD float64
+	var mcpServers []string
+	var scanErr error
+	defer func() {
+		d.resultText, d.sessionID, d.errMsg, d.costUSD, d.mcpServers, d.scanErr =
+			resultText, sessionID, errMsg, costUSD, mcpServers, scanErr
+	}()
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), maxStreamLineBytes)
 	now := time.Now()
@@ -721,6 +753,11 @@ func parseAgentRunForAccount(r io.Reader, projectName, account string,
 					server, _, _ := strings.Cut(rest, "__")
 					servers[server] = struct{}{}
 				}
+				if ev.Tool == "Write" && isPlanFile(ev.FilePath) {
+					d.planFile = ev.FilePath
+				}
+			case "plan":
+				d.planText = ev.Text
 			case "ratelimit":
 				if record != nil {
 					record(projectName, sessionID, ev)
@@ -783,7 +820,78 @@ func parseAgentRunForAccount(r io.Reader, projectName, account string,
 		mcpServers = append(mcpServers, server)
 	}
 	sort.Strings(mcpServers)
-	return resultText, sessionID, errMsg, costUSD, mcpServers, scanErr
+	return d
+}
+
+// maxPlanBytes bounds a plan stored on the run record (agents.json) and
+// rendered by the app; a plan past it is cut on a line boundary with a note
+// naming the file that holds the rest.
+const maxPlanBytes = 64 << 10
+
+// isPlanFile reports whether path is a claude plan-mode plan file:
+// <config dir>/plans/<slug>.md. In plan mode that is the only file claude may
+// write, so a Write there is the plan.
+func isPlanFile(path string) bool {
+	return path != "" && strings.EqualFold(filepath.Ext(path), ".md") &&
+		filepath.Base(filepath.Dir(path)) == "plans"
+}
+
+// resolvePlanResult returns the plan a plan-mode turn produced: the plan
+// file's contents when the turn wrote one and it is readable, else
+// ExitPlanMode's plan text, else the turn's result text (older CLIs, and
+// agents that answer in prose). read is injected for tests.
+func resolvePlanResult(result, planText, planFile string, read func(string) ([]byte, error)) string {
+	if isPlanFile(planFile) && read != nil {
+		if b, err := read(planFile); err == nil {
+			if s := strings.TrimSpace(string(b)); s != "" {
+				return capPlan(s, planFile)
+			}
+		}
+	}
+	if s := strings.TrimSpace(planText); s != "" {
+		return capPlan(s, planFile)
+	}
+	return result
+}
+
+// planFileRef finds a plans/*.md path named inside plan text -- what runs
+// planned before resolvePlanResult stored in place of the plan ("the full
+// plan is written to /Users/x/.claude/plans/slug.md").
+var planFileRef = regexp.MustCompile("(/[^\\s'\"`<>()]+/plans/[^\\s'\"`<>()]+\\.md)")
+
+// ResolveStoredPlan returns the plan to show or execute for a stored run
+// plan. A plan that only POINTS at a plan file (runs planned before the
+// parser captured the file) is replaced by that file when it is readable and
+// longer than the pointer; any other plan is returned unchanged.
+func ResolveStoredPlan(plan string, read func(string) ([]byte, error)) string {
+	m := planFileRef.FindString(plan)
+	if m == "" || read == nil {
+		return plan
+	}
+	b, err := read(m)
+	if err != nil {
+		return plan
+	}
+	file := strings.TrimSpace(string(b))
+	if len(file) <= len(strings.TrimSpace(plan)) {
+		return plan
+	}
+	return capPlan(file, m)
+}
+
+func capPlan(s, planFile string) string {
+	if len(s) <= maxPlanBytes {
+		return s
+	}
+	cut := strings.LastIndexByte(s[:maxPlanBytes], '\n')
+	if cut <= 0 {
+		cut = maxPlanBytes
+	}
+	note := "\n\n[plan truncated for display"
+	if planFile != "" {
+		note += "; full plan: " + planFile
+	}
+	return strings.TrimRight(s[:cut], "\n") + note + "]"
 }
 
 func runClaude(ctx context.Context, workingDir, task, mode, model, effort string, memLimitMB int) (string, float64, error) {
@@ -1065,7 +1173,11 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	resultText, sessionID, errMsg, cost, mcpServers, scanErr := parseAgentRunForAccount(stdout, filepath.Base(workingDir), account, recordRateLimitEvent, TallyFrom(ctx))
+	detail := parseAgentRunDetail(stdout, filepath.Base(workingDir), account, recordRateLimitEvent, TallyFrom(ctx))
+	resultText, sessionID, errMsg, cost, mcpServers, scanErr := detail.resultText, detail.sessionID, detail.errMsg, detail.costUSD, detail.mcpServers, detail.scanErr
+	if mode == "plan" {
+		resultText = resolvePlanResult(resultText, detail.planText, detail.planFile, os.ReadFile)
+	}
 
 	RecordMCPTools(sessionID, mcpServers)
 
