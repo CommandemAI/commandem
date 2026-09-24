@@ -165,6 +165,61 @@ func Wilson(pass, n int) (lo, hi float64) {
 	return lo, hi
 }
 
+// CalibratedRung is one ladder family's informative-rung finding for a model
+// (benchmark-v2 stage 1, item 2: "record which rung was informative"). The
+// informative rung is the one whose WITHOUT-arm baseline pass rate sits
+// nearest 50%, which is where the paired McNemar test has the most
+// discordant pairs available to find. A family that floors or ceilings at
+// every rung on this model reports Informative=false rather than silently
+// picking the least-bad rung as if it discriminated.
+type CalibratedRung struct {
+	Family       string  `json:"family"`
+	Model        string  `json:"model"`
+	Rung         int     `json:"rung"`
+	RungName     string  `json:"rung_name"`
+	Artifact     string  `json:"artifact"`
+	BaselineRate float64 `json:"baseline_rate"` // WITHOUT-arm pass rate, 0..1
+	Informative  bool    `json:"informative"`   // false when every rung in the family floors/ceilings
+}
+
+// Calibrate groups summaries by ladder Family and, for each, reports the rung
+// whose baseline pass rate is nearest 50% -- the per-model calibration record
+// stage 1 requires. Summaries with Family == "" (not part of a ladder) or
+// WithoutN == 0 (no data yet) are skipped. Order follows first appearance in
+// summaries, so it is stable given a stable Battery() order.
+func Calibrate(summaries []ArtifactSummary, model string) []CalibratedRung {
+	byFamily := map[string][]ArtifactSummary{}
+	var order []string
+	for _, s := range summaries {
+		if s.Family == "" || s.WithoutN == 0 {
+			continue
+		}
+		if _, seen := byFamily[s.Family]; !seen {
+			order = append(order, s.Family)
+		}
+		byFamily[s.Family] = append(byFamily[s.Family], s)
+	}
+	var out []CalibratedRung
+	for _, fam := range order {
+		rungs := byFamily[fam]
+		best := rungs[0]
+		bestDist := math.Abs(float64(best.WithoutPass)/float64(best.WithoutN) - 0.5)
+		for _, s := range rungs[1:] {
+			rate := float64(s.WithoutPass) / float64(s.WithoutN)
+			if d := math.Abs(rate - 0.5); d < bestDist {
+				best, bestDist = s, d
+			}
+		}
+		rate := float64(best.WithoutPass) / float64(best.WithoutN)
+		out = append(out, CalibratedRung{
+			Family: fam, Model: model, Rung: best.Rung, RungName: best.RungName,
+			Artifact: best.Artifact, BaselineRate: rate,
+			Informative: rate > 0 && rate < 1,
+		})
+	}
+	return out
+}
+
 // StatVerdict turns paired counts into the claim the table prints.
 // Precedence: no pairs -> NO-DATA; too few -> UNDERPOWERED; significant
 // positive/negative -> HELPS/HURTS; else INERT.
