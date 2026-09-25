@@ -124,8 +124,11 @@ func TestRunnerResolvesPlanOnlyToResearch(t *testing.T) {
 	}
 	run := &agents.AgentRun{RunID: "plan-role", Project: "role-fixture", Task: "inspect", Phase: agents.Planning}
 	called := false
-	plan := func(_ context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
+	plan := func(ctx context.Context, dir, task, model, effort string, mem int) (string, float64, error) {
 		called = true
+		if !agents.WriteConfinementRequested(ctx) {
+			t.Fatal("Claude planning was not handed the turn-scoped write boundary")
+		}
 		if model != "research-model" {
 			t.Fatal(model)
 		}
