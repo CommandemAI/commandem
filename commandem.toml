@@ -7929,6 +7929,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Bound and redact goal, diff, gate, and receipt evidence before evaluator delivery"
+    done = true
 
   [[mission.task]]
     title = "Record evaluator identity, verdict, reasoning, and evidence references in receipts and Replay"
@@ -7955,6 +7956,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Third slice landed in d06d58e0: autopilot now exposes an off-by-default --evaluator-agent gate with --evaluator-account, --evaluator-model, and --evaluator-effort. The seat is bound and checked for availability before the worker starts; stderr discloses that each completion claim adds one fresh model call; the legacy --reviewer-prompt cannot be stacked with it; orphan evaluator options are refused. On AUTOPILOT_DONE, a fresh stateless evaluator verdict can accept or reject after the shell verifier; negative/malformed/provider-error outcomes all reject completion and feed bounded feedback back to the worker. Focused hook/flag/help-contract tests and go test ./... pass. Evidence is intentionally limited to the worker's labelled unverified final response until task 4 adds bounded redacted diff/gate/receipt material; receipt/Replay attribution remains task 5."
     at = "2026-09-25T16:06:30Z"
+
+  [[mission.comment]]
+    text = "Fourth slice landed in f2ec044f: the evaluator now receives a labelled evidence envelope containing the worker claim, repository state against the immutable launch-time HEAD, the latest shell-gate result, and a pre-receipt run record. Goal and evidence are deterministically secret-redacted even when display redaction is disabled, rune-bounded by section and in aggregate, and fenced as untrusted data; collection failures remain visible as unavailable rather than looking clean. Git output is capped while produced, committed changes remain visible, and bounded regular untracked-file excerpts are included without following symlinks or reading ignored files. Evidence notes that non-worktree dirt may predate the run and that the terminal receipt is pending the verdict. Verification: temporary-repository tracked/untracked coverage, redaction/truncation/UTF-8 tests, focused evaluator tests, pre-commit gates, and go test ./... all pass. Receipt and Replay persistence remains task 5."
+    at = "2026-09-25T16:25:00Z"
 
 [[mission]]
   id = "m-3b16897d"
