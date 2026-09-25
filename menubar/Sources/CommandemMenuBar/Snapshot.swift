@@ -2648,6 +2648,21 @@ enum Snapshot {
                 .padding(8)
         }
 
+        trace("59b-chat-prompt-quality-compact")
+        shot("59b-chat-prompt-quality-compact", into: dir,
+             size: CGSize(width: 340, height: 58)) {
+            ChatPromptQualityChip(
+                warning: .init(score: 1,
+                               reason: "research ask with no defined question or scoped topic"),
+                project: "Commandem",
+                profile: "research",
+                onImprove: {},
+                onDismiss: {},
+                onDisableProject: {},
+                onDisableProfile: {})
+                .padding(8)
+        }
+
         trace("56-chat-workbench")
         shot("56-chat-workbench", into: dir, size: CGSize(width: 560, height: 150)) {
             let info = CommandemWorkbench.Info(
