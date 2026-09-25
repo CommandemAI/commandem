@@ -24,7 +24,11 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	gate := &gatecontract.GateResult{ContractID: "default", ContractRevision: "sha256:g", Status: gatecontract.ResultPassed, FinishedAt: now.Add(2 * time.Second), Claims: []gatecontract.ClaimResult{{ClaimID: "tests", Statement: "tests pass", Status: gatecontract.ResultPassed}}}
-	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: "P", Task: "ship", Kind: "runner", Reason: "done", Branch: "agent/test", DiffStat: "2 files changed", FinishedAt: now.Add(2 * time.Second), Gate: gate}); err != nil {
+	passed := true
+	evaluation := agents.EvaluationReceipt{Provider: "codex", Account: "judge", Model: "gpt", Effort: "high", Status: "passed", Pass: &passed,
+		Reasoning: "diff and gate prove the goal", PromptSHA256: "sha256:prompt", ResponseSHA256: "sha256:response",
+		EvidenceRefs: []string{"git:base", "gate:latest-shell-verification"}, EvaluatedAt: now.Add(1500 * time.Millisecond)}
+	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: "P", Task: "ship", Kind: "runner", Reason: "done", Branch: "agent/test", DiffStat: "2 files changed", FinishedAt: now.Add(2 * time.Second), Gate: gate, Evaluations: []agents.EvaluationReceipt{evaluation}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := buildReplay(nil, run.RunID, 100)
@@ -38,13 +42,21 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 			t.Fatalf("invalid grade %q", event.Grade)
 		}
 	}
-	for _, kind := range []string{"phase", "plan", "approval", "limit", "diff", "verify", "gate_claim", "receipt"} {
+	for _, kind := range []string{"phase", "plan", "approval", "limit", "diff", "verify", "gate_claim", "evaluator", "receipt"} {
 		if !seen[kind] {
 			t.Fatalf("missing %s in %+v", kind, got.Events)
 		}
 	}
 	if got.Gate == nil || got.Receipt == nil {
 		t.Fatalf("joins missing: %+v", got)
+	}
+	if source := got.Sources["evaluator"]; source.Count != 1 {
+		t.Fatalf("evaluator source = %+v", source)
+	}
+	for _, event := range got.Events {
+		if event.Kind == "evaluator" && (event.Hash != "sha256:prompt" || event.Ref == nil || event.Ref.Kind != "evaluator_prompt" || !event.Redacted) {
+			t.Fatalf("evaluator event lost evidence identity: %+v", event)
+		}
 	}
 	foundLegacy := false
 	for _, limit := range got.Limits {

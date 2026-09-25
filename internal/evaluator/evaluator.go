@@ -5,6 +5,7 @@
 package evaluator
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -41,9 +42,10 @@ type Identity struct {
 // Result retains both the parsed decision and the raw provider response. The
 // raw response is evidence for Replay; only Verdict.Pass controls the gate.
 type Result struct {
-	Identity Identity `json:"identity"`
-	Verdict  Verdict  `json:"verdict"`
-	Raw      string   `json:"raw"`
+	Identity     Identity `json:"identity"`
+	Verdict      Verdict  `json:"verdict"`
+	Raw          string   `json:"raw"`
+	PromptSHA256 string   `json:"prompt_sha256"`
 }
 
 const maxVerdictTokens = 600
@@ -103,15 +105,20 @@ func Evaluate(q Querier, identity Identity, goal, evidence string) (Result, erro
 	if q == nil {
 		return Result{}, errors.New("evaluator provider is nil")
 	}
-	raw, err := q.Query(BuildEvaluationPrompt(goal, evidence), maxVerdictTokens)
+	prompt := BuildEvaluationPrompt(goal, evidence)
+	promptHash := fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(prompt)))
+	base := Result{Identity: identity, PromptSHA256: promptHash}
+	raw, err := q.Query(prompt, maxVerdictTokens)
 	if err != nil {
-		return Result{Identity: identity}, fmt.Errorf("evaluator query: %w", err)
+		return base, fmt.Errorf("evaluator query: %w", err)
 	}
+	base.Raw = raw
 	verdict, err := ParseVerdict(raw)
 	if err != nil {
-		return Result{Identity: identity, Raw: raw}, err
+		return base, err
 	}
-	return Result{Identity: identity, Verdict: verdict, Raw: raw}, nil
+	base.Verdict = verdict
+	return base, nil
 }
 
 // BuildEvaluationPrompt asks a fresh evaluator to judge evidence against the

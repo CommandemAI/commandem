@@ -1,6 +1,9 @@
 package agents
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestReceiptAppendAndRecent(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
@@ -77,5 +80,27 @@ func TestReceiptAgentEffortRoundTrip(t *testing.T) {
 	}
 	if got[0].Agent != "codex" || got[0].Effort != "high" {
 		t.Errorf("agent/effort did not round-trip: agent=%q effort=%q", got[0].Agent, got[0].Effort)
+	}
+}
+
+func TestReceiptIndependentEvaluationRoundTripPreservesExplicitFalse(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	passed := false
+	decision := EvaluationReceipt{
+		Provider: "codex", Account: "judge", Model: "gpt", Effort: "high",
+		Status: "rejected", Pass: &passed, Reasoning: "missing proof",
+		PromptSHA256: "sha256:prompt", ResponseSHA256: "sha256:response",
+		EvidenceRefs: []string{"git:base"}, EvaluatedAt: time.Now().UTC(),
+	}
+	if err := AppendReceipt(Receipt{Project: "p", Reason: "max-turns", Evaluations: []EvaluationReceipt{decision}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RecentReceipts(1)
+	if err != nil || len(got) != 1 || len(got[0].Evaluations) != 1 {
+		t.Fatalf("evaluation receipt missing: got=%+v err=%v", got, err)
+	}
+	want := got[0].Evaluations[0]
+	if want.Pass == nil || *want.Pass || want.Status != "rejected" || want.PromptSHA256 != "sha256:prompt" || len(want.EvidenceRefs) != 1 {
+		t.Fatalf("evaluation receipt lost verdict or evidence identity: %+v", want)
 	}
 }
