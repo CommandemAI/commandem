@@ -9,6 +9,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/injectscan"
+	"github.com/Scarcrux/commandem/internal/secrets"
 )
 
 // Verdict is the evaluator's decision. Reasoning is deliberately retained for
@@ -45,6 +48,54 @@ type Result struct {
 
 const maxVerdictTokens = 600
 
+const (
+	maxGoalRunes        = 8_000
+	maxWorkerRunes      = 4_000
+	maxDiffRunes        = 16_000
+	maxGateRunes        = 4_000
+	maxReceiptRunes     = 2_000
+	maxEvidenceRunes    = 28_000
+	truncatedEvidence   = "\n[truncated by Commandem before evaluator delivery]"
+	unavailableEvidence = "[unavailable]"
+)
+
+// Evidence is the bounded, labelled input presented to an independent judge.
+// Receipt is a pre-receipt run record: the terminal receipt cannot exist until
+// after the evaluator decides whether the run may finish.
+type Evidence struct {
+	WorkerFinal string
+	Diff        string
+	Gate        string
+	Receipt     string
+}
+
+// BuildEvidence renders every expected evidence class even when collection
+// failed. Missing evidence is explicit rather than silently looking clean.
+// Each field is independently redacted and bounded before the aggregate prompt
+// applies its own final cap.
+func BuildEvidence(e Evidence) string {
+	sections := []struct {
+		name  string
+		value string
+		limit int
+	}{
+		{"WORKER FINAL RESPONSE (unverified claim)", e.WorkerFinal, maxWorkerRunes},
+		{"REPOSITORY CHANGE EVIDENCE", e.Diff, maxDiffRunes},
+		{"SHELL GATE EVIDENCE", e.Gate, maxGateRunes},
+		{"PRE-RECEIPT RUN RECORD", e.Receipt, maxReceiptRunes},
+	}
+	var b strings.Builder
+	for i, section := range sections {
+		if i > 0 {
+			b.WriteString("\n\n")
+		}
+		b.WriteString(section.name)
+		b.WriteString(":\n")
+		b.WriteString(boundAndRedact(section.value, section.limit))
+	}
+	return b.String()
+}
+
 // Evaluate performs exactly one fresh stateless query and parses it fail
 // closed. Provider/Profile/model/effort resolution happens before this seam;
 // the resolved identity is carried into the result for receipts and Replay.
@@ -66,6 +117,8 @@ func Evaluate(q Querier, identity Identity, goal, evidence string) (Result, erro
 // BuildEvaluationPrompt asks a fresh evaluator to judge evidence against the
 // original goal. The worker's own completion prose is evidence, never authority.
 func BuildEvaluationPrompt(goal, evidence string) string {
+	goal = boundAndRedact(goal, maxGoalRunes)
+	evidence = boundAndRedact(evidence, maxEvidenceRunes)
 	return fmt.Sprintf(`You are an independent evaluator. You did not perform the work.
 Judge whether the supplied evidence proves the original goal was completed.
 Do not trust a worker's success claim by itself. Require concrete evidence for every material part of the goal.
@@ -77,7 +130,20 @@ ORIGINAL GOAL:
 %s
 
 EVIDENCE:
-%s`, strings.TrimSpace(goal), strings.TrimSpace(evidence))
+%s`, goal, injectscan.Wrap(evidence))
+}
+
+func boundAndRedact(value string, limit int) string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return unavailableEvidence
+	}
+	value, _ = secrets.Redact(value)
+	runes := []rune(value)
+	if len(runes) <= limit {
+		return value
+	}
+	return string(runes[:limit]) + truncatedEvidence
 }
 
 // ParseVerdict extracts one JSON object and refuses malformed, pass-less, or

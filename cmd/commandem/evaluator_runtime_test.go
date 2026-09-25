@@ -1,7 +1,11 @@
 package main
 
 import (
+	"context"
 	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -88,11 +92,79 @@ func TestIndependentEvaluatorReviewerPassRejectAndError(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &evaluatorProviderFixture{available: true, response: tt.response}
-			ok, feedback := independentEvaluatorReviewer(p, id, "goal")("worker says done")
+			ok, feedback := independentEvaluatorReviewer(p, id, "goal", nil)("worker says done")
 			if ok != tt.wantOK || (tt.want != "" && !strings.Contains(feedback, tt.want)) || p.calls != 1 {
 				t.Fatalf("review = %v, %q calls=%d", ok, feedback, p.calls)
 			}
 		})
+	}
+}
+
+func TestIndependentEvaluatorReviewerUsesCollectedEvidence(t *testing.T) {
+	p := &capturingEvaluatorProvider{response: `{"pass":true,"reasoning":"complete"}`}
+	ok, feedback := independentEvaluatorReviewer(p, evaluator.Identity{Provider: "fixture"}, "goal", func(lastText string) evaluator.Evidence {
+		return evaluator.Evidence{WorkerFinal: lastText, Diff: "one.go changed", Gate: "tests passed", Receipt: "run_id: run-1"}
+	})("worker says done")
+	if !ok || feedback != "" {
+		t.Fatalf("review = %v, %q", ok, feedback)
+	}
+	for _, want := range []string{"worker says done", "one.go changed", "tests passed", "run_id: run-1"} {
+		if !strings.Contains(p.prompt, want) {
+			t.Fatalf("evaluator prompt missing %q:\n%s", want, p.prompt)
+		}
+	}
+}
+
+type capturingEvaluatorProvider struct {
+	response string
+	prompt   string
+}
+
+func (p *capturingEvaluatorProvider) Query(prompt string, _ int) (string, error) {
+	p.prompt = prompt
+	return p.response, nil
+}
+
+func TestCollectEvaluatorDiffIncludesTrackedAndUntrackedEvidence(t *testing.T) {
+	dir := t.TempDir()
+	git := func(args ...string) string {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	git("init", "-q")
+	git("config", "user.email", "commandem@users.noreply.github.com")
+	git("config", "user.name", "Commandem Test")
+	if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "tracked.txt")
+	git("commit", "-qm", "base")
+	base := git("rev-parse", "HEAD")
+	if err := os.WriteFile(filepath.Join(dir, "tracked.txt"), []byte("after\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "new.txt"), []byte("new evidence\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := collectEvaluatorDiff(context.Background(), dir, base, true)
+	for _, want := range []string{
+		"scope: isolated worktree changes since launch",
+		" M tracked.txt",
+		"?? new.txt",
+		"+++ new.txt",
+		"new evidence",
+		"-before",
+		"+after",
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("diff evidence missing %q:\n%s", want, got)
+		}
 	}
 }
 
