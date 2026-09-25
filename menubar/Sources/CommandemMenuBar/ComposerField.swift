@@ -423,6 +423,14 @@ struct ComposerField: NSViewRepresentable {
                             range: NSRange(location: 0, length: sel.location)).location == NSNotFound
         }
 
+        /// Keep the Return contract independently testable. Every composer
+        /// state, including the held-burst merge preview, routes through this
+        /// coordinator: plain Return submits, while Shift/Option+Return keeps
+        /// editing by inserting a newline.
+        static func shouldInsertNewline(for modifiers: NSEvent.ModifierFlags) -> Bool {
+            modifiers.contains(.shift) || modifiers.contains(.option)
+        }
+
         func textView(_ tv: NSTextView, doCommandBy sel: Selector) -> Bool {
             // History ring (shell/Cursor idiom). Up walks BACK through prior
             // user messages, Down walks FORWARD, Escape restores the draft.
@@ -457,7 +465,7 @@ struct ComposerField: NSViewRepresentable {
             }
             guard sel == #selector(NSResponder.insertNewline(_:)) else { return false }
             let mods = NSApp.currentEvent?.modifierFlags ?? []
-            if mods.contains(.shift) || mods.contains(.option) {
+            if Self.shouldInsertNewline(for: mods) {
                 tv.insertNewlineIgnoringFieldEditor(nil)
                 return true
             }
