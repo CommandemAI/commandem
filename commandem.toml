@@ -8217,4 +8217,11 @@ unit_kind = "task"
   [[mission.task]]
     title = "Pin duplicate suppression and approval argv with focused Swift tests"
     done = true
+[[mission]]
+  id = "m-1066c30f"
+  title = "Graceful pause/resume across app quit and relaunch (preference-driven)"
+  status = "now"
+  note = "Trigger: owner 2026-09-25, after tonight's rebuild/relaunch churn: 'can we get agents to pause their work then resume when the client comes back' / 'detect all active sessions then pause and resume them'; then 'we can make that a preference'. Evidence (background design agent, code-cited; spot-verify before building on it): on quit/last-window-close ChatRegistry.stopAll -> CommandemChat.stop() terminates every chat proxy unconditionally even while busy, killing the in-flight turn; resume ids survive (ChatLiveSessionPrefs, committed at the session event), but pendingResend and heldSends (quota hold) are in-memory only and are lost. --detach'd autopilot/orchestrate/conduct already survive (Setsid) and pause at turn boundaries by construction; the app-started runner and non-detached unattended runs die with the app; retry starts a fresh conversation rather than resuming the session. Mechanism: nothing uses busy before killing, and unsent text is never persisted. Change (three owner preferences, defaults in brackets): (1) quit/relaunch while a chat turn is busy: [bounded wait ~8s then stop] | always drain | never wait; (2) unsent/held messages after relaunch: [auto-resend] | visible 'resume?' chip, user taps -- OWNER DECISION 2026-09-25 overriding the design agent's chip recommendation (its stated reasoning: resending unconfirmed turns risks spending quota on stale intent): owner wants held/unsent messages to fire automatically on resume by default; the chip stays available as the other setting for anyone who wants the confirm step; (3) app-started non-detached unattended runs: [auto-detach so they survive] | today's behavior. A turn that outlives the bound falls back to today's stop; the resume id stays valid. Slice 1: chat pause + persistence of unsent text + the three preferences, Swift unit tests via the existing CommandemChat DEBUG seams. Later: a chat-proxy orphan reconciler (the crash path; no equivalent of ReconcileStaleRuns exists for chat)."
+  campaign = "Make unattended execution provably safe"
+  issue = 0
 # <<< commandem roadmap <<<
