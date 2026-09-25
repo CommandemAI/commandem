@@ -315,6 +315,12 @@ func TestRunnerRoleUsesTaskPreferences(t *testing.T) {
 			t.Fatalf("auto=%t: %+v", tc.auto, got)
 		}
 	}
+	explicit := runnerRole(registry.ProjectConfig{}, &agents.AgentRun{
+		Role: string(roles.Worker), Agent: "codex", Model: "gpt-route", Effort: "xhigh",
+	}, true)
+	if explicit.Agent != "codex" || explicit.Model != "gpt-route" || explicit.Effort != "xhigh" {
+		t.Fatalf("runner changed reviewed route: %+v", explicit)
+	}
 }
 
 func TestDiscloseRoleLabelsTurns(t *testing.T) {

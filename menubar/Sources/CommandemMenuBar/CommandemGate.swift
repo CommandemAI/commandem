@@ -128,6 +128,52 @@ enum CommandemGate {
         let change: [String]
     }
 
+    /// The exact execution route reviewed in Plan. A Loadout is resolved into
+    /// concrete fields before queueing so the durable AgentRun never depends
+    /// on mutable UserDefaults state after the operator closes this sheet.
+    struct DispatchRoute: Equatable {
+        var role = "worker"
+        var agent = ""
+        var model = ""
+        var effort = ""
+        var account = ""
+
+        static func resolved(from loadout: WorkMode) -> DispatchRoute {
+            let role = ["super", "worker", "research", "trivial"].contains(loadout.taskRoles["implement"] ?? "")
+                ? loadout.taskRoles["implement"]! : "worker"
+            let rawBinding = loadout.roleBindings[role] ?? ""
+            let binding = rawBinding.split(separator: ";", maxSplits: 1).first.map(String.init) ?? rawBinding
+            let effortParts = binding.split(separator: "@", maxSplits: 1).map(String.init)
+            let routePart = effortParts.first ?? ""
+            let routeParts = routePart.split(separator: "/", maxSplits: 1).map(String.init)
+            let agent = routeParts.first.flatMap { $0.isEmpty ? nil : $0 } ?? loadout.agent
+            let model = routeParts.count > 1 ? routeParts[1] : (agent == loadout.agent ? loadout.model : "")
+            let effort = effortParts.count > 1 ? effortParts[1] : (agent == loadout.agent ? loadout.effort : "")
+            let account = loadout.dispatchAccount(for: agent)
+            return DispatchRoute(role: role, agent: agent,
+                                 model: model == "default" ? "" : model,
+                                 effort: effort == "default" ? "" : effort,
+                                 account: account == "default" ? "" : account)
+        }
+
+        var arguments: [String] {
+            var out = ["--role", role]
+            if !agent.isEmpty { out += ["--agent", agent] }
+            if !model.isEmpty { out += ["--model", model] }
+            if !effort.isEmpty { out += ["--effort", effort] }
+            if !account.isEmpty { out += ["--account", account] }
+            return out
+        }
+
+        var summary: String {
+            let provider = agent.isEmpty ? "project binding" : agent
+            let modelText = model.isEmpty ? "role model" : model
+            let effortText = effort.isEmpty ? "default effort" : effort + " effort"
+            let accountText = account.isEmpty ? "default Profile" : account + " Profile"
+            return "\(role) · \(provider) / \(modelText) · \(effortText) · \(accountText)"
+        }
+    }
+
     static func attachedEntry(_ catalog: Catalog, to mission: CommandemRoadmapBoard.Mission) -> Entry? {
         let refs = Set([mission.ref, "\(mission.project)#\(mission.index)"])
         if let exact = catalog.contracts.first(where: { entry in
@@ -145,9 +191,10 @@ enum CommandemGate {
     }
 
     static func dispatchArgs(for mission: CommandemRoadmapBoard.Mission,
-                             contract: Contract) -> [String] {
-        ["enqueue", "--gate", contract.id, "--gate-revision", contract.revision,
-         mission.project, mission.title]
+                             contract: Contract,
+                             route: DispatchRoute = DispatchRoute()) -> [String] {
+        ["enqueue", "--gate", contract.id, "--gate-revision", contract.revision]
+            + route.arguments + [mission.project, mission.title]
     }
 
     static func shortRevision(_ revision: String) -> String {
@@ -261,9 +308,9 @@ struct GateComposerCard: View {
         }
         .sheet(isPresented: $showDispatchReview) {
             if let contract = entry?.contract {
-                GateDispatchReviewSheet(mission: mission, contract: contract, working: working) {
+                GateDispatchReviewSheet(mission: mission, contract: contract, working: working) { route in
                     showDispatchReview = false
-                    Task { await dispatch(contract) }
+                    Task { await dispatch(contract, route: route) }
                 }
             }
         }
@@ -308,12 +355,13 @@ struct GateComposerCard: View {
         working = false
     }
 
-    private func dispatch(_ contract: CommandemGate.Contract) async {
+    private func dispatch(_ contract: CommandemGate.Contract,
+                          route: CommandemGate.DispatchRoute) async {
         working = true
         defer { working = false }
         let result = await CommandemExec.capture(
             commandemPath: model.commandemPath,
-            CommandemGate.dispatchArgs(for: mission, contract: contract))
+            CommandemGate.dispatchArgs(for: mission, contract: contract, route: route))
         if result.ok {
             let revision = CommandemGate.shortRevision(contract.revision)
             outcome = "Queued with frozen Gate revision \(revision). Review the plan before execution."
@@ -329,10 +377,13 @@ struct GateDispatchReviewSheet: View {
     let mission: CommandemRoadmapBoard.Mission
     let contract: CommandemGate.Contract
     let working: Bool
-    let onQueue: () -> Void
+    let onQueue: (CommandemGate.DispatchRoute) -> Void
     @Environment(\.dismiss) private var dismiss
+    @State private var selectedLoadoutID = ""
+    @State private var route = CommandemGate.DispatchRoute()
 
     private var checkCount: Int { contract.claims.reduce(0) { $0 + $1.checks.count } }
+    private var loadouts: [WorkMode] { WorkModeStore.all() }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Space.md) {
@@ -357,6 +408,44 @@ struct GateDispatchReviewSheet: View {
                     }
                     reviewBlock("GOAL") {
                         Text(contract.goal).font(.callout)
+                    }
+                    reviewBlock("EXECUTION ROUTE") {
+                        HStack {
+                            Picker("Loadout", selection: $selectedLoadoutID) {
+                                Text("Project defaults").tag("")
+                                Text("Custom route").tag("__custom__")
+                                ForEach(loadouts) { loadout in Text(loadout.name).tag(loadout.id) }
+                            }
+                            .onChange(of: selectedLoadoutID) { id in
+                                if id == "__custom__" { return }
+                                guard let loadout = loadouts.first(where: { $0.id == id }) else {
+                                    route = CommandemGate.DispatchRoute()
+                                    return
+                                }
+                                route = CommandemGate.DispatchRoute.resolved(from: loadout)
+                            }
+                            Picker("Role", selection: routeBinding(\.role)) {
+                                ForEach(["worker", "super", "research", "trivial"], id: \.self) { Text($0.capitalized).tag($0) }
+                            }
+                            Picker("Provider", selection: routeBinding(\.agent)) {
+                                Text("Role binding").tag("")
+                                ForEach(["claude", "codex", "gemini", "antigravity", "goose", "local"], id: \.self) {
+                                    Text($0.capitalized).tag($0)
+                                }
+                            }
+                        }
+                        HStack {
+                            TextField("Role model", text: routeBinding(\.model))
+                            Picker("Effort", selection: routeBinding(\.effort)) {
+                                Text("Provider default").tag("")
+                                ForEach(["low", "medium", "high", "xhigh", "max", "ultra"], id: \.self) {
+                                    Text($0.capitalized).tag($0)
+                                }
+                            }
+                            .labelsHidden().accessibilityLabel("Effort")
+                            TextField("Default Profile", text: routeBinding(\.account))
+                        }
+                        Text(route.summary).font(.caption2).foregroundStyle(.secondary)
                     }
                     reviewBlock("CLAIMS · \(contract.claims.count)  /  CHECKS · \(checkCount)") {
                         ForEach(contract.claims) { claim in
@@ -413,7 +502,7 @@ struct GateDispatchReviewSheet: View {
             HStack {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Queue exact revision \(CommandemGate.shortRevision(contract.revision))", action: onQueue)
+                Button("Queue exact revision \(CommandemGate.shortRevision(contract.revision))") { onQueue(route) }
                     .buttonStyle(.borderedProminent).disabled(working)
             }
         }
@@ -428,6 +517,13 @@ struct GateDispatchReviewSheet: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func routeBinding(_ keyPath: WritableKeyPath<CommandemGate.DispatchRoute, String>) -> Binding<String> {
+        Binding(get: { route[keyPath: keyPath] }, set: { value in
+            route[keyPath: keyPath] = value
+            selectedLoadoutID = "__custom__"
+        })
     }
 }
 

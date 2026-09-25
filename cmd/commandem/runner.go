@@ -482,7 +482,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		effectiveVerify = globalVerify
 	}
 	if roleErr == nil && autoExec {
-		roleErr = validateAgentFlags(binding.Agent, false, false, nil, nil, effectiveVerify, false)
+		roleErr = validateAgentFlags(binding.Agent, false, false, nil, nil, runVerificationFloor(run, globalVerify), false)
 	}
 	if roleErr != nil {
 		run.Phase = agents.Failed
