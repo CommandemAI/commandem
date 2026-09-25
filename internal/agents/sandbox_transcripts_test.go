@@ -69,7 +69,7 @@ func TestSandboxTranscriptPersistenceAndOtherProjectDenial(t *testing.T) {
 		`printf session > "$1/session.jsonl"`,
 		`test "$(cat "$1/session.jsonl")" = session && ! (echo escape > "$2/session.jsonl") && ! (echo escape > "$3/settings.json")`,
 	} {
-		name, args, env, closeFn, err := setupEgressSandbox("/bin/sh", []string{"-c", script, "probe", dir, other, config}, wt)
+		name, args, env, closeFn, err := setupEgressSandbox(context.Background(), "/bin/sh", []string{"-c", script, "probe", dir, other, config}, wt)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1017,6 +1017,33 @@ func sandboxWritablePaths() []string {
 	return out
 }
 
+type writeConfinementKey struct{}
+type writeConfinementRequest struct{ paths []string }
+
+// WithWriteConfinement asks the provider spawn to fail closed unless the OS
+// can enforce that writes stay inside writable. Unlike the historical
+// COMMANDEM_SANDBOX_WRITABLE switch, this is scoped to one turn: concurrent
+// runner workers cannot overwrite each other's process-wide environment.
+// Passing no paths creates a genuinely read-only turn apart from the narrow
+// Claude transcript and Bash-scratch directories added by setupEgressSandbox.
+func WithWriteConfinement(ctx context.Context, writable ...string) context.Context {
+	paths := append([]string(nil), writable...)
+	return context.WithValue(ctx, writeConfinementKey{}, writeConfinementRequest{paths: paths})
+}
+
+func writeConfinement(ctx context.Context) ([]string, bool) {
+	req, ok := ctx.Value(writeConfinementKey{}).(writeConfinementRequest)
+	return append([]string(nil), req.paths...), ok
+}
+
+// WriteConfinementRequested reports whether a caller armed the turn-scoped
+// write wall. It exists so command-layer tests can pin the safety handoff
+// without spawning or spending a provider turn.
+func WriteConfinementRequested(ctx context.Context) bool {
+	_, ok := writeConfinement(ctx)
+	return ok
+}
+
 // egressAllowedHosts is the whitelist the proxy permits: the model API and any
 // operator-declared extras. Everything else is denied by construction.
 func egressAllowedHosts() []string {
@@ -1040,16 +1067,18 @@ func egressAllowedHosts() []string {
 // fail by construction, not by name-matching. No-op when the opt-in is off;
 // FAILS CLOSED when on but the sandbox can't be enforced (the caller asked for
 // the protection, so running unconfined would be a silent downgrade).
-func setupEgressSandbox(name string, args []string, workingDir ...string) (string, []string, []string, func(), error) {
+func setupEgressSandbox(ctx context.Context, name string, args []string, workingDir ...string) (string, []string, []string, func(), error) {
 	writable := sandboxWritablePaths()
-	if !egressSandboxEnabled() && len(writable) == 0 {
+	turnWritable, turnConfined := writeConfinement(ctx)
+	writable = append(writable, turnWritable...)
+	if !egressSandboxEnabled() && len(writable) == 0 && !turnConfined {
 		return name, args, nil, func() {}, nil
 	}
 	if !sandbox.Available() {
 		return name, args, nil, func() {}, fmt.Errorf(
 			"sandbox requested but OS isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
 	}
-	if len(writable) > 0 && len(workingDir) > 0 {
+	if (len(writable) > 0 || turnConfined) && len(workingDir) > 0 {
 		transcripts, err := sandboxTranscriptDir(workingDir[0])
 		if err != nil {
 			return name, args, nil, func() {}, fmt.Errorf("sandbox transcript directory: %w", err)
@@ -1061,6 +1090,15 @@ func setupEgressSandbox(name string, args []string, workingDir ...string) (strin
 		}
 		writable = append(writable, scratch...)
 	}
+	// A turn-scoped write wall does not imply an egress policy. Runner planning
+	// uses this branch so model traffic keeps its normal provider transport while
+	// shell/Edit/Write descendants are mechanically unable to touch the checkout.
+	if turnConfined && !egressSandboxEnabled() && len(sandboxWritablePaths()) == 0 {
+		wName, wArgs, _ := sandbox.WrapWriteConfined(name, args, writable)
+		fmt.Fprintf(os.Stderr, "commandem: planning write sandbox ACTIVE (writes confined to provider state; project is read-only).\n")
+		return wName, wArgs, nil, func() {}, nil
+	}
+
 	proxy, perr := egressproxy.New(egressAllowedHosts())
 	if perr != nil {
 		return name, args, nil, func() {}, fmt.Errorf("egress proxy: %w", perr)
@@ -1142,7 +1180,7 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 	defer cancelTurn()
 	// Opt-in by-construction egress isolation: wrap the argv in the loopback-only
 	// sandbox + a whitelisting proxy so the run reaches only the model API.
-	runName, runArgs, egressEnv, egressClose, eerr := setupEgressSandbox(claudeBin, args, workingDir)
+	runName, runArgs, egressEnv, egressClose, eerr := setupEgressSandbox(ctx, claudeBin, args, workingDir)
 	if eerr != nil {
 		return "", "", 0, eerr
 	}

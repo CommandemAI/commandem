@@ -1,6 +1,7 @@
 package agents
 
 import (
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -8,6 +9,36 @@ import (
 	"strings"
 	"testing"
 )
+
+// The runner's planning wall is write-only confinement: normal provider
+// networking remains available, but even a Bash wrapper cannot mutate the
+// checkout. This reproduces the mechanism behind mission 568 without spending
+// a model turn.
+func TestTurnScopedPlanningSandboxDeniesCheckoutWrite(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("sandbox-exec is macOS-only")
+	}
+	project := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	target := filepath.Join(project, "must-not-exist")
+	ctx := WithWriteConfinement(context.Background())
+	name, args, env, closeFn, err := setupEgressSandbox(ctx, "/bin/sh",
+		[]string{"-c", "printf escaped > \"$1\"", "probe", target}, project)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFn()
+	if len(env) != 0 {
+		t.Fatalf("write-only planning wall unexpectedly changed network env: %v", env)
+	}
+	cmd := exec.Command(name, args...)
+	_ = cmd.Run() // denial normally makes the shell non-zero; disk state is authoritative.
+	if _, err := os.Stat(target); !os.IsNotExist(err) {
+		t.Fatalf("planning process wrote to the checkout through its wall: %v", err)
+	}
+}
 
 // The phase-347 behavioral proof (the S4 item the spike staged): a REAL
 // agent-shaped process run through the REAL setupEgressSandbox wrap, with the
@@ -37,7 +68,7 @@ func TestFullSandboxConfinesAnAgentShapedProcess(t *testing.T) {
 	}
 
 	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", wt)
-	name, args, env, closeFn, err := setupEgressSandbox(agentBin, nil)
+	name, args, env, closeFn, err := setupEgressSandbox(context.Background(), agentBin, nil)
 	if err != nil {
 		t.Fatalf("setupEgressSandbox: %v", err)
 	}

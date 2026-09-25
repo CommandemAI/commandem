@@ -565,7 +565,7 @@ func TestCapUnattendedModeDeniesFullAccess(t *testing.T) {
 // never silently break existing unattended runs.
 func TestEgressSandboxOptInDefaultOff(t *testing.T) {
 	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
-	name, args, env, closeFn, err := setupEgressSandbox("claude", []string{"-p", "x"})
+	name, args, env, closeFn, err := setupEgressSandbox(context.Background(), "claude", []string{"-p", "x"})
 	defer closeFn()
 	if err != nil || name != "claude" || len(args) != 2 || env != nil {
 		t.Fatalf("opt-in off should be a no-op: name=%q args=%v env=%v err=%v", name, args, env, err)
