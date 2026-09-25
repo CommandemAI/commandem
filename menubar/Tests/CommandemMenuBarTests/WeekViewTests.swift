@@ -9,9 +9,9 @@ final class WeekViewTests: XCTestCase {
           "needs_you":[],
           "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
           "carryover":[{"ref":"Commandem#506","project":"Commandem","mission":506,"title":"Carry","status":"next","committed_at":"2026-09-12T12:00:00Z"}],
-          "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"verified","receipt":{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","run_id":"run-week-1","finished_at":"2026-09-19T11:00:00Z"}}],
+          "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"verified","receipt":{"project":"Commandem","task":"Build Week","kind":"autopilot","agent":"codex","account":"work","reason":"completed","run_id":"run-week-1","session_id":"session-week-1","finished_at":"2026-09-19T11:00:00Z"}}],
           "candidates":[{"project":"Pathem","working_dir":"/tmp/p","id":"m-12abcdef","index":12,"title":"Ship","status":"next"}],
-          "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","run_id":"run-week-1","branch":"agent/codex","roadmap_refs":["Commandem#505"],"finished_at":"2026-09-19T11:00:00Z"}],
+          "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","agent":"codex","account":"work","reason":"completed","run_id":"run-week-1","session_id":"session-week-1","branch":"agent/codex","roadmap_refs":["Commandem#505"],"finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
           "usage":{"demotions":0,"escalations":0,"schema_version":1,"rows":[{"provider":"openai","kind":"api","window":"7d","used_pct":null,"amount_usd":2.5,"freshness":3,"source":"receipts"}]},
           "digest":{"period":"7d","since":"2026-09-12T12:00:00Z","until":"2026-09-19T12:00:00Z","projects":[],"total_commits":21,"active_count":4},
@@ -25,6 +25,9 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(snapshot.candidates.first?.ref, "Pathem@m-12abcdef")
         XCTAssertEqual(snapshot.finished.first?.reason, "completed")
         XCTAssertEqual(snapshot.finished.first?.run_id, "run-week-1")
+        XCTAssertEqual(snapshot.finished.first?.session_id, "session-week-1")
+        XCTAssertEqual(snapshot.finished.first?.agent, "codex")
+        XCTAssertEqual(snapshot.finished.first?.account, "work")
         XCTAssertEqual(snapshot.finished.first?.branch, "agent/codex")
         XCTAssertEqual(snapshot.finished.first?.roadmap_refs, ["Commandem#505"])
         XCTAssertEqual(snapshot.carryover?.first?.ref, "Commandem#506")

@@ -32,9 +32,12 @@ type weekReceipt struct {
 	Project     string    `json:"project"`
 	Task        string    `json:"task"`
 	Kind        string    `json:"kind"`
+	Agent       string    `json:"agent,omitempty"`
+	Account     string    `json:"account,omitempty"`
 	Model       string    `json:"model,omitempty"`
 	Reason      string    `json:"reason"`
 	RunID       string    `json:"run_id,omitempty"`
+	SessionID   string    `json:"session_id,omitempty"`
 	Branch      string    `json:"branch,omitempty"`
 	RoadmapRefs []string  `json:"roadmap_refs,omitempty"`
 	Graded      string    `json:"graded,omitempty"`
@@ -175,8 +178,10 @@ func joinWeekReceiptRefs(receipts []agents.Receipt, anchors []sessiongraph.Ancho
 		refs := refsBySession[sessionKey{receipt.Project, receipt.SessionID}]
 		out = append(out, weekReceipt{
 			Project: receipt.Project, Task: receipt.Task, Kind: receipt.Kind,
+			Agent: receipt.Agent, Account: receipt.Account,
 			Model: receipt.Model, Reason: receipt.Reason, RunID: receipt.RunID,
-			Branch: receipt.Branch, RoadmapRefs: append([]string(nil), refs...),
+			SessionID: receipt.SessionID,
+			Branch:    receipt.Branch, RoadmapRefs: append([]string(nil), refs...),
 			Graded: receipt.Graded, FinishedAt: receipt.FinishedAt,
 		})
 	}
