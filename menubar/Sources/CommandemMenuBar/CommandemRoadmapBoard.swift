@@ -142,8 +142,30 @@ enum CommandemRoadmapBoard {
         let campaigns: [Campaign]
         let committed: [PlanCommitment]
         let needsYouCount: Int
+        let capacity: [CapacityRow]
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]
+    }
+
+    struct CapacityRow: Decodable, Identifiable, Equatable {
+        let provider: String
+        let account: String?
+        let kind: String
+        let window: String
+        let usedPct: Double?
+        let amountUSD: Double?
+        let resetsAt: String?
+        let freshness: Int?
+        let source: String
+
+        var id: String { "\(provider):\(account ?? "default"):\(kind):\(window)" }
+
+        private enum CodingKeys: String, CodingKey {
+            case provider, account, kind, window, source, freshness
+            case usedPct = "used_pct"
+            case amountUSD = "amount_usd"
+            case resetsAt = "resets_at"
+        }
     }
 
     /// One mission's dependency neighborhood. This is intentionally a pure
@@ -321,11 +343,12 @@ enum CommandemRoadmapBoard {
         let campaigns: [Campaign]
         let committed: [PlanCommitment]
         let needsYou: [PlanNeedsYou]
+        let usage: PlanUsage?
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]?
 
         enum CodingKeys: String, CodingKey {
-            case missions, campaigns, committed
+            case missions, campaigns, committed, usage
             case legacyMissions = "phases", legacyCampaigns = "milestones"
             case needsYou = "needs_you"
             case sourceMS = "source_ms"
@@ -340,6 +363,7 @@ enum CommandemRoadmapBoard {
                 ?? c.decodeIfPresent([Campaign].self, forKey: .legacyCampaigns) ?? []
             committed = try c.decode([PlanCommitment].self, forKey: .committed)
             needsYou = try c.decode([PlanNeedsYou].self, forKey: .needsYou)
+            usage = try c.decodeIfPresent(PlanUsage.self, forKey: .usage)
             sourceMS = try c.decode([String: Int].self, forKey: .sourceMS)
             sourceErrors = try c.decodeIfPresent([String: String].self, forKey: .sourceErrors)
         }
@@ -348,6 +372,16 @@ enum CommandemRoadmapBoard {
     // Plan only needs the count here. The inbox owns the full item contract;
     // decoding an empty marker keeps this transport insulated from additions.
     private struct PlanNeedsYou: Decodable {}
+
+    private struct PlanUsage: Decodable {
+        let rows: [CapacityRow]
+
+        private enum CodingKeys: String, CodingKey { case rows }
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            rows = try c.decodeIfPresent([CapacityRow].self, forKey: .rows) ?? []
+        }
+    }
 
     // The single-project `roadmap <p> --json` shape ({project, missions:[...]}),
     // reusing RoadmapView's RoadmapMission/RoadmapTask decode types. The board
@@ -465,6 +499,7 @@ enum CommandemRoadmapBoard {
         return PlanSnapshot(missions: env.missions, campaigns: env.campaigns,
                             committed: env.committed,
                             needsYouCount: env.needsYou.count,
+                            capacity: env.usage?.rows ?? [],
                             sourceMS: env.sourceMS,
                             sourceErrors: env.sourceErrors ?? [:])
     }

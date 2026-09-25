@@ -21,6 +21,7 @@ struct RoadmapBoardView: View {
     var previewSearchText: String? = nil
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
+    var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
     var previewGateEntries: [String: CommandemGate.Entry]? = nil
@@ -39,6 +40,7 @@ struct RoadmapBoardView: View {
     @State private var planMutator: PlanMutator?
     @State private var needsYouCount = 0
     @State private var sourceErrors: [String: String] = [:]
+    @State private var capacityRows: [CommandemRoadmapBoard.CapacityRow] = []
     @State private var loadError: String?
     @State private var actionOutcome: PlanActionOutcome?
     @State private var searchText = ""
@@ -121,7 +123,7 @@ struct RoadmapBoardView: View {
                     }
                 }
                 .padding(.horizontal, Space.sm)
-                .frame(width: embedded ? 180 : 220, height: 26)
+                .frame(width: embedded ? 160 : 180, height: 26)
                 .background(RoundedRectangle(cornerRadius: Radius.sm)
                     .fill(Color.secondary.opacity(0.10)))
                 queueMenu
@@ -146,6 +148,7 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
+            if !capacityRows.isEmpty { capacityStrip }
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
@@ -230,6 +233,7 @@ struct RoadmapBoardView: View {
                 recomputeColumns()
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
+                capacityRows = previewCapacity ?? []
                 loading = false
                 return
             }
@@ -262,6 +266,59 @@ struct RoadmapBoardView: View {
                 message: "Plan is partial — \(details)", color: StatusPalette.warn,
                 dismiss: nil)
         }
+    }
+
+    private var capacityStrip: some View {
+        let ordered = capacityRows.sorted {
+            let left = $0.usedPct ?? -1
+            let right = $1.usedPct ?? -1
+            if left != right { return left > right }
+            if $0.provider != $1.provider { return $0.provider < $1.provider }
+            return ($0.account ?? "") < ($1.account ?? "")
+        }
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Space.sm) {
+                Label("Capacity", systemImage: "gauge.with.dots.needle.67percent")
+                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                ForEach(ordered.prefix(8)) { row in
+                    HStack(spacing: 5) {
+                        Circle().fill(capacityColor(row.usedPct)).frame(width: 6, height: 6)
+                        Text(row.provider.capitalized).fontWeight(.medium)
+                        if let account = row.account, !account.isEmpty {
+                            Text(account).foregroundStyle(.secondary)
+                        }
+                        Text("· \(row.window)").foregroundStyle(.secondary)
+                        if let used = row.usedPct {
+                            Text("\(Int(used.rounded()))% used").monospacedDigit()
+                        } else if let amount = row.amountUSD {
+                            Text(amount, format: .currency(code: "USD")).monospacedDigit()
+                        } else {
+                            Text("unknown").foregroundStyle(StatusPalette.warn)
+                        }
+                    }
+                    .font(.caption2)
+                    .padding(.horizontal, Space.sm).padding(.vertical, 5)
+                    .background(capacityColor(row.usedPct).opacity(0.08), in: Capsule())
+                    .overlay(Capsule().strokeBorder(capacityColor(row.usedPct).opacity(0.18)))
+                    .help(capacityHelp(row))
+                }
+            }
+            .padding(.horizontal, 2)
+        }
+    }
+
+    private func capacityColor(_ used: Double?) -> Color {
+        guard let used else { return StatusPalette.warn }
+        if used >= 90 { return StatusPalette.bad }
+        if used >= 70 { return StatusPalette.warn }
+        return StatusPalette.good
+    }
+
+    private func capacityHelp(_ row: CommandemRoadmapBoard.CapacityRow) -> String {
+        var parts = [row.source]
+        if let freshness = row.freshness { parts.append("observed \(freshness)s ago") }
+        if let reset = row.resetsAt, !reset.isEmpty { parts.append("resets \(reset)") }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     private func statusBanner(icon: String, message: String, color: Color,
@@ -981,6 +1038,7 @@ struct RoadmapBoardView: View {
         if committedRefs != nextCommitted { committedRefs = nextCommitted; recomputeColumns() }
         if needsYouCount != (plan?.needsYouCount ?? 0) { needsYouCount = plan?.needsYouCount ?? 0 }
         if sourceErrors != (plan?.sourceErrors ?? [:]) { sourceErrors = plan?.sourceErrors ?? [:] }
+        if capacityRows != (plan?.capacity ?? []) { capacityRows = plan?.capacity ?? [] }
         if next != tasks { tasks = next }
         if loading { loading = false }
     }

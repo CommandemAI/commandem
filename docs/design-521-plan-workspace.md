@@ -3,7 +3,7 @@ mission_id: m-483ae1f7
 ---
 # Phase 521 design: Plan workspace
 
-Status: read model, Table, shared fields, Dependencies, and Timeline shipped; scenarios, capacity, and dispatch pending
+Status: read model, Table, shared fields, Dependencies, Timeline, and account capacity shipped; scenarios and dispatch pending
 
 ## Trigger and evidence
 
