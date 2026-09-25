@@ -68,6 +68,21 @@ func commandRole(cmd *cobra.Command, fallback roles.Role) (roles.Role, error) {
 	return role, nil
 }
 
+// runVerificationFloor names whether an unattended execution has a real
+// post-run verifier. A frozen Gate is at least as strong a floor as --verify:
+// it evaluates its reviewed checks after execution and records the result.
+// The returned string is an authorization marker only; callers retain the
+// actual command separately and must never try to execute this marker.
+func runVerificationFloor(run *agents.AgentRun, fallback string) string {
+	if strings.TrimSpace(run.VerifyCmd) != "" {
+		return run.VerifyCmd
+	}
+	if run.GateContract != nil && strings.TrimSpace(run.GateContractRevision) != "" {
+		return "frozen-gate:" + run.GateContractRevision
+	}
+	return fallback
+}
+
 // A seam for fake providers; production routes first, then configures the
 // selected provider's model instead of silently using its ambient default.
 func configuredRoleProvider(r roleRow) (llm.Provider, error) {
@@ -115,6 +130,12 @@ func runnerRole(cfg registry.ProjectConfig, run *agents.AgentRun, autoExec bool)
 	}
 	if run.Role != "" {
 		row := resolveRunRole(cfg, role, run.Agent, run.Model)
+		// A queued run is the durable record of the route the operator
+		// reviewed. Do not let a later role/default change replace its
+		// explicitly stored effort at execution time.
+		if run.Effort != "" {
+			row.Effort = run.Effort
+		}
 		if role == roles.Trivial && row.Effort == "" {
 			row.Effort = "low"
 		}

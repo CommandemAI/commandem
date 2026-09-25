@@ -857,6 +857,7 @@ Queue a cross-project agent task (state-only; no run). --tag/--group queue for a
 | flag | meaning |
 |---|---|
 | `--account` | Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch). |
+| `--agent` | Provider override (empty = role binding). |
 | `--effort` | Claude effort (low|medium|high; empty = default). |
 | `--force` | Enqueue even if the project's checks are failing. |
 | `--gate` | Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run. |

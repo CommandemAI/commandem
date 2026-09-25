@@ -1413,7 +1413,7 @@ enum Snapshot {
         trace("23h-plan-gate-dispatch-review")
         shot("23h-plan-gate-dispatch-review", into: dir, size: CGSize(width: 640, height: 620)) {
             GateDispatchReviewSheet(mission: boardCards[0], contract: planGate.contract!,
-                                    working: false, onQueue: {})
+                                    working: false, onQueue: { _ in })
         }
 
         trace("23i-plan-gate-card-compact")

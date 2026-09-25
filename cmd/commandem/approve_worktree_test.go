@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/gatecontract"
 )
 
 // approveFixture registers a git-backed project and a fake claude that
@@ -66,8 +67,24 @@ func TestApproveExecutesThePlanInAWorktreeWhileAChatHoldsTheProject(t *testing.T
 	if err != nil {
 		t.Fatal(err)
 	}
+	exit := 0
+	contract, err := (gatecontract.GateContract{
+		Format: gatecontract.ContractFormat, SchemaVersion: 1, ID: "approve-gate", Title: "Approval gate",
+		Project: "role-fixture", Goal: "Prove approved execution", Aggregation: gatecontract.AggregateAll,
+		FailurePolicy: gatecontract.FailureStop, MutationPolicy: gatecontract.MutationPolicy{Change: []string{"**"}},
+		Provenance: gatecontract.Provenance{Source: gatecontract.ProvenanceUserAuthored, Reviewed: true},
+		Claims: []gatecontract.CompletionClaim{{ID: "output", Statement: "The approved worker produced output.",
+			Evidence: []gatecontract.EvidenceRequirement{{ID: "file", Kind: gatecontract.EvidenceTest, Description: "Agent output exists"}},
+			Checks: []gatecontract.GateCheck{{ID: "exists", Kind: gatecontract.CheckCommand, EvidenceIDs: []string{"file"},
+				Command: "test -f agent-output.txt", WorkingDirectory: ".", TimeoutSeconds: 5,
+				Expected: gatecontract.CheckExpectation{ExitCode: &exit}}}}},
+	}).WithRevision()
+	if err != nil {
+		t.Fatal(err)
+	}
 	run := &agents.AgentRun{RunID: "approve-wt-1", Project: "role-fixture", Task: "do the thing",
-		Plan: "STEP ONE: the reviewed plan marker", Phase: agents.AwaitingApproval, Mode: "acceptEdits"}
+		Plan: "STEP ONE: the reviewed plan marker", Phase: agents.AwaitingApproval, Mode: "acceptEdits",
+		GateContractID: contract.ID, GateContractRevision: contract.Revision, GateContract: &contract}
 	if err := store.PutRun(run); err != nil {
 		t.Fatal(err)
 	}
@@ -85,6 +102,10 @@ func TestApproveExecutesThePlanInAWorktreeWhileAChatHoldsTheProject(t *testing.T
 	}
 	if run.Phase != agents.Done || run.WorktreeBranch == "" {
 		t.Fatalf("phase %q branch %q, want done with a review branch", run.Phase, run.WorktreeBranch)
+	}
+	receipts, err := agents.RecentReceipts(5)
+	if err != nil || len(receipts) == 0 || receipts[0].Gate == nil || receipts[0].Gate.Status != gatecontract.ResultPassed {
+		t.Fatalf("approved Gate receipt = %#v, err=%v", receipts, err)
 	}
 	if _, err := os.Stat(filepath.Join(projectDir, "agent-output.txt")); !os.IsNotExist(err) {
 		t.Fatal("agent edited the project checkout instead of its worktree")

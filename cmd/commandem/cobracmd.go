@@ -491,6 +491,7 @@ func subcommands() []*cobra.Command {
 		withProjectCompletion(leafCobra("enqueue [flags] <pattern> <task...>", "Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.",
 			func(fs *pflag.FlagSet) {
 				fs.String("role", "worker", "Task role (super|worker|research|trivial).")
+				fs.String("agent", "", "Provider override (empty = role binding).")
 				fs.String("account", "", "Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).")
 				fs.String("mode", "plan", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("model", "", "Model override (empty = role binding).")

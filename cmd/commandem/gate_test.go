@@ -141,7 +141,13 @@ func TestGateValidateResolvePreflightAndShow(t *testing.T) {
 	if got := len(store.ListRuns()); got != 0 {
 		t.Fatalf("stale dispatch review queued %d runs", got)
 	}
-	if code, out := execVerb(t, "enqueue", "GateFixture", "implement the reviewed mission", "--force", "--gate", "default", "--gate-revision", resolved.Revision); code != 0 || !strings.Contains(out, "queued") {
+	if code, out := execVerb(t, "enqueue", "GateFixture", "implement the reviewed mission", "--force", "--gate", "default", "--gate-revision", resolved.Revision, "--agent", "unknown-route"); code != 2 || !strings.Contains(out, "no unattended adapter") {
+		t.Fatalf("unknown dispatch provider code=%d output=%s", code, out)
+	}
+	if got := len(store.ListRuns()); got != 0 {
+		t.Fatalf("unknown dispatch provider queued %d runs", got)
+	}
+	if code, out := execVerb(t, "enqueue", "GateFixture", "implement the reviewed mission", "--force", "--gate", "default", "--gate-revision", resolved.Revision, "--agent", "codex", "--model", "gpt-route", "--effort", "high"); code != 0 || !strings.Contains(out, "queued") {
 		t.Fatalf("exact dispatch review code=%d output=%s", code, out)
 	}
 	store, err = agents.LoadStore()
@@ -149,8 +155,12 @@ func TestGateValidateResolvePreflightAndShow(t *testing.T) {
 		t.Fatal(err)
 	}
 	runs := store.ListRuns()
-	if len(runs) != 1 || runs[0].GateContractID != "default" || runs[0].GateContractRevision != resolved.Revision {
+	if len(runs) != 1 || runs[0].GateContractID != "default" || runs[0].GateContractRevision != resolved.Revision ||
+		runs[0].Agent != "codex" || runs[0].Model != "gpt-route" || runs[0].Effort != "high" {
 		t.Fatalf("frozen gate run = %#v", runs)
+	}
+	if floor := runVerificationFloor(runs[0], ""); !strings.HasPrefix(floor, "frozen-gate:sha256:") {
+		t.Fatalf("frozen gate did not satisfy verifier floor: %q", floor)
 	}
 	contract.Provenance.Reviewed = false
 	if err := gatecontract.Save(path, contract); err != nil {
