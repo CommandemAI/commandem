@@ -64,6 +64,14 @@ Score a task's difficulty (free, deterministic) + suggest a lighter claude model
 |---|---|
 | `--json` | Machine-readable output. |
 
+### `commandem specificity [--json] <draft text...>`
+
+Check whether a draft is specific enough to send (free and deterministic). This is the local classifier behind the composer's non-blocking review warning; it never calls a model.
+
+| flag | meaning |
+|---|---|
+| `--json` | Emit `vague`, `score`, and the user-readable `reason`. |
+
 ### `commandem config [flags] <pattern>`
 
 List or show a project's claude config files.
@@ -1875,4 +1883,3 @@ Print the build-stamped version; --check notifies if newer.
 |---|---|
 | `--check` | Check GitHub for a newer release (notify only). |
 | `--json` | Emit machine-readable JSON. |
-
