@@ -54,7 +54,7 @@ func TestParseAXGrantsIgnoresJunk(t *testing.T) {
 func TestAXShortName(t *testing.T) {
 	cases := map[string]string{
 		"com.hnc.Discord":     "Discord",
-		"ai.scarpelli.pathem": "pathem",
+		"com.example.pathem":  "pathem",
 		"/usr/local/bin/tool": "tool",
 		"bare":                "bare",
 	}

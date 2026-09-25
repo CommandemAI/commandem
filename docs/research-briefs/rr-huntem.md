@@ -6,7 +6,7 @@ The runner is `scripts/capstone/real_repo_gates.py` — read `load_manifest`,
 `sandbox_writable_for`, `make_worktree`, and `preflight_cmd` to see exactly how your
 outputs are consumed and verified.
 
-YOUR REPO: Huntem at /Users/scarcrux/Code/scarpelli-job-hunt (language: js, slug: huntem).
+YOUR REPO: Huntem at /Users/example/Code/example-job-hunt (language: js, slug: huntem).
 
 ## Deliver
 

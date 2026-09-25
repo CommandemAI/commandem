@@ -203,7 +203,7 @@ Candidate repos by tracked test files (git ls-files; Commandem excluded
 as the instrument's own repo): McBotem (166 Go tests + 27 JS), Quantem
 (684 Python), Claimem (82 Python), Scrubem (36 Python), Huntem (44 JS),
 landscapead.com (54 JS), Pathem (126 Swift), Kinemeter (9 Python + 20
-JS), Portfolio 2024 / scarcrux.com / scarpelli.ai (26-28 JS each). The
+JS), Portfolio 2024 / scarcrux.com / example.invalid (26-28 JS each). The
 six for the plan are chosen to span Go / Python / JS / Swift and to
 pass the flakiness gate; the choice is frozen in the plan before any
 run, with the reason each was picked.
