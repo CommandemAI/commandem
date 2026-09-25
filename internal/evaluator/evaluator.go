@@ -18,6 +18,51 @@ type Verdict struct {
 	Reasoning string `json:"reasoning"`
 }
 
+// Querier is deliberately stateless: unlike an agent turn it has no resume
+// handle, so an evaluator cannot inherit the worker's conversational context.
+// llm.Provider satisfies this interface.
+type Querier interface {
+	Query(prompt string, maxTokens int) (string, error)
+}
+
+// Identity is the non-secret seat attribution selected before launch. It is
+// returned unchanged so the runtime can stamp receipts without reconstructing
+// which Profile/model/effort actually judged the work.
+type Identity struct {
+	Provider string `json:"provider"`
+	Account  string `json:"account,omitempty"`
+	Model    string `json:"model,omitempty"`
+	Effort   string `json:"effort,omitempty"`
+}
+
+// Result retains both the parsed decision and the raw provider response. The
+// raw response is evidence for Replay; only Verdict.Pass controls the gate.
+type Result struct {
+	Identity Identity `json:"identity"`
+	Verdict  Verdict  `json:"verdict"`
+	Raw      string   `json:"raw"`
+}
+
+const maxVerdictTokens = 600
+
+// Evaluate performs exactly one fresh stateless query and parses it fail
+// closed. Provider/Profile/model/effort resolution happens before this seam;
+// the resolved identity is carried into the result for receipts and Replay.
+func Evaluate(q Querier, identity Identity, goal, evidence string) (Result, error) {
+	if q == nil {
+		return Result{}, errors.New("evaluator provider is nil")
+	}
+	raw, err := q.Query(BuildEvaluationPrompt(goal, evidence), maxVerdictTokens)
+	if err != nil {
+		return Result{Identity: identity}, fmt.Errorf("evaluator query: %w", err)
+	}
+	verdict, err := ParseVerdict(raw)
+	if err != nil {
+		return Result{Identity: identity, Raw: raw}, err
+	}
+	return Result{Identity: identity, Verdict: verdict, Raw: raw}, nil
+}
+
 // BuildEvaluationPrompt asks a fresh evaluator to judge evidence against the
 // original goal. The worker's own completion prose is evidence, never authority.
 func BuildEvaluationPrompt(goal, evidence string) string {
