@@ -18,7 +18,7 @@ final class RoadmapBoardCardTests: XCTestCase {
           "campaigns": [{"project":"Commandem","working_dir":"/tmp/c","index":1,"title":"Ship","status":"now"}],
           "committed": [{"ref":"Commandem#521","project":"Commandem","mission":521,"title":"Plan","status":"now"}],
           "needs_you": [{"kind":"approval","project":"Commandem"}],
-          "usage": {"schema_version":1},
+          "usage": {"schema_version":1,"rows":[{"provider":"codex","account":"work","kind":"subscription","window":"5h","used_pct":86,"amount_usd":null,"resets_at":"2026-09-25T18:00:00Z","freshness":12,"source":"quota RPC"}]},
           "source_ms": {"roadmaps":12,"usage":20},
           "source_errors": {"inbox":"offline"}
         }
@@ -35,6 +35,8 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(got.campaigns.first?.title, "Ship")
         XCTAssertEqual(got.committed.first?.ref, "Commandem#521")
         XCTAssertEqual(got.needsYouCount, 1)
+        XCTAssertEqual(got.capacity.first?.id, "codex:work:subscription:5h")
+        XCTAssertEqual(got.capacity.first?.usedPct, 86)
         XCTAssertEqual(got.sourceMS["roadmaps"], 12)
         XCTAssertEqual(got.sourceErrors["inbox"], "offline")
     }
