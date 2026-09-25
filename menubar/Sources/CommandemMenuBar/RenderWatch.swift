@@ -450,6 +450,13 @@ enum RenderWatch {
             .prefix(n).map { "\($0.key) x\($0.value)" }.joined(separator: ", ")
     }
 
+    /// Exact lifetime count for deterministic layout probes. Callers take a
+    /// before/after delta, so production counters never need to be reset.
+    static func evaluationCount(for view: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        return cumulative[view, default: 0]
+    }
+
     /// start begins the background sampler (idempotent). `onStorm`, if given,
     /// is invoked on the main actor with (view, rate) for the in-app surface.
     /// Record an ObjC exception before AppKit kills us for it.
