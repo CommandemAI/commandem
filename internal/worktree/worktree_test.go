@@ -135,3 +135,33 @@ func TestCreateNonGitFails(t *testing.T) {
 		t.Error("Create on a non-git dir should fail loudly")
 	}
 }
+
+// An agent that commits its own work leaves a clean index: Commit correctly
+// reports nothing to commit, and HasCommits must still see the work.
+func TestHasCommitsSeesAgentSelfCommits(t *testing.T) {
+	repo := initRepo(t)
+	wt, err := Create(repo, "selfcommit", "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = wt.Discard() })
+	if got, err := wt.HasCommits(); err != nil || got {
+		t.Fatalf("fresh worktree HasCommits = %v, %v; want false", got, err)
+	}
+	if err := os.WriteFile(filepath.Join(wt.Dir, "doc.md"), []byte("design\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"-c", "user.name=a", "-c", "user.email=a@a", "commit", "-q", "-m", "agent work"}} {
+		cmd := exec.Command("git", append([]string{"-C", wt.Dir}, args...)...)
+		cmd.Env = cleanGitEnv()
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	if changed, err := wt.Commit("wrap"); err != nil || changed {
+		t.Fatalf("Commit after self-commit: changed=%v err=%v; want false,nil", changed, err)
+	}
+	if got, err := wt.HasCommits(); err != nil || !got {
+		t.Fatalf("HasCommits after an agent commit = %v, %v; want true", got, err)
+	}
+}
