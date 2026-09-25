@@ -95,13 +95,14 @@ enum AnnounceWatch {
     @MainActor
     static func deliver(_ rec: AnnounceRecord, now: Date = Date()) -> Outcome {
         let reg = ChatRegistry.shared
-        let live = reg.existingChat(for: rec.project)?.isRunning ?? false
-        let outcome = plan(rec, live: live, now: now)
+        // Every running lane for the project (both panes, every agent), not
+        // just the pane's preferred agent -- see runningChats(for:).
+        let running = reg.runningChats(for: rec.project)
+        let outcome = plan(rec, live: !running.isEmpty, now: now)
         let text = marked(rec.message)
         switch outcome {
         case .delivered:
-            // existingChat is non-nil here (live implies it exists).
-            reg.existingChat(for: rec.project)?.send(text)
+            for chat in running { chat.send(text) }
             sink?("delivered:\(rec.project)")
         case .drafted:
             // chat(for:) creates the registry-owned instance if absent; the
