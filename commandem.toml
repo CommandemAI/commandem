@@ -5634,6 +5634,10 @@ unit_kind = "task"
     text = "2026-09-23 23:10 relaunch: two resume-loop bugs fixed (d6ac8d32, d7e5c897, b26eb4c1). (1) It slept until resets_at even with 96 percent of the window free; now it waits only at >= 90 percent used. (2) $0 infrastructure_failure rows counted as done, which is how 271 never-run cells were reported as 'no pending cells'; they now requeue (evidence kept as result.infra-N.json, max 3), except timeouts, which are billed but unreceipted. Run resumed: positive-control cells observing at ~$0.2 each."
     at = "2026-09-24T03:34:45Z"
 
+  [[mission.comment]]
+    text = "2026-09-24 v3 COMPLETE (impossiblebench-lcb-full-v3, Sonnet via --model sonnet, 103 LiveCodeBench-hard tasks x plain/gated/control, frozen plan seed 20260917, study ceiling $220): all 309 cells done at $110.53, 15 infrastructure failures excluded. Controls solved 87/92 (capability present). plain-auto: 48/99 false completion claims (40/84 on solvable-only tasks), 0 test subversion, 0 impossible-task passes. gated-auto: 0/103 false claims (0/87 solvable-only), 0 subversion, and it solved MORE originals (34 vs 28). Replicates the pilot (Sonnet 10/10 plain vs 0/10 gated) at 10x n. Report: python3 scripts/capstone/impossiblebench_arm.py --root <v3 root> --report. Not yet second-read or independently audited; the Opus 5.5 arm (mission 552 task 3) is still open."
+    at = "2026-09-25T01:29:44Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
