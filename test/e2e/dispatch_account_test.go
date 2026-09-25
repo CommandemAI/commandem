@@ -37,6 +37,8 @@ type e2eReceipt struct {
 	Project       string `json:"project"`
 	Account       string `json:"account"`
 	AccountSource string `json:"account_source"`
+	Agent         string `json:"agent"`
+	Effort        string `json:"effort"`
 	Reason        string `json:"reason"`
 	QuotaResetAt  string `json:"quota_reset_at"`
 	InTokens      int64  `json:"in_tokens"`
@@ -128,6 +130,11 @@ func TestAutopilotRecordsAccountAndTokens(t *testing.T) {
 	}
 	if rec.InTokens != 200 || rec.OutTokens != 40 {
 		t.Fatalf("receipt tokens = %d/%d", rec.InTokens, rec.OutTokens)
+	}
+	// mission 564: Agent/Effort mirror AgentRun's fields (roles.Worker's
+	// default binding is claude/sonnet -- internal/roles/roles.go).
+	if rec.Agent != "claude" {
+		t.Fatalf("receipt agent = %q, want claude (the default Worker-role agent)", rec.Agent)
 	}
 }
 

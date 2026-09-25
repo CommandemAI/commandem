@@ -529,11 +529,13 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 	for _, r := range results {
 		totalCost += r.CostUSD
 		modelName := model
+		agentVal, effortVal := agentName, effort
 		var limitFailover []string
 		var failoverHistory []agents.FailoverTransition
 		var limitAction, limitSource, limitRevision, quotaWindow string
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
+			agentVal, effortVal = recorded.Agent, recorded.Effort
 			limitFailover, failoverHistory = recorded.LimitFailover, recorded.FailoverHistory
 			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
 			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
@@ -546,6 +548,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			LimitRuleSource: limitSource, LimitRuleRevision: limitRevision, QuotaWindow: quotaWindow,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: modelName,
+			Agent: agentVal, Effort: effortVal,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
@@ -1206,11 +1209,13 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 	for _, r := range results {
 		p := projByID[r.ID]
 		modelName := bindings[r.ID].Model
+		agentVal, effortVal := bindings[r.ID].Agent, bindings[r.ID].Effort
 		var limitFailover []string
 		var failoverHistory []agents.FailoverTransition
 		var limitAction, limitSource, limitRevision, quotaWindow string
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
+			agentVal, effortVal = recorded.Agent, recorded.Effort
 			limitFailover = recorded.LimitFailover
 			failoverHistory = recorded.FailoverHistory
 			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
@@ -1224,6 +1229,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			LimitRuleSource: limitSource, LimitRuleRevision: limitRevision, QuotaWindow: quotaWindow,
 			MCPTools: agents.MCPToolsForSession(r.SessionID),
 			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: modelName,
+			Agent: agentVal, Effort: effortVal,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
 			ReadOnlyBase: r.ReadOnlyBase, ReadOnlyDivergence: r.ReadOnlyDivergence,
