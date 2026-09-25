@@ -6569,9 +6569,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Write typed cross-project mutations with optimistic rollback and serialized per-project writes"
+    done = true
 
   [[mission.task]]
     title = "Add shared planning fields and stable cross-project dependency references"
+    done = true
 
   [[mission.task]]
     title = "Add Board, Timeline, Dependencies, scenario diff/apply, and capacity overlays"
@@ -6612,6 +6614,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Typed Plan mutation engine landed (d647f799 feat, 905b2f9e fix): title/status/due/supports/commitment writes resolved by durable mission id -> manifest index (never array position), with a --sort order-pinned roadmap --json lookup that honors the shared/local-mission-count split. An independent audit graded the first pass LAND-WITH-FIXES (position+1 != --set index once a group's shared missions merge ahead of local ones; nil-id fell back to click-time position; rollback clobbered a newer same-field edit); the fix commit resolved all three, refuses to write when a Mission has no durable id, and does compare-and-restore rollback. 14 PlanMutationTests green, full go test ./... + swift test clean on main. First read-model/table slice of this Mission's remaining scope (capacity, scenarios, dependencies) is still open."
     at = "2026-09-24T17:20:23Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 shared-field slice complete. Trigger: Plan could mutate basic roadmap state but could not carry the priority, estimate, schedule, or dependency decisions needed for cross-project planning. Evidence/mechanism: the canonical Mission schema lacked those fields and UI-only metadata would have split planning truth; legacy dependency text also lacked stable identity. Change: after the concurrent-write prerequisite (5b669f73), backend 790eb934 added optional priority/estimate/planned dates/dependencies, CLI validation, durable-ref canonicalization, doctor migration/audit, and dependency issue/cycle projection; UI f8f09b6f added typed optimistic mutations with exact rollback plus inspector/table/board editing and visible issue state. Effect: one roadmap-backed contract now survives CLI, Plan JSON, mutations, doctor, and presentation. Verification: full Go suite passed; 27 focused Swift tests and the complete pre-commit Swift suite passed; all 157 snapshot views rendered, and Plan was visually inspected at 980x620 after column-width corrections. The first bare Swift invocation failed before compilation because it used an incompatible non-Xcode toolchain; the repository's Xcode-aligned swiftpm.sh passed. Confidence: high for field persistence, durable references, cycles, rollback, and laptop layout; dedicated Dependencies/Timeline/scenario/capacity/dispatch surfaces remain open, so the Mission stays now."
+    at = "2026-09-25T15:00:00Z"
 
 [[mission]]
   id = "m-1ee753cb"
