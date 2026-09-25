@@ -816,6 +816,8 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.String("session", "", "The claude session id to rewind (see `commandem sessions`).")
 				fs.Int("before", 0, "Rewind to before this user-message index (1-based).")
+				fs.Bool("from-end", false, "Count --before backward from the last user message (1 = the last).")
+				fs.String("expect", "", "Abort unless the target user message contains this text (guards against a stale index).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRewind)),
 		withProjectCompletion(leafCobra("remember <pattern> \"<lesson>\"", "Record a cross-project lesson from a project (decision/mistake/pattern/fix).",
