@@ -238,9 +238,11 @@ struct SidebarAgentRunsPanel: View {
                                 Spacer()
                                 if run.isAwaitingApproval {
                                     Button("Approve") {
-                                        Task { await runVerb(["approve", "--run", run.runID]) }
+                                        Task { await approve(run) }
                                     }
                                     .buttonStyle(.borderedProminent).controlSize(.small)
+                                    .disabled(model.isApprovingAgentRun(
+                                        runID: run.runID, project: run.project))
                                 }
                                 if run.isInFlight {
                                     Button("Kill") {
@@ -292,6 +294,19 @@ struct SidebarAgentRunsPanel: View {
         } else {
             lastError = result.combined.split(separator: "\n").first.map(String.init)
                 ?? "commandem \(args.first ?? "action") failed"
+        }
+    }
+
+    private func approve(_ run: CommandemAgentRuns.Run) async {
+        working = true
+        lastError = nil
+        defer { working = false }
+        let result = await model.approveAgentRun(runID: run.runID, project: run.project)
+        if result.accepted {
+            await refresh()
+        } else {
+            lastError = result.output.split(separator: "\n").first.map(String.init)
+                ?? "Approve failed"
         }
     }
 }

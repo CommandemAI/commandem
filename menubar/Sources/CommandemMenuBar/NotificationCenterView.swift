@@ -762,8 +762,7 @@ struct NotificationCenterView: View {
     }
 
     private func approvePlan(_ it: NotifItem) {
-        CommandemDispatch.approveRun(commandemPath: model.commandemPath, runID: it.ref)
-        model.flash("Approving run in \(it.project)")
+        Task { _ = await model.approveAgentRun(runID: it.ref, project: it.project) }
         store.inboxItems.removeAll { $0.ref == it.ref }
         reindex()
     }

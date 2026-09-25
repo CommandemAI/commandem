@@ -1087,7 +1087,7 @@ struct ActionsPaneView: View {
                     Button("Approve & Execute") {
                         Task { await runApprove(runID: a.runID) }
                     }
-                    .disabled(agentBusy)
+                    .disabled(agentBusy || model.isApprovingAgentRun(runID: a.runID, project: project))
                     Text(a.runID?.isEmpty == false
                          ? "A runner plan is waiting. Approve executes this plan on an isolated branch for you to review and merge."
                          : "A dry-run plan is waiting. Approve executes it on an isolated branch for you to review and merge.")
@@ -1321,15 +1321,9 @@ struct ActionsPaneView: View {
     // when a plan was made elsewhere (CLI / another session).
     @MainActor private func runApprove(runID: String? = nil) async {
         agentBusy = true
-        // A runtime AgentRun is approved by id (the legacy
-        // `approve <project>` path only knows the synchronous `ask`
-        // State); a legacy plan still approves by project.
-        let args = (runID?.isEmpty == false)
-            ? ["approve", "--run", runID!]
-            : ["approve", project]
-        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
-        agentOutput = r.combined
-        canApproveInline = false
+        let result = await model.approveAgentRun(runID: runID, project: project)
+        agentOutput = result.output
+        if result.accepted { canApproveInline = false }
         agentBusy = false
     }
 

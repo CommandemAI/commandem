@@ -4350,13 +4350,14 @@ struct ProjectDetailView: View {
                     Button("Review in Actions") { state.tab = .actions }
                         .buttonStyle(.bordered)
                     Button("Approve & Execute") {
-                        let args = (project.agent?.runID?.isEmpty == false)
-                            ? ["approve", "--run", project.agent!.runID!]
-                            : ["approve", project.name]
-                        model.runCaptured(args, path: model.commandemPath,
-                                          success: "Approved \(project.name)", failure: "Approve failed")
+                        Task {
+                            _ = await model.approveAgentRun(
+                                runID: project.agent?.runID, project: project.name)
+                        }
                     }
                     .buttonStyle(.borderedProminent)
+                    .disabled(model.isApprovingAgentRun(
+                        runID: project.agent?.runID, project: project.name))
                 }
                 .padding(10)
                 .background(StatusPalette.warn.opacity(0.12), in: RoundedRectangle(cornerRadius: Radius.md))

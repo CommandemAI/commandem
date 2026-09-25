@@ -14,6 +14,29 @@ import XCTest
 @MainActor
 final class CommandemModelTests: XCTestCase {
 
+    func testAgentRunApprovalClaimIsAppWideAndIdempotent() {
+        let model = CommandemModel()
+
+        XCTAssertTrue(model.beginAgentRunApproval(runID: "run-1", project: "alpha"))
+        XCTAssertTrue(model.isApprovingAgentRun(runID: "run-1", project: "alpha"))
+        XCTAssertFalse(model.beginAgentRunApproval(runID: "run-1", project: "alpha"),
+                       "a second surface must not launch the same approval")
+        XCTAssertFalse(model.beginAgentRunApproval(runID: "run-1", project: "beta"),
+                       "run identity, not the rendering surface's project label, owns the claim")
+
+        model.finishAgentRunApproval(runID: "run-1", project: "alpha")
+        XCTAssertFalse(model.isApprovingAgentRun(runID: "run-1", project: "alpha"))
+        XCTAssertTrue(model.beginAgentRunApproval(runID: "run-1", project: "alpha"),
+                      "a completed attempt must allow an explicit retry")
+    }
+
+    func testLegacyProjectApprovalClaimsRemainIndependent() {
+        let model = CommandemModel()
+        XCTAssertTrue(model.beginAgentRunApproval(runID: nil, project: "alpha"))
+        XCTAssertFalse(model.beginAgentRunApproval(runID: "", project: "alpha"))
+        XCTAssertTrue(model.beginAgentRunApproval(runID: nil, project: "beta"))
+    }
+
     // 2026-09-25 owner report: opening a project from Notifications to
     // approve its plan never returned to whatever was open before --
     // Commandem had no "remember where I was" concept at all. These pin the

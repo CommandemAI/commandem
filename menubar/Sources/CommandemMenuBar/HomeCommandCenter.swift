@@ -872,7 +872,15 @@ struct HomeFleetFeed: View {
         switch id {
         case "inbox": InboxWidget(rows: inboxRows,
             onOpen: { model.pendingWindowCommand = "inbox" },
-            onAction: { CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: $0) })
+            onAction: { arguments in
+                if arguments.count == 3, arguments[0] == "approve", arguments[1] == "--run",
+                   let row = inboxRows?.first(where: { $0.ref == arguments[2] }) {
+                    Task { _ = await model.approveAgentRun(runID: row.ref, project: row.project) }
+                } else {
+                    CommandemDispatch.homeWidgetAction(
+                        commandemPath: model.commandemPath, arguments: arguments)
+                }
+            })
         case "nextaction": NextActionWidget(rows: nextActionRows,
             onOpen: { model.pendingWindowCommand = "roadmapBoard" },
             onWork: { row in

@@ -233,8 +233,7 @@ struct InboxView: View {
     }
 
     private func approvePlan(_ it: CommandemInbox.Item) {
-        CommandemDispatch.approveRun(commandemPath: model.commandemPath, runID: it.ref)
-        model.flash("Approving run in \(it.project)")
+        Task { _ = await model.approveAgentRun(runID: it.ref, project: it.project) }
         removeAndReindex(it)
     }
 
