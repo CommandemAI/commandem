@@ -511,40 +511,9 @@ struct RoadmapBoardView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 planTableHeader
                 ForEach(scopedCards) { c in
-                    Button { selectedCardID = c.id } label: {
-                        HStack(spacing: Space.sm) {
-                            Circle().fill(statusColor(c.status)).frame(width: 7, height: 7)
-                            Text(c.project).font(.callout).foregroundStyle(.secondary)
-                                .frame(width: 72, alignment: .leading).lineLimit(1)
-                                .fixedSize(horizontal: true, vertical: false)
-                            Text("#\(c.index)").font(.caption.monospacedDigit())
-                                .foregroundStyle(.tertiary).frame(width: 32, alignment: .leading)
-                            Text(boardLabel(c.status)).font(.caption)
-                                .frame(width: 40, alignment: .leading)
-                            Text(c.title).font(.callout).lineLimit(1)
-                            Spacer(minLength: 2)
-                            Text(c.priority.map { "P\($0)" } ?? "—")
-                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                                .frame(width: 26, alignment: .trailing)
-                            Text(c.estimate ?? "—")
-                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
-                                .frame(width: 28, alignment: .leading)
-                            Text(gateTableLabel(c.gateReadiness))
-                                .font(.caption2.monospaced()).foregroundStyle(gateTableColor(c.gateReadiness))
-                                .frame(width: 52, alignment: .leading)
-                            if let done = c.tasksDone, let total = c.tasksTotal, total > 0 {
-                                    Text("\(done)/\(total)").font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
-                            }
-                            Text(c.due?.isEmpty == false ? shortDue(c.due!) : "—")
-                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                .frame(width: 48, alignment: .trailing)
-                        }
-                        .contentShape(Rectangle())
-                        .padding(.horizontal, Space.sm).padding(.vertical, 7)
-                        .background(selectedCardID == c.id ? Color.accentColor.opacity(0.13) : Color.clear)
+                    PlanTableRow(card: c, selected: selectedCardID == c.id) {
+                        selectedCardID = c.id
                     }
-                    .buttonStyle(.plain)
                     Divider().padding(.leading, Space.sm)
                 }
             }
@@ -906,26 +875,6 @@ struct RoadmapBoardView: View {
             .cornerRadius(Radius.sm)
         }
         .buttonStyle(.plain).padding(.horizontal, 3)
-    }
-
-    private func gateTableLabel(_ readiness: String?) -> String {
-        switch readiness ?? "missing" {
-        case "preflighted": return "READY"
-        case "needs_review": return "REVIEW"
-        case "draft": return "DRAFT"
-        case "stale": return "STALE"
-        case "failed": return "FAILED"
-        default: return "—"
-        }
-    }
-
-    private func gateTableColor(_ readiness: String?) -> Color {
-        switch readiness ?? "missing" {
-        case "preflighted": return StatusPalette.good
-        case "failed": return StatusPalette.bad
-        case "needs_review", "draft", "stale": return StatusPalette.warn
-        default: return .secondary
-        }
     }
 
     private func inspector(_ card: CommandemRoadmapBoard.Mission) -> some View {
@@ -1373,6 +1322,50 @@ private extension CommandemRoadmapBoard.Mission {
     }
 }
 
+private struct PlanTableRow: View {
+    let card: CommandemRoadmapBoard.Mission
+    let selected: Bool
+    let onSelect: () -> Void
+
+    var body: some View {
+        let _ = RenderWatch.tick("PlanTableRow")
+        Button(action: onSelect) {
+            HStack(spacing: Space.sm) {
+                Circle().fill(statusColor(card.status)).frame(width: 7, height: 7)
+                Text(card.project).font(.callout).foregroundStyle(.secondary)
+                    .frame(width: 72, alignment: .leading).lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text("#\(card.index)").font(.caption.monospacedDigit())
+                    .foregroundStyle(.tertiary).frame(width: 32, alignment: .leading)
+                Text(boardLabel(card.status)).font(.caption)
+                    .frame(width: 40, alignment: .leading)
+                Text(card.title).font(.callout).lineLimit(1)
+                Spacer(minLength: 2)
+                Text(card.priority.map { "P\($0)" } ?? "—")
+                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                    .frame(width: 26, alignment: .trailing)
+                Text(card.estimate ?? "—")
+                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                    .frame(width: 28, alignment: .leading)
+                Text(gateTableLabel(card.gateReadiness))
+                    .font(.caption2.monospaced()).foregroundStyle(gateTableColor(card.gateReadiness))
+                    .frame(width: 52, alignment: .leading)
+                if let done = card.tasksDone, let total = card.tasksTotal, total > 0 {
+                    Text("\(done)/\(total)").font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
+                }
+                Text(card.due?.isEmpty == false ? shortDue(card.due!) : "—")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    .frame(width: 48, alignment: .trailing)
+            }
+            .contentShape(Rectangle())
+            .padding(.horizontal, Space.sm).padding(.vertical, 7)
+            .background(selected ? Color.accentColor.opacity(0.13) : Color.clear)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 private struct PlanPlanningEditor: View {
     let card: CommandemRoadmapBoard.Mission
     let disabled: Bool
@@ -1396,6 +1389,7 @@ private struct PlanPlanningEditor: View {
     }
 
     var body: some View {
+        let _ = RenderWatch.tick("PlanPlanningEditor")
         VStack(alignment: .leading, spacing: Space.xs) {
             Text("PLANNING").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
             HStack(spacing: Space.sm) {
@@ -1838,6 +1832,26 @@ private func boardLabel(_ status: String) -> String {
     case "later": return "Later"
     case "done": return "Done"
     default: return status.capitalized
+    }
+}
+
+private func gateTableLabel(_ readiness: String?) -> String {
+    switch readiness ?? "missing" {
+    case "preflighted": return "READY"
+    case "needs_review": return "REVIEW"
+    case "draft": return "DRAFT"
+    case "stale": return "STALE"
+    case "failed": return "FAILED"
+    default: return "—"
+    }
+}
+
+private func gateTableColor(_ readiness: String?) -> Color {
+    switch readiness ?? "missing" {
+    case "preflighted": return StatusPalette.good
+    case "failed": return StatusPalette.bad
+    case "needs_review", "draft", "stale": return StatusPalette.warn
+    default: return .secondary
     }
 }
 
