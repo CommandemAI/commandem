@@ -1358,6 +1358,31 @@ enum Snapshot {
                              previewCapacity: planCapacity, previewTasks: boardTasks)
         }
 
+        var planScenario = PlanScenarioDocument()
+        planScenario.stage(.title("Release-ready Plan workspace"), for: boardCards[0])
+        planScenario.stage(.priority(2), for: boardCards[0])
+        planScenario.changes.append(.init(
+            project: "commandem", missionID: "m-12345678",
+            missionRef: "commandem@m-12345678", field: .due,
+            before: .text("2026-07-31"), after: .text("2026-10-10")))
+        planScenario.undo = [.init(
+            project: "api", missionID: "m-23456789",
+            missionRef: "api@m-23456789", field: .status,
+            before: .text("next"), after: .text("now"))]
+
+        trace("23f-plan-scenario-overlay")
+        shot("23f-plan-scenario-overlay", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewScenario: planScenario, previewTasks: boardTasks)
+        }
+
+        trace("23g-plan-scenario-review")
+        shot("23g-plan-scenario-review", into: dir, size: CGSize(width: 700, height: 540)) {
+            PlanScenarioReviewSheet(
+                document: planScenario, missions: boardCards, working: false,
+                onApply: {}, onUndo: {}, onDiscard: {})
+        }
+
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [
             .init(project: "api", workingDir: "", number: 128, title: "Fix the retry race in the worker pool",

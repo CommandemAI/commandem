@@ -1,9 +1,10 @@
 ---
 mission_id: m-483ae1f7
 ---
-# Phase 521 design: Plan workspace
+# Mission 522 design: Plan workspace
 
-Status: read model, Table, shared fields, Dependencies, Timeline, and account capacity shipped; scenarios and dispatch pending
+Status: read model, Table, shared fields, Dependencies, Timeline, account capacity,
+and the first local Scenario overlay shipped; guarded dispatch remains pending
 
 ## Trigger and evidence
 
@@ -187,7 +188,9 @@ run, and receipt rather than hand-maintained phase status.
 
 1. Shared estimates, planned ranges, and stable dependency references.
 2. Board grouping, Timeline, and dependency graph.
-3. Draft scenarios with diff/apply/undo and conflict detection.
+3. Draft scenarios with diff/apply/undo and conflict detection. The first
+   release ships one private mode-0600 draft, baseline-aware partial apply,
+   and guarded one-level undo; named/exportable scenario sets remain later.
 4. Capacity overlays for human availability, concurrent runs, provider
    accounts, subscription windows, API budget, and local/remote compute.
 5. Direct guarded dispatch with Loadout/agent/model/effort selection.
