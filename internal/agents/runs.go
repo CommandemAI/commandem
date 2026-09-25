@@ -208,6 +208,52 @@ func (s *Store) PutRun(r *AgentRun) error {
 	})
 }
 
+// ErrNotAwaitingApproval is returned by ClaimForApproval when a run is no
+// longer AwaitingApproval -- either a concurrent approve already claimed it,
+// or its state moved some other way. Same race as ClaimQueued's
+// ErrAlreadyClaimed, one phase later: two `commandem approve` invocations
+// (e.g. the same project open in two panes, each independently offering
+// "Approve & Execute" for the same underlying run) reading the same stale
+// AwaitingApproval snapshot would otherwise both pass a non-atomic
+// check-then-PutRun and each spawn their OWN isolated worktree + claude turn
+// on the same run -- isolation gives each its own directory, so the
+// per-project agent lock does not catch this the way it catches an in-place
+// collision. Found by inspection 2026-09-25 while explaining the app's
+// duplicate-approval-banner rendering; not reproduced, only proven absent
+// of a guard before this fix.
+var ErrNotAwaitingApproval = errors.New("run is not awaiting approval")
+
+// ClaimForApproval atomically transitions a run AwaitingApproval -> Executing
+// under the file flock, refusing (ErrNotAwaitingApproval) if the freshly-
+// reloaded on-disk run is no longer AwaitingApproval. Callers (approve) MUST
+// call this before starting any worktree/turn work and only proceed on
+// success; the returned run is the claimer's own copy to mutate further
+// (Role, Model, Agent, Account, ...) via PutRun as before -- that later
+// PutRun is race-free once claimed, since RunID now belongs exclusively to
+// this caller.
+func (s *Store) ClaimForApproval(runID string, pid int, procStarted string) (*AgentRun, error) {
+	var claimed *AgentRun
+	err := s.mutate(func() error {
+		cur := s.runs[runID]
+		if cur == nil {
+			return fmt.Errorf("%w: run %s is gone", ErrNotAwaitingApproval, runID)
+		}
+		if cur.Phase != AwaitingApproval {
+			return fmt.Errorf("%w: run %s is %s", ErrNotAwaitingApproval, runID, cur.Phase)
+		}
+		cur.Phase = Executing
+		cur.PID = pid
+		cur.ProcStarted = procStarted
+		cur.StartedAt = time.Now().UTC()
+		claimed = cur
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return claimed, nil
+}
+
 // ErrAlreadyClaimed is returned by ClaimQueued when a run is no longer Queued
 // -- another runner process claimed it first.
 var ErrAlreadyClaimed = errors.New("run already claimed by another runner")

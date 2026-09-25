@@ -100,6 +100,46 @@ func TestClaimQueuedIsAtomic(t *testing.T) {
 	}
 }
 
+// TestClaimForApprovalIsAtomic is ClaimQueued's sibling for the phase one
+// step later: only ONE `commandem approve` can claim an awaiting-approval
+// run. Before ClaimForApproval existed, executeRun did a non-atomic
+// check-then-PutRun (read Phase, then later set it to Executing), so two
+// concurrent approvals of the SAME run -- the same project open in two
+// panes, each independently offering "Approve & Execute" for the same
+// underlying run -- could both pass the stale read and each go on to spawn
+// their own isolated worktree + claude turn. This is the exact race
+// ClaimQueued's own comment already named for the phase before it (Audit
+// M2); this test pins the analogous fix one phase later.
+func TestClaimForApprovalIsAtomic(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	id := NewRunID()
+	if err := s.PutRun(&AgentRun{RunID: id, Project: "P", Phase: AwaitingApproval, EnqueuedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+
+	claimed, err := s.ClaimForApproval(id, 123, "lstart")
+	if err != nil {
+		t.Fatalf("first claim: %v", err)
+	}
+	if claimed.Phase != Executing || claimed.PID != 123 {
+		t.Errorf("claim did not stamp: phase=%s pid=%d", claimed.Phase, claimed.PID)
+	}
+
+	if _, err := s.ClaimForApproval(id, 456, "ls2"); !errors.Is(err, ErrNotAwaitingApproval) {
+		t.Errorf("second claim err = %v, want ErrNotAwaitingApproval", err)
+	}
+	if _, err := s.ClaimForApproval("ghost", 1, ""); !errors.Is(err, ErrNotAwaitingApproval) {
+		t.Errorf("missing-run claim err = %v, want ErrNotAwaitingApproval", err)
+	}
+
+	// On disk only the winner's stamp survives -- the loser never wrote.
+	fresh, _ := LoadStoreAt(path)
+	if got := fresh.GetRun(id); got == nil || got.PID != 123 {
+		t.Errorf("on-disk PID = %v, want 123 (the winner)", got)
+	}
+}
+
 func TestClaimQueuedBatchFIFOAndDistinctProjects(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)
