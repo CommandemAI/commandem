@@ -3638,6 +3638,22 @@ final class ChatRegistry: ObservableObject {
     /// 2026-08-11), that ran 8 reap scans a second inside render -- a render
     /// path must be pure, and a destructive one can feed the very churn it is
     /// being asked to identify. Identity only needs the EXISTING instance.
+    /// Every RUNNING chat for a project, across both panes and every agent
+    /// lane. existingChat(for:) resolves ONE lane (the pane's preferred agent),
+    /// so an operator announce reached only that lane: on 2026-09-25 a Claude
+    /// chat and a Codex chat were both live on the same project and only the
+    /// Claude one received the note. Keys are project[+\u{1}secondary]
+    /// +\u{1}agent:<agent>, and \u{1} never appears in a project name.
+    func runningChats(for project: String) -> [CommandemChat] {
+        Self.runningChatKeys(for: project, in: chats.filter { $0.value.isRunning }.map(\.key))
+            .compactMap { chats[$0] }
+    }
+
+    nonisolated static func runningChatKeys(for project: String, in keys: [String]) -> [String] {
+        let prefix = project + "\u{1}"
+        return keys.filter { $0.hasPrefix(prefix) }.sorted()
+    }
+
     func existingChat(for project: String, secondary: Bool = false,
                       agent: String? = nil) -> CommandemChat? {
         let provider = resolvedAgent(for: project, secondary: secondary, requested: agent)

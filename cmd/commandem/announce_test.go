@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/announce"
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // TestAnnounceStagesAcrossTargets: `announce --all --json` resolves the
@@ -131,5 +132,22 @@ func TestAnnounceNoMatchingProjects(t *testing.T) {
 	registerForTest(t, "repoA", t.TempDir())
 	if code, _ := execVerb(t, "announce", "nonesuch", "hi", "--yes", "--json"); code != 1 {
 		t.Fatalf("no-match exit = %d, want 1", code)
+	}
+}
+
+// 2026-09-25: `announce Commandem` reached all thirteen Commandem-* workbench
+// projects because the pattern is a substring match. An exact name must mean
+// exactly that project; a partial pattern still broadcasts.
+func TestAnnounceExactNameTargetsOnlyThatProject(t *testing.T) {
+	all := []registry.ProjectConfig{{Name: "Commandem"}, {Name: "Commandem-opus3"}, {Name: "Commandem-codex"}}
+	got := announceExactFirst(all, "commandem")
+	if len(got) != 1 || got[0].Name != "Commandem" {
+		t.Fatalf("exact pattern = %v, want only Commandem", got)
+	}
+	if got := announceExactFirst(all, "Commandem-"); len(got) != 3 {
+		t.Fatalf("partial pattern narrowed to %d, want the full substring match", len(got))
+	}
+	if got := announceExactFirst(all, ""); len(got) != 3 {
+		t.Fatalf("broadcast (no pattern) narrowed to %d", len(got))
 	}
 }
