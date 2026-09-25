@@ -8,7 +8,7 @@ package main
 // <node>:<id>` stops one over the node's own web API.
 //
 //	commandem fleet                       list registered nodes + reachability
-//	commandem fleet add <name> <url> --token-file <f>   register a node
+//	commandem fleet add <name> <url> --token-file <f> [--slots N]   register a node
 //	commandem fleet add <name> <url> --token <tok>      (token inline)
 //	commandem fleet rm <name>             unregister a node
 //	commandem fleet --json                machine-readable node list
@@ -53,7 +53,7 @@ func fleetUsage(w *os.File) {
 	fmt.Fprint(w, `usage: commandem fleet <subcommand>
 
   commandem fleet [ls]                       list nodes + reachability
-  commandem fleet add <name> <url> --token-file <f>   register a remote node
+  commandem fleet add <name> <url> --token-file <f> [--slots N]   register a remote node
   commandem fleet rm <name>                  unregister a node
 
 A node is a `+"`commandem node`"+` running headless on a box you own; register it
@@ -81,6 +81,7 @@ func fleetList(jsonOut bool) int {
 		type nodeJSON struct {
 			Name      string `json:"name"`
 			BaseURL   string `json:"base_url"`
+			Slots     int    `json:"slots,omitempty"`
 			AddedAt   string `json:"added_at"`
 			Reachable bool   `json:"reachable"`
 			Runs      int    `json:"runs"`
@@ -91,7 +92,7 @@ func fleetList(jsonOut bool) int {
 		}{Nodes: []nodeJSON{}}
 		for _, n := range nodes {
 			nj := nodeJSON{
-				Name: n.Name, BaseURL: n.BaseURL,
+				Name: n.Name, BaseURL: n.BaseURL, Slots: n.Slots,
 				AddedAt: n.AddedAt.Format(time.RFC3339),
 				Runs:    countByNode[n.Name], Reachable: true,
 			}
@@ -118,8 +119,12 @@ func fleetList(jsonOut bool) int {
 			fmt.Printf("  ✗ %-16s %s\n      unreachable: %v\n", n.Name, n.BaseURL, e)
 			continue
 		}
-		fmt.Printf("  ● %-16s %s  (%d run%s)\n", n.Name, n.BaseURL,
-			countByNode[n.Name], plural(countByNode[n.Name]))
+		capacity := "slots unknown"
+		if n.Slots > 0 {
+			capacity = fmt.Sprintf("%d slot%s", n.Slots, plural(n.Slots))
+		}
+		fmt.Printf("  ● %-16s %s  (%d run%s, %s)\n", n.Name, n.BaseURL,
+			countByNode[n.Name], plural(countByNode[n.Name]), capacity)
 	}
 	fmt.Println("\nTheir runs appear in `commandem queue`; stop one with `commandem kill --run <name>:<id>`.")
 	return 0
@@ -141,6 +146,18 @@ func fleetAdd(cmd *cobra.Command, args []string) int {
 	name, rawURL := args[0], args[1]
 	tokenFile, _ := cmd.Flags().GetString("token-file")
 	token, _ := cmd.Flags().GetString("token")
+	slots, _ := cmd.Flags().GetInt("slots")
+	if slots < 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --slots cannot be negative.")
+		return 2
+	}
+	// Re-registering is also the credential-rotation path. Preserve a prior
+	// ceiling unless the operator explicitly supplied --slots this time.
+	if !cmd.Flags().Changed("slots") {
+		if existing, ok := fleet.FindNode(name); ok {
+			slots = existing.Slots
+		}
+	}
 	if tokenFile != "" {
 		t, err := readControlToken(tokenFile)
 		if err != nil {
@@ -153,7 +170,7 @@ func fleetAdd(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: fleet add needs the node's bearer token (--token-file <f> or --token <tok>).")
 		return 2
 	}
-	if err := fleet.Add(fleet.Node{Name: name, BaseURL: rawURL, Token: token}); err != nil {
+	if err := fleet.Add(fleet.Node{Name: name, BaseURL: rawURL, Token: token, Slots: slots}); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}

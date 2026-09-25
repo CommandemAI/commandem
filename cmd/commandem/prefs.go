@@ -72,6 +72,10 @@ var knownPrefs = []struct {
 		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
 	},
 	{
+		Key:  "plan_human_hours_week",
+		Desc: "human hours available to Plan each week (1-168; unset keeps availability explicitly unknown)",
+	},
+	{
 		Key:   "power_mode",
 		Desc:  "auto-accept everything policy allows, in every chat mode (prompts only for ask-tier + gated sets)",
 		Valid: []string{"true", "false"},
@@ -337,6 +341,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "plan_human_hours_week":
+		if prefs.PlanHumanHoursWeek > 0 {
+			return strconv.Itoa(prefs.PlanHumanHoursWeek)
+		}
+		return ""
 	case "a2a_enabled":
 		if prefs.A2AEnabled {
 			return "true"
@@ -482,6 +491,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "plan_human_hours_week":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > 168 {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to 168)", value, key)
+		}
+		prefs.PlanHumanHoursWeek = n
 	case "a2a_enabled":
 		prefs.A2AEnabled = value == "true"
 	case "power_mode":
@@ -561,6 +576,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "plan_human_hours_week":
+		prefs.PlanHumanHoursWeek = 0
 	case "a2a_enabled":
 		prefs.A2AEnabled = false
 	case "power_mode":
