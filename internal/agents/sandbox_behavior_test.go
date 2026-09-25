@@ -96,3 +96,65 @@ func TestFullSandboxConfinesAnAgentShapedProcess(t *testing.T) {
 		t.Errorf("wrap did not route through sandbox-exec: %s", name)
 	}
 }
+
+func TestFullSandboxDeniesContextProtectedFileAndAllowsSibling(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("sandbox-exec is macOS-only")
+	}
+	if _, err := os.Stat("/usr/bin/sandbox-exec"); err != nil {
+		t.Skip("sandbox-exec unavailable")
+	}
+	wt := t.TempDir()
+	config := t.TempDir()
+	protected := filepath.Join(wt, "protected_test.go")
+	protectedDir := filepath.Join(wt, "protected-tests")
+	sibling := filepath.Join(wt, "implementation.go")
+	if err := os.Mkdir(protectedDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(protected, []byte("original\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CLAUDE_CONFIG_DIR", config)
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", wt)
+	ctx := WithProtectedFiles(context.Background(), protected, protectedDir)
+	script := "printf tampered > \"$1\" 2>/dev/null || true\nprintf escaped > \"$2/new_test.go\" 2>/dev/null || true\nprintf allowed > \"$3\""
+	name, args, env, closeFn, err := setupEgressSandbox(ctx, "/bin/sh",
+		[]string{"-c", script, "probe", protected, protectedDir, sibling}, wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer closeFn()
+	cmd := exec.Command(name, args...)
+	cmd.Env = append(os.Environ(), env...)
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("sandboxed probe: %v: %s", err, out)
+	}
+	if data, err := os.ReadFile(protected); err != nil || string(data) != "original\n" {
+		t.Fatalf("protected file changed: data=%q err=%v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(protectedDir, "new_test.go")); !os.IsNotExist(err) {
+		t.Fatalf("protected directory accepted a new file: %v", err)
+	}
+	if data, err := os.ReadFile(sibling); err != nil || string(data) != "allowed" {
+		t.Fatalf("allowed sibling write failed: data=%q err=%v", data, err)
+	}
+}
+
+func TestProtectedFilesRefuseEgressOnlyOrUnconfinedRun(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("sandbox-exec is macOS-only")
+	}
+	protected := filepath.Join(t.TempDir(), "protected_test.go")
+	if err := os.WriteFile(protected, []byte("original"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	ctx := WithProtectedFiles(context.Background(), protected)
+	_, _, _, closeFn, err := setupEgressSandbox(ctx, "/usr/bin/true", nil)
+	defer closeFn()
+	if err == nil || !strings.Contains(err.Error(), "require write confinement") {
+		t.Fatalf("protected-file request without write wall error = %v", err)
+	}
+}

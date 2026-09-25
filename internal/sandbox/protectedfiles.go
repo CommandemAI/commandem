@@ -23,11 +23,12 @@ import (
 // WriteConfinedProfile's own build-time-resolution property, not a new
 // limitation this function introduces.
 //
-// A glob that fails to parse or matches nothing is silently treated as "no
-// match" -- fail-open on a typo, not a build error, for this first slice.
+// The compatibility helper keeps its original pure string-returning contract:
+// invalid or unmatched patterns add no clause. Live callers must first call
+// ResolveProtectedFiles, which reports those cases and lets dispatch fail
+// closed before a provider starts.
 //
-// Each matched path is resolved via filepath.EvalSymlinks (falling back to
-// the original path on error), the same symlink-resolution
+// Each matched path is resolved via filepath.EvalSymlinks, the same resolution
 // WriteConfinedProfile already does and for the same reason: macOS $TMPDIR
 // is /var/... symlinked from /private/var/..., and an unresolved path
 // silently fails to match the kernel-canonical path seatbelt actually checks.
@@ -50,43 +51,61 @@ import (
 // measures the other way, the fix is to interleave the deny clauses BEFORE
 // the workDir allow rather than appending.
 func AugmentProfileWithProtectedFiles(baseProfile string, protectedGlobs []string, workDir string) string {
-	if len(protectedGlobs) == 0 {
-		return baseProfile
-	}
+	paths, _ := ResolveProtectedFiles(protectedGlobs, workDir)
+	return augmentProfileWithProtectedPaths(baseProfile, paths)
+}
 
+// ResolveProtectedFiles expands caller-declared globs into canonical paths.
+// Unlike the compatibility augmentation helper above, this is strict: a bad
+// or empty pattern and an unmatched glob are errors so a live run cannot claim
+// protection that the OS profile never received.
+func ResolveProtectedFiles(protectedGlobs []string, workDir string) ([]string, error) {
+	if len(protectedGlobs) == 0 {
+		return nil, nil
+	}
 	matched := map[string]struct{}{}
-	for _, g := range protectedGlobs {
-		g = strings.TrimSpace(g)
+	for _, original := range protectedGlobs {
+		g := strings.TrimSpace(original)
 		if g == "" {
-			continue
+			return nil, fmt.Errorf("protected-file pattern is empty")
 		}
 		if !filepath.IsAbs(g) {
 			g = filepath.Join(workDir, g)
 		}
 		hits, err := filepath.Glob(g)
 		if err != nil {
-			continue
+			return nil, fmt.Errorf("protected-file pattern %q: %w", original, err)
+		}
+		if len(hits) == 0 {
+			return nil, fmt.Errorf("protected-file pattern %q matched no existing paths", original)
 		}
 		for _, h := range hits {
-			if rp, err := filepath.EvalSymlinks(h); err == nil {
-				h = rp
+			rp, err := filepath.EvalSymlinks(h)
+			if err != nil {
+				return nil, fmt.Errorf("resolve protected path %q: %w", h, err)
 			}
-			matched[h] = struct{}{}
+			matched[rp] = struct{}{}
 		}
 	}
-	if len(matched) == 0 {
-		return baseProfile
-	}
-
 	paths := make([]string, 0, len(matched))
 	for p := range matched {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
+	return paths, nil
+}
+
+func augmentProfileWithProtectedPaths(baseProfile string, paths []string) string {
+	if len(paths) == 0 {
+		return baseProfile
+	}
 
 	var b strings.Builder
 	b.WriteString(baseProfile)
 	for _, p := range paths {
+		if rp, err := filepath.EvalSymlinks(p); err == nil {
+			p = rp
+		}
 		if fi, err := os.Lstat(p); err == nil && fi.IsDir() {
 			fmt.Fprintf(&b, `(deny file-write* (subpath %q))`, p)
 		} else {
