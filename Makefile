@@ -63,6 +63,13 @@ universal:
 	lipo -create -output "$(GOBINDIR)/commandem" /tmp/commandem-arm64 /tmp/commandem-amd64
 	@rm -f /tmp/commandem-arm64 /tmp/commandem-amd64
 	@file "$(GOBINDIR)/commandem"
+	@# Record what was installed for the post-commit monotonic-install guard
+	@# (scripts/git-hooks/post-commit, is_stale). Its skip message tells you
+	@# to "run make install yourself if this is deliberate" -- without this
+	@# line a manual install left the stale record in place and kept every
+	@# later hook install blocked. A dirty tree is recorded as its HEAD
+	@# (best effort; the guard only compares commits).
+	@d="$$(git rev-parse --git-common-dir 2>/dev/null)" && mkdir -p "$$d/commandem-hook" && git rev-parse HEAD > "$$d/commandem-hook/last-installed-go-sha" 2>/dev/null || true
 
 # Research helper is opt-in, but an old local copy must not remain Intel-only.
 install-sweep:
