@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"sort"
 	"strings"
@@ -193,8 +192,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		r.QuotaResetAt = firstNonEmpty(r.QuotaResetAt, failover.QuotaResetAt)
 	}
 	if xerr == nil && r.VerifyCmd != "" {
-		check := exec.CommandContext(ctx, "sh", "-c", r.VerifyCmd)
-		check.Dir = runDir
+		check := gateCommand(ctx, runDir, r.VerifyCmd)
 		if output, err := check.CombinedOutput(); err != nil {
 			xerr = fmt.Errorf("verify failed: %w: %s", err, output)
 		}
