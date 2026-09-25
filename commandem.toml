@@ -7790,4 +7790,11 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: 2026-09-24 the owner queued five mission tasks (542, 559, 522, 560, 561), drained them plan-only with runner --worktree, and clicked Approve and Execute on 542. It failed, and the card showed one giant block of text. Evidence (run records, the 542 plan session transcript, code): (1) headless plan mode writes the plan to <config>/plans/<slug>.md then calls ExitPlanMode, which headless sessions reject (No such tool available), so the run stored only a pointer and the 320-line plan was never kept; (2) the card rendered Plan ready: <task>, the ~1,300-character queued brief, never the plan; (3) approve ran in the project working dir, where the open chat holds the per-project agent lock, so it always failed with an agent (chat) is already running -- the verify test never ran, nothing failed a test; (4) every approve path and runner --auto-execute executed the ORIGINAL task in a fresh session, so the reviewed plan never reached the executing agent. Change: fb147dfb captures the plan file (parseAgentRunDetail, capped 64KB), expands pointer-only legacy plans (ResolveStoredPlan), runs approve in a worktree branch by default (--in-place opts out), carries the plan into the execution prompt (labelled owner-approved; auto-execute labelled not human-reviewed), and adds queue --run <id> [--json]. fdeef2ba adds AgentPlanCard: task as a clipped title, markdown plan preview, inline expand with a 12KB layout cap. Verified: go test ./... and the full Swift suite pass; the worktree test holds a real chat lock and asserts the agent ran elsewhere with the plan in its prompt (red without plan delivery); snapshots 06e/06f checked."
   issue = 0
+
+[[mission]]
+  id = "m-d411d774"
+  title = "Chat rewind keeps history: from-end index + text-verified cut (4e8f3f7d)"
+  status = "done"
+  note = "Trigger 2026-09-24: after a session limit, Up-arrow re-send rewound a 447-record session to its first 2 prompts. Cause: pane index is tail-relative (replay keeps last 150 records) and Go counted tool_result records as user messages. Fix: --from-end + --expect; mismatch refuses and falls back to a plain send. Verified on a copy of the real session (keeps 2844/2851 lines)."
+  issue = 0
 # <<< commandem roadmap <<<
