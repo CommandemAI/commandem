@@ -457,6 +457,7 @@ One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified co
 |---|---|
 | `--commit` | Commit a roadmap Mission using <project>@m-id or legacy <project>#<n>. |
 | `--json` | Emit the complete machine-readable Week snapshot. |
+| `--rollover` | Carry unfinished prior-week commitments into the current Week (explicit; never automatic). |
 | `--uncommit` | Remove a roadmap Mission using <project>@m-id or legacy <project>#<n>. |
 
 ## Dispatch

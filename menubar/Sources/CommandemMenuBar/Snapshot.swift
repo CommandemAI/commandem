@@ -616,6 +616,8 @@ enum Snapshot {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
           "needs_you":[{"kind":"plan","urgency":70,"project":"Pathem","title":"Approve the parser migration plan","ref":"run-7","action":"approve --run run-7"}],
           "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "carryover":[],
+          "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Power-worker planning and portable graph workflows","status":"unfinished"}],
           "candidates":[
             {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
             {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
@@ -636,6 +638,31 @@ enum Snapshot {
                      onWorkMission: { _, _, _ in },
                      onOpenReceipt: { _ in },
                      preview: weekFixture)
+        }
+        let weekReviewFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
+        {
+          "schema_version":1,"week":"2026-W39","generated_at":"2026-09-25T12:00:00Z",
+          "needs_you":[],
+          "committed":[
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"done","committed_at":"2026-09-22T12:00:00Z"},
+            {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"now","committed_at":"2026-09-22T12:00:00Z","rolled_from":"2026-W38"}
+          ],
+          "carryover":[{"ref":"Web@m-44444444","project":"Web","mission":8,"title":"Accessibility pass","status":"next","committed_at":"2026-09-15T12:00:00Z"}],
+          "review":[
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","reason":"verified","run_id":"release-511","branch":"agent/release","finished_at":"2026-09-24T11:00:00Z"}},
+            {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"unverified"},
+            {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"unfinished"}
+          ],
+          "candidates":[],"finished":[],"reminders":[],"usage":{"rows":[]},
+          "digest":{"projects":[],"total_commits":12,"active_count":3},"source_ms":{}
+        }
+        """#.utf8))
+        trace("06d2-week-evidence-review")
+        shot("06d2-week-evidence-review", into: dir, size: CGSize(width: 980, height: 760)) {
+            WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
+                     onWorkMission: { _, _, _ in }, onOpenReceipt: { _ in },
+                     preview: weekReviewFixture)
         }
         // Awaiting-approval plan card: a long brief-style task becomes a short
         // title, and the plan (not the task) is what the card shows.
