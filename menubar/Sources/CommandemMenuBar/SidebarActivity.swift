@@ -292,8 +292,10 @@ struct SidebarAgentRunsPanel: View {
         if result.ok {
             await refresh()
         } else {
-            lastError = result.combined.split(separator: "\n").first.map(String.init)
-                ?? "commandem \(args.first ?? "action") failed"
+            lastError = args.first == "approve"
+                ? CommandemModel.approveFailureReason(result.combined)
+                : (result.combined.split(separator: "\n").first.map(String.init)
+                    ?? "commandem \(args.first ?? "action") failed")
         }
     }
 
