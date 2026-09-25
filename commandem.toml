@@ -7862,6 +7862,10 @@ unit_kind = "task"
   campaign = "Make unattended execution provably safe"
   issue = 0
 
+  [[mission.comment]]
+    text = "First slice shipped: internal/sandbox/protectedfiles.go adds AugmentProfileWithProtectedFiles(baseProfile, protectedGlobs, workDir) -- a pure function that resolves protected file/dir globs against workDir and appends (deny file-write* (literal ...)) / (subpath ...) clauses after the base profile. Deny-over-allow append ordering verified against REAL sandbox-exec (TestAugmentedProfileDeniesProtectedFileWrite): a write to a protected file inside an otherwise-writable worktree is denied while a sibling file still writes fine. 5 pure subtests + 1 sandbox-exec integration test, all passing. NOT yet wired into autopilot's --sandbox flag surface or any live run -- that remains open."
+    at = "2026-09-25T13:08:21Z"
+
 [[mission]]
   id = "m-c1a010a3"
   title = "Browser-driven UI verification as a generic autopilot --verify option"
