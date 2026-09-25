@@ -517,6 +517,17 @@ struct ChatPaneView: View {
                 flaggedBanner(flagged)
             }
 
+            // Restored unsent/held text from a PRIOR quit (mission
+            // m-1066c30f), under ChatLifecyclePrefs.ResumeUnsent.chip.
+            // Independent of the quota-hold/error/notice chain below --
+            // ready to co-display with any of them.
+            if !chat.restoredUnsent.isEmpty {
+                ChatRestoredUnsentBanner(
+                    items: chat.restoredUnsent,
+                    onSend: { chat.sendRestoredUnsent() },
+                    onDiscard: { chat.discardRestoredUnsent() })
+            }
+
             if let hold = chat.quotaHold {
                 let merge = chat.heldBurstMerge
                 ChatQuotaHoldBanner(
