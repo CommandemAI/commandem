@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"sort"
 	"strconv"
@@ -457,8 +456,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		hooks.Reseed = func(sessionID string) string { return orchSeeder.SeedForNextTurn(ctx, sessionID) }
 		if verifyCmd != "" {
 			hooks.Verify = func() (bool, string) {
-				c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
-				c.Dir = w.Dir
+				c := gateCommand(ctx, w.Dir, verifyCmd)
 				out, verr := c.CombinedOutput()
 				return verr == nil, string(out)
 			}
@@ -606,8 +604,7 @@ func gradeBranch(dir, checkCmd string) (string, string) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	c := exec.CommandContext(ctx, "sh", "-c", checkCmd)
-	c.Dir = dir
+	c := gateCommand(ctx, dir, checkCmd)
 	out, err := c.CombinedOutput()
 	detail := strings.TrimSpace(string(out))
 	if len(detail) > 240 {
@@ -1119,8 +1116,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 				guard := o.verifyGuard
 				wdir := w.Dir
 				hooks.Verify = func() (bool, string) {
-					c := exec.CommandContext(ctx, "sh", "-c", o.verifyCmd)
-					c.Dir = wdir
+					c := gateCommand(ctx, wdir, o.verifyCmd)
 					out, verr := c.CombinedOutput()
 					if verr != nil {
 						return false, string(out)
