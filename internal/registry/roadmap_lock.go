@@ -1,0 +1,28 @@
+package registry
+
+import (
+	"crypto/sha256"
+	"fmt"
+	"path/filepath"
+
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+// LockRoadmap serializes a complete roadmap read-modify-write transaction for
+// one manifest across commandem processes. Atomic replacement prevents torn
+// TOML, but it cannot prevent two writers that read the same old snapshot from
+// overwriting one another; callers must acquire this lock before their read and
+// hold it through WriteRoadmap.
+func LockRoadmap(repoPath string) (release func(), err error) {
+	mp, err := filepath.Abs(ManifestPath(repoPath))
+	if err != nil {
+		return nil, fmt.Errorf("resolve roadmap manifest for lock: %w", err)
+	}
+	base := support.Path("roadmap_locks")
+	if base == "" {
+		return nil, fmt.Errorf("resolve Commandem support directory for roadmap lock")
+	}
+	sum := sha256.Sum256([]byte(filepath.Clean(mp)))
+	return store.Lock(filepath.Join(base, fmt.Sprintf("%x", sum[:16])))
+}

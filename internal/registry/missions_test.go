@@ -6,7 +6,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const missionsFixture = `name = "demo"
@@ -54,6 +56,65 @@ func TestMissionCommentsRoundTrip(t *testing.T) {
 	}
 	if len(cfg.Missions[1].Comments) != 0 {
 		t.Errorf("a phase with no comments must round-trip empty, got %+v", cfg.Missions[1].Comments)
+	}
+}
+
+// TestLockRoadmapSerializesReadModifyWrite reproduces the failure class from
+// mission 542: two writers that load the same manifest snapshot and later
+// replace it can silently lose one edit even though both atomic writes
+// succeed. Holding LockRoadmap across load+mutate+write makes both comments
+// survive.
+func TestLockRoadmapSerializesReadModifyWrite(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+	if err := WriteMissions(dir, []Mission{{Title: "Target", Status: "now", Note: "keep me"}}); err != nil {
+		t.Fatal(err)
+	}
+
+	var wg sync.WaitGroup
+	errCh := make(chan error, 2)
+	for _, text := range []string{"writer-a", "writer-b"} {
+		text := text
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			release, err := LockRoadmap(dir)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			defer release()
+			cfg, err := LoadManifest(dir)
+			if err != nil {
+				errCh <- err
+				return
+			}
+			cfg.Missions[0].Comments = append(cfg.Missions[0].Comments, MissionComment{Text: text})
+			time.Sleep(10 * time.Millisecond) // widen the stale-snapshot window
+			if err := WriteRoadmap(dir, Roadmap{Campaigns: cfg.Campaigns, Missions: cfg.Missions}); err != nil {
+				errCh <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errCh)
+	for err := range errCh {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Missions[0].Note != "keep me" {
+		t.Fatalf("unrelated note lost: %q", cfg.Missions[0].Note)
+	}
+	got := map[string]bool{}
+	for _, comment := range cfg.Missions[0].Comments {
+		got[comment.Text] = true
+	}
+	if !got["writer-a"] || !got["writer-b"] {
+		t.Fatalf("concurrent roadmap update lost: comments=%+v", cfg.Missions[0].Comments)
 	}
 }
 

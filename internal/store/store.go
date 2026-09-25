@@ -69,6 +69,29 @@ func TryLock(path string) (release func(), ok bool, err error) {
 	}, true, nil
 }
 
+// Lock takes a blocking exclusive cross-process lock on path+".lck" and
+// returns a release function. Unlike WithLock's best-effort compatibility
+// behavior, callers using Lock are declaring that proceeding without the
+// serialization guarantee would be unsafe, so open/flock failures are
+// returned. The parent directory is created for support-state lock families.
+func Lock(path string) (release func(), err error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return nil, fmt.Errorf("store: mkdir parent of lock %s: %w", path, err)
+	}
+	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		return nil, fmt.Errorf("store: open lock %s.lck: %w", path, err)
+	}
+	if err := syscall.Flock(int(lf.Fd()), syscall.LOCK_EX); err != nil {
+		_ = lf.Close()
+		return nil, fmt.Errorf("store: lock %s.lck: %w", path, err)
+	}
+	return func() {
+		_ = syscall.Flock(int(lf.Fd()), syscall.LOCK_UN)
+		_ = lf.Close()
+	}, nil
+}
+
 func WithLock(path string, fn func() error) error {
 	lf, err := os.OpenFile(path+".lck", os.O_CREATE|os.O_RDWR, 0o644)
 	if err != nil {
