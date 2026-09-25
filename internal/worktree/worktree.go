@@ -77,6 +77,17 @@ func (w *Worktree) Commit(message string) (changed bool, err error) {
 	return true, nil
 }
 
+// HasCommits reports whether the branch has moved past its base -- work the
+// agent committed ITSELF, which Commit's clean-index check cannot see (a clean
+// index after `add -A` means "nothing uncommitted", not "nothing done").
+func (w *Worktree) HasCommits() (bool, error) {
+	head, err := git(w.Dir, "rev-parse", "HEAD")
+	if err != nil {
+		return false, err
+	}
+	return strings.TrimSpace(head) != w.base, nil
+}
+
 // Diff returns the unified diff of the branch vs its base (what the agent did).
 func (w *Worktree) Diff() (string, error) {
 	return git(w.Dir, "diff", w.base, "HEAD")

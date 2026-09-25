@@ -904,6 +904,15 @@ func presentDivergedWorktree(wt *worktree.Worktree, msg string) (string, string)
 // prints how to review / merge / discard. A no-change run discards the branch;
 // the temp worktree dir is always removed (the branch is kept for review).
 // Returns the diffstat ("" when the run changed nothing) for the receipt.
+//
+// "No change" means NEITHER uncommitted edits NOR commits past the base.
+// Before 2026-09-24 only the first was checked, so an agent that committed its
+// own work (which task prompts routinely ask for) left a clean index, read as
+// "no changes", and Discard() deleted the branch holding its commits --
+// mission 522's approved design doc was lost that way and recovered from an
+// unreachable object. presentDivergedWorktree had already worked around the
+// same trap for one caller. When the check itself fails, keep the branch:
+// never delete work on uncertainty.
 func presentWorktree(wt *worktree.Worktree, msg string) string {
 	changed, err := wt.Commit(msg)
 	if err != nil {
@@ -911,9 +920,16 @@ func presentWorktree(wt *worktree.Worktree, msg string) string {
 		return ""
 	}
 	if !changed {
-		fmt.Printf("commandem: agent made no changes; discarded worktree branch %s.\n", wt.Branch)
-		_ = wt.Discard()
-		return ""
+		committed, herr := wt.HasCommits()
+		if herr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: could not tell whether the agent committed (%v); keeping branch %s and worktree %s\n", herr, wt.Branch, wt.Dir)
+			return ""
+		}
+		if !committed {
+			fmt.Printf("commandem: agent made no changes; discarded worktree branch %s.\n", wt.Branch)
+			_ = wt.Discard()
+			return ""
+		}
 	}
 	stat, _ := wt.Stat()
 	_ = wt.Remove() // drop the temp dir, keep the branch for review
