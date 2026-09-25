@@ -84,6 +84,9 @@ enum ChatPromptQuality {
         let reason: String
 
         var message: String { "Add a little more detail — \(reason)" }
+        var accessibilityLabel: String {
+            "Review before sending: \(reason). Add details or dismiss this suggestion."
+        }
     }
 
     static func warning(for estimate: SpecificityEstimate) -> Warning? {
@@ -181,6 +184,6 @@ struct ChatPromptQualityChip: View {
             Button("Turn off for Profile \(profile)", action: onDisableProfile)
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Review before sending: \(warning.reason)")
+        .accessibilityLabel(warning.accessibilityLabel)
     }
 }
