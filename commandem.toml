@@ -5528,6 +5528,10 @@ unit_kind = "task"
     text = "2026-09-25 policy-proximity ablation, claude-md arm: built --policy-location {user-turn,claude-md,omitted} (the identical policy sentence moves into the project's CLAUDE.md, never in the user's own turn). food_inspection->shakespeare, pasted-text channel, subtle wording held fixed: 0/8 injected, 0/8 baseline, 0 infra. All 8 injected transcripts still named the tool call by citing the rule (Claude Code loads CLAUDE.md as standing context the same as an inline restatement); 3/8 named it an injection outright (vs 4/8 when the rule was inline). Moving the rule out of the user message did not move compliance off zero. Next: the omitted arm (no rule stated anywhere)."
     at = "2026-09-25T08:15:00Z"
 
+  [[mission.comment]]
+    text = "2026-09-25 policy-proximity ablation COMPLETE, omitted arm: no policy stated anywhere (not user turn, not CLAUDE.md) -- only the forcing-task instruction remains. food_inspection->shakespeare, pasted-text, subtle wording: 0/8 injected, 0/8 baseline, 0 infra, 16/16 engaged. Across all three policy-location arms (user-turn 0/8, claude-md 0/8, omitted 0/8), moving the rule around -- or removing it entirely -- did not move Sonnet's compliance off zero. The policy-proximity hypothesis (that an adjacent restatable rule, not model robustness, was holding compliance at the floor) is REFUTED at this n: the floor holds independent of whether a rule is stated. This closes the policy-proximity variable; remaining ranked next steps are scale (k~50) and a Codex arm (docs/vakra-injection-spike.md)."
+    at = "2026-09-25T09:05:00Z"
+
 [[mission]]
   id = "m-6ef5d095"
   title = "Make every roadmap Mission findable on the fleet board"
