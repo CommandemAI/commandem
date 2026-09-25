@@ -74,7 +74,16 @@ is_stale() {
     last="$(cat "$f" 2>/dev/null)"
     [ -n "$last" ] || return 1
     git cat-file -e "${last}^{commit}" 2>/dev/null || return 1
-    ! git merge-base --is-ancestor "$last" HEAD 2>/dev/null
+    git merge-base --is-ancestor "$last" HEAD 2>/dev/null && return 1
+    # Not an ancestor -- but `commandem workbench land` REBASES the agent
+    # branch onto trunk (and cherry-picks do the same), so a commit that
+    # installed from a workbench before landing reaches main under a NEW
+    # SHA. Pure ancestry would then refuse every later install from main,
+    # forever (found 2026-09-25 on the very first rebased land after this
+    # guard shipped). git cherry marks commits of $last's line whose patch
+    # is already in HEAD with "-"; only a "+" (a change HEAD truly lacks)
+    # means installing HEAD would regress the running binary.
+    git cherry HEAD "$last" 2>/dev/null | grep -q '^+'
 }
 
 # Capture this commit into cross-project memory. `commandem post-commit` is FREE
