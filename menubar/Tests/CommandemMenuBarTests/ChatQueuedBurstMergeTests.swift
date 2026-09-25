@@ -32,6 +32,15 @@ final class ChatQueuedBurstMergeTests: XCTestCase {
                         ["1. first ask", "2. second ask", "3. third ask"])
     }
 
+    func testMergePreviewUsesTheComposerReturnContract() {
+        XCTAssertFalse(ComposerField.Coordinator.shouldInsertNewline(for: []),
+                       "plain Return must submit the editable merged draft")
+        XCTAssertTrue(ComposerField.Coordinator.shouldInsertNewline(for: [.shift]),
+                      "Shift-Return must keep editing the merged draft")
+        XCTAssertTrue(ComposerField.Coordinator.shouldInsertNewline(for: [.option]),
+                      "Option-Return must keep editing the merged draft")
+    }
+
     @MainActor
     func testQuotaHeldBurstCanBeAtomicallyReplacedByOneEditableTurn() {
         let chat = CommandemChat()
