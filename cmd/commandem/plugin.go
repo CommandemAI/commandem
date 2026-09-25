@@ -176,7 +176,10 @@ func agentSelfGate(args []string) (bool, int) {
 	gatePreflight := verb == "gate" && gateOperation(args) == "preflight"
 	automationEffect := verb == "automations" && argsHaveFlag(args, "apply")
 	triggerArming := verb == "triggers" && (argsHaveFlag(args, "watch") || argsHaveFlag(args, "install") || argsHaveFlag(args, "uninstall"))
-	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
+	// Installing/upgrading software from inside an unattended run is outward
+	// and hard to reverse; `clis --update` stays a human action.
+	cliUpdate := verb == "clis" && argsHaveFlag(args, "update")
+	if verb == "" || (!agentSelfVerbs[verb] && !gatePreflight && !automationEffect && !triggerArming && !cliUpdate && !(verb == "roadmap" && argsHaveFlag(args, "approve-design"))) {
 		return false, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: `%s` is refused inside an unattended agent run -- an agent may not shell past its own guardrails or rewrite the policy it runs under (committee audit C1/C2). Run it yourself.\n", verb)

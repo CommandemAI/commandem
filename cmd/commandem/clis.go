@@ -42,6 +42,10 @@ type cliReport struct {
 	Behind    bool   `json:"behind"`
 	Status    string `json:"status"` // ok | behind | missing | degraded
 	Note      string `json:"note,omitempty"`
+	// Additive (2026-09-25): how the CLI was installed and the exact command
+	// `clis --update` would run for it (empty when the method is unknown).
+	InstallMethod string `json:"install_method,omitempty"`
+	UpdateCommand string `json:"update_command,omitempty"`
 }
 
 // npmPkg maps each agent CLI to its published package, the authoritative source
@@ -186,12 +190,15 @@ func recentClaudeAuthFailure(window time.Duration) string {
 	return "runs failing on sign-in since " + lastFail.Local().Format("15:04") + ": " + agents.SignInFix("claude")
 }
 
-func cmdCLIs(cmd *cobra.Command, _ []string) int {
+func cmdCLIs(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	notify, _ := cmd.Flags().GetBool("notify")
 	install, _ := cmd.Flags().GetBool("install")
 	uninstall, _ := cmd.Flags().GetBool("uninstall")
 	intervalStr, _ := cmd.Flags().GetString("interval")
+	update, _ := cmd.Flags().GetBool("update")
+	yes, _ := cmd.Flags().GetBool("yes")
+	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	if uninstall {
 		if err := launchd.CLIsUninstall(); err != nil {
@@ -244,6 +251,9 @@ func cmdCLIs(cmd *cobra.Command, _ []string) int {
 				}
 			}
 			r.Note = cliCanary(n)
+			if inst := resolveCLIInstall(n); inst.Method != "unknown" {
+				r.InstallMethod, r.UpdateCommand = inst.Method, inst.display()
+			}
 			switch {
 			case r.Installed == "":
 				r.Status = "missing"
@@ -281,6 +291,12 @@ func cmdCLIs(cmd *cobra.Command, _ []string) int {
 		fmt.Println()
 		fmt.Println("  A CLI several versions behind can silently lose capability: codex 0.135")
 		fmt.Println("  could not decode its own models response and stayed on a previous-gen model.")
+	}
+
+	if update || dryRun || len(args) > 0 {
+		if rc := runCLIUpdates(reports, args, yes, dryRun || !update); rc != 0 {
+			return rc
+		}
 	}
 
 	if notify {
