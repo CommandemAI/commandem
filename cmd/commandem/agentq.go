@@ -222,6 +222,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
 			FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
+			Agent: r.Agent, Effort: r.Effort,
 			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
 		})
 		return xerr
@@ -237,6 +238,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
 		FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
+		Agent: r.Agent, Effort: r.Effort,
 		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
 	})
 }
@@ -537,7 +539,9 @@ func cmdQueue(cmd *cobra.Command, args []string) int {
 	}
 	if showReceipts {
 		md, _ := cmd.Flags().GetBool("md")
-		return printReceipts(jsonOut, md)
+		groupBy, _ := cmd.Flags().GetString("group-by")
+		period, _ := cmd.Flags().GetString("period")
+		return printReceipts(jsonOut, md, groupBy, period)
 	}
 	if watch {
 		return watchQueue()
@@ -953,9 +957,18 @@ func watchQueue() int {
 }
 
 // printReceipts lists the recent unattended-run receipts (P6 audit log): cost,
-// duration, why each stopped, and the branch/diffstat to review.
-func printReceipts(jsonOut, md bool) int {
-	receipts, err := agents.RecentReceipts(20)
+// duration, why each stopped, and the branch/diffstat to review. With
+// groupBy/period set, it instead reports a period-scoped, grouped summary
+// table (see groupReceipts) -- both empty reproduces the flat default view
+// unchanged.
+func printReceipts(jsonOut, md bool, groupBy, period string) int {
+	limit := 20
+	if groupBy != "" || period != "" {
+		// A period/group view must not be silently truncated to the last 20
+		// receipts the way the flat default view is.
+		limit = 0
+	}
+	receipts, err := agents.RecentReceipts(limit)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -963,6 +976,16 @@ func printReceipts(jsonOut, md bool) int {
 	if receipts == nil {
 		receipts = []agents.Receipt{} // emit [] not null on empty (audit M5)
 	}
+
+	if period != "" {
+		cutoff, perr := parsePeriod(period)
+		if perr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", perr)
+			return 2
+		}
+		receipts = filterReceiptsSince(receipts, cutoff)
+	}
+
 	// Scope to the active workspace (the Home "Branches to review" reads this).
 	// nil members = no workspace = no-op; --all-workspaces bypasses.
 	if members := workspace.MemberNames(); members != nil {
@@ -974,6 +997,16 @@ func printReceipts(jsonOut, md bool) int {
 		}
 		receipts = kept
 	}
+
+	if groupBy != "" {
+		fields, ferr := parseReceiptGroupBy(groupBy)
+		if ferr != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", ferr)
+			return 2
+		}
+		return printReceiptGroups(receipts, fields, groupBy, jsonOut)
+	}
+
 	if jsonOut {
 		return emitJSON(map[string]any{"receipts": receipts, "economics": receiptEconomics(receipts)})
 	}
@@ -1084,6 +1117,148 @@ func receiptEconomics(rs []agents.Receipt) econSummary {
 		}
 	}
 	return e
+}
+
+// filterReceiptsSince keeps only receipts that finished at or after cutoff.
+func filterReceiptsSince(receipts []agents.Receipt, cutoff time.Time) []agents.Receipt {
+	kept := make([]agents.Receipt, 0, len(receipts))
+	for _, r := range receipts {
+		if !r.FinishedAt.Before(cutoff) {
+			kept = append(kept, r)
+		}
+	}
+	return kept
+}
+
+// receiptGroupFields is the set of dimensions `queue --receipts --group-by`
+// accepts, in the order they compose a group key/label.
+var receiptGroupFields = []string{"agent", "account", "model", "effort"}
+
+// parseReceiptGroupBy splits a comma list (e.g. "agent,model") and validates
+// each field against receiptGroupFields.
+func parseReceiptGroupBy(s string) ([]string, error) {
+	parts := strings.Split(s, ",")
+	fields := make([]string, 0, len(parts))
+	for _, p := range parts {
+		f := strings.ToLower(strings.TrimSpace(p))
+		if f == "" {
+			continue
+		}
+		valid := false
+		for _, vf := range receiptGroupFields {
+			if f == vf {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return nil, fmt.Errorf("invalid --group-by field %q (valid: %s)", f, strings.Join(receiptGroupFields, ", "))
+		}
+		fields = append(fields, f)
+	}
+	if len(fields) == 0 {
+		return nil, fmt.Errorf("--group-by needs at least one field (valid: %s)", strings.Join(receiptGroupFields, ", "))
+	}
+	return fields, nil
+}
+
+// receiptGroup is one row of a `queue --receipts --group-by` summary table:
+// the selected dimension values (an unselected dimension stays empty, so
+// grouping by "agent" alone merges across every account/model/effort) plus
+// the same economics rollup receiptEconomics reports at the top level.
+type receiptGroup struct {
+	Agent   string `json:"agent,omitempty"`
+	Account string `json:"account,omitempty"`
+	Model   string `json:"model,omitempty"`
+	Effort  string `json:"effort,omitempty"`
+	econSummary
+}
+
+// groupReceipts buckets receipts by only the selected fields and accumulates
+// each bucket's economics, sorted deterministically (agent, account, model,
+// effort ascending) so output is stable across runs.
+func groupReceipts(receipts []agents.Receipt, fields []string) []receiptGroup {
+	has := make(map[string]bool, len(fields))
+	for _, f := range fields {
+		has[f] = true
+	}
+	type key struct{ agent, account, model, effort string }
+	order := make([]key, 0)
+	buckets := make(map[key]*receiptGroup)
+	for _, r := range receipts {
+		k := key{}
+		if has["agent"] {
+			k.agent = r.Agent
+		}
+		if has["account"] {
+			k.account = r.Account
+		}
+		if has["model"] {
+			k.model = r.Model
+		}
+		if has["effort"] {
+			k.effort = r.Effort
+		}
+		g, ok := buckets[k]
+		if !ok {
+			g = &receiptGroup{Agent: k.agent, Account: k.account, Model: k.model, Effort: k.effort}
+			buckets[k] = g
+			order = append(order, k)
+		}
+		g.Runs++
+		g.CostUSD += r.CostUSD
+		g.Turns += r.Turns
+		g.DurationS += r.DurationS
+		g.VerifyFails += r.VerifyFails
+		if receiptCompleted(r.Reason) {
+			g.Completed++
+		}
+	}
+	sort.Slice(order, func(i, j int) bool {
+		a, b := order[i], order[j]
+		if a.agent != b.agent {
+			return a.agent < b.agent
+		}
+		if a.account != b.account {
+			return a.account < b.account
+		}
+		if a.model != b.model {
+			return a.model < b.model
+		}
+		return a.effort < b.effort
+	})
+	groups := make([]receiptGroup, 0, len(order))
+	for _, k := range order {
+		groups = append(groups, *buckets[k])
+	}
+	return groups
+}
+
+// printReceiptGroups renders the --group-by summary table (JSON or text).
+func printReceiptGroups(receipts []agents.Receipt, fields []string, spec string, jsonOut bool) int {
+	groups := groupReceipts(receipts, fields)
+	if jsonOut {
+		return emitJSON(map[string]any{"groups": groups, "economics": receiptEconomics(receipts)})
+	}
+	if len(groups) == 0 {
+		fmt.Println("commandem: no run receipts in this period.")
+		return 0
+	}
+	e := receiptEconomics(receipts)
+	fmt.Printf("Execution economics grouped by %s: %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete\n\n",
+		spec, e.Runs, e.CostUSD, e.Turns, humanizeDur(e.DurationS), e.Completed, e.Runs-e.Completed)
+	for _, g := range groups {
+		label := fmt.Sprintf("%s / %s / %s / %s",
+			firstNonEmpty(g.Agent, "-"), firstNonEmpty(g.Account, "-"),
+			firstNonEmpty(g.Model, "-"), firstNonEmpty(g.Effort, "-"))
+		fmt.Printf("  %-40s · %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete",
+			label, g.Runs, g.CostUSD, g.Turns, humanizeDur(g.DurationS), g.Completed, g.Runs-g.Completed)
+		if g.VerifyFails > 0 {
+			fmt.Printf(" · %d verify-fail", g.VerifyFails)
+		}
+		fmt.Println()
+	}
+	return 0
 }
 
 // receiptCompleted reports whether a run's stop reason means it FINISHED its

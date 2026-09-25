@@ -153,3 +153,110 @@ func TestHumanizeDur(t *testing.T) {
 		}
 	}
 }
+
+func receiptGroupFixture() []agents.Receipt {
+	return []agents.Receipt{
+		{Project: "a", Agent: "claude", Account: "default", Model: "sonnet", Effort: "high", Reason: "done", Turns: 3, CostUSD: 0.50},
+		{Project: "b", Agent: "claude", Account: "work", Model: "opus", Effort: "high", Reason: "verified", Turns: 5, CostUSD: 1.50},
+		{Project: "c", Agent: "codex", Account: "default", Model: "gpt-5", Effort: "low", Reason: "max-turns", Turns: 10, CostUSD: 2.00},
+	}
+}
+
+// Grouping by a single field merges rows that differ only in the other
+// fields; grouping by multiple fields keeps them split.
+func TestGroupReceipts(t *testing.T) {
+	rs := receiptGroupFixture()
+
+	byAgent := groupReceipts(rs, []string{"agent"})
+	if len(byAgent) != 2 {
+		t.Fatalf("group by agent: got %d groups, want 2 (claude, codex): %+v", len(byAgent), byAgent)
+	}
+	var claude, codex *receiptGroup
+	for i := range byAgent {
+		switch byAgent[i].Agent {
+		case "claude":
+			claude = &byAgent[i]
+		case "codex":
+			codex = &byAgent[i]
+		}
+	}
+	if claude == nil || codex == nil {
+		t.Fatalf("expected claude and codex groups: %+v", byAgent)
+	}
+	if claude.Runs != 2 || claude.Turns != 8 || claude.CostUSD < 1.99 || claude.CostUSD > 2.01 {
+		t.Errorf("claude group rollup wrong: %+v", claude)
+	}
+	if claude.Account != "" || claude.Model != "" || claude.Effort != "" {
+		t.Errorf("unselected fields should stay zero-valued: %+v", claude)
+	}
+	if codex.Runs != 1 || codex.Completed != 0 { // max-turns is incomplete
+		t.Errorf("codex group rollup wrong: %+v", codex)
+	}
+
+	byAgentModel := groupReceipts(rs, []string{"agent", "model"})
+	if len(byAgentModel) != 3 {
+		t.Fatalf("group by agent,model: got %d groups, want 3 (each row distinct): %+v", len(byAgentModel), byAgentModel)
+	}
+	for _, g := range byAgentModel {
+		if g.Runs != 1 {
+			t.Errorf("group by agent,model should split every row: %+v", g)
+		}
+	}
+}
+
+func TestParseReceiptGroupBy(t *testing.T) {
+	cases := []struct {
+		in      string
+		want    []string
+		wantErr bool
+	}{
+		{in: "agent", want: []string{"agent"}},
+		{in: "agent,model", want: []string{"agent", "model"}},
+		{in: " agent , account , model , effort ", want: []string{"agent", "account", "model", "effort"}},
+		{in: "bogus", wantErr: true},
+		{in: "agent,bogus", wantErr: true},
+		{in: "", wantErr: true},
+	}
+	for _, tc := range cases {
+		got, err := parseReceiptGroupBy(tc.in)
+		if tc.wantErr {
+			if err == nil {
+				t.Errorf("parseReceiptGroupBy(%q): expected error, got %v", tc.in, got)
+			}
+			continue
+		}
+		if err != nil {
+			t.Errorf("parseReceiptGroupBy(%q): unexpected error: %v", tc.in, err)
+			continue
+		}
+		if len(got) != len(tc.want) {
+			t.Errorf("parseReceiptGroupBy(%q) = %v, want %v", tc.in, got, tc.want)
+			continue
+		}
+		for i := range got {
+			if got[i] != tc.want[i] {
+				t.Errorf("parseReceiptGroupBy(%q) = %v, want %v", tc.in, got, tc.want)
+				break
+			}
+		}
+	}
+}
+
+func TestFilterReceiptsSince(t *testing.T) {
+	now := time.Now().UTC()
+	rs := []agents.Receipt{
+		{Project: "old", FinishedAt: now.Add(-2 * time.Hour)},
+		{Project: "boundary", FinishedAt: now.Add(-1 * time.Hour)},
+		{Project: "new", FinishedAt: now},
+	}
+	cutoff := now.Add(-1 * time.Hour)
+	got := filterReceiptsSince(rs, cutoff)
+	if len(got) != 2 {
+		t.Fatalf("filterReceiptsSince: got %d receipts, want 2 (boundary + new): %+v", len(got), got)
+	}
+	for _, r := range got {
+		if r.Project == "old" {
+			t.Errorf("filterReceiptsSince kept a receipt strictly before cutoff: %+v", r)
+		}
+	}
+}

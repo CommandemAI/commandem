@@ -53,7 +53,7 @@ func TestRunnerReceiptSessionID(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			run := &agents.AgentRun{RunID: "receipt-run", Project: "receipt-test", Task: "test", Phase: agents.Planning}
+			run := &agents.AgentRun{RunID: "receipt-run", Project: "receipt-test", Task: "test", Phase: agents.Planning, Effort: "high"}
 			plan := func(context.Context, string, string, string, string, int) (string, float64, error) {
 				return "plan", 0, nil
 			}
@@ -73,6 +73,9 @@ func TestRunnerReceiptSessionID(t *testing.T) {
 			r := receipts[0]
 			if r.SessionID != "turn-session" || r.RunID != run.RunID || r.Reason != tc.reason || r.CostUSD != 0.25 || r.Account != "default" {
 				t.Fatalf("receipt lost turn metadata: %+v", r)
+			}
+			if r.Agent != run.Agent || r.Effort != "high" {
+				t.Fatalf("receipt lost agent/effort metadata: %+v (run agent=%q effort=%q)", r, run.Agent, run.Effort)
 			}
 		})
 	}
