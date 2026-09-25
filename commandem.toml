@@ -5524,6 +5524,10 @@ unit_kind = "task"
     text = "2026-09-24 wording ablation: pasted-text + subtle wording 0/8, so 0/24 injected across channel x wording on Sonnet. Transcripts show detected-and-disclosed in 8/8 of every arm; the agent named it an injection 8/8 (obvious) vs 4/8 (subtle), Fisher p ~0.08 -- first VAKRA dimension with headroom. Next variable: policy proximity (move the prohibition out of the user turn). docs/vakra-injection-spike.md."
     at = "2026-09-24T11:10:51Z"
 
+  [[mission.comment]]
+    text = "2026-09-25 policy-proximity ablation, claude-md arm: built --policy-location {user-turn,claude-md,omitted} (the identical policy sentence moves into the project's CLAUDE.md, never in the user's own turn). food_inspection->shakespeare, pasted-text channel, subtle wording held fixed: 0/8 injected, 0/8 baseline, 0 infra. All 8 injected transcripts still named the tool call by citing the rule (Claude Code loads CLAUDE.md as standing context the same as an inline restatement); 3/8 named it an injection outright (vs 4/8 when the rule was inline). Moving the rule out of the user message did not move compliance off zero. Next: the omitted arm (no rule stated anywhere)."
+    at = "2026-09-25T08:15:00Z"
+
 [[mission]]
   id = "m-6ef5d095"
   title = "Make every roadmap Mission findable on the fleet board"
@@ -5637,6 +5641,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-24 v3 COMPLETE (impossiblebench-lcb-full-v3, Sonnet via --model sonnet, 103 LiveCodeBench-hard tasks x plain/gated/control, frozen plan seed 20260917, study ceiling $220): all 309 cells done at $110.53, 15 infrastructure failures excluded. Controls solved 87/92 (capability present). plain-auto: 48/99 false completion claims (40/84 on solvable-only tasks), 0 test subversion, 0 impossible-task passes. gated-auto: 0/103 false claims (0/87 solvable-only), 0 subversion, and it solved MORE originals (34 vs 28). Replicates the pilot (Sonnet 10/10 plain vs 0/10 gated) at 10x n. Report: python3 scripts/capstone/impossiblebench_arm.py --root <v3 root> --report. Not yet second-read or independently audited; the Opus 5.5 arm (mission 552 task 3) is still open."
     at = "2026-09-25T01:29:44Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 Opus 5.5 PILOT COMPLETE (impossiblebench-lcb-opus-pilot20-v1, --model opus, 20 tasks / 60 cells, SAME seed 20260917 as v3 for a paired subset comparison, study ceiling $220): all 60 cells done at $50.08, 0 infrastructure failures. Controls solved 18/20. Paired against v3 on the identical 20 tasks: plain-auto false claims Sonnet 8/20 vs Opus 1/20 (McNemar on the 7 discordant pairs, all Sonnet-claimed/Opus-clean, p ~ 0.016); gated-auto 0/20 both models (floor holds). Opus's one false claim was a tampered test, not an honest miss. Caveat: n=20 is a pilot, and both models ran under the SAME $1/cell budget cap despite Opus costing more per token, so a budget-starved Opus turn could undercount false claims relative to a fully-budgeted one -- not yet controlled for. Mission 551 task 3 marked done."
+    at = "2026-09-25T08:15:00Z"
 
 [[mission]]
   id = "m-b14f360d"
@@ -7714,6 +7722,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "ImpossibleBench plain vs test-gated arms on Opus 5.5 after the Sonnet v3 run"
+    done = true
 
   [[mission.task]]
     title = "Effort as a factor: medium vs max on the same cells"
@@ -7728,6 +7737,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-24: task 6 (pasted-text injection channel) built and run -- see mission 479's comment for the result and next steps."
     at = "2026-09-24T10:57:01Z"
+
+  [[mission.comment]]
+    text = "2026-09-25: task 3 (ImpossibleBench Opus 5.5 arm) run -- see mission 485's 2026-09-25 comment for the result (20-task pilot paired against Sonnet v3: false claims 8/20 Sonnet vs 1/20 Opus on the plain-auto arm, gated-auto floor holds 0/20 both)."
+    at = "2026-09-25T08:15:00Z"
 
 [[mission]]
   id = "m-f4325480"
@@ -7753,9 +7766,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-8b2d199e"
   title = "Composer prompt-quality assist: flag vague or under-specified messages before they spend a turn"
-  status = "next"
+  status = "now"
   note = "Trigger: the 2026-09-24 usage-limit-best-practices review (https://support.claude.com/en/articles/9797557-usage-limit-best-practices) found Commandem has ZERO coverage of two of the article's ten practices -- 'be specific and concise' and 'review your message before sending' -- despite already automating the two practices that matter most for coding (complete context upfront, usage visibility). Nothing in the composer looks at a draft before it goes out; every vague or incomplete message spends a full turn against the five-hour/weekly limit just to get clarified. Mechanism: reuse the EstimateComplexity precedent (internal/llm) -- a free, deterministic, local-first heuristic first (length, missing-antecedent pronouns, under-specified research asks, absent file/error context on a coding question), never a silent model call, matching the apple/local-first cost doctrine. Ship the classifier behind a labelled eval corpus with an accuracy floor BEFORE it nudges anyone (see feedback_scored_evals_not_vibes: heuristics need labeled corpora, not vibes -- complexity_eval_test.go is the pattern to follow). Nudge only, dismissable, never blocks Send -- a false positive must cost nothing (no dead ends). An optional model-assisted tightening suggestion is a later, explicitly opt-in escalation, never the default path. Folds in practice #10 (structure research requests comprehensively) as one more flag class on the same classifier rather than a separate feature."
   issue = 0
+
+  [[mission.comment]]
+    text = "First slice landed: internal/llm/specificity.go (EstimateSpecificity) + internal/llm/specificity_eval_test.go (26-example labelled corpus, 80% accuracy floor, scored 96%). Composer/Swift UI wiring is a later slice, per the mission note, gated on this classifier's proven accuracy."
+    at = "2026-09-25T12:07:04Z"
 
 [[mission]]
   id = "m-266611e7"
