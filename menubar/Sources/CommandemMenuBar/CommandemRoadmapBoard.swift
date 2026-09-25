@@ -146,6 +146,66 @@ enum CommandemRoadmapBoard {
         let sourceErrors: [String: String]
     }
 
+    /// One mission's dependency neighborhood. This is intentionally a pure
+    /// projection over the Plan snapshot: roadmaps remain authoritative, while
+    /// the UI gets both the declared (needs) and derived (blocks) directions
+    /// without persisting a second graph.
+    struct DependencyNode: Identifiable, Equatable {
+        let mission: Mission
+        let prerequisites: [Mission]
+        let blockedBy: [Mission]
+        let dependents: [Mission]
+        let unresolved: [String]
+        let issues: [String]
+
+        var id: String { mission.id }
+        var isBlocked: Bool { !blockedBy.isEmpty || !unresolved.isEmpty || !issues.isEmpty }
+        var isConnected: Bool {
+            !prerequisites.isEmpty || !dependents.isEmpty || !unresolved.isEmpty || !issues.isEmpty
+        }
+    }
+
+    /// Resolves durable `Project@m-id` references and keeps `Project#N` as a
+    /// compatibility lookup for old manifests. Missing references remain in
+    /// the result instead of disappearing; reverse edges are derived here so
+    /// Plan can answer “what does this block?” from the same canonical data.
+    static func dependencyNodes(_ missions: [Mission]) -> [DependencyNode] {
+        var byRef: [String: Mission] = [:]
+        for mission in missions {
+            byRef[mission.ref] = mission
+            byRef["\(mission.project)#\(mission.index)"] = mission
+        }
+
+        var reverse: [String: [Mission]] = [:]
+        for mission in missions {
+            for ref in mission.dependsOn {
+                if let prerequisite = byRef[ref] {
+                    reverse[prerequisite.id, default: []].append(mission)
+                }
+            }
+        }
+
+        func ordered(_ values: [Mission]) -> [Mission] {
+            values.sorted {
+                let projectOrder = $0.project.localizedCaseInsensitiveCompare($1.project)
+                if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
+                return $0.index < $1.index
+            }
+        }
+
+        return missions.map { mission in
+            let prerequisites = mission.dependsOn.compactMap { byRef[$0] }
+            let unresolved = mission.dependsOn.filter { byRef[$0] == nil }
+            return DependencyNode(
+                mission: mission,
+                prerequisites: ordered(prerequisites),
+                blockedBy: ordered(prerequisites.filter { $0.status != "done" }),
+                dependents: ordered(reverse[mission.id] ?? []),
+                unresolved: unresolved,
+                issues: mission.dependencyIssues)
+        }
+    }
+
     struct SearchHit: Identifiable, Equatable {
         enum Kind: String { case mission, campaign }
         let kind: Kind
