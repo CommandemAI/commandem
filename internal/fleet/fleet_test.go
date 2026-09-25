@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"testing"
 	"time"
 )
@@ -73,15 +74,20 @@ func TestStoreRoundTrip(t *testing.T) {
 		t.Fatalf("empty List = (%v,%v)", nodes, err)
 	}
 
-	if err := Add(Node{Name: "box", BaseURL: "https://box.ts.net:7375", Token: "a-very-long-token-abcdefghijklmnop"}); err != nil {
+	if err := Add(Node{Name: "box", BaseURL: "https://box.ts.net:7375", Token: "a-very-long-token-abcdefghijklmnop", Slots: 4}); err != nil {
 		t.Fatalf("Add: %v", err)
 	}
 	nodes, _ := List()
-	if len(nodes) != 1 || nodes[0].Name != "box" || nodes[0].BaseURL != "https://box.ts.net:7375" {
+	if len(nodes) != 1 || nodes[0].Name != "box" || nodes[0].BaseURL != "https://box.ts.net:7375" || nodes[0].Slots != 4 {
 		t.Fatalf("after Add: %+v", nodes)
 	}
 	if nodes[0].AddedAt.IsZero() {
 		t.Error("AddedAt not stamped")
+	}
+	var stored nodeStore
+	raw, err := os.ReadFile(Path())
+	if err != nil || json.Unmarshal(raw, &stored) != nil || stored.SchemaVersion != nodeSchemaVersion {
+		t.Fatalf("store schema after capacity write = %d, err=%v", stored.SchemaVersion, err)
 	}
 
 	// Re-add same name replaces (idempotent rotate), not duplicate.
@@ -99,6 +105,9 @@ func TestStoreRoundTrip(t *testing.T) {
 	}
 	if err := Add(Node{Name: "notoken", BaseURL: "http://x:1", Token: ""}); err == nil {
 		t.Error("Add accepted an empty token")
+	}
+	if err := Add(Node{Name: "badslots", BaseURL: "http://x:1", Token: "t-with-enough-length-xxxxxxxxxxxx", Slots: -1}); err == nil {
+		t.Error("Add accepted negative slots")
 	}
 
 	// Remove.

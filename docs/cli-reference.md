@@ -906,6 +906,7 @@ Register remote Outpost nodes and see their agent runs in `commandem queue` (fle
 | flag | meaning |
 |---|---|
 | `--json` | Emit machine-readable JSON (ls). |
+| `--slots` | Optional concurrent worker ceiling reported to Plan (fleet add; 0 = unknown). |
 | `--token` | The node's bearer token inline (fleet add; prefer --token-file). |
 | `--token-file` | File whose contents are the node's bearer token (fleet add). |
 

@@ -45,8 +45,9 @@ import (
 // Node is a registered remote Outpost node.
 type Node struct {
 	Name    string    `json:"name"`
-	BaseURL string    `json:"base_url"` // e.g. https://box.tailnet.ts.net:7375
-	Token   string    `json:"token"`    // bearer for the node's web API (a secret)
+	BaseURL string    `json:"base_url"`        // e.g. https://box.tailnet.ts.net:7375
+	Token   string    `json:"token"`           // bearer for the node's web API (a secret)
+	Slots   int       `json:"slots,omitempty"` // optional operator-declared concurrent worker ceiling
 	AddedAt time.Time `json:"added_at"`
 }
 
@@ -81,9 +82,11 @@ func load() (*nodeStore, error) {
 	return &ns, nil
 }
 
-// nodeSchemaVersion is this binary's nodes.json schema. Bump on a breaking
-// change; the write ceiling below refuses to rewrite a newer file.
-const nodeSchemaVersion = 1
+// nodeSchemaVersion is this binary's nodes.json schema. Version 2 adds Slots.
+// This store is canonically re-encoded rather than surgically edited, so even
+// an additive field needs a version bump: a v1 binary must refuse to rewrite a
+// v2 file instead of silently dropping its configured capacity ceiling.
+const nodeSchemaVersion = 2
 
 func save(ns *nodeStore) error {
 	// Write-back ceiling (state-file evolution doctrine, matching state/monitor/
@@ -93,7 +96,7 @@ func save(ns *nodeStore) error {
 		return fmt.Errorf("fleet: refusing to write nodes.json: on-disk schema v%d is newer than this binary (v%d)",
 			ns.SchemaVersion, nodeSchemaVersion)
 	}
-	if ns.SchemaVersion == 0 {
+	if ns.SchemaVersion < nodeSchemaVersion {
 		ns.SchemaVersion = nodeSchemaVersion
 	}
 	data, err := json.MarshalIndent(ns, "", "  ")
@@ -172,6 +175,9 @@ func Add(n Node) error {
 	n.BaseURL = norm
 	if strings.TrimSpace(n.Token) == "" {
 		return errors.New("node token is empty (the node requires a bearer token)")
+	}
+	if n.Slots < 0 {
+		return errors.New("node slots cannot be negative")
 	}
 	if n.AddedAt.IsZero() {
 		n.AddedAt = time.Now().UTC()
