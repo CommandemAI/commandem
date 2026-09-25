@@ -940,6 +940,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("notify", false, "Send a macOS notification when a CLI is behind or degraded.")
 				fs.Bool("install", false, "Install a launchd timer that runs the checkup daily and notifies on drift.")
 				fs.Bool("uninstall", false, "Remove the launchd checkup timer.")
+				fs.Bool("update", false, "Update CLIs that are behind (or the ones named as args) through the package manager that installed each (npm prefix, Homebrew, or claude's native updater). Shows the exact commands and confirms once.")
+				fs.Bool("yes", false, "With --update: skip the confirmation prompt.")
+				fs.Bool("dry-run", false, "Show the update plan (method + exact command per CLI) without running it.")
 				fs.String("interval", "24h", "Checkup interval for --install (Go duration; floor 1h).")
 			}, cmdCLIs),
 		leafCobra("daemon", "Foreground check-runner loop (launchd-managed in production).",
