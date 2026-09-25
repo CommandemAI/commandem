@@ -41,9 +41,12 @@ enum CommandemWeek {
         let project: String
         let task: String
         let kind: String
+        let agent: String?
+        let account: String?
         let model: String?
         let reason: String
         let run_id: String?
+        let session_id: String?
         let branch: String?
         let roadmap_refs: [String]?
         let graded: String?
@@ -172,6 +175,7 @@ struct WeekView: View {
     let onOpenProject: (String) -> Void
     let onOpenMission: (String, Int) -> Void
     let onWorkMission: (String, Int, String) -> Void
+    let onOpenSession: (String, String, String, String) -> Void
     let onOpenReceipt: (String) -> Void
     private let preview: CommandemWeek.Snapshot?
 
@@ -184,12 +188,14 @@ struct WeekView: View {
          onOpenProject: @escaping (String) -> Void,
          onOpenMission: @escaping (String, Int) -> Void,
          onWorkMission: @escaping (String, Int, String) -> Void,
+         onOpenSession: @escaping (String, String, String, String) -> Void,
          onOpenReceipt: @escaping (String) -> Void,
          preview: CommandemWeek.Snapshot? = nil) {
         self.model = model
         self.onOpenProject = onOpenProject
         self.onOpenMission = onOpenMission
         self.onWorkMission = onWorkMission
+        self.onOpenSession = onOpenSession
         self.onOpenReceipt = onOpenReceipt
         self.preview = preview
         _snapshot = State(initialValue: preview)
@@ -392,6 +398,15 @@ struct WeekView: View {
                     Spacer()
                     Button("Mission") { onOpenMission(item.project, item.mission) }.controlSize(.small)
                         .disabled(item.status == "missing")
+                    if let receipt = item.receipt,
+                       let sessionID = receipt.session_id, !sessionID.isEmpty {
+                        Button("Chat") {
+                            onOpenSession(receipt.project, sessionID,
+                                          receipt.agent ?? "claude", receipt.account ?? "default")
+                        }
+                        .controlSize(.small)
+                        .help("Open the exact conversation linked to this Mission")
+                    }
                     if let runID = item.receipt?.run_id, !runID.isEmpty {
                         Button(ProductWorkspace.replay.title) { onOpenReceipt(runID) }.controlSize(.small)
                     }
@@ -480,9 +495,17 @@ struct WeekView: View {
                         Button("Mission") { onOpenMission(mission.project, mission.mission) }.controlSize(.small)
                             .help("Open \(ref)")
                     }
+                    if let sessionID = item.session_id, !sessionID.isEmpty {
+                        Button("Chat") {
+                            onOpenSession(item.project, sessionID,
+                                          item.agent ?? "claude", item.account ?? "default")
+                        }
+                        .controlSize(.small)
+                        .help("Open the exact conversation linked to this receipt")
+                    }
                     if let runID = item.run_id, !runID.isEmpty {
                         Button(ProductWorkspace.replay.title) { onOpenReceipt(runID) }.controlSize(.small)
-                    } else {
+                    } else if item.session_id?.isEmpty != false {
                         Button("Open") { onOpenProject(item.project) }.controlSize(.small)
                     }
                 }

@@ -1772,6 +1772,11 @@ struct CommandemWindowView: View {
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 model.navigate(to: project, reason: "worked on Week mission")
                 model.flash("Drafted \(project)#\(mission) in chat — review and send")
+            }, onOpenSession: { project, sessionID, agent, account in
+                let state = chatRegistry.viewState(for: project)
+                state.selectSession(sessionID, agent: agent, account: account)
+                withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
+                model.navigate(to: project, reason: "opened Week conversation evidence")
             }, onOpenReceipt: { runID in
                 withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { weekActive = false }
                 replayRunID = runID
