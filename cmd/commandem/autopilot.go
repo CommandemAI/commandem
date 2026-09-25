@@ -420,6 +420,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		}
 	}
 	lastGateEvidence := "No shell verifier was configured for this run."
+	var evaluationReceipts []agents.EvaluationReceipt
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
 		// agents.StopRequested polls the same sentinel `commandem kill` sets,
@@ -553,6 +554,25 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 				Gate:        lastGateEvidence,
 				Receipt:     preReceipt,
 			}
+		}, func(result evaluator.Result, evaluationErr error) {
+			runID := steerRunID()
+			if runID == "" {
+				runID = "unregistered"
+			}
+			diffRef := "git:launch-base-unavailable"
+			if evaluatorDiffBase != "" {
+				diffRef = "git:" + evaluatorDiffBase
+			}
+			gateRef := "gate:not-configured"
+			if verifyCmd != "" {
+				gateRef = "gate:latest-shell-verification"
+			}
+			evaluationReceipts = append(evaluationReceipts, buildEvaluationReceipt(result, evaluationErr, []string{
+				"run:" + runID + ":goal",
+				diffRef,
+				gateRef,
+				"run:" + runID + ":pre-receipt",
+			}))
 		})
 	}
 
@@ -859,6 +879,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
 	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
+		RunID:           steerRunID(),
 		Role:            string(roles.Worker),
 		Account:         failover.Account,
 		AccountSource:   binding.AccountSource,
@@ -879,6 +900,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		LimitRuleSource:   recLimitSource(rec, limitRule),
 		LimitRuleRevision: limitRule.Revision,
 		MCPTools:          agents.MCPToolsForSession(out.SessionID),
+		Evaluations:       append([]agents.EvaluationReceipt(nil), evaluationReceipts...),
 		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: failover.Model,
 		Agent: failover.Agent, Effort: effort,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
