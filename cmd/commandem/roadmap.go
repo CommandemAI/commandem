@@ -94,6 +94,18 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	wd := p.WorkingDir
+	// A roadmap edit is a read-modify-write over one committed TOML document.
+	// Atomic rename prevents torn bytes but not two processes loading the same
+	// old snapshot and then replacing each other's changes. Hold one per-manifest
+	// lock from BEFORE the load below through the final write/response.
+	if roadmapMutationRequested(cmd) {
+		release, err := registry.LockRoadmap(wd)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: lock roadmap: %v\n", err)
+			return 1
+		}
+		defer release()
+	}
 	cfg, err := registry.LoadManifest(wd)
 	if err != nil {
 		// No in-repo commandem.toml. If the project has a ROADMAP.md, still surface
@@ -538,6 +550,23 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	}
 	renderRoadmapText(cfg.Name, displayRoad)
 	return 0
+}
+
+func roadmapMutationRequested(cmd *cobra.Command) bool {
+	for _, name := range []string{
+		"add", "set", "rm", "move", "to", "status", "note", "title",
+		"add-task", "toggle-task", "cycle-task", "task-state", "rm-task",
+		"add-comment", "rm-comment", "supports", "due", "design", "approve-design",
+		"add-campaign", "set-campaign", "rm-campaign", "campaign-title", "why",
+		// Compatibility aliases still mutate the same canonical roadmap.
+		"add-milestone", "set-milestone", "rm-milestone", "milestone-title",
+		"promote", "pull", "sync",
+	} {
+		if cmd.Flags().Changed(name) {
+			return true
+		}
+	}
+	return false
 }
 
 // mergeSharedMissions layers a project's own missions beneath a shared base: the

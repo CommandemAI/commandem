@@ -187,6 +187,41 @@ func TestTryLock(t *testing.T) {
 	r2()
 }
 
+func TestLockBlocksUntilRelease(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "nested", "roadmap")
+	release, err := Lock(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	acquired := make(chan func(), 1)
+	errCh := make(chan error, 1)
+	go func() {
+		r, err := Lock(path)
+		if err != nil {
+			errCh <- err
+			return
+		}
+		acquired <- r
+	}()
+	select {
+	case r := <-acquired:
+		r()
+		t.Fatal("second Lock acquired before the first released")
+	case err := <-errCh:
+		t.Fatal(err)
+	case <-time.After(25 * time.Millisecond):
+	}
+	release()
+	select {
+	case r := <-acquired:
+		r()
+	case err := <-errCh:
+		t.Fatal(err)
+	case <-time.After(time.Second):
+		t.Fatal("second Lock did not acquire after release")
+	}
+}
+
 func TestQuarantineCorrupt(t *testing.T) {
 	dir := t.TempDir()
 	p := filepath.Join(dir, "state.json")
