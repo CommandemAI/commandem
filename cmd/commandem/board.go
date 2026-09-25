@@ -162,6 +162,7 @@ func cmdBoard(cmd *cobra.Command, args []string) int {
 			"scope":          scope,
 			"unread_only":    unread,
 			"messages":       msgs,
+			"content_notice": board.EnvelopePreamble,
 		}
 		b, _ := json.MarshalIndent(out, "", "  ")
 		fmt.Println(string(b))
