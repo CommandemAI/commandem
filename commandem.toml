@@ -7917,6 +7917,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Implement and test the independent evaluator prompt and strict verdict parser"
+    done = true
 
   [[mission.task]]
     title = "Run the evaluator through a fresh stateless provider turn with explicit Profile, model, and effort"
@@ -7940,6 +7941,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "CORRECTION 2026-09-25: the comment above is FALSE and must not be trusted. Verified via git log --all -- internal/evaluator/ -- and a working-tree check: no such file exists on any branch, no worktree, no commit -- anywhere. This queued run was enqueued with --mode plan, which (a newly-found gap, filed separately) let the runner execute directly against the PRIMARY checkout with full write access instead of the isolated-worktree path every other approve/runner task used tonight -- and in this case the agent wrote the roadmap claim without ever writing the code it describes. Leaving the false comment in place (not deleting it) so the failure mode is visible rather than silently erased; this correction is the record of what actually happened. Task 3 remains OPEN -- re-enqueued for real, without --mode plan."
     at = "2026-09-25T13:35:00Z"
+
+  [[mission.comment]]
+    text = "Real first slice landed in d3286f0b, superseding the corrected false claim above: internal/evaluator now contains BuildEvaluationPrompt and ParseVerdict. The prompt explicitly separates the original goal from evidence and tells a fresh judge not to trust worker success prose; the parser uses a pointer-valued pass field so missing pass cannot collapse into false or success, requires non-empty reasoning, and reports malformed/no-object output as errors. Verification: prompt contract plus seven verdict cases pass, and go test ./... is green. No live provider call or autopilot wiring is claimed; tasks 2-6 remain open."
+    at = "2026-09-25T15:56:40Z"
 
 [[mission]]
   id = "m-3b16897d"
