@@ -20,6 +20,7 @@ import (
 )
 
 type Receipt struct {
+	Agent   string `json:"agent,omitempty"`
 	Role    string `json:"role,omitempty"`
 	Account string `json:"account,omitempty"`
 	// AccountSource is flag|role|stored|env|default: how the Profile above
@@ -42,6 +43,7 @@ type Receipt struct {
 	Task              string                   `json:"task"`
 	Kind              string                   `json:"kind"` // autopilot | runner | ask
 	Model             string                   `json:"model,omitempty"`
+	Effort            string                   `json:"effort,omitempty"`
 	Reason            string                   `json:"reason"`
 	Turns             int                      `json:"turns,omitempty"`
 	CostUSD           float64                  `json:"cost_usd,omitempty"`

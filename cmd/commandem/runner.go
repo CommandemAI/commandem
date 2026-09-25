@@ -732,6 +732,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+			Agent: run.Agent, Effort: run.Effort,
 			Reason: run.Reason, RunID: run.RunID,
 		})
 		return false
@@ -882,6 +883,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			Account:  run.Account,
 			MCPTools: agents.MCPToolsForSession(sessionID),
 			Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+			Agent: run.Agent, Effort: run.Effort,
 			FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
@@ -912,7 +914,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			_ = store.PutRun(run)
 			logf("run %s: gate %s revision %s -> %s", run.RunID, result.ContractID, result.ContractRevision, result.Status)
 			_ = agents.AppendReceipt(agents.Receipt{Role: run.Role, Account: run.Account, Project: cfg.Name, Task: run.Task,
-				Kind: "runner", Model: run.Model, Reason: run.Reason, DurationS: durS, CostUSD: execCost,
+				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost,
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				RunID: run.RunID, SessionID: sessionID, Gate: gateResult})
@@ -938,6 +940,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				Account:  run.Account,
 				MCPTools: agents.MCPToolsForSession(sessionID),
 				Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+				Agent: run.Agent, Effort: run.Effort,
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
 				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
@@ -969,6 +972,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		Account:  run.Account,
 		MCPTools: agents.MCPToolsForSession(sessionID),
 		Project:  cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+		Agent: run.Agent, Effort: run.Effort,
 		Reason: "done", DurationS: durS, CostUSD: execCost,
 		FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 		LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,

@@ -59,3 +59,23 @@ func TestReceiptJoinKeysRoundTrip(t *testing.T) {
 		t.Errorf("account did not round-trip: %q", got[0].Account)
 	}
 }
+
+// Agent and Effort mirror AgentRun's fields and must round-trip the same way
+// Account/Model already do.
+func TestReceiptAgentEffortRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+
+	if err := AppendReceipt(Receipt{
+		Project: "p", Reason: "verified",
+		Agent: "codex", Model: "gpt-5", Effort: "high",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RecentReceipts(1)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %d receipts err %v", len(got), err)
+	}
+	if got[0].Agent != "codex" || got[0].Effort != "high" {
+		t.Errorf("agent/effort did not round-trip: agent=%q effort=%q", got[0].Agent, got[0].Effort)
+	}
+}

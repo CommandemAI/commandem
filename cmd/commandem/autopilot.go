@@ -804,6 +804,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		LimitRuleRevision: limitRule.Revision,
 		MCPTools:          agents.MCPToolsForSession(out.SessionID),
 		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: failover.Model,
+		Agent: failover.Agent, Effort: effort,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
