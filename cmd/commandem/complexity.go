@@ -30,12 +30,15 @@ func cmdComplexity(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	c := llm.EstimateComplexity(text)
+	s := llm.EstimateSpecificity(text)
 	model, effort := claudeHintForTier(c.Tier)
 
 	if jsonOut {
 		return emitJSON(map[string]any{
 			"tier": c.Tier, "score": c.Score, "reason": c.Reason,
 			"model_hint": model, "effort_hint": effort,
+			"vague": s.Vague, "specificity_score": s.Score,
+			"specificity_reason": s.Reason,
 		})
 	}
 	fmt.Printf("%s (score %d) -- %s\n", c.Tier, c.Score, c.Reason)
