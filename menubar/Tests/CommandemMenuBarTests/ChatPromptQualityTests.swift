@@ -2,6 +2,13 @@ import XCTest
 @testable import CommandemMenuBar
 
 final class ChatPromptQualityTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let suite = "ChatPromptQualityTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+        return defaults
+    }
+
     func testVagueEstimateBecomesAReasonedWarning() throws {
         let data = #"{"vague":true,"specificity_score":2,"specificity_reason":"coding ask with no file path"}"#.data(using: .utf8)!
         let estimate = try JSONDecoder().decode(SpecificityEstimate.self, from: data)
@@ -43,5 +50,53 @@ final class ChatPromptQualityTests: XCTestCase {
             warning: .init(score: 1, reason: "refers to this with no antecedent"))
         XCTAssertTrue(antecedent.contains("What “this” refers to:"))
         XCTAssertFalse(antecedent.contains("Research question:"))
+    }
+
+    func testPromptReviewDefaultsOnAndInheritsAppSetting() {
+        let defaults = defaults()
+        XCTAssertTrue(ChatPromptQualityPrefs.effective(
+            agent: "codex", account: "work", project: "Commandem", defaults: defaults))
+
+        defaults.set(false, forKey: ChatPromptQualityPrefs.globalKey)
+        XCTAssertFalse(ChatPromptQualityPrefs.effective(
+            agent: "codex", account: "work", project: "Commandem", defaults: defaults))
+    }
+
+    func testProjectOverrideBeatsProfileOverride() {
+        let defaults = defaults()
+        ChatPromptQualityPrefs.setProfile(
+            false, agent: "codex", account: "work", defaults: defaults)
+        XCTAssertFalse(ChatPromptQualityPrefs.effective(
+            agent: "codex", account: "work", project: "Commandem", defaults: defaults))
+
+        ChatPromptQualityPrefs.setProject(true, project: "Commandem", defaults: defaults)
+        XCTAssertTrue(ChatPromptQualityPrefs.effective(
+            agent: "codex", account: "work", project: "Commandem", defaults: defaults))
+    }
+
+    func testClearingProjectAndProfileOverridesRestoresInheritance() {
+        let defaults = defaults()
+        defaults.set(false, forKey: ChatPromptQualityPrefs.globalKey)
+        ChatPromptQualityPrefs.setProfile(
+            true, agent: "claude", account: "max", defaults: defaults)
+        ChatPromptQualityPrefs.setProject(true, project: "Commandem", defaults: defaults)
+
+        ChatPromptQualityPrefs.setProject(nil, project: "Commandem", defaults: defaults)
+        XCTAssertTrue(ChatPromptQualityPrefs.effective(
+            agent: "claude", account: "max", project: "Commandem", defaults: defaults))
+        ChatPromptQualityPrefs.setProfile(
+            nil, agent: "claude", account: "max", defaults: defaults)
+        XCTAssertFalse(ChatPromptQualityPrefs.effective(
+            agent: "claude", account: "max", project: "Commandem", defaults: defaults))
+    }
+
+    func testProfileKeyDoesNotAliasPunctuatedNames() {
+        let defaults = defaults()
+        ChatPromptQualityPrefs.setProfile(
+            false, agent: "a.b", account: "c", defaults: defaults)
+        XCTAssertFalse(ChatPromptQualityPrefs.effective(
+            agent: "a.b", account: "c", project: "One", defaults: defaults))
+        XCTAssertTrue(ChatPromptQualityPrefs.effective(
+            agent: "a", account: "b.c", project: "Two", defaults: defaults))
     }
 }

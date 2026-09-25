@@ -7,7 +7,7 @@ import XCTest
 /// that every single component actually moves the key.
 final class ComposerBarKeyTests: XCTestCase {
     private func key(project: String = "p", agent: String = "claude",
-                     model: String = "opus", effort: String = "high",
+                     account: String = "default", model: String = "opus", effort: String = "high",
                      mode: String = "default", pick: SessionPick = .auto,
                      sessionLabel: String = "Auto", canSend: Bool = false,
                      switchOnFlag: Bool = false, flagFallback: String = "sonnet",
@@ -17,7 +17,7 @@ final class ComposerBarKeyTests: XCTestCase {
                      appearanceMode: String = "system", accentName: String = "system",
                      themeGeneration: Int = 0) -> [AnyHashable] {
         ChatPaneView.makeBottomBarKey(
-            project: project, agent: agent, model: model, effort: effort,
+            project: project, agent: agent, account: account, model: model, effort: effort,
             mode: mode, pick: pick, sessionLabel: sessionLabel, canSend: canSend,
             switchOnFlag: switchOnFlag, flagFallback: flagFallback,
             models: models, efforts: efforts, sessionsIdentity: sessionsIdentity,
@@ -35,6 +35,7 @@ final class ComposerBarKeyTests: XCTestCase {
         let base = key()
         let variants: [(String, [AnyHashable])] = [
             ("project", key(project: "q")), ("agent", key(agent: "codex")),
+            ("account", key(account: "work")),
             ("model", key(model: "x")), ("effort", key(effort: "low")),
             ("mode", key(mode: "plan")), ("pick", key(pick: .fresh)),
             ("sessionLabel", key(sessionLabel: "S")), ("canSend", key(canSend: true)),

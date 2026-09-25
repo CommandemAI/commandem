@@ -140,6 +140,7 @@ struct ProviderAccountView: View {
                     if !accountError.isEmpty { Text(accountError).font(.caption).foregroundStyle(.red) }
                 }
                 profileRoutingSection
+                promptReviewSection
                 privacySection
             }
             HStack {
@@ -252,6 +253,40 @@ struct ProviderAccountView: View {
                     }
                 }
             }.padding(8)
+        }
+    }
+
+    private var promptReviewSelection: String {
+        switch ChatPromptQualityPrefs.profileOverride(agent: provider, account: selectedAccount) {
+        case true: "on"
+        case false: "off"
+        case nil: "inherit"
+        }
+    }
+
+    private var promptReviewSection: some View {
+        GroupBox("Composer assistance") {
+            VStack(alignment: .leading, spacing: 8) {
+                Picker("Prompt review", selection: Binding(
+                    get: { promptReviewSelection },
+                    set: { value in
+                        let override: Bool? = value == "inherit" ? nil : value == "on"
+                        ChatPromptQualityPrefs.setProfile(
+                            override, agent: provider, account: selectedAccount)
+                        status = "Prompt review for \(selectedAccount) is \(value == "inherit" ? "using the app default" : value)."
+                    })) {
+                        Text("Use app default (\(ChatPromptQualityPrefs.global() ? "On" : "Off"))")
+                            .tag("inherit")
+                        Text("On").tag("on")
+                        Text("Off").tag("off")
+                    }
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: 330)
+                Text("Locally reviews under-specified drafts before Send. It never sends a draft, spends a model turn, or blocks sending. A project override can still take priority.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            .padding(8)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

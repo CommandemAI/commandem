@@ -49,9 +49,12 @@ extension ChatPaneView {
             Button(label) { chat.send("@super " + text) }
                 .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
         } else if let warning = promptQualityWarning, rewindBeforeIndex == nil {
-            ChatPromptQualityChip(warning: warning,
+            ChatPromptQualityChip(warning: warning, project: project,
+                                  profile: agentAccount,
                                   onImprove: { applyPromptQualityImprovement(warning) },
-                                  onDismiss: dismissPromptQualityReview)
+                                  onDismiss: dismissPromptQualityReview,
+                                  onDisableProject: disablePromptQualityForProject,
+                                  onDisableProfile: disablePromptQualityForProfile)
         } else if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
@@ -189,7 +192,9 @@ extension ChatPaneView {
         // Never leave a result for the prior draft visible while the new one
         // is inside the debounce window or its subprocess is running.
         promptQualityWarning = nil
-        guard rewindBeforeIndex == nil else {
+        guard rewindBeforeIndex == nil,
+              ChatPromptQualityPrefs.effective(agent: chatAgent, account: agentAccount,
+                                               project: project) else {
             return
         }
         let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,6 +223,18 @@ extension ChatPaneView {
         promptQualityDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         promptQualityTask?.cancel()
         promptQualityWarning = nil
+    }
+
+    func disablePromptQualityForProject() {
+        ChatPromptQualityPrefs.setProject(false, project: project)
+        clearPromptQualityReview()
+        model.flash("Prompt review is off for \(project). Re-enable it from the / menu.")
+    }
+
+    func disablePromptQualityForProfile() {
+        ChatPromptQualityPrefs.setProfile(false, agent: chatAgent, account: agentAccount)
+        clearPromptQualityReview()
+        model.flash("Prompt review is off for Profile \(agentAccount). Re-enable it from the / menu.")
     }
 
     func applyPromptQualityImprovement(_ warning: ChatPromptQuality.Warning) {
@@ -409,7 +426,7 @@ extension ChatPaneView {
     /// names (ComposerBarKeyTests pins key.count == names.count and that each
     /// component actually moves the key).
     static let bottomBarKeyNames: [String] = [
-        "project", "agent", "model", "effort", "mode", "pick", "sessionLabel",
+        "project", "agent", "account", "model", "effort", "mode", "pick", "sessionLabel",
         "canSend", "switchOnFlag", "flagFallback", "models", "efforts",
         "sessionsIdentity", "promptTokens", "outputTokens", "tokensReported",
         "appearanceMode", "accentName", "themeGeneration",
@@ -419,7 +436,7 @@ extension ChatPaneView {
     /// a stale one would freeze on screen (the IsolatedHost contract), so
     /// each is a key component. chat/model are observable REFERENCES and stay
     /// live inside the host without re-keying. Pure builder, unit-testable.
-    static func makeBottomBarKey(project: String, agent: String, model: String,
+    static func makeBottomBarKey(project: String, agent: String, account: String, model: String,
                                  effort: String, mode: String, pick: SessionPick,
                                  sessionLabel: String, canSend: Bool,
                                  switchOnFlag: Bool, flagFallback: String,
@@ -428,7 +445,7 @@ extension ChatPaneView {
                                  promptTokens: Int, outputTokens: Int,
                                  tokensReported: Bool, appearanceMode: String,
                                  accentName: String, themeGeneration: Int) -> [AnyHashable] {
-        [project, agent, model, effort, mode, pick, sessionLabel,
+        [project, agent, account, model, effort, mode, pick, sessionLabel,
          canSend, switchOnFlag, flagFallback, models, efforts,
          sessionsIdentity, promptTokens, outputTokens, tokensReported,
          appearanceMode, accentName, themeGeneration]
@@ -441,7 +458,7 @@ extension ChatPaneView {
         let ident = sessions.map { "\($0.id)|\($0.provider ?? "")|\($0.title ?? "")" }
             .joined(separator: "\u{1F}")
         return Self.makeBottomBarKey(
-            project: project, agent: chatAgent, model: chatModel,
+            project: project, agent: chatAgent, account: agentAccount, model: chatModel,
             effort: chatEffort, mode: mode, pick: pick,
             sessionLabel: sessionLabel, canSend: canSend,
             switchOnFlag: switchOnFlag, flagFallback: flagFallbackModel,

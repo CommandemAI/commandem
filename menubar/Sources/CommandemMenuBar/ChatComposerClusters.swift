@@ -214,6 +214,47 @@ struct ComposerCommandMenu: View, Equatable {
         }
     }
 
+    /// Built when the deferred command menu opens, so it always reflects the
+    /// latest inherited settings without subscribing the streaming composer to
+    /// UserDefaults. Project beats Profile beats the app default.
+    func promptQualityItems() -> [DeferredMenu.Item] {
+        let projectOverride = ChatPromptQualityPrefs.projectOverride(project)
+        let profileOverride = ChatPromptQualityPrefs.profileOverride(
+            agent: chatAgent, account: agentAccount)
+        let global = ChatPromptQualityPrefs.global()
+        let inheritedProfile = profileOverride ?? global
+        let effective = projectOverride ?? inheritedProfile
+        let profileLabel = "\(ChatAgentPrefs.label(chatAgent)) / \(agentAccount)"
+
+        return [
+            .init(title: "Effective: \(effective ? "On" : "Off")", disabled: true) {},
+            .separator,
+            .init(title: "This project", isHeader: true),
+            .init(title: "Use Profile setting (\(inheritedProfile ? "On" : "Off"))",
+                  checked: projectOverride == nil) {
+                ChatPromptQualityPrefs.setProject(nil, project: project)
+            },
+            .init(title: "On", checked: projectOverride == true) {
+                ChatPromptQualityPrefs.setProject(true, project: project)
+            },
+            .init(title: "Off", checked: projectOverride == false) {
+                ChatPromptQualityPrefs.setProject(false, project: project)
+            },
+            .separator,
+            .init(title: "Profile: \(profileLabel)", isHeader: true),
+            .init(title: "Use app default (\(global ? "On" : "Off"))",
+                  checked: profileOverride == nil) {
+                ChatPromptQualityPrefs.setProfile(nil, agent: chatAgent, account: agentAccount)
+            },
+            .init(title: "On", checked: profileOverride == true) {
+                ChatPromptQualityPrefs.setProfile(true, agent: chatAgent, account: agentAccount)
+            },
+            .init(title: "Off", checked: profileOverride == false) {
+                ChatPromptQualityPrefs.setProfile(false, agent: chatAgent, account: agentAccount)
+            },
+        ]
+    }
+
     /// One submenu per CLI group, each entry drafting its command line.
     /// Empty until the catalog loads, which collapses the section rather than
     /// showing a stub.
@@ -402,6 +443,7 @@ struct ComposerCommandMenu: View, Equatable {
             items = [
                 .init(title: "Model & reasoning", submenu: modelItems),
                 .init(title: "Permissions", submenu: permissionItems),
+                .init(title: "Prompt review", submenu: promptQualityItems()),
                 .init(title: "Conversation", submenu: conversationItems),
                 .init(title: "Tools & context", submenu: contextItems),
             ]
