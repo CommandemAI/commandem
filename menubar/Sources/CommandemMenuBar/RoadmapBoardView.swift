@@ -46,6 +46,7 @@ struct RoadmapBoardView: View {
     private enum Mode: String, CaseIterable {
         case table = "Table"
         case board = "Board"
+        case timeline = "Timeline"
         case dependencies = "Dependencies"
     }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
@@ -161,6 +162,7 @@ struct RoadmapBoardView: View {
                     Group {
                         switch modeRaw {
                         case Mode.board.rawValue: boardView
+                        case Mode.timeline.rawValue: timelineView
                         case Mode.dependencies.rawValue: dependenciesView
                         default: tableView
                         }
@@ -427,6 +429,152 @@ struct RoadmapBoardView: View {
                 if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
                 return $0.mission.index < $1.mission.index
             }
+    }
+
+    private var timelineView: some View {
+        let timeline = CommandemRoadmapBoard.timelineSnapshot(scopedCards)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.md) {
+                Label("\(timeline.scheduled.count) scheduled", systemImage: "calendar")
+                Label("\(timeline.unscheduled.count) unscheduled", systemImage: "tray")
+                if !timeline.invalidRanges.isEmpty {
+                    Label("\(timeline.invalidRanges.count) invalid", systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(StatusPalette.bad)
+                }
+                Spacer()
+                if let start = timeline.start, let end = timeline.end {
+                    Text("\(timelineDate(start)) – \(timelineDate(end))")
+                        .foregroundStyle(.tertiary)
+                }
+            }
+            .font(.caption)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            .background(Color.secondary.opacity(0.07))
+
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let start = timeline.start, let end = timeline.end {
+                        HStack {
+                            Text("SCHEDULE").font(.caption2).fontWeight(.semibold)
+                                .foregroundStyle(.tertiary).frame(width: 164, alignment: .leading)
+                            Text(timelineDate(start)).frame(maxWidth: .infinity, alignment: .leading)
+                            Text(timelineDate(end)).frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                        .font(.caption2).foregroundStyle(.secondary)
+                        .padding(.horizontal, Space.sm).padding(.vertical, 6)
+                        ForEach(timeline.scheduled) { item in
+                            timelineRow(item, windowStart: start, windowEnd: end)
+                        }
+                    } else {
+                        ContentUnavailableCompat(
+                            title: "Nothing scheduled in this scope",
+                            systemImage: "calendar.badge.clock",
+                            description: "Set planned dates in the inspector; estimates alone stay unscheduled.")
+                            .frame(maxWidth: .infinity).padding(.vertical, Space.lg)
+                    }
+
+                    if !timeline.invalidRanges.isEmpty {
+                        timelineTrayHeader("INVALID RANGES", color: StatusPalette.bad)
+                        ForEach(timeline.invalidRanges) { mission in
+                            timelineTrayRow(mission, invalid: true)
+                        }
+                    }
+                    if !timeline.unscheduled.isEmpty {
+                        timelineTrayHeader("UNSCHEDULED", color: .secondary)
+                        ForEach(timeline.unscheduled) { mission in
+                            timelineTrayRow(mission, invalid: false)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func timelineRow(_ item: CommandemRoadmapBoard.TimelineItem,
+                             windowStart: Date, windowEnd: Date) -> some View {
+        let totalDays = max(1, timelineDays(from: windowStart, through: windowEnd))
+        let offsetDays = max(0, timelineDaysBetween(windowStart, item.start))
+        let itemDays = max(1, timelineDays(from: item.start, through: item.end))
+        return Button { selectedCardID = item.id } label: {
+            HStack(spacing: Space.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.mission.title).font(.callout).lineLimit(1)
+                    HStack(spacing: 4) {
+                        Text("\(item.mission.project)#\(item.mission.index)")
+                        if let estimate = item.mission.estimate { Text("· \(estimate)") }
+                    }
+                    .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                }
+                .frame(width: 156, alignment: .leading)
+
+                GeometryReader { geometry in
+                    let unit = geometry.size.width / CGFloat(totalDays)
+                    ZStack(alignment: .leading) {
+                        Rectangle().fill(Color.secondary.opacity(0.10)).frame(height: 1)
+                        RoundedRectangle(cornerRadius: 4)
+                            .fill(statusColor(item.mission.status).opacity(0.82))
+                            .frame(width: max(7, unit * CGFloat(itemDays)), height: 12)
+                            .offset(x: unit * CGFloat(offsetDays))
+                    }
+                    .frame(maxHeight: .infinity)
+                }
+                .frame(height: 24)
+                .help("\(timelineDate(item.start)) – \(timelineDate(item.end))")
+            }
+            .padding(.horizontal, Space.sm).padding(.vertical, 7)
+            .contentShape(Rectangle())
+            .background(selectedCardID == item.id ? Color.accentColor.opacity(0.13) : Color.clear)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func timelineTrayHeader(_ title: String, color: Color) -> some View {
+        Text(title).font(.caption2).fontWeight(.semibold).foregroundStyle(color)
+            .padding(.horizontal, Space.sm).padding(.top, Space.md).padding(.bottom, 4)
+    }
+
+    private func timelineTrayRow(_ mission: CommandemRoadmapBoard.Mission,
+                                 invalid: Bool) -> some View {
+        Button { selectedCardID = mission.id } label: {
+            HStack(spacing: Space.sm) {
+                Image(systemName: invalid ? "exclamationmark.triangle.fill" : "tray")
+                    .foregroundStyle(invalid ? StatusPalette.bad : .secondary)
+                    .frame(width: 14)
+                Text("\(mission.project)#\(mission.index)")
+                    .font(.caption.monospaced()).foregroundStyle(.secondary)
+                Text(mission.title).font(.callout).lineLimit(1)
+                Spacer()
+                if invalid {
+                    Text([mission.plannedStart, mission.plannedEnd].compactMap { $0 }
+                        .joined(separator: " → "))
+                        .font(.caption.monospaced()).foregroundStyle(StatusPalette.bad)
+                } else if let estimate = mission.estimate {
+                    Text(estimate).font(.caption.monospaced()).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, Space.sm).padding(.vertical, 6)
+            .contentShape(Rectangle())
+            .background(selectedCardID == mission.id ? Color.accentColor.opacity(0.13) : Color.clear)
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func timelineDaysBetween(_ start: Date, _ end: Date) -> Int {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        return calendar.dateComponents([.day], from: start, to: end).day ?? 0
+    }
+
+    private func timelineDays(from start: Date, through end: Date) -> Int {
+        timelineDaysBetween(start, end) + 1
+    }
+
+    private func timelineDate(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "MMM d"
+        return formatter.string(from: date)
     }
 
     private var dependenciesView: some View {

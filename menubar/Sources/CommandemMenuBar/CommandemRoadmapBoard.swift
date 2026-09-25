@@ -206,6 +206,79 @@ enum CommandemRoadmapBoard {
         }
     }
 
+    struct TimelineItem: Identifiable, Equatable {
+        let mission: Mission
+        let start: Date
+        let end: Date
+        var id: String { mission.id }
+    }
+
+    struct TimelineSnapshot: Equatable {
+        let scheduled: [TimelineItem]
+        let unscheduled: [Mission]
+        let invalidRanges: [Mission]
+        let start: Date?
+        let end: Date?
+    }
+
+    /// Calendar projection for Plan. Explicit planned ranges win; a lone start,
+    /// lone end, or due date is a one-day marker. Estimates without dates stay
+    /// in the unscheduled tray because assigning them a date would fabricate a
+    /// commitment. Invalid or reversed ranges remain separately visible.
+    static func timelineSnapshot(_ missions: [Mission]) -> TimelineSnapshot {
+        var scheduled: [TimelineItem] = []
+        var unscheduled: [Mission] = []
+        var invalid: [Mission] = []
+
+        for mission in missions {
+            let hasPlanDate = mission.plannedStart != nil || mission.plannedEnd != nil
+            let startRaw = mission.plannedStart ?? mission.plannedEnd ?? mission.due
+            let endRaw = mission.plannedEnd ?? mission.plannedStart ?? mission.due
+            guard let startRaw, let endRaw else {
+                unscheduled.append(mission)
+                continue
+            }
+            guard let start = planDay(startRaw), let end = planDay(endRaw), start <= end else {
+                if hasPlanDate || mission.due != nil { invalid.append(mission) }
+                else { unscheduled.append(mission) }
+                continue
+            }
+            scheduled.append(TimelineItem(mission: mission, start: start, end: end))
+        }
+
+        scheduled.sort {
+            if $0.start != $1.start { return $0.start < $1.start }
+            if $0.end != $1.end { return $0.end < $1.end }
+            let projectOrder = $0.mission.project.localizedCaseInsensitiveCompare($1.mission.project)
+            if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
+            return $0.mission.index < $1.mission.index
+        }
+        unscheduled.sort { ($0.priority ?? Int.max, $0.project, $0.index)
+            < ($1.priority ?? Int.max, $1.project, $1.index) }
+        invalid.sort { ($0.project, $0.index) < ($1.project, $1.index) }
+        return TimelineSnapshot(
+            scheduled: scheduled,
+            unscheduled: unscheduled,
+            invalidRanges: invalid,
+            start: scheduled.map(\.start).min(),
+            end: scheduled.map(\.end).max())
+    }
+
+    private static func planDay(_ raw: String) -> Date? {
+        let parts = raw.split(separator: "-", omittingEmptySubsequences: false)
+        guard parts.count == 3,
+              let year = Int(parts[0]), let month = Int(parts[1]), let day = Int(parts[2])
+        else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let components = DateComponents(calendar: calendar, timeZone: calendar.timeZone,
+                                        year: year, month: month, day: day)
+        guard let date = calendar.date(from: components) else { return nil }
+        let roundTrip = calendar.dateComponents([.year, .month, .day], from: date)
+        guard roundTrip.year == year, roundTrip.month == month, roundTrip.day == day else { return nil }
+        return date
+    }
+
     struct SearchHit: Identifiable, Equatable {
         enum Kind: String { case mission, campaign }
         let kind: Kind
