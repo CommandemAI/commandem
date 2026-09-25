@@ -84,4 +84,21 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertEqual(outcome, .skipped)
         XCTAssertNil(ChatRegistry.shared.existingChat(for: project)?.pendingDraft)
     }
+
+    // 2026-09-25: a Claude chat and a Codex chat were both live on the same
+    // project; the announce reached only the pane's preferred-agent lane.
+    // Every lane of THIS project (both panes, every agent) must be selected,
+    // and a sibling project sharing the name prefix must not.
+    func testRunningChatKeysCoverEveryLaneOfTheProjectOnly() {
+        let keys = [
+            ChatRegistry.chatStorageKey(for: "Commandem", agent: "claude"),
+            ChatRegistry.chatStorageKey(for: "Commandem", agent: "codex"),
+            ChatRegistry.chatStorageKey(for: "Commandem", secondary: true, agent: "codex"),
+            ChatRegistry.chatStorageKey(for: "Commandem-opus3", agent: "claude"),
+        ]
+        let got = ChatRegistry.runningChatKeys(for: "Commandem", in: keys)
+        XCTAssertEqual(got.count, 3)
+        XCTAssertFalse(got.contains { $0.hasPrefix("Commandem-opus3") })
+    }
 }
+

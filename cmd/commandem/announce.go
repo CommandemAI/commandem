@@ -73,6 +73,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
+	projects = announceExactFirst(projects, pattern)
 	if len(projects) == 0 {
 		fmt.Fprintln(os.Stderr, "commandem: no matching projects.")
 		return 1
@@ -162,4 +163,24 @@ func newAnnounceID() string {
 		return fmt.Sprintf("%d", time.Now().UnixNano())
 	}
 	return fmt.Sprintf("%d-%s", time.Now().Unix(), hex.EncodeToString(b[:]))
+}
+
+// announceExactFirst narrows a pattern match to the one project whose name
+// equals the pattern (case-insensitive), when such a project exists. exec's
+// substring match is deliberately multi-project, but announce SPENDS A TURN
+// in every live session it reaches: `announce Commandem "..."` matched all
+// thirteen Commandem-* workbench projects on 2026-09-25 and interrupted
+// their chats. An exact name now means exactly that project, matching the
+// CLI's pattern convention (exact -> prefix -> substring); a non-exact
+// pattern keeps the multi-project substring broadcast.
+func announceExactFirst(projects []registry.ProjectConfig, pattern string) []registry.ProjectConfig {
+	if pattern == "" {
+		return projects
+	}
+	for _, p := range projects {
+		if strings.EqualFold(p.Name, pattern) {
+			return []registry.ProjectConfig{p}
+		}
+	}
+	return projects
 }
