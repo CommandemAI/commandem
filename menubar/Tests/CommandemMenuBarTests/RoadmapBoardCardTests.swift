@@ -119,6 +119,46 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertTrue(node.isConnected)
     }
 
+    func testTimelineUsesPlannedRangesAndKeepsEstimatedWorkUnscheduled() throws {
+        let ranged = CommandemRoadmapBoard.Mission(
+            project: "App", workingDir: "/tmp/App", index: 1, title: "Ranged",
+            status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
+            due: "2026-10-09", estimate: "M",
+            plannedStart: "2026-10-01", plannedEnd: "2026-10-05")
+        let dueOnly = CommandemRoadmapBoard.Mission(
+            project: "App", workingDir: "/tmp/App", index: 2, title: "Due marker",
+            status: "next", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
+            due: "2026-10-08")
+        let estimated = CommandemRoadmapBoard.Mission(
+            project: "Core", workingDir: "/tmp/Core", index: 3, title: "Estimated",
+            status: "next", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
+            due: nil, priority: 1, estimate: "L")
+
+        let timeline = CommandemRoadmapBoard.timelineSnapshot([estimated, dueOnly, ranged])
+
+        XCTAssertEqual(timeline.scheduled.map(\.mission.title), ["Ranged", "Due marker"])
+        XCTAssertEqual(timeline.unscheduled.map(\.title), ["Estimated"])
+        XCTAssertEqual(timeline.scheduled.first?.start, timeline.start)
+        XCTAssertEqual(timeline.scheduled.last?.end, timeline.end)
+        XCTAssertTrue(timeline.invalidRanges.isEmpty)
+    }
+
+    func testTimelineRetainsMalformedAndReversedRangesAsInvalid() {
+        let malformed = CommandemRoadmapBoard.Mission(
+            project: "App", workingDir: "/tmp/App", index: 1, title: "Malformed",
+            status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
+            due: nil, plannedStart: "2026-02-31", plannedEnd: "2026-03-02")
+        let reversed = CommandemRoadmapBoard.Mission(
+            project: "App", workingDir: "/tmp/App", index: 2, title: "Reversed",
+            status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
+            due: nil, plannedStart: "2026-04-03", plannedEnd: "2026-04-01")
+
+        let timeline = CommandemRoadmapBoard.timelineSnapshot([malformed, reversed])
+
+        XCTAssertTrue(timeline.scheduled.isEmpty)
+        XCTAssertEqual(timeline.invalidRanges.map(\.title), ["Malformed", "Reversed"])
+    }
+
 
     private func card(_ project: String, _ index: Int, _ title: String,
                       status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Mission {

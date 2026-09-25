@@ -1279,9 +1279,10 @@ enum Snapshot {
             .init(project: "api", workingDir: "", missionID: "m-23456789", index: 4,
                   title: "Retry race", status: "next", note: "backoff + jitter",
                   issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
+                  estimate: "S", plannedStart: "2026-09-29", plannedEnd: "2026-10-05",
                   dependsOn: ["commandem@m-12345678"]),
             .init(project: "web", workingDir: "", index: 5, title: "i18n pass", status: "next", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
-            .init(project: "api", workingDir: "", index: 6, title: "Response caching", status: "later", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
+            .init(project: "api", workingDir: "", index: 6, title: "Response caching", status: "later", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil, priority: 3, estimate: "L"),
             .init(project: "commandem", workingDir: "", index: 1, title: "Peer review", status: "done", note: "PR inbox + AI", issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "commandem", workingDir: "", index: 2, title: "Secrets masking", status: "done", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
         ]
@@ -1331,6 +1332,12 @@ enum Snapshot {
         shot("23c-plan-dependencies", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewPlanMode: "Dependencies", previewTasks: boardTasks)
+        }
+
+        trace("23d-plan-timeline")
+        shot("23d-plan-timeline", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewPlanMode: "Timeline", previewTasks: boardTasks)
         }
 
         trace("24-peer-review")
