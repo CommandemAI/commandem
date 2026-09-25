@@ -7925,6 +7925,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Wire an off-by-default evaluator gate into autopilot with spend disclosure and fail-closed errors"
+    done = true
 
   [[mission.task]]
     title = "Bound and redact goal, diff, gate, and receipt evidence before evaluator delivery"
@@ -7950,6 +7951,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Second slice landed in 7b65c320: evaluator.Evaluate now performs exactly one stateless Query with no resume/session seam, returns the raw response plus the resolved non-secret provider/Profile/model/effort identity, and fails closed on nil provider, provider errors, or invalid verdicts. cmd/commandem/runIndependentEvaluation resolves that explicit seat through llm.ResolveConfigured with project privacy context and refuses unavailable providers before spending. Injected tests prove every option reaches the resolver, one query runs, identity survives, and resolution/availability failures stop the gate. Full go test ./... passes; no live provider call was used. Autopilot flag/hook wiring remains task 3."
     at = "2026-09-25T16:02:10Z"
+
+  [[mission.comment]]
+    text = "Third slice landed in d06d58e0: autopilot now exposes an off-by-default --evaluator-agent gate with --evaluator-account, --evaluator-model, and --evaluator-effort. The seat is bound and checked for availability before the worker starts; stderr discloses that each completion claim adds one fresh model call; the legacy --reviewer-prompt cannot be stacked with it; orphan evaluator options are refused. On AUTOPILOT_DONE, a fresh stateless evaluator verdict can accept or reject after the shell verifier; negative/malformed/provider-error outcomes all reject completion and feed bounded feedback back to the worker. Focused hook/flag/help-contract tests and go test ./... pass. Evidence is intentionally limited to the worker's labelled unverified final response until task 4 adds bounded redacted diff/gate/receipt material; receipt/Replay attribution remains task 5."
+    at = "2026-09-25T16:06:30Z"
 
 [[mission]]
   id = "m-3b16897d"
