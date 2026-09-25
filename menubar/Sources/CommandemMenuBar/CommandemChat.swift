@@ -123,6 +123,39 @@ final class CommandemChat {
             .trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    /// A mergeable "queued burst": 2+ trailing, CONSECUTIVE queued user turns
+    /// -- no assistant reply (and no steering delivery) between them -- the
+    /// same shape enterQuotaHold/freezeQueuedIntoHold already treats as one
+    /// held episode, whether it's still forming (live-busy queueing) or
+    /// already frozen (a quota hold). Scans from the end of `messages`; the
+    /// first message that ISN'T a queued, non-steering user turn ends the
+    /// run, so an interleaved assistant reply (or the active in-flight send,
+    /// which is never itself queued) naturally stops the scan. Returns nil
+    /// below two messages -- there is nothing to offer combining.
+    nonisolated static func mergeableQueuedBurst(
+        in messages: [ChatMessage]
+    ) -> [ChatMessage]? {
+        var burst: [ChatMessage] = []
+        for m in messages.reversed() {
+            guard m.role == "user", m.queued, !m.steering else { break }
+            burst.append(m)
+        }
+        guard burst.count >= 2 else { return nil }
+        return burst.reversed()
+    }
+
+    /// Combines a mergeable burst's texts into ONE order-preserving message.
+    /// Delimiter convention: each original send becomes a numbered line
+    /// ("1. ...", "2. ...", ...) separated by a blank line, so multiple
+    /// asks stay visually distinguishable on the far side even when one of
+    /// them is itself multi-line. `burst` is expected oldest-first, the
+    /// shape `mergeableQueuedBurst` returns.
+    nonisolated static func combinedBurstText(_ burst: [ChatMessage]) -> String {
+        burst.enumerated()
+            .map { i, m in "\(i + 1). \(m.text)" }
+            .joined(separator: "\n\n")
+    }
+
     /// 1-based ordinal of each user message, by id (for "edit & rewind to
     /// here"). Maintained on mutation; see syncMessageDerived.
     private(set) var userIndexByID: [UUID: Int] = [:]
