@@ -50,6 +50,46 @@ var (
 	cardPattern  = regexp.MustCompile(`\b(?:\d[ -]*?){13,19}\b`)
 )
 
+// nonPersonalEmail reports whether addr is structurally NOT an individual's
+// personal data: an automated no-reply sender, or one of the domains RFC
+// 2606 reserves for documentation and testing. Without this exemption, the
+// scanner flagged Commandem's own commit trailers (this repo's own directive
+// is "commit with a GitHub noreply email, never a personal address") and its
+// own test fixtures (t@t, a@a, @example.com throughout _test.go files) as
+// personal data -- which meant every unattended launch whose plan quoted a
+// commit trailer, or every scan of this repo itself, tripped the privacy
+// gate on synthetic addresses that were never anyone's real data (mission
+// 559, 2026-09-25: a plan text's own "noreply@anthropic.com" trailer
+// blocked the launch it was written into).
+func nonPersonalEmail(addr string) bool {
+	local, domain, ok := strings.Cut(strings.ToLower(addr), "@")
+	if !ok {
+		return false
+	}
+	switch {
+	case strings.HasPrefix(local, "noreply"),
+		strings.HasPrefix(local, "no-reply"),
+		strings.HasPrefix(local, "donotreply"),
+		strings.HasPrefix(local, "do-not-reply"):
+		// Local part names the sender as automated (noreply@anthropic.com,
+		// Conventional Commits trailers, most transactional mail).
+		return true
+	case strings.Contains(domain, "noreply."):
+		// GitHub's <id>+user@users.noreply.github.com: "noreply" names the
+		// DOMAIN here, not the local part, so the check above misses it.
+		return true
+	}
+	for _, reserved := range []string{
+		"example.com", "example.org", "example.net", "example.edu",
+		"invalid", "test", "localhost",
+	} {
+		if domain == reserved || strings.HasSuffix(domain, "."+reserved) {
+			return true
+		}
+	}
+	return false
+}
+
 // ScanProject reads only local files, within explicit caps, and never returns
 // matched text. Symlinks, VCS metadata, build products, and binary files are
 // skipped so the dry run is predictable and cannot escape the workspace.
@@ -252,7 +292,7 @@ func scanText(result *ScanResult, text, path string, patterns []*regexp.Regexp) 
 	for scanner.Scan() {
 		line++
 		value := scanner.Text()
-		if emailPattern.MatchString(value) {
+		if m := emailPattern.FindString(value); m != "" && !nonPersonalEmail(m) {
 			addFinding(result, Finding{Category: "personal_data", Kind: "email_address", Severity: "medium", Path: path, Line: line})
 		}
 		if ssnPattern.MatchString(value) {

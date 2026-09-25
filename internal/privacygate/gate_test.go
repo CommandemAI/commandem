@@ -97,3 +97,20 @@ func TestStrictPrivacyRequiresNoTrainingOrLocalPosture(t *testing.T) {
 		t.Fatalf("local provider should satisfy strict mode: %v", err)
 	}
 }
+
+// 2026-09-24 mission 559: an unattended run's own APPROVED PLAN text quoted
+// this repo's commit-trailer convention ("Co-Authored-By: ... <noreply@
+// anthropic.com>"), and the local scan flagged that address as personal
+// data, so the privacy gate refused to launch the run over its own approved
+// plan. A bot's noreply address is not an individual's personal data.
+func TestCheckAllowsAPlanQuotingItsOwnNoReplyCommitTrailer(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	plan := "Implement the feature.\n\nCo-Authored-By: Claude Sonnet 5 <noreply@anthropic.com>\n"
+	_, err := Check(Request{
+		WorkingDir: t.TempDir(), Provider: "claude", Account: "default",
+		Prompt: plan, Unattended: true,
+	})
+	if err != nil {
+		t.Fatalf("plan quoting a noreply commit trailer was refused: %v", err)
+	}
+}
