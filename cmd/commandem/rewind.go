@@ -21,6 +21,8 @@ func cmdRewind(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	session, _ := cmd.Flags().GetString("session")
 	before, _ := cmd.Flags().GetInt("before")
+	fromEnd, _ := cmd.Flags().GetBool("from-end")
+	expect, _ := cmd.Flags().GetString("expect")
 
 	if len(args) < 1 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem rewind --session <id> --before <N> <pattern>")
@@ -39,7 +41,13 @@ func cmdRewind(cmd *cobra.Command, args []string) int {
 		return code
 	}
 
-	newID, err := claude.RewindSession(cfg.WorkingDir, session, before)
+	var newID string
+	var err error
+	if fromEnd {
+		newID, err = claude.RewindSessionFromEnd(cfg.WorkingDir, session, before, expect)
+	} else {
+		newID, err = claude.RewindSession(cfg.WorkingDir, session, before)
+	}
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
