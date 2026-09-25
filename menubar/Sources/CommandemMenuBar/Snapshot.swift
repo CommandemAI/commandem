@@ -1383,6 +1383,21 @@ enum Snapshot {
                 onApply: {}, onUndo: {}, onDiscard: {})
         }
 
+        trace("23h-plan-gate-dispatch-review")
+        shot("23h-plan-gate-dispatch-review", into: dir, size: CGSize(width: 640, height: 620)) {
+            GateDispatchReviewSheet(mission: boardCards[0], contract: planGate.contract!,
+                                    working: false, onQueue: {})
+        }
+
+        trace("23i-plan-gate-card-compact")
+        shot("23i-plan-gate-card-compact", into: dir, size: CGSize(width: 310, height: 430)) {
+            ScrollView {
+                GateComposerCard(model: m, mission: boardCards[0], previewEntry: planGate)
+                    .padding(16)
+            }
+            .frame(width: 310, height: 430)
+        }
+
         trace("24-peer-review")
         let prs: [CommandemReviews.PR] = [
             .init(project: "api", workingDir: "", number: 128, title: "Fix the retry race in the worker pool",

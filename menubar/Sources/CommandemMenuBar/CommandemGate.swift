@@ -144,6 +144,17 @@ enum CommandemGate {
         mission.missionID ?? "mission-\(mission.index)"
     }
 
+    static func dispatchArgs(for mission: CommandemRoadmapBoard.Mission,
+                             contract: Contract) -> [String] {
+        ["enqueue", "--gate", contract.id, "--gate-revision", contract.revision,
+         mission.project, mission.title]
+    }
+
+    static func shortRevision(_ revision: String) -> String {
+        let digest = revision.hasPrefix("sha256:") ? String(revision.dropFirst(7)) : revision
+        return String(digest.prefix(12))
+    }
+
     static func fetch(commandemPath: String?, project: String) async -> Catalog? {
         let result = await CommandemExec.capture(commandemPath: commandemPath,
                                                   ["gate", "list", project, "--json"])
@@ -161,6 +172,7 @@ struct GateComposerCard: View {
     @State private var working = false
     @State private var showComposer = false
     @State private var confirmPreflight = false
+    @State private var showDispatchReview = false
     @State private var outcome: String?
 
     private var entry: CommandemGate.Entry? {
@@ -207,11 +219,14 @@ struct GateComposerCard: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 HStack {
-                    Button("Open contract") { openContract() }
+                    Button("Contract") { openContract() }
                     Button("Preflight…") { confirmPreflight = true }
                         .disabled(working || !contract.provenance.reviewed)
                 }
                 .buttonStyle(.bordered)
+                Button("Review & queue with Gate…") { showDispatchReview = true }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(working || entry?.readiness != "preflighted")
                 if !contract.provenance.reviewed {
                     Text("Needs review. Open the project-owned contract, review its checks and protections, then mark provenance reviewed before preflight.")
                         .font(.caption2).foregroundStyle(StatusPalette.warn)
@@ -243,6 +258,14 @@ struct GateComposerCard: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Commandem will execute the reviewed contract's red/green controls in the project and save bounded evidence only if the contract did not change.")
+        }
+        .sheet(isPresented: $showDispatchReview) {
+            if let contract = entry?.contract {
+                GateDispatchReviewSheet(mission: mission, contract: contract, working: working) {
+                    showDispatchReview = false
+                    Task { await dispatch(contract) }
+                }
+            }
         }
     }
 
@@ -283,6 +306,128 @@ struct GateComposerCard: View {
         outcome = result.ok ? "Preflight evidence saved." : "Preflight failed: \(commandFailureDetail(result))"
         await refresh()
         working = false
+    }
+
+    private func dispatch(_ contract: CommandemGate.Contract) async {
+        working = true
+        defer { working = false }
+        let result = await CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            CommandemGate.dispatchArgs(for: mission, contract: contract))
+        if result.ok {
+            let revision = CommandemGate.shortRevision(contract.revision)
+            outcome = "Queued with frozen Gate revision \(revision). Review the plan before execution."
+            model.flash("Queued \(mission.project)#\(mission.index) with Gate \(revision)")
+        } else {
+            outcome = "Dispatch refused: \(commandFailureDetail(result))"
+            await refresh()
+        }
+    }
+}
+
+struct GateDispatchReviewSheet: View {
+    let mission: CommandemRoadmapBoard.Mission
+    let contract: CommandemGate.Contract
+    let working: Bool
+    let onQueue: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var checkCount: Int { contract.claims.reduce(0) { $0 + $1.checks.count } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Text("Review gated dispatch").font(.title2).bold()
+                    Text("\(mission.project)#\(mission.index) · \(mission.title)")
+                        .font(.callout).foregroundStyle(.secondary).lineLimit(2)
+                }
+                Spacer()
+                Text("READY").font(.caption2.monospaced().weight(.bold))
+                    .foregroundStyle(StatusPalette.good)
+                    .padding(.horizontal, 7).padding(.vertical, 3)
+                    .background(Capsule().fill(StatusPalette.good.opacity(0.15)))
+            }
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: Space.md) {
+                    reviewBlock("FROZEN REVISION") {
+                        Text(contract.revision).font(.caption.monospaced())
+                            .textSelection(.enabled).lineLimit(1).help(contract.revision)
+                    }
+                    reviewBlock("GOAL") {
+                        Text(contract.goal).font(.callout)
+                    }
+                    reviewBlock("CLAIMS · \(contract.claims.count)  /  CHECKS · \(checkCount)") {
+                        ForEach(contract.claims) { claim in
+                            VStack(alignment: .leading, spacing: 6) {
+                                Text(claim.statement).font(.callout.weight(.semibold))
+                                ForEach(claim.evidence) { evidence in
+                                    Label(evidence.description, systemImage: "doc.text.magnifyingglass")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                                ForEach(claim.checks) { check in
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("\(check.kind.uppercased()) · \(check.id)")
+                                            .font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                                        Text(check.command ?? check.kind)
+                                            .font(.caption.monospaced()).textSelection(.enabled)
+                                        if let timeout = check.timeoutSeconds {
+                                            Text("Timeout · \(timeout)s").font(.caption2).foregroundStyle(.secondary)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(Space.sm)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
+                        }
+                    }
+                    reviewBlock("PROTECTED INPUTS · \(contract.protectedInputs.count)") {
+                        if contract.protectedInputs.isEmpty {
+                            Text("None declared").foregroundStyle(.secondary)
+                        } else {
+                            ForEach(contract.protectedInputs) { input in
+                                Text("\(input.kind) · \(input.path ?? input.revision ?? input.sha256 ?? "unspecified")")
+                                    .font(.caption.monospaced()).textSelection(.enabled)
+                            }
+                        }
+                    }
+                    reviewBlock("LIMITS") {
+                        ForEach(contract.limitations, id: \.self) { limitation in
+                            Label(limitation, systemImage: "exclamationmark.triangle")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text("Failure policy · \(contract.failurePolicy.replacingOccurrences(of: "-", with: " "))")
+                            .font(.caption.weight(.semibold))
+                    }
+                }
+            }
+
+            Label("This queues plan-only work with the revision above. Nothing executes until the runner and approval path accept it; if the Gate changed after this review, queueing is refused.",
+                  systemImage: "lock.shield")
+                .font(.caption).foregroundStyle(.secondary)
+                .padding(Space.sm)
+                .background(StatusPalette.info.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+
+            HStack {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Queue exact revision \(CommandemGate.shortRevision(contract.revision))", action: onQueue)
+                    .buttonStyle(.borderedProminent).disabled(working)
+            }
+        }
+        .padding(Space.lg)
+        .frame(minWidth: 580, idealWidth: 640, minHeight: 520, idealHeight: 620)
+    }
+
+    private func reviewBlock<Content: View>(_ title: String,
+                                             @ViewBuilder content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(title).font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+            content()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

@@ -288,6 +288,11 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	group, _ := cmd.Flags().GetString("group")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	gateID, _ := cmd.Flags().GetString("gate")
+	expectedGateRevision, _ := cmd.Flags().GetString("gate-revision")
+	if expectedGateRevision != "" && gateID == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --gate-revision requires --gate")
+		return 2
+	}
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -380,6 +385,11 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		}
 		if resolved.Readiness(time.Now(), 24*time.Hour) != gatecontract.ReadinessPreflighted {
 			fmt.Fprintf(os.Stderr, "commandem: gate %q is %s; review and preflight it before queueing\n", gateID, resolved.Readiness(time.Now(), 24*time.Hour))
+			return 2
+		}
+		if expectedGateRevision != "" && resolved.Revision != expectedGateRevision {
+			fmt.Fprintf(os.Stderr, "commandem: gate %q changed after dispatch review (reviewed %s, current %s); reopen the review before queueing\n",
+				gateID, expectedGateRevision, resolved.Revision)
 			return 2
 		}
 		gateRevision = resolved.Revision
