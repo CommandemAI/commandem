@@ -1309,9 +1309,21 @@ enum Snapshot {
                 provenance: .init(source: "user-authored", reviewed: true),
                 preflight: .init(status: "passed", finishedAt: "2026-09-23T12:00:00Z")),
             issues: [], written: false)
+        let planCapacity: [CommandemRoadmapBoard.CapacityRow] = [
+            .init(provider: "codex", account: "work", kind: "subscription", window: "5h",
+                  usedPct: 86, amountUSD: nil, resetsAt: "2026-09-25T20:00:00Z",
+                  freshness: 18, source: "read-only quota RPC"),
+            .init(provider: "claude", account: "studio", kind: "subscription", window: "7d",
+                  usedPct: 42, amountUSD: nil, resetsAt: nil,
+                  freshness: 50, source: "local status cache"),
+            .init(provider: "gemini", account: "default", kind: "subscription", window: "plan",
+                  usedPct: nil, amountUSD: nil, resetsAt: nil,
+                  freshness: nil, source: "no numeric quota feed"),
+        ]
         shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewSourceErrors: ["usage": "quota probe unavailable; roadmap data remains current"],
+                             previewCapacity: planCapacity,
                              previewTasks: boardTasks,
                              previewGateEntries: ["commandem\tm-12345678": planGate])
         }
@@ -1338,6 +1350,12 @@ enum Snapshot {
         shot("23d-plan-timeline", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewPlanMode: "Timeline", previewTasks: boardTasks)
+        }
+
+        trace("23e-plan-capacity")
+        shot("23e-plan-capacity", into: dir, size: CGSize(width: 980, height: 620)) {
+            RoadmapBoardView(model: m, previewCards: boardCards,
+                             previewCapacity: planCapacity, previewTasks: boardTasks)
         }
 
         trace("24-peer-review")
