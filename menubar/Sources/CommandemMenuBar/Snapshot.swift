@@ -622,7 +622,7 @@ enum Snapshot {
             {"project":"McBotem","working_dir":"/tmp/m","index":25,"title":"Finish the reliability benchmark report","status":"now","due":"2026-09-22"},
             {"project":"Pathem","working_dir":"/tmp/p","index":12,"title":"Make file operations recoverable","status":"next"}
           ],
-          "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","model":"gpt-6-astra","reason":"completed","run_id":"week-backend-505","branch":"agent/codex-week-505","roadmap_refs":["Commandem#505"],"graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
+          "finished":[{"project":"Commandem","task":"Add the concurrent Week snapshot","kind":"autopilot","agent":"codex","account":"work","model":"gpt-6-astra","reason":"completed","run_id":"week-backend-505","session_id":"session-week-505","branch":"agent/codex-week-505","roadmap_refs":["Commandem#505"],"graded":"pass","finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
           "usage":{"rows":[
             {"provider":"provider-a","kind":"subscription","window":"7d","used_pct":63,"amount_usd":null,"freshness":12,"source":"live"},
@@ -636,9 +636,11 @@ enum Snapshot {
         shot("06d-week", into: dir, size: CGSize(width: 980, height: 760)) {
             WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
                      onWorkMission: { _, _, _ in },
+                     onOpenSession: { _, _, _, _ in },
                      onOpenReceipt: { _ in },
                      preview: weekFixture)
         }
+        let reviewAgent = ChatAgentPrefs.globalAgent
         let weekReviewFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
         {
           "schema_version":1,"week":"2026-W39","generated_at":"2026-09-25T12:00:00Z",
@@ -650,7 +652,7 @@ enum Snapshot {
           ],
           "carryover":[{"ref":"Web@m-44444444","project":"Web","mission":8,"title":"Accessibility pass","status":"next","committed_at":"2026-09-15T12:00:00Z"}],
           "review":[
-            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","reason":"verified","run_id":"release-511","branch":"agent/release","finished_at":"2026-09-24T11:00:00Z"}},
+            {"ref":"Commandem@m-11111111","project":"Commandem","mission":511,"title":"Verified release gate","status":"verified","receipt":{"project":"Commandem","task":"Run the release gate","kind":"autopilot","agent":"\#(reviewAgent)","account":"release","reason":"verified","run_id":"release-511","session_id":"session-release-511","branch":"agent/release","finished_at":"2026-09-24T11:00:00Z"}},
             {"ref":"Commandem@m-22222222","project":"Commandem","mission":512,"title":"Done without exact evidence","status":"unverified"},
             {"ref":"API@m-33333333","project":"API","mission":24,"title":"Retry budget","status":"unfinished"}
           ],
@@ -661,7 +663,8 @@ enum Snapshot {
         trace("06d2-week-evidence-review")
         shot("06d2-week-evidence-review", into: dir, size: CGSize(width: 980, height: 760)) {
             WeekView(model: m, onOpenProject: { _ in }, onOpenMission: { _, _ in },
-                     onWorkMission: { _, _, _ in }, onOpenReceipt: { _ in },
+                     onWorkMission: { _, _, _ in }, onOpenSession: { _, _, _, _ in },
+                     onOpenReceipt: { _ in },
                      preview: weekReviewFixture)
         }
         // Awaiting-approval plan card: a long brief-style task becomes a short
