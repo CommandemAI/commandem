@@ -18,6 +18,13 @@ final class CommandemGateTests: XCTestCase {
         XCTAssertEqual(entry.readiness, "preflighted")
         XCTAssertEqual(entry.contract?.claims.first?.checks.first?.command, "go test ./...")
         XCTAssertEqual(entry.contract?.limitations, ["Does not prove production behavior."])
+        let contract = try XCTUnwrap(entry.contract)
+        XCTAssertEqual(CommandemGate.dispatchArgs(for: mission, contract: contract), [
+            "enqueue", "--gate", "m-014dd7ae", "--gate-revision",
+            "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "Commandem", "Gate Composer",
+        ])
+        XCTAssertEqual(CommandemGate.shortRevision(contract.revision), "aaaaaaaaaaaa")
     }
 
     func testMonitorDecodesEveryGateOutcomeWithoutCollapsingTaxonomy() throws {

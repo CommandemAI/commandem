@@ -4,14 +4,15 @@ Usage:
   commandem enqueue [flags] <pattern> <task...>
 
 Flags:
-      --account string   Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).
-      --effort string    Claude effort (low|medium|high; empty = default).
-      --force            Enqueue even if the project's checks are failing.
-      --gate string      Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.
-      --group string     Queue the task for every project in this group (no <pattern> then).
-  -h, --help             help for enqueue
-      --mode string      Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
-      --model string     Model override (empty = role binding).
-      --role string      Task role (super|worker|research|trivial). (default "worker")
-      --tag string       Queue the task for every project with this tag (no <pattern> then).
-      --verify string    Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.
+      --account string         Named provider Profile for this run (validated before queueing; empty = resolve at runner dispatch).
+      --effort string          Claude effort (low|medium|high; empty = default).
+      --force                  Enqueue even if the project's checks are failing.
+      --gate string            Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.
+      --gate-revision string   Require --gate to still resolve to this exact reviewed revision before queueing.
+      --group string           Queue the task for every project in this group (no <pattern> then).
+  -h, --help                   help for enqueue
+      --mode string            Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). (default "plan")
+      --model string           Model override (empty = role binding).
+      --role string            Task role (super|worker|research|trivial). (default "worker")
+      --tag string             Queue the task for every project with this tag (no <pattern> then).
+      --verify string          Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.

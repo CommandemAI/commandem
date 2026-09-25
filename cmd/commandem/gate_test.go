@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -125,6 +126,31 @@ func TestGateValidateResolvePreflightAndShow(t *testing.T) {
 	}
 	if code, out := execVerb(t, "gate", "show", "GateFixture", "--json"); code != 0 || !strings.Contains(out, `"preflight"`) {
 		t.Fatalf("show code=%d output=%s", code, out)
+	}
+	resolved, err := gatecontract.Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "enqueue", "GateFixture", "implement the reviewed mission", "--force", "--gate", "default", "--gate-revision", "sha256:stale"); code != 2 || !strings.Contains(out, "changed after dispatch review") {
+		t.Fatalf("stale dispatch review code=%d output=%s", code, out)
+	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := len(store.ListRuns()); got != 0 {
+		t.Fatalf("stale dispatch review queued %d runs", got)
+	}
+	if code, out := execVerb(t, "enqueue", "GateFixture", "implement the reviewed mission", "--force", "--gate", "default", "--gate-revision", resolved.Revision); code != 0 || !strings.Contains(out, "queued") {
+		t.Fatalf("exact dispatch review code=%d output=%s", code, out)
+	}
+	store, err = agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := store.ListRuns()
+	if len(runs) != 1 || runs[0].GateContractID != "default" || runs[0].GateContractRevision != resolved.Revision {
+		t.Fatalf("frozen gate run = %#v", runs)
 	}
 	contract.Provenance.Reviewed = false
 	if err := gatecontract.Save(path, contract); err != nil {

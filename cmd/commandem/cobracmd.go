@@ -500,6 +500,7 @@ func subcommands() []*cobra.Command {
 				fs.String("group", "", "Queue the task for every project in this group (no <pattern> then).")
 				fs.String("verify", "", "Gate applied after execution: this check must pass; non-zero marks the run failed. Per-task; runner --verify is the global fallback.")
 				fs.String("gate", "", "Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run.")
+				fs.String("gate-revision", "", "Require --gate to still resolve to this exact reviewed revision before queueing.")
 			}, cmdEnqueue)),
 		leafCobra("retry", "Stage a new queued run from one failed or killed local AgentRun; preserves its dispatch and verify contract.",
 			func(fs *pflag.FlagSet) {

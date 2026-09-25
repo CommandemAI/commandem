@@ -58,7 +58,7 @@ Comment on an activity-feed event (LOCAL note; not a GitHub PR comment -- see `p
 
 ### `commandem complexity [--json] <task text...>`
 
-Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work. JSON output also carries `vague`, `specificity_score`, and `specificity_reason` for local draft review.
+Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
 
 | flag | meaning |
 |---|---|
@@ -610,6 +610,8 @@ Branch a chat session rewound to before message N (edit/rewind engine).
 | flag | meaning |
 |---|---|
 | `--before` | Rewind to before this user-message index (1-based). |
+| `--expect` | Abort unless the target user message contains this text (guards against a stale index). |
+| `--from-end` | Count --before backward from the last user message (1 = the last). |
 | `--json` | Emit machine-readable JSON. |
 | `--session` | The claude session id to rewind (see `commandem sessions`). |
 
@@ -745,6 +747,10 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--continue` | Custom continuation prompt (default nudges toward the goal). |
 | `--detach` | Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`. |
 | `--effort` | Reasoning effort for the chosen agent (empty = its default). |
+| `--evaluator-account` | Named evaluator Profile (requires --evaluator-agent; unknown names fail before the worker starts). |
+| `--evaluator-agent` | Gate completion with one fresh independent evaluator turn from this provider (off by default; adds model usage). |
+| `--evaluator-effort` | Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default). |
+| `--evaluator-model` | Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default). |
 | `--failover` | This run only: narrow the project's declared failover chain to these links (dropping is allowed, adding an undeclared link is refused). Pass an empty value to disable failover for this run. |
 | `--force` | Run even if the project's checks are failing. |
 | `--max-budget-usd` | Cumulative cost cap across turns (0 = no cap). |
@@ -752,6 +758,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--model` | Model override (empty = role binding or the explicit agent default). |
 | `--on-limit` | This run only: wait, failover, queue, or stop when provider quota is exhausted. |
 | `--pristine-tests` | Before each --verify check, restore test files from the run's base commit, so editing a test cannot make the gate pass. Detection (--verify-guard) reports tampering after the fact; this removes the payoff. Restores are counted in the receipt. |
+| `--protect-file` | With --sandbox: deny writes to an existing run-directory-relative file, directory, or glob even though the worktree is writable. Repeatable; invalid or unmatched patterns fail before provider launch. |
 | `--read-only` | Inspection-only contract: capture HEAD, then fail on committed, staged, unstaged, or untracked divergence. |
 | `--reviewer-prompt` | Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical. |
 | `--role` | Task role (super|worker|research|trivial); overrides complexity demotion. |
@@ -852,6 +859,7 @@ Queue a cross-project agent task (state-only; no run). --tag/--group queue for a
 | `--effort` | Claude effort (low|medium|high; empty = default). |
 | `--force` | Enqueue even if the project's checks are failing. |
 | `--gate` | Attach a reviewed, preflighted Gate contract id and freeze its revision on the queued run. |
+| `--gate-revision` | Require --gate to still resolve to this exact reviewed revision before queueing. |
 | `--group` | Queue the task for every project in this group (no <pattern> then). |
 | `--mode` | Claude permission mode (plan|default|acceptEdits|dontAsk|auto|bypassPermissions). |
 | `--model` | Model override (empty = role binding). |
@@ -1074,8 +1082,10 @@ List queued/in-flight/finished runner runs.
 
 | flag | meaning |
 |---|---|
+| `--group-by` | With --receipts: comma list of agent,account,model,effort to group into a summary table instead of the flat list. |
 | `--json` | Emit machine-readable JSON. |
 | `--md` | With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run). |
+| `--period` | With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time. |
 | `--prune` | Drop terminal runs (done/failed/killed) - in-flight kept - then list. |
 | `--receipts` | List recent finished-run receipts (cost/duration/reason/branch) instead of the queue. |
 | `--run` | Show exactly this local run, including its full plan (no fleet pull). With --json: {"run": {...}}. |
@@ -1484,13 +1494,18 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--board` | With no project: emit every Mission as kanban cards (the board data). |
 | `--campaign-title` | New Campaign title (with --set-campaign). |
 | `--cycle-task` | With --set N: cycle task M's state pending->done->ask->skip. |
+| `--depends-on` | With --set/--add: dependency refs (Project@m-id or legacy Project#N); empty clears. |
 | `--design` | Design path/URL with --set/--set-campaign; otherwise Mission N to print. |
 | `--due` | With --set/--add/--*-campaign: a target date (YYYY-MM-DD). |
+| `--estimate` | With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it. |
 | `--force` | Allow moving to now with an unapproved design; records a comment. |
 | `--json` | Emit the roadmap (Campaigns + Missions) as JSON. |
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |
 | `--move` | Move Mission N (1-indexed)... |
 | `--note` | Mission note (with --add/--set). |
+| `--planned-end` | With --set/--add: planned end (YYYY-MM-DD); empty clears it. |
+| `--planned-start` | With --set/--add: planned start (YYYY-MM-DD); empty clears it. |
+| `--priority` | With --set/--add: shared integer priority; empty clears it. |
 | `--promote` | Create a GitHub issue from Mission N and link it, tasks rendered as a checklist (gh; confirms unless --yes). |
 | `--pull` | Pull linked issue state back: closed -> done, GitHub-side checkbox edits -> task states (only while a Mission is untouched since its last sync; the app wins conflicts). |
 | `--rm` | Remove Mission N (1-indexed). |
