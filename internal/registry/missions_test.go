@@ -563,6 +563,121 @@ func TestMissionIDAssignedOnce(t *testing.T) {
 	}
 }
 
+// TestWriteRoadmapRoundTripsUnknownKeys: a scalar TOML key inside a
+// [[mission]] table that the CURRENT Mission struct doesn't model (a future
+// schema field this binary can't decode) survives a WriteRoadmap rewrite
+// instead of being silently dropped -- closing mission 542's 2026-09-23
+// hazard class (a stale binary once dropped every mission's "id" this exact
+// way, before "id" was added to the struct). A known-field edit in the same
+// write still applies.
+func TestWriteRoadmapRoundTripsUnknownKeys(t *testing.T) {
+	dir := t.TempDir()
+	raw := "name = \"demo\"\nworking_dir = \"~/Code/demo\"\n\n" +
+		missionBlockStart + "\n" +
+		"[[mission]]\n" +
+		"id = \"m-deadbeef\"\n" +
+		"title = \"Existing\"\n" +
+		"status = \"now\"\n" +
+		"owner = \"future-schema-field\"\n" +
+		missionBlockEnd + "\n"
+	if err := os.WriteFile(filepath.Join(dir, ManifestName), []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions) != 1 || cfg.Missions[0].Id != "m-deadbeef" {
+		t.Fatalf("fixture didn't load as expected: %+v", cfg.Missions)
+	}
+	cfg.Missions[0].Status = "done"
+	if err := WriteRoadmap(dir, Roadmap{Missions: cfg.Missions}); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.ReadFile(filepath.Join(dir, ManifestName))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := string(after)
+	if !strings.Contains(s, `owner = "future-schema-field"`) {
+		t.Fatalf("unknown key dropped on rewrite:\n%s", s)
+	}
+	if !strings.Contains(s, `status = "done"`) {
+		t.Fatalf("known-field edit didn't apply:\n%s", s)
+	}
+	// The rewritten manifest must still be valid TOML with the edit applied
+	// AND the unknown key preserved.
+	cfg2, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatalf("rewritten manifest failed to reload: %v", err)
+	}
+	if len(cfg2.Missions) != 1 || cfg2.Missions[0].Status != "done" || cfg2.Missions[0].Id != "m-deadbeef" {
+		t.Fatalf("reload after round-trip wrong: %+v", cfg2.Missions)
+	}
+}
+
+// TestWriteRoadmapPreservesEveryMissionID: the general regression test
+// mission 542's design calls for -- inserting, reordering, and editing
+// missions leaves every PERSISTED id resolving to the same mission it
+// started as, across a representative mutation set.
+func TestWriteRoadmapPreservesEveryMissionID(t *testing.T) {
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+	missions := []Mission{
+		{Title: "First", Status: "now"},
+		{Title: "Second", Status: "next"},
+		{Title: "Third", Status: "later"},
+	}
+	if err := WriteMissions(dir, missions); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions) != 3 {
+		t.Fatalf("expected 3 missions, got %d: %+v", len(cfg.Missions), cfg.Missions)
+	}
+	ids := make([]string, 3)
+	for i, m := range cfg.Missions {
+		if m.Id == "" {
+			t.Fatalf("mission %d has no id after first write: %+v", i, m)
+		}
+		ids[i] = m.Id
+	}
+	// Representative mutation set: reorder (move the third mission first),
+	// edit one mission's field, and append a brand new mission.
+	mutated := []Mission{
+		cfg.Missions[2],
+		{Id: cfg.Missions[0].Id, Title: "First", Status: "done", Note: "shipped"},
+		cfg.Missions[1],
+		{Title: "Fourth", Status: "later"},
+	}
+	if err := WriteMissions(dir, mutated); err != nil {
+		t.Fatal(err)
+	}
+	cfg2, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg2.Missions) != 4 {
+		t.Fatalf("expected 4 missions after mutation, got %d: %+v", len(cfg2.Missions), cfg2.Missions)
+	}
+	byID := make(map[string]Mission, len(cfg2.Missions))
+	for _, m := range cfg2.Missions {
+		byID[m.Id] = m
+	}
+	for i, id := range ids {
+		if _, ok := byID[id]; !ok {
+			t.Fatalf("original mission %d (id %s) lost after mutation: %+v", i, id, cfg2.Missions)
+		}
+	}
+	edited, ok := byID[ids[0]]
+	if !ok || edited.Status != "done" || edited.Note != "shipped" {
+		t.Fatalf("edited mission lost its edit: %+v (ok=%v)", edited, ok)
+	}
+}
+
 func TestMissionIDsKeepIdenticalContentDistinct(t *testing.T) {
 	dir := t.TempDir()
 	writeMissionsFixture(t, dir)

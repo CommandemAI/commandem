@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -281,6 +282,12 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 	if err != nil {
 		return fmt.Errorf("read %s: %w", mp, err)
 	}
+	// Derive BEFORE stripping/dedup: a scalar key inside a [[mission]] table
+	// that the current Mission struct doesn't model (a newer schema field this
+	// binary can't decode) would otherwise be silently dropped by the re-encode
+	// below -- mission 542's 2026-09-23 hazard, where "id" was exactly such a
+	// field before it was added to the struct.
+	extras := extractMissionExtraLines(raw)
 	// Validate the CURRENT file before deriving a replacement from it. A parse
 	// failure used to look like an empty roadmap to best-effort callers, which
 	// could then turn a read error into a successful destructive write. Also
@@ -342,8 +349,9 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 		}{r.Campaigns, r.Missions}); err != nil {
 			return fmt.Errorf("encode roadmap: %w", err)
 		}
+		finalBlock := strings.TrimRight(spliceMissionExtras(pb.String(), extras), "\n")
 		b.WriteString("\n\n" + missionBlockStart + "\n")
-		b.WriteString(strings.TrimRight(pb.String(), "\n") + "\n")
+		b.WriteString(finalBlock + "\n")
 		b.WriteString(missionBlockEnd + "\n")
 	} else {
 		b.WriteString("\n")
@@ -413,6 +421,170 @@ func roadmapForRewriteGuard(raw []byte) (Roadmap, error) {
 		Campaigns: dedupeCampaigns(campaigns),
 		Missions:  dedupeMissions(missions),
 	}, nil
+}
+
+// missionKnownTOMLKeys returns the top-level TOML key names the current
+// Mission struct decodes, derived from its own field tags via reflection --
+// the exact algorithm BurntSushi's own encoder uses (tag.Get("toml"), split
+// on ",", skip "-") -- so it can never drift out of sync with the struct it
+// describes. A hand-maintained literal list that missed a real field would
+// misclassify it as "extra" and duplicate its key on the next rewrite.
+func missionKnownTOMLKeys() map[string]bool {
+	keys := make(map[string]bool)
+	rt := reflect.TypeOf(Mission{})
+	for i := 0; i < rt.NumField(); i++ {
+		tag := rt.Field(i).Tag.Get("toml")
+		if tag == "" || tag == "-" {
+			continue
+		}
+		if name := strings.SplitN(tag, ",", 2)[0]; name != "" {
+			keys[name] = true
+		}
+	}
+	return keys
+}
+
+// missionScalarKeyValue reports whether trimmed line t is exactly
+// "key = "value"" for the given key, returning the unquoted value.
+// Deliberately narrow -- id (like every other string field this package
+// writes) is always emitted as a double-quoted scalar on its own line, and
+// this only needs to recognize that exact shape to track which mission an
+// extra line belongs to.
+func missionScalarKeyValue(t, key string) (string, bool) {
+	prefix := key + " ="
+	if !strings.HasPrefix(t, prefix) {
+		return "", false
+	}
+	v := strings.TrimSpace(t[len(prefix):])
+	if len(v) < 2 || v[0] != '"' || v[len(v)-1] != '"' {
+		return "", false
+	}
+	return v[1 : len(v)-1], true
+}
+
+// isUnknownMissionScalarLine reports whether trimmed line t looks like a
+// single-line "key = value" pair whose key is not among known. Comments,
+// blank lines, and table headers are never extras. Deliberately narrow (no
+// multi-line string/array support) -- matched to what a future scalar
+// schema field looks like, and to how this package's own writer already
+// emits every scalar field on one line.
+func isUnknownMissionScalarLine(t string, known map[string]bool) bool {
+	if t == "" || strings.HasPrefix(t, "#") || strings.HasPrefix(t, "[") {
+		return false
+	}
+	eq := strings.Index(t, "=")
+	if eq <= 0 {
+		return false
+	}
+	key := strings.TrimSpace(t[:eq])
+	return key != "" && !known[key]
+}
+
+// extractMissionExtraLines scans the OLD on-disk raw manifest bytes (before
+// any stripping) for scalar keys inside [[mission]] tables that
+// missionKnownTOMLKeys() doesn't recognize -- a newer schema field this
+// binary can't model -- so a rewrite doesn't erase it (mission 542,
+// 2026-09-23: "id" was exactly such a field before it was added to the
+// struct). A [[mission]] span starts at a line trimming to exactly
+// "[[mission]]" and ends at the next line starting with "[" at any depth (a
+// nested [[mission.task]]/[[mission.comment]], or the next
+// [[mission]]/[[campaign]]). Within a span, "id = ..." identifies which
+// mission the extras belong to (never itself treated as extra); any other
+// unrecognized "key = value" line is captured VERBATIM (original text, no
+// re-serialization) and keyed by that id. A mission with no id yet has
+// nowhere to key its extras and loses them on this one transitional write --
+// narrow, documented, and not mission 542's hazard (which is about
+// already-identified missions).
+func extractMissionExtraLines(raw []byte) map[string][]string {
+	known := missionKnownTOMLKeys()
+	extras := make(map[string][]string)
+	lines := strings.Split(string(raw), "\n")
+	inSpan := false
+	var id string
+	var pending []string
+	flush := func() {
+		if id != "" && len(pending) > 0 {
+			extras[id] = append(extras[id], pending...)
+		}
+		id, pending = "", nil
+	}
+	for _, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if !inSpan {
+			if t == "[[mission]]" {
+				inSpan = true
+			}
+			continue
+		}
+		if strings.HasPrefix(t, "[") {
+			flush()
+			inSpan = t == "[[mission]]"
+			continue
+		}
+		if v, ok := missionScalarKeyValue(t, "id"); ok {
+			id = v
+			continue
+		}
+		if isUnknownMissionScalarLine(t, known) {
+			pending = append(pending, ln)
+		}
+	}
+	flush()
+	return extras
+}
+
+// spliceMissionExtras re-scans the FRESHLY toml-encoded (known-fields-only)
+// text with the same span/boundary rule as extractMissionExtraLines, and for
+// each [[mission]] span inserts that mission's extras (by id) immediately
+// before the span's ending boundary. BurntSushi always emits a struct's
+// scalar fields before its table-typed fields regardless of Go field order
+// (encode.go's eStruct: fieldsDirect before fieldsSub), so the boundary rule
+// reliably lands extras before any [[mission.task]]/[[mission.comment]] --
+// never inside them, never after the mission's table has already ended. A
+// no-op when extras is empty (the common case), so an ordinary rewrite is
+// byte-for-byte unchanged -- preserving the repeat-write idempotency
+// TestMissionIDAssignedOnce depends on.
+func spliceMissionExtras(encoded string, extras map[string][]string) string {
+	if len(extras) == 0 {
+		return encoded
+	}
+	lines := strings.Split(encoded, "\n")
+	out := make([]string, 0, len(lines))
+	inSpan := false
+	var id string
+	insertPending := func() {
+		if id != "" {
+			out = append(out, extras[id]...)
+		}
+	}
+	for _, ln := range lines {
+		t := strings.TrimSpace(ln)
+		if !inSpan {
+			out = append(out, ln)
+			if t == "[[mission]]" {
+				inSpan = true
+				id = ""
+			}
+			continue
+		}
+		if strings.HasPrefix(t, "[") {
+			insertPending()
+			out = append(out, ln)
+			inSpan = t == "[[mission]]"
+			if inSpan {
+				id = ""
+			}
+			continue
+		}
+		if v, ok := missionScalarKeyValue(t, "id"); ok {
+			id = v
+		}
+		out = append(out, ln)
+	}
+	if inSpan {
+		insertPending()
+	}
+	return strings.Join(out, "\n")
 }
 
 // stripManagedBlock removes EVERY previously-written missions block (current or
