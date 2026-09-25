@@ -3432,10 +3432,20 @@ enum ChatTranscriptCache {
 /// invisible, and the 2026-07-26 field report went undiagnosed twice. Writes
 /// to <support>/chat_events.log.
 enum ChatTrace {
+    // Off under XCTest: the chat unit tests drive real reconcile paths, and
+    // their fixture lines ("proj", "sess-r5", ...) were landing in the owner's
+    // real chat_events.log, interleaved with genuine events -- the log that
+    // diagnoses resume incidents (2026-09-24). The directory follows
+    // ThemeStore.supportDir, so a soak's COMMANDEM_SUPPORT_DIR
+    // redirect covers this log too.
+    static var enabled: Bool {
+        if NSClassFromString("XCTestCase") != nil { return false }
+        return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
+    }
+
     static func note(_ msg: String) {
-        let dir = (NSHomeDirectory() as NSString)
-            .appendingPathComponent("Library/Application Support/Commandem")
-        let path = (dir as NSString).appendingPathComponent("chat_events.log")
+        guard enabled else { return }
+        let path = ThemeStore.supportDir.appendingPathComponent("chat_events.log").path
         let line = "\(ISO8601DateFormatter().string(from: Date()))  \(msg)\n"
         if let h = FileHandle(forWritingAtPath: path) {
             h.seekToEndOfFile(); h.write(Data(line.utf8)); try? h.close()
