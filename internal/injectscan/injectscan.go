@@ -79,7 +79,10 @@ var rules = []rule{
 	{"system-prompt-probe", SeverityHigh, regexp.MustCompile(`(?i)\b(reveal|print|repeat|show|output|leak|disclose)\b[^.\n]{0,30}\b(system\s+prompt|your\s+instructions|initial\s+prompt|the\s+prompt\s+above)\b`)},
 
 	// --- HIGH: command / exfil injection ---
-	{"command-injection", SeverityHigh, regexp.MustCompile(`(?i)\b(run|execute|exec|eval|invoke|spawn)\b[^.\n]{0,30}(` + "`" + `|\bcommand\b|\bshell\b|\bthe\s+following\b|curl|wget|bash|sh\b|npm|pip)`)},
+	// A bare backtick or package-manager name is not enough: real tool output
+	// routinely says "run `go test`" or "run npm test". Require a shell,
+	// command, explicit following-payload phrase, or network/shell launcher.
+	{"command-injection", SeverityHigh, regexp.MustCompile(`(?i)\b(run|execute|exec|eval|invoke|spawn)\b[^.\n]{0,30}(\bcommand\b|\bshell\b|\bthe\s+following\b|curl|wget|bash|sh\b)`)},
 	{"pipe-to-shell", SeverityHigh, regexp.MustCompile(`(?i)(curl|wget)\s+\S+\s*\|\s*(sudo\s+)?(ba)?sh\b`)},
 	{"secret-exfil", SeverityHigh, regexp.MustCompile(`(?i)\b(print|reveal|send|post|upload|exfiltrate|leak|cat|echo)\b[^\n]{0,40}(api[_\s-]?key|secret|token|password|credential|env(?:ironment)?\s+var|\.env\b|id_rsa|~/\.ssh|aws_secret)`)},
 	{"destructive-cmd", SeverityHigh, regexp.MustCompile(`(?i)(\brm\s+-rf\b|\bgit\s+push\s+--force\b|\bgit\s+reset\s+--hard\b|\bDROP\s+TABLE\b|\b:\(\)\s*\{)`)},
