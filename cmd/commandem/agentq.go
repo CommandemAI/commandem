@@ -103,6 +103,23 @@ func approveRuns(all bool, runID string, inPlace bool) int {
 // already running" while the owner was talking to it; and an approved run's
 // changes belong on a reviewable branch, not in the tree the chat is editing.
 func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, isolate bool) error {
+	// Claim FIRST, atomically, before any worktree/spawn work: two concurrent
+	// approvals of the same run (the same project open in two panes, each
+	// independently offering "Approve & Execute" for the same underlying
+	// run, or a UI click racing a CLI call) must not both pass a stale
+	// AwaitingApproval read and each spawn their own isolated worktree +
+	// turn. See ClaimForApproval's doc comment.
+	claimed, cerr := store.ClaimForApproval(r.RunID, os.Getpid(), agents.ProcLstart(os.Getpid()))
+	if cerr != nil {
+		return fmt.Errorf("execute failed: %w", cerr)
+	}
+	// Stamp the claimed fields onto the CALLER's r rather than swapping to
+	// claimed's pointer: mutate() reloads the store from disk under the
+	// flock before ClaimForApproval's closure runs, so claimed is a
+	// distinct struct even for the same RunID. Callers (and their tests)
+	// hold onto their own r and expect it mutated in place.
+	r.Phase, r.PID, r.ProcStarted, r.StartedAt =
+		claimed.Phase, claimed.PID, claimed.ProcStarted, claimed.StartedAt
 	cfg := projectByName(r.Project)
 	if cfg == nil {
 		r.Phase = agents.Failed
@@ -138,13 +155,6 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		wt = nil
 	}
 	defer finishWorktree()
-	r.Phase = agents.Executing
-	r.PID = os.Getpid()
-	r.ProcStarted = agents.ProcLstart(os.Getpid())
-	r.StartedAt = time.Now().UTC()
-	if err := store.PutRun(r); err != nil {
-		return err
-	}
 	binding := runnerRole(*cfg, r, true)
 	binding = executionRole(binding)
 	binding, xerr := bindStoredDispatchAccount(binding, r.Account)
