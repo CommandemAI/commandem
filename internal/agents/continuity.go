@@ -57,14 +57,14 @@ const (
 // runs.go), tool-definition change, system-context change, compaction, and
 // resume of a session whose cache TTL has already lapsed.
 
-// All returns the defined continuity reasons in declaration order.
-func All() []ContinuityReason {
+// AllContinuityReasons returns the defined continuity reasons in declaration order.
+func AllContinuityReasons() []ContinuityReason {
 	return []ContinuityReason{ContinuityNone, ContinuityFork, ContinuityAgentSwitch, ContinuityModeFlip}
 }
 
 // Valid reports whether r is one of the defined continuity reasons.
 func (r ContinuityReason) Valid() bool {
-	for _, known := range All() {
+	for _, known := range AllContinuityReasons() {
 		if r == known {
 			return true
 		}
