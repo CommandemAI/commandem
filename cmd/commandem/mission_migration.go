@@ -92,6 +92,11 @@ func auditMissionRefs(projects []registry.ProjectConfig, apply bool) ([]missionR
 	resolvers := missionResolvers(projects)
 	findings := []missionRefFinding{}
 	applied := 0
+	if n, err := auditRoadmapDependencyRefs(projects, resolvers, apply, &findings); err != nil {
+		return findings, applied, err
+	} else {
+		applied += n
+	}
 	if n, err := auditAnchorMissionRefs(resolvers, apply, &findings); err != nil {
 		return findings, applied, err
 	} else {
@@ -109,6 +114,80 @@ func auditMissionRefs(projects []registry.ProjectConfig, apply bool) ([]missionR
 	}
 	sort.Slice(findings, func(i, j int) bool { return findings[i].Location < findings[j].Location })
 	return findings, applied, nil
+}
+
+// auditRoadmapDependencyRefs keeps the dependency writer boundary honest.
+// Durable references to projects absent from this machine are intentionally
+// accepted (Plan surfaces them as unresolved); refs into a locally registered
+// project must resolve, and legacy Project#N entries can be explicitly migrated.
+func auditRoadmapDependencyRefs(projects []registry.ProjectConfig, resolvers map[string]missionRefResolver, apply bool, findings *[]missionRefFinding) (int, error) {
+	applied := 0
+	for _, project := range projects {
+		release := func() {}
+		if apply {
+			var err error
+			release, err = registry.LockRoadmap(project.WorkingDir)
+			if err != nil {
+				return applied, fmt.Errorf("lock %s roadmap: %w", project.Name, err)
+			}
+		}
+		manifest, err := registry.LoadManifest(project.WorkingDir)
+		if err != nil {
+			release()
+			continue
+		}
+		changed := false
+		for missionIndex := range manifest.Missions {
+			mission := &manifest.Missions[missionIndex]
+			for dependencyIndex, raw := range mission.DependsOn {
+				location := fmt.Sprintf("%s:/mission/%d/depends_on/%d", registry.ManifestPath(project.WorkingDir), missionIndex, dependencyIndex)
+				ref, ok := roadmap.ParseRef(strings.TrimSpace(raw))
+				if !ok {
+					*findings = append(*findings, missionRefFinding{Project: project.Name, Location: location, Ref: raw, Error: "invalid Mission reference"})
+					continue
+				}
+				target, locallyRegistered := resolvers[ref.Project]
+				if !locallyRegistered {
+					if ref.ID == "" {
+						*findings = append(*findings, missionRefFinding{Project: project.Name, Location: location, Ref: raw, Error: "legacy reference cannot be canonicalized because the target project is not registered"})
+					}
+					continue
+				}
+				if target.loadErr != nil {
+					*findings = append(*findings, missionRefFinding{Project: project.Name, Location: location, Ref: raw, Error: fmt.Sprintf("target roadmap is unreadable: %v", target.loadErr)})
+					continue
+				}
+				if ref.ID != "" {
+					if _, ok := ref.Resolve(target.missions); !ok {
+						*findings = append(*findings, missionRefFinding{Project: project.Name, Location: location, Ref: raw, Error: "target Mission does not resolve"})
+					}
+					continue
+				}
+				canonical, ok := roadmap.CanonicalizeRef(ref.Project, ref.String(), target.missions)
+				finding := missionRefFinding{Project: project.Name, Location: location, Ref: raw}
+				if !ok {
+					finding.Error = fmt.Sprintf("Mission %d does not resolve", ref.N)
+					*findings = append(*findings, finding)
+					continue
+				}
+				finding.Replacement = canonical.String()
+				*findings = append(*findings, finding)
+				if apply {
+					mission.DependsOn[dependencyIndex] = canonical.String()
+					changed = true
+					applied++
+				}
+			}
+		}
+		if changed {
+			if err := registry.WriteMissions(project.WorkingDir, manifest.Missions); err != nil {
+				release()
+				return applied, fmt.Errorf("write %s roadmap dependencies: %w", project.Name, err)
+			}
+		}
+		release()
+	}
+	return applied, nil
 }
 
 func auditAnchorMissionRefs(resolvers map[string]missionRefResolver, apply bool, findings *[]missionRefFinding) (int, error) {
@@ -310,10 +389,10 @@ func cmdDoctorMissions(apply, asJSON bool) int {
 		return emitDoctorMissionsJSON(findings, applied, len(invalid), unresolved, apply)
 	}
 	if len(findings) == 0 {
-		fmt.Println("commandem: Mission references are durable; no legacy Project#N state found.")
+		fmt.Println("commandem: Mission references are durable and locally resolvable; no migration needed.")
 		return 0
 	}
-	fmt.Printf("commandem: %d legacy Mission reference(s) found; %d resolvable, %d unresolved.\n", len(findings), len(findings)-unresolved, unresolved)
+	fmt.Printf("commandem: %d Mission reference issue(s) found; %d migratable, %d unresolved.\n", len(findings), len(findings)-unresolved, unresolved)
 	for _, finding := range findings {
 		if finding.Error != "" {
 			fmt.Printf("[x] %s  %s  (%s)\n", finding.Location, finding.Ref, finding.Error)

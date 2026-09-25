@@ -99,3 +99,43 @@ func TestAttachedGatePrefersMissionRefThenDurableIDThenProjectDefault(t *testing
 		t.Fatalf("project default = %+v, %v", got, ok)
 	}
 }
+
+func TestAnnotateDependencyIssuesNamesMissingInvalidAndCrossProjectCycle(t *testing.T) {
+	cards := []MissionCard{
+		{Project: "A", ID: "m-11111111", Index: 1, DependsOn: []string{"B@m-22222222", "broken"}},
+		{Project: "B", ID: "m-22222222", Index: 1, DependsOn: []string{"A@m-11111111"}},
+		{Project: "C", ID: "m-33333333", Index: 1, DependsOn: []string{"D@m-44444444"}},
+	}
+	got := AnnotateDependencyIssues(cards)
+	if !containsString(got[0].DependencyIssues, "invalid dependency: broken") {
+		t.Fatalf("invalid ref not surfaced: %+v", got[0].DependencyIssues)
+	}
+	cycle := "dependency cycle: A@m-11111111 -> B@m-22222222 -> A@m-11111111"
+	if !containsString(got[0].DependencyIssues, cycle) || !containsString(got[1].DependencyIssues, cycle) {
+		t.Fatalf("cross-project cycle not attached to both members: A=%+v B=%+v", got[0].DependencyIssues, got[1].DependencyIssues)
+	}
+	if !containsString(got[2].DependencyIssues, "missing dependency: D@m-44444444") {
+		t.Fatalf("missing ref not surfaced: %+v", got[2].DependencyIssues)
+	}
+	if len(cards[0].DependencyIssues) != 0 {
+		t.Fatal("AnnotateDependencyIssues mutated its input")
+	}
+}
+
+func TestAnnotateDependencyIssuesLegacyRefSurvivesUnrelatedReorder(t *testing.T) {
+	cards := []MissionCard{
+		{Project: "P", ID: "m-aaaaaaaa", Index: 2, DependsOn: []string{"P#1"}},
+		{Project: "P", ID: "m-bbbbbbbb", Index: 1},
+	}
+	got := AnnotateDependencyIssues(cards)
+	if len(got[0].DependencyIssues) != 0 {
+		t.Fatalf("resolvable legacy ref was treated as broken: %+v", got[0].DependencyIssues)
+	}
+	// Durable refs resolve by id, independent of the target's display index.
+	cards[0].DependsOn = []string{"P@m-bbbbbbbb"}
+	cards[1].Index = 9
+	got = AnnotateDependencyIssues(cards)
+	if len(got[0].DependencyIssues) != 0 {
+		t.Fatalf("durable ref broke after reorder: %+v", got[0].DependencyIssues)
+	}
+}
