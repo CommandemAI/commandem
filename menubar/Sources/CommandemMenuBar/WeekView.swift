@@ -32,6 +32,7 @@ enum CommandemWeek {
         let title: String
         let status: String?
         let committed_at: String
+        let rolled_from: String?
         let missing: Bool?
         var id: String { ref }
     }
@@ -48,6 +49,16 @@ enum CommandemWeek {
         let graded: String?
         let finished_at: String
         var id: String { run_id ?? "\(project):\(finished_at):\(task)" }
+    }
+
+    struct Review: Decodable, Identifiable, Equatable {
+        let ref: String
+        let project: String
+        let mission: Int
+        let title: String
+        let status: String
+        let receipt: Finished?
+        var id: String { ref }
     }
 
     struct Usage: Decodable, Equatable {
@@ -81,6 +92,8 @@ enum CommandemWeek {
         let generated_at: String
         let needs_you: [CommandemInbox.Item]
         let committed: [Commitment]
+        let carryover: [Commitment]?
+        let review: [Review]?
         let candidates: [Mission]
         let finished: [Finished]
         let reminders: [HomeRemindersPanel.PReminder]
@@ -106,6 +119,8 @@ enum CommandemWeek {
     static func mutationArgs(ref: String, committed: Bool) -> [String] {
         ["week", committed ? "--uncommit" : "--commit", ref, "--json"]
     }
+
+    static let rolloverArgs = ["week", "--rollover", "--json"]
 
     static func workDraft(project: String, mission: Int, title: String) -> String {
         "Let's work on roadmap mission \(project)#\(mission): \(title)."
@@ -135,7 +150,7 @@ enum CommandemWeek {
 
 extension CommandemWeek.Commitment {
     private enum CodingKeys: String, CodingKey {
-        case ref, project, mission, legacyMission = "phase", title, status, committed_at, missing
+        case ref, project, mission, legacyMission = "phase", title, status, committed_at, rolled_from, missing
     }
 
     init(from decoder: Decoder) throws {
@@ -147,6 +162,7 @@ extension CommandemWeek.Commitment {
         title = try c.decode(String.self, forKey: .title)
         status = try c.decodeIfPresent(String.self, forKey: .status)
         committed_at = try c.decode(String.self, forKey: .committed_at)
+        rolled_from = try c.decodeIfPresent(String.self, forKey: .rolled_from)
         missing = try c.decodeIfPresent(Bool.self, forKey: .missing)
     }
 }
@@ -198,6 +214,10 @@ struct WeekView: View {
                         }
                         needsYou(snapshot.needs_you)
                         committed(snapshot.committed)
+                        if !(snapshot.carryover ?? []).isEmpty {
+                            carryover(snapshot.carryover ?? [])
+                        }
+                        weeklyReview(snapshot.review ?? [])
                         agentReady(snapshot.candidates.filter { !committedRefs.contains($0.ref) })
                         finished(snapshot.finished)
                         capacity(snapshot.usage.rows)
@@ -308,7 +328,8 @@ struct WeekView: View {
                         .foregroundStyle(item.missing == true ? StatusPalette.warn : Color.accentColor)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(item.title).font(.callout).lineLimit(2)
-                        Text("\(item.ref) · \(item.missing == true ? "mission moved or missing" : item.status ?? "planned")")
+                        Text(([item.ref, item.missing == true ? "mission moved or missing" : item.status ?? "planned"]
+                            + (item.rolled_from.map { ["rolled from \($0)"] } ?? [])).joined(separator: " · "))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -322,6 +343,91 @@ struct WeekView: View {
             }
         }
         .weekCard()
+    }
+
+    private func carryover(_ items: [CommandemWeek.Commitment]) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(alignment: .firstTextBaseline, spacing: 7) {
+                Image(systemName: "arrow.forward.to.line").foregroundStyle(StatusPalette.warn)
+                Text("Carry forward").font(.headline)
+                Text("\(items.count)").font(.caption2.monospacedDigit())
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(StatusPalette.warn.opacity(0.14), in: Capsule())
+                Text("Unfinished commitments from the prior ISO week")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer()
+                Button("Roll all forward") { Task { await rollover() } }
+                    .controlSize(.small).disabled(loading)
+            }
+            ForEach(Array(items.prefix(8))) { item in
+                HStack(spacing: Space.sm) {
+                    Image(systemName: "circle.dashed").foregroundStyle(StatusPalette.warn)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title).font(.callout).lineLimit(2)
+                        Text("\(item.ref) · \(item.status ?? "unfinished")")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Button("Open") { onOpenMission(item.project, item.mission) }
+                        .controlSize(.small)
+                }
+            }
+        }
+        .weekCard()
+    }
+
+    private func weeklyReview(_ items: [CommandemWeek.Review]) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            sectionHeader("Evidence review", count: items.count, icon: "checkmark.seal.text.page",
+                          subtitle: "Every commitment names what its completion evidence proves")
+            if items.isEmpty { emptyLine("Commit work to Week to review its outcome here.") }
+            ForEach(Array(items.prefix(12))) { item in
+                HStack(spacing: Space.sm) {
+                    Image(systemName: reviewIcon(item.status)).foregroundStyle(reviewColor(item.status))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title).font(.callout).lineLimit(2)
+                        Text(reviewDetail(item))
+                            .font(.caption2).foregroundStyle(item.status == "unverified" ? StatusPalette.warn : .secondary)
+                    }
+                    Spacer()
+                    Button("Mission") { onOpenMission(item.project, item.mission) }.controlSize(.small)
+                        .disabled(item.status == "missing")
+                    if let runID = item.receipt?.run_id, !runID.isEmpty {
+                        Button(ProductWorkspace.replay.title) { onOpenReceipt(runID) }.controlSize(.small)
+                    }
+                }
+                .padding(.vertical, 3)
+            }
+        }
+        .weekCard()
+    }
+
+    private func reviewIcon(_ status: String) -> String {
+        switch status {
+        case "verified": return "checkmark.seal.fill"
+        case "unverified": return "exclamationmark.triangle.fill"
+        case "missing": return "questionmark.diamond.fill"
+        default: return "circle.dashed"
+        }
+    }
+
+    private func reviewColor(_ status: String) -> Color {
+        switch status {
+        case "verified": return StatusPalette.good
+        case "unverified", "missing": return StatusPalette.warn
+        default: return Color.accentColor
+        }
+    }
+
+    private func reviewDetail(_ item: CommandemWeek.Review) -> String {
+        switch item.status {
+        case "verified":
+            return "Verified by receipt \(item.receipt?.run_id ?? "unknown")" +
+                (item.receipt?.branch.map { " · \($0)" } ?? "")
+        case "unverified": return "Done in the roadmap · no exact receipt is linked"
+        case "missing": return "Mission moved or no longer resolves"
+        default: return "Unfinished · remains committed until you remove or complete it"
+        }
     }
 
     private func agentReady(_ items: [CommandemWeek.Mission]) -> some View {
@@ -448,6 +554,20 @@ struct WeekView: View {
         }
         snapshot = next
         model.flash(committed ? "Removed \(ref) from Week." : "Committed \(ref) to Week.")
+    }
+
+    @MainActor private func rollover() async {
+        loading = true
+        defer { loading = false }
+        let result = await CommandemExec.capture(
+            commandemPath: model.commandemPath, CommandemWeek.rolloverArgs, timeout: 35)
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let next = decodeJSON(CommandemWeek.Snapshot.self, from: data, context: "week rollover") else {
+            model.flash(result.stderr.isEmpty ? "Couldn't roll Week commitments forward." : result.stderr)
+            return
+        }
+        snapshot = next
+        model.flash("Rolled unfinished commitments into \(next.week).")
     }
 }
 

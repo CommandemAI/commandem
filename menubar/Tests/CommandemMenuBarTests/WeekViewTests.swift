@@ -8,6 +8,8 @@ final class WeekViewTests: XCTestCase {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",
           "needs_you":[],
           "committed":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"now","committed_at":"2026-09-19T12:00:00Z"}],
+          "carryover":[{"ref":"Commandem#506","project":"Commandem","mission":506,"title":"Carry","status":"next","committed_at":"2026-09-12T12:00:00Z"}],
+          "review":[{"ref":"Commandem#505","project":"Commandem","mission":505,"title":"Week","status":"verified","receipt":{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","run_id":"run-week-1","finished_at":"2026-09-19T11:00:00Z"}}],
           "candidates":[{"project":"Pathem","working_dir":"/tmp/p","id":"m-12abcdef","index":12,"title":"Ship","status":"next"}],
           "finished":[{"project":"Commandem","task":"Build Week","kind":"autopilot","reason":"completed","run_id":"run-week-1","branch":"agent/codex","roadmap_refs":["Commandem#505"],"finished_at":"2026-09-19T11:00:00Z"}],
           "reminders":[],
@@ -25,6 +27,9 @@ final class WeekViewTests: XCTestCase {
         XCTAssertEqual(snapshot.finished.first?.run_id, "run-week-1")
         XCTAssertEqual(snapshot.finished.first?.branch, "agent/codex")
         XCTAssertEqual(snapshot.finished.first?.roadmap_refs, ["Commandem#505"])
+        XCTAssertEqual(snapshot.carryover?.first?.ref, "Commandem#506")
+        XCTAssertEqual(snapshot.review?.first?.status, "verified")
+        XCTAssertEqual(snapshot.review?.first?.receipt?.run_id, "run-week-1")
         XCTAssertEqual(snapshot.usage.rows.first?.amount_usd, 2.5)
         XCTAssertEqual(snapshot.digest.total_commits, 21)
     }
@@ -34,6 +39,7 @@ final class WeekViewTests: XCTestCase {
                        ["week", "--commit", "Commandem#505", "--json"])
         XCTAssertEqual(CommandemWeek.mutationArgs(ref: "Commandem#505", committed: true),
                        ["week", "--uncommit", "Commandem#505", "--json"])
+        XCTAssertEqual(CommandemWeek.rolloverArgs, ["week", "--rollover", "--json"])
     }
 
     func testLegacyPhaseCommitmentStillDecodes() throws {
