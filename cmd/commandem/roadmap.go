@@ -334,6 +334,10 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	case addTitle != "":
 		due, _ := cmd.Flags().GetString("due")
 		mission := registry.Mission{Title: addTitle, Status: normStatus(status, "next"), Note: note, Due: due}
+		if err := applyMissionPlanningFlags(cmd, &mission); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: planning fields: %v\n", err)
+			return 2
+		}
 		if cmd.Flags().Changed("supports") {
 			mission.Campaign = resolveCampaignRef(supports, campaigns)
 		}
@@ -386,6 +390,10 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 		}
 		if cmd.Flags().Changed("supports") {
 			missions[i].Campaign = resolveCampaignRef(supports, campaigns)
+		}
+		if err := applyMissionPlanningFlags(cmd, &missions[i]); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: planning fields: %v\n", err)
+			return 2
 		}
 		// Task sub-items on this mission.
 		if addTask, _ := cmd.Flags().GetString("add-task"); addTask != "" {
@@ -557,6 +565,7 @@ func roadmapMutationRequested(cmd *cobra.Command) bool {
 		"add", "set", "rm", "move", "to", "status", "note", "title",
 		"add-task", "toggle-task", "cycle-task", "task-state", "rm-task",
 		"add-comment", "rm-comment", "supports", "due", "design", "approve-design",
+		"priority", "estimate", "planned-start", "planned-end", "depends-on",
 		"add-campaign", "set-campaign", "rm-campaign", "campaign-title", "why",
 		// Compatibility aliases still mutate the same canonical roadmap.
 		"add-milestone", "set-milestone", "rm-milestone", "milestone-title",
@@ -567,6 +576,116 @@ func roadmapMutationRequested(cmd *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+func applyMissionPlanningFlags(cmd *cobra.Command, mission *registry.Mission) error {
+	if cmd.Flags().Changed("priority") {
+		raw, _ := cmd.Flags().GetString("priority")
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			mission.Priority = nil
+		} else {
+			value, err := strconv.Atoi(raw)
+			if err != nil {
+				return fmt.Errorf("--priority wants an integer or an empty value to clear")
+			}
+			mission.Priority = &value
+		}
+	}
+	if cmd.Flags().Changed("estimate") {
+		raw, _ := cmd.Flags().GetString("estimate")
+		raw = strings.ToUpper(strings.TrimSpace(raw))
+		switch raw {
+		case "", "XS", "S", "M", "L", "XL":
+			mission.Estimate = raw
+		default:
+			return fmt.Errorf("--estimate wants XS, S, M, L, XL, or an empty value to clear")
+		}
+	}
+	for _, field := range []struct {
+		flag   string
+		target *string
+	}{
+		{flag: "planned-start", target: &mission.PlannedStart},
+		{flag: "planned-end", target: &mission.PlannedEnd},
+	} {
+		flag, target := field.flag, field.target
+		if !cmd.Flags().Changed(flag) {
+			continue
+		}
+		raw, _ := cmd.Flags().GetString(flag)
+		raw = strings.TrimSpace(raw)
+		if raw != "" {
+			if _, err := time.Parse("2006-01-02", raw); err != nil {
+				return fmt.Errorf("--%s wants YYYY-MM-DD or an empty value to clear", flag)
+			}
+		}
+		*target = raw
+	}
+	if mission.PlannedStart != "" && mission.PlannedEnd != "" && mission.PlannedEnd < mission.PlannedStart {
+		return fmt.Errorf("planned end %s precedes planned start %s", mission.PlannedEnd, mission.PlannedStart)
+	}
+	if cmd.Flags().Changed("depends-on") {
+		rawRefs, _ := cmd.Flags().GetStringSlice("depends-on")
+		refs := make([]string, 0, len(rawRefs))
+		seen := make(map[string]bool)
+		for _, raw := range rawRefs {
+			raw = strings.TrimSpace(raw)
+			if raw == "" {
+				continue
+			}
+			canonical, warning, err := canonicalPlanningDependency(raw)
+			if err != nil {
+				return err
+			}
+			if warning != "" {
+				fmt.Fprintf(os.Stderr, "commandem: planning dependency %s: %s\n", canonical, warning)
+			}
+			if !seen[canonical] {
+				seen[canonical] = true
+				refs = append(refs, canonical)
+			}
+		}
+		mission.DependsOn = refs
+	}
+	return nil
+}
+
+func canonicalPlanningDependency(raw string) (canonical, warning string, err error) {
+	ref, ok := roadmap.ParseRef(raw)
+	if !ok {
+		return "", "", fmt.Errorf("invalid --depends-on reference %q (want Project@m-xxxxxxxx or legacy Project#N)", raw)
+	}
+	configs, loadErr := registry.Load()
+	if loadErr != nil {
+		if ref.ID != "" {
+			return ref.String(), "local registry unavailable; stored durable ref without validation", nil
+		}
+		return "", "", fmt.Errorf("resolve legacy dependency %q: %w", raw, loadErr)
+	}
+	for _, cfg := range configs {
+		if cfg.Name != ref.Project {
+			continue
+		}
+		manifest, loadErr := registry.LoadManifest(cfg.WorkingDir)
+		if loadErr != nil {
+			if ref.ID != "" {
+				return ref.String(), "target manifest unavailable; stored durable ref without validation", nil
+			}
+			return "", "", fmt.Errorf("resolve legacy dependency %q: %w", raw, loadErr)
+		}
+		if canonical, ok := roadmap.CanonicalizeRef(cfg.Name, ref.String(), manifest.Missions); ok {
+			return canonical.String(), "", nil
+		}
+		if ref.ID != "" {
+			return ref.String(), "target Mission is not present locally; stored durable ref as an explicit unresolved dependency", nil
+		}
+		return "", "", fmt.Errorf("legacy dependency %q does not resolve in project %s", raw, cfg.Name)
+	}
+	if ref.ID != "" {
+		return ref.String(), "target project is not registered locally; stored durable ref without validation", nil
+	}
+	return "", "", fmt.Errorf("legacy dependency %q cannot be canonicalized because project %s is not registered locally", raw, ref.Project)
 }
 
 // mergeSharedMissions layers a project's own missions beneath a shared base: the
