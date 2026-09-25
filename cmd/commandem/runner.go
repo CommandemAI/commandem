@@ -386,6 +386,13 @@ func queuedClaudeSessionAvailable(agent, accountHome, workingDir, sessionID stri
 	return ok
 }
 
+func runnerPlanningContext(ctx context.Context, agent string) context.Context {
+	if agent == "claude" {
+		return agents.WithWriteConfinement(ctx)
+	}
+	return ctx
+}
+
 // Inject the provider boundary so receipt outcomes can be checked without paid turns.
 func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run *agents.AgentRun, logf func(string, ...any), autoExec bool, useWorktree bool, globalVerify string,
 	plan func(context.Context, string, string, string, string, int) (string, float64, error),
@@ -504,23 +511,29 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	runDir := cfg.WorkingDir
 	primaryBinding := binding
 	planFor := func(active roleRow, task string) (string, float64, error) {
+		// Claude's permission-mode=plan is a UI/tool policy, not a kernel
+		// write boundary: Bash can still mutate files. Runner planning is a
+		// read-only phase, so confine this one provider process tree before it
+		// can touch the primary checkout. The context-scoped switch is safe
+		// with concurrent runner workers (unlike a process-wide env var).
+		planCtx := runnerPlanningContext(ctx, active.Agent)
 		activeEffort := active.Effort
 		if activeEffort == "" {
 			activeEffort = run.Effort
 		}
 		if active.Agent == primaryBinding.Agent && active.Account == primaryBinding.Account {
-			return plan(ctx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
+			return plan(planCtx, runDir, task, active.Model, activeEffort, resolveMemLimit(cfg))
 		}
 		activeAdapter, activeErr := resolveAutopilotAgent(active.Agent)
 		if activeErr != nil {
 			return "", 0, activeErr
 		}
 		if activeAdapter != nil {
-			out, _, cost, err := agents.PlanAgentTurnWithAccount(ctx, activeAdapter, cfg.Name, runDir,
+			out, _, cost, err := agents.PlanAgentTurnWithAccount(planCtx, activeAdapter, cfg.Name, runDir,
 				active.Model, activeEffort, task, active.Account, active.accountHome)
 			return out, cost, err
 		}
-		return agents.PlanWithAccount(ctx, runDir, task, active.Model, activeEffort,
+		return agents.PlanWithAccount(planCtx, runDir, task, active.Model, activeEffort,
 			resolveMemLimit(cfg), active.Account, active.accountHome)
 	}
 	executeFor := func(active roleRow, task, resume string) (string, string, float64, error) {
@@ -691,13 +704,13 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				if super.accountHome == "" {
 					guidance, _, perr = planFor(super, run.Task+"\n\nESCALATE: "+question)
 				} else {
-					guidance, _, perr = agents.PlanWithAccount(ctx, runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg), super.Account, super.accountHome)
+					guidance, _, perr = agents.PlanWithAccount(runnerPlanningContext(ctx, super.Agent), runDir, run.Task+"\n\nESCALATE: "+question, super.Model, super.Effort, resolveMemLimit(cfg), super.Account, super.accountHome)
 				}
 			} else if perr == nil {
 				var a agents.TurnAgent
 				a, perr = resolveAutopilotAgent(super.Agent)
 				if perr == nil {
-					guidance, _, _, perr = agents.PlanAgentTurnWithAccount(ctx, a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question, super.Account, super.accountHome)
+					guidance, _, _, perr = agents.PlanAgentTurnWithAccount(runnerPlanningContext(ctx, super.Agent), a, cfg.Name, runDir, super.Model, super.Effort, run.Task+"\n\n"+question, super.Account, super.accountHome)
 				}
 			}
 			if perr == nil {
