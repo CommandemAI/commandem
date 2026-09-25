@@ -14,6 +14,74 @@ import XCTest
 @MainActor
 final class CommandemModelTests: XCTestCase {
 
+    // 2026-09-25 owner report: opening a project from Notifications to
+    // approve its plan never returned to whatever was open before --
+    // Commandem had no "remember where I was" concept at all. These pin the
+    // arm/restore/cancel state machine that fixes it, and the notification
+    // open helper that arms it.
+
+    func testNotificationRestoreActionArmsThenRestores() {
+        // Not yet armed, target still needs approval: arm, don't restore.
+        XCTAssertEqual(
+            CommandemModel.notificationRestoreAction(armed: false, needsApproval: true, selectionMatchesTarget: true),
+            .arm)
+        // Armed, still needs approval: keep waiting.
+        XCTAssertEqual(
+            CommandemModel.notificationRestoreAction(armed: true, needsApproval: true, selectionMatchesTarget: true),
+            .none)
+        // Armed, no longer needs approval: fire.
+        XCTAssertEqual(
+            CommandemModel.notificationRestoreAction(armed: true, needsApproval: false, selectionMatchesTarget: true),
+            .restore)
+        // NOT armed, already doesn't need approval (never observed pending):
+        // do nothing -- this is the guard against restoring before the
+        // snapshot even loads the target's real phase.
+        XCTAssertEqual(
+            CommandemModel.notificationRestoreAction(armed: false, needsApproval: false, selectionMatchesTarget: true),
+            .none)
+    }
+
+    func testNotificationRestoreActionCancelsWhenUserNavigatedAway() {
+        // Regardless of armed/needsApproval, the user leaving the target on
+        // their own always cancels rather than yanking them back later.
+        for armed in [false, true] {
+            for needsApproval in [false, true] {
+                XCTAssertEqual(
+                    CommandemModel.notificationRestoreAction(
+                        armed: armed, needsApproval: needsApproval, selectionMatchesTarget: false),
+                    .cancel)
+            }
+        }
+    }
+
+    func testNavigateFromNotificationCapturesSelectionOnce() {
+        let model = CommandemModel()
+        model.navigateFromNotification(to: "alpha", currentSelection: "home")
+        XCTAssertEqual(model.preNotificationSelection, "home")
+        XCTAssertEqual(model.preNotificationRestoreTarget, "alpha")
+        XCTAssertEqual(model.pendingNavigation, "alpha")
+        XCTAssertFalse(model.preNotificationArmed)
+
+        // A second notification open before the first resolves re-targets
+        // the arm but keeps the ORIGINAL pre-notification selection -- a
+        // chain of notification hops still lands back at the true start.
+        model.preNotificationArmed = true
+        model.navigateFromNotification(to: "beta", currentSelection: "alpha")
+        XCTAssertEqual(model.preNotificationSelection, "home")
+        XCTAssertEqual(model.preNotificationRestoreTarget, "beta")
+        XCTAssertFalse(model.preNotificationArmed, "re-targeting must re-arm from scratch")
+    }
+
+    func testCancelNotificationRestoreClearsAllThreeFields() {
+        let model = CommandemModel()
+        model.navigateFromNotification(to: "alpha", currentSelection: "home")
+        model.preNotificationArmed = true
+        model.cancelNotificationRestore()
+        XCTAssertNil(model.preNotificationSelection)
+        XCTAssertNil(model.preNotificationRestoreTarget)
+        XCTAssertFalse(model.preNotificationArmed)
+    }
+
     func testApprovalItemDecodesFromStreamShape() {
         let json = #"{"id":"tu1","project":"commandem","tool":"Bash","preview":"go test ./..."}"#
         let item = try! JSONDecoder().decode(
