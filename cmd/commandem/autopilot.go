@@ -17,6 +17,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/capbroker"
 	"github.com/Scarcrux/commandem/internal/continuation"
+	"github.com/Scarcrux/commandem/internal/evaluator"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/orchestrate"
 	"github.com/Scarcrux/commandem/internal/policy"
@@ -66,6 +67,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	pristineTests, _ := cmd.Flags().GetBool("pristine-tests")
 	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
 	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
+	evaluatorAgent, _ := cmd.Flags().GetString("evaluator-agent")
+	evaluatorAccount, _ := cmd.Flags().GetString("evaluator-account")
+	evaluatorModel, _ := cmd.Flags().GetString("evaluator-model")
+	evaluatorEffort, _ := cmd.Flags().GetString("evaluator-effort")
 	useSeed, _ := cmd.Flags().GetBool("seed")
 	allowWeb, _ := cmd.Flags().GetBool("allow-web")
 	allowStr, _ := cmd.Flags().GetString("allow")
@@ -130,6 +135,34 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
+	}
+	if reviewerPrompt != "" && evaluatorAgent != "" {
+		fmt.Fprintln(os.Stderr, "commandem: --reviewer-prompt and --evaluator-agent are alternative reviewer gates; choose one.")
+		return 2
+	}
+	if evaluatorAgent == "" && (cmd.Flags().Changed("evaluator-account") || cmd.Flags().Changed("evaluator-model") || cmd.Flags().Changed("evaluator-effort")) {
+		fmt.Fprintln(os.Stderr, "commandem: --evaluator-account, --evaluator-model, and --evaluator-effort require --evaluator-agent.")
+		return 2
+	}
+	var evaluatorProvider evaluator.Querier
+	var evaluatorIdentity evaluator.Identity
+	if evaluatorAgent != "" {
+		evaluatorSeat := resolveRunRole(*cfg, resolveTaskRole(*cfg, "review"), evaluatorAgent, evaluatorModel)
+		if evaluatorEffort != "" {
+			evaluatorSeat.Effort = evaluatorEffort
+		}
+		evaluatorSeat, err = bindDispatchAccount(evaluatorSeat, evaluatorAccount)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: evaluator:", err)
+			return 2
+		}
+		evaluatorProvider, evaluatorIdentity, err = prepareIndependentEvaluator(*cfg, evaluatorSeat)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+		fmt.Fprintf(os.Stderr, "commandem: independent evaluator -> %s/%s account=%s effort=%s; one fresh extra model call per completion claim, and evaluator errors reject completion.\n",
+			evaluatorSeat.Agent, evaluatorSeat.Model, evaluatorSeat.Account, evaluatorSeat.Effort)
 	}
 	orderedFallbacks, err := resolveLimitFallbacks(binding, limitRule.Failover)
 	if err != nil {
@@ -478,6 +511,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			}
 			return false, resp
 		}
+	}
+	if evaluatorProvider != nil {
+		hooks.Reviewer = independentEvaluatorReviewer(evaluatorProvider, evaluatorIdentity, capturedGoal)
 	}
 
 	// Record the run as in-flight so a concurrent `commandem status` sees it.

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/evaluator"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
@@ -68,6 +69,48 @@ func TestRunIndependentEvaluationRefusesResolutionAndAvailabilityFailures(t *tes
 			_, err := runIndependentEvaluation(registry.ProjectConfig{}, roleRow{Agent: "claude"}, "goal", "evidence")
 			if err == nil || !strings.Contains(err.Error(), tt.want) {
 				t.Fatalf("error = %v, want containing %q", err, tt.want)
+			}
+		})
+	}
+}
+
+func TestIndependentEvaluatorReviewerPassRejectAndError(t *testing.T) {
+	id := evaluator.Identity{Provider: "codex", Account: "judge"}
+	for _, tt := range []struct {
+		name     string
+		response string
+		wantOK   bool
+		want     string
+	}{
+		{name: "pass", response: `{"pass":true,"reasoning":"complete"}`, wantOK: true},
+		{name: "reject", response: `{"pass":false,"reasoning":"missing integration proof"}`, want: "missing integration proof"},
+		{name: "error fails closed", response: `{"reasoning":"no verdict"}`, want: "completion was not accepted"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &evaluatorProviderFixture{available: true, response: tt.response}
+			ok, feedback := independentEvaluatorReviewer(p, id, "goal")("worker says done")
+			if ok != tt.wantOK || (tt.want != "" && !strings.Contains(feedback, tt.want)) || p.calls != 1 {
+				t.Fatalf("review = %v, %q calls=%d", ok, feedback, p.calls)
+			}
+		})
+	}
+}
+
+func TestAutopilotEvaluatorFlagsRequireAnAgentAndDoNotStackReviewers(t *testing.T) {
+	roleFixture(t, "")
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{name: "orphan account", args: []string{"--evaluator-account", "judge"}, want: "require --evaluator-agent"},
+		{name: "two reviewer gates", args: []string{"--reviewer-prompt", "check", "--evaluator-agent", "local"}, want: "alternative reviewer gates"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			args := append([]string{"autopilot", "role-fixture", "goal", "--yes"}, tt.args...)
+			code, _, diag := roleVerb(t, args...)
+			if code != 2 || !strings.Contains(diag, tt.want) {
+				t.Fatalf("code=%d diag=%q, want %q", code, diag, tt.want)
 			}
 		})
 	}

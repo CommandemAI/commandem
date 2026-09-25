@@ -589,6 +589,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("auto-merge", false, "After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.")
 				fs.Bool("read-only", false, "Inspection-only contract: capture HEAD, then fail on committed, staged, unstaged, or untracked divergence.")
 				fs.String("reviewer-prompt", "", "Run a second LLM pass after the model claims done: the reviewer must reply YES or explain what is missing. Useful when a shell --verify is not practical.")
+				fs.String("evaluator-agent", "", "Gate completion with one fresh independent evaluator turn from this provider (off by default; adds model usage).")
+				fs.String("evaluator-account", "", "Named evaluator Profile (requires --evaluator-agent; unknown names fail before the worker starts).")
+				fs.String("evaluator-model", "", "Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default).")
+				fs.String("evaluator-effort", "", "Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default).")
 				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`.")
 			}, cmdAutopilot)),
 		withProjectCompletion(leafCobra("nudge [flags] <pattern> [\"message\"]",

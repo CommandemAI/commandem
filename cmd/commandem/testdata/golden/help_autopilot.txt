@@ -15,6 +15,10 @@ Flags:
       --continue string                  Custom continuation prompt (default nudges toward the goal).
       --detach commandem queue --watch   Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with commandem queue --watch, stop with `commandem kill`.
       --effort string                    Reasoning effort for the chosen agent (empty = its default).
+      --evaluator-account string         Named evaluator Profile (requires --evaluator-agent; unknown names fail before the worker starts).
+      --evaluator-agent string           Gate completion with one fresh independent evaluator turn from this provider (off by default; adds model usage).
+      --evaluator-effort string          Evaluator reasoning effort (requires --evaluator-agent; empty uses the review-role binding/provider default).
+      --evaluator-model string           Evaluator model override (requires --evaluator-agent; empty uses the review-role binding/provider default).
       --failover strings                 This run only: narrow the project's declared failover chain to these links (dropping is allowed, adding an undeclared link is refused). Pass an empty value to disable failover for this run.
       --force                            Run even if the project's checks are failing.
   -h, --help                             help for autopilot
