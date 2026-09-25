@@ -7854,6 +7854,10 @@ unit_kind = "task"
   campaign = "Make unattended execution provably safe"
   issue = 0
 
+  [[mission.comment]]
+    text = "First slice landed: internal/evaluator/evaluator.go (BuildEvaluationPrompt, ParseVerdict) + internal/evaluator/evaluator_test.go. Pure functions only -- BuildEvaluationPrompt composes an independent-read grading prompt (goal + diff summary, strict JSON {pass,reasoning} contract mirroring review_structured.go's structuredReviewPrompt convention), ParseVerdict decodes it defensively via a *bool wire field so a malformed or pass-less response returns a non-nil error rather than silently defaulting to pass=true. 7 subtests passing (go build/vet clean). Wiring into the live TurnFunc loop (internal/autopilot) and a CLI flag are a later slice, per the mission note."
+    at = "2026-09-25T13:20:00Z"
+
 [[mission]]
   id = "m-3b16897d"
   title = "Mechanical test-file protection under autopilot --sandbox (prevent tampering, not just measure it)"
