@@ -922,8 +922,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	// Verify gate: per-task VerifyCmd takes precedence over the global flag.
 	if effectiveVerify != "" {
-		vc := exec.CommandContext(ctx, "sh", "-c", effectiveVerify)
-		vc.Dir = runDir
+		vc := gateCommand(ctx, runDir, effectiveVerify)
 		vout, verr := vc.CombinedOutput()
 		if verr != nil {
 			if wt != nil {

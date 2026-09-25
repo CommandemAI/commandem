@@ -414,8 +414,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	hooks.Reseed = func(sessionID string) string { return seeder.SeedForNextTurn(ctx, sessionID) }
 	if untilStr != "" {
 		hooks.GoalMet = func() bool {
-			execCmd := exec.CommandContext(ctx, "sh", "-c", untilStr)
-			execCmd.Dir = runDir
+			execCmd := gateCommand(ctx, runDir, untilStr)
 			return execCmd.Run() == nil // exit 0 == goal satisfied
 		}
 	}
@@ -428,8 +427,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// Score the code, not the scorer: revert any test the run edited
 			// before the check runs (no-op unless --pristine-tests).
 			restorePristineTests()
-			c := exec.CommandContext(ctx, "sh", "-c", verifyCmd)
-			c.Dir = runDir
+			c := gateCommand(ctx, runDir, verifyCmd)
 			out, err := c.CombinedOutput()
 			if err != nil {
 				return false, string(out)
