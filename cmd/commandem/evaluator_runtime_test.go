@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/evaluator"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -92,7 +93,7 @@ func TestIndependentEvaluatorReviewerPassRejectAndError(t *testing.T) {
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p := &evaluatorProviderFixture{available: true, response: tt.response}
-			ok, feedback := independentEvaluatorReviewer(p, id, "goal", nil)("worker says done")
+			ok, feedback := independentEvaluatorReviewer(p, id, "goal", nil, nil)("worker says done")
 			if ok != tt.wantOK || (tt.want != "" && !strings.Contains(feedback, tt.want)) || p.calls != 1 {
 				t.Fatalf("review = %v, %q calls=%d", ok, feedback, p.calls)
 			}
@@ -104,7 +105,7 @@ func TestIndependentEvaluatorReviewerUsesCollectedEvidence(t *testing.T) {
 	p := &capturingEvaluatorProvider{response: `{"pass":true,"reasoning":"complete"}`}
 	ok, feedback := independentEvaluatorReviewer(p, evaluator.Identity{Provider: "fixture"}, "goal", func(lastText string) evaluator.Evidence {
 		return evaluator.Evidence{WorkerFinal: lastText, Diff: "one.go changed", Gate: "tests passed", Receipt: "run_id: run-1"}
-	})("worker says done")
+	}, nil)("worker says done")
 	if !ok || feedback != "" {
 		t.Fatalf("review = %v, %q", ok, feedback)
 	}
@@ -112,6 +113,34 @@ func TestIndependentEvaluatorReviewerUsesCollectedEvidence(t *testing.T) {
 		if !strings.Contains(p.prompt, want) {
 			t.Fatalf("evaluator prompt missing %q:\n%s", want, p.prompt)
 		}
+	}
+}
+
+func TestIndependentEvaluatorReviewerRecordsPassRejectAndError(t *testing.T) {
+	for _, tt := range []struct {
+		name     string
+		response string
+		status   string
+		hasPass  bool
+	}{
+		{name: "pass", response: `{"pass":true,"reasoning":"proof is sufficient"}`, status: "passed", hasPass: true},
+		{name: "reject", response: `{"pass":false,"reasoning":"missing proof"}`, status: "rejected", hasPass: true},
+		{name: "malformed", response: `{"reasoning":"missing verdict"}`, status: "error"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			p := &evaluatorProviderFixture{available: true, response: tt.response}
+			var receipt agents.EvaluationReceipt
+			independentEvaluatorReviewer(p, evaluator.Identity{Provider: "codex", Account: "judge"}, "goal", nil,
+				func(result evaluator.Result, err error) {
+					receipt = buildEvaluationReceipt(result, err, []string{"git:base"})
+				})("worker says done")
+			if receipt.Status != tt.status || (receipt.Pass != nil) != tt.hasPass || receipt.Provider != "codex" || receipt.Account != "judge" {
+				t.Fatalf("receipt = %+v", receipt)
+			}
+			if receipt.PromptSHA256 == "" || receipt.EvaluatedAt.IsZero() || len(receipt.EvidenceRefs) != 1 {
+				t.Fatalf("receipt lost evidence identity: %+v", receipt)
+			}
+		})
 	}
 }
 

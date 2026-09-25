@@ -88,7 +88,7 @@ func TestEvaluateUsesOneFreshQueryAndRetainsIdentity(t *testing.T) {
 	if !strings.Contains(q.prompt, "ORIGINAL GOAL:\nship it") || !strings.Contains(q.prompt, "<<<UNTRUSTED_BEGIN>>>\none file changed") {
 		t.Fatalf("query lost evaluation inputs: %s", q.prompt)
 	}
-	if got.Identity != id || !got.Verdict.Pass || got.Raw != q.response {
+	if got.Identity != id || !got.Verdict.Pass || got.Raw != q.response || !strings.HasPrefix(got.PromptSHA256, "sha256:") {
 		t.Fatalf("result lost identity or verdict: %+v", got)
 	}
 }

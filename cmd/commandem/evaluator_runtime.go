@@ -3,16 +3,21 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/evaluator"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
 // resolveEvaluatorLLM is injectable so the Profile/model/effort handoff is
@@ -48,13 +53,16 @@ func runIndependentEvaluation(cfg registry.ProjectConfig, seat roleRow, goal, ev
 	return evaluator.Evaluate(provider, identity, goal, evidence)
 }
 
-func independentEvaluatorReviewer(provider evaluator.Querier, identity evaluator.Identity, goal string, collect func(string) evaluator.Evidence) func(string) (bool, string) {
+func independentEvaluatorReviewer(provider evaluator.Querier, identity evaluator.Identity, goal string, collect func(string) evaluator.Evidence, record func(evaluator.Result, error)) func(string) (bool, string) {
 	return func(lastText string) (bool, string) {
 		evidence := evaluator.Evidence{WorkerFinal: lastText}
 		if collect != nil {
 			evidence = collect(lastText)
 		}
 		result, err := evaluator.Evaluate(provider, identity, goal, evaluator.BuildEvidence(evidence))
+		if record != nil {
+			record(result, err)
+		}
 		if err != nil {
 			return false, "Independent evaluator error; completion was not accepted: " + err.Error()
 		}
@@ -62,6 +70,43 @@ func independentEvaluatorReviewer(provider evaluator.Querier, identity evaluator
 			return false, result.Verdict.Reasoning
 		}
 		return true, ""
+	}
+}
+
+func buildEvaluationReceipt(result evaluator.Result, err error, evidenceRefs []string) agents.EvaluationReceipt {
+	status := "error"
+	var pass *bool
+	if err == nil {
+		value := result.Verdict.Pass
+		pass = &value
+		if value {
+			status = "passed"
+		} else {
+			status = "rejected"
+		}
+	}
+	reasoning, _ := secrets.Redact(result.Verdict.Reasoning)
+	errorText := ""
+	if err != nil {
+		errorText, _ = secrets.Redact(err.Error())
+	}
+	responseHash := ""
+	if result.Raw != "" {
+		responseHash = fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(result.Raw)))
+	}
+	return agents.EvaluationReceipt{
+		Provider:       result.Identity.Provider,
+		Account:        result.Identity.Account,
+		Model:          result.Identity.Model,
+		Effort:         result.Identity.Effort,
+		Status:         status,
+		Pass:           pass,
+		Reasoning:      strutil.Ellipsis(strings.TrimSpace(reasoning), 2_000),
+		Error:          strutil.Ellipsis(strings.TrimSpace(errorText), 2_000),
+		PromptSHA256:   result.PromptSHA256,
+		ResponseSHA256: responseHash,
+		EvidenceRefs:   append([]string(nil), evidenceRefs...),
+		EvaluatedAt:    time.Now().UTC(),
 	}
 }
 

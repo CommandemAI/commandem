@@ -19,6 +19,25 @@ import (
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
+// EvaluationReceipt is one independent evaluator attempt attached to a run
+// receipt. It stores identity and bounded/redacted judgment, not the prompt or
+// model response bodies. Hashes plus evidence references let Replay identify
+// exactly what was judged without duplicating potentially sensitive content.
+type EvaluationReceipt struct {
+	Provider       string    `json:"provider"`
+	Account        string    `json:"account,omitempty"`
+	Model          string    `json:"model,omitempty"`
+	Effort         string    `json:"effort,omitempty"`
+	Status         string    `json:"status"` // passed | rejected | error
+	Pass           *bool     `json:"pass,omitempty"`
+	Reasoning      string    `json:"reasoning,omitempty"`
+	Error          string    `json:"error,omitempty"`
+	PromptSHA256   string    `json:"prompt_sha256,omitempty"`
+	ResponseSHA256 string    `json:"response_sha256,omitempty"`
+	EvidenceRefs   []string  `json:"evidence_refs,omitempty"`
+	EvaluatedAt    time.Time `json:"evaluated_at"`
+}
+
 type Receipt struct {
 	Agent   string `json:"agent,omitempty"`
 	Role    string `json:"role,omitempty"`
@@ -39,6 +58,7 @@ type Receipt struct {
 	LimitRuleSource   string                   `json:"limit_rule_source,omitempty"`
 	LimitRuleRevision string                   `json:"limit_rule_revision,omitempty"`
 	Gate              *gatecontract.GateResult `json:"gate,omitempty"`
+	Evaluations       []EvaluationReceipt      `json:"evaluations,omitempty"`
 	Project           string                   `json:"project"`
 	Task              string                   `json:"task"`
 	Kind              string                   `json:"kind"` // autopilot | runner | ask

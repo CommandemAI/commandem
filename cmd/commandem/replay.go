@@ -279,8 +279,41 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 			}
 			out.Sources["gate"] = replaySource{CapturedAt: now, Count: len(out.Receipt.Gate.Claims)}
 		}
+		evaluationParent := verifyID
+		if evaluationParent == "" {
+			evaluationParent = diffID
+		}
+		if evaluationParent == "" {
+			evaluationParent = "run:" + runID + ":started"
+		}
+		for i, evaluation := range out.Receipt.Evaluations {
+			id := fmt.Sprintf("run:%s:evaluator:%d", runID, i+1)
+			ts := evaluation.EvaluatedAt
+			if ts.IsZero() {
+				ts = out.Receipt.FinishedAt
+			}
+			summary := "independent evaluator " + evaluation.Status
+			if evaluation.Reasoning != "" {
+				summary += ": " + evaluation.Reasoning
+			} else if evaluation.Error != "" {
+				summary += ": " + evaluation.Error
+			}
+			add(replayEvent{ID: id, TS: ts, Source: "evaluator", Kind: "evaluator", Actor: "verifier",
+				Parent: evaluationParent, Grade: "observed", Relation: "evidence-for", Summary: summary,
+				Ref: &replayRef{Kind: "evaluator_prompt", ID: evaluation.PromptSHA256}, Hash: evaluation.PromptSHA256, Redacted: true,
+				Detail: map[string]any{"provider": evaluation.Provider, "account": evaluation.Account,
+					"model": evaluation.Model, "effort": evaluation.Effort, "status": evaluation.Status,
+					"pass": evaluation.Pass, "response_sha256": evaluation.ResponseSHA256,
+					"evidence_refs": evaluation.EvidenceRefs}})
+			evaluationParent = id
+		}
+		if len(out.Receipt.Evaluations) > 0 {
+			out.Sources["evaluator"] = replaySource{CapturedAt: now, Count: len(out.Receipt.Evaluations)}
+		}
 		receiptParent := "run:" + runID + ":started"
-		if verifyID != "" {
+		if len(out.Receipt.Evaluations) > 0 {
+			receiptParent = evaluationParent
+		} else if verifyID != "" {
 			receiptParent = verifyID
 		} else if diffID != "" {
 			receiptParent = diffID
