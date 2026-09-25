@@ -100,6 +100,13 @@ struct ChatPaneView: View {
     @State var composerHeight: CGFloat = 132
 
     @State var draft = ""
+    // Editable, opt-in replacement for a quota-held burst. The original sends
+    // remain in CommandemChat until submit atomically consumes the exact ids,
+    // so closing the pane, a reset firing, or cancelling can never lose work.
+    @State var heldBurstPreview: CommandemChat.HeldBurstMerge?
+    @State var heldBurstOriginalDraft = ""
+    @State var heldBurstOriginalRewind: Int?
+    @State var heldBurstSuppressedFingerprint = ""
     // Set only by the explicit Agent-menu handoff action. A normal provider
     // switch continues restoring that provider's isolated session lane.
     @State var pendingAgentHandoff: CrossAgentHandoff.Pending?
@@ -506,10 +513,17 @@ struct ChatPaneView: View {
             }
 
             if let hold = chat.quotaHold {
+                let merge = chat.heldBurstMerge
                 ChatQuotaHoldBanner(
                     hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent, now: Date(),
+                    combineCount: chat.pendingImages.isEmpty
+                        && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
                     onSendAtReset: { chat.armSendAtReset($0) },
-                    onSendNow: { chat.releaseQuotaHold(dispatch: true) },
+                    onCombine: { beginHeldBurstPreview() },
+                    onSendNow: {
+                        cancelHeldBurstPreview(keepSeparate: true)
+                        chat.releaseQuotaHold(dispatch: true)
+                    },
                     onSwitchAgent: { agent in
                         // The agent binding change restarts the session (the
                         // chatKey .task); the held messages ride the new one.
@@ -1128,6 +1142,7 @@ struct ChatPaneView: View {
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: chatAgent) { newAgent in
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            cancelHeldBurstPreview(keepSeparate: false)
             if let handoff = pendingAgentHandoff, handoff.targetAgent == newAgent {
                 agentAccount = AgentAccountPrefs.supports(newAgent)
                     ? AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
@@ -1208,6 +1223,7 @@ struct ChatPaneView: View {
             // (each project visit starts with collapsed tools).
             draftSaveTask?.cancel()
             pendingAgentHandoff = nil
+            cancelHeldBurstPreview(keepSeparate: false)
             if !loadedDraftKey.isEmpty {
                 if !privacyMode.usesEphemeralRetention {
                     ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
@@ -1259,6 +1275,13 @@ struct ChatPaneView: View {
         // is NOT auto-sent: passing an action to chat hands it over for the user
         // to edit and send, it doesn't fire an agent turn behind their back.
         .onChange(of: chat.pendingDraft) { _ in consumePendingDraft() }
+        .onChange(of: chat.quotaHold) { hold in
+            // A timer, account switch, or explicit release can dispatch the
+            // originals while this preview is open. Restore the pre-preview
+            // draft immediately so the stale combined text cannot be sent as
+            // an accidental duplicate.
+            if hold == nil { cancelHeldBurstPreview(keepSeparate: false) }
+        }
         // The auto-continue menu's "Edit continue text..." flips this flag; present
         // the scoped (This chat / All chats) editor. Reads one non-hot @Observable
         // property, so it costs nothing until the sheet is opened.
@@ -1296,6 +1319,28 @@ struct ChatPaneView: View {
         guard let queued = chat.pendingDraft, !queued.isEmpty else { return }
         chat.pendingDraft = nil
         draft = ChatDraftPrefs.appendingDraft(queued, to: draft)
+    }
+
+    func beginHeldBurstPreview() {
+        guard chat.pendingImages.isEmpty, let candidate = chat.heldBurstMerge else { return }
+        heldBurstOriginalDraft = draft
+        heldBurstOriginalRewind = rewindBeforeIndex
+        heldBurstPreview = candidate
+        rewindBeforeIndex = nil
+        historyIndex = nil
+        historyStash = ""
+        draft = candidate.combinedText
+        composerFocusNonce &+= 1
+    }
+
+    func cancelHeldBurstPreview(keepSeparate: Bool) {
+        guard let preview = heldBurstPreview else { return }
+        if keepSeparate { heldBurstSuppressedFingerprint = preview.fingerprint }
+        draft = heldBurstOriginalDraft
+        rewindBeforeIndex = heldBurstOriginalRewind
+        heldBurstOriginalDraft = ""
+        heldBurstOriginalRewind = nil
+        heldBurstPreview = nil
     }
 
     private var activeWorkModeName: String {

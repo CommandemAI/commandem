@@ -214,6 +214,12 @@ extension ChatPaneView {
                                onHandoff: beginAgentHandoff,
                                onOpenSettings: { model.openSettings(.agents) })
             rewindBar
+            if let preview = heldBurstPreview {
+                ChatHeldBurstPreviewBar(
+                    count: preview.count,
+                    onCancel: { cancelHeldBurstPreview(keepSeparate: false) },
+                    onKeepSeparate: { cancelHeldBurstPreview(keepSeparate: true) })
+            }
             // Not "Message <project>" -- a project isn't a person, and the
             // composer takes TASKS as much as questions. "What's next" is the
             // product's own vocabulary (rules.Suggest, the suggestion chips).
@@ -770,6 +776,18 @@ extension ChatPaneView {
         guard !chat.tierRoutingPending else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        if let preview = heldBurstPreview {
+            guard chat.consumeHeldBurst(preview) else {
+                heldBurstPreview = nil
+                heldBurstOriginalDraft = ""
+                chat.notice = "The held queue changed while you edited. Your draft is kept; review it before sending."
+                return
+            }
+            heldBurstPreview = nil
+            heldBurstOriginalDraft = ""
+            heldBurstOriginalRewind = nil
+            heldBurstSuppressedFingerprint = ""
+        }
         let roadmapRef = CommandemWeek.workRef(in: text)
         let summon = CommanderSummon.parse(text, agentName: AgentIdentityPrefs.name)
         let route = MentionRoute.parse(text, knownAgents: MentionRoute.agents)
