@@ -57,6 +57,7 @@ enum CommandemAgentRuns {
     // an older CLI (bare array) and a newer one (object) both parse -- no
     // lockstep release needed, the same migration sessions --json used.
     private struct Wrapped: Decodable { let runs: [Run] }
+    private struct Single: Decodable { let run: Run }
 
     static func list(commandemPath: String?) async -> [Run] {
         let r = await CommandemExec.capture(commandemPath: commandemPath,
@@ -64,5 +65,15 @@ enum CommandemAgentRuns {
         guard r.ok, let data = r.output.data(using: .utf8) else { return [] }
         if let w = try? JSONDecoder().decode(Wrapped.self, from: data) { return w.runs }
         return decodeJSON([Run].self, from: data, context: "queue") ?? []
+    }
+
+    /// Narrow state read used only to reconcile an approval that lost a race
+    /// to another window or CLI. It avoids turning the full fleet queue (and
+    /// its remote-node fan-out) into part of an error path.
+    static func one(commandemPath: String?, runID: String) async -> Run? {
+        let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                            ["queue", "--run", runID, "--json"])
+        guard r.ok, let data = r.output.data(using: .utf8) else { return nil }
+        return try? JSONDecoder().decode(Single.self, from: data).run
     }
 }

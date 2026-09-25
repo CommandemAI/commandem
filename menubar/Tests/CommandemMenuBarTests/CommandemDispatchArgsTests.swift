@@ -28,6 +28,11 @@ final class CommandemDispatchArgsTests: XCTestCase {
                        ["approve-tool", "--deny", "tu1"])
     }
 
+    func testApproveRunArgs() {
+        XCTAssertEqual(CommandemDispatch.approveRunArgs(runID: "run-1"),
+                       ["approve", "--run", "run-1"])
+    }
+
     func testGroupArgs() {
         XCTAssertEqual(CommandemDispatch.groupArgs(add: true, group: "G", project: "P"),
                        ["group", "add", "G", "P"])

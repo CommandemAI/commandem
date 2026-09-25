@@ -693,6 +693,17 @@ struct MonitorView: View {
         guard case .command(let arguments) = plan.effect else { return }
         actionInFlight = plan.id
         defer { actionInFlight = nil }
+        if arguments.count == 3, arguments[0] == "approve", arguments[1] == "--run" {
+            let project = selectedSignal?.project ?? plan.target
+            let result = await model.approveAgentRun(runID: arguments[2], project: project)
+            actionOutcome = MonitorActionOutcome(
+                succeeded: result.accepted,
+                message: result.accepted
+                    ? "\(plan.title) accepted for \(plan.target)."
+                    : "\(plan.title) failed for \(plan.target): \(String(result.output.prefix(180)))")
+            if result.accepted { await refresh() }
+            return
+        }
         let result = await CommandemExec.capture(commandemPath: model.commandemPath, arguments)
         if result.ok {
             actionOutcome = MonitorActionOutcome(
