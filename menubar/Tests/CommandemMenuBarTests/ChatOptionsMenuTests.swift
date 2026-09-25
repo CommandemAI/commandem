@@ -67,7 +67,9 @@ final class ChatOptionsMenuTests: XCTestCase {
             models: [], efforts: ["default", "low", "medium", "high"],
             attachImage: {}, forkConversation: {}, exportConversation: {}, mode: binding)
         let items = menu.menuItems()
-        XCTAssertEqual(Array(items.prefix(4).map(\.title)), ["Model & reasoning", "Permissions", "Conversation", "Tools & context"])
+        XCTAssertEqual(Array(items.prefix(5).map(\.title)),
+                       ["Model & reasoning", "Permissions", "Prompt review",
+                        "Conversation", "Tools & context"])
         XCTAssertTrue(items[0].submenu?.contains { $0.title == "Account & sign-in…" } == true)
         let permissions = try XCTUnwrap(items[1].submenu)
         XCTAssertTrue(permissions.contains {
@@ -86,8 +88,11 @@ final class ChatOptionsMenuTests: XCTestCase {
         let thinking = try XCTUnwrap(items[0].submenu?.first { $0.title == "Show thinking updates" })
         try XCTUnwrap(thinking.action)()
         XCTAssertEqual(ChatAppearancePrefs.showThinking, !before)
-        XCTAssertTrue(items[2].submenu?.contains { $0.title == "Auto-continue settings" } == true)
-        XCTAssertTrue(items[3].submenu?.contains { $0.disabled && $0.title.contains("Images unavailable") } == true)
+        XCTAssertTrue(items[2].submenu?.contains { $0.title.hasPrefix("Effective:") } == true)
+        XCTAssertTrue(items[2].submenu?.contains { $0.title == "This project" } == true)
+        XCTAssertTrue(items[2].submenu?.contains { $0.title.hasPrefix("Profile:") } == true)
+        XCTAssertTrue(items[3].submenu?.contains { $0.title == "Auto-continue settings" } == true)
+        XCTAssertTrue(items[4].submenu?.contains { $0.disabled && $0.title.contains("Images unavailable") } == true)
         let host = NSHostingView(rootView: menu)
         host.layoutSubtreeIfNeeded()
         XCTAssertLessThanOrEqual(host.fittingSize.width, 30)

@@ -1262,6 +1262,15 @@ struct ChatPaneView: View {
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             privacyMode = PrivacyModePrefs.effective(project: project, paneKey: key)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemPromptQualityChanged)) { _ in
+            schedulePromptQualityReview()
+        }
+        // Profile and project are both preference scopes. Re-evaluate when
+        // either identity changes so a warning from the prior scope cannot
+        // remain visible and a newly enabled scope can review the live draft.
+        .onChange(of: chatAgent) { _ in schedulePromptQualityReview() }
+        .onChange(of: agentAccount) { _ in schedulePromptQualityReview() }
+        .onChange(of: project) { _ in schedulePromptQualityReview() }
         .onChange(of: draft) { v in
             draftSaveTask?.cancel()
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
