@@ -52,8 +52,20 @@ enum AppUpdateWatch {
         }
     }
 
-    /// Quits and reopens the installed bundle.
-    static func relaunch() { AppRelaunch.relaunch() }
+    /// Quits and reopens the installed bundle -- after the graceful chat pause.
+    ///
+    /// AppRelaunch spawns `sleep 1; open <bundle>` and then calls
+    /// NSApp.terminate. With the preference-driven quit
+    /// (SnapshotDelegate.applicationShouldTerminate), a busy chat holds the
+    /// termination open for up to ~8s (or unbounded under .drain), so the
+    /// helper's `open` would fire while the OLD process was still alive --
+    /// which just re-activates it -- and then it quits, leaving no app. Run
+    /// the pause FIRST: stopAllForQuit empties the registry before its
+    /// completion, so by the time AppRelaunch terminates there is nothing to
+    /// wait on and the quit is immediate, inside the helper's 1s window.
+    @MainActor static func relaunch() {
+        ChatRegistry.shared.stopAllForQuit { AppRelaunch.relaunch() }
+    }
 
     /// Re-checks staleness on demand, independent of the background poll.
     ///
