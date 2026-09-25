@@ -15,6 +15,69 @@ struct SpecificityEstimate: Decodable, Equatable {
     }
 }
 
+/// Scope-aware policy for the local prompt review cue. A project override is
+/// the most specific choice, followed by the selected provider Profile, then
+/// the app-wide default. Optional overrides make "inherit" a real state rather
+/// than copying today's parent value and silently drifting later.
+enum ChatPromptQualityPrefs {
+    static let globalKey = "commandem.chatPromptQuality"
+
+    private static func profileKey(agent: String, account: String) -> String {
+        // Length-prefix both user-controlled components so names containing
+        // punctuation cannot alias another agent/account pair.
+        "commandem.chatPromptQuality.profile.\(agent.utf8.count):\(agent).\(account.utf8.count):\(account)"
+    }
+
+    private static func projectKey(_ project: String) -> String {
+        "commandem.chatPromptQuality.project.\(project)"
+    }
+
+    static func global(defaults: UserDefaults = .standard) -> Bool {
+        defaults.object(forKey: globalKey) == nil ? true : defaults.bool(forKey: globalKey)
+    }
+
+    static func profileOverride(agent: String, account: String,
+                                defaults: UserDefaults = .standard) -> Bool? {
+        let key = profileKey(agent: agent, account: account)
+        guard defaults.object(forKey: key) != nil else { return nil }
+        return defaults.bool(forKey: key)
+    }
+
+    static func projectOverride(_ project: String,
+                                defaults: UserDefaults = .standard) -> Bool? {
+        let key = projectKey(project)
+        guard defaults.object(forKey: key) != nil else { return nil }
+        return defaults.bool(forKey: key)
+    }
+
+    static func effective(agent: String, account: String, project: String,
+                          defaults: UserDefaults = .standard) -> Bool {
+        projectOverride(project, defaults: defaults)
+            ?? profileOverride(agent: agent, account: account, defaults: defaults)
+            ?? global(defaults: defaults)
+    }
+
+    static func setProfile(_ enabled: Bool?, agent: String, account: String,
+                           defaults: UserDefaults = .standard) {
+        let key = profileKey(agent: agent, account: account)
+        if let enabled { defaults.set(enabled, forKey: key) }
+        else { defaults.removeObject(forKey: key) }
+        NotificationCenter.default.post(name: .commandemPromptQualityChanged, object: nil)
+    }
+
+    static func setProject(_ enabled: Bool?, project: String,
+                           defaults: UserDefaults = .standard) {
+        let key = projectKey(project)
+        if let enabled { defaults.set(enabled, forKey: key) }
+        else { defaults.removeObject(forKey: key) }
+        NotificationCenter.default.post(name: .commandemPromptQualityChanged, object: nil)
+    }
+}
+
+extension Notification.Name {
+    static let commandemPromptQualityChanged = Notification.Name("CommandemPromptQualityChanged")
+}
+
 enum ChatPromptQuality {
     struct Warning: Equatable {
         let score: Int
@@ -75,8 +138,12 @@ enum ChatPromptQuality {
 /// row has no side effect beyond this exact draft.
 struct ChatPromptQualityChip: View {
     let warning: ChatPromptQuality.Warning
+    let project: String
+    let profile: String
     let onImprove: () -> Void
     let onDismiss: () -> Void
+    let onDisableProject: () -> Void
+    let onDisableProfile: () -> Void
 
     var body: some View {
         HStack(spacing: 8) {
@@ -107,6 +174,12 @@ struct ChatPromptQualityChip: View {
         .padding(.horizontal, Space.md)
         .padding(.bottom, 3)
         .help(warning.message)
+        .contextMenu {
+            Button("Dismiss for this draft", action: onDismiss)
+            Divider()
+            Button("Turn off for \(project)", action: onDisableProject)
+            Button("Turn off for Profile \(profile)", action: onDisableProfile)
+        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Review before sending: \(warning.reason)")
     }
