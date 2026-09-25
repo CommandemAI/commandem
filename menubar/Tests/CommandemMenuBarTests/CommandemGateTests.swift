@@ -22,9 +22,26 @@ final class CommandemGateTests: XCTestCase {
         XCTAssertEqual(CommandemGate.dispatchArgs(for: mission, contract: contract), [
             "enqueue", "--gate", "m-014dd7ae", "--gate-revision",
             "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "--role", "worker",
             "Commandem", "Gate Composer",
         ])
         XCTAssertEqual(CommandemGate.shortRevision(contract.revision), "aaaaaaaaaaaa")
+    }
+
+    func testLoadoutResolvesToExactGuardedDispatchRoute() {
+        let loadout = WorkMode(name: "Review", agent: "claude", model: "opus", effort: "high",
+            account: "default", providerAccounts: ["codex": "work"],
+            roleBindings: ["worker": "codex/gpt-6@xhigh"], taskRoles: ["implement": "worker"])
+        let route = CommandemGate.DispatchRoute.resolved(from: loadout)
+        XCTAssertEqual(route.role, "worker")
+        XCTAssertEqual(route.agent, "codex")
+        XCTAssertEqual(route.model, "gpt-6")
+        XCTAssertEqual(route.effort, "xhigh")
+        XCTAssertEqual(route.account, "work")
+        XCTAssertEqual(route.arguments, ["--role", "worker", "--agent", "codex",
+                                         "--model", "gpt-6", "--effort", "xhigh",
+                                         "--account", "work"])
+        XCTAssertTrue(route.summary.contains("codex / gpt-6"))
     }
 
     func testMonitorDecodesEveryGateOutcomeWithoutCollapsingTaxonomy() throws {

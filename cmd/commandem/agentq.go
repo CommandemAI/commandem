@@ -1,10 +1,12 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"os/signal"
 	"sort"
 	"strings"
@@ -175,7 +177,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	var cost float64
 	adapter, xerr := resolveAutopilotAgent(binding.Agent)
 	if xerr == nil && adapter != nil {
-		xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, r.VerifyCmd, false)
+		xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, runVerificationFloor(r, ""), false)
 	}
 	if xerr == nil {
 		turn, failover := withDeclaredFailover(binding,
@@ -201,6 +203,25 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		r.FailoverFrom = failover.FailoverFrom
 		r.QuotaResetAt = firstNonEmpty(r.QuotaResetAt, failover.QuotaResetAt)
 	}
+	var gateResult *gatecontract.GateResult
+	gateFailureReason := ""
+	if xerr == nil && r.GateContract != nil {
+		statusCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
+		statusCmd.Dir = runDir
+		statusOut, statusErr := statusCmd.Output()
+		if statusErr != nil {
+			gateFailureReason = "gate-infrastructure-error"
+			xerr = fmt.Errorf("gate could not inspect worktree diff: %w", statusErr)
+		} else {
+			result := gatecontract.Evaluate(ctx, *r.GateContract, runDir, r.RunID,
+				len(bytes.TrimSpace(statusOut)) > 0, nil)
+			gateResult = &result
+			if result.Status != gatecontract.ResultPassed {
+				gateFailureReason = "gate-" + string(result.Status)
+				xerr = fmt.Errorf("evidence-backed gate %s", result.Status)
+			}
+		}
+	}
 	if xerr == nil && r.VerifyCmd != "" {
 		check := gateCommand(ctx, runDir, r.VerifyCmd)
 		if output, err := check.CombinedOutput(); err != nil {
@@ -212,7 +233,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	if xerr != nil {
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()
-		r.Reason = "error"
+		r.Reason = firstNonEmpty(gateFailureReason, "error")
 		if _, _, resetAt, exhausted := agents.QuotaDetails(xerr); exhausted {
 			r.Reason = "quota_exhausted"
 			r.QuotaResetAt = firstNonEmpty(resetAt, r.QuotaResetAt)
@@ -224,6 +245,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 			Agent: r.Agent, Effort: r.Effort,
 			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
+			Gate: gateResult,
 		})
 		return xerr
 	}
@@ -240,6 +262,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 		Agent: r.Agent, Effort: r.Effort,
 		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
+		Gate: gateResult,
 	})
 }
 
@@ -280,6 +303,7 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem:", roleErr)
 		return 2
 	}
+	agentName, _ := cmd.Flags().GetString("agent")
 	model, _ := cmd.Flags().GetString("model")
 	accountName, _ := cmd.Flags().GetString("account")
 	effort, _ := cmd.Flags().GetString("effort")
@@ -293,6 +317,12 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --gate-revision requires --gate")
 		return 2
 	}
+	if agentName != "" {
+		if _, err := resolveAutopilotAgent(agentName); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 2
+		}
+	}
 
 	mode := resolveModeCobra(cmd, "plan")
 	if !agents.ValidModes[mode] {
@@ -305,6 +335,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 	// positional then; all args are the task). Plan-only, so it spends nothing
 	// until you start the runner.
 	if tag != "" || group != "" {
+		if agentName != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --agent with --tag/--group is not supported until each destination route is preflighted; use a role binding instead")
+			return 2
+		}
 		if gateID != "" {
 			fmt.Fprintln(os.Stderr, "commandem: --gate requires one project so its frozen revision is unambiguous")
 			return 2
@@ -339,6 +373,10 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 			}
 			if cmd.Flags().Changed("account") {
 				fmt.Fprintln(os.Stderr, "commandem: --account for fleet-node enqueue is not supported until the node dispatch contract carries Profiles; refusing to drop it")
+				return 2
+			}
+			if agentName != "" {
+				fmt.Fprintln(os.Stderr, "commandem: --agent for fleet-node enqueue is not supported until the node dispatch contract carries providers; refusing to drop it")
 				return 2
 			}
 			task := strings.Join(args[1:], " ")
@@ -396,8 +434,11 @@ func cmdEnqueue(cmd *cobra.Command, args []string) int {
 		frozenGate = &resolved
 	}
 	runAgent, runAccount := "", ""
+	if agentName != "" {
+		runAgent = executionRole(resolveRunRole(*cfg, role, agentName, model)).Agent
+	}
 	if cmd.Flags().Changed("account") {
-		row := executionRole(resolveRunRole(*cfg, role, "", model))
+		row := executionRole(resolveRunRole(*cfg, role, agentName, model))
 		row, err := bindDispatchAccount(row, accountName)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
