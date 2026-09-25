@@ -115,9 +115,34 @@ final class CommandemModel {
             return .alreadyStarted(phase: run.phase)
         }
 
-        let detail = result.combined.split(separator: "\n").first.map(String.init) ?? "failed"
-        flash("Approve failed: \(detail.prefix(90))")
+        flash("Approve failed: \(Self.approveFailureReason(result.combined).prefix(120))")
         return .failed(result.combined)
+    }
+
+    /// The real reason an `approve` invocation failed. `combined` is stdout
+    /// then stderr, and approve's FIRST stdout line is always the progress
+    /// line "commandem: executing run <id> (<project>, write permission)...",
+    /// so flashing the first line made every failed approval (verify gate,
+    /// budget cap, session limit, zero-change run) read as "already
+    /// executing" (owner report 2026-09-25). Prefer the per-run
+    /// "run <id> failed: <reason>" line, then any other stderr diagnostic,
+    /// then the last non-empty line.
+    nonisolated static func approveFailureReason(_ combined: String) -> String {
+        let lines = combined.split(separator: "\n").map {
+            $0.trimmingCharacters(in: .whitespaces)
+        }.filter { !$0.isEmpty }
+        if let line = lines.last(where: { $0.contains(" failed: ") && $0.contains("run ") }),
+           let r = line.range(of: " failed: ") {
+            return String(line[r.upperBound...])
+        }
+        let noise = ["executing run", "approved ", "policy: ", "changes isolated on branch",
+                     "review:", "merge:", "discard:", "role "]
+        if let line = lines.first(where: { l in
+            l.hasPrefix("commandem:") && !noise.contains(where: { l.contains($0) })
+        }) {
+            return line.replacingOccurrences(of: "commandem: ", with: "")
+        }
+        return lines.last ?? "failed"
     }
 
     /// Durable, feedback-free board acknowledgement used as the shared source
