@@ -6048,6 +6048,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Prototype provider-neutral routing and a weekly evidence review"
+    done = true
 
   [[mission.task]]
     title = "Field-verify one paired Outpost node as a free self-hosted remote-runner path"
@@ -6127,6 +6128,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-24 fixed the node sign-in wart named in the last comment: internal/agents.SignInFix now reads a COMMANDEM_NODE_RUNNER=1 marker (set by node.go's superviseRunner on its own runner child) and names 'claude setup-token' + CLAUDE_CODE_OAUTH_TOKEN instead of the Mac-only 'commandem model --sign-in' flow when the failure was classified on a node. Scoped to claude only -- no other agent has a documented node sign-in path. TestSignInFixNamesTheNodeRemedyOnlyOnANode pins both branches. The remaining gap (a successful agent run + close-the-laptop) is still blocked on CLAUDE_CODE_OAUTH_TOKEN from claude setup-token and a second machine or cloud VM."
     at = "2026-09-24T20:35:00Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 weekly evidence-review slice complete (f0a33afa). Trigger: Week displayed commitments and recent receipts as separate lists, so a done Mission without exact proof looked indistinguishable from receipt-backed completion, and unfinished prior-week work vanished unless manually rediscovered. Mechanism: derive verdicts only from durable Mission-ref/receipt joins and treat rollover as an explicit state mutation. Change: Week now labels verified, unverified, unfinished, and missing commitments; exposes Replay only for an exact receipt; lists prior-week unfinished work separately; and offers idempotent explicit carry-forward through week --rollover. The provider-neutral routing half of task 4 is already shipped by Mission 546's cross-provider Profile/Loadout dispatch and explicit failover chain, so task 4 is now complete. Evidence: full Go suite; 5 focused Week Swift tests; full Swift commit gate; 168 snapshots, with normal and evidence-review Week layouts visually inspected. Confidence: high for exact joins and carry-forward; external work with no receipt intentionally remains unverified."
+    at = "2026-09-25T22:17:35Z"
 
 [[mission]]
   id = "m-e63d678c"
@@ -6587,6 +6592,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Integrate Gate readiness, composer, preflight, and resolved-contract dispatch review"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-21 Plan read-model slice implemented. Trigger: the fleet board and Week each required separate reads and neither exposed one planning contract. Change: commandem plan --json concurrently joins all phases/milestones, current Week commitments, needs-you work, and provider capacity with per-source timings and partial-source errors. Live evidence: 2,367 phases, 90 milestones, 9 needs-you items; roadmap source 185 ms while slower inbox/usage overlapped. Focused tests and vet pass; full Go suite verification is still running before commit."
@@ -6639,6 +6645,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-25 release-scale verification task complete. Trigger: Plan used LazyVStack and one inspector by inspection, but the 2,000-Mission acceptance claim had no executable proof and could regress through a seemingly harmless row refactor. Mechanism: the release risk is eager SwiftUI body evaluation and per-row editor mounting, not JSON decoding speed. Change: the real table row and selected planning editor now expose lifetime evaluation counters through the existing RenderWatch seam, and a non-skipped hosted-window test loads exactly 2,000 Missions across 50 projects at the production 980x620 size. Effect measured: only 18 Mission rows evaluated, exactly one planning editor mounted, and first layout completed in 198-225 ms across repeated runs. This joins the mode-0600 persistence/corrupt-state tests, baseline conflict and partial-apply ledger tests, typed mutation rollback/serialization tests, partial-source retention, and the 162-view laptop catalog already covering the rest of this task. Verification: the scale test passed three times; an initial full commit-gate attempt exited failed with its named assertion lost in truncated hook output, then the exact 1,642-test suite passed with 32 intentional skips and zero failures and the normal commit hook independently passed on retry. The failed attempt is retained here rather than smoothed over; it did not reproduce. Confidence: high for bounded initial Table realization and one-editor architecture on the tested laptop geometry; this is not a scroll-FPS claim for every display. Task 7 is done; guarded dispatch and the broader advanced-capacity task remain open."
     at = "2026-09-25T20:10:15Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 exact-revision gated dispatch slice complete (6d4e4abf). Trigger: Plan could compose and preflight a Gate but had no reviewed dispatch action; enqueue --gate reloaded and froze whichever revision existed at command time, so an edit between UI review and queue could silently change the definition of done. Mechanism: the reviewed revision was presentation state, not an enqueue precondition. Change: enqueue now accepts --gate-revision and refuses a mismatch before writing any run; Plan adds a bounded claim-level review of the exact revision, goal, every evidence/check, protected inputs, limits, and failure policy, then queues plan-only work with both Gate ID and reviewed hash. The normal runner and approval path remain required. Evidence: a real CLI test proves a stale hash writes zero runs and an exact hash writes one run carrying the frozen ID/revision; cmd/commandem, gatecontract, and e2e packages pass; 2 focused Swift tests and the full Swift commit gate pass; 167 snapshots render; the 640x620 review and 310x430 compact Gate card were pixel-inspected without clipping. Effect: task 8 is complete without creating a second Gate model. Boundary: direct Loadout/model selection and receipt-backed Weekly Review remain task 6."
+    at = "2026-09-25T21:59:45Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 receipt-backed Weekly Review advanced in f0a33afa. Week now joins each committed Mission to an exact durable receipt and distinguishes verified, unverified, unfinished, and missing outcomes; Replay is offered only when the receipt/run join is exact. Explicit prior-week carry-forward is idempotent and never automatic. Evidence: full Go suite, 5 focused Swift tests, full Swift gate, and inspected 168-view snapshot catalog. Boundary: task 6 remains open because direct Loadout/model/effort selection at guarded dispatch is not part of this slice."
+    at = "2026-09-25T22:17:35Z"
 
 [[mission]]
   id = "m-1ee753cb"
@@ -7054,6 +7068,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Roll out Command Center, Matrix, Monitor, Experiments, and Replay consistently"
+    done = true
 
   [[mission.task]]
     title = "Render consecutive thinking updates as a readable bullet list"
@@ -7102,6 +7117,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-22 Thinking list polish. Trigger: the owner observed that consecutive thinking updates read like a list but had no visible item separation. Evidence: Codex persists each user-visible update as a complete bold Markdown paragraph; the shared presentation transform removed the markers and left blank-separated prose. Mechanism: the renderer discarded provider-authored update boundaries. Change: when two or more complete strong-summary paragraphs occur, both live and settled Thinking views now present them as compact italic bullet items; a single update remains prose, existing lists stay lists, fenced code stays byte-exact, and stored transcripts are unchanged. Verification: 14 focused transcript tests pass and the 138-state snapshot catalog rendered; the dedicated 520x220 Thinking fixture was inspected with three readable, unclipped bullets. Confidence: high for Codex summary blocks and preservation cases; arbitrary prose is deliberately not inferred to be a list."
     at = "2026-09-22T17:40:24Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 roadmap reconciliation for task 8. Trigger: the product-language audit still listed the five-workspace rollout as open even though Replay and Experiments now exist. Evidence: landed commit a26c272b routes Command Center, Matrix, Monitor, Experiments, and Replay labels through ProductWorkspace; it added Experiments to both palettes, retained compatibility route/storage identifiers, and installed a source-wide label-position drift guard. Reverification today: all 4 ProductLanguageRolloutTests pass, including a red-tested scanner for canonical literals and retired GNN/Graph/Run Detail labels. Change: mark rollout task 8 complete; no code change was needed. Boundary: task 3 remains open because recognition and task-finding acceptance requires participant evidence, not a source scan."
+    at = "2026-09-25T21:44:44Z"
 
 [[mission]]
   id = "m-c2b82e02"
@@ -7387,6 +7406,21 @@ unit_kind = "task"
   note = "Trigger: commit 27103352 (2026-09-22) inserted a mission at position 420 and renumbered every later mission; design docs 5xx now lag their missions by one and two mission notes cite wrong numbers. Evidence: roadmap.MissionRef is Project#N by position and is PERSISTED in session anchors, chat RoadmapRef, Week roadmap_refs, and gatecontract.MissionRef (hashed into the contract revision); roadmap --move/--rm and any mid-list insert renumber. Mechanism: display position used as identity. Change: additive id per mission, id-form refs with #N as a read-only legacy alias, doctor --missions migration, roadmap refuses reorders while unmigrated refs exist. Effect to prove: inserting at position 1 leaves every persisted ref and gate revision resolving to the same mission."
   issue = 0
 
+  [[mission.task]]
+    title = "Ship durable Mission ids, id-form readers/writers, migration, and reorder refusal"
+    done = true
+
+  [[mission.task]]
+    title = "Prevent stale writers and commits from silently dropping Mission ids or unknown fields"
+    done = true
+
+  [[mission.task]]
+    title = "Serialize concurrent roadmap read-modify-write transactions without blocking reads"
+    done = true
+
+  [[mission.task]]
+    title = "Bind every numbered design document to its durable Mission id"
+
   [[mission.comment]]
     text = "2026-09-22 slice 1-3 LANDED (8a198094): missions carry id=m-<8hex> assigned once by the managed-block writer; MissionRef emits Project@id when known, parses both forms, Resolve never falls back from an unknown id; DeepLink and sessiongraph accept both; roadmap --json emits id. This comment's write assigns ids to every existing mission (the one-time manifest diff the design predicted). Next slice: week/chat/gate writers emit the id form; doctor --missions migration; roadmap refuses --move/--rm while unmigrated refs exist."
     at = "2026-09-23T01:42:47Z"
@@ -7410,21 +7444,6 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-24 re-verified independently: the approve run for this slice (1790296746-ca4d06aab862) is recorded FAILED with \"verify failed: exit status 127: sh: go: command not found\", but that was the gate PATH bug, not the work -- the app-launched approve inherited launchd's GUI PATH with no /opt/homebrew/bin. The slice landed on main (9b100cc5, 8513a4fc, f2a03d3b); run by hand in a shell with go on PATH, TestWriteRoadmapRoundTripsUnknownKeys and TestWriteRoadmapPreservesEveryMissionID both PASS and go test ./... is clean. Gate PATH fixed separately (gateCommand, all seven verify/until/check sites). Mission stays now: the 2026-09-24 unreproduced note-loss incident is still open and the doctor --missions migration work continues."
     at = "2026-09-25T01:40:38Z"
-
-  [[mission.task]]
-    title = "Ship durable Mission ids, id-form readers/writers, migration, and reorder refusal"
-    done = true
-
-  [[mission.task]]
-    title = "Prevent stale writers and commits from silently dropping Mission ids or unknown fields"
-    done = true
-
-  [[mission.task]]
-    title = "Serialize concurrent roadmap read-modify-write transactions without blocking reads"
-    done = true
-
-  [[mission.task]]
-    title = "Bind every numbered design document to its durable Mission id"
 
   [[mission.comment]]
     text = "2026-09-25 concurrency mechanism confirmed and protected in 5b669f73. Evidence: roadmap mutations loaded commandem.toml before any shared lock; atomic rename prevented torn TOML but could not prevent two valid processes from reading the same snapshot and the later writer erasing the earlier edit. Change: mutating roadmap verbs now acquire a fail-closed per-manifest cross-process lock before LoadManifest and hold it through write/response; read-only JSON/status views remain lock-free. A widened-window test proves two concurrent comment writers preserve both comments and the unrelated note. Verification: focused lock/registry/CLI tests pass; the first full Go run recorded one unrelated 18.7 ms Context Manifest timing sample against its 5 ms target, the isolated probe then passed three consecutive runs, and the complete rerun passed. Commit 3cb9b10d also adds matching mission_id front matter to all 39 safely editable numbered design documents plus an e2e mapping guard. The owner-edited design-519 Apple-enrollment document is the one explicit holdout, so this Mission remains now rather than claiming a complete sweep. Confidence: high for the reproduced concurrent CLI mutation class and metadata mapping; no claim is made that the earlier single note-loss event's exact process interleaving can be reconstructed after the fact."
@@ -7844,7 +7863,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-8b2d199e"
   title = "Composer prompt-quality assist: flag vague or under-specified messages before they spend a turn"
-  status = "now"
+  status = "done"
   note = "Trigger: the 2026-09-24 usage-limit-best-practices review (https://support.claude.com/en/articles/9797557-usage-limit-best-practices) found Commandem has ZERO coverage of two of the article's ten practices -- 'be specific and concise' and 'review your message before sending' -- despite already automating the two practices that matter most for coding (complete context upfront, usage visibility). Nothing in the composer looks at a draft before it goes out; every vague or incomplete message spends a full turn against the five-hour/weekly limit just to get clarified. Mechanism: reuse the EstimateComplexity precedent (internal/llm) -- a free, deterministic, local-first heuristic first (length, missing-antecedent pronouns, under-specified research asks, absent file/error context on a coding question), never a silent model call, matching the apple/local-first cost doctrine. Ship the classifier behind a labelled eval corpus with an accuracy floor BEFORE it nudges anyone (see feedback_scored_evals_not_vibes: heuristics need labeled corpora, not vibes -- complexity_eval_test.go is the pattern to follow). Nudge only, dismissable, never blocks Send -- a false positive must cost nothing (no dead ends). An optional model-assisted tightening suggestion is a later, explicitly opt-in escalation, never the default path. Folds in practice #10 (structure research requests comprehensively) as one more flag class on the same classifier rather than a separate feature."
   issue = 0
 
@@ -7854,36 +7873,101 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Show a quiet inline composer warning before an under-specified prompt is sent"
+    done = true
 
   [[mission.task]]
     title = "Explain the missing specificity and offer an editable one-tap improvement"
+    done = true
 
   [[mission.task]]
     title = "Add per-Profile and per-project enablement plus dismiss behavior"
+    done = true
 
   [[mission.task]]
     title = "Verify keyboard flow, false positives, accessibility, and compact-window snapshots"
+    done = true
 
   [[mission.comment]]
     text = "First slice landed: internal/llm/specificity.go (EstimateSpecificity) + internal/llm/specificity_eval_test.go (26-example labelled corpus, 80% accuracy floor, scored 96%). Composer/Swift UI wiring is a later slice, per the mission note, gated on this classifier's proven accuracy."
     at = "2026-09-25T12:07:04Z"
 
+  [[mission.comment]]
+    text = "2026-09-25 inline warning slice complete in the Codex product-design workbench. Trigger: the calibrated classifier existed at 96% on 26 labelled prompts but no user could see its result before spending a turn. Mechanism: Swift had no stable local wire seam to the Go-owned decision. Change: added the free deterministic commandem specificity --json verb and a provider-neutral 700 ms debounced composer warning. The warning names the missing context, never disables Send, dismisses only for the exact draft, refuses stale subprocess results, and takes the single chip row ahead of model-savings suggestions. Effect: vague drafts get one quiet review cue; specific drafts and unfinished one-word fragments remain unchanged. Evidence: Go verb/core/doc/group/golden tests pass; 8 focused Swift prompt/isolation tests pass; all 164 snapshots rendered; the 520x58 prompt-quality capture was visually inspected after the first pass caught and corrected an unsupported blank SF Symbol. Confidence: high for the local warning seam and non-blocking presentation; one-tap improvements, enablement scope, and broader false-positive/keyboard checks remain tasks 3-5."
+    at = "2026-09-25T21:00:04Z"
+
+  [[mission.comment]]
+    text = "Correction to the preceding implementation detail: the landed design does not add a second top-level specificity verb. To avoid command-surface and documentation drift—and to land without touching the concurrently owner-edited CLAUDE.md—the specificity fields are additive in the existing commandem complexity --json result. Commit 215a5ce0 introduced the UI; 6f4fc671 consolidated the wire seam before landing. The classifier, behavior, evidence, and remaining task boundaries are unchanged."
+    at = "2026-09-25T21:13:49Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 editable improvement slice complete. Trigger: the inline warning explained why a draft was vague but still left the operator to invent the missing structure. Change: Add details appends a deterministic, provider-free editable scaffold selected from the classifier reason (coding: file/component, exact error/behavior, expected behavior; research: question, scope/constraints, decision; ambiguous antecedent: what this refers to, expected outcome). The original draft remains first and intact, the composer regains focus, and the scaffold is treated as reviewed only until materially edited. Effect: one tap converts diagnosis into an editable better-prompt shape without silently rewriting or sending anything. Evidence: 5 focused scaffold/decoder tests pass; all 164 snapshots render; the 520-point warning row was inspected with its reason truncating safely while Add details and dismiss remain visible. Task 3 complete; task 4 settings scope and task 5 broader interaction/accessibility verification remain open."
+    at = "2026-09-25T21:18:08Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 scoped preference slice complete. Trigger: exact-draft dismissal alone could not express a durable opt-out, and Settings was concurrently being reorganized. Mechanism: one local policy now resolves project override > provider Profile override > app default, with explicit inherit states instead of copying parent values. Change: the Profile sheet owns Profile-level prompt review; the deferred composer / menu owns project and Profile recovery controls; the warning context menu separates dismiss-this-draft from turning review off for a project or Profile. Scope changes immediately cancel or re-evaluate the live warning. Effect: review remains on by default, provider-neutral, local, and non-blocking while each Profile/project can choose its posture. Evidence: 21 focused Swift tests pass and the full 1,642-test commit gate passed. The pass also convicted and fixed a stale isolation bug: account was absent from the bottom-bar key, so a Profile switch could retain old-account controls. Confidence: high for precedence, inheritance, live invalidation, and menu recovery; compact visual/accessibility verification remains task 5."
+    at = "2026-09-25T21:34:06Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 verification slice complete. Trigger: prompt review had implementation coverage but lacked compact-layout and spoken-label evidence. Evidence: the labelled Go corpus scored 25/26 (96%), preserving the one known hard miss about an indirectly described flaky deploy; 24 focused Swift tests passed, including plain Return submit and Shift/Option-Return newline behavior; the full commit gate passed; and all 165 snapshots rendered. Direct inspection of the normal and 340-point warning states showed the icon, lead text, Add details action, and dismiss control remain visible without clipping while only the explanatory tail truncates. Change: added an explicit accessibility label, pinned its wording in a test, and added the compact snapshot scenario. Effect: the local, provider-neutral warning is verified as non-blocking and compact-safe. Confidence: high for the scoped feature; the known classifier miss remains recorded rather than hidden."
+    at = "2026-09-25T21:43:02Z"
+
 [[mission]]
   id = "m-266611e7"
   title = "Queued-message batching: offer to merge a burst of quick sends into one turn"
-  status = "next"
+  status = "done"
   note = "Trigger: the 2026-09-24 usage-limit-best-practices review found zero coverage of 'batch related requests into one message.' Chat already tracks this exact situation as state -- a message typed while a turn is busy is marked queued and held (CommandemChat.messages queued bubbles), and the quota-hold path (enterQuotaHold/heldSends, mission 552's neighbor code) freezes a whole burst of them to avoid draining one by one into a limit -- but nothing ever offers to combine them into ONE turn; release still dispatches N separate turns (dispatchHeldSends). Mechanism: detect a mergeable burst (2+ queued user turns with no assistant reply between them, live-busy OR quota-held) and surface a 'Combine N into one?' action -- order-preserving, clearly delimited, edit-before-send, opt-in per burst. Apply to both paths: the live busy-queue (advanceQueue) and the quota-hold release (dispatchHeldSends), which is the exact code this session's SignInFix/DispatchWallTime work (2026-09-24) sits next to. Never auto-merges without confirmation -- a burst of genuinely separate asks must stay separate if the user wants that."
   issue = 0
+
+  [[mission.task]]
+    title = "Ship order-preserving queued-burst detection and merge text generation"
+    done = true
+
+  [[mission.task]]
+    title = "Offer Combine N in the live busy queue without changing the default send path"
+    state = "skip"
+
+  [[mission.task]]
+    title = "Provide an editable merge preview with cancel and keep-separate actions"
+    done = true
+
+  [[mission.task]]
+    title = "Use the same flow for quota-held messages before dispatch resumes"
+    done = true
+
+  [[mission.task]]
+    title = "Verify ordering, mixed-message boundaries, keyboard flow, and compact snapshots"
+    done = true
+
+  [[mission.comment]]
+    text = "First slice landed: CommandemChat.mergeableQueuedBurst + combinedBurstText (pure, in menubar/Sources/CommandemMenuBar/CommandemChat.swift) + ChatQueuedBurstMergeTests.swift. Swift UI wiring (the Combine-N offer, advanceQueue/dispatchHeldSends integration) is a later slice per the mission note."
+    at = "2026-09-25T14:11:46Z"
+
+  [[mission.comment]]
+    text = "2026-09-25 bounded quota-held merge slice landed as ef775eda. Trigger/evidence: the existing pure burst detector did not make a safe UI possible for live-busy follow-ups because internal/agents/chat.go deliberately writes those turns through immediately and emits accepted_mid_turn; after that provider boundary there is nothing Commandem can retract, so claiming a live Combine action would duplicate work or regress Mission 29 steering. Change: quota-held plain-text sends now retain exact message ids, offer Combine N, load one order-preserving editable draft, expose Cancel and Keep separate, and atomically consume only the exact previewed burst on Send. A timer/reset/account change restores the pre-preview draft; changed queues fail closed; attachments, rewritten wire payloads, and Mission refs are never lossily merged. Effect: tasks 3 and 4 are complete for the locally-owned queue; task 2 remains open pending a real retractable-provider-queue/explicit-steering seam. Evidence: 20 focused merge/quota tests pass, the full 1,642-test Swift commit gate passed, and the 163-view snapshot catalog completed; compact cases 57 and 58 were inspected. Confidence: high for quota-held messages, explicitly no claim for already accepted live steering turns."
+    at = "2026-09-25T20:37:46Z"
+
+  [[mission.comment]]
+    text = "Correction to the preceding comment: a6f5b918 is the landed main commit; ef775eda is the workbench source commit before commandem workbench land replayed it onto trunk."
+    at = "2026-09-25T20:38:05Z"
+
+  [[mission.comment]]
+    text = "Verification closed: ordering and mixed-message boundaries are pinned by ChatQueuedBurstMergeTests; the editable preview uses ComposerField’s tested Return contract (Return submits, Shift/Option-Return inserts a newline); compact 460-point snapshot 58 was rendered and inspected without clipping. Live busy combination remains open because those sends have already crossed the provider boundary and cannot be retracted safely."
+    at = "2026-09-25T20:43:57Z"
+
+  [[mission.comment]]
+    text = "Task 2 closed as skipped after transport audit, not shipped. The task was authored against the former proxy hold-back/advanceQueue design. Current internal/agents/chat.go is intentionally write-through: classifyInput emits accepted_mid_turn and sendTurns hands the turn to Claude immediately, preserving Mission 29 steering. Once accepted, Commandem has no supported per-message retract/replace operation; a UI Combine action would duplicate content or misrepresent provider state. Quota-held sends are locally owned before dispatch and therefore remain the safe, shipped Combine surface."
+    at = "2026-09-25T20:48:11Z"
 
 [[mission]]
   id = "m-b78d462e"
   title = "Session-cache-continuity visibility: name what silently resets a conversation's cache prefix"
-  status = "next"
+  status = "now"
   note = "Trigger: the 2026-09-24 usage-limit-best-practices review found \"project caching lowers cost\" is only STRUCTURALLY honored (every chat/autopilot turn resumes the same session by id, which is what keeps a prompt prefix cache-eligible) and never actively surfaced -- a user sees a cost jump with no explanation when something silently breaks that prefix. Evidence: internal/tokens is already cache-aware (a cache read prices at ~0.1x fresh input, per the tokens verb docs), so the accounting exists; what is missing is naming WHICH actions reset the prefix. Known resets: an agent switch (tierSessions per-provider, no shared prefix across providers by construction), --fork, a mode flip that respawns the session, and the quota-hold teardown (freezeQueuedIntoHold stop(), though that one resumes the SAME session id so it may not actually break the prefix -- verify before assuming). Mechanism: tag each spawn/restart with a prefix_reset reason (fork | agent_switch | mode_flip | none) in the run/session record, surface it in the tokens --by-session command and the chat pane usage line, and correlate flagged resets against the cache-read/fresh-input ratio in the following turns to confirm (not assume) each reset actually costs what it looks like it costs -- measure before shipping the explanation, per the causal-design directive."
   issue = 0
 
   [[mission.task]]
     title = "Define stable cache-continuity and reset-reason categories"
+    done = true
 
   [[mission.task]]
     title = "Detect model, Profile, tool, system-context, compaction, and resume discontinuities"
