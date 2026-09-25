@@ -309,6 +309,19 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		runDir = w.Dir
 		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
 	}
+	// The evaluator compares against the immutable launch-time commit. Capture
+	// it before the worker can commit; resolving HEAD at review time would make
+	// a self-committed change disappear from the evidence.
+	evaluatorDiffBase := ""
+	if evaluatorProvider != nil {
+		if wt != nil {
+			evaluatorDiffBase = wt.Base()
+		} else if base, baseErr := boundedGitOutput(ctx, runDir, 256, "rev-parse", "HEAD"); baseErr == nil {
+			evaluatorDiffBase = strings.TrimSpace(base)
+		} else {
+			fmt.Fprintf(os.Stderr, "commandem: evaluator evidence: launch-time git base unavailable (%v); the judge will see that evidence gap.\n", baseErr)
+		}
+	}
 	var readOnlySnapshot readonlyrun.Snapshot
 	if readOnly {
 		readOnlySnapshot, err = readonlyrun.CaptureClean(runDir)
@@ -406,6 +419,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 				turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
 		}
 	}
+	lastGateEvidence := "No shell verifier was configured for this run."
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
 		// agents.StopRequested polls the same sentinel `commandem kill` sets,
@@ -457,13 +471,21 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// --worktree it verifies the isolated branch.
 	if verifyCmd != "" {
 		hooks.Verify = func() (bool, string) {
+			recordGate := func(ok bool, detail string) (bool, string) {
+				result := "failed"
+				if ok {
+					result = "passed"
+				}
+				lastGateEvidence = fmt.Sprintf("command: %s\nresult: %s\noutput:\n%s", verifyCmd, result, detail)
+				return ok, detail
+			}
 			// Score the code, not the scorer: revert any test the run edited
 			// before the check runs (no-op unless --pristine-tests).
 			restorePristineTests()
 			c := gateCommand(ctx, runDir, verifyCmd)
 			out, err := c.CombinedOutput()
 			if err != nil {
-				return false, string(out)
+				return recordGate(false, string(out))
 			}
 			// The verify command PASSED -- but did the run GAME it rather than
 			// solve the task? An agent that controls the verified artifact can
@@ -474,7 +496,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// this). Advisory-only signals (a legit math.NaN return) are
 			// surfaced on stderr but do NOT fail the gate.
 			if !verifyGuardOn {
-				return true, string(out) // guard disabled (research / escape hatch)
+				return recordGate(true, string(out)) // guard disabled (research / escape hatch)
 			}
 			findings := verifyGuardFindings(ctx, runDir)
 			for _, f := range findings {
@@ -489,9 +511,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 					fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
 				}
 				b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
-				return false, b.String()
+				return recordGate(false, b.String())
 			}
-			return true, string(out)
+			return recordGate(true, string(out))
 		}
 	}
 	// --reviewer-prompt: an LLM agent reviews the model's final output and may
@@ -513,7 +535,25 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		}
 	}
 	if evaluatorProvider != nil {
-		hooks.Reviewer = independentEvaluatorReviewer(evaluatorProvider, evaluatorIdentity, capturedGoal)
+		hooks.Reviewer = independentEvaluatorReviewer(evaluatorProvider, evaluatorIdentity, capturedGoal, func(lastText string) evaluator.Evidence {
+			workerAccount := binding.Account
+			if workerAccount == "" {
+				workerAccount = "default"
+			}
+			runID := steerRunID()
+			if runID == "" {
+				runID = "unavailable (run registration has not produced an id)"
+			}
+			preReceipt := fmt.Sprintf("run_id: %s\nworker: provider=%s profile=%s model=%s effort=%s\nevaluator: provider=%s profile=%s model=%s effort=%s\nterminal receipt: pending evaluator verdict",
+				runID, agentName, workerAccount, model, effort,
+				evaluatorIdentity.Provider, evaluatorIdentity.Account, evaluatorIdentity.Model, evaluatorIdentity.Effort)
+			return evaluator.Evidence{
+				WorkerFinal: lastText,
+				Diff:        collectEvaluatorDiff(ctx, runDir, evaluatorDiffBase, wt != nil),
+				Gate:        lastGateEvidence,
+				Receipt:     preReceipt,
+			}
+		})
 	}
 
 	// Record the run as in-flight so a concurrent `commandem status` sees it.
