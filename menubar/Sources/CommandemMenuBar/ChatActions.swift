@@ -196,11 +196,15 @@ extension ChatPaneView {
         guard let sid = chat.sessionID, !sid.isEmpty else {
             chat.send(text, roadmapRef: roadmapRef); return
         }
+        guard let target = Self.rewindTarget(chat.messages, beforeUserIndex: beforeUserIndex) else {
+            model.flash("Couldn't locate that message in the session; sent as a new message instead")
+            chat.send(text, roadmapRef: roadmapRef); return
+        }
         let commandemPath = model.commandemPath
         Task { @MainActor in
             guard let newID = await CommandemRewind.rewind(
                 commandemPath: commandemPath, project: project,
-                session: sid, before: beforeUserIndex) else {
+                session: sid, fromEnd: target.fromEnd, expect: target.expect) else {
                 model.flash("Couldn't rewind; sent as a new message instead")
                 chat.send(text, roadmapRef: roadmapRef)
                 return
@@ -218,6 +222,21 @@ extension ChatPaneView {
                        privacyMode: privacyMode)
             model.flash("Rewound to message \(beforeUserIndex); original kept")
         }
+    }
+
+    // rewindTarget converts the pane's 1-based user-message index into the
+    // form the session file can be addressed by: a position counted from the
+    // END among messages the transcript actually holds (queued bubbles have
+    // not reached claude yet), plus that message's original text for the
+    // CLI's match check. Nil when the target is itself unsent.
+    static func rewindTarget(_ messages: [CommandemChat.ChatMessage],
+                             beforeUserIndex: Int) -> (fromEnd: Int, expect: String)? {
+        let users = messages.filter { $0.role == "user" }
+        guard beforeUserIndex >= 1, beforeUserIndex <= users.count else { return nil }
+        let target = users[beforeUserIndex - 1]
+        guard !target.queued else { return nil }
+        let fromEnd = users[(beforeUserIndex - 1)...].filter { !$0.queued }.count
+        return (fromEnd, target.text)
     }
 
     // handleChatDrop is the Finder/app drop entry point. NSItemProvider
