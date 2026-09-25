@@ -524,13 +524,50 @@ final class CommandemChat {
     // would drain them straight into the limit) until release dispatches them
     // in order. Each still has its queued bubble in `messages`.
     struct HeldSend: Equatable {
+        let id: UUID
         let text: String
         let images: [String]
         let wire: String?
         let roadmapRef: String?
     }
+    struct HeldBurstMerge: Equatable {
+        let ids: [UUID]
+        let texts: [String]
+
+        var count: Int { ids.count }
+        var fingerprint: String { ids.map(\.uuidString).joined(separator: ":") }
+        var combinedText: String {
+            texts.enumerated()
+                .map { i, text in "\(i + 1). \(text)" }
+                .joined(separator: "\n\n")
+        }
+    }
     private(set) var heldSends: [HeldSend] = []
     var heldCount: Int { heldSends.count }
+
+    /// Only locally-held, plain-text sends can be replaced safely. Live busy
+    /// follow-ups have already crossed the provider boundary (Claude accepts
+    /// them as mid-turn steering), and attachments / rewritten wire payloads /
+    /// Mission refs cannot be losslessly represented by one editable string.
+    var heldBurstMerge: HeldBurstMerge? {
+        guard heldSends.count >= 2,
+              heldSends.allSatisfy({
+                  $0.images.isEmpty && $0.wire == nil && $0.roadmapRef == nil
+                      && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+              }) else { return nil }
+        return HeldBurstMerge(ids: heldSends.map(\.id), texts: heldSends.map(\.text))
+    }
+
+    /// Atomically retire the exact held burst that an editable preview was
+    /// made from. A reset/switch may have dispatched it while the user edited;
+    /// in that case refuse rather than duplicating or deleting newer sends.
+    func consumeHeldBurst(_ preview: HeldBurstMerge) -> Bool {
+        guard heldSends.map(\.id) == preview.ids else { return false }
+        let ids = Set(preview.ids)
+        heldSends.removeAll()
+        messages.removeAll { ids.contains($0.id) }
+        return true
+    }
     @ObservationIgnored private var holdReleaseItem: DispatchWorkItem?
     // NSWorkspace wake observer backing armWakeRecheck's sleep-proofing;
     // removed in deinit like the other resources below.
@@ -1731,10 +1768,11 @@ final class CommandemChat {
         // queued bubble; it dispatches at release (reset / switch / Send now).
         // `force` is the explicit "send anyway" escape hatch.
         if quotaHold != nil && !force {
-            heldSends.append(HeldSend(text: text, images: images, wire: wire,
+            let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
+                                      : "\(trimmed)  🖼 \(images.count)", queued: true)
+            heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef))
-            messages.append(ChatMessage(role: "user", text: images.isEmpty ? trimmed
-                                            : "\(trimmed)  🖼 \(images.count)", queued: true))
+            messages.append(message)
             return
         }
         guard let stdin else { return }
@@ -2224,7 +2262,7 @@ final class CommandemChat {
     private func freezeQueuedIntoHold() {
         commitLive()
         let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
-        heldSends = queued.map { HeldSend(text: $0.text, images: [], wire: nil, roadmapRef: nil) } + heldSends
+        heldSends = queued.map { HeldSend(id: $0.id, text: $0.text, images: [], wire: nil, roadmapRef: nil) } + heldSends
         // Tear the proxy down so its stdin queue dies with it; the session
         // itself persists on disk and resumes by id at release.
         if process != nil {
@@ -2366,7 +2404,7 @@ final class CommandemChat {
         // Drop the held bubbles; send() re-appends each as it goes out, so
         // the transcript shows them once, in order, as live sends.
         for h in batch {
-            if let i = messages.lastIndex(where: { $0.role == "user" && $0.queued && $0.text.hasPrefix(h.text) }) {
+            if let i = messages.lastIndex(where: { $0.id == h.id }) {
                 messages.remove(at: i)
             }
         }
