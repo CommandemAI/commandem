@@ -763,6 +763,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON (ls).")
 				fs.String("token-file", "", "File whose contents are the node's bearer token (fleet add).")
 				fs.String("token", "", "The node's bearer token inline (fleet add; prefer --token-file).")
+				fs.Int("slots", 0, "Optional concurrent worker ceiling reported to Plan (fleet add; 0 = unknown).")
 			}, cmdFleet),
 		leafCobra("runner", "Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).",
 			func(fs *pflag.FlagSet) {

@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/llm"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/sysmon"
 )
 
@@ -55,20 +56,34 @@ func readPlanResourceCapacity(ctx context.Context) ([]planResourceCapacity, erro
 	}
 	sort.Slice(nodes, func(i, j int) bool { return nodes[i].Name < nodes[j].Name })
 	for _, node := range nodes {
-		row := planResourceCapacity{
-			ID: "remote:" + node.Name, Kind: "remote", Name: node.Name,
-			State: "available", Detail: fmt.Sprintf("%d active · slots unknown", activeByNode[node.Name]),
-			Source: "Outpost queue is reachable; this node does not report a compute or worker ceiling.",
-		}
-		if fetchErr := unreachable[node.Name]; fetchErr != nil {
-			row.State = "offline"
-			row.Detail = "Unreachable"
-			row.Source = fetchErr.Error()
-		}
-		rows = append(rows, row)
+		rows = append(rows, planRemoteCapacity(node, activeByNode[node.Name], unreachable[node.Name]))
 	}
 	rows = append(rows, planHumanCapacity())
 	return rows, nil
+}
+
+func planRemoteCapacity(node fleet.Node, active int, fetchErr error) planResourceCapacity {
+	row := planResourceCapacity{
+		ID: "remote:" + node.Name, Kind: "remote", Name: node.Name,
+		State: "available", Detail: fmt.Sprintf("%d active · slots unknown", active),
+		Source: "Outpost queue is reachable; this node does not report a compute or worker ceiling.",
+	}
+	if node.Slots > 0 {
+		row.Used = intPointer(active)
+		row.Total = intPointer(node.Slots)
+		row.UsedPct = floatPointer(math.Min(100, float64(active)/float64(node.Slots)*100))
+		row.Detail = fmt.Sprintf("%d active · %d configured slots", active, node.Slots)
+		row.Source = "Active work comes from the reachable Outpost queue; the worker ceiling was explicitly configured at fleet registration."
+		if active >= node.Slots {
+			row.State = "busy"
+		}
+	}
+	if fetchErr != nil {
+		row.State = "offline"
+		row.Detail = "Unreachable"
+		row.Source = fetchErr.Error()
+	}
+	return row
 }
 
 func planConcurrencyCapacity() planResourceCapacity {
@@ -127,6 +142,20 @@ func planLocalCapacity(ctx context.Context) planResourceCapacity {
 }
 
 func planHumanCapacity() planResourceCapacity {
+	prefs, err := support.LoadPreferences()
+	if err != nil {
+		return planResourceCapacity{
+			ID: "human:availability", Kind: "human", Name: "Human time", State: "unknown",
+			Detail: "Settings unavailable", Source: "Could not read the configured weekly human-hours budget: " + err.Error(),
+		}
+	}
+	if prefs.PlanHumanHoursWeek > 0 {
+		return planResourceCapacity{
+			ID: "human:availability", Kind: "human", Name: "Human time", State: "available",
+			Detail: fmt.Sprintf("%d h available this week", prefs.PlanHumanHoursWeek),
+			Source: "Owner-configured weekly budget from settings.toml; Commandem does not infer calendar availability or claim scheduled utilization.",
+		}
+	}
 	return planResourceCapacity{
 		ID: "human:availability", Kind: "human", Name: "Human time", State: "unknown",
 		Detail: "Not configured",

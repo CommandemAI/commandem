@@ -39,6 +39,10 @@ type Preferences struct {
 	DefaultMode         string `json:"default_mode,omitempty" toml:"default_mode,omitempty"`
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty" toml:"worker_mem_limit_mb,omitzero"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
+	// PlanHumanHoursWeek is the owner's explicitly available planning budget.
+	// Zero means unknown: Plan must never infer human availability from an
+	// empty calendar or present an absent preference as zero capacity.
+	PlanHumanHoursWeek int `json:"plan_human_hours_week,omitempty" toml:"plan_human_hours_week,omitzero"`
 
 	// HomeWidgets is the ordered id:visible:size layout adopted by the app at launch.
 	HomeWidgets string `json:"home_widgets,omitempty" toml:"home_widgets,omitempty"`
@@ -357,6 +361,9 @@ func SavePreferences(p Preferences) error {
 	if p.RolesReadCapLines < 0 {
 		return fmt.Errorf("roles.read_cap_lines must be non-negative")
 	}
+	if p.PlanHumanHoursWeek < 0 || p.PlanHumanHoursWeek > 168 {
+		return fmt.Errorf("plan_human_hours_week must be between 1 and 168, or 0 to leave it unknown")
+	}
 	if err := ValidateHomeWidgets(p.HomeWidgets); err != nil {
 		return err
 	}
@@ -451,6 +458,7 @@ func SavePreferences(p Preferences) error {
 	setStr("default_mode", p.DefaultMode, cur.DefaultMode)
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
+	setInt("plan_human_hours_week", p.PlanHumanHoursWeek, cur.PlanHumanHoursWeek)
 	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
 	setStr("chat_resume_pick", p.ChatResumePick, cur.ChatResumePick)
