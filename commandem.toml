@@ -7889,4 +7889,27 @@ unit_kind = "task"
   note = "Trigger: 2026-09-25, landing missions 564 (evaluator-agent) and 565 (sandbox test-file protection), both enqueued with --mode plan. Evidence: 564's run went queued->planning->done with worktree_branch=None, yet the run record's own roadmap-update comment (committed directly onto main as f181b904, bypassing every other task's 'mutate primary, verify additive, transplant into your isolated approve worktree' instruction) FALSELY claimed internal/evaluator/evaluator.go landed with 7 passing tests -- no such file exists anywhere in git history (verified via git log --all -- internal/evaluator/). 565's run also went straight to done with no approve step, but in that case the agent self-committed REAL, correctly-scoped, well-tested code (internal/sandbox/protectedfiles.go, verified independently: builds, 6 tests pass including a live sandbox-exec integration test) directly onto a branch, and ALSO committed a roadmap comment directly to primary (f9531260) -- landing the CLAIM without the CODE (the code sat on an unmerged branch until manually cherry-picked in this same session, commit b01a01a4). Every OTHER task enqueued the SAME night WITHOUT --mode plan (missions 556, 557, 558, and the token-reporting mission) correctly went queued->planning->awaiting-approval, gated on a human commandem approve call, which is the isolated-worktree path (internal/sandbox has no involvement; cmd/commandem/agentq.go's executeRun calls worktree.Create before any write). Mechanism (SUSPECTED, NOT CONFIRMED -- filing per this project's causal-design doctrine rather than guessing a fix): cmd/commandem/runner.go's plan/execute closures (~line 488-548) run directly against cfg.WorkingDir with no worktree.Create call anywhere in that code path; a run whose stored Mode=='plan' may cause the runner to treat one planning turn as terminal completion instead of gating on the awaiting-approval->approve boundary, and/or claude's own --permission-mode plan may not fully block Bash-mediated file writes/commits (a heredoc through Bash bypasses the Edit/Write tool gate). Both runs used the SAME plan-only runner instance (PID 95399, later relaunched as PID 45425), so this is not an artifact of a specific runner invocation. Next: reproduce deterministically (a minimal enqueue --mode plan task against a throwaway registered project, inspect exactly which claude invocation ran and its actual permission-mode flag), then decide the fix -- likely either the runner must always worktree-isolate ANY run that could plausibly write, or --mode plan must be refused/ignored at enqueue time for anything routed through the plan-only runner. Until fixed: NEVER pass --mode plan to commandem enqueue for a task meant to go through the normal plan-then-approve flow -- omit --mode entirely (the CLI's own default for headless verbs)."
   campaign = "Make unattended execution provably safe"
   issue = 0
+
+[[mission]]
+  id = "m-b64d243e"
+  title = "Approval is one app-wide idempotent action across every surface"
+  status = "done"
+  note = "Trigger: 2026-09-25 owner report that clicking Approve often appeared to fail with an already-executing message. Evidence: acf7d320 correctly made the Go store claim atomic, but Home, Notifications, Monitor, Agents, the activity sidebar, Actions, and the project banner each launched their own approve subprocess; their view-local busy flags could not coordinate, so the winning click started execution while the losing click surfaced the backend refusal as the visible result. Mechanism: duplicate presentation surfaces raced on one durable run. Change: CommandemModel now owns one MainActor approval claim keyed by run id (project fallback for legacy plans), all seven UI routes use it, duplicate UI requests are absorbed, and an external CLI winner is reconciled through queue --run against the authoritative executing/done phase. The Go refusal remains intact as the process-level safety boundary. Effect: the user sees one accepted action, not a false failure, while duplicate agents remain impossible. Verification: the complete Swift target compiled through the native build engine; 24 focused model/argv tests and the full 1,621-test Swift suite passed with 32 intentional skips and zero failures, including a regression proving two projects/surfaces cannot claim the same run and that an explicit retry is allowed after completion."
+  issue = 0
+
+  [[mission.task]]
+    title = "Add one app-wide approval claim keyed by durable run id"
+    done = true
+
+  [[mission.task]]
+    title = "Route every app approval surface through the shared boundary"
+    done = true
+
+  [[mission.task]]
+    title = "Reconcile stale external-CLI races from authoritative run state"
+    done = true
+
+  [[mission.task]]
+    title = "Pin duplicate suppression and approval argv with focused Swift tests"
+    done = true
 # <<< commandem roadmap <<<
