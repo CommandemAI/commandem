@@ -1,12 +1,18 @@
 import SwiftUI
 
-/// Wire shape from `commandem specificity --json`. The classifier is in the
+/// Specificity fields from `commandem complexity --json`. The classifier is in the
 /// Go core so every client sees one calibrated decision; Swift only owns the
 /// non-blocking presentation.
 struct SpecificityEstimate: Decodable, Equatable {
     let vague: Bool
     let score: Int
     let reason: String
+
+    enum CodingKeys: String, CodingKey {
+        case vague
+        case score = "specificity_score"
+        case reason = "specificity_reason"
+    }
 }
 
 enum ChatPromptQuality {

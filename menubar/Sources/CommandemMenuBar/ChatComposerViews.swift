@@ -201,7 +201,7 @@ extension ChatPaneView {
             try? await Task.sleep(nanoseconds: 700_000_000)
             if Task.isCancelled { return }
             let result = await CommandemExec.capture(commandemPath: path,
-                                                      ["specificity", "--json", "--", trimmed])
+                                                      ["complexity", "--json", "--", trimmed])
             if Task.isCancelled { return }
             guard result.ok, let data = result.output.data(using: .utf8),
                   let estimate = try? JSONDecoder().decode(SpecificityEstimate.self, from: data)

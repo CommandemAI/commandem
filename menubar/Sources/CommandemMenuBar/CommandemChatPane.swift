@@ -127,7 +127,7 @@ struct ChatPaneView: View {
     // The trimmed draft a dismiss applies to: while the live draft matches, the
     // nudge stays hidden (a dismiss sticks until the draft changes materially).
     @State var nudgeDismissedDraft: String = ""
-    // Provider-neutral and local: one debounced `commandem specificity` call,
+    // Provider-neutral and local: one debounced `commandem complexity` call,
     // a quiet warning, and an exact-draft dismissal. It never disables Send.
     @State var promptQualityWarning: ChatPromptQuality.Warning?
     @State var promptQualityTask: Task<Void, Never>?
