@@ -65,7 +65,7 @@ struct AgentsView: View {
             // Bulk action bar.
             HStack {
                 Button {
-                    Task { await runVerb(["approve", "--all"], "Approving all awaiting-approval runs") }
+                    Task { await approveAll() }
                 } label: {
                     Label("Approve all awaiting", systemImage: "checkmark.circle")
                 }
@@ -175,12 +175,12 @@ struct AgentsView: View {
                 Spacer()
                 if r.isAwaitingApproval {
                     Button("Approve") {
-                        Task { await runVerb(["approve", "--run", r.runID],
-                            "Approved \(r.project) (\(r.runID.prefix(8)))") }
+                        Task { await approve(r) }
                     }
                     .buttonStyle(.borderedProminent)
                     .controlSize(.small)
-                    .disabled(working)
+                    .disabled(working || model.isApprovingAgentRun(
+                        runID: r.runID, project: r.project))
                 }
                 if r.isInFlight {
                     Button("Kill") {
@@ -313,6 +313,29 @@ struct AgentsView: View {
             return
         }
         model.flash(successMsg)
+        await refresh()
+    }
+
+    private func approve(_ run: CommandemAgentRuns.Run) async {
+        working = true
+        lastError = nil
+        defer { working = false }
+        let result = await model.approveAgentRun(runID: run.runID, project: run.project)
+        if !result.accepted { lastError = result.output }
+        await refresh()
+    }
+
+    private func approveAll() async {
+        working = true
+        lastError = nil
+        defer { working = false }
+        for run in awaiting {
+            let result = await model.approveAgentRun(runID: run.runID, project: run.project)
+            if !result.accepted {
+                lastError = result.output
+                break
+            }
+        }
         await refresh()
     }
 }

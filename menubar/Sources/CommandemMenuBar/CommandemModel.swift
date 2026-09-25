@@ -16,6 +16,10 @@ final class CommandemModel {
     /// Dock badge. Keeping it on the root model avoids relying on nested
     /// Observation propagation across SwiftUI's separate scene graphs.
     private(set) var notificationCount = 0
+    /// App-wide approval claims. A run can be visible in Home, Notifications,
+    /// Monitor, the sidebar, the project banner, and the Agents window at the
+    /// same time; view-local `working` flags cannot serialize those surfaces.
+    private(set) var approvingAgentRuns: Set<String> = []
 
     init() {
         let center = NotificationCenterStore()
@@ -35,6 +39,85 @@ final class CommandemModel {
     func refreshNotificationCount() {
         let next = notificationCenter.count(model: self)
         if notificationCount != next { notificationCount = next }
+    }
+
+    enum AgentRunApprovalResult {
+        case accepted(String)
+        case alreadyInProgress
+        case alreadyStarted(phase: String)
+        case failed(String)
+
+        var accepted: Bool {
+            switch self {
+            case .accepted, .alreadyInProgress, .alreadyStarted: return true
+            case .failed: return false
+            }
+        }
+
+        var output: String {
+            switch self {
+            case .accepted(let output), .failed(let output): return output
+            case .alreadyInProgress: return "Approval is already in progress."
+            case .alreadyStarted(let phase): return "Run is already \(phase)."
+            }
+        }
+    }
+
+    private static func approvalKey(runID: String?, project: String) -> String {
+        if let runID, !runID.isEmpty { return "run:\(runID)" }
+        return "project:\(project)"
+    }
+
+    func isApprovingAgentRun(runID: String?, project: String) -> Bool {
+        approvingAgentRuns.contains(Self.approvalKey(runID: runID, project: project))
+    }
+
+    /// Atomically claims the UI-side approval operation before its first
+    /// suspension point. Internal for a direct regression test; callers should
+    /// normally use approveAgentRun.
+    @discardableResult
+    func beginAgentRunApproval(runID: String?, project: String) -> Bool {
+        approvingAgentRuns.insert(Self.approvalKey(runID: runID, project: project)).inserted
+    }
+
+    func finishAgentRunApproval(runID: String?, project: String) {
+        approvingAgentRuns.remove(Self.approvalKey(runID: runID, project: project))
+    }
+
+    /// The single app-wide boundary for executing a reviewed agent plan.
+    /// Duplicate clicks/windows are absorbed locally. If an external CLI won
+    /// the race, its authoritative run phase turns the stale refusal into an
+    /// idempotent success instead of the misleading "approval failed" report.
+    func approveAgentRun(runID: String?, project: String) async -> AgentRunApprovalResult {
+        guard beginAgentRunApproval(runID: runID, project: project) else {
+            flash("Already starting the run in \(project)")
+            return .alreadyInProgress
+        }
+        defer { finishAgentRunApproval(runID: runID, project: project) }
+
+        flash("Starting the approved run in \(project)…")
+        let args = (runID?.isEmpty == false)
+            ? CommandemDispatch.approveRunArgs(runID: runID!)
+            : ["approve", project]
+        let result = await CommandemExec.capture(commandemPath: commandemPath, args)
+        if result.ok {
+            flash("Approved \(project)")
+            refreshProjectsFromStatus()
+            return .accepted(result.combined)
+        }
+
+        if let runID, !runID.isEmpty,
+           let run = await CommandemAgentRuns.one(commandemPath: commandemPath, runID: runID),
+           AgentPhase.matches(run.phase, AgentPhase.inFlight)
+            || AgentPhase(rawValue: run.phase) == .done {
+            flash("Run in \(project) is already \(run.phase)")
+            refreshProjectsFromStatus()
+            return .alreadyStarted(phase: run.phase)
+        }
+
+        let detail = result.combined.split(separator: "\n").first.map(String.init) ?? "failed"
+        flash("Approve failed: \(detail.prefix(90))")
+        return .failed(result.combined)
     }
 
     /// Durable, feedback-free board acknowledgement used as the shared source
