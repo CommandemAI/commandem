@@ -102,10 +102,17 @@ func WriteConfinedProfile(writable []string) string {
 // when the sandbox is unavailable, leaving the fail-closed decision to the
 // caller, exactly like WrapLoopbackOnly.
 func WrapWriteConfined(name string, args, writable []string) (string, []string, bool) {
+	return WrapWriteConfinedWithProtectedFiles(name, args, writable, nil)
+}
+
+// WrapWriteConfinedWithProtectedFiles adds exact, already-resolved deny paths
+// inside the otherwise-writable roots. Callers resolve and validate patterns
+// before launch so a missing protection fails before reaching this seam.
+func WrapWriteConfinedWithProtectedFiles(name string, args, writable, protected []string) (string, []string, bool) {
 	if !Available() {
 		return name, args, false
 	}
-	prof := WriteConfinedProfile(writable)
+	prof := augmentProfileWithProtectedPaths(WriteConfinedProfile(writable), protected)
 	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
 }
 
@@ -125,8 +132,16 @@ func ConfinedProfile(writable []string) string {
 // ok=false (original argv) when the sandbox is unavailable; the caller owns
 // fail-closed, exactly like the sibling wrappers.
 func WrapConfined(name string, args, writable []string) (string, []string, bool) {
+	return WrapConfinedWithProtectedFiles(name, args, writable, nil)
+}
+
+// WrapConfinedWithProtectedFiles composes the full file/network sandbox with
+// exact protected paths. Denies are part of the same OS profile, so a shell or
+// nested subprocess cannot bypass them by choosing another write mechanism.
+func WrapConfinedWithProtectedFiles(name string, args, writable, protected []string) (string, []string, bool) {
 	if !Available() {
 		return name, args, false
 	}
-	return sandboxExecPath, append([]string{"-p", ConfinedProfile(writable), name}, args...), true
+	prof := augmentProfileWithProtectedPaths(ConfinedProfile(writable), protected)
+	return sandboxExecPath, append([]string{"-p", prof, name}, args...), true
 }

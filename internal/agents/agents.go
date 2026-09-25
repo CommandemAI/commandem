@@ -1019,6 +1019,8 @@ func sandboxWritablePaths() []string {
 
 type writeConfinementKey struct{}
 type writeConfinementRequest struct{ paths []string }
+type protectedFilesKey struct{}
+type protectedFilesRequest struct{ paths []string }
 
 // WithWriteConfinement asks the provider spawn to fail closed unless the OS
 // can enforce that writes stay inside writable. Unlike the historical
@@ -1042,6 +1044,19 @@ func writeConfinement(ctx context.Context) ([]string, bool) {
 func WriteConfinementRequested(ctx context.Context) bool {
 	_, ok := writeConfinement(ctx)
 	return ok
+}
+
+// WithProtectedFiles attaches exact canonical paths that the OS sandbox must
+// deny writes to even though their parent worktree is writable. It is scoped
+// to one run context, avoiding process-wide environment races between workers.
+func WithProtectedFiles(ctx context.Context, paths ...string) context.Context {
+	copyOfPaths := append([]string(nil), paths...)
+	return context.WithValue(ctx, protectedFilesKey{}, protectedFilesRequest{paths: copyOfPaths})
+}
+
+func protectedFiles(ctx context.Context) ([]string, bool) {
+	req, ok := ctx.Value(protectedFilesKey{}).(protectedFilesRequest)
+	return append([]string(nil), req.paths...), ok
 }
 
 // egressAllowedHosts is the whitelist the proxy permits: the model API and any
@@ -1070,13 +1085,20 @@ func egressAllowedHosts() []string {
 func setupEgressSandbox(ctx context.Context, name string, args []string, workingDir ...string) (string, []string, []string, func(), error) {
 	writable := sandboxWritablePaths()
 	turnWritable, turnConfined := writeConfinement(ctx)
+	protected, protectedRequested := protectedFiles(ctx)
 	writable = append(writable, turnWritable...)
-	if !egressSandboxEnabled() && len(writable) == 0 && !turnConfined {
+	if !egressSandboxEnabled() && len(writable) == 0 && !turnConfined && !protectedRequested {
 		return name, args, nil, func() {}, nil
 	}
 	if !sandbox.Available() {
 		return name, args, nil, func() {}, fmt.Errorf(
 			"sandbox requested but OS isolation is unavailable here (needs macOS sandbox-exec); refusing to run unconfined")
+	}
+	if protectedRequested && len(protected) == 0 {
+		return name, args, nil, func() {}, errors.New("protected files were requested but no canonical paths were supplied; refusing false protection")
+	}
+	if protectedRequested && len(writable) == 0 {
+		return name, args, nil, func() {}, errors.New("protected files require write confinement; refusing to run with only an egress sandbox")
 	}
 	if (len(writable) > 0 || turnConfined) && len(workingDir) > 0 {
 		transcripts, err := sandboxTranscriptDir(workingDir[0])
@@ -1094,7 +1116,7 @@ func setupEgressSandbox(ctx context.Context, name string, args []string, working
 	// uses this branch so model traffic keeps its normal provider transport while
 	// shell/Edit/Write descendants are mechanically unable to touch the checkout.
 	if turnConfined && !egressSandboxEnabled() && len(sandboxWritablePaths()) == 0 {
-		wName, wArgs, _ := sandbox.WrapWriteConfined(name, args, writable)
+		wName, wArgs, _ := sandbox.WrapWriteConfinedWithProtectedFiles(name, args, writable, protected)
 		fmt.Fprintf(os.Stderr, "commandem: planning write sandbox ACTIVE (writes confined to provider state; project is read-only).\n")
 		return wName, wArgs, nil, func() {}, nil
 	}
@@ -1111,7 +1133,7 @@ func setupEgressSandbox(ctx context.Context, name string, args []string, working
 		// egress only through the proxy. Do not rely on the historical
 		// detached-writer observation: native resume needs persisted state.
 		// IPC to already-running helpers remains outside this boundary.
-		wName, wArgs, _ = sandbox.WrapConfined(name, args, writable)
+		wName, wArgs, _ = sandbox.WrapConfinedWithProtectedFiles(name, args, writable, protected)
 	} else {
 		wName, wArgs, _ = sandbox.WrapLoopbackOnly(name, args)
 	}
@@ -1124,6 +1146,9 @@ func setupEgressSandbox(ctx context.Context, name string, args []string, working
 	if len(writable) > 0 {
 		fmt.Fprintf(os.Stderr, "commandem: FULL sandbox ACTIVE (writes confined to %s; loopback-only egress, allow %s) for this unattended run.\n",
 			strings.Join(writable, ":"), strings.Join(egressAllowedHosts(), ","))
+		if len(protected) > 0 {
+			fmt.Fprintf(os.Stderr, "commandem: protected-file wall ACTIVE for %d path(s).\n", len(protected))
+		}
 	} else {
 		fmt.Fprintf(os.Stderr, "commandem: egress sandbox ACTIVE (loopback-only; allow %s) for this unattended run.\n",
 			strings.Join(egressAllowedHosts(), ","))
