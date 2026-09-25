@@ -109,11 +109,50 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
         NSApp.terminate(nil)
     }
 
+    // Async, preference-driven quit (mission m-1066c30f): a busy chat gets
+    // its bounded/drain/never grace period BEFORE the process actually
+    // dies, instead of the unconditional immediate kill applicationWillTerminate
+    // below still performs as a fast, always-safe net. AppKit's sanctioned
+    // mechanism for "let me finish something before you terminate me" is
+    // .terminateLater + a deferred NSApp.reply -- never blocking this
+    // thread, which would just wedge the quit instead of gracing it. By the
+    // time the reply fires, ChatRegistry's dict is already empty, so
+    // applicationWillTerminate's stopAll() runs against nothing and is a
+    // harmless no-op.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let env = ProcessInfo.processInfo
+        if env.commandemEnv("SNAPSHOT") != nil || env.commandemEnv("LIVE_SNAPSHOT") != nil
+            || env.commandemEnv("SOAK") != nil {
+            return .terminateNow
+        }
+        MainActor.assumeIsolated {
+            ChatLastRead.flushAll()
+            ChatRegistry.shared.stopAllForQuit {
+                // Deferred a tick so a reply for an entirely-idle registry
+                // (the common case, completion fires synchronously above)
+                // never lands inside THIS call frame -- AppKit expects a
+                // .terminateLater reply asynchronously, after the delegate
+                // method has actually returned .terminateLater below.
+                DispatchQueue.main.async {
+                    TerminalRegistry.shared.stopAll()
+                    WebServerSupervisor.shared.stopAll()
+                    CommandemStream.active?.stop()
+                    CommandemStream.active = nil
+                    closeCommandemTerminalWindows()
+                    NSApp.reply(toApplicationShouldTerminate: true)
+                }
+            }
+        }
+        return .terminateLater
+    }
+
     // Quit / Cmd-Q: SwiftUI does not guarantee the Window scene's
     // .onDisappear fires on terminate, so stop every live chat here —
     // otherwise a quit with the window open orphans the `commandem
     // chat` (and its claude + quota lock) until pipe EOF eventually
-    // reaps it. This is the deterministic teardown.
+    // reaps it. This is the deterministic teardown -- applicationShouldTerminate
+    // above is now the PRIMARY, preference-aware path; this stays as a fast
+    // fallback for any termination route that skips shouldTerminate.
     func applicationWillTerminate(_ note: Notification) {
         MainActor.assumeIsolated {
             // Coalesced read bookmarks reach disk here (see ChatLastRead):
@@ -2726,6 +2765,24 @@ enum Snapshot {
                 onDisableProject: {},
                 onDisableProfile: {})
                 .padding(8)
+        }
+
+        // Mission m-1066c30f: the "resume?" chip for text a prior quit left
+        // unsent/held (ChatLifecyclePrefs.ResumeUnsent.chip). Single-item and
+        // multi-item forms share a row so the headline pluralization is
+        // visually reviewable.
+        trace("59c-chat-restored-unsent")
+        shot("59c-chat-restored-unsent", into: dir, size: CGSize(width: 720, height: 110)) {
+            let single = [ChatUnsentPrefs.Item(
+                text: "can you also add a migration for the new column?",
+                images: [], wire: nil, roadmapRef: nil)]
+            let multi = single + [ChatUnsentPrefs.Item(
+                text: "and update the docs too", images: [], wire: nil, roadmapRef: nil)]
+            return VStack(alignment: .leading, spacing: 14) {
+                ChatRestoredUnsentBanner(items: single, onSend: {}, onDiscard: {})
+                ChatRestoredUnsentBanner(items: multi, onSend: {}, onDiscard: {})
+            }
+            .padding()
         }
 
         trace("56-chat-workbench")

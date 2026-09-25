@@ -464,6 +464,101 @@ enum ChatDraftPrefs {
     }
 }
 
+// ChatLifecyclePrefs: the three graceful pause/resume preferences filed as
+// commandem.toml mission m-1066c30f (owner, 2026-09-25, after a night of
+// rebuild/relaunch churn: "can we get agents to pause their work then resume
+// when the client comes back" / "we can make that a preference"). Flat
+// UserDefaults strings/bool, the same shape as ChatAutoContinuePrefs -- read
+// at quit time (CommandemChat.pauseForQuit) and at a chat's `ready` boundary
+// (applyRestoredUnsentIfAny), never in a hot render path.
+enum ChatLifecyclePrefs {
+    // How long to let a BUSY turn finish before the app tears its proxy down
+    // on quit/relaunch. Default: a bounded ~8s wait, then stop like today
+    // (owner decision -- not the design agent's unbounded-drain default).
+    enum PauseOnQuit: String, CaseIterable {
+        case bounded  // wait up to boundedWaitSeconds, then stop (DEFAULT)
+        case drain    // wait until the turn finishes, unbounded
+        case never    // stop immediately (pre-mission behavior)
+    }
+    static let pauseOnQuitKey = "commandem.chatPauseOnQuit"
+    static let boundedWaitSeconds: TimeInterval = 8
+    static var pauseOnQuit: PauseOnQuit {
+        PauseOnQuit(rawValue: UserDefaults.standard.string(forKey: pauseOnQuitKey) ?? "") ?? .bounded
+    }
+
+    // What happens to text that was UNSENT (a queued resend mid-flight) or
+    // HELD (a quota hold's frozen sends) once its chat's session is live
+    // again after a relaunch. Owner OVERRODE the design agent's chip
+    // recommendation (the design agent's stated reasoning: resending
+    // unconfirmed turns risks spending quota on stale intent) -- the owner
+    // wants held/unsent messages to fire automatically by default; the chip
+    // stays available as the other setting for anyone who wants the confirm
+    // step.
+    enum ResumeUnsent: String, CaseIterable {
+        case autoResend  // fire automatically once the session is live (DEFAULT)
+        case chip        // surface a tappable "resume?" affordance instead
+    }
+    static let resumeUnsentKey = "commandem.chatResumeUnsent"
+    static var resumeUnsent: ResumeUnsent {
+        ResumeUnsent(rawValue: UserDefaults.standard.string(forKey: resumeUnsentKey) ?? "") ?? .autoResend
+    }
+
+    // SLICE 1 of the mission: stored + readable only. App-started
+    // non-detached unattended runs do NOT yet auto-detach on this
+    // preference -- wiring that up is the next slice (see the mission
+    // note's "Later" line). Default on, matching the owner's stated
+    // preference for once it IS wired.
+    static let detachUnattendedKey = "commandem.detachUnattendedOnQuit"
+    static var detachUnattended: Bool {
+        UserDefaults.standard.object(forKey: detachUnattendedKey) as? Bool ?? true
+    }
+}
+
+// ChatUnsentPrefs persists a chat's UNSENT text (CommandemChat.pendingResend,
+// a queued resend the model-switch/flag-retry flow was about to fire) and
+// HELD text (heldSends, a quota hold's frozen queue) across a quit -- both
+// were in-memory only, so a quit mid-turn or mid-hold silently dropped them
+// (mission m-1066c30f). Keyed per pane+agent the same way ChatRegistry scopes
+// a live chat instance (chatStorageKey), so a restore lands back in exactly
+// the lane it left from and never crosses into a different project/agent's
+// composer. State, not a preference -- kept (not reset) via
+// SettingsWindowView.resetKeepPrefixes' "commandem.chatUnsent." entry.
+enum ChatUnsentPrefs {
+    struct Item: Codable, Equatable {
+        let text: String
+        let images: [String]
+        let wire: String?
+        let roadmapRef: String?
+    }
+    struct Snapshot: Codable, Equatable {
+        var pendingResend: Item?
+        var held: [Item]
+        var isEmpty: Bool { pendingResend == nil && held.isEmpty }
+    }
+
+    private static func key(_ storageKey: String) -> String {
+        "commandem.chatUnsent.\(storageKey)"
+    }
+
+    static func load(for storageKey: String) -> Snapshot? {
+        guard let data = UserDefaults.standard.data(forKey: key(storageKey)),
+              let snap = try? JSONDecoder().decode(Snapshot.self, from: data),
+              !snap.isEmpty
+        else { return nil }
+        return snap
+    }
+
+    static func save(_ snap: Snapshot, for storageKey: String) {
+        guard !snap.isEmpty else { clear(for: storageKey); return }
+        guard let data = try? JSONEncoder().encode(snap) else { return }
+        UserDefaults.standard.set(data, forKey: key(storageKey))
+    }
+
+    static func clear(for storageKey: String) {
+        UserDefaults.standard.removeObject(forKey: key(storageKey))
+    }
+}
+
 // ChatLiveSessionPrefs records, per pane and provider, the session id the app's
 // OWN chat last had live -- written on every `session` event, so it follows a
 // fork chain (claude --resume can mint a new id that continues the history).

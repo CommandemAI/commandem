@@ -148,6 +148,14 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.chatModelNudge") private var modelNudge = true
     @AppStorage("commandem.chatSuggestions") private var chatSuggestions = true
     @AppStorage("commandem.chatSmartReplies") private var smartReplies = false
+    // Graceful pause/resume across app quit and relaunch (mission
+    // m-1066c30f, owner decisions 2026-09-25).
+    @AppStorage(ChatLifecyclePrefs.pauseOnQuitKey)
+    private var pauseOnQuitRaw = ChatLifecyclePrefs.PauseOnQuit.bounded.rawValue
+    @AppStorage(ChatLifecyclePrefs.resumeUnsentKey)
+    private var resumeUnsentRaw = ChatLifecyclePrefs.ResumeUnsent.autoResend.rawValue
+    @AppStorage(ChatLifecyclePrefs.detachUnattendedKey)
+    private var detachUnattendedOnQuit = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
@@ -342,6 +350,34 @@ struct SettingsWindowView: View {
                 Toggle("Show chat suggestion chips", isOn: $chatSuggestions)
                 Toggle("Smart replies (on-device, per turn)", isOn: $smartReplies)
                 Text("Generates tap-to-send replies after each turn using the on-device model. Off by default: it runs ~1-2s of neural-engine work per turn, which can stutter chat input.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Picker("On quit, busy chats", selection: $pauseOnQuitRaw) {
+                    Text("Wait up to 8s, then stop").tag(ChatLifecyclePrefs.PauseOnQuit.bounded.rawValue)
+                    Text("Wait until the turn finishes").tag(ChatLifecyclePrefs.PauseOnQuit.drain.rawValue)
+                    Text("Stop immediately").tag(ChatLifecyclePrefs.PauseOnQuit.never.rawValue)
+                }
+                Text(pauseOnQuitRaw == ChatLifecyclePrefs.PauseOnQuit.never.rawValue
+                    ? "Quitting or relaunching kills every chat's process the instant you ask, even mid-turn -- the pre-mission behavior. The session's resume id still survives."
+                    : (pauseOnQuitRaw == ChatLifecyclePrefs.PauseOnQuit.drain.rawValue
+                        ? "Quitting or relaunching waits for EVERY busy chat's current turn to finish before the app actually exits, however long that takes."
+                        : "Quitting or relaunching gives a busy chat up to 8 seconds to finish its current turn before stopping it like today. A turn that outlives the wait still stops; its session stays resumable."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Picker("Unsent messages after relaunch", selection: $resumeUnsentRaw) {
+                    Text("Send them automatically").tag(ChatLifecyclePrefs.ResumeUnsent.autoResend.rawValue)
+                    Text("Ask me first").tag(ChatLifecyclePrefs.ResumeUnsent.chip.rawValue)
+                }
+                Text(resumeUnsentRaw == ChatLifecyclePrefs.ResumeUnsent.chip.rawValue
+                    ? "A message left mid-turn or held by a quota limit at quit shows as a tappable \u{201C}resume?\u{201D} banner once the chat is live again, instead of firing automatically."
+                    : "A message left mid-turn or held by a quota limit at quit resends automatically once the chat's session is live again.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Toggle("Auto-detach unattended runs started from the app", isOn: $detachUnattendedOnQuit)
+                Text("Stored now; not yet wired to spawn behavior (the next slice of this mission). Once wired, an app-started unattended run that wasn't explicitly given --detach will detach automatically so it survives a quit or relaunch.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -881,6 +917,9 @@ struct SettingsWindowView: View {
         "commandem.isolateComposer",
         SpeechPlaybackPrefs.voiceKey, SpeechPlaybackPrefs.rateKey, SpeechPlaybackPrefs.volumeKey,
         SpeechPlaybackPrefs.autoReadKey,
+        // Graceful pause/resume across quit/relaunch (mission m-1066c30f).
+        ChatLifecyclePrefs.pauseOnQuitKey, ChatLifecyclePrefs.resumeUnsentKey,
+        ChatLifecyclePrefs.detachUnattendedKey,
     ] + NotificationPreferences.resettableKeys
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
@@ -895,6 +934,7 @@ struct SettingsWindowView: View {
         "commandem.chatLiveSessionByPane.", // secondary-pane live-session pins
         "commandem.chatPickByProvider.", // provider-specific session selections
         "commandem.chatDraft.",     // unsent composer drafts (user content)
+        "commandem.chatUnsent.",    // unsent/held text restored after quit (state)
     ]
     static let resetKeepKeys: [String] = [
         "commandem.pinnedProjects", "commandem.hiddenProjects", // curation

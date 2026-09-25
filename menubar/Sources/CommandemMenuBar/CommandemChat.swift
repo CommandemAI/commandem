@@ -257,6 +257,11 @@ final class CommandemChat {
                 turnStartedAt = Date()
             } else if !busy {
                 turnStartedAt = nil
+                // A quit-time bounded/drain wait (pauseForQuit) is watching
+                // for exactly this edge. finishPauseForQuit is idempotent
+                // (guards on busyClearedForQuit != nil), so a fire here that
+                // races the bounded timer's own fire is harmless.
+                busyClearedForQuit?()
             }
         }
     }
@@ -572,6 +577,15 @@ final class CommandemChat {
     // NSWorkspace wake observer backing armWakeRecheck's sleep-proofing;
     // removed in deinit like the other resources below.
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
+
+    // Text/attachments restored from a PRIOR quit's unsent/held state
+    // (mission m-1066c30f), surfaced once this chat's session is live again.
+    // Under ChatLifecyclePrefs.ResumeUnsent.chip these sit here for a
+    // visible "resume?" affordance (ChatRestoredUnsentBanner); under
+    // .autoResend they are sent immediately instead (see
+    // applyRestoredUnsentIfAny) and this stays empty. Cleared by either
+    // sendRestoredUnsent() or discardRestoredUnsent().
+    var restoredUnsent: [ChatUnsentPrefs.Item] = []
     // Set by an agent switch or a release that had to respawn the proxy:
     // dispatch the held messages once the new session reports `ready`.
     private var pendingHeldDispatch = false
@@ -707,6 +721,12 @@ final class CommandemChat {
     private var streamingBuf = ""
     private var thinkingBuf = ""
     private var renderScheduled = false
+    // MARK: - Graceful pause for quit (mission m-1066c30f)
+    // Fired (and cleared by finishPauseForQuit) the instant `busy` flips
+    // false while a quit-time wait is outstanding. Single slot -- only ONE
+    // quit-time wait is ever outstanding per chat instance.
+    @ObservationIgnored private var busyClearedForQuit: (() -> Void)?
+    @ObservationIgnored private var quitBoundedTimer: DispatchWorkItem?
     // Session generation. Task.cancel() is cooperative -- the detached
     // stdout reader only checks isCancelled at the top of its read loop,
     // so a line it already split can still be mid-flight in an
@@ -2230,6 +2250,140 @@ final class CommandemChat {
         }
     }
 
+    // MARK: - Graceful pause for quit (mission m-1066c30f)
+
+    /// The persistence key for this pane's unsent/held text
+    /// (ChatUnsentPrefs) -- mirrors ChatRegistry.chatStorageKey (pane key +
+    /// agent) so a restore after relaunch lands back in exactly the lane it
+    /// left from and never crosses into a different project/agent's
+    /// composer. nil for a chat that was never attributed to a registry
+    /// pane (a bare test instance), so persistence is a harmless no-op there.
+    var unsentStorageKey: String? {
+        let pane = registryPreferenceKey.isEmpty ? startedProject : registryPreferenceKey
+        guard !pane.isEmpty else { return nil }
+        return ChatRegistry.chatStorageKey(for: pane, agent: registryAgent)
+    }
+
+    /// Snapshot the in-memory pendingResend + heldSends into ChatUnsentPrefs
+    /// (or clear the slot when there is nothing to save). Idempotent, and
+    /// safe to call from anywhere -- persistUnsentForQuit never mutates
+    /// pendingResend/heldSends itself, only reads them.
+    func persistUnsentForQuit() {
+        guard let key = unsentStorageKey else { return }
+        let held = heldSends.map {
+            ChatUnsentPrefs.Item(text: $0.text, images: $0.images, wire: $0.wire,
+                                 roadmapRef: $0.roadmapRef)
+        }
+        var resend: ChatUnsentPrefs.Item?
+        if let r = pendingResend, !r.isEmpty {
+            resend = ChatUnsentPrefs.Item(text: r, images: pendingImages, wire: nil,
+                                          roadmapRef: pendingResendRoadmapRef)
+        }
+        ChatUnsentPrefs.save(ChatUnsentPrefs.Snapshot(pendingResend: resend, held: held), for: key)
+    }
+
+    /// Applies a PRIOR quit's persisted unsent/held text once this chat's
+    /// session is live again (called from the `ready` handler). Never
+    /// clobbers anything already pending from THIS in-memory session (an
+    /// active model-switch resend or a live quota hold) -- only a genuinely
+    /// idle chat restores, and it fires at most once (the disk record is
+    /// cleared before acting on it). Auto-resend mirrors dispatchHeldSends'
+    /// force-send pattern (so a restored quota-held item can re-enter the
+    /// SAME quota-hold machinery if the limit is still in effect); chip
+    /// leaves the items for sendRestoredUnsent()/discardRestoredUnsent().
+    func applyRestoredUnsentIfAny() {
+        guard let key = unsentStorageKey else { return }
+        guard pendingResend == nil, heldSends.isEmpty else { return }
+        guard let snap = ChatUnsentPrefs.load(for: key) else { return }
+        ChatUnsentPrefs.clear(for: key)
+        var items = snap.held
+        if let r = snap.pendingResend { items.insert(r, at: 0) }
+        guard !items.isEmpty else { return }
+        switch ChatLifecyclePrefs.resumeUnsent {
+        case .autoResend:
+            for item in items {
+                send(item.text, images: item.images, wire: item.wire,
+                     roadmapRef: item.roadmapRef, force: true)
+            }
+        case .chip:
+            restoredUnsent = items
+        }
+    }
+
+    /// Send every restored item (in order) and clear the chip -- the user's
+    /// explicit "yes, resend those" decision under ChatLifecyclePrefs
+    /// .ResumeUnsent.chip.
+    func sendRestoredUnsent() {
+        guard !restoredUnsent.isEmpty else { return }
+        let items = restoredUnsent
+        restoredUnsent = []
+        for item in items {
+            send(item.text, images: item.images, wire: item.wire,
+                 roadmapRef: item.roadmapRef, force: true)
+        }
+    }
+
+    /// Discard the restored chip without sending -- the persisted disk copy
+    /// is already gone (cleared the moment restoredUnsent was populated in
+    /// applyRestoredUnsentIfAny), so this only clears the in-memory
+    /// affordance.
+    func discardRestoredUnsent() {
+        restoredUnsent = []
+    }
+
+    /// Graceful teardown for app quit/relaunch. Persists unsent/held text
+    /// first (survives whichever branch runs below), then either stops at
+    /// once (an idle chat, or `policy == .never`), waits up to
+    /// `boundSeconds` for the in-flight turn to finish (`.bounded`, the
+    /// default), or waits unboundedly for it (`.drain`). Non-blocking: the
+    /// wait is event-driven off `busy`'s false edge plus (for `.bounded`) an
+    /// async timer, never a run-loop spin -- so a bound is an ACTUAL bound
+    /// and an unbounded drain never wedges the app, it only delays when
+    /// `completion` fires. `completion` runs exactly once, after stop() has
+    /// actually torn the proxy down -- ChatRegistry.stopAllForQuit uses it
+    /// to know when every chat is done so app termination can proceed
+    /// (NSApp.reply(toApplicationShouldTerminate:)). Gates on `busy` alone
+    /// (not `isRunning` too): every path that sets busy=true already
+    /// requires a live process (send()'s process?.isRunning guard,
+    /// advanceQueue()), so busy is sufficient, and gating on it alone keeps
+    /// this testable without spawning a real subprocess.
+    func pauseForQuit(
+        policy: ChatLifecyclePrefs.PauseOnQuit = ChatLifecyclePrefs.pauseOnQuit,
+        boundSeconds: TimeInterval = ChatLifecyclePrefs.boundedWaitSeconds,
+        completion: @escaping () -> Void
+    ) {
+        persistUnsentForQuit()
+        guard busy, policy != .never else {
+            stop()
+            completion()
+            return
+        }
+        busyClearedForQuit = { [weak self] in self?.finishPauseForQuit(completion: completion) }
+        if policy == .bounded {
+            let item = DispatchWorkItem { [weak self] in self?.finishPauseForQuit(completion: completion) }
+            quitBoundedTimer = item
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(0, boundSeconds), execute: item)
+        }
+        // .drain: no timer -- waits for the busy-cleared edge alone, however
+        // long that takes; `commandem kill` / the user's own Stop still
+        // reaches stop() through the normal paths and clears busy too.
+    }
+
+    private func finishPauseForQuit(completion: @escaping () -> Void) {
+        // Idempotent: whichever of (the busy-cleared edge, the bounded
+        // timer) fires first wins; the other is a no-op against a nil slot.
+        guard busyClearedForQuit != nil else { return }
+        busyClearedForQuit = nil
+        quitBoundedTimer?.cancel()
+        quitBoundedTimer = nil
+        // The turn may have produced a NEW pendingResend/heldSends entry
+        // between the initial persistUnsentForQuit() call and now (e.g. a
+        // limit hit mid-wait) -- capture the final state, not the stale one.
+        persistUnsentForQuit()
+        stop()
+        completion()
+    }
+
     // One turn just completed; the proxy releases the next held turn
     // (it serializes 1/completion). Mirror that locally: the oldest
     // still-queued message is now the active turn.
@@ -2686,6 +2840,12 @@ final class CommandemChat {
                 pendingHeldDispatch = false
                 dispatchHeldSends()
             }
+            // A prior quit may have persisted unsent/held text for this
+            // exact pane+agent (mission m-1066c30f); this session is now
+            // genuinely live, so restore it per ChatLifecyclePrefs
+            // .resumeUnsent. No-ops when nothing was persisted, or when
+            // something from THIS session (above) already claimed the slot.
+            applyRestoredUnsentIfAny()
         case "thinking":
             // Guard the @Published set: it fires objectWillChange on EVERY
             // assignment even when the value is unchanged, and this runs per
@@ -3861,6 +4021,29 @@ final class ChatRegistry: ObservableObject {
         for c in chats.values { c.stop() }
         chats.removeAll()
     }
+
+    // Graceful, preference-driven counterpart to stopAll() for app quit and
+    // relaunch (mission m-1066c30f). Every idle chat stops immediately, same
+    // as stopAll(); every BUSY chat is paused per
+    // ChatLifecyclePrefs.pauseOnQuit (bounded wait / drain / stop now), and
+    // every chat's unsent/held text is persisted regardless of outcome.
+    // `completion` runs exactly once, after every chat has actually torn
+    // down -- callers (SnapshotDelegate.applicationShouldTerminate) defer
+    // real app termination until then via
+    // NSApp.reply(toApplicationShouldTerminate:).
+    func stopAllForQuit(completion: @escaping () -> Void) {
+        let policy = ChatLifecyclePrefs.pauseOnQuit
+        let live = Array(chats.values)
+        chats.removeAll()
+        guard !live.isEmpty else { completion(); return }
+        var remaining = live.count
+        for c in live {
+            c.pauseForQuit(policy: policy) {
+                remaining -= 1
+                if remaining == 0 { completion() }
+            }
+        }
+    }
 }
 
 #if DEBUG
@@ -3884,6 +4067,10 @@ extension CommandemChat {
     func testPrepareForStart(resume: String?, fork: Bool, project: String = "proj") {
         prepareTranscriptForStart(resume: resume, fork: fork, project: project)
     }
+    /// Seeds heldSends directly (private(set) elsewhere) -- the graceful
+    /// pause-for-quit persistence tests need a held queue without driving a
+    /// real quota-hold episode end to end.
+    func testSetHeldSends(_ items: [HeldSend]) { heldSends = items }
     /// Observes every `messages` assignment, so a test can prove the array
     /// never transits through empty during a replacement.
     func testObserveMessages(_ cb: @escaping ([ChatMessage]) -> Void) {
