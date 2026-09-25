@@ -242,6 +242,66 @@ final class CommandemModel {
     /// (sidebar, dock menu, feed) leave it nil.
     var pendingNavigationReason: String? = nil
 
+    /// Set by navigateFromNotification: the selection to restore once
+    /// preNotificationRestoreTarget's approval banner clears. Both nil
+    /// outside that one flow. 2026-09-25 owner report: opening a project
+    /// from Notifications to approve its plan never returned to whatever was
+    /// open before -- Commandem had no "remember where I was" concept at
+    /// all, for ANY navigation. This is deliberately narrow (notification
+    /// opens only, not every programmatic navigate) rather than a general
+    /// history stack.
+    var preNotificationSelection: String? = nil
+    var preNotificationRestoreTarget: String? = nil
+    /// True once the restore target has been OBSERVED needing approval at
+    /// least once. Guards against restoring on the very first snapshot tick
+    /// after navigating, before that project's live phase has loaded --
+    /// without this, "not yet needing approval" and "no longer needing
+    /// approval" are indistinguishable and the restore could fire instantly.
+    var preNotificationArmed = false
+
+    /// Opening a project FROM the notification center (as opposed to a
+    /// direct sidebar/dock click) arms a return trip: once `project`'s
+    /// approval banner clears, CommandemWindowView restores the selection
+    /// captured here. A second notification open before the first resolves
+    /// re-targets the arm at the new project but keeps the ORIGINAL
+    /// pre-notification selection, so a chain of notification hops still
+    /// lands back at the true starting point.
+    func navigateFromNotification(to project: String, currentSelection: String?) {
+        if preNotificationRestoreTarget == nil {
+            preNotificationSelection = currentSelection
+        }
+        preNotificationRestoreTarget = project
+        preNotificationArmed = false
+        navigate(to: project, reason: "opened from Notifications")
+    }
+
+    /// Cancel a pending restore without firing it -- the user navigated
+    /// elsewhere on their own before the plan resolved, so snapping them
+    /// back to the pre-notification selection would now yank them away from
+    /// where they actually are.
+    func cancelNotificationRestore() {
+        preNotificationSelection = nil
+        preNotificationRestoreTarget = nil
+        preNotificationArmed = false
+    }
+
+    /// What to do with the notification-restore watch on this snapshot tick.
+    /// Pure over its inputs so the arm/restore edge cases are unit-testable
+    /// without a live model or a running app.
+    enum NotificationRestoreAction: Equatable { case none, arm, restore, cancel }
+
+    /// `needsApproval` is the restore target's CURRENT phase (nil/false if
+    /// the project isn't in the live snapshot, e.g. it was just removed).
+    /// `selectionMatchesTarget` is false once the user has manually navigated
+    /// away from the target before its plan resolved.
+    static func notificationRestoreAction(
+        armed: Bool, needsApproval: Bool, selectionMatchesTarget: Bool
+    ) -> NotificationRestoreAction {
+        guard selectionMatchesTarget else { return .cancel }
+        if needsApproval { return armed ? .none : .arm }
+        return armed ? .restore : .none
+    }
+
     /// Route ALL programmatic navigation through here: setting a new target
     /// always REPLACES the reason, so a stale reason from an earlier
     /// (unsatisfied) request can never label a later unrelated move.

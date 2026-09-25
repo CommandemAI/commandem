@@ -1721,7 +1721,7 @@ struct CommandemWindowView: View {
                 model: model,
                 onOpenProject: { proj in
                     withAnimation(Motion.animation(.easeInOut(duration: 0.2))) { notifCenterActive = false }
-                    model.navigate(to: proj)
+                    model.navigateFromNotification(to: proj, currentSelection: selection)
                 },
                 onOpenReview: { project, number in
                     initialReviewID = "\(project)#\(number)"
@@ -2985,7 +2985,10 @@ struct CommandemWindowView: View {
         }
         // Keep the cached group list in sync (see recomputeGroups: this replaced
         // a per-row full-project scan that profiled hot during switching).
-        .onChange(of: model.projects) { _ in recomputeGroups() }
+        .onChange(of: model.projects) { _ in
+            recomputeGroups()
+            checkNotificationRestore()
+        }
         .onChange(of: model.groupOverrides) { _ in recomputeGroups() }
         .onAppear { recomputeGroups() }
         // Keep the launch/runtime observers in a second expression. Xcode 27's
@@ -3668,6 +3671,36 @@ struct CommandemWindowView: View {
         secondaryContent = parts[2].isEmpty ? nil : PaneContent(encoded: parts[2])
         paneSplitVertical = parts[3] == "v"
         model.flash("Workspace \(name)")
+    }
+
+    /// Drives the notification-restore arm/fire/cancel cycle armed by
+    /// navigateFromNotification. Runs on every snapshot tick while a restore
+    /// target is set (cheap: one array lookup, no-ops the instant the target
+    /// clears). See CommandemModel.notificationRestoreAction for the pure
+    /// decision this only executes.
+    private func checkNotificationRestore() {
+        guard let target = model.preNotificationRestoreTarget else { return }
+        let needsApproval = model.projects.first { $0.name == target }
+            .map { AgentPhase.matches($0.agent?.phase, AgentPhase.needsApproval) } ?? false
+        switch CommandemModel.notificationRestoreAction(
+            armed: model.preNotificationArmed,
+            needsApproval: needsApproval,
+            selectionMatchesTarget: selection == target
+        ) {
+        case .none:
+            break
+        case .arm:
+            model.preNotificationArmed = true
+        case .cancel:
+            // The user navigated elsewhere on their own before the plan
+            // resolved; say nothing, just stop watching.
+            model.cancelNotificationRestore()
+        case .restore:
+            let back = model.preNotificationSelection
+            model.cancelNotificationRestore()
+            selection = back
+            model.flash(back.map { "Back to \($0)" } ?? "Back to where you were")
+        }
     }
 
     /// navigateToProject selects a project by exact name, else unique
