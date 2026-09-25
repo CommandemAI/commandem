@@ -7901,24 +7901,33 @@ unit_kind = "task"
 [[mission]]
   id = "m-23ce7b01"
   title = "Agent/account/effort-aware token and receipt reporting over a chosen period"
-  status = "next"
+  status = "done"
   note = "Trigger: 2026-09-25, asked whether token monitoring could produce reports by agent/model/account/effort over a chosen time period. Investigated both existing surfaces directly (read internal/tokens/tokens.go and internal/agents/receipt.go) rather than guessing. Findings: commandem tokens groups by project, session, and model family, with --period support, but its Row type has no agent/account/effort fields at all -- it is scoped to Claude only (it parses ~/.claude transcripts directly), so codex/gemini/local usage is invisible to it regardless of any flag. commandem queue --receipts reads Receipt records that DO carry Account and Model, but the Receipt struct has no Agent field at all despite AgentRun itself tracking it (a real, confirmed gap, not a missing flag), and no Effort field either; RecentReceipts(n) is a flat last-N reader with no period/time-range filtering and no grouping beyond one grand-total economics rollup. The underlying data already exists -- every AgentRun records agent, account, effort, and model per run -- it is just not carried through to either reporting surface. Mechanism: add Agent and Effort fields to Receipt (cheap, additive, written at the same call sites that already set Account/Model); give one of the two tools (queue --receipts is the natural home, since it already spans all agents/accounts, unlike tokens which is Claude-only) real grouping -- agent x model x account x effort -- over an arbitrary --period, not just the last 20 raw rows. Decide during implementation whether commandem tokens should gain --period-scoped agent/account/effort grouping too, or whether receipts becomes the one cross-agent reporting surface and tokens stays the Claude-transcript-detail view; do not build both into parallel, drifting report formats."
   issue = 0
 
   [[mission.task]]
     title = "Finish provider, Profile, model, effort, and token fields on every run and receipt path"
+    done = true
 
   [[mission.task]]
     title = "Add a bounded period query with provider and Profile aggregation"
+    done = true
 
   [[mission.task]]
     title = "Expose per-account usage, quota, cost, and unknown-reporting states without false totals"
+    done = true
 
   [[mission.task]]
     title = "Connect the query to Home Usage and Reports with drill-down to receipts"
+    done = true
 
   [[mission.task]]
     title = "Verify failover attribution, legacy data, overlapping runs, and multi-account fixtures"
+    done = true
+
+  [[mission.comment]]
+    text = "Completed in 828c5fab and 199f5ba3. Trigger: cross-provider usage reporting could not attribute unattended spend or quota failures to the provider, Profile, model, and effort that caused them. Evidence: the real seven-day receipt archive contains 244 runs, but only 183 report cost and 112 report tokens; treating missing values as zero would understate usage. Mechanism and change: every current receipt writer now stamps the execution identity, while queue --receipts owns one period-bounded cross-provider aggregation contract; rollups separately count reported and unknown cost/token runs, preserve quota-exhausted outcomes, and normalize legacy dimensions to an explicit unknown attribution. Run Reports exposes 24h/7d/30d/all periods and clickable provider/Profile/model/effort groups, and Home Usage links directly to it. Effect measured on the archive: $184.54 reported cost, 98,312,610 input and 470,860 output tokens, eight quota events, 61 cost-unknown runs, and 132 token-unknown runs, with none silently counted as zero. Verification: go test ./... passed; 13 focused Swift report/row/snapshot tests passed; all 156 visual snapshots rendered and the 860x480 report was inspected without clipping; the complete 1,624-test Swift suite passed on the reproducibility rerun and again in the commit gate. An earlier complete run had three transient probe failures, recorded rather than hidden, which did not reproduce. Confidence: high for current writers, period/group math, legacy decoding, failover identity, drill-down matching, and rendered layout; historical receipts remain honestly partial because unavailable attribution cannot be reconstructed."
+    at = "2026-09-25T17:36:40Z"
 
 [[mission]]
   id = "m-e49d7aff"
