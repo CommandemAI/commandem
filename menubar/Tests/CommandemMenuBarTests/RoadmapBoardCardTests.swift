@@ -77,6 +77,48 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(restored, original)
     }
 
+    func testDependencyProjectionBuildsNeedsBlocksAndActiveBlockers() throws {
+        let foundation = CommandemRoadmapBoard.Mission(
+            project: "Core", workingDir: "/tmp/Core", missionID: "m-11111111",
+            index: 1, title: "Foundation", status: "done", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil)
+        let api = CommandemRoadmapBoard.Mission(
+            project: "API", workingDir: "/tmp/API", missionID: "m-22222222",
+            index: 2, title: "API", status: "now", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil,
+            dependsOn: [foundation.ref])
+        let release = CommandemRoadmapBoard.Mission(
+            project: "App", workingDir: "/tmp/App", missionID: "m-33333333",
+            index: 3, title: "Release", status: "next", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil,
+            dependsOn: [foundation.ref, api.ref])
+
+        let nodes = CommandemRoadmapBoard.dependencyNodes([release, api, foundation])
+        let releaseNode = try XCTUnwrap(nodes.first { $0.mission.id == release.id })
+        let foundationNode = try XCTUnwrap(nodes.first { $0.mission.id == foundation.id })
+
+        XCTAssertEqual(releaseNode.prerequisites.map(\.title), ["API", "Foundation"])
+        XCTAssertEqual(releaseNode.blockedBy.map(\.title), ["API"])
+        XCTAssertTrue(releaseNode.isBlocked)
+        XCTAssertEqual(foundationNode.dependents.map(\.title), ["API", "Release"])
+        XCTAssertTrue(foundationNode.isConnected)
+    }
+
+    func testDependencyProjectionRetainsMissingAndCycleEvidence() throws {
+        let mission = CommandemRoadmapBoard.Mission(
+            project: "App", workingDir: "/tmp/App", missionID: "m-33333333",
+            index: 3, title: "Release", status: "next", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil,
+            dependsOn: ["Missing@m-deadbeef"],
+            dependencyIssues: ["dependency cycle: App@m-33333333 -> API@m-22222222"])
+
+        let node = try XCTUnwrap(CommandemRoadmapBoard.dependencyNodes([mission]).first)
+        XCTAssertEqual(node.unresolved, ["Missing@m-deadbeef"])
+        XCTAssertEqual(node.issues, ["dependency cycle: App@m-33333333 -> API@m-22222222"])
+        XCTAssertTrue(node.isBlocked)
+        XCTAssertTrue(node.isConnected)
+    }
+
 
     private func card(_ project: String, _ index: Int, _ title: String,
                       status: String = "done", note: String? = nil) -> CommandemRoadmapBoard.Mission {
