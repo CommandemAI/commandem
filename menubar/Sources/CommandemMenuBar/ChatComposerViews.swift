@@ -49,7 +49,9 @@ extension ChatPaneView {
             Button(label) { chat.send("@super " + text) }
                 .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
         } else if let warning = promptQualityWarning, rewindBeforeIndex == nil {
-            ChatPromptQualityChip(warning: warning, onDismiss: dismissPromptQualityReview)
+            ChatPromptQualityChip(warning: warning,
+                                  onImprove: { applyPromptQualityImprovement(warning) },
+                                  onDismiss: dismissPromptQualityReview)
         } else if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
@@ -216,6 +218,18 @@ extension ChatPaneView {
         promptQualityDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         promptQualityTask?.cancel()
         promptQualityWarning = nil
+    }
+
+    func applyPromptQualityImprovement(_ warning: ChatPromptQuality.Warning) {
+        let improved = ChatPromptQuality.improvedDraft(draft, warning: warning)
+        promptQualityTask?.cancel()
+        promptQualityWarning = nil
+        // Treat the scaffold as reviewed until the user edits it. That avoids
+        // immediately warning about deliberately blank fields while keeping
+        // the exact-draft dismissal rule: any material edit can be rechecked.
+        promptQualityDismissedDraft = improved.trimmingCharacters(in: .whitespacesAndNewlines)
+        draft = improved
+        composerFocusNonce &+= 1
     }
 
     private func clearPromptQualityReview() {

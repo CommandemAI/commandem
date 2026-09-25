@@ -2639,6 +2639,7 @@ enum Snapshot {
             ChatPromptQualityChip(
                 warning: .init(score: 1,
                                reason: "coding ask with no file path, code block, or quoted error text"),
+                onImprove: {},
                 onDismiss: {})
                 .padding(8)
         }

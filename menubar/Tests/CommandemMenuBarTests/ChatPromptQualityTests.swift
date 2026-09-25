@@ -20,4 +20,28 @@ final class ChatPromptQualityTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(ChatPromptQuality.wordCount("fix it"),
                                     ChatPromptQuality.minimumWords)
     }
+
+    func testCodingImprovementKeepsDraftAndAddsEditableContextFields() {
+        let warning = ChatPromptQuality.Warning(
+            score: 1, reason: "coding ask with no file path, code block, or quoted error text")
+        let improved = ChatPromptQuality.improvedDraft("please fix the bug", warning: warning)
+        XCTAssertTrue(improved.hasPrefix("please fix the bug\n\n"))
+        XCTAssertTrue(improved.contains("File or component:"))
+        XCTAssertTrue(improved.contains("Exact error or observed behavior:"))
+        XCTAssertTrue(improved.contains("Expected behavior:"))
+    }
+
+    func testResearchAndAntecedentWarningsGetDifferentScaffolds() {
+        let research = ChatPromptQuality.improvedDraft(
+            "research this",
+            warning: .init(score: 1, reason: "research ask with no defined question or scoped topic"))
+        XCTAssertTrue(research.contains("Research question:"))
+        XCTAssertTrue(research.contains("Decision this should support:"))
+
+        let antecedent = ChatPromptQuality.improvedDraft(
+            "fix this",
+            warning: .init(score: 1, reason: "refers to this with no antecedent"))
+        XCTAssertTrue(antecedent.contains("What “this” refers to:"))
+        XCTAssertFalse(antecedent.contains("Research question:"))
+    }
 }
