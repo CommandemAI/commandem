@@ -1268,7 +1268,13 @@ enum Snapshot {
 
         trace("23-roadmap-board")
         let boardCards: [CommandemRoadmapBoard.Mission] = [
-            .init(project: "commandem", workingDir: "", index: 3, title: "Roadmap PM board", status: "now", note: "kanban + list", issue: 142, tasksDone: 2, tasksTotal: 3, due: "2026-08-01", gateID: "release", gateReadiness: "preflighted"),
+            .init(project: "commandem", workingDir: "", missionID: "m-12345678", index: 3,
+                  title: "Roadmap PM board", status: "now", note: "kanban + list",
+                  issue: 142, tasksDone: 2, tasksTotal: 3, due: "2026-08-01",
+                  priority: 1, estimate: "M", plannedStart: "2026-09-25",
+                  plannedEnd: "2026-10-02", dependsOn: ["api@m-87654321"],
+                  dependencyIssues: ["missing dependency: api@m-87654321"],
+                  gateID: "release", gateReadiness: "preflighted"),
             .init(project: "web", workingDir: "", index: 2, title: "Fuzzy search", status: "now", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "api", workingDir: "", index: 4, title: "Retry race", status: "next", note: "backoff + jitter", issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
             .init(project: "web", workingDir: "", index: 5, title: "i18n pass", status: "next", note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil),
@@ -1279,7 +1285,7 @@ enum Snapshot {
         // Checklist detail for the commandem "now" card (matches its 2/3 counts),
         // keyed by Card.id, so the board's toggleable task rows render.
         let boardTasks: [String: [RoadmapTask]] = [
-            "commandem\t3": [
+            "commandem\tm-12345678": [
                 RoadmapTask(title: "Kanban columns + drag", done: true),
                 RoadmapTask(title: "List toggle", done: true),
                 RoadmapTask(title: "Card task checkboxes", done: false),
@@ -1303,7 +1309,7 @@ enum Snapshot {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewSourceErrors: ["usage": "quota probe unavailable; roadmap data remains current"],
                              previewTasks: boardTasks,
-                             previewGateEntries: ["commandem\t3": planGate])
+                             previewGateEntries: ["commandem\tm-12345678": planGate])
         }
 
         trace("23b-roadmap-search")

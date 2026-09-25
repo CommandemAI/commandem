@@ -14,7 +14,7 @@ final class RoadmapBoardCardTests: XCTestCase {
           "schema_version": 1,
           "generated_at": "2026-09-21T12:00:00Z",
           "week": "2026-W39",
-          "missions": [{"project":"Commandem","working_dir":"/tmp/c","id":"m-12abcdef","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7}],
+          "missions": [{"project":"Commandem","working_dir":"/tmp/c","id":"m-12abcdef","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7,"priority":1,"estimate":"M","planned_start":"2026-09-25","planned_end":"2026-10-02","depends_on":["Core@m-12345678"],"dependency_issues":["missing dependency: Core@m-12345678"]}],
           "campaigns": [{"project":"Commandem","working_dir":"/tmp/c","index":1,"title":"Ship","status":"now"}],
           "committed": [{"ref":"Commandem#521","project":"Commandem","mission":521,"title":"Plan","status":"now"}],
           "needs_you": [{"kind":"approval","project":"Commandem"}],
@@ -26,6 +26,12 @@ final class RoadmapBoardCardTests: XCTestCase {
         let got = try XCTUnwrap(CommandemRoadmapBoard.decodePlanSnapshot(json))
         XCTAssertEqual(got.missions.first?.id, "Commandem\tm-12abcdef")
         XCTAssertEqual(got.missions.first?.ref, "Commandem@m-12abcdef")
+        XCTAssertEqual(got.missions.first?.priority, 1)
+        XCTAssertEqual(got.missions.first?.estimate, "M")
+        XCTAssertEqual(got.missions.first?.plannedStart, "2026-09-25")
+        XCTAssertEqual(got.missions.first?.plannedEnd, "2026-10-02")
+        XCTAssertEqual(got.missions.first?.dependsOn, ["Core@m-12345678"])
+        XCTAssertEqual(got.missions.first?.dependencyIssues, ["missing dependency: Core@m-12345678"])
         XCTAssertEqual(got.campaigns.first?.title, "Ship")
         XCTAssertEqual(got.committed.first?.ref, "Commandem#521")
         XCTAssertEqual(got.needsYouCount, 1)
