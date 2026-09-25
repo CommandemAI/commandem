@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
@@ -37,6 +39,7 @@ func TestGatherWeekRunsSourcesConcurrentlyAndSortsStable(t *testing.T) {
 			}
 		},
 		committed: func() ([]weekCommitment, error) { pause(); return nil, nil },
+		carryover: func() ([]weekCommitment, error) { pause(); return nil, nil },
 	}
 	started := time.Now()
 	got := gatherWeek(context.Background(), now, c)
@@ -46,7 +49,7 @@ func TestGatherWeekRunsSourcesConcurrentlyAndSortsStable(t *testing.T) {
 	if got.Week != "2026-W38" || got.SchemaVersion != 1 {
 		t.Fatalf("identity = %s schema %d", got.Week, got.SchemaVersion)
 	}
-	if len(got.SourceMS) != 7 {
+	if len(got.SourceMS) != 8 {
 		t.Fatalf("source timings = %#v", got.SourceMS)
 	}
 	if got.Candidates[0].Project != "a" || got.Candidates[1].Project != "b" || got.Candidates[2].Status != "next" {
@@ -69,10 +72,72 @@ func TestGatherWeekSurfacesCommitmentLoadError(t *testing.T) {
 		digest:    func() json.RawMessage { return nil },
 		receipts:  func() []weekReceipt { return nil },
 		committed: func() ([]weekCommitment, error) { return nil, errors.New("corrupt Week state") },
+		carryover: func() ([]weekCommitment, error) { return nil, nil },
 	}
 	got := gatherWeek(context.Background(), time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC), c)
 	if got.SourceErrors["committed"] != "corrupt Week state" || got.Committed == nil {
 		t.Fatalf("snapshot did not expose source failure: %#v", got)
+	}
+}
+
+func TestBuildWeekReviewSeparatesVerifiedUnverifiedAndUnfinished(t *testing.T) {
+	now := time.Date(2026, 9, 19, 12, 0, 0, 0, time.UTC)
+	committed := []weekCommitment{
+		{Ref: "Commandem@m-11111111", Project: "Commandem", Mission: 1, Title: "Verified", Status: "done"},
+		{Ref: "Commandem@m-22222222", Project: "Commandem", Mission: 2, Title: "No receipt", Status: "done"},
+		{Ref: "Commandem@m-33333333", Project: "Commandem", Mission: 3, Title: "Still open", Status: "now"},
+		{Ref: "Commandem@m-44444444", Project: "Commandem", Mission: 4, Title: "Missing", Missing: true},
+	}
+	finished := []weekReceipt{
+		{RunID: "older", RoadmapRefs: []string{"Commandem@m-11111111"}, FinishedAt: now.Add(-time.Hour)},
+		{RunID: "latest", RoadmapRefs: []string{"Commandem@m-11111111"}, FinishedAt: now},
+	}
+	got := buildWeekReview(committed, finished)
+	if len(got) != 4 || got[0].Status != "verified" || got[0].Receipt == nil || got[0].Receipt.RunID != "latest" ||
+		got[1].Status != "unverified" || got[1].Receipt != nil || got[2].Status != "unfinished" || got[3].Status != "missing" {
+		t.Fatalf("review = %#v", got)
+	}
+}
+
+func TestRollWeekCommitmentsIsExplicitIdempotentAndSkipsDone(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	projectDir := t.TempDir()
+	manifest := `name = "WeekFixture"
+
+[[mission]]
+id = "m-11111111"
+title = "Carry me"
+status = "now"
+
+[[mission]]
+id = "m-22222222"
+title = "Already done"
+status = "done"
+`
+	if err := os.WriteFile(filepath.Join(projectDir, "commandem.toml"), []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "WeekFixture", WorkingDir: projectDir}); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
+	previousWeek := isoWeekID(now.AddDate(0, 0, -7))
+	previous := weekState{SchemaVersion: weekSchemaVersion, Week: previousWeek, Committed: []weekCommitment{
+		{Ref: "WeekFixture@m-11111111", Project: "WeekFixture", Mission: 1, Title: "Carry me", CommittedAt: now.AddDate(0, 0, -7)},
+		{Ref: "WeekFixture@m-22222222", Project: "WeekFixture", Mission: 2, Title: "Already done", CommittedAt: now.AddDate(0, 0, -7)},
+	}}
+	if err := saveWeekState(previous); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := rollWeekCommitments(now); err != nil || count != 1 {
+		t.Fatalf("first rollover count=%d err=%v", count, err)
+	}
+	if count, err := rollWeekCommitments(now); err != nil || count != 0 {
+		t.Fatalf("second rollover count=%d err=%v", count, err)
+	}
+	current, err := loadWeekState(isoWeekID(now))
+	if err != nil || len(current.Committed) != 1 || current.Committed[0].Ref != "WeekFixture@m-11111111" || current.Committed[0].RolledFrom != previousWeek {
+		t.Fatalf("current = %#v, err=%v", current, err)
 	}
 }
 

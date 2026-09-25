@@ -1170,6 +1170,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the complete machine-readable Week snapshot.")
 				fs.String("commit", "", "Commit a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
 				fs.String("uncommit", "", "Remove a roadmap Mission using <project>@m-id or legacy <project>#<n>.")
+				fs.Bool("rollover", false, "Carry unfinished prior-week commitments into the current Week (explicit; never automatic).")
 			}, cmdWeek),
 		leafCobra("plan",
 			"Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.",

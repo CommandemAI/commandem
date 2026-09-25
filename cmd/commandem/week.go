@@ -48,7 +48,17 @@ type weekCommitment struct {
 	Title       string    `json:"title"`
 	Status      string    `json:"status,omitempty"`
 	CommittedAt time.Time `json:"committed_at"`
+	RolledFrom  string    `json:"rolled_from,omitempty"`
 	Missing     bool      `json:"missing,omitempty"`
+}
+
+type weekReviewItem struct {
+	Ref     string       `json:"ref"`
+	Project string       `json:"project"`
+	Mission int          `json:"mission"`
+	Title   string       `json:"title"`
+	Status  string       `json:"status"` // verified | unverified | unfinished | missing
+	Receipt *weekReceipt `json:"receipt,omitempty"`
 }
 
 type weekState struct {
@@ -63,6 +73,8 @@ type weekSnapshot struct {
 	GeneratedAt   time.Time             `json:"generated_at"`
 	NeedsYou      []inboxItem           `json:"needs_you"`
 	Committed     []weekCommitment      `json:"committed"`
+	Carryover     []weekCommitment      `json:"carryover"`
+	Review        []weekReviewItem      `json:"review"`
 	Candidates    []roadmap.MissionCard `json:"candidates"`
 	Finished      []weekReceipt         `json:"finished"`
 	Reminders     []Reminder            `json:"reminders"`
@@ -80,6 +92,7 @@ type weekCollectors struct {
 	digest    func() json.RawMessage
 	receipts  func() []weekReceipt
 	committed func() ([]weekCommitment, error)
+	carryover func() ([]weekCommitment, error)
 }
 
 func defaultWeekCollectors(now time.Time) weekCollectors {
@@ -114,6 +127,20 @@ func defaultWeekCollectors(now time.Time) weekCollectors {
 				return nil, err
 			}
 			return resolveWeekCommitments(state.Committed), nil
+		},
+		carryover: func() ([]weekCommitment, error) {
+			state, err := loadWeekState(isoWeekID(now.AddDate(0, 0, -7)))
+			if err != nil {
+				return nil, err
+			}
+			resolved := resolveWeekCommitments(state.Committed)
+			out := make([]weekCommitment, 0, len(resolved))
+			for _, item := range resolved {
+				if !item.Missing && item.Status != "done" {
+					out = append(out, item)
+				}
+			}
+			return out, nil
 		},
 	}
 }
@@ -216,6 +243,72 @@ func mutateWeekCommitment(week string, commitment weekCommitment, remove bool) e
 	})
 }
 
+func rollWeekCommitments(now time.Time) (int, error) {
+	previousWeek := isoWeekID(now.AddDate(0, 0, -7))
+	previous, err := loadWeekState(previousWeek)
+	if err != nil {
+		return 0, fmt.Errorf("load %s: %w", previousWeek, err)
+	}
+	eligible := resolveWeekCommitments(previous.Committed)
+	currentWeek := isoWeekID(now)
+	rolled := 0
+	err = store.WithLock(support.Path("weeks.lock"), func() error {
+		current, err := loadWeekState(currentWeek)
+		if err != nil {
+			return err
+		}
+		existing := make(map[string]bool, len(current.Committed))
+		for _, item := range current.Committed {
+			existing[item.Ref] = true
+		}
+		for _, item := range eligible {
+			if item.Missing || item.Status == "done" || existing[item.Ref] {
+				continue
+			}
+			item.CommittedAt = now.UTC()
+			item.RolledFrom = previousWeek
+			current.Committed = append(current.Committed, item)
+			existing[item.Ref] = true
+			rolled++
+		}
+		return saveWeekState(current)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return rolled, nil
+}
+
+func buildWeekReview(committed []weekCommitment, finished []weekReceipt) []weekReviewItem {
+	latest := make(map[string]weekReceipt)
+	for _, receipt := range finished {
+		for _, ref := range receipt.RoadmapRefs {
+			current, ok := latest[ref]
+			if !ok || receipt.FinishedAt.After(current.FinishedAt) {
+				latest[ref] = receipt
+			}
+		}
+	}
+	out := make([]weekReviewItem, 0, len(committed))
+	for _, item := range committed {
+		review := weekReviewItem{Ref: item.Ref, Project: item.Project, Mission: item.Mission, Title: item.Title}
+		switch {
+		case item.Missing:
+			review.Status = "missing"
+		case item.Status != "done":
+			review.Status = "unfinished"
+		case latest[item.Ref].RunID != "":
+			review.Status = "verified"
+			receipt := latest[item.Ref]
+			review.Receipt = &receipt
+		default:
+			review.Status = "unverified"
+		}
+		out = append(out, review)
+	}
+	return out
+}
+
 func resolveWeekCommitments(committed []weekCommitment) []weekCommitment {
 	configs, _ := registry.Load()
 	byProject := make(map[string]registry.ProjectConfig, len(configs))
@@ -279,7 +372,8 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		SchemaVersion: weekSchemaVersion,
 		Week:          isoWeekID(now), GeneratedAt: now.UTC(),
 		NeedsYou: []inboxItem{}, Candidates: []roadmap.MissionCard{}, Finished: []weekReceipt{},
-		Committed: []weekCommitment{}, Reminders: []Reminder{}, SourceMS: map[string]int64{}, SourceErrors: map[string]string{},
+		Committed: []weekCommitment{}, Carryover: []weekCommitment{}, Review: []weekReviewItem{},
+		Reminders: []Reminder{}, SourceMS: map[string]int64{}, SourceErrors: map[string]string{},
 	}
 
 	var mu sync.Mutex
@@ -311,6 +405,15 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 			mu.Unlock()
 		}
 	})
+	run("carryover", func() {
+		carryover, err := collectors.carryover()
+		snapshot.Carryover = carryover
+		if err != nil {
+			mu.Lock()
+			snapshot.SourceErrors["carryover"] = err.Error()
+			mu.Unlock()
+		}
+	})
 	wg.Wait()
 	if snapshot.NeedsYou == nil {
 		snapshot.NeedsYou = []inboxItem{}
@@ -320,6 +423,9 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 	}
 	if snapshot.Committed == nil {
 		snapshot.Committed = []weekCommitment{}
+	}
+	if snapshot.Carryover == nil {
+		snapshot.Carryover = []weekCommitment{}
 	}
 	if snapshot.Finished == nil {
 		snapshot.Finished = []weekReceipt{}
@@ -348,12 +454,30 @@ func gatherWeek(ctx context.Context, now time.Time, collectors weekCollectors) w
 		}
 		return snapshot.Committed[i].Mission < snapshot.Committed[j].Mission
 	})
+	committedRefs := make(map[string]bool, len(snapshot.Committed))
+	for _, item := range snapshot.Committed {
+		committedRefs[item.Ref] = true
+	}
+	keptCarryover := snapshot.Carryover[:0]
+	for _, item := range snapshot.Carryover {
+		if !committedRefs[item.Ref] {
+			keptCarryover = append(keptCarryover, item)
+		}
+	}
+	snapshot.Carryover = keptCarryover
+	sort.Slice(snapshot.Carryover, func(i, j int) bool {
+		if snapshot.Carryover[i].Project != snapshot.Carryover[j].Project {
+			return snapshot.Carryover[i].Project < snapshot.Carryover[j].Project
+		}
+		return snapshot.Carryover[i].Mission < snapshot.Carryover[j].Mission
+	})
 	sort.Slice(snapshot.Finished, func(i, j int) bool {
 		if !snapshot.Finished[i].FinishedAt.Equal(snapshot.Finished[j].FinishedAt) {
 			return snapshot.Finished[i].FinishedAt.After(snapshot.Finished[j].FinishedAt)
 		}
 		return snapshot.Finished[i].Project < snapshot.Finished[j].Project
 	})
+	snapshot.Review = buildWeekReview(snapshot.Committed, snapshot.Finished)
 	return snapshot
 }
 
@@ -365,11 +489,28 @@ func cmdWeek(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	commitRef, _ := cmd.Flags().GetString("commit")
 	uncommitRef, _ := cmd.Flags().GetString("uncommit")
-	if commitRef != "" && uncommitRef != "" {
-		fmt.Fprintln(os.Stderr, "commandem: --commit and --uncommit are mutually exclusive.")
+	rollover, _ := cmd.Flags().GetBool("rollover")
+	mutations := 0
+	if commitRef != "" {
+		mutations++
+	}
+	if uncommitRef != "" {
+		mutations++
+	}
+	if rollover {
+		mutations++
+	}
+	if mutations > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: --commit, --uncommit, and --rollover are mutually exclusive.")
 		return 2
 	}
 	now := time.Now()
+	if rollover {
+		if _, err := rollWeekCommitments(now); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: roll Week commitments: %v\n", err)
+			return 1
+		}
+	}
 	if rawRef := commitRef + uncommitRef; rawRef != "" {
 		ref, ok := roadmap.ParseRef(rawRef)
 		if !ok {
