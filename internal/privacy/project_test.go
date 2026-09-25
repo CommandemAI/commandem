@@ -26,7 +26,11 @@ func TestScanProjectIsBoundedAndContentFree(t *testing.T) {
 		t.Fatal(err)
 	}
 	secret := "AKIA" + "1234567890ABCDEF"
-	body := "owner=user@example.test\ncard=4242 4242 4242 4242\nsecret=" + secret + "\npatient-123\n"
+	// A real-looking address, not a reserved test domain (example.test is one
+	// of the RFC 2606 / RFC 6761 domains nonPersonalEmail deliberately exempts
+	// as of 2026-09-25 -- this fixture predates that and needs a genuine
+	// address to keep exercising the personal_data/email_address finding).
+	body := "owner=user@acmewidgets.io\ncard=4242 4242 4242 4242\nsecret=" + secret + "\npatient-123\n"
 	if err := os.WriteFile(filepath.Join(root, "private", "record.txt"), []byte(body), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -40,7 +44,7 @@ func TestScanProjectIsBoundedAndContentFree(t *testing.T) {
 	}
 	for _, finding := range result.Findings {
 		encoded := finding.Category + finding.Kind + finding.Path
-		if strings.Contains(encoded, secret) || strings.Contains(encoded, "user@example") || strings.Contains(encoded, "4242") {
+		if strings.Contains(encoded, secret) || strings.Contains(encoded, "user@acmewidgets") || strings.Contains(encoded, "4242") {
 			t.Fatalf("finding leaked matched content: %+v", finding)
 		}
 	}
