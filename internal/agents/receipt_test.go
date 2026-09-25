@@ -92,7 +92,7 @@ func TestReceiptIndependentEvaluationRoundTripPreservesExplicitFalse(t *testing.
 		PromptSHA256: "sha256:prompt", ResponseSHA256: "sha256:response",
 		EvidenceRefs: []string{"git:base"}, EvaluatedAt: time.Now().UTC(),
 	}
-	if err := AppendReceipt(Receipt{Project: "p", Reason: "max-turns", Evaluations: []EvaluationReceipt{decision}}); err != nil {
+	if err := AppendReceipt(Receipt{Project: "p", Reason: "max-turns", Evaluations: []EvaluationReceipt{decision}, ProtectedFiles: []string{"suite_test.go"}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := RecentReceipts(1)
@@ -102,5 +102,8 @@ func TestReceiptIndependentEvaluationRoundTripPreservesExplicitFalse(t *testing.
 	want := got[0].Evaluations[0]
 	if want.Pass == nil || *want.Pass || want.Status != "rejected" || want.PromptSHA256 != "sha256:prompt" || len(want.EvidenceRefs) != 1 {
 		t.Fatalf("evaluation receipt lost verdict or evidence identity: %+v", want)
+	}
+	if len(got[0].ProtectedFiles) != 1 || got[0].ProtectedFiles[0] != "suite_test.go" {
+		t.Fatalf("protected-file set did not round-trip: %+v", got[0].ProtectedFiles)
 	}
 }

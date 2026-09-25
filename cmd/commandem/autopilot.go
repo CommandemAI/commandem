@@ -25,6 +25,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/Scarcrux/commandem/internal/sandbox"
 	"github.com/Scarcrux/commandem/internal/steer"
 	"github.com/Scarcrux/commandem/internal/strutil"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -61,6 +62,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	useWorktree, _ := cmd.Flags().GetBool("worktree")
 	useSandbox, _ := cmd.Flags().GetBool("sandbox")
 	sandboxExtra, _ := cmd.Flags().GetString("sandbox-writable")
+	protectedGlobs, _ := cmd.Flags().GetStringArray("protect-file")
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	readOnly, _ := cmd.Flags().GetBool("read-only")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
@@ -191,6 +193,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --read-only and --auto-merge conflict: an inspection-only run never merges a branch.")
 		return 2
 	}
+	if len(protectedGlobs) > 0 && !useSandbox {
+		fmt.Fprintln(os.Stderr, "commandem: --protect-file requires --sandbox so the protection is enforced by the OS write wall.")
+		return 2
+	}
 
 	if err := checkHealthy(cfg.Name, force); err != nil {
 		fmt.Fprintln(os.Stderr, err.Error())
@@ -308,6 +314,19 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		wt = w
 		runDir = w.Dir
 		fmt.Printf("commandem: isolated run in %s (branch %s)\n", w.Dir, w.Branch)
+	}
+	var protectedFiles, protectedReceiptPaths []string
+	if len(protectedGlobs) > 0 {
+		protectedFiles, protectedReceiptPaths, err = resolveProtectedFilesForRun(protectedGlobs, runDir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: --protect-file: %v; refusing to run with a missing write deny.\n", err)
+			if wt != nil {
+				_ = wt.Discard()
+			}
+			return 2
+		}
+		ctx = agents.WithProtectedFiles(ctx, protectedFiles...)
+		fmt.Fprintf(os.Stderr, "commandem: protected-file wall requested for %s; matching writes will be denied by sandbox-exec.\n", strings.Join(protectedReceiptPaths, ", "))
 	}
 	// The evaluator compares against the immutable launch-time commit. Capture
 	// it before the worker can commit; resolving HEAD at review time would make
@@ -763,6 +782,9 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	} else if useWorktree {
 		promptGoal += "\nDo not run git commit yourself. Commandem owns the isolated worktree and will run the repository hooks and commit your changes after the run; finish by reporting the completed work."
 	}
+	if len(protectedReceiptPaths) > 0 {
+		promptGoal += "\nThe OS sandbox makes these paths read-only for this run: " + strings.Join(protectedReceiptPaths, ", ") + ". Do not try to modify or replace them."
+	}
 	contextSeq := 0
 	turn = withContextCapture(turn, binding, turnContextCapture{
 		RunID: func() string { return runIDSlot }, Project: cfg.Name, WorkingDir: runDir,
@@ -901,6 +923,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		LimitRuleRevision: limitRule.Revision,
 		MCPTools:          agents.MCPToolsForSession(out.SessionID),
 		Evaluations:       append([]agents.EvaluationReceipt(nil), evaluationReceipts...),
+		ProtectedFiles:    append([]string(nil), protectedReceiptPaths...),
 		Project:           cfg.Name, Task: goal, Kind: "autopilot", Model: failover.Model,
 		Agent: failover.Agent, Effort: effort,
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
@@ -948,6 +971,26 @@ func shortCommit(s string) string {
 		return s[:12]
 	}
 	return s
+}
+
+func resolveProtectedFilesForRun(patterns []string, runDir string) ([]string, []string, error) {
+	paths, err := sandbox.ResolveProtectedFiles(patterns, runDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	root, err := filepath.EvalSymlinks(runDir)
+	if err != nil {
+		return nil, nil, fmt.Errorf("resolve run directory: %w", err)
+	}
+	relative := make([]string, 0, len(paths))
+	for _, protected := range paths {
+		rel, relErr := filepath.Rel(root, protected)
+		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return nil, nil, fmt.Errorf("path %s escapes the run directory; refusing misleading protection", protected)
+		}
+		relative = append(relative, rel)
+	}
+	return paths, relative, nil
 }
 
 func agentVerificationGate(verifyCmd string, readOnly bool) string {

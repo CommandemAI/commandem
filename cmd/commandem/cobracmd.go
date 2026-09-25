@@ -577,6 +577,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("worktree", false, "Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).")
 				fs.Bool("sandbox", false, "FULL OS confinement (macOS): writes only under the run dir, egress loopback-only via the model-API proxy. Fail-closed if sandbox-exec is unavailable. Composes with --worktree.")
 				fs.String("sandbox-writable", "", "With --sandbox: extra colon-separated directories the run may ALSO write (a Go build cache, an npm cache) -- toolchains need them outside the run dir. Disclosed at spawn; the egress wall is unchanged.")
+				fs.StringArray("protect-file", nil, "With --sandbox: deny writes to an existing run-directory-relative file, directory, or glob even though the worktree is writable. Repeatable; invalid or unmatched patterns fail before provider launch.")
 				fs.StringArray("cap", nil, "Authorize a hard-floor command for this run via a human ceremony at spawn (CapBroker, phase 136): the agent reaches it through `cap exec`, never --disallowedTools. Repeatable. Needs an enrolled factor (`commandem cap passphrase`); --yes never satisfies it.")
 				fs.Int("cap-uses", 1, "Uses per --cap grant before it must be re-authorized (-1 = unlimited within --cap-ttl).")
 				fs.Duration("cap-ttl", 0, "Lifetime of each --cap grant (0 = life of the run).")

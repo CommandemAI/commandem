@@ -110,6 +110,38 @@ func TestAugmentProfileWithProtectedFiles(t *testing.T) {
 	})
 }
 
+func TestResolveProtectedFilesFailsClosedAndCanonicalizes(t *testing.T) {
+	wt := t.TempDir()
+	for _, name := range []string{"a_test.go", "b_test.go"} {
+		if err := os.WriteFile(filepath.Join(wt, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	paths, err := ResolveProtectedFiles([]string{"*_test.go", "a_test.go"}, wt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 2 || !filepath.IsAbs(paths[0]) || paths[0] >= paths[1] {
+		t.Fatalf("resolved paths are not canonical, deduplicated, and sorted: %v", paths)
+	}
+	for _, tc := range []struct {
+		name    string
+		pattern string
+		want    string
+	}{
+		{name: "empty", pattern: " ", want: "is empty"},
+		{name: "invalid", pattern: "[", want: "syntax error"},
+		{name: "unmatched", pattern: "missing-*.go", want: "matched no existing paths"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, err := ResolveProtectedFiles([]string{tc.pattern}, wt)
+			if err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want containing %q", err, tc.want)
+			}
+		})
+	}
+}
+
 // TestAugmentedProfileDeniesProtectedFileWrite proves, against REAL
 // sandbox-exec, that a deny clause appended after WriteConfinedProfile's
 // allow-workDir clause actually wins (deny-over-allow by later order and

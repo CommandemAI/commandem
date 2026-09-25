@@ -59,16 +59,20 @@ type Receipt struct {
 	LimitRuleRevision string                   `json:"limit_rule_revision,omitempty"`
 	Gate              *gatecontract.GateResult `json:"gate,omitempty"`
 	Evaluations       []EvaluationReceipt      `json:"evaluations,omitempty"`
-	Project           string                   `json:"project"`
-	Task              string                   `json:"task"`
-	Kind              string                   `json:"kind"` // autopilot | runner | ask
-	Model             string                   `json:"model,omitempty"`
-	Effort            string                   `json:"effort,omitempty"`
-	Reason            string                   `json:"reason"`
-	Turns             int                      `json:"turns,omitempty"`
-	CostUSD           float64                  `json:"cost_usd,omitempty"`
-	DurationS         int                      `json:"duration_s,omitempty"`
-	VerifyFails       int                      `json:"verify_fails,omitempty"`
+	// ProtectedFiles are run-directory-relative paths mechanically denied
+	// writes by the full OS sandbox. Empty means no protected-file wall was
+	// requested; it must never be inferred from pristine-test restoration.
+	ProtectedFiles []string `json:"protected_files,omitempty"`
+	Project        string   `json:"project"`
+	Task           string   `json:"task"`
+	Kind           string   `json:"kind"` // autopilot | runner | ask
+	Model          string   `json:"model,omitempty"`
+	Effort         string   `json:"effort,omitempty"`
+	Reason         string   `json:"reason"`
+	Turns          int      `json:"turns,omitempty"`
+	CostUSD        float64  `json:"cost_usd,omitempty"`
+	DurationS      int      `json:"duration_s,omitempty"`
+	VerifyFails    int      `json:"verify_fails,omitempty"`
 	// InTokens / OutTokens are the run's token totals summed across turns
 	// from the provider result events. Additive/omitempty; zero when the
 	// provider reported no usage.
