@@ -34,3 +34,11 @@ final class RewindTargetTests: XCTestCase {
         XCTAssertNil(ChatPaneView.rewindTarget([M(role: "user", text: "a")], beforeUserIndex: 0))
     }
 }
+
+// Chat unit tests used to append fixture lines to the owner's real
+// chat_events.log (2026-09-24). Under XCTest the trace must be inert.
+final class ChatTraceTestIsolationTests: XCTestCase {
+    func testTraceIsDisabledUnderXCTest() {
+        XCTAssertFalse(ChatTrace.enabled)
+    }
+}
