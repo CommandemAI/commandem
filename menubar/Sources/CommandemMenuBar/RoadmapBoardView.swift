@@ -22,6 +22,7 @@ struct RoadmapBoardView: View {
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
+    var previewResourceCapacity: [CommandemRoadmapBoard.ResourceCapacityRow]? = nil
     var previewScenario: PlanScenarioDocument? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
@@ -43,6 +44,7 @@ struct RoadmapBoardView: View {
     @State private var needsYouCount = 0
     @State private var sourceErrors: [String: String] = [:]
     @State private var capacityRows: [CommandemRoadmapBoard.CapacityRow] = []
+    @State private var resourceCapacityRows: [CommandemRoadmapBoard.ResourceCapacityRow] = []
     @State private var loadError: String?
     @State private var actionOutcome: PlanActionOutcome?
     @State private var searchText = ""
@@ -156,7 +158,7 @@ struct RoadmapBoardView: View {
             }
 
             planStatusLine
-            if !capacityRows.isEmpty { capacityStrip }
+            if !capacityRows.isEmpty || !resourceCapacityRows.isEmpty { capacityStrip }
 
             if loading {
                 Spacer(); ProgressView("Loading roadmap…").frame(maxWidth: .infinity); Spacer()
@@ -250,6 +252,7 @@ struct RoadmapBoardView: View {
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
                 capacityRows = previewCapacity ?? []
+                resourceCapacityRows = previewResourceCapacity ?? []
                 scenario = previewScenario ?? PlanScenarioDocument()
                 scenarioEnabled = previewScenario?.changes.isEmpty == false
                 if scenarioEnabled { cards = scenario.projecting(previewCards) }
@@ -352,34 +355,72 @@ struct RoadmapBoardView: View {
             if $0.provider != $1.provider { return $0.provider < $1.provider }
             return ($0.account ?? "") < ($1.account ?? "")
         }
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: Space.sm) {
-                Label("Capacity", systemImage: "gauge.with.dots.needle.67percent")
-                    .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                ForEach(ordered.prefix(8)) { row in
-                    HStack(spacing: 5) {
-                        Circle().fill(capacityColor(row.usedPct)).frame(width: 6, height: 6)
-                        Text(row.provider.capitalized).fontWeight(.medium)
-                        if let account = row.account, !account.isEmpty {
-                            Text(account).foregroundStyle(.secondary)
-                        }
-                        Text("· \(row.window)").foregroundStyle(.secondary)
-                        if let used = row.usedPct {
-                            Text("\(Int(used.rounded()))% used").monospacedDigit()
-                        } else if let amount = row.amountUSD {
-                            Text(amount, format: .currency(code: "USD")).monospacedDigit()
-                        } else {
-                            Text("unknown").foregroundStyle(StatusPalette.warn)
+        return VStack(alignment: .leading, spacing: 4) {
+            if !resourceCapacityRows.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Space.sm) {
+                        Label("Resources", systemImage: "cpu")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(resourceCapacityRows.prefix(6)) { row in
+                            HStack(spacing: 5) {
+                                Circle().fill(resourceCapacityColor(row.state)).frame(width: 6, height: 6)
+                                Text(row.name).fontWeight(.medium)
+                                Text("· \(row.detail)").foregroundStyle(.secondary)
+                                if let used = row.used, let total = row.total {
+                                    Text("\(used)/\(total)").monospacedDigit()
+                                } else if let used = row.usedPct {
+                                    Text("\(Int(used.rounded()))% pressure").monospacedDigit()
+                                }
+                            }
+                            .font(.caption2)
+                            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+                            .background(resourceCapacityColor(row.state).opacity(0.08), in: Capsule())
+                            .overlay(Capsule().strokeBorder(resourceCapacityColor(row.state).opacity(0.18)))
+                            .help(row.source)
                         }
                     }
-                    .font(.caption2)
-                    .padding(.horizontal, Space.sm).padding(.vertical, 5)
-                    .background(capacityColor(row.usedPct).opacity(0.08), in: Capsule())
-                    .overlay(Capsule().strokeBorder(capacityColor(row.usedPct).opacity(0.18)))
-                    .help(capacityHelp(row))
+                    .padding(.horizontal, 2)
                 }
             }
-            .padding(.horizontal, 2)
+            if !ordered.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: Space.sm) {
+                        Label("Accounts", systemImage: "gauge.with.dots.needle.67percent")
+                            .font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                        ForEach(ordered.prefix(8)) { row in
+                            HStack(spacing: 5) {
+                                Circle().fill(capacityColor(row.usedPct)).frame(width: 6, height: 6)
+                                Text(row.provider.capitalized).fontWeight(.medium)
+                                if let account = row.account, !account.isEmpty {
+                                    Text(account).foregroundStyle(.secondary)
+                                }
+                                Text("· \(row.window)").foregroundStyle(.secondary)
+                                if let used = row.usedPct {
+                                    Text("\(Int(used.rounded()))% used").monospacedDigit()
+                                } else if let amount = row.amountUSD {
+                                    Text(amount, format: .currency(code: "USD")).monospacedDigit()
+                                } else {
+                                    Text("unknown").foregroundStyle(StatusPalette.warn)
+                                }
+                            }
+                            .font(.caption2)
+                            .padding(.horizontal, Space.sm).padding(.vertical, 5)
+                            .background(capacityColor(row.usedPct).opacity(0.08), in: Capsule())
+                            .overlay(Capsule().strokeBorder(capacityColor(row.usedPct).opacity(0.18)))
+                            .help(capacityHelp(row))
+                        }
+                    }
+                    .padding(.horizontal, 2)
+                }
+            }
+        }
+    }
+
+    private func resourceCapacityColor(_ state: String) -> Color {
+        switch state {
+        case "offline": return StatusPalette.bad
+        case "busy", "unknown": return StatusPalette.warn
+        default: return StatusPalette.good
         }
     }
 
@@ -1205,6 +1246,9 @@ struct RoadmapBoardView: View {
         if needsYouCount != (plan?.needsYouCount ?? 0) { needsYouCount = plan?.needsYouCount ?? 0 }
         if sourceErrors != (plan?.sourceErrors ?? [:]) { sourceErrors = plan?.sourceErrors ?? [:] }
         if capacityRows != (plan?.capacity ?? []) { capacityRows = plan?.capacity ?? [] }
+        if resourceCapacityRows != (plan?.resourceCapacity ?? []) {
+            resourceCapacityRows = plan?.resourceCapacity ?? []
+        }
         if next != tasks { tasks = next }
         if loading { loading = false }
     }

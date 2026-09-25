@@ -93,6 +93,30 @@ type BusyRun struct {
 	Since time.Time
 }
 
+// ConcurrencySnapshot is the non-secret, read-only capacity view used by
+// planning surfaces. Active is derived from the same live-holder ledger that
+// Acquire enforces, so dead processes are pruned before they can look like
+// occupied capacity. Limit is nil when the fleet-wide ceiling is intentionally
+// unbounded; callers must not turn that unknown ceiling into a fake total.
+type ConcurrencySnapshot struct {
+	Active int  `json:"active"`
+	Limit  *int `json:"limit,omitempty"`
+}
+
+// ReadConcurrencySnapshot returns current global agent occupancy without
+// acquiring a run slot. The file lock keeps this diagnostic read from racing a
+// concurrent Acquire/Release read-modify-write.
+func ReadConcurrencySnapshot() ConcurrencySnapshot {
+	var snapshot ConcurrencySnapshot
+	_ = withFileLock(LockPath(), func() {
+		snapshot.Active = len(readLiveHolders(LockPath()))
+	})
+	if limit, configured := globalCap(); configured {
+		snapshot.Limit = &limit
+	}
+	return snapshot
+}
+
 func (e *ErrBusy) Error() string {
 	ago := time.Since(e.Since).Round(time.Second)
 	if e.Global {

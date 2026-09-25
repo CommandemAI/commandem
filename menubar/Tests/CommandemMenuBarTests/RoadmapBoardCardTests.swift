@@ -19,6 +19,7 @@ final class RoadmapBoardCardTests: XCTestCase {
           "committed": [{"ref":"Commandem#521","project":"Commandem","mission":521,"title":"Plan","status":"now"}],
           "needs_you": [{"kind":"approval","project":"Commandem"}],
           "usage": {"schema_version":1,"rows":[{"provider":"codex","account":"work","kind":"subscription","window":"5h","used_pct":86,"amount_usd":null,"resets_at":"2026-09-25T18:00:00Z","freshness":12,"source":"quota RPC"}]},
+          "resource_capacity": [{"id":"local:host","kind":"local","name":"This Mac","state":"busy","detail":"12 cores · memory 91%","used_pct":91,"source":"host pressure"}],
           "source_ms": {"roadmaps":12,"usage":20},
           "source_errors": {"inbox":"offline"}
         }
@@ -37,6 +38,9 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(got.needsYouCount, 1)
         XCTAssertEqual(got.capacity.first?.id, "codex:work:subscription:5h")
         XCTAssertEqual(got.capacity.first?.usedPct, 86)
+        XCTAssertEqual(got.resourceCapacity.first?.id, "local:host")
+        XCTAssertEqual(got.resourceCapacity.first?.state, "busy")
+        XCTAssertEqual(got.resourceCapacity.first?.usedPct, 91)
         XCTAssertEqual(got.sourceMS["roadmaps"], 12)
         XCTAssertEqual(got.sourceErrors["inbox"], "offline")
     }

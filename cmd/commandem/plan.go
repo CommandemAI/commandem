@@ -30,6 +30,7 @@ type planSnapshot struct {
 	Committed     []weekCommitment       `json:"committed"`
 	NeedsYou      []inboxItem            `json:"needs_you"`
 	Usage         fleetUsageReport       `json:"usage"`
+	Resources     []planResourceCapacity `json:"resource_capacity"`
 	SourceMS      map[string]int64       `json:"source_ms"`
 	SourceErrors  map[string]string      `json:"source_errors,omitempty"`
 }
@@ -39,6 +40,7 @@ type planCollectors struct {
 	committed func() ([]weekCommitment, error)
 	inbox     func(context.Context, time.Time) ([]inboxItem, error)
 	usage     func(time.Time) (fleetUsageReport, error)
+	resources func(context.Context) ([]planResourceCapacity, error)
 }
 
 func defaultPlanCollectors(now time.Time) planCollectors {
@@ -60,6 +62,7 @@ func defaultPlanCollectors(now time.Time) planCollectors {
 		usage: func(at time.Time) (fleetUsageReport, error) {
 			return readFleetUsage(at), nil
 		},
+		resources: readPlanResourceCapacity,
 	}
 }
 
@@ -72,6 +75,7 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 		Campaigns:     []roadmap.CampaignCard{},
 		Committed:     []weekCommitment{},
 		NeedsYou:      []inboxItem{},
+		Resources:     []planResourceCapacity{},
 		SourceMS:      map[string]int64{},
 		SourceErrors:  map[string]string{},
 	}
@@ -120,6 +124,13 @@ func gatherPlan(ctx context.Context, now time.Time, collectors planCollectors) p
 	run("usage", func() error {
 		usage, err := collectors.usage(now)
 		snapshot.Usage = usage
+		return err
+	})
+	run("resources", func() error {
+		resources, err := collectors.resources(ctx)
+		if resources != nil {
+			snapshot.Resources = resources
+		}
 		return err
 	})
 	wg.Wait()

@@ -1350,6 +1350,24 @@ enum Snapshot {
                   usedPct: nil, amountUSD: nil, resetsAt: nil,
                   freshness: nil, source: "no numeric quota feed"),
         ]
+        let planResourceCapacity: [CommandemRoadmapBoard.ResourceCapacityRow] = [
+            .init(id: "concurrency:agents", kind: "concurrency", name: "Agent slots",
+                  state: "available", detail: "2 active · 3 queued",
+                  used: 2, total: 4, usedPct: 50,
+                  source: "live agent-lock ledger and durable run store"),
+            .init(id: "local:host", kind: "local", name: "This Mac",
+                  state: "busy", detail: "12 cores · 2 ollama models",
+                  used: nil, total: nil, usedPct: 91,
+                  source: "1-minute host load, physical memory, and local /models"),
+            .init(id: "remote:buildbox", kind: "remote", name: "buildbox",
+                  state: "available", detail: "1 active · slots unknown",
+                  used: nil, total: nil, usedPct: nil,
+                  source: "Outpost queue reachable; slot ceiling is not reported"),
+            .init(id: "human:availability", kind: "human", name: "Human time",
+                  state: "unknown", detail: "Not configured",
+                  used: nil, total: nil, usedPct: nil,
+                  source: "No calendar or weekly-hours source is configured"),
+        ]
         shot("23-roadmap-board", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
                              previewSourceErrors: ["usage": "quota probe unavailable; roadmap data remains current"],
@@ -1385,7 +1403,9 @@ enum Snapshot {
         trace("23e-plan-capacity")
         shot("23e-plan-capacity", into: dir, size: CGSize(width: 980, height: 620)) {
             RoadmapBoardView(model: m, previewCards: boardCards,
-                             previewCapacity: planCapacity, previewTasks: boardTasks)
+                             previewCapacity: planCapacity,
+                             previewResourceCapacity: planResourceCapacity,
+                             previewTasks: boardTasks)
         }
 
         var planScenario = PlanScenarioDocument()
