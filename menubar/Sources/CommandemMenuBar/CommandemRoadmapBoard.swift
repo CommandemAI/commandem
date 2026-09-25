@@ -143,6 +143,7 @@ enum CommandemRoadmapBoard {
         let committed: [PlanCommitment]
         let needsYouCount: Int
         let capacity: [CapacityRow]
+        let resourceCapacity: [ResourceCapacityRow]
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]
     }
@@ -165,6 +166,23 @@ enum CommandemRoadmapBoard {
             case usedPct = "used_pct"
             case amountUSD = "amount_usd"
             case resetsAt = "resets_at"
+        }
+    }
+
+    struct ResourceCapacityRow: Decodable, Identifiable, Equatable {
+        let id: String
+        let kind: String
+        let name: String
+        let state: String
+        let detail: String
+        let used: Int?
+        let total: Int?
+        let usedPct: Double?
+        let source: String
+
+        private enum CodingKeys: String, CodingKey {
+            case id, kind, name, state, detail, used, total, source
+            case usedPct = "used_pct"
         }
     }
 
@@ -344,11 +362,13 @@ enum CommandemRoadmapBoard {
         let committed: [PlanCommitment]
         let needsYou: [PlanNeedsYou]
         let usage: PlanUsage?
+        let resourceCapacity: [ResourceCapacityRow]
         let sourceMS: [String: Int]
         let sourceErrors: [String: String]?
 
         enum CodingKeys: String, CodingKey {
             case missions, campaigns, committed, usage
+            case resourceCapacity = "resource_capacity"
             case legacyMissions = "phases", legacyCampaigns = "milestones"
             case needsYou = "needs_you"
             case sourceMS = "source_ms"
@@ -364,6 +384,8 @@ enum CommandemRoadmapBoard {
             committed = try c.decode([PlanCommitment].self, forKey: .committed)
             needsYou = try c.decode([PlanNeedsYou].self, forKey: .needsYou)
             usage = try c.decodeIfPresent(PlanUsage.self, forKey: .usage)
+            resourceCapacity = try c.decodeIfPresent(
+                [ResourceCapacityRow].self, forKey: .resourceCapacity) ?? []
             sourceMS = try c.decode([String: Int].self, forKey: .sourceMS)
             sourceErrors = try c.decodeIfPresent([String: String].self, forKey: .sourceErrors)
         }
@@ -500,6 +522,7 @@ enum CommandemRoadmapBoard {
                             committed: env.committed,
                             needsYouCount: env.needsYou.count,
                             capacity: env.usage?.rows ?? [],
+                            resourceCapacity: env.resourceCapacity,
                             sourceMS: env.sourceMS,
                             sourceErrors: env.sourceErrors ?? [:])
     }
