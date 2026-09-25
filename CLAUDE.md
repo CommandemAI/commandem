@@ -549,9 +549,7 @@ section above or in `commandem <verb> -h`.
   claude config; `stats` per-project messages/tokens/commits; `usage` aggregate Claude
   usage; `complexity` score a task's difficulty (free, deterministic) +
   suggest a lighter claude model/effort for simple work (backs the chat
-  composer's cheaper-model nudge); `specificity` checks a draft locally for
-  missing concrete context (backs the non-blocking review warning); `history`
-  check-transition log;
+  composer's cheaper-model nudge); `history` check-transition log;
   `activity` cross-project activity FEED (commits + finished agent runs +
   check transitions + deploys, newest-first, each event a stable id;
   `internal/activity`) -- backs the menubar home news-feed and takes an

@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"encoding/json"
+	"testing"
+)
 
 func TestClaudeHintForTier(t *testing.T) {
 	cases := map[string]struct{ model, effort string }{
@@ -23,5 +26,23 @@ func TestClaudeHintForTier(t *testing.T) {
 				t.Errorf("tier %q suggested a heavier setting %q", tier, heavy)
 			}
 		}
+	}
+}
+
+func TestComplexityJSONCarriesDraftSpecificity(t *testing.T) {
+	code, out := execVerb(t, "complexity", "--json", "--", "please fix the bug")
+	if code != 0 {
+		t.Fatalf("complexity exit = %d, output: %s", code, out)
+	}
+	var got struct {
+		Vague             bool   `json:"vague"`
+		SpecificityScore  int    `json:"specificity_score"`
+		SpecificityReason string `json:"specificity_reason"`
+	}
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("decode output %q: %v", out, err)
+	}
+	if !got.Vague || got.SpecificityScore < 1 || got.SpecificityReason == "" {
+		t.Fatalf("specificity = %+v, want a reasoned vague result", got)
 	}
 }
