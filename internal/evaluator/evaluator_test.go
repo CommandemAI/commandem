@@ -131,6 +131,11 @@ func TestParseVerdict(t *testing.T) {
 		{name: "missing pass", output: `{"reasoning":"Looks good."}`, wantErr: "missing pass"},
 		{name: "missing reasoning", output: `{"pass":true,"reasoning":"  "}`, wantErr: "missing reasoning"},
 		{name: "malformed", output: `{"pass":true,}`, wantErr: "parse evaluator verdict"},
+		{name: "null pass", output: `{"pass":null,"reasoning":"not a verdict"}`, wantErr: "missing pass"},
+		{name: "wrong pass type", output: `{"pass":"yes","reasoning":"not strict"}`, wantErr: "parse evaluator verdict"},
+		{name: "unknown field", output: `{"pass":true,"reasoning":"looks fine","confidence":1}`, wantErr: "unknown field"},
+		{name: "duplicate pass", output: `{"pass":false,"pass":true,"reasoning":"conflicting"}`, wantErr: "repeats field"},
+		{name: "multiple objects", output: `{"pass":false,"reasoning":"first"} {"pass":true,"reasoning":"second"}`, wantErr: "trailing JSON content"},
 		{name: "no object", output: "PASS", wantErr: "no JSON object"},
 	}
 	for _, tt := range tests {

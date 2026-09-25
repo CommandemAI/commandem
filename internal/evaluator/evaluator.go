@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/injectscan"
@@ -162,12 +163,23 @@ func ParseVerdict(output string) (Verdict, error) {
 	if start < 0 || end <= start {
 		return Verdict{}, errors.New("evaluator response contains no JSON object")
 	}
+	object := s[start : end+1]
+	if duplicate, err := duplicateVerdictKey(object); err != nil {
+		return Verdict{}, fmt.Errorf("parse evaluator verdict: %w", err)
+	} else if duplicate != "" {
+		return Verdict{}, fmt.Errorf("evaluator verdict repeats field %q", duplicate)
+	}
 	var wire struct {
 		Pass      *bool  `json:"pass"`
 		Reasoning string `json:"reasoning"`
 	}
-	if err := json.Unmarshal([]byte(s[start:end+1]), &wire); err != nil {
+	decoder := json.NewDecoder(strings.NewReader(object))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&wire); err != nil {
 		return Verdict{}, fmt.Errorf("parse evaluator verdict: %w", err)
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		return Verdict{}, errors.New("parse evaluator verdict: trailing JSON content")
 	}
 	if wire.Pass == nil {
 		return Verdict{}, errors.New("evaluator verdict is missing pass")
@@ -177,4 +189,38 @@ func ParseVerdict(output string) (Verdict, error) {
 		return Verdict{}, errors.New("evaluator verdict is missing reasoning")
 	}
 	return Verdict{Pass: *wire.Pass, Reasoning: reasoning}, nil
+}
+
+func duplicateVerdictKey(object string) (string, error) {
+	decoder := json.NewDecoder(strings.NewReader(object))
+	token, err := decoder.Token()
+	if err != nil {
+		return "", err
+	}
+	if delim, ok := token.(json.Delim); !ok || delim != '{' {
+		return "", errors.New("verdict must be a JSON object")
+	}
+	seen := map[string]bool{}
+	for decoder.More() {
+		token, err := decoder.Token()
+		if err != nil {
+			return "", err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return "", errors.New("verdict contains a non-string field name")
+		}
+		if seen[key] {
+			return key, nil
+		}
+		seen[key] = true
+		var value json.RawMessage
+		if err := decoder.Decode(&value); err != nil {
+			return "", err
+		}
+	}
+	if _, err := decoder.Token(); err != nil {
+		return "", err
+	}
+	return "", nil
 }
