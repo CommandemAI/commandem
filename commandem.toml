@@ -735,6 +735,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Pre-public sweep: secrets/PII/real-name audit of tree + git history (leakcheck-style)"
+    done = true
 
   [[mission.task]]
     title = "Verify LICENSE file exists + matches the README's MIT claim"
@@ -754,9 +755,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Clear every current identity-gate finding without weakening the release gate"
+    done = true
 
   [[mission.task]]
     title = "Re-run the public-release dry run from a clean workbench and retain the report"
+    done = true
 
   [[mission.task]]
     title = "Build and install a signed release candidate; verify packaged and installed artifacts match"
@@ -783,6 +786,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Release-gate correction (2026-09-25): the earlier pre-public sweep task is reopened. A fresh scripts/release-public.sh dry run fails the identity gate on tracked roadmap, research, fixture, and test artifacts; secret-pattern and never-ship checks still pass. make verify-install also reports package/install mismatch because the installed app came from the clean Codex workbench while the dirty primary checkout still holds an older package. These are release blockers, not reasons to weaken either gate. Four bounded RC tasks were added: sanitize findings, rerun the clean dry run, produce a signed matching RC, and execute the cross-surface smoke matrix. Key rotation and tag/announce remain owner-gated."
     at = "2026-09-25T15:50:54Z"
+
+  [[mission.comment]]
+    text = "RELEASE IDENTITY GATE CLEARED 2026-09-25 (commit 26dd8c31). Trigger: the reopened pre-public sweep found 9 identity-bearing occurrences across 7 tracked roadmap, research, fixture, and test files. Mechanism: historical examples and local fixture paths retained personal/project identity even though the secret, never-ship, and archival-tag gates were clean. Change: replaced only those tracked examples with neutral invalid-domain/example paths and identifiers; no release check was weakened. Evidence: scripts/release-public.sh from the clean Codex workbench now passes identity, secret-pattern, never-ship, and archival-tag checks; go test ./internal/sysmon passes; both JSON manifests parse; the focused ActivityRefLinkTests passes; the commit hook passes gofmt, go vet ./..., go mod tidy, secret scan, roadmap guard, workbench isolation, and the full Swift suite. Effect: tasks 66.1, 66.6, and 66.7 are complete. Confidence: proven for the current tracked tree and history scanned by the release script; publication remains unperformed and requires explicit owner approval."
+    at = "2026-09-25T17:01:57Z"
 
 [[mission]]
   id = "m-fb34894d"
