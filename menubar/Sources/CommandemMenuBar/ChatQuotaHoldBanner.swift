@@ -11,13 +11,16 @@ struct ChatQuotaHoldBanner: View, Equatable {
     let heldCount: Int
     let currentAgent: String
     let now: Date
+    let combineCount: Int?
     let onSendAtReset: (Bool) -> Void
+    let onCombine: () -> Void
     let onSendNow: () -> Void
     let onSwitchAgent: (String) -> Void
     let onDismiss: () -> Void
 
     static func == (a: Self, b: Self) -> Bool {
         a.hold == b.hold && a.heldCount == b.heldCount && a.currentAgent == b.currentAgent
+            && a.combineCount == b.combineCount
             && Int(a.now.timeIntervalSince1970 / 60) == Int(b.now.timeIntervalSince1970 / 60)
     }
 
@@ -74,6 +77,11 @@ struct ChatQuotaHoldBanner: View, Equatable {
             .font(.caption)
             .fixedSize()
 			.help("Choose this chat's response: wait, queue, fail over, or stop. Held messages are never discarded.")
+            if let combineCount {
+                Button("Combine \(combineCount)") { onCombine() }
+                    .font(.caption)
+                    .help("Load one editable, order-preserving message; nothing is replaced until you send it")
+            }
             if heldCount > 0 {
                 Button("Send anyway") { onSendNow() }
                     .font(.caption)
@@ -86,5 +94,41 @@ struct ChatQuotaHoldBanner: View, Equatable {
         .foregroundStyle(.orange)
         .padding(.horizontal, Space.sm)
         .accessibilityLabel("Quota hold: \(Self.headline(hold: hold, heldCount: heldCount, now: now))")
+    }
+}
+
+/// Compact state banner for the editable merge draft. The composer remains
+/// the editor; this row makes its provenance and both escape routes explicit.
+struct ChatHeldBurstPreviewBar: View, Equatable {
+    let count: Int
+    let onCancel: () -> Void
+    let onKeepSeparate: () -> Void
+
+    static func == (a: Self, b: Self) -> Bool { a.count == b.count }
+
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: "rectangle.stack.badge.plus")
+                .foregroundStyle(.tint)
+                .accessibilityHidden(true)
+            Text("\(count) held → 1 editable draft")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Cancel") { onCancel() }
+                .font(.caption)
+                .fixedSize()
+                .help("Return to the draft you had before opening this preview")
+            Button("Keep separate") { onKeepSeparate() }
+                .font(.caption)
+                .fixedSize()
+                .help("Keep the original held messages and hide this offer for this burst")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Color.accentColor.opacity(0.06))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Combining \(count) held messages; edit before sending")
     }
 }

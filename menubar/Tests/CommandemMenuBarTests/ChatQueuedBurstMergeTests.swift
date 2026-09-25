@@ -31,4 +31,51 @@ final class ChatQueuedBurstMergeTests: XCTestCase {
         XCTAssertEqual(CommandemChat.combinedBurstText(burst).components(separatedBy: "\n\n"),
                         ["1. first ask", "2. second ask", "3. third ask"])
     }
+
+    @MainActor
+    func testQuotaHeldBurstCanBeAtomicallyReplacedByOneEditableTurn() {
+        let chat = CommandemChat()
+        chat.enterQuotaHold(kind: .limit, raw: "session limit")
+        chat.send("first ask")
+        chat.send("second ask")
+
+        let preview = try! XCTUnwrap(chat.heldBurstMerge)
+        XCTAssertEqual(preview.combinedText, "1. first ask\n\n2. second ask")
+        XCTAssertTrue(chat.consumeHeldBurst(preview))
+        XCTAssertEqual(chat.heldCount, 0)
+        XCTAssertTrue(chat.messages.filter(\.queued).isEmpty)
+
+        chat.send(preview.combinedText)
+        XCTAssertEqual(chat.heldCount, 1)
+        XCTAssertEqual(chat.messages.filter(\.queued).map(\.text), [preview.combinedText])
+    }
+
+    @MainActor
+    func testChangedHeldQueueRefusesAStalePreviewWithoutLosingMessages() {
+        let chat = CommandemChat()
+        chat.enterQuotaHold(kind: .limit, raw: "session limit")
+        chat.send("first")
+        chat.send("second")
+        let preview = try! XCTUnwrap(chat.heldBurstMerge)
+
+        chat.send("third")
+        XCTAssertFalse(chat.consumeHeldBurst(preview))
+        XCTAssertEqual(chat.heldCount, 3)
+        XCTAssertEqual(chat.messages.filter(\.queued).map(\.text), ["first", "second", "third"])
+    }
+
+    @MainActor
+    func testAttachmentsAndMetadataAreNotOfferedAsLossyTextMerge() {
+        let withImage = CommandemChat()
+        withImage.enterQuotaHold(kind: .limit, raw: "session limit")
+        withImage.send("first")
+        withImage.send("second", images: ["image-data"])
+        XCTAssertNil(withImage.heldBurstMerge)
+
+        let withReference = CommandemChat()
+        withReference.enterQuotaHold(kind: .limit, raw: "session limit")
+        withReference.send("first")
+        withReference.send("second", roadmapRef: "Commandem@m-266611e7")
+        XCTAssertNil(withReference.heldBurstMerge)
+    }
 }

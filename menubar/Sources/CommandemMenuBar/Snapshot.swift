@@ -2619,13 +2619,19 @@ enum Snapshot {
                 resetsAt: nil, hits: 1, startedAt: now, sendAtReset: false)
             return VStack(alignment: .leading, spacing: 14) {
                 ChatQuotaHoldBanner(hold: hold, heldCount: 2, currentAgent: "claude", now: now,
-                                    onSendAtReset: { _ in }, onSendNow: {},
+                                    combineCount: 2, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
                                     onSwitchAgent: { _ in }, onDismiss: {})
                 ChatQuotaHoldBanner(hold: credits, heldCount: 0, currentAgent: "codex", now: now,
-                                    onSendAtReset: { _ in }, onSendNow: {},
+                                    combineCount: nil, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
                                     onSwitchAgent: { _ in }, onDismiss: {})
             }
             .padding()
+        }
+
+        trace("58-chat-held-burst-preview")
+        shot("58-chat-held-burst-preview", into: dir, size: CGSize(width: 460, height: 62)) {
+            ChatHeldBurstPreviewBar(count: 3, onCancel: {}, onKeepSeparate: {})
+                .padding(8)
         }
 
         trace("56-chat-workbench")
