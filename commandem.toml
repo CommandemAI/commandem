@@ -7384,6 +7384,25 @@ unit_kind = "task"
     text = "2026-09-24 re-verified independently: the approve run for this slice (1790296746-ca4d06aab862) is recorded FAILED with \"verify failed: exit status 127: sh: go: command not found\", but that was the gate PATH bug, not the work -- the app-launched approve inherited launchd's GUI PATH with no /opt/homebrew/bin. The slice landed on main (9b100cc5, 8513a4fc, f2a03d3b); run by hand in a shell with go on PATH, TestWriteRoadmapRoundTripsUnknownKeys and TestWriteRoadmapPreservesEveryMissionID both PASS and go test ./... is clean. Gate PATH fixed separately (gateCommand, all seven verify/until/check sites). Mission stays now: the 2026-09-24 unreproduced note-loss incident is still open and the doctor --missions migration work continues."
     at = "2026-09-25T01:40:38Z"
 
+  [[mission.task]]
+    title = "Ship durable Mission ids, id-form readers/writers, migration, and reorder refusal"
+    done = true
+
+  [[mission.task]]
+    title = "Prevent stale writers and commits from silently dropping Mission ids or unknown fields"
+    done = true
+
+  [[mission.task]]
+    title = "Serialize concurrent roadmap read-modify-write transactions without blocking reads"
+    done = true
+
+  [[mission.task]]
+    title = "Bind every numbered design document to its durable Mission id"
+
+  [[mission.comment]]
+    text = "2026-09-25 concurrency mechanism confirmed and protected in 5b669f73. Evidence: roadmap mutations loaded commandem.toml before any shared lock; atomic rename prevented torn TOML but could not prevent two valid processes from reading the same snapshot and the later writer erasing the earlier edit. Change: mutating roadmap verbs now acquire a fail-closed per-manifest cross-process lock before LoadManifest and hold it through write/response; read-only JSON/status views remain lock-free. A widened-window test proves two concurrent comment writers preserve both comments and the unrelated note. Verification: focused lock/registry/CLI tests pass; the first full Go run recorded one unrelated 18.7 ms Context Manifest timing sample against its 5 ms target, the isolated probe then passed three consecutive runs, and the complete rerun passed. Commit 3cb9b10d also adds matching mission_id front matter to all 39 safely editable numbered design documents plus an e2e mapping guard. The owner-edited design-519 Apple-enrollment document is the one explicit holdout, so this Mission remains now rather than claiming a complete sweep. Confidence: high for the reproduced concurrent CLI mutation class and metadata mapping; no claim is made that the earlier single note-loss event's exact process interleaving can be reconstructed after the fact."
+    at = "2026-09-25T18:05:00Z"
+
 [[mission]]
   id = "m-3e0303fe"
   title = "Configurable notification delivery and priority"
