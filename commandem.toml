@@ -7784,6 +7784,10 @@ unit_kind = "task"
     text = "Shipped the first slice (detection + logging only; no new enforcement authority): ScreenForInjection (internal/agents/injectionwatch.go) reuses internal/injectscan's existing deterministic regex detector (already used for issue/PR ingestion screening) rather than duplicating authfail.go's marker-list style as a second vocabulary -- disclosed deviation, same free/no-LLM-call spirit. Logs each hit to injection_watch.jsonl (support.Path + store.AppendLine, mirroring policy_audit.jsonl's appendAudit pattern). Wired at three choke points: claude unattended turns (parseAgentRunDetail's tool_result case), non-claude unattended turns (headlessAgentTurn's emit closure), and A2A peer messages drained in cmd/commandem/autopilot.go's Steer hook. Board notes converge into the tool_result path via the MCP board tool, so they are covered there rather than with a separate choke point. Test: TestInjectionScreenLogsKnownMarkersOnly. STILL OPEN, NOT DONE: the labelled-corpus accuracy-floor validation (scored-evals-not-vibes precedent) the mission's own note requires before a hit becomes anything beyond a log line -- explicitly deferred, not attempted in this slice."
     at = "2026-09-24T22:45:53Z"
 
+  [[mission.comment]]
+    text = "Retry cycle re-verified the shipped first slice on 2026-09-24 (build clean, TestInjectionScreenLogsKnownMarkersOnly passing, gofmt/vet clean, all three choke points present in agents.go/agentautopilot.go/autopilot.go); no further action taken. Removed the stale agent/injection-watch workbench (fully landed, nothing to land). Labelled-corpus accuracy-floor validation remains open and deferred, per the prior comment."
+    at = "2026-09-25T00:51:08Z"
+
 [[mission]]
   id = "m-dc1147ae"
   title = "Approve executes the reviewed plan in an isolated worktree, and the app shows the plan"
