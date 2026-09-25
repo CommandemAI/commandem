@@ -1096,27 +1096,57 @@ func printReceipts(jsonOut, md bool, groupBy, period string) int {
 // econSummary is the execution-economics rollup over a set of run receipts:
 // total spend + effort + how many actually completed their goal.
 type econSummary struct {
-	Runs        int     `json:"runs"`
-	CostUSD     float64 `json:"cost_usd"`
-	Turns       int     `json:"turns"`
-	DurationS   int     `json:"duration_s"`
-	Completed   int     `json:"completed"`
-	VerifyFails int     `json:"verify_fails"`
+	Runs              int     `json:"runs"`
+	CostUSD           float64 `json:"cost_usd"`
+	CostReportedRuns  int     `json:"cost_reported_runs"`
+	CostUnknownRuns   int     `json:"cost_unknown_runs"`
+	Turns             int     `json:"turns"`
+	InputTokens       int64   `json:"input_tokens"`
+	OutputTokens      int64   `json:"output_tokens"`
+	TokenReportedRuns int     `json:"token_reported_runs"`
+	TokenUnknownRuns  int     `json:"token_unknown_runs"`
+	DurationS         int     `json:"duration_s"`
+	Completed         int     `json:"completed"`
+	VerifyFails       int     `json:"verify_fails"`
+	QuotaExhausted    int     `json:"quota_exhausted"`
 }
 
 func receiptEconomics(rs []agents.Receipt) econSummary {
 	var e econSummary
 	for _, r := range rs {
-		e.Runs++
-		e.CostUSD += r.CostUSD
-		e.Turns += r.Turns
-		e.DurationS += r.DurationS
-		e.VerifyFails += r.VerifyFails
-		if receiptCompleted(r.Reason) {
-			e.Completed++
-		}
+		accumulateReceiptEconomics(&e, r)
 	}
 	return e
+}
+
+// accumulateReceiptEconomics preserves the difference between an observed
+// zero and an unreported value. Historical receipts did not carry a
+// cost-reported/token-reported boolean, so zero-valued rows are explicitly
+// counted as unknown instead of being presented as measured free usage.
+func accumulateReceiptEconomics(e *econSummary, r agents.Receipt) {
+	e.Runs++
+	e.CostUSD += r.CostUSD
+	if r.CostUSD > 0 {
+		e.CostReportedRuns++
+	} else {
+		e.CostUnknownRuns++
+	}
+	e.Turns += r.Turns
+	e.InputTokens += r.InTokens
+	e.OutputTokens += r.OutTokens
+	if r.InTokens > 0 || r.OutTokens > 0 {
+		e.TokenReportedRuns++
+	} else {
+		e.TokenUnknownRuns++
+	}
+	e.DurationS += r.DurationS
+	e.VerifyFails += r.VerifyFails
+	if r.Reason == "quota_exhausted" {
+		e.QuotaExhausted++
+	}
+	if receiptCompleted(r.Reason) {
+		e.Completed++
+	}
 }
 
 // filterReceiptsSince keeps only receipts that finished at or after cutoff.
@@ -1167,11 +1197,24 @@ func parseReceiptGroupBy(s string) ([]string, error) {
 // grouping by "agent" alone merges across every account/model/effort) plus
 // the same economics rollup receiptEconomics reports at the top level.
 type receiptGroup struct {
-	Agent   string `json:"agent,omitempty"`
-	Account string `json:"account,omitempty"`
-	Model   string `json:"model,omitempty"`
-	Effort  string `json:"effort,omitempty"`
+	Agent       string `json:"agent,omitempty"`
+	Account     string `json:"account,omitempty"`
+	Model       string `json:"model,omitempty"`
+	Effort      string `json:"effort,omitempty"`
+	Attribution string `json:"attribution"` // complete | unknown
 	econSummary
+}
+
+const unknownReceiptDimension = "unknown"
+
+func selectedReceiptDimension(value string, selected bool) string {
+	if !selected {
+		return ""
+	}
+	if strings.TrimSpace(value) == "" {
+		return unknownReceiptDimension
+	}
+	return value
 }
 
 // groupReceipts buckets receipts by only the selected fields and accumulates
@@ -1186,33 +1229,24 @@ func groupReceipts(receipts []agents.Receipt, fields []string) []receiptGroup {
 	order := make([]key, 0)
 	buckets := make(map[key]*receiptGroup)
 	for _, r := range receipts {
-		k := key{}
-		if has["agent"] {
-			k.agent = r.Agent
-		}
-		if has["account"] {
-			k.account = r.Account
-		}
-		if has["model"] {
-			k.model = r.Model
-		}
-		if has["effort"] {
-			k.effort = r.Effort
+		k := key{
+			agent:   selectedReceiptDimension(r.Agent, has["agent"]),
+			account: selectedReceiptDimension(r.Account, has["account"]),
+			model:   selectedReceiptDimension(r.Model, has["model"]),
+			effort:  selectedReceiptDimension(r.Effort, has["effort"]),
 		}
 		g, ok := buckets[k]
 		if !ok {
-			g = &receiptGroup{Agent: k.agent, Account: k.account, Model: k.model, Effort: k.effort}
+			attribution := "complete"
+			if k.agent == unknownReceiptDimension || k.account == unknownReceiptDimension ||
+				k.model == unknownReceiptDimension || k.effort == unknownReceiptDimension {
+				attribution = "unknown"
+			}
+			g = &receiptGroup{Agent: k.agent, Account: k.account, Model: k.model, Effort: k.effort, Attribution: attribution}
 			buckets[k] = g
 			order = append(order, k)
 		}
-		g.Runs++
-		g.CostUSD += r.CostUSD
-		g.Turns += r.Turns
-		g.DurationS += r.DurationS
-		g.VerifyFails += r.VerifyFails
-		if receiptCompleted(r.Reason) {
-			g.Completed++
-		}
+		accumulateReceiptEconomics(&g.econSummary, r)
 	}
 	sort.Slice(order, func(i, j int) bool {
 		a, b := order[i], order[j]
@@ -1253,6 +1287,15 @@ func printReceiptGroups(receipts []agents.Receipt, fields []string, spec string,
 			firstNonEmpty(g.Model, "-"), firstNonEmpty(g.Effort, "-"))
 		fmt.Printf("  %-40s · %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete",
 			label, g.Runs, g.CostUSD, g.Turns, humanizeDur(g.DurationS), g.Completed, g.Runs-g.Completed)
+		if g.TokenReportedRuns > 0 {
+			fmt.Printf(" · %d in/%d out tokens", g.InputTokens, g.OutputTokens)
+		}
+		if g.CostUnknownRuns > 0 || g.TokenUnknownRuns > 0 {
+			fmt.Printf(" · unknown: cost %d, tokens %d run(s)", g.CostUnknownRuns, g.TokenUnknownRuns)
+		}
+		if g.QuotaExhausted > 0 {
+			fmt.Printf(" · %d quota-exhausted", g.QuotaExhausted)
+		}
 		if g.VerifyFails > 0 {
 			fmt.Printf(" · %d verify-fail", g.VerifyFails)
 		}

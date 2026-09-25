@@ -903,7 +903,11 @@ struct HomeFleetFeed: View {
         case "monitors": MonitorsWidget(rows: monitorsRows,
             onOpen: { model.pendingWindowCommand = "monitor" }, onAction: { model.navigate(to: $0) })
         case "spend": SpendWidget(rows: spendRows, onOpen: { model.pendingWindowCommand = "usage" })
-        case "usage": UsageWidget(rows: usageRows) { model.pendingWindowCommand = "usage" }
+        case "usage": UsageWidget(
+            rows: usageRows,
+            onOpen: { model.pendingWindowCommand = "usage" },
+            onOpenReports: { model.pendingWindowCommand = "receipts" }
+        )
         case "fleet": fleetSection
         case "committee": CommitteeAuditPanel(model: model)
         case "approvals": if !approvals.isEmpty { approvalsSection }

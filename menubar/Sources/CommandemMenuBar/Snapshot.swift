@@ -2353,6 +2353,41 @@ enum Snapshot {
 			AutomationsView(model: m, fixture: automationsFixture)
 		}
 
+        trace("44h-receipt-report")
+        shot("44h-receipt-report", into: dir, size: CGSize(width: 860, height: 480)) {
+            ReceiptReportSummary(
+                period: .sevenDays,
+                economics: ReceiptEconomicsJSON(
+                    runs: 24, cost_usd: 18.42, cost_reported_runs: 19, cost_unknown_runs: 5,
+                    turns: 67, input_tokens: 1_240_000, output_tokens: 84_000,
+                    token_reported_runs: 18, token_unknown_runs: 6, duration_s: 4_100,
+                    completed: 17, verify_fails: 2, quota_exhausted: 1),
+                groups: [
+                    ReceiptGroupJSON(agent: "claude", account: "work", model: "opus", effort: "high",
+                                     attribution: "complete", runs: 8, cost_usd: 9.2,
+                                     cost_reported_runs: 8, cost_unknown_runs: 0, turns: 28,
+                                     input_tokens: 640_000, output_tokens: 42_000,
+                                     token_reported_runs: 8, token_unknown_runs: 0, duration_s: 1_800,
+                                     completed: 7, verify_fails: 1, quota_exhausted: 0),
+                    ReceiptGroupJSON(agent: "codex", account: "release", model: "gpt-6-astra", effort: "xhigh",
+                                     attribution: "complete", runs: 10, cost_usd: 9.22,
+                                     cost_reported_runs: 9, cost_unknown_runs: 1, turns: 31,
+                                     input_tokens: 600_000, output_tokens: 42_000,
+                                     token_reported_runs: 9, token_unknown_runs: 1, duration_s: 2_100,
+                                     completed: 8, verify_fails: 1, quota_exhausted: 1),
+                    ReceiptGroupJSON(agent: "unknown", account: "unknown", model: "sonnet", effort: "unknown",
+                                     attribution: "unknown", runs: 6, cost_usd: 0,
+                                     cost_reported_runs: 2, cost_unknown_runs: 4, turns: 8,
+                                     input_tokens: 0, output_tokens: 0,
+                                     token_reported_runs: 1, token_unknown_runs: 5, duration_s: 200,
+                                     completed: 2, verify_fails: 0, quota_exhausted: 0),
+                ],
+                selected: nil,
+                onSelect: { _ in }
+            )
+            .padding()
+        }
+
         // Mission 546: a quota refusal and a declared Profile transition must
         // explain themselves in the two causal run surfaces.
         trace("44b-profile-failover")

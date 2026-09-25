@@ -2,7 +2,8 @@ import SwiftUI
 
 // ReceiptsView is the P6 audit panel: a filterable list of finished unattended
 // runs from receipts.jsonl. Each receipt shows when the run finished, which
-// project, why it stopped, real cost (or "Max plan"), duration, and the branch
+// project, why it stopped, reported cost (or an explicit unknown), duration,
+// and the branch
 // to review when the run was isolated in a worktree. Calls
 // `commandem queue --receipts --json` which emits {"receipts": [...]}.
 struct ReceiptsView: View {
@@ -10,8 +11,12 @@ struct ReceiptsView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var receipts: [ReceiptJSON] = []
+    @State private var groups: [ReceiptGroupJSON] = []
+    @State private var economics: ReceiptEconomicsJSON?
     @State private var loadedOnce = false
     @State private var filter: String
+    @State private var period: ReceiptReportPeriod = .sevenDays
+    @State private var groupFilter: ReceiptGroupJSON?
     @State private var replayRunID: String?
 
     init(model: CommandemModel, initialFilter: String = "") {
@@ -20,23 +25,26 @@ struct ReceiptsView: View {
     }
 
     private var filtered: [ReceiptJSON] {
-        guard !filter.isEmpty else { return receipts }
+        let scoped = groupFilter.map { selected in
+            receipts.filter { $0.matches(group: selected) }
+        } ?? receipts
+        guard !filter.isEmpty else { return scoped }
         let q = filter.lowercased()
-        return receipts.filter { $0.matches(q) }
+        return scoped.filter { $0.matches(q) }
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // Header
             HStack {
-                Label("Run Receipts", systemImage: "receipt")
+                Label("Run Reports", systemImage: "receipt")
                     .font(.title2).bold()
                 Spacer()
                 Button { Task { await load() } } label: { Image(systemName: "arrow.clockwise") }
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding()
-            Text("Finished unattended runs -- cost, duration, and branch to review.")
+            Text("Receipt-backed provider, Profile, model, effort, token, cost, and outcome reporting.")
                 .font(.caption).foregroundStyle(.secondary).padding(.horizontal)
             Divider().padding(.top, Space.sm)
 
@@ -45,6 +53,22 @@ struct ReceiptsView: View {
                 Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
                 TextField("Filter by project, run, branch, reason, or task", text: $filter)
                     .textFieldStyle(.plain)
+                Picker("Period", selection: $period) {
+                    ForEach(ReceiptReportPeriod.allCases) { item in
+                        Text(item.title).tag(item)
+                    }
+                }
+                .labelsHidden()
+                .frame(width: 90)
+                if let groupFilter {
+                    Button {
+                        self.groupFilter = nil
+                    } label: {
+                        Label(groupFilter.shortLabel, systemImage: "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .buttonStyle(.borderless)
+                    .help("Clear Profile report drill-down")
+                }
                 if !filter.isEmpty {
                     Button { filter = "" } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -76,6 +100,16 @@ struct ReceiptsView: View {
                     // a filter keystroke that doesn't change the filtered
                     // set re-runs ZERO row bodies (the typing-lag class).
                     VStack(alignment: .leading, spacing: 6) {
+                        if let economics {
+                            ReceiptReportSummary(
+                                period: period,
+                                economics: economics,
+                                groups: groups,
+                                selected: groupFilter,
+                                onSelect: { groupFilter = $0 }
+                            )
+                            Divider().padding(.vertical, Space.sm)
+                        }
                         ForEach(filtered.reversed()) { r in
                             ReceiptRow(receipt: r).equatable()
                         }
@@ -85,7 +119,11 @@ struct ReceiptsView: View {
             }
         }
         .frame(minWidth: 640, idealWidth: 760, minHeight: 440, idealHeight: 560)
-        .task { await load() }
+        .task(id: period) {
+            groupFilter = nil
+            loadedOnce = false
+            await load()
+        }
         .environment(\.openURL, OpenURLAction { url in
             guard url.scheme == "commandem", url.host == "replay",
                   let runID = url.pathComponents.dropFirst().first else { return .systemAction }
@@ -98,18 +136,190 @@ struct ReceiptsView: View {
     }
 
     private func load() async {
-        let r = await CommandemExec.capture(
-            commandemPath: model.commandemPath,
-            ["queue", "--receipts", "--json"]
-        )
-        guard let data = r.output.data(using: .utf8),
-              let top = try? JSONDecoder().decode(ReceiptsPayload.self, from: data)
-        else {
-            loadedOnce = true
-            return
+        var receiptArgs = ["queue", "--receipts", "--json"]
+        var groupArgs = ["queue", "--receipts", "--group-by", "agent,account,model,effort", "--json"]
+        if let value = period.cliValue {
+            receiptArgs += ["--period", value]
+            groupArgs += ["--period", value]
         }
-        if top.receipts != receipts { receipts = top.receipts }
+        let frozenReceiptArgs = receiptArgs
+        let frozenGroupArgs = groupArgs
+        async let receiptResult = CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            frozenReceiptArgs
+        )
+        async let groupResult = CommandemExec.capture(
+            commandemPath: model.commandemPath,
+            frozenGroupArgs
+        )
+        let (rawReceipts, rawGroups) = await (receiptResult, groupResult)
+        if let data = rawReceipts.output.data(using: .utf8),
+           let top = try? JSONDecoder().decode(ReceiptsPayload.self, from: data) {
+            if top.receipts != receipts { receipts = top.receipts }
+            economics = top.economics
+        }
+        if let data = rawGroups.output.data(using: .utf8),
+           let top = try? JSONDecoder().decode(ReceiptGroupsPayload.self, from: data) {
+            groups = top.groups
+            economics = top.economics
+        }
         loadedOnce = true
+    }
+}
+
+enum ReceiptReportPeriod: String, CaseIterable, Identifiable {
+    case day
+    case sevenDays
+    case thirtyDays
+    case all
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .day: return "24h"
+        case .sevenDays: return "7d"
+        case .thirtyDays: return "30d"
+        case .all: return "All"
+        }
+    }
+    var cliValue: String? {
+        switch self {
+        case .day: return "24h"
+        case .sevenDays: return "7d"
+        case .thirtyDays: return "30d"
+        case .all: return nil
+        }
+    }
+}
+
+struct ReceiptEconomicsJSON: Decodable, Equatable {
+    let runs: Int
+    let cost_usd: Double
+    let cost_reported_runs: Int
+    let cost_unknown_runs: Int
+    let turns: Int
+    let input_tokens: Int64
+    let output_tokens: Int64
+    let token_reported_runs: Int
+    let token_unknown_runs: Int
+    let duration_s: Int
+    let completed: Int
+    let verify_fails: Int
+    let quota_exhausted: Int
+}
+
+struct ReceiptGroupJSON: Decodable, Equatable, Identifiable {
+    var agent: String? = nil
+    var account: String? = nil
+    var model: String? = nil
+    var effort: String? = nil
+    let attribution: String
+    let runs: Int
+    let cost_usd: Double
+    let cost_reported_runs: Int
+    let cost_unknown_runs: Int
+    let turns: Int
+    let input_tokens: Int64
+    let output_tokens: Int64
+    let token_reported_runs: Int
+    let token_unknown_runs: Int
+    let duration_s: Int
+    let completed: Int
+    let verify_fails: Int
+    let quota_exhausted: Int
+
+    var id: String { [agent, account, model, effort].compactMap { $0 }.joined(separator: "|") }
+    var shortLabel: String {
+        let label = [agent, account, model, effort]
+            .compactMap { value in
+                guard let value, !value.isEmpty, value != "unknown" else { return nil }
+                return value
+            }
+            .joined(separator: " · ")
+        return label.isEmpty ? "Legacy / unknown" : label
+    }
+    var displayLabel: String {
+        let label = [agent, account, model, effort]
+            .map { value in
+                guard let value, !value.isEmpty else { return "unknown" }
+                return value
+            }
+            .joined(separator: " · ")
+        return label
+    }
+}
+
+struct ReceiptReportSummary: View {
+    let period: ReceiptReportPeriod
+    let economics: ReceiptEconomicsJSON
+    let groups: [ReceiptGroupJSON]
+    let selected: ReceiptGroupJSON?
+    let onSelect: (ReceiptGroupJSON) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(period.title) execution report").font(.headline)
+                Spacer()
+                Text("\(economics.completed)/\(economics.runs) completed · \(economics.turns) turns")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+            HStack(spacing: Space.md) {
+                reportMetric("Reported cost", String(format: "$%.2f", economics.cost_usd),
+                             caveat: economics.cost_unknown_runs > 0
+                                ? "\(economics.cost_unknown_runs) run(s) unknown" : "all runs reported")
+                reportMetric("Tokens", "\(compactCount(economics.input_tokens)) in · \(compactCount(economics.output_tokens)) out",
+                             caveat: economics.token_unknown_runs > 0
+                                ? "\(economics.token_unknown_runs) run(s) unknown" : "all runs reported")
+                reportMetric("Quota events", "\(economics.quota_exhausted) exhausted",
+                             caveat: "Live headroom stays in Usage")
+            }
+            if !groups.isEmpty {
+                Text("Provider · Profile · model · effort").font(.caption).foregroundStyle(.secondary)
+                ForEach(groups) { group in
+                    Button { onSelect(group) } label: {
+                        HStack(spacing: Space.sm) {
+                            Image(systemName: selected?.id == group.id
+                                  ? "line.3.horizontal.decrease.circle.fill"
+                                  : "line.3.horizontal.decrease.circle")
+                            Text(group.displayLabel).font(.caption.monospaced())
+                            Spacer()
+                            Text("\(group.runs) runs · \(group.completed) done")
+                                .font(.caption.monospacedDigit())
+                            Text(String(format: "$%.2f reported", group.cost_usd))
+                                .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            if group.attribution == "unknown" || group.cost_unknown_runs > 0 || group.token_unknown_runs > 0 {
+                                Text("partial").font(.caption2).bold()
+                                    .foregroundStyle(StatusPalette.warn)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Filter the receipt list to this attributed group")
+                }
+            }
+            Text("Reported totals include only receipt-metered values. Legacy or provider-unreported cost and tokens remain explicitly unknown; they are never treated as zero usage.")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .themedSurface(.inset, fallback: Color.secondary.opacity(0.04),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+
+    @ViewBuilder private func reportMetric(_ title: String, _ value: String, caveat: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(.caption2).foregroundStyle(.secondary)
+            Text(value).font(.caption.monospacedDigit()).bold()
+            Text(caveat).font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func compactCount(_ n: Int64) -> String {
+        if n >= 1_000_000 { return String(format: "%.1fM", Double(n) / 1_000_000) }
+        if n >= 1_000 { return String(format: "%.1fK", Double(n) / 1_000) }
+        return "\(n)"
     }
 }
 
@@ -143,9 +353,6 @@ struct ReceiptRow: View, Equatable {
                     .padding(.horizontal, 5).padding(.vertical, 1)
                     .background(Capsule().fill(Color.secondary.opacity(0.12)))
                 Spacer()
-                if let account = r.account, !account.isEmpty {
-                    Text("profile=\(account)").font(.caption2).foregroundStyle(.secondary)
-                }
                 Text(r.reasonLabel)
                     .font(.caption).foregroundStyle(receiptReasonColor(r.reason))
                 Text(r.costLabel).font(.caption).foregroundStyle(.secondary)
@@ -155,6 +362,18 @@ struct ReceiptRow: View, Equatable {
                    let url = URL(string: "commandem://replay/" + runID) {
                     Link(ProductWorkspace.replay.title, destination: url).font(.caption)
                 }
+            }
+            let route = [r.agent.map { "provider=\($0)" },
+                         r.account.map { "profile=\($0)" },
+                         r.model.map { "model=\($0)" },
+                         r.effort.map { "effort=\($0)" }]
+                .compactMap { $0 }
+                .joined(separator: " · ")
+            if !route.isEmpty {
+                Text(route).font(.caption2.monospaced()).foregroundStyle(.secondary)
+            } else {
+                Text("provider/Profile/model/effort unknown (legacy receipt)")
+                    .font(.caption2).foregroundStyle(StatusPalette.warn)
             }
             Text(r.task)
                 .font(.caption).foregroundStyle(.secondary)
@@ -221,13 +440,21 @@ private let receiptTimeFmt: DateFormatter = {
 // Top-level JSON envelope from `commandem queue --receipts --json`.
 private struct ReceiptsPayload: Decodable {
     let receipts: [ReceiptJSON]
+    let economics: ReceiptEconomicsJSON
+}
+
+private struct ReceiptGroupsPayload: Decodable {
+    let groups: [ReceiptGroupJSON]
+    let economics: ReceiptEconomicsJSON
 }
 
 struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let project: String
     let task: String
     let kind: String
+    var agent: String? = nil
     let model: String?
+    var effort: String? = nil
     var account: String? = nil
     var fallback_account: String? = nil
     var failover_from: String? = nil
@@ -235,6 +462,8 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     let reason: String
     let turns: Int?
     let cost_usd: Double?
+    var in_tokens: Int64? = nil
+    var out_tokens: Int64? = nil
     let duration_s: Int?
     let verify_fails: Int?
     let run_id: String?
@@ -245,11 +474,23 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     var id: String { finished_at + project + task }
 
     func matches(_ lowercasedQuery: String) -> Bool {
-        let fields: [String?] = [project, reason, task, model, account, fallback_account,
+        let fields: [String?] = [project, reason, task, agent, model, effort, account, fallback_account,
                                  failover_from, quota_reset_at, run_id, branch]
         return fields
             .compactMap { $0?.lowercased() }
             .contains { $0.contains(lowercasedQuery) }
+    }
+
+    func matches(group: ReceiptGroupJSON) -> Bool {
+        func dimensionMatches(_ actual: String?, _ selected: String?) -> Bool {
+            guard let selected, !selected.isEmpty else { return true }
+            if selected == "unknown" { return actual?.isEmpty != false }
+            return actual == selected
+        }
+        return dimensionMatches(agent, group.agent)
+            && dimensionMatches(account, group.account)
+            && dimensionMatches(model, group.model)
+            && dimensionMatches(effort, group.effort)
     }
 
     var timestamp: String {
@@ -282,7 +523,7 @@ struct ReceiptJSON: Decodable, Identifiable, Equatable {
     }
 
     var costLabel: String {
-        guard let c = cost_usd, c > 0 else { return "Max plan" }
+        guard let c = cost_usd, c > 0 else { return "Cost not reported" }
         return String(format: "~$%.2f", c)
     }
 
