@@ -7970,25 +7970,30 @@ unit_kind = "task"
 [[mission]]
   id = "m-3b16897d"
   title = "Mechanical test-file protection under autopilot --sandbox (prevent tampering, not just measure it)"
-  status = "next"
+  status = "done"
   note = "Trigger: same 2026-09-25 harness-article read. Evidence: the long-running-apps article's feature-list pattern lets a coding agent flip only a 'passes' boolean and explicitly forbids editing the test file itself -- a MECHANICAL constraint. This project currently only MEASURES test subversion after the fact (ImpossibleBench's gated-auto arm, --pristine-tests resetting tests post-hoc) rather than PREVENTING it at the sandbox layer. Mechanism: extend autopilot --sandbox's seatbelt profile (internal/sandbox or wherever the profile string is built, see docs/sandbox-spike.md) with a caller-declared list of protected file globs (e.g. the task's own named test files) denied file-write inside the same seatbelt that already confines writes to the run dir + blocks egress. First slice: a pure function taking (base profile, protected globs) -> augmented profile string with the deny-write clauses, unit-tested against known sandbox-exec profile syntax, no wiring into autopilot's flag surface yet."
   campaign = "Make unattended execution provably safe"
   issue = 0
 
   [[mission.task]]
     title = "Expose repeated protected-file globs on the autopilot sandbox CLI"
+    done = true
 
   [[mission.task]]
     title = "Resolve and validate protected paths before provider launch"
+    done = true
 
   [[mission.task]]
     title = "Compose protected-file denies into the live sandbox profile"
+    done = true
 
   [[mission.task]]
     title = "Refuse protection without a mechanical sandbox and record the protected set in the receipt"
+    done = true
 
   [[mission.task]]
     title = "Verify real file and directory denial, allowed sibling writes, help text, and regression coverage"
+    done = true
 
   [[mission.task]]
     title = "Keep the shipped pure protected-file profile augmentation and live sandbox integration proof green"
@@ -7997,6 +8002,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "First slice shipped: internal/sandbox/protectedfiles.go adds AugmentProfileWithProtectedFiles(baseProfile, protectedGlobs, workDir) -- a pure function that resolves protected file/dir globs against workDir and appends (deny file-write* (literal ...)) / (subpath ...) clauses after the base profile. Deny-over-allow append ordering verified against REAL sandbox-exec (TestAugmentedProfileDeniesProtectedFileWrite): a write to a protected file inside an otherwise-writable worktree is denied while a sibling file still writes fine. 5 pure subtests + 1 sandbox-exec integration test, all passing. NOT yet wired into autopilot's --sandbox flag surface or any live run -- that remains open."
     at = "2026-09-25T13:08:21Z"
+
+  [[mission.comment]]
+    text = "Completed in e0183f58. autopilot accepts repeatable --protect-file patterns only with --sandbox; patterns are expanded and canonicalized before provider launch, and empty, invalid, unmatched, symlink-escaping, or out-of-run-directory results refuse the run rather than claim protection. Exact paths travel through a run-scoped context (not process-global state) into the real Claude spawn wrapper, where literal/subpath denies compose with the full write+egress seatbelt profile. The agent prompt names the read-only paths and the terminal receipt records normalized relative paths. A live sandbox-exec probe caught and fixed a /var versus /private/var canonicalization gap, then proved direct file writes and new files under a protected directory are denied while a sibling implementation write succeeds; another test proves a protection request without write confinement fails closed. CLI validation, help golden, resolver cases, receipt round-trip, pre-commit gates, and go test ./... all pass. Confidence: confirmed for macOS sandbox-exec/Claude full-sandbox runs; non-Claude native sandboxes remain refused by the existing flag contract rather than falsely advertised."
+    at = "2026-09-25T17:10:00Z"
 
 [[mission]]
   id = "m-c1a010a3"
