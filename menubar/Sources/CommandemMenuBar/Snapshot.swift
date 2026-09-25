@@ -2634,6 +2634,15 @@ enum Snapshot {
                 .padding(8)
         }
 
+        trace("59-chat-prompt-quality")
+        shot("59-chat-prompt-quality", into: dir, size: CGSize(width: 520, height: 58)) {
+            ChatPromptQualityChip(
+                warning: .init(score: 1,
+                               reason: "coding ask with no file path, code block, or quoted error text"),
+                onDismiss: {})
+                .padding(8)
+        }
+
         trace("56-chat-workbench")
         shot("56-chat-workbench", into: dir, size: CGSize(width: 560, height: 150)) {
             let info = CommandemWorkbench.Info(

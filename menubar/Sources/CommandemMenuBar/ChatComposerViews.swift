@@ -48,6 +48,8 @@ extension ChatPaneView {
         if let label = chat.tierDemotionText, let text = chat.tierDemotionDraft {
             Button(label) { chat.send("@super " + text) }
                 .buttonStyle(.borderless).font(.caption).disabled(chat.busy)
+        } else if let warning = promptQualityWarning, rewindBeforeIndex == nil {
+            ChatPromptQualityChip(warning: warning, onDismiss: dismissPromptQualityReview)
         } else if modelNudgeEnabled, let nudge = modelNudge, rewindBeforeIndex == nil {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
@@ -175,6 +177,51 @@ extension ChatPaneView {
         nudgeDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         nudgeTask?.cancel()
         modelNudge = nil
+    }
+
+    // Debounced, provider-neutral, and free: the Go core owns the calibrated
+    // classifier; the app publishes a result only if the same draft is still
+    // live. A dismissal sticks to that exact trimmed draft.
+    func schedulePromptQualityReview() {
+        promptQualityTask?.cancel()
+        // Never leave a result for the prior draft visible while the new one
+        // is inside the debounce window or its subprocess is running.
+        promptQualityWarning = nil
+        guard rewindBeforeIndex == nil else {
+            return
+        }
+        let trimmed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard ChatPromptQuality.wordCount(trimmed) >= ChatPromptQuality.minimumWords else {
+            promptQualityWarning = nil
+            return
+        }
+        if trimmed == promptQualityDismissedDraft { return }
+        let path = model.commandemPath
+        promptQualityTask = Task {
+            try? await Task.sleep(nanoseconds: 700_000_000)
+            if Task.isCancelled { return }
+            let result = await CommandemExec.capture(commandemPath: path,
+                                                      ["specificity", "--json", "--", trimmed])
+            if Task.isCancelled { return }
+            guard result.ok, let data = result.output.data(using: .utf8),
+                  let estimate = try? JSONDecoder().decode(SpecificityEstimate.self, from: data)
+            else { return }
+            let live = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard live == trimmed, live != promptQualityDismissedDraft else { return }
+            promptQualityWarning = ChatPromptQuality.warning(for: estimate)
+        }
+    }
+
+    func dismissPromptQualityReview() {
+        promptQualityDismissedDraft = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        promptQualityTask?.cancel()
+        promptQualityWarning = nil
+    }
+
+    private func clearPromptQualityReview() {
+        promptQualityTask?.cancel()
+        promptQualityWarning = nil
+        promptQualityDismissedDraft = ""
     }
 
     private var showReplyBar: Bool {
@@ -809,6 +856,7 @@ extension ChatPaneView {
             nudgeTask?.cancel()
             modelNudge = nil
             nudgeDismissedDraft = ""
+            clearPromptQualityReview()
             return
         }
         guard chat.pendingImages.isEmpty || chat.supportsAction("images", agent: chatAgent) else {
@@ -860,6 +908,7 @@ extension ChatPaneView {
         nudgeTask?.cancel()
         modelNudge = nil
         nudgeDismissedDraft = ""
+        clearPromptQualityReview()
     }
 
     // askOnSide sends the current draft as a "quick answer" -- a one-shot
@@ -873,5 +922,6 @@ extension ChatPaneView {
         draftSaveTask?.cancel()
         ChatDraftPrefs.setDraft("", for: chat.registryPreferenceKey.isEmpty
                                 ? project : chat.registryPreferenceKey)
+        clearPromptQualityReview()
     }
 }

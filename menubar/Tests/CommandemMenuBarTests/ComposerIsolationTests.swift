@@ -26,6 +26,7 @@ final class ComposerIsolationTests: XCTestCase {
                      efforts: [String] = ["high"], switchOnFlag: Bool = false,
                      flagFallbackModel: String = "opus", modelNudgeEnabled: Bool = true,
                      nudge: ChatModelNudge.Suggestion? = nil,
+                     promptQualityWarning: ChatPromptQuality.Warning? = nil,
                      fontSizeName: String = "100", controlDensityName: String = "regular",
                      bubbleColorName: String = "Blue", fontDesignName: String = "System",
                      chatAutonomy: String = "standard", appearanceMode: String = "system",
@@ -36,6 +37,7 @@ final class ComposerIsolationTests: XCTestCase {
                                  sessionIDs: sessionIDs, models: models, efforts: efforts,
                                  switchOnFlag: switchOnFlag, flagFallbackModel: flagFallbackModel,
                                  modelNudgeEnabled: modelNudgeEnabled, nudge: nudge,
+                                 promptQualityWarning: promptQualityWarning,
                                  fontSizeName: fontSizeName,
                                  controlDensityName: controlDensityName,
                                  bubbleColorName: bubbleColorName,
@@ -61,6 +63,8 @@ final class ComposerIsolationTests: XCTestCase {
         XCTAssertNotEqual(base, key(switchOnFlag: true), "switchOnFlag")
         XCTAssertNotEqual(base, key(flagFallbackModel: "sonnet"), "flagFallbackModel")
         XCTAssertNotEqual(base, key(modelNudgeEnabled: false), "modelNudgeEnabled")
+        XCTAssertNotEqual(base, key(promptQualityWarning: .init(score: 1, reason: "missing path")),
+                          "promptQualityWarning")
         XCTAssertNotEqual(base, key(fontSizeName: "120"), "fontSizeName")
         XCTAssertNotEqual(base, key(controlDensityName: "compact"), "controlDensityName")
         XCTAssertNotEqual(base, key(bubbleColorName: "Green"), "bubbleColorName")
@@ -79,6 +83,16 @@ final class ComposerIsolationTests: XCTestCase {
         XCTAssertNotEqual(none, a)
         XCTAssertNotEqual(a, b, "a different suggested MODEL must re-render the chip")
         XCTAssertNotEqual(a, c, "a different suggested EFFORT must too")
+    }
+
+    func testEachPromptWarningFieldIsKeyed() {
+        let none = key(promptQualityWarning: nil)
+        let a = key(promptQualityWarning: .init(score: 1, reason: "missing path"))
+        let b = key(promptQualityWarning: .init(score: 2, reason: "missing path"))
+        let c = key(promptQualityWarning: .init(score: 1, reason: "missing scope"))
+        XCTAssertNotEqual(none, a)
+        XCTAssertNotEqual(a, b)
+        XCTAssertNotEqual(a, c)
     }
 
     func testTheKeyIsStableAcrossEverythingSCROLLINGChanges() {

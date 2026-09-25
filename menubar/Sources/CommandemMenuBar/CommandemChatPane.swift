@@ -127,6 +127,11 @@ struct ChatPaneView: View {
     // The trimmed draft a dismiss applies to: while the live draft matches, the
     // nudge stays hidden (a dismiss sticks until the draft changes materially).
     @State var nudgeDismissedDraft: String = ""
+    // Provider-neutral and local: one debounced `commandem specificity` call,
+    // a quiet warning, and an exact-draft dismissal. It never disables Send.
+    @State var promptQualityWarning: ChatPromptQuality.Warning?
+    @State var promptQualityTask: Task<Void, Never>?
+    @State var promptQualityDismissedDraft: String = ""
     // Set when the user picks "Edit & rewind to here" on a message: the
     // 1-based user-message index to rewind the session to BEFORE on the next
     // send. Cleared after that send (or a fresh compose).
@@ -1268,6 +1273,7 @@ struct ChatPaneView: View {
                 }
             }
             scheduleNudge()
+            schedulePromptQualityReview()
         }
         // Another surface (the roadmap's "work on this in chat" buttons) queued
         // text to tee up in the composer -- load it for review (append, never
@@ -1700,6 +1706,7 @@ extension ChatPaneView {
                             models: [String], efforts: [String],
                             switchOnFlag: Bool, flagFallbackModel: String,
                             modelNudgeEnabled: Bool, nudge: ChatModelNudge.Suggestion?,
+                            promptQualityWarning: ChatPromptQuality.Warning?,
                             fontSizeName: String, controlDensityName: String,
                             bubbleColorName: String, fontDesignName: String,
                             chatAutonomy: String, appearanceMode: String,
@@ -1711,6 +1718,8 @@ extension ChatPaneView {
          AnyHashable(switchOnFlag), AnyHashable(flagFallbackModel),
          AnyHashable(modelNudgeEnabled), AnyHashable(nudge?.tier ?? ""),
          AnyHashable(nudge?.model ?? ""), AnyHashable(nudge?.effort ?? ""),
+         AnyHashable(promptQualityWarning?.score ?? 0),
+         AnyHashable(promptQualityWarning?.reason ?? ""),
          AnyHashable(fontSizeName), AnyHashable(controlDensityName),
          AnyHashable(bubbleColorName), AnyHashable(fontDesignName),
          AnyHashable(chatAutonomy), AnyHashable(appearanceMode),
@@ -1725,6 +1734,7 @@ extension ChatPaneView {
                          efforts: efforts, switchOnFlag: switchOnFlag,
                          flagFallbackModel: flagFallbackModel,
                          modelNudgeEnabled: modelNudgeEnabled, nudge: modelNudge,
+                         promptQualityWarning: promptQualityWarning,
                          fontSizeName: fontSizeName,
                          controlDensityName: controlDensityName,
                          bubbleColorName: bubbleColorName,
