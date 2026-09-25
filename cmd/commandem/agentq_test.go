@@ -126,12 +126,13 @@ func TestLiveActivityCacheConcurrent(t *testing.T) {
 // + how many runs actually completed their goal (done/verified) vs. hit a cap.
 func TestReceiptEconomicsRollup(t *testing.T) {
 	rs := []agents.Receipt{
-		{Project: "a", Reason: "done", Turns: 3, CostUSD: 0.50, DurationS: 120},
-		{Project: "b", Reason: "max-turns", Turns: 25, CostUSD: 2.00, DurationS: 600, VerifyFails: 1},
+		{Project: "a", Reason: "done", Turns: 3, CostUSD: 0.50, InTokens: 100, OutTokens: 20, DurationS: 120},
+		{Project: "b", Reason: "max-turns", Turns: 25, CostUSD: 2.00, InTokens: 200, OutTokens: 40, DurationS: 600, VerifyFails: 1},
 		{Project: "c", Reason: "verified", Turns: 5, CostUSD: 0, DurationS: 90}, // Max-plan ($0)
+		{Project: "d", Reason: "quota_exhausted"},
 	}
 	e := receiptEconomics(rs)
-	if e.Runs != 3 || e.Turns != 33 || e.DurationS != 810 || e.VerifyFails != 1 {
+	if e.Runs != 4 || e.Turns != 33 || e.DurationS != 810 || e.VerifyFails != 1 {
 		t.Errorf("rollup wrong: %+v", e)
 	}
 	if e.CostUSD < 2.49 || e.CostUSD > 2.51 {
@@ -139,6 +140,12 @@ func TestReceiptEconomicsRollup(t *testing.T) {
 	}
 	if e.Completed != 2 { // done + verified; max-turns is incomplete
 		t.Errorf("completed = %d, want 2 (done+verified, NOT max-turns)", e.Completed)
+	}
+	if e.InputTokens != 300 || e.OutputTokens != 60 || e.TokenReportedRuns != 2 || e.TokenUnknownRuns != 2 {
+		t.Errorf("token attribution wrong: %+v", e)
+	}
+	if e.CostReportedRuns != 2 || e.CostUnknownRuns != 2 || e.QuotaExhausted != 1 {
+		t.Errorf("cost/quota attribution wrong: %+v", e)
 	}
 	if !receiptCompleted("done") || !receiptCompleted("verified") ||
 		receiptCompleted("killed") || receiptCompleted("max-turns") || receiptCompleted("budget") {
@@ -156,8 +163,8 @@ func TestHumanizeDur(t *testing.T) {
 
 func receiptGroupFixture() []agents.Receipt {
 	return []agents.Receipt{
-		{Project: "a", Agent: "claude", Account: "default", Model: "sonnet", Effort: "high", Reason: "done", Turns: 3, CostUSD: 0.50},
-		{Project: "b", Agent: "claude", Account: "work", Model: "opus", Effort: "high", Reason: "verified", Turns: 5, CostUSD: 1.50},
+		{Project: "a", Agent: "claude", Account: "default", Model: "sonnet", Effort: "high", Reason: "done", Turns: 3, CostUSD: 0.50, InTokens: 100, OutTokens: 20},
+		{Project: "b", Agent: "claude", Account: "work", Model: "opus", Effort: "high", Reason: "verified", Turns: 5, CostUSD: 1.50, InTokens: 200, OutTokens: 40},
 		{Project: "c", Agent: "codex", Account: "default", Model: "gpt-5", Effort: "low", Reason: "max-turns", Turns: 10, CostUSD: 2.00},
 	}
 }
@@ -186,6 +193,9 @@ func TestGroupReceipts(t *testing.T) {
 	if claude.Runs != 2 || claude.Turns != 8 || claude.CostUSD < 1.99 || claude.CostUSD > 2.01 {
 		t.Errorf("claude group rollup wrong: %+v", claude)
 	}
+	if claude.InputTokens != 300 || claude.OutputTokens != 60 || claude.TokenUnknownRuns != 0 {
+		t.Errorf("claude token rollup wrong: %+v", claude)
+	}
 	if claude.Account != "" || claude.Model != "" || claude.Effort != "" {
 		t.Errorf("unselected fields should stay zero-valued: %+v", claude)
 	}
@@ -201,6 +211,21 @@ func TestGroupReceipts(t *testing.T) {
 		if g.Runs != 1 {
 			t.Errorf("group by agent,model should split every row: %+v", g)
 		}
+	}
+}
+
+func TestGroupReceiptsNamesLegacyUnknownAttribution(t *testing.T) {
+	groups := groupReceipts([]agents.Receipt{{Project: "legacy", Reason: "done"}}, receiptGroupFields)
+	if len(groups) != 1 {
+		t.Fatalf("groups = %+v", groups)
+	}
+	g := groups[0]
+	if g.Agent != unknownReceiptDimension || g.Account != unknownReceiptDimension ||
+		g.Model != unknownReceiptDimension || g.Effort != unknownReceiptDimension || g.Attribution != "unknown" {
+		t.Fatalf("legacy attribution was not named honestly: %+v", g)
+	}
+	if g.CostUnknownRuns != 1 || g.TokenUnknownRuns != 1 || g.CostReportedRuns != 0 || g.TokenReportedRuns != 0 {
+		t.Fatalf("legacy reporting state was not preserved: %+v", g)
 	}
 }
 

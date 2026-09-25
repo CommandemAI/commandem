@@ -1,0 +1,72 @@
+import XCTest
+@testable import CommandemMenuBar
+
+final class ReceiptReportTests: XCTestCase {
+    func testGroupDecodesUnknownReportingStateAndTotals() throws {
+        let data = Data(#"""
+        {
+          "agent":"unknown","account":"unknown","model":"sonnet","effort":"unknown",
+          "attribution":"unknown","runs":3,"cost_usd":1.25,
+          "cost_reported_runs":1,"cost_unknown_runs":2,"turns":4,
+          "input_tokens":1200,"output_tokens":300,"token_reported_runs":1,"token_unknown_runs":2,
+          "duration_s":90,"completed":1,"verify_fails":0,"quota_exhausted":1
+        }
+        """#.utf8)
+        let group = try JSONDecoder().decode(ReceiptGroupJSON.self, from: data)
+        XCTAssertEqual(group.attribution, "unknown")
+        XCTAssertEqual(group.cost_unknown_runs, 2)
+        XCTAssertEqual(group.token_unknown_runs, 2)
+        XCTAssertEqual(group.input_tokens, 1_200)
+        XCTAssertEqual(group.quota_exhausted, 1)
+        XCTAssertTrue(group.displayLabel.contains("unknown"))
+        XCTAssertEqual(group.shortLabel, "sonnet")
+    }
+
+    func testReceiptDrillDownMatchesAllSelectedDimensions() throws {
+        let receiptData = Data(#"""
+        {
+          "project":"P","task":"ship","kind":"runner","agent":"codex",
+          "account":"work","model":"gpt-6-astra","effort":"high","reason":"done",
+          "finished_at":"2026-09-25T12:00:00Z"
+        }
+        """#.utf8)
+        let groupData = Data(#"""
+        {
+          "agent":"codex","account":"work","model":"gpt-6-astra","effort":"high",
+          "attribution":"complete","runs":1,"cost_usd":0,
+          "cost_reported_runs":0,"cost_unknown_runs":1,"turns":1,
+          "input_tokens":0,"output_tokens":0,"token_reported_runs":0,"token_unknown_runs":1,
+          "duration_s":1,"completed":1,"verify_fails":0,"quota_exhausted":0
+        }
+        """#.utf8)
+        let receipt = try JSONDecoder().decode(ReceiptJSON.self, from: receiptData)
+        let group = try JSONDecoder().decode(ReceiptGroupJSON.self, from: groupData)
+        XCTAssertTrue(receipt.matches(group: group))
+
+        let otherData = Data(String(decoding: groupData, as: UTF8.self)
+            .replacingOccurrences(of: "\"work\"", with: "\"personal\"").utf8)
+        let other = try JSONDecoder().decode(ReceiptGroupJSON.self, from: otherData)
+        XCTAssertFalse(receipt.matches(group: other))
+    }
+
+    func testLegacyReceiptMatchesExplicitUnknownGroup() throws {
+        let receipt = try JSONDecoder().decode(ReceiptJSON.self, from: Data(#"""
+        {
+          "project":"P","task":"legacy","kind":"runner","model":null,
+          "reason":"done","finished_at":"2026-09-25T12:00:00Z"
+        }
+        """#.utf8))
+        let group = try JSONDecoder().decode(ReceiptGroupJSON.self, from: Data(#"""
+        {
+          "agent":"unknown","account":"unknown","model":"unknown","effort":"unknown",
+          "attribution":"unknown","runs":1,"cost_usd":0,
+          "cost_reported_runs":0,"cost_unknown_runs":1,"turns":0,
+          "input_tokens":0,"output_tokens":0,"token_reported_runs":0,"token_unknown_runs":1,
+          "duration_s":0,"completed":1,"verify_fails":0,"quota_exhausted":0
+        }
+        """#.utf8))
+        XCTAssertTrue(receipt.matches(group: group))
+        XCTAssertEqual(receipt.costLabel, "Cost not reported")
+        XCTAssertEqual(group.shortLabel, "Legacy / unknown")
+    }
+}

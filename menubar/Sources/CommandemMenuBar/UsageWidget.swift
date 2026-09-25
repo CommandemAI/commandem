@@ -57,11 +57,19 @@ enum UsageWidgetDocument {
 struct UsageWidget: View {
     let rows: [FleetUsageRow]?
     let onOpen: () -> Void
+    let onOpenReports: () -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Button(action: onOpen) { Label("Usage", systemImage: "chart.bar") }
-                .buttonStyle(.plain)
-                .accessibilityHint("Open the Usage dialog")
+            HStack {
+                Button(action: onOpen) { Label("Usage", systemImage: "chart.bar") }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("Open provider quota and usage details")
+                Spacer()
+                Button(action: onOpenReports) { Label("Reports", systemImage: "receipt") }
+                    .buttonStyle(.plain)
+                    .font(.caption)
+                    .accessibilityHint("Open receipt-backed Profile and run reporting")
+            }
             // One document: no per-provider view identities or lazy row layout.
             Text(rows.map { UsageWidgetDocument.render($0) }
                  ?? AttributedString("Usage unavailable. Waiting for local fleet data."))
