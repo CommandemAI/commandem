@@ -35,12 +35,47 @@ enum ChatPromptQuality {
     // Avoid judging an unfinished first word while preserving the classifier's
     // important two-word cases such as "fix it".
     static let minimumWords = 2
+
+    /// Deterministic, editable scaffolds rather than a hidden model call. The
+    /// classifier's reason selects the missing-context shape; the user's draft
+    /// stays first and byte-for-byte intact after trimming outer whitespace.
+    static func improvedDraft(_ draft: String, warning: Warning) -> String {
+        let scaffold: String
+        switch warning.reason {
+        case let reason where reason.contains("coding ask"):
+            scaffold = """
+            Context to add:
+            - File or component:
+            - Exact error or observed behavior:
+            - Expected behavior:
+            """
+        case let reason where reason.contains("research ask"):
+            scaffold = """
+            Research question:
+            Scope or constraints:
+            Decision this should support:
+            """
+        case let reason where reason.contains("antecedent"):
+            scaffold = """
+            What “this” refers to:
+            Expected outcome:
+            """
+        default:
+            scaffold = """
+            Relevant context:
+            Expected outcome:
+            """
+        }
+        return draft.trimmingCharacters(in: .whitespacesAndNewlines)
+            + "\n\n" + scaffold
+    }
 }
 
 /// A quiet review cue, not a gate: Send remains available and dismissing the
 /// row has no side effect beyond this exact draft.
 struct ChatPromptQualityChip: View {
     let warning: ChatPromptQuality.Warning
+    let onImprove: () -> Void
     let onDismiss: () -> Void
 
     var body: some View {
@@ -55,6 +90,11 @@ struct ChatPromptQualityChip: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
             Spacer(minLength: 6)
+            Button("Add details", action: onImprove)
+                .buttonStyle(.borderless)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(StatusPalette.warn)
+                .help("Add an editable context checklist to this draft")
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
                     .font(.caption2)
