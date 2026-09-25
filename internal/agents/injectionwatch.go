@@ -18,10 +18,9 @@ import (
 // DETECTION AND LOGGING ONLY: this never blocks a turn, denies a tool call,
 // or spends cloud quota running a model, and it grants no new enforcement
 // authority -- RiskyToolDenylist/CapBroker remain the sole enforcement
-// backstop. A labelled-corpus accuracy-floor validation (the
-// scored-evals-not-vibes precedent) is required before a hit becomes
-// anything beyond a log line; that validation is explicitly OUT of this
-// first slice (mission 561).
+// backstop. The frozen labelled corpus in contract/injection_watch_corpus.json
+// now pins the known-marker accuracy floor. It does not license semantic or
+// adaptive-attack claims: hits remain advisory log evidence only (mission 561).
 type injectionWatchEntry struct {
 	TS       string `json:"ts"`
 	Project  string `json:"project"`
