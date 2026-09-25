@@ -20,6 +20,7 @@ struct RoadmapBoardView: View {
     var previewCampaigns: [CommandemRoadmapBoard.Campaign]? = nil
     var previewSearchText: String? = nil
     var previewSourceErrors: [String: String]? = nil
+    var previewPlanMode: String? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
     var previewGateEntries: [String: CommandemGate.Entry]? = nil
@@ -42,7 +43,11 @@ struct RoadmapBoardView: View {
     @State private var actionOutcome: PlanActionOutcome?
     @State private var searchText = ""
     @State private var searchSelection = 0
-    private enum Mode: String, CaseIterable { case table = "Table", board = "Board" }
+    private enum Mode: String, CaseIterable {
+        case table = "Table"
+        case board = "Board"
+        case dependencies = "Dependencies"
+    }
     // Pending bulk-queue selection: non-nil drives the confirm dialog. Each card
     // becomes a plan-only `commandem enqueue <project> "<mission title>"`.
     @State private var pendingQueue: QueueScope?
@@ -154,8 +159,11 @@ struct RoadmapBoardView: View {
                     scopeRail
                     Divider()
                     Group {
-                        if modeRaw == Mode.board.rawValue { boardView }
-                        else { tableView }
+                        switch modeRaw {
+                        case Mode.board.rawValue: boardView
+                        case Mode.dependencies.rawValue: dependenciesView
+                        default: tableView
+                        }
                     }
                     if !embedded, let card = selectedCard {
                         Divider()
@@ -214,7 +222,7 @@ struct RoadmapBoardView: View {
                 cards = previewCards
                 campaigns = previewCampaigns ?? []
                 searchText = previewSearchText ?? ""
-                modeRaw = Mode.table.rawValue
+                modeRaw = previewPlanMode ?? Mode.table.rawValue
                 scopeKey = "all"
                 selectedCardID = previewSearchText == nil ? previewCards.first?.id : nil
                 recomputeColumns()
@@ -407,6 +415,131 @@ struct RoadmapBoardView: View {
             }
         }
         .onMoveCommand { direction in moveTableSelection(direction) }
+    }
+
+    private var visibleDependencyNodes: [CommandemRoadmapBoard.DependencyNode] {
+        let visibleIDs = Set(scopedCards.map(\.id))
+        return CommandemRoadmapBoard.dependencyNodes(cards)
+            .filter { visibleIDs.contains($0.id) && $0.isConnected }
+            .sorted {
+                if $0.isBlocked != $1.isBlocked { return $0.isBlocked }
+                let projectOrder = $0.mission.project.localizedCaseInsensitiveCompare($1.mission.project)
+                if projectOrder != .orderedSame { return projectOrder == .orderedAscending }
+                return $0.mission.index < $1.mission.index
+            }
+    }
+
+    private var dependenciesView: some View {
+        let nodes = visibleDependencyNodes
+        let blocked = nodes.filter(\.isBlocked).count
+        let edges = nodes.reduce(0) { $0 + $1.prerequisites.count + $1.unresolved.count }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: Space.md) {
+                Label("\(nodes.count) connected", systemImage: "point.3.connected.trianglepath.dotted")
+                Label("\(edges) edge\(edges == 1 ? "" : "s")", systemImage: "arrow.triangle.branch")
+                Label("\(blocked) blocked", systemImage: "exclamationmark.octagon")
+                    .foregroundStyle(blocked > 0 ? StatusPalette.warn : .secondary)
+                Spacer()
+                Text("Needs → work → blocks")
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.caption)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.sm)
+            .background(Color.secondary.opacity(0.07))
+
+            if nodes.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No connected missions in this scope",
+                    systemImage: "point.3.connected.trianglepath.dotted",
+                    description: "Add a dependency in the inspector, or choose a broader scope.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Space.sm) {
+                        ForEach(nodes) { node in
+                            dependencyRow(node)
+                        }
+                    }
+                    .padding(Space.sm)
+                }
+            }
+        }
+    }
+
+    private func dependencyRow(_ node: CommandemRoadmapBoard.DependencyNode) -> some View {
+        Button { selectedCardID = node.id } label: {
+            VStack(alignment: .leading, spacing: Space.sm) {
+                HStack(spacing: Space.sm) {
+                    Circle().fill(statusColor(node.mission.status)).frame(width: 7, height: 7)
+                    Text(node.mission.ref).font(.caption.monospaced()).foregroundStyle(.secondary)
+                    Text(node.mission.title).font(.callout).fontWeight(.semibold).lineLimit(1)
+                    Spacer(minLength: Space.xs)
+                    if node.isBlocked {
+                        Label("Blocked", systemImage: "exclamationmark.octagon.fill")
+                            .font(.caption2).foregroundStyle(StatusPalette.warn)
+                    } else {
+                        Label("Ready", systemImage: "checkmark.circle.fill")
+                            .font(.caption2).foregroundStyle(StatusPalette.good)
+                    }
+                }
+
+                HStack(alignment: .top, spacing: Space.md) {
+                    dependencyRelations("NEEDS", missions: node.prerequisites,
+                                        empty: "No prerequisites") { $0.status != "done" }
+                    Divider()
+                    dependencyRelations("BLOCKS", missions: node.dependents,
+                                        empty: "Nothing downstream") { _ in false }
+                }
+
+                ForEach(node.unresolved, id: \.self) { ref in
+                    Label("Missing \(ref)", systemImage: "questionmark.diamond.fill")
+                        .font(.caption).foregroundStyle(StatusPalette.bad)
+                }
+                ForEach(node.issues.filter { issue in
+                    !node.unresolved.contains { issue.contains($0) }
+                }, id: \.self) { issue in
+                    Label(issue, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(StatusPalette.warn)
+                        .lineLimit(2)
+                }
+            }
+            .padding(Space.sm)
+            .contentShape(Rectangle())
+            .background(selectedCardID == node.id
+                        ? Color.accentColor.opacity(0.13)
+                        : Color.secondary.opacity(0.04),
+                        in: RoundedRectangle(cornerRadius: Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md)
+                .strokeBorder(Color.secondary.opacity(0.12)))
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func dependencyRelations(
+        _ title: String,
+        missions: [CommandemRoadmapBoard.Mission],
+        empty: String,
+        waiting: @escaping (CommandemRoadmapBoard.Mission) -> Bool
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+            if missions.isEmpty {
+                Text(empty).font(.caption).foregroundStyle(.tertiary)
+            } else {
+                ForEach(missions) { mission in
+                    HStack(spacing: 5) {
+                        Image(systemName: waiting(mission)
+                              ? "hourglass.circle.fill" : "checkmark.circle")
+                            .foregroundStyle(waiting(mission) ? StatusPalette.warn : .secondary)
+                        Text("\(mission.project)#\(mission.index)")
+                            .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                            .lineLimit(1).help(mission.ref)
+                        Text(mission.title).font(.caption).lineLimit(1)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var planTableHeader: some View {
