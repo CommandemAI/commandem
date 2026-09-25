@@ -22,11 +22,13 @@ struct RoadmapBoardView: View {
     var previewSourceErrors: [String: String]? = nil
     var previewPlanMode: String? = nil
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
+    var previewScenario: PlanScenarioDocument? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
     var previewGateEntries: [String: CommandemGate.Entry]? = nil
 
     @State private var cards: [CommandemRoadmapBoard.Mission] = []
+    @State private var canonicalCards: [CommandemRoadmapBoard.Mission] = []
     @State private var campaigns: [CommandemRoadmapBoard.Campaign] = []
     // Per-card checklists keyed by Card.id. The board JSON carries only
     // done/total counts, so refresh() enriches from the single-project JSON.
@@ -45,6 +47,11 @@ struct RoadmapBoardView: View {
     @State private var actionOutcome: PlanActionOutcome?
     @State private var searchText = ""
     @State private var searchSelection = 0
+    @State private var scenario = PlanScenarioDocument()
+    @State private var scenarioEnabled = false
+    @State private var showScenarioReview = false
+    @State private var scenarioBusy = false
+    @State private var scenarioStoreError: String?
     private enum Mode: String, CaseIterable {
         case table = "Table"
         case board = "Board"
@@ -126,6 +133,7 @@ struct RoadmapBoardView: View {
                 .frame(width: embedded ? 160 : 180, height: 26)
                 .background(RoundedRectangle(cornerRadius: Radius.sm)
                     .fill(Color.secondary.opacity(0.10)))
+                scenarioMenu
                 queueMenu
                 Picker("", selection: $modeRaw) {
                     ForEach(Mode.allCases, id: \.self) { Text($0.rawValue).tag($0.rawValue) }
@@ -196,6 +204,13 @@ struct RoadmapBoardView: View {
         } message: {
             Text("Each mission becomes a plan-only queued run (kind=enqueue, --mode plan). Nothing executes until you start the runner.")
         }
+        .sheet(isPresented: $showScenarioReview) {
+            PlanScenarioReviewSheet(
+                document: scenario, missions: canonicalCards, working: scenarioBusy,
+                onApply: { Task { await applyScenario() } },
+                onUndo: { Task { await undoScenario() } },
+                onDiscard: { discardScenario() })
+        }
         .onChange(of: searchText) { _ in
             searchSelection = 0
             recomputeColumns()
@@ -225,6 +240,7 @@ struct RoadmapBoardView: View {
         .task {
             if let previewCards {
                 cards = previewCards
+                canonicalCards = previewCards
                 campaigns = previewCampaigns ?? []
                 searchText = previewSearchText ?? ""
                 modeRaw = previewPlanMode ?? Mode.table.rawValue
@@ -234,8 +250,19 @@ struct RoadmapBoardView: View {
                 tasks = previewTasks ?? [:]
                 sourceErrors = previewSourceErrors ?? [:]
                 capacityRows = previewCapacity ?? []
+                scenario = previewScenario ?? PlanScenarioDocument()
+                scenarioEnabled = previewScenario?.changes.isEmpty == false
+                if scenarioEnabled { cards = scenario.projecting(previewCards) }
                 loading = false
                 return
+            }
+            do {
+                scenario = try PlanScenarioStore.load()
+            } catch {
+                scenarioStoreError = error.localizedDescription
+                actionOutcome = PlanActionOutcome(
+                    succeeded: false,
+                    message: "The local scenario draft is unreadable and was not replaced: \(error.localizedDescription)")
             }
             await refresh()
             while !Task.isCancelled {
@@ -246,7 +273,56 @@ struct RoadmapBoardView: View {
         }
     }
 
+    @ViewBuilder private var scenarioMenu: some View {
+        Menu {
+            if let scenarioStoreError {
+                Text("Draft unreadable: \(scenarioStoreError)")
+                Button("Reset local draft", role: .destructive) { discardScenario() }
+                Divider()
+            }
+            Button(scenarioEnabled ? "Hide draft overlay" : "Show draft overlay") {
+                setScenarioEnabled(!scenarioEnabled)
+            }
+            .disabled(scenarioStoreError != nil)
+            Button("Review and apply… (\(scenario.changes.count))") { showScenarioReview = true }
+                .disabled(scenario.changes.isEmpty || scenarioStoreError != nil)
+            Button("Undo last apply…") { showScenarioReview = true }
+                .disabled(scenario.undo.isEmpty || scenarioStoreError != nil)
+            Divider()
+            Button("Discard draft", role: .destructive) { discardScenario() }
+                .disabled(scenario.changes.isEmpty)
+        } label: {
+            Image(systemName: scenarioEnabled ? "square.3.layers.3d.top.filled" : "square.3.layers.3d")
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Scenario draft: stage, review, apply, or undo planning changes")
+    }
+
     @ViewBuilder private var planStatusLine: some View {
+        if scenarioEnabled {
+            let scenarioReviews = scenario.reviews(against: canonicalCards)
+            let blocked = scenarioReviews.filter {
+                $0.state == .conflict || $0.state == .missing
+            }.count
+            let color = blocked > 0 ? StatusPalette.warn : StatusPalette.info
+            HStack(spacing: Space.xs) {
+                Image(systemName: "square.3.layers.3d.top.filled")
+                Text("Scenario overlay · \(scenario.changes.count) staged")
+                if blocked > 0 {
+                    Text("· \(blocked) conflicted or missing").fontWeight(.semibold)
+                }
+                Spacer()
+                Button("Review") { showScenarioReview = true }
+                    .buttonStyle(.borderless)
+                    .disabled(scenario.changes.isEmpty)
+                Button("Hide") { setScenarioEnabled(false) }
+                    .buttonStyle(.borderless)
+            }
+            .font(.caption).foregroundStyle(color)
+            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
+            .background(color.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+        }
         if let outcome = actionOutcome {
             statusBanner(
                 icon: outcome.succeeded ? "checkmark.circle.fill" : "xmark.octagon.fill",
@@ -867,7 +943,12 @@ struct RoadmapBoardView: View {
                     Text("STATUS").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
                     Picker("Status", selection: Binding(
                         get: { card.status },
-                        set: { status in Task { await move(card.id, to: status) } })) {
+                        set: { status in
+                            Task {
+                                if scenarioEnabled { await editPlanning(.status(status), card) }
+                                else { await move(card.id, to: status) }
+                            }
+                        })) {
                             ForEach(CommandemRoadmapBoard.columns, id: \.self) {
                                 Text(boardLabel($0)).tag($0)
                             }
@@ -958,6 +1039,36 @@ struct RoadmapBoardView: View {
     private func editPlanning(_ mutation: PlanMutation,
                               _ card: CommandemRoadmapBoard.Mission) async {
         guard !working else { return }
+        if scenarioEnabled {
+            guard scenarioStoreError == nil else {
+                actionOutcome = PlanActionOutcome(
+                    succeeded: false,
+                    message: "Reset the unreadable local draft before staging scenario changes.")
+                return
+            }
+            let result = scenario.stage(mutation, for: card)
+            guard result != .unsupported else {
+                actionOutcome = PlanActionOutcome(
+                    succeeded: false,
+                    message: "\(card.ref) cannot stage \(mutation.field); a durable Mission id and a supported scenario field are required.")
+                return
+            }
+            do {
+                try PlanScenarioStore.save(scenario)
+                cards = scenario.projecting(canonicalCards)
+                recomputeColumns()
+                actionOutcome = PlanActionOutcome(
+                    succeeded: true,
+                    message: result == .staged
+                        ? "Staged \(mutation.field) for \(card.ref); no roadmap was changed."
+                        : "Removed the \(mutation.field) draft for \(card.ref); it matches the canonical value.")
+            } catch {
+                actionOutcome = PlanActionOutcome(
+                    succeeded: false,
+                    message: "Scenario could not be saved: \(error.localizedDescription)")
+            }
+            return
+        }
         working = true
         let error = await submitPlanMutation(mutation, to: card)
         if let error {
@@ -989,6 +1100,110 @@ struct RoadmapBoardView: View {
             recomputeColumns()
         }
         return await mutator.submit(mutation, to: card)
+    }
+
+    private func setScenarioEnabled(_ enabled: Bool) {
+        scenarioEnabled = enabled
+        cards = enabled ? scenario.projecting(canonicalCards) : canonicalCards
+        recomputeColumns()
+        actionOutcome = PlanActionOutcome(
+            succeeded: true,
+            message: enabled
+                ? "Scenario overlay is active; supported edits are staged locally."
+                : "Scenario overlay is hidden; canonical roadmap values are shown.")
+    }
+
+    private func discardScenario() {
+        scenario.changes = []
+        do {
+            try PlanScenarioStore.save(scenario)
+            scenarioStoreError = nil
+            cards = scenarioEnabled ? scenario.projecting(canonicalCards) : canonicalCards
+            recomputeColumns()
+            actionOutcome = PlanActionOutcome(succeeded: true, message: "Discarded the scenario draft.")
+        } catch {
+            actionOutcome = PlanActionOutcome(
+                succeeded: false, message: "Scenario could not be discarded: \(error.localizedDescription)")
+        }
+    }
+
+    private func applyScenario() async {
+        guard !scenarioBusy else { return }
+        scenarioBusy = true
+        defer { scenarioBusy = false }
+        await refresh() // Re-read canonical baselines immediately before review/write.
+        let reviews = scenario.reviews(against: canonicalCards)
+        let ready = reviews.filter { $0.state == .ready }
+        let already = Set(reviews.filter { $0.state == .alreadyApplied }.map(\.id))
+        let blocked = reviews.count - ready.count - already.count
+        let mutator = PlanMutator(
+            state: PlanState(missions: canonicalCards, committed: committedRefs),
+            run: PlanMutator.liveRunner(commandemPath: model.commandemPath),
+            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath))
+        var applied: [PlanScenarioChange] = []
+        var failures: [PlanMutationError] = []
+        for review in ready {
+            guard let mission = mutator.state.missions.first(where: { $0.ref == review.change.missionRef }),
+                  let mutation = review.change.field.mutation(for: review.change.after) else { continue }
+            if let error = await mutator.submit(mutation, to: mission) { failures.append(error) }
+            else { applied.append(review.change) }
+        }
+
+        scenario.recordApply(applied: applied, alreadyAppliedIDs: already)
+        var persistenceFailure: String?
+        do {
+            try PlanScenarioStore.save(scenario)
+        } catch {
+            persistenceFailure = error.localizedDescription
+        }
+        await refresh()
+        var summary = "Applied \(applied.count); \(blocked) conflicted or missing; \(failures.count) failed."
+        if let persistenceFailure {
+            summary += " The roadmap writes finished, but the local undo record could not be saved: \(persistenceFailure)"
+        }
+        actionOutcome = PlanActionOutcome(
+            succeeded: failures.isEmpty && blocked == 0 && persistenceFailure == nil,
+            message: summary)
+        if scenario.changes.isEmpty && persistenceFailure == nil { showScenarioReview = false }
+    }
+
+    private func undoScenario() async {
+        guard !scenarioBusy, !scenario.undo.isEmpty else { return }
+        scenarioBusy = true
+        defer { scenarioBusy = false }
+        await refresh()
+        let undoDoc = PlanScenarioDocument(changes: scenario.undo)
+        let reviews = undoDoc.reviews(against: canonicalCards)
+        let ready = reviews.filter { $0.state == .ready }
+        let blocked = reviews.count - ready.count
+        let mutator = PlanMutator(
+            state: PlanState(missions: canonicalCards, committed: committedRefs),
+            run: PlanMutator.liveRunner(commandemPath: model.commandemPath),
+            resolveIndex: PlanMutator.liveResolver(commandemPath: model.commandemPath))
+        var restored = Set<String>()
+        var failures = 0
+        for review in ready {
+            guard let mission = mutator.state.missions.first(where: { $0.ref == review.change.missionRef }),
+                  let mutation = review.change.field.mutation(for: review.change.after) else { continue }
+            if await mutator.submit(mutation, to: mission) == nil { restored.insert(review.id) }
+            else { failures += 1 }
+        }
+        scenario.recordUndo(restoredIDs: restored)
+        var persistenceFailure: String?
+        do {
+            try PlanScenarioStore.save(scenario)
+        } catch {
+            persistenceFailure = error.localizedDescription
+        }
+        await refresh()
+        var summary = "Undid \(restored.count); \(blocked) conflicted or missing; \(failures) failed."
+        if let persistenceFailure {
+            summary += " The roadmap writes finished, but the remaining undo state could not be saved: \(persistenceFailure)"
+        }
+        actionOutcome = PlanActionOutcome(
+            succeeded: failures == 0 && blocked == 0 && persistenceFailure == nil,
+            message: summary)
+        if scenario.undo.isEmpty && persistenceFailure == nil { showScenarioReview = false }
     }
 
     private func refresh() async {
@@ -1031,7 +1246,9 @@ struct RoadmapBoardView: View {
         // 15s poll, and an unconditional write re-rendered the whole board
         // (every column + card) even when nothing moved. @State writes do
         // not equality-short-circuit on their own.
-        if loaded != cards { cards = loaded; recomputeColumns() }
+        if loaded != canonicalCards { canonicalCards = loaded }
+        let displayed = scenarioEnabled ? scenario.projecting(loaded) : loaded
+        if displayed != cards { cards = displayed; recomputeColumns() }
         let loadedCampaigns = plan?.campaigns ?? fallback?.campaigns ?? []
         if loadedCampaigns != campaigns { campaigns = loadedCampaigns }
         let nextCommitted = Set((plan?.committed ?? []).filter { $0.missing != true }.map(\.ref))
@@ -1053,6 +1270,10 @@ struct RoadmapBoardView: View {
     private func move(_ cardID: String, to status: String) async {
         guard !working,
               let card = cards.first(where: { $0.id == cardID }), card.status != status else { return }
+        if scenarioEnabled {
+            await editPlanning(.status(status), card)
+            return
+        }
         working = true
         let error = await submitPlanMutation(.status(status), to: card)
         if let error {
@@ -1481,6 +1702,131 @@ private struct BoardCard: View {
             RoundedRectangle(cornerRadius: Radius.sm)
                 .strokeBorder(.secondary.opacity(0.18))
         )
+    }
+}
+
+struct PlanScenarioReviewSheet: View {
+    let document: PlanScenarioDocument
+    let missions: [CommandemRoadmapBoard.Mission]
+    let working: Bool
+    let onApply: () -> Void
+    let onUndo: () -> Void
+    let onDiscard: () -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    private var reviews: [PlanScenarioReview] { document.reviews(against: missions) }
+    private var undoReviews: [PlanScenarioReview] {
+        PlanScenarioDocument(changes: document.undo).reviews(against: missions)
+    }
+    private var readyCount: Int { reviews.filter { $0.state == .ready }.count }
+    private var undoReadyCount: Int { undoReviews.filter { $0.state == .ready }.count }
+    private var conflictCount: Int {
+        (reviews + undoReviews).filter { $0.state == .conflict || $0.state == .missing }.count
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Scenario review").font(.title2.bold())
+                    Text("Local draft · canonical roadmaps remain authoritative")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if working { ProgressView().controlSize(.small) }
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+
+            HStack(spacing: Space.md) {
+                Label("\(readyCount) ready", systemImage: "checkmark.circle")
+                    .foregroundStyle(StatusPalette.good)
+                Label("\(undoReadyCount) undoable", systemImage: "arrow.uturn.backward.circle")
+                    .foregroundStyle(.secondary)
+                Label("\(conflictCount) conflicted or missing", systemImage: "exclamationmark.triangle")
+                    .foregroundStyle(conflictCount > 0 ? StatusPalette.warn : .secondary)
+                Spacer()
+            }
+            .font(.caption)
+
+            if reviews.isEmpty && undoReviews.isEmpty {
+                ContentUnavailableCompat(
+                    title: "No staged changes",
+                    systemImage: "square.3.layers.3d",
+                    description: "Enable the Scenario overlay in Plan, then edit planning fields.")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Space.sm) {
+                        if !reviews.isEmpty {
+                            reviewSection("Draft changes", reviews: reviews)
+                        }
+                        if !undoReviews.isEmpty {
+                            reviewSection("Last apply · reverse changes", reviews: undoReviews)
+                        }
+                    }
+                }
+            }
+
+            Divider()
+            HStack {
+                Button("Discard draft", role: .destructive, action: onDiscard)
+                    .disabled(working || document.changes.isEmpty)
+                Spacer()
+                Button("Undo \(undoReadyCount) change\(undoReadyCount == 1 ? "" : "s")", action: onUndo)
+                    .disabled(working || undoReadyCount == 0)
+                Button("Apply \(readyCount) ready change\(readyCount == 1 ? "" : "s")", action: onApply)
+                    .buttonStyle(.borderedProminent)
+                    .disabled(working || readyCount == 0)
+            }
+        }
+        .padding(Space.lg)
+        .frame(minWidth: 620, idealWidth: 700, minHeight: 440, idealHeight: 540)
+    }
+
+    @ViewBuilder private func reviewSection(_ title: String,
+                                             reviews: [PlanScenarioReview]) -> some View {
+        Text(title).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        ForEach(reviews) { review in
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(review.change.missionRef).font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                    Text(review.change.field.rawValue.replacingOccurrences(of: "_", with: " ").capitalized)
+                        .font(.callout.weight(.semibold))
+                    Spacer()
+                    Text(review.state.rawValue.uppercased())
+                        .font(.caption2.weight(.bold))
+                        .foregroundStyle(reviewColor(review.state))
+                }
+                HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
+                    Text(review.change.before.display).foregroundStyle(.secondary).lineLimit(2)
+                    Image(systemName: "arrow.right").foregroundStyle(.tertiary)
+                    Text(review.change.after.display).lineLimit(2)
+                }
+                .font(.caption)
+                if review.state == .conflict {
+                    Text("The canonical value changed after this field was staged; this change will be skipped.")
+                        .font(.caption2).foregroundStyle(StatusPalette.warn)
+                } else if review.state == .missing {
+                    Text("The durable Mission reference no longer resolves; it will not be retargeted.")
+                        .font(.caption2).foregroundStyle(StatusPalette.bad)
+                }
+            }
+            .padding(Space.sm)
+            .background(Color.secondary.opacity(0.05),
+                        in: RoundedRectangle(cornerRadius: Radius.md))
+            .overlay(RoundedRectangle(cornerRadius: Radius.md)
+                .strokeBorder(Color.secondary.opacity(0.12)))
+        }
+    }
+
+    private func reviewColor(_ state: PlanScenarioReview.State) -> Color {
+        switch state {
+        case .ready: return StatusPalette.good
+        case .alreadyApplied: return StatusPalette.info
+        case .conflict: return StatusPalette.warn
+        case .missing: return StatusPalette.bad
+        }
     }
 }
 
