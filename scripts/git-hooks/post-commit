@@ -35,6 +35,48 @@ if [ -d "$git_dir/rebase-merge" ] || [ -d "$git_dir/rebase-apply" ] || [ -f "$gi
     exit 0
 fi
 
+# hookstate lives under the COMMON git dir (shared across every linked
+# worktree), NOT --git-dir (which for a linked worktree is that worktree's
+# OWN .git/worktrees/<name> subdir). This matters for two reasons below:
+# the monotonic-install guard has to see every worktree's installs to work
+# at all, and the swift build lock's own debounce comment already declared
+# this intent ("hooks run with different TMPDIRs... which split the
+# debounce across namespaces") but used --git-dir, which does NOT achieve
+# it across worktrees -- only across concurrent shells in the SAME one.
+common_dir="$(git rev-parse --git-common-dir 2>/dev/null)"
+case "$common_dir" in /*) : ;; *) common_dir="$root/$common_dir" ;; esac
+hookstate="$common_dir/commandem-hook"
+mkdir -p "$hookstate" 2>/dev/null
+
+# MONOTONIC INSTALL GUARD (2026-09-25 field incident): `git rev-parse
+# --show-toplevel` resolves to the COMMITTING worktree's own root, so every
+# install below builds from THAT worktree's checked-out tree -- not
+# necessarily current main. Two agents committing from separate workbenches
+# raced: a fix landed and installed at 13:49, then a second agent's commit
+# at 13:54 -- from a workbench branched BEFORE that fix -- rebuilt and
+# installed from its own older tree, silently overwriting the newer binary
+# with no error anywhere. The owner relaunched and the fix was gone.
+#
+# Fix: record the SHA actually installed (per artifact -- Go and Swift
+# install independently), and refuse to install a commit whose tree does
+# NOT contain it (git merge-base --is-ancestor). This is a monotonicity
+# guard, not a primary-vs-workbench distinction: a workbench commit that
+# HAS synced past the last install still installs (the "test my own fix
+# immediately" workflow every commit tonight relied on); one that hasn't
+# is skipped with a clear message instead of silently regressing the
+# shared binary. is_stale prints nothing itself -- callers report it in
+# their own voice (make install vs the background swift build).
+is_stale() {
+    # $1: sha-file name under hookstate. Unreadable/absent/unknown-commit
+    # file = "not stale" (nothing recorded yet to regress).
+    f="$hookstate/$1"
+    [ -f "$f" ] || return 1
+    last="$(cat "$f" 2>/dev/null)"
+    [ -n "$last" ] || return 1
+    git cat-file -e "${last}^{commit}" 2>/dev/null || return 1
+    ! git merge-base --is-ancestor "$last" HEAD 2>/dev/null
+}
+
 # Capture this commit into cross-project memory. `commandem post-commit` is FREE
 # and deterministic (it stores the commit subject/body/stat as a memory note --
 # NO LLM call, no cloud spend), so it's safe to run on every commit. This is
@@ -69,15 +111,20 @@ fi
 # (~10-20s universal build), and finishing before the prompt returns
 # guarantees the next `commandem chat` the app spawns is the new binary.
 if [ "$go_changed" = 1 ]; then
-    echo "post-commit: Go change -> make install (refreshing ~/go/bin/commandem)..."
-    if make install; then
-        echo "post-commit: installed $(commandem version 2>/dev/null | head -1)"
+    if is_stale last-installed-go-sha; then
+        echo "post-commit: this tree does not contain the last-installed commit ($last) -- skipping make install so it doesn't regress the running binary. Sync past it (land/rebase), or run 'make install' yourself if this is deliberate." >&2
     else
-        echo "post-commit: WARNING 'make install' failed — run it manually before testing." >&2
-        # A stderr warning scrolls away, and AppUpdateWatch stays silent on a
-        # FAILED install (the binary mtime never moved) -- exactly the
-        # nine-hours-stale class. Notify like the swift path already does.
-        osascript -e 'display notification "make install FAILED — the running binary is stale. Run make install." with title "commandem post-commit"' >/dev/null 2>&1
+        echo "post-commit: Go change -> make install (refreshing ~/go/bin/commandem)..."
+        if make install; then
+            echo "post-commit: installed $(commandem version 2>/dev/null | head -1)"
+            git rev-parse HEAD > "$hookstate/last-installed-go-sha" 2>/dev/null
+        else
+            echo "post-commit: WARNING 'make install' failed — run it manually before testing." >&2
+            # A stderr warning scrolls away, and AppUpdateWatch stays silent on a
+            # FAILED install (the binary mtime never moved) -- exactly the
+            # nine-hours-stale class. Notify like the swift path already does.
+            osascript -e 'display notification "make install FAILED — the running binary is stale. Run make install." with title "commandem post-commit"' >/dev/null 2>&1
+        fi
     fi
 fi
 
@@ -111,12 +158,24 @@ fi
 #      notification): a builder that died leaves a signal instead of
 #      nothing. AppUpdateWatch can't catch this class -- it alerts when a
 #      NEWER binary lands, and a build that never ran lands nothing.
+if [ "$swift_changed" = 1 ] && is_stale last-installed-swift-sha; then
+    echo "post-commit: this tree does not contain the last-installed commit ($last) -- skipping the menubar build so it doesn't regress the running app. Sync past it (land/rebase), or run './menubar/build.sh release install' yourself if this is deliberate." >&2
+    swift_changed=0
+fi
 if [ "$swift_changed" = 1 ]; then
-    # Absolute so the embedded paths survive the builder's own cd (worktrees
-    # report an absolute --git-dir already; a root-relative ".git" does not).
-    case "$git_dir" in /*) : ;; *) git_dir="$root/$git_dir" ;; esac
-    hookstate="$git_dir/commandem-hook"
-    mkdir -p "$hookstate" 2>/dev/null
+    # lockdir/pending/log now live under the SHARED hookstate (git-common-dir,
+    # computed near the top) -- a real fix, not just consistency: --git-dir
+    # is worktree-specific, so before this the lock never actually serialized
+    # across worktrees, only across concurrent shells in the SAME one. Two
+    # worktrees could still spawn overlapping builds racing to install.
+    # RESIDUAL GAP, honestly noted: even shared, a commit that "queues"
+    # behind an in-progress builder still gets built from the ORIGINAL
+    # builder's $root (baked into its already-spawned subshell below), not
+    # its own worktree's tree. That queued commit's OWN content is not what
+    # gets built; only overall monotonicity (never regress) is guaranteed by
+    # the is_stale check above. Building the actual latest tree across
+    # worktrees would need the builder to re-resolve $root per iteration,
+    # deferred as a separate, deliberate change.
     log="$hookstate/menubar-build.log"
     lockdir="$hookstate/menubar-build.lock"
     pending="$hookstate/menubar-build.pending"
@@ -154,6 +213,7 @@ if [ "$swift_changed" = 1 ]; then
     nohup sh -c '
         cd "'"$root"'" || exit 0
         lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
+        shafile="'"$hookstate/last-installed-swift-sha"'"
         echo "$$" > "$lockdir/pid"
         trap "rm -rf \"$lockdir\" 2>/dev/null" EXIT
         rc=0
@@ -162,7 +222,12 @@ if [ "$swift_changed" = 1 ]; then
             # build.sh never kills a running app now (no-kill is the default;
             # COMMANDEM_INSTALL_KILL=1 is the only force-replace opt-in), so the
             # hook just installs -- it can'"'"'t take the user'"'"'s app down mid-session.
-            if nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then rc=0; else rc=1; fi
+            if nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then
+                rc=0
+                git rev-parse HEAD > "$shafile" 2>/dev/null
+            else
+                rc=1
+            fi
         done
         if [ "$rc" = 0 ]; then
             osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"commandem post-commit\"" >/dev/null 2>&1
