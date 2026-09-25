@@ -372,23 +372,30 @@ struct RoadmapBoardView: View {
                         HStack(spacing: Space.sm) {
                             Circle().fill(statusColor(c.status)).frame(width: 7, height: 7)
                             Text(c.project).font(.callout).foregroundStyle(.secondary)
-                                .frame(width: 130, alignment: .leading).lineLimit(1)
+                                .frame(width: 72, alignment: .leading).lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
                             Text("#\(c.index)").font(.caption.monospacedDigit())
-                                .foregroundStyle(.tertiary).frame(width: 44, alignment: .leading)
+                                .foregroundStyle(.tertiary).frame(width: 32, alignment: .leading)
                             Text(boardLabel(c.status)).font(.caption)
-                                .frame(width: 58, alignment: .leading)
+                                .frame(width: 40, alignment: .leading)
                             Text(c.title).font(.callout).lineLimit(1)
-                            Spacer(minLength: Space.sm)
+                            Spacer(minLength: 2)
+                            Text(c.priority.map { "P\($0)" } ?? "—")
+                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                .frame(width: 26, alignment: .trailing)
+                            Text(c.estimate ?? "—")
+                                .font(.caption2.monospaced()).foregroundStyle(.secondary)
+                                .frame(width: 28, alignment: .leading)
                             Text(gateTableLabel(c.gateReadiness))
                                 .font(.caption2.monospaced()).foregroundStyle(gateTableColor(c.gateReadiness))
-                                .frame(width: 76, alignment: .leading)
+                                .frame(width: 52, alignment: .leading)
                             if let done = c.tasksDone, let total = c.tasksTotal, total > 0 {
-                                Text("\(done)/\(total)").font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary).frame(width: 42, alignment: .trailing)
+                                    Text("\(done)/\(total)").font(.caption.monospacedDigit())
+                                    .foregroundStyle(.secondary).frame(width: 32, alignment: .trailing)
                             }
                             Text(c.due?.isEmpty == false ? shortDue(c.due!) : "—")
                                 .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
-                                .frame(width: 58, alignment: .trailing)
+                                .frame(width: 48, alignment: .trailing)
                         }
                         .contentShape(Rectangle())
                         .padding(.horizontal, Space.sm).padding(.vertical, 7)
@@ -405,14 +412,17 @@ struct RoadmapBoardView: View {
     private var planTableHeader: some View {
         HStack(spacing: Space.sm) {
             Text("").frame(width: 7)
-            Text("Project").frame(width: 130, alignment: .leading)
-            Text("Mission").frame(width: 52, alignment: .leading)
-            Text("Status").frame(width: 58, alignment: .leading)
+            Text("Project").frame(width: 72, alignment: .leading)
+                .fixedSize(horizontal: true, vertical: false)
+            Text("#").frame(width: 32, alignment: .leading)
+            Text("Status").frame(width: 40, alignment: .leading)
             Text("Work")
             Spacer()
-            Text("Gate").frame(width: 76, alignment: .leading)
-            Text("Tasks").frame(width: 42, alignment: .trailing)
-            Text("Due").frame(width: 58, alignment: .trailing)
+            Text("Pri").frame(width: 26, alignment: .trailing)
+            Text("Size").frame(width: 28, alignment: .leading)
+            Text("Gate").frame(width: 52, alignment: .leading)
+            Text("Tasks").frame(width: 32, alignment: .trailing)
+            Text("Due").frame(width: 48, alignment: .trailing)
         }
         .font(.caption2).fontWeight(.semibold).foregroundStyle(.secondary)
         .padding(.horizontal, Space.sm).padding(.vertical, 6)
@@ -531,6 +541,10 @@ struct RoadmapBoardView: View {
                     Label("Due \(due)", systemImage: "calendar")
                         .font(.callout).foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
                 }
+                PlanPlanningEditor(card: card, disabled: working) { mutation in
+                    Task { await editPlanning(mutation, card) }
+                }
+                .id(card.planningRevision)
                 if let total = card.tasksTotal, total > 0 {
                     Label("\(card.tasksDone ?? 0) of \(total) tasks complete", systemImage: "checklist")
                         .font(.callout).foregroundStyle(.secondary)
@@ -598,6 +612,22 @@ struct RoadmapBoardView: View {
             actionOutcome = PlanActionOutcome(
                 succeeded: true,
                 message: wasCommitted ? "Removed \(ref) from this week." : "Committed \(ref) to this week.")
+            await refresh()
+        }
+        working = false
+    }
+
+    private func editPlanning(_ mutation: PlanMutation,
+                              _ card: CommandemRoadmapBoard.Mission) async {
+        guard !working else { return }
+        working = true
+        let error = await submitPlanMutation(mutation, to: card)
+        if let error {
+            actionOutcome = PlanActionOutcome(succeeded: false, message: error.message)
+        } else {
+            actionOutcome = PlanActionOutcome(
+                succeeded: true,
+                message: "Updated \(mutation.field) for \(card.ref).")
             await refresh()
         }
         working = false
@@ -776,6 +806,96 @@ private struct PlanActionOutcome: Equatable {
     let message: String
 }
 
+private extension CommandemRoadmapBoard.Mission {
+    var planningRevision: String {
+        [id, priority.map(String.init) ?? "", estimate ?? "", plannedStart ?? "",
+         plannedEnd ?? "", dependsOn.joined(separator: ",")].joined(separator: "|")
+    }
+}
+
+private struct PlanPlanningEditor: View {
+    let card: CommandemRoadmapBoard.Mission
+    let disabled: Bool
+    let onSubmit: (PlanMutation) -> Void
+    @State private var priority: Int
+    @State private var estimate: String
+    @State private var plannedStart: String
+    @State private var plannedEnd: String
+    @State private var dependencies: String
+
+    init(card: CommandemRoadmapBoard.Mission, disabled: Bool,
+         onSubmit: @escaping (PlanMutation) -> Void) {
+        self.card = card
+        self.disabled = disabled
+        self.onSubmit = onSubmit
+        _priority = State(initialValue: card.priority ?? -1)
+        _estimate = State(initialValue: card.estimate ?? "")
+        _plannedStart = State(initialValue: card.plannedStart ?? "")
+        _plannedEnd = State(initialValue: card.plannedEnd ?? "")
+        _dependencies = State(initialValue: card.dependsOn.joined(separator: ", "))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text("PLANNING").font(.caption2).fontWeight(.semibold).foregroundStyle(.tertiary)
+            HStack(spacing: Space.sm) {
+                Picker("Priority", selection: $priority) {
+                    Text("Unranked").tag(-1)
+                    ForEach(0...5, id: \.self) { Text("P\($0)").tag($0) }
+                    if let value = card.priority, !(-1...5).contains(value) {
+                        Text("P\(value)").tag(value)
+                    }
+                }
+                .onChange(of: priority) { value in onSubmit(.priority(value < 0 ? nil : value)) }
+                Picker("Size", selection: $estimate) {
+                    Text("No size").tag("")
+                    ForEach(["XS", "S", "M", "L", "XL"], id: \.self) { Text($0).tag($0) }
+                }
+                .onChange(of: estimate) { value in onSubmit(.estimate(value.isEmpty ? nil : value)) }
+            }
+            .labelsHidden()
+            HStack(spacing: Space.xs) {
+                Image(systemName: "calendar.badge.clock").foregroundStyle(.secondary)
+                TextField("Start YYYY-MM-DD", text: $plannedStart)
+                    .onSubmit { onSubmit(.plannedStart(plannedStart.nilIfBlank)) }
+                Text("→").foregroundStyle(.tertiary)
+                TextField("End YYYY-MM-DD", text: $plannedEnd)
+                    .onSubmit { onSubmit(.plannedEnd(plannedEnd.nilIfBlank)) }
+            }
+            .textFieldStyle(.roundedBorder)
+            HStack(spacing: Space.xs) {
+                Image(systemName: "arrow.triangle.branch").foregroundStyle(.secondary)
+                TextField("Dependencies: Project@m-id, …", text: $dependencies)
+                    .onSubmit { onSubmit(.dependencies(PlanDependencyInput.refs(from: dependencies))) }
+                    .textFieldStyle(.roundedBorder)
+            }
+            if !card.dependencyIssues.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    ForEach(card.dependencyIssues, id: \.self) { issue in
+                        Label(issue, systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption2).foregroundStyle(StatusPalette.warn)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(Space.xs)
+                .background(StatusPalette.warn.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.sm))
+            } else if !card.dependsOn.isEmpty {
+                Text("Blocked by \(card.dependsOn.joined(separator: ", "))")
+                    .font(.caption2).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .disabled(disabled)
+    }
+}
+
+private extension String {
+    var nilIfBlank: String? {
+        let value = trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
+    }
+}
+
 func commandFailureDetail(_ result: CommandemExec.Result) -> String {
     let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
     return detail.isEmpty ? "command exited \(result.exitCode)" : String(detail.prefix(180))
@@ -948,6 +1068,14 @@ private struct BoardCard: View {
                         .foregroundStyle(dueIsOverdue(due) ? StatusPalette.bad : .secondary)
                         .lineLimit(1).fixedSize()
                         .help(dueIsOverdue(due) ? "Overdue (due \(due))" : "Due \(due)")
+                }
+                if let priority = card.priority {
+                    Text("P\(priority)").font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(1).fixedSize().help("Shared planning priority")
+                }
+                if let estimate = card.estimate, !estimate.isEmpty {
+                    Text(estimate).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(1).fixedSize().help("Shared planning estimate")
                 }
                 Spacer(minLength: 0)
             }

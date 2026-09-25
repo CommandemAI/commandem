@@ -55,12 +55,28 @@ final class PlanMutationTests: XCTestCase {
                        ["roadmap", "A", "--set", "3", "--supports", "2"])
         XCTAssertEqual(PlanMutation.supports(nil).argv(project: "A", index: 3, missionID: "m-0000abcd"),
                        ["roadmap", "A", "--set", "3", "--supports", ""])
+        XCTAssertEqual(PlanMutation.priority(2).argv(project: "A", index: 3, missionID: "m-0000abcd"),
+                       ["roadmap", "A", "--set", "3", "--priority", "2"])
+        XCTAssertEqual(PlanMutation.estimate("M").argv(project: "A", index: 3, missionID: "m-0000abcd"),
+                       ["roadmap", "A", "--set", "3", "--estimate", "M"])
+        XCTAssertEqual(PlanMutation.plannedStart("2026-10-01").argv(project: "A", index: 3, missionID: "m-0000abcd"),
+                       ["roadmap", "A", "--set", "3", "--planned-start", "2026-10-01"])
+        XCTAssertEqual(PlanMutation.dependencies(["B@m-12345678", "C@m-abcdef12"]).argv(project: "A", index: 3, missionID: "m-0000abcd"),
+                       ["roadmap", "A", "--set", "3", "--depends-on", "B@m-12345678,C@m-abcdef12"])
         XCTAssertEqual(PlanMutation.commitment(true).argv(project: "A", index: 3, missionID: "m-0000abcd"),
                        CommandemWeek.mutationArgs(ref: "A@m-0000abcd", committed: false))
         XCTAssertEqual(PlanMutation.commitment(false).argv(project: "A", index: 3, missionID: "m-0000abcd"),
                        CommandemWeek.mutationArgs(ref: "A@m-0000abcd", committed: true))
         XCTAssertFalse(PlanMutation.due("next week").isValid)
         XCTAssertTrue(PlanMutation.due(nil).isValid)
+        XCTAssertFalse(PlanMutation.estimate("XXL").isValid)
+        XCTAssertFalse(PlanMutation.plannedEnd("next week").isValid)
+    }
+
+    func testDependencyInputTrimsAndDropsEmptySegments() {
+        XCTAssertEqual(PlanDependencyInput.refs(from: " B@m-12345678, ,C@m-abcdef12 "),
+                       ["B@m-12345678", "C@m-abcdef12"])
+        XCTAssertEqual(PlanDependencyInput.refs(from: ""), [])
     }
 
     func testOptimisticApplyProjectsEveryCarriedField() {
@@ -69,6 +85,10 @@ final class PlanMutationTests: XCTestCase {
         XCTAssertEqual(PlanMutation.title("X").apply(to: s, missionKey: m.id).missions[0].title, "X")
         XCTAssertEqual(PlanMutation.status("done").apply(to: s, missionKey: m.id).missions[0].status, "done")
         XCTAssertEqual(PlanMutation.due("2026-10-01").apply(to: s, missionKey: m.id).missions[0].due, "2026-10-01")
+        XCTAssertEqual(PlanMutation.priority(3).apply(to: s, missionKey: m.id).missions[0].priority, 3)
+        XCTAssertEqual(PlanMutation.estimate("s").apply(to: s, missionKey: m.id).missions[0].estimate, "S")
+        XCTAssertEqual(PlanMutation.plannedStart("2026-09-28").apply(to: s, missionKey: m.id).missions[0].plannedStart, "2026-09-28")
+        XCTAssertEqual(PlanMutation.dependencies(["B@m-12345678"]).apply(to: s, missionKey: m.id).missions[0].dependsOn, ["B@m-12345678"])
         XCTAssertEqual(PlanMutation.commitment(true).apply(to: s, missionKey: m.id).committed, ["A#1"])
         let applied = PlanMutation.status("done").apply(to: s, missionKey: m.id)
         XCTAssertEqual(applied.missions[1], s.missions[1], "only the target mission changes")

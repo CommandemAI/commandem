@@ -22,6 +22,12 @@ enum CommandemRoadmapBoard {
         let tasksDone: Int?
         let tasksTotal: Int?
         let due: String?
+        var priority: Int? = nil
+        var estimate: String? = nil
+        var plannedStart: String? = nil
+        var plannedEnd: String? = nil
+        var dependsOn: [String] = []
+        var dependencyIssues: [String] = []
         var gateID: String? = nil
         var gateReadiness: String? = nil
         // Newest mission-thread comment (additive, mission 289): feeds the home
@@ -38,6 +44,11 @@ enum CommandemRoadmapBoard {
             case workingDir = "working_dir"
             case tasksDone = "tasks_done"
             case tasksTotal = "tasks_total"
+            case priority, estimate
+            case plannedStart = "planned_start"
+            case plannedEnd = "planned_end"
+            case dependsOn = "depends_on"
+            case dependencyIssues = "dependency_issues"
             case gateID = "gate_id"
             case gateReadiness = "gate_readiness"
             case lastComment = "last_comment"
@@ -341,7 +352,11 @@ enum CommandemRoadmapBoard {
                            title: mission.title, status: status,
                            note: mission.note, issue: mission.issue,
                            tasksDone: mission.tasksDone, tasksTotal: mission.tasksTotal,
-                           due: mission.due, lastComment: mission.lastComment,
+                           due: mission.due, priority: mission.priority,
+                           estimate: mission.estimate, plannedStart: mission.plannedStart,
+                           plannedEnd: mission.plannedEnd, dependsOn: mission.dependsOn,
+                           dependencyIssues: mission.dependencyIssues,
+                           lastComment: mission.lastComment,
                            lastCommentAt: mission.lastCommentAt)
         }
     }

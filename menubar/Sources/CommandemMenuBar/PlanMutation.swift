@@ -11,6 +11,11 @@ enum PlanMutation: Equatable {
     case status(String)          // done | now | next | later (horizon)
     case due(String?)            // YYYY-MM-DD, or nil to clear
     case supports(String?)       // Campaign ref, or nil to clear
+    case priority(Int?)          // shared rank, or nil to clear
+    case estimate(String?)       // XS | S | M | L | XL, or nil to clear
+    case plannedStart(String?)   // YYYY-MM-DD, or nil to clear
+    case plannedEnd(String?)     // YYYY-MM-DD, or nil to clear
+    case dependencies([String])  // durable Project@m-xxxxxxxx refs
     case commitment(Bool)        // true = commit to this Week
 
     var field: String {
@@ -19,6 +24,11 @@ enum PlanMutation: Equatable {
         case .status: return "status"
         case .due: return "due"
         case .supports: return "supporting Campaign"
+        case .priority: return "priority"
+        case .estimate: return "estimate"
+        case .plannedStart: return "planned start"
+        case .plannedEnd: return "planned end"
+        case .dependencies: return "dependencies"
         case .commitment: return "Week commitment"
         }
     }
@@ -33,6 +43,11 @@ enum PlanMutation: Equatable {
         case .status(let s): return set + ["--status", s]
         case .due(let d): return set + ["--due", d ?? ""]
         case .supports(let c): return set + ["--supports", c ?? ""]
+        case .priority(let p): return set + ["--priority", p.map(String.init) ?? ""]
+        case .estimate(let e): return set + ["--estimate", e ?? ""]
+        case .plannedStart(let d): return set + ["--planned-start", d ?? ""]
+        case .plannedEnd(let d): return set + ["--planned-end", d ?? ""]
+        case .dependencies(let refs): return set + ["--depends-on", refs.joined(separator: ",")]
         case .commitment(let c):
             return CommandemWeek.mutationArgs(ref: "\(project)@\(missionID)", committed: !c)
         }
@@ -48,11 +63,26 @@ enum PlanMutation: Equatable {
 
     // isValid rejects a malformed due date before anything is projected.
     var isValid: Bool {
-        if case .due(let d?) = self {
+        switch self {
+        case .due(let d?), .plannedStart(let d?), .plannedEnd(let d?):
             return d.range(of: #"^\d{4}-\d{2}-\d{2}$"#, options: .regularExpression) != nil
+        case .estimate(let e?):
+            return ["XS", "S", "M", "L", "XL"].contains(e.uppercased())
+        case .dependencies(let refs):
+            return refs.allSatisfy { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        default:
+            break
         }
         if case .title(let t) = self { return !t.trimmingCharacters(in: .whitespaces).isEmpty }
         return true
+    }
+}
+
+enum PlanDependencyInput {
+    static func refs(from text: String) -> [String] {
+        text.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 }
 
@@ -75,6 +105,11 @@ extension PlanMutation {
         case .status(let s): next.missions[i] = m.replacing(status: s)
         case .due(let d): next.missions[i] = m.replacing(due: .some(d))
         case .supports: break
+        case .priority(let p): next.missions[i] = m.replacing(priority: .some(p))
+        case .estimate(let e): next.missions[i] = m.replacing(estimate: .some(e?.uppercased()))
+        case .plannedStart(let d): next.missions[i] = m.replacing(plannedStart: .some(d))
+        case .plannedEnd(let d): next.missions[i] = m.replacing(plannedEnd: .some(d))
+        case .dependencies(let refs): next.missions[i] = m.replacing(dependsOn: refs)
         case .commitment(let c):
             next.committed = CommandemRoadmapBoard.replacingCommitment(
                 in: state.committed, ref: PlanMutation.weekRef(project: m.project, index: m.index), committed: c)
@@ -85,12 +120,17 @@ extension PlanMutation {
 
 extension CommandemRoadmapBoard.Mission {
     func replacing(title: String? = nil, status: String? = nil,
-                   due: String?? = nil) -> Self {
+                   due: String?? = nil, priority: Int?? = nil,
+                   estimate: String?? = nil, plannedStart: String?? = nil,
+                   plannedEnd: String?? = nil, dependsOn: [String]? = nil) -> Self {
         CommandemRoadmapBoard.Mission(
             project: project, workingDir: workingDir, missionID: missionID, index: index,
             title: title ?? self.title, status: status ?? self.status, note: note,
             issue: issue, tasksDone: tasksDone, tasksTotal: tasksTotal,
-            due: due ?? self.due, gateID: gateID, gateReadiness: gateReadiness,
+            due: due ?? self.due, priority: priority ?? self.priority,
+            estimate: estimate ?? self.estimate, plannedStart: plannedStart ?? self.plannedStart,
+            plannedEnd: plannedEnd ?? self.plannedEnd, dependsOn: dependsOn ?? self.dependsOn,
+            dependencyIssues: dependencyIssues, gateID: gateID, gateReadiness: gateReadiness,
             lastComment: lastComment, lastCommentAt: lastCommentAt)
     }
 }
@@ -220,6 +260,16 @@ final class PlanMutator {
             next.missions[i] = cur.replacing(status: old.status)
         case .due where cur.due == mine.due:
             next.missions[i] = cur.replacing(due: .some(old.due))
+        case .priority where cur.priority == mine.priority:
+            next.missions[i] = cur.replacing(priority: .some(old.priority))
+        case .estimate where cur.estimate == mine.estimate:
+            next.missions[i] = cur.replacing(estimate: .some(old.estimate))
+        case .plannedStart where cur.plannedStart == mine.plannedStart:
+            next.missions[i] = cur.replacing(plannedStart: .some(old.plannedStart))
+        case .plannedEnd where cur.plannedEnd == mine.plannedEnd:
+            next.missions[i] = cur.replacing(plannedEnd: .some(old.plannedEnd))
+        case .dependencies where cur.dependsOn == mine.dependsOn:
+            next.missions[i] = cur.replacing(dependsOn: old.dependsOn)
         default: break
         }
         return next
