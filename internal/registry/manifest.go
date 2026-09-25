@@ -692,9 +692,18 @@ func dedupeMissions(in []Mission) []Mission {
 // can't collide.
 func missionKey(p Mission) string {
 	var b strings.Builder
-	for _, s := range []string{p.Id, p.Title, p.Status, p.Note, p.Campaign, p.Due, p.Design} {
+	for _, s := range []string{p.Id, p.Title, p.Status, p.Note, p.Campaign, p.Due, p.Design,
+		p.Estimate, p.PlannedStart, p.PlannedEnd} {
 		b.WriteString(s)
 		b.WriteByte(0)
+	}
+	if p.Priority != nil {
+		fmt.Fprintf(&b, "priority=%d", *p.Priority)
+	}
+	b.WriteByte(0)
+	for _, ref := range p.DependsOn {
+		b.WriteString(ref)
+		b.WriteByte(5)
 	}
 	fmt.Fprintf(&b, "%d\x00", p.Issue)
 	for _, t := range p.Tasks {

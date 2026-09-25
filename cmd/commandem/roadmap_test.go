@@ -2,13 +2,13 @@ package main
 
 import (
 	"encoding/json"
-	"github.com/Scarcrux/commandem/internal/roadmap"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/roadmap"
 )
 
 func missionTitles(ps []registry.Mission) string {
@@ -321,5 +321,55 @@ func TestRoadmapMissionJSONIdentityAfterSort(t *testing.T) {
 	}
 	if missions[1].Id != "" {
 		t.Fatal("JSON read assigned ID")
+	}
+}
+
+func TestRoadmapPlanningFieldsAndDependencyCanonicalization(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	writeProject := func(name, id string) string {
+		t.Helper()
+		dir := t.TempDir()
+		body := "name = \"" + name + "\"\nworking_dir = \"" + dir + "\"\n\n[[mission]]\nid = \"" + id + "\"\ntitle = \"Work\"\nstatus = \"next\"\n"
+		if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := registry.Register(registry.ProjectConfig{Name: name, WorkingDir: dir}); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	writeProject("Target", "m-12345678")
+	sourceDir := writeProject("Source", "m-87654321")
+
+	code, output := execVerb(t, "roadmap", "Source", "--set", "1", "--priority", "2", "--estimate", "m", "--planned-start", "2026-09-25", "--planned-end", "2026-10-02", "--depends-on", "Target#1,Remote@m-abcdef12")
+	if code != 0 {
+		t.Fatalf("roadmap planning edit failed: code=%d output=%q", code, output)
+	}
+	if !strings.Contains(output, "target project is not registered locally") {
+		t.Fatalf("unvalidated remote dependency warning missing: %q", output)
+	}
+	manifest, err := registry.LoadManifest(sourceDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mission := manifest.Missions[0]
+	if mission.Priority == nil || *mission.Priority != 2 || mission.Estimate != "M" || mission.PlannedStart != "2026-09-25" || mission.PlannedEnd != "2026-10-02" {
+		t.Fatalf("planning fields = %+v", mission)
+	}
+	if got := strings.Join(mission.DependsOn, ","); got != "Target@m-12345678,Remote@m-abcdef12" {
+		t.Fatalf("dependencies = %q", got)
+	}
+
+	code, _ = execVerb(t, "roadmap", "Source", "--set", "1", "--estimate", "XXL")
+	if code == 0 {
+		t.Fatal("invalid estimate was accepted")
+	}
+	after, err := registry.LoadManifest(sourceDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if after.Missions[0].Estimate != "M" {
+		t.Fatalf("failed validation mutated manifest: %+v", after.Missions[0])
 	}
 }

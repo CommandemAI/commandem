@@ -16,6 +16,7 @@ package roadmap
 import (
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/gatecontract"
@@ -90,19 +91,28 @@ func Rollup() (rows []RollupRow, done, total, active int) {
 // MissionCard is one mission of one project as a kanban card. The 1-based Index lets a
 // drag write back straight through `commandem roadmap <project> --set N`.
 type MissionCard struct {
-	Project       string `json:"project"`
-	WorkingDir    string `json:"working_dir"`
-	ID            string `json:"id,omitempty"`
-	Index         int    `json:"index"`
-	Title         string `json:"title"`
-	Status        string `json:"status"`
-	Note          string `json:"note,omitempty"`
-	Issue         int    `json:"issue,omitempty"`
-	TasksDone     int    `json:"tasks_done,omitempty"`
-	TasksTotal    int    `json:"tasks_total,omitempty"`
-	Due           string `json:"due,omitempty"`
-	GateID        string `json:"gate_id,omitempty"`
-	GateReadiness string `json:"gate_readiness,omitempty"`
+	Project      string   `json:"project"`
+	WorkingDir   string   `json:"working_dir"`
+	ID           string   `json:"id,omitempty"`
+	Index        int      `json:"index"`
+	Title        string   `json:"title"`
+	Status       string   `json:"status"`
+	Note         string   `json:"note,omitempty"`
+	Issue        int      `json:"issue,omitempty"`
+	TasksDone    int      `json:"tasks_done,omitempty"`
+	TasksTotal   int      `json:"tasks_total,omitempty"`
+	Due          string   `json:"due,omitempty"`
+	Priority     *int     `json:"priority,omitempty"`
+	Estimate     string   `json:"estimate,omitempty"`
+	PlannedStart string   `json:"planned_start,omitempty"`
+	PlannedEnd   string   `json:"planned_end,omitempty"`
+	DependsOn    []string `json:"depends_on,omitempty"`
+	// DependencyIssues names invalid/missing refs and fleet-wide cycles. It is
+	// computed from the already-loaded board and never persisted as duplicate
+	// roadmap state.
+	DependencyIssues []string `json:"dependency_issues,omitempty"`
+	GateID           string   `json:"gate_id,omitempty"`
+	GateReadiness    string   `json:"gate_readiness,omitempty"`
 	// The NEWEST comment on the mission's thread, additive (mission 289): the
 	// home surface features recent mission comments, which otherwise live only
 	// in the roadmap detail. Text only here -- the full thread stays behind
@@ -170,6 +180,9 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 				Project: c.Name, WorkingDir: c.WorkingDir,
 				ID: mission.Id, Index: i + 1, Title: mission.Title, Status: mission.Status, Note: mission.Note, Issue: mission.Issue,
 				TasksDone: done, TasksTotal: len(mission.Tasks), Due: mission.Due,
+				Priority: mission.Priority, Estimate: mission.Estimate,
+				PlannedStart: mission.PlannedStart, PlannedEnd: mission.PlannedEnd,
+				DependsOn: append([]string(nil), mission.DependsOn...),
 			}
 			missionRef := c.Name + "#" + fmt.Sprint(i+1)
 			if mission.Id != "" {
@@ -188,7 +201,101 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 			cards = append(cards, card)
 		}
 	}
-	return cards, campaigns
+	return AnnotateDependencyIssues(cards), campaigns
+}
+
+// AnnotateDependencyIssues resolves dependency refs against one already-loaded
+// fleet snapshot and marks invalid/missing targets plus cycles. It performs no
+// I/O, so Plan does not re-open every project per Mission.
+func AnnotateDependencyIssues(cards []MissionCard) []MissionCard {
+	out := append([]MissionCard(nil), cards...)
+	byDurable := make(map[string]int, len(out))
+	byLegacy := make(map[string]int, len(out))
+	for i, card := range out {
+		if card.ID != "" {
+			byDurable[card.Project+"@"+card.ID] = i
+		}
+		byLegacy[fmt.Sprintf("%s#%d", card.Project, card.Index)] = i
+	}
+	graph := make([][]int, len(out))
+	for i := range out {
+		seen := make(map[int]bool)
+		for _, raw := range out[i].DependsOn {
+			ref, ok := ParseRef(raw)
+			if !ok {
+				out[i].DependencyIssues = append(out[i].DependencyIssues, "invalid dependency: "+raw)
+				continue
+			}
+			key := ref.String()
+			target, found := byDurable[key]
+			if ref.ID == "" {
+				target, found = byLegacy[key]
+			}
+			if !found {
+				out[i].DependencyIssues = append(out[i].DependencyIssues, "missing dependency: "+key)
+				continue
+			}
+			if !seen[target] {
+				seen[target] = true
+				graph[i] = append(graph[i], target)
+			}
+		}
+	}
+
+	state := make([]uint8, len(out))
+	stack := make([]int, 0, len(out))
+	stackAt := make(map[int]int)
+	var visit func(int)
+	visit = func(node int) {
+		state[node] = 1
+		stackAt[node] = len(stack)
+		stack = append(stack, node)
+		for _, next := range graph[node] {
+			switch state[next] {
+			case 0:
+				visit(next)
+			case 1:
+				start := stackAt[next]
+				cycle := append([]int(nil), stack[start:]...)
+				labels := make([]string, 0, len(cycle)+1)
+				for _, member := range cycle {
+					labels = append(labels, missionCardRef(out[member]))
+				}
+				labels = append(labels, missionCardRef(out[next]))
+				issue := "dependency cycle: " + strings.Join(labels, " -> ")
+				for _, member := range cycle {
+					if !containsString(out[member].DependencyIssues, issue) {
+						out[member].DependencyIssues = append(out[member].DependencyIssues, issue)
+					}
+				}
+			}
+		}
+		stack = stack[:len(stack)-1]
+		delete(stackAt, node)
+		state[node] = 2
+	}
+	for i := range out {
+		if state[i] == 0 {
+			visit(i)
+		}
+	}
+	return out
+}
+
+func missionCardRef(card MissionCard) string {
+	if card.ID != "" {
+		return card.Project + "@" + card.ID
+	}
+	return fmt.Sprintf("%s#%d", card.Project, card.Index)
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }
 
 type missionGate struct {

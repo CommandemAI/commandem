@@ -5,6 +5,7 @@ import (
 	"github.com/BurntSushi/toml"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -145,6 +146,33 @@ func TestWriteMissionsRoundTrip(t *testing.T) {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("prose lost: %q missing after WriteMissions", want)
 		}
+	}
+}
+
+func TestMissionPlanningFieldsRoundTrip(t *testing.T) {
+	dir := t.TempDir()
+	writeMissionsFixture(t, dir)
+	priority := 2
+	want := Mission{
+		Title: "Release", Status: "now", Priority: &priority, Estimate: "M",
+		PlannedStart: "2026-09-25", PlannedEnd: "2026-10-02",
+		DependsOn: []string{"API@m-01234567", "App@m-89abcdef"},
+	}
+	if err := WriteMissions(dir, []Mission{want}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions) != 1 {
+		t.Fatalf("missions = %+v", cfg.Missions)
+	}
+	got := cfg.Missions[0]
+	if got.Priority == nil || *got.Priority != priority || got.Estimate != want.Estimate ||
+		got.PlannedStart != want.PlannedStart || got.PlannedEnd != want.PlannedEnd ||
+		!reflect.DeepEqual(got.DependsOn, want.DependsOn) {
+		t.Fatalf("planning fields did not round-trip: got %+v want %+v", got, want)
 	}
 }
 

@@ -119,3 +119,45 @@ func TestMissionReferenceMigrationDryRunThenApply(t *testing.T) {
 		t.Fatalf("second audit findings=%+v applied=%d err=%v", findings, applied, err)
 	}
 }
+
+func TestMissionDependencyAuditMigratesLegacyAndFlagsMissingLocalTarget(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	writeProject := func(name, body string) registry.ProjectConfig {
+		t.Helper()
+		dir := t.TempDir()
+		manifest := fmt.Sprintf("name = %q\nworking_dir = %q\n\n%s", name, dir, body)
+		if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(manifest), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		project := registry.ProjectConfig{Name: name, WorkingDir: dir}
+		if _, err := registry.Register(project); err != nil {
+			t.Fatal(err)
+		}
+		return project
+	}
+	target := writeProject("Target", "[[mission]]\nid = \"m-12345678\"\ntitle = \"Target\"\nstatus = \"next\"\n")
+	source := writeProject("Source", "[[mission]]\nid = \"m-87654321\"\ntitle = \"Source\"\nstatus = \"next\"\ndepends_on = [\"Target#1\", \"Target@m-deadbeef\", \"Remote@m-abcdef12\"]\n")
+	projects := []registry.ProjectConfig{source, target}
+
+	findings, applied, err := auditMissionRefs(projects, false)
+	if err != nil || applied != 0 || len(findings) != 2 {
+		t.Fatalf("dry-run findings=%+v applied=%d err=%v", findings, applied, err)
+	}
+	if findings[0].Replacement != "Target@m-12345678" || findings[1].Error != "target Mission does not resolve" {
+		t.Fatalf("unexpected dependency findings: %+v", findings)
+	}
+
+	findings, applied, err = auditMissionRefs(projects, true)
+	if err != nil || applied != 1 || len(findings) != 2 {
+		t.Fatalf("apply findings=%+v applied=%d err=%v", findings, applied, err)
+	}
+	manifest, err := registry.LoadManifest(source.WorkingDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := strings.Join(manifest.Missions[0].DependsOn, ",")
+	if got != "Target@m-12345678,Target@m-deadbeef,Remote@m-abcdef12" {
+		t.Fatalf("dependency migration = %q", got)
+	}
+}

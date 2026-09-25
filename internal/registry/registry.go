@@ -126,6 +126,15 @@ type Mission struct {
 	Tasks []MissionTask `toml:"task,omitempty" json:"tasks,omitempty"`
 	// Due is an optional target date (YYYY-MM-DD) for the mission.
 	Due string `toml:"due,omitempty" json:"due,omitempty"`
+	// Shared planning fields are canonical project state. Personal Plan layout,
+	// filters, and draft scenarios remain in the local mode-0600 Plan store.
+	Priority     *int   `toml:"priority,omitempty" json:"priority,omitempty"`
+	Estimate     string `toml:"estimate,omitempty" json:"estimate,omitempty"`
+	PlannedStart string `toml:"planned_start,omitempty" json:"planned_start,omitempty"`
+	PlannedEnd   string `toml:"planned_end,omitempty" json:"planned_end,omitempty"`
+	// DependsOn stores forward edges only, always preferring the durable
+	// Project@m-xxxxxxxx form. Reverse "blocks" edges are computed in Plan.
+	DependsOn []string `toml:"depends_on,omitempty" json:"depends_on,omitempty"`
 	// Comments is a per-mission note THREAD ([[mission.comment]]) -- distinct from
 	// the single free-text Note. Local, single-user, append-mostly; survives a
 	// mission reaching "done" (the point of the owner request: comment on
