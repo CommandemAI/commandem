@@ -1,4 +1,5 @@
 ---
+mission_id: m-105fc481
 status: draft
 ---
 # Tiered orchestrator: roles (super, worker, research) bound to an agent and model

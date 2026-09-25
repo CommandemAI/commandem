@@ -1,3 +1,6 @@
+---
+mission_id: m-8381d003
+---
 # Phase 517 — Wireless physical-iPhone test harness
 
 ## Trigger and evidence
@@ -39,4 +42,3 @@ its own device transport.
 - `xcodebuild -showdestinations` contains the dynamically discovered UDID.
 - The README explains the one-time cable/trust/Developer Mode pairing and the
   cable-free steady-state commands.
-

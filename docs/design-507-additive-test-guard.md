@@ -1,3 +1,6 @@
+---
+mission_id: m-a7e8c0a4
+---
 # Phase 507 — distinguish added coverage from verifier tampering
 
 ## Decision record

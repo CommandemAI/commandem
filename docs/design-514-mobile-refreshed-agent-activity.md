@@ -1,3 +1,6 @@
+---
+mission_id: m-9a0ed445
+---
 # Phase 514 — Agent activity in refreshed mobile chats
 
 ## Trigger and evidence

@@ -1,3 +1,6 @@
+---
+mission_id: m-3b5a01df
+---
 # Phase 520 — Open local Markdown links from chat
 
 ## Trigger and evidence

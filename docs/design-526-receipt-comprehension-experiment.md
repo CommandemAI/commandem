@@ -1,3 +1,6 @@
+---
+mission_id: m-448a62f5
+---
 # Phase 526 design: receipt-comprehension experiment
 
 Status: preregistration draft; pilot and collection pending
@@ -200,4 +203,3 @@ The result updates four product contracts:
   every preregistered threshold.
 - A design change prompted by the study names the observed confusion it fixes;
   no field is added merely because participants said “more detail.”
-

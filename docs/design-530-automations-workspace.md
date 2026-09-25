@@ -1,3 +1,6 @@
+---
+mission_id: m-d2916bc2
+---
 # Automations workspace
 
 Status: implemented (Mission 530; scheduled-work Mission 181 absorbed)

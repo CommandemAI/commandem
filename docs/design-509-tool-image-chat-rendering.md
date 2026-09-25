@@ -1,3 +1,6 @@
+---
+mission_id: m-8aa6573a
+---
 # Tool image results in chat
 
 ## Trigger and evidence

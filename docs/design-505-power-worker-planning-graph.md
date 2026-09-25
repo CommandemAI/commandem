@@ -1,3 +1,6 @@
+---
+mission_id: m-465bf549
+---
 # Phase 505 design: power-worker planning and portable graph workflows
 
 Status: Weekly-flow inventory complete; implementation slices active

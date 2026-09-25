@@ -1,3 +1,6 @@
+---
+mission_id: m-3c1426f2
+---
 # Phase 512 — Mobile Claude turn envelope
 
 ## Trigger and evidence

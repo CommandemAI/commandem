@@ -1,3 +1,6 @@
+---
+mission_id: m-3161d944
+---
 # Mission 531 design: Knowledge & Context inspector
 
 Status: shipped (Codex, 2026-09-23). Parent contract:

@@ -1,3 +1,6 @@
+---
+mission_id: m-014dd7ae
+---
 # Mission design: evidence-backed Gate Composer
 
 Status: v1 shipped end to end: contract, dry-run-first authoring/lifecycle CLI,

@@ -1,3 +1,6 @@
+---
+mission_id: m-a98ed928
+---
 # Phase 300: --agent goose, verification-first (design audit, 2026-09-17)
 
 Author: the fable auditor agent, on the owner's ask; read-only audit written

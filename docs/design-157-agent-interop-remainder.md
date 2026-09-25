@@ -1,3 +1,6 @@
+---
+mission_id: m-629fa4cf
+---
 # Phase 157 remainder: agent-to-agent interop (design audit, 2026-09-17)
 
 Status of the phase note's four items, graded against what shipped. Author:

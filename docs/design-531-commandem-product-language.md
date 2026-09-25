@@ -1,3 +1,6 @@
+---
+mission_id: m-c5179ff7
+---
 # Mission 531 design: Commandem product language and identity system
 
 Status: roadmap vocabulary shipped; comprehension and broader rollout pending

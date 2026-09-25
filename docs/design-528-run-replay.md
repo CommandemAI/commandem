@@ -1,3 +1,6 @@
+---
+mission_id: m-947cd496
+---
 # Mission 528 design: Run Replay
 
 Status: complete (Codex, 2026-09-23). The identity-first read model, bounded

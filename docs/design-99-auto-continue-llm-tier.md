@@ -1,3 +1,6 @@
+---
+mission_id: m-41882a80
+---
 # Phase 99: LLM tier for auto-continue (park recheck, 2026-09-17)
 
 Author: the fable auditor agent, on the owner's ask; read-only audit written

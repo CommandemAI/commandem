@@ -1,3 +1,6 @@
+---
+mission_id: m-c2b82e02
+---
 # Phase 532 design: Account profiles as execution hubs
 
 Status: implemented and verified

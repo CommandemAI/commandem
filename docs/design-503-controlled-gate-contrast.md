@@ -1,3 +1,6 @@
+---
+mission_id: m-832d7cd4
+---
 # Phase 503 design: controlled gate-design contrast
 
 Status: Protocol implementation in progress (2026-09-19)

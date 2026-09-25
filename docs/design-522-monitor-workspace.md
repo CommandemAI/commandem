@@ -1,3 +1,6 @@
+---
+mission_id: m-1ee753cb
+---
 # Mission 523 design: Monitor workspace
 
 Status: first release shipped

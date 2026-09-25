@@ -1,3 +1,6 @@
+---
+mission_id: m-c82118ee
+---
 # Phase 484 design: harness-owned worktree commits
 
 Status: Complete and field-verified (2026-09-19)

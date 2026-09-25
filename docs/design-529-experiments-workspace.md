@@ -1,3 +1,6 @@
+---
+mission_id: m-c0458601
+---
 # Mission 529 design: Experiments workspace, first slice
 
 Status: first-slice index and viewer implemented (Codex, 2026-09-23).

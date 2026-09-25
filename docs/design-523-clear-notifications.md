@@ -1,3 +1,6 @@
+---
+mission_id: m-f426ab34
+---
 # Mission 523 design: clear board-message notifications
 
 Status: complete after same-session scope refinement
