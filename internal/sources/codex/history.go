@@ -99,7 +99,7 @@ func sessionPathAt(home, workingDir, id string) (string, error) {
 			Type    string
 			Payload struct{ ID, Cwd string }
 		}
-		valid := sc.Scan() && json.Unmarshal(sc.Bytes(), &meta) == nil && meta.Type == "session_meta" && meta.Payload.ID == id && filepath.Clean(meta.Payload.Cwd) == filepath.Clean(workingDir)
+		valid := sc.Scan() && json.Unmarshal(sc.Bytes(), &meta) == nil && meta.Type == "session_meta" && meta.Payload.ID == id && sameWorkingDir(meta.Payload.Cwd, workingDir)
 		f.Close()
 		if valid {
 			found = path

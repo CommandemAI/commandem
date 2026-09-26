@@ -8429,4 +8429,15 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Run the focused and full Swift gates, then install the verified build"
+
+[[mission]]
+  id = "m-691c2d87"
+  title = "Make Codex session ownership filesystem-identity safe"
+  status = "done"
+  note = "Trigger: a valid Codex transcript could resume through the provider CLI but Commandem reported it missing. Evidence: the transcript metadata recorded ~/Code/Claimem while the registry stored the same directory with a case-only spelling difference; session list, graph, search, and history all compared cleaned path strings. Mechanism: lexical equality rejects two spellings of the same directory on a case-insensitive filesystem. Change: compare exact paths cheaply, then verify aliases with filesystem identity; retain rejection for distinct directories. Effect to prove: all four Codex readers accept a same-directory alias, reject a different directory, and the repaired registry renders the affected transcript."
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-09-26 shipped. Registry repair: re-registered Claimem from its canonical path; the named Codex profile now lists the affected session and renders its 7,661-byte bounded transcript. Product fix: exact lexical matches stay cheap, while os.SameFile verifies case and symlink aliases without equating distinct directories. Regression coverage exercises list, history, graph, and search through one alias, the exact case-only shape when the filesystem supports it, and a distinct-directory rejection. Verification: focused Codex tests, go vet ./..., go build ./..., and the second full go test ./... run pass. The first full run had one unrelated contextmanifest timing miss (6.14 ms against a 5 ms target); that test then passed three isolated repetitions and the complete rerun. Confidence: high for the observed path-identity failure and read-only ownership checks; no provider transcript bytes were changed."
+    at = "2026-09-26T05:33:55Z"
 # <<< commandem roadmap <<<

@@ -80,7 +80,7 @@ func listFile(path, workingDir string) (ListedSession, bool) {
 			Source  json.RawMessage
 		}
 	}
-	if !sc.Scan() || json.Unmarshal(sc.Bytes(), &meta) != nil || meta.Type != "session_meta" || meta.Payload.ID == "" || filepath.Clean(meta.Payload.Cwd) != filepath.Clean(workingDir) {
+	if !sc.Scan() || json.Unmarshal(sc.Bytes(), &meta) != nil || meta.Type != "session_meta" || meta.Payload.ID == "" || !sameWorkingDir(meta.Payload.Cwd, workingDir) {
 		return ListedSession{}, false
 	}
 	// Internal subagent/reviewer rollouts are not user conversations.
