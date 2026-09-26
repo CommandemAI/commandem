@@ -6,28 +6,26 @@ import SwiftUI
 struct ApprovalsView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
-    @State private var approvals: [RemoteApproval] = []
-    @State private var inbox: [RemoteInboxItem] = []
-    @State private var loading = true
-    @State private var error: String?
+    @EnvironmentObject var reviews: MobileReviewModel
     @State private var decisionError: String?
     @State private var resolving: Set<String> = []
     @State private var resolvedDemo: Set<String> = []
 
     private var visibleApprovals: [RemoteApproval] {
-        approvals.filter { !resolvedDemo.contains($0.id) }
+        reviews.approvals.filter { !resolvedDemo.contains($0.id) }
     }
 
     private var reviewItems: [RemoteInboxItem] {
-        inbox.filter { $0.kind != "approval" && !resolvedDemo.contains($0.id) }
+        reviews.visibleInbox.filter { !resolvedDemo.contains($0.id) }
     }
 
     var body: some View {
         NavigationStack {
             Group {
-                if loading && approvals.isEmpty && inbox.isEmpty {
+                if reviews.loading && reviews.approvals.isEmpty && reviews.inbox.isEmpty {
                     ProgressView("Loading review queue…")
-                } else if let error, approvals.isEmpty && inbox.isEmpty {
+                } else if let error = reviews.errorMessage,
+                          reviews.approvals.isEmpty && reviews.inbox.isEmpty {
                     ContentUnavailableView(
                         "Couldn't load review queue", systemImage: "tray.and.arrow.down.fill",
                         description: Text(error))
@@ -75,19 +73,12 @@ struct ApprovalsView: View {
                             title: "Decision wasn't sent", message: decisionError,
                             onRetry: { self.decisionError = nil; Task { await load() } })
                     }
+                    ReviewSyncStatus(message: reviews.statusMessage,
+                                     failed: reviews.errorMessage != nil,
+                                     loading: reviews.loading)
                 }
             }
             .refreshable { await load() }
-            .task { await pollLoop() }
-        }
-    }
-
-    private func pollLoop() async {
-        await load()
-        while !Task.isCancelled {
-            try? await Task.sleep(for: .seconds(10))
-            if Task.isCancelled { return }
-            await load()
         }
     }
 
@@ -97,19 +88,7 @@ struct ApprovalsView: View {
     }
 
     private func load() async {
-        var failures: [String] = []
-        do {
-            approvals = try await api.approvals()
-        } catch {
-            failures.append(error.localizedDescription)
-        }
-        do {
-            inbox = try await api.inbox()
-        } catch {
-            failures.append(error.localizedDescription)
-        }
-        error = failures.isEmpty ? nil : failures.joined(separator: " ")
-        loading = false
+        await reviews.refresh(api)
     }
 
     private func decide(_ approval: RemoteApproval, _ decision: String, scope: String = "") {
@@ -121,7 +100,7 @@ struct ApprovalsView: View {
             do {
                 try await api.approvalDecision(id: approval.id, decision: decision, scope: scope)
                 if api.demo { resolvedDemo.insert(approval.id) }
-                else { approvals.removeAll { $0.id == approval.id } }
+                else { reviews.removeApproval(id: approval.id) }
                 decisionError = nil
             } catch {
                 decisionError = error.localizedDescription
@@ -139,13 +118,40 @@ struct ApprovalsView: View {
             do {
                 try await api.inboxDecision(ref: item.ref, decision: decision)
                 if api.demo { resolvedDemo.insert(item.id) }
-                else { inbox.removeAll { $0.id == item.id } }
+                else { reviews.removeInboxItem(id: item.id) }
                 decisionError = nil
             } catch {
                 decisionError = error.localizedDescription
                 await load()
             }
         }
+    }
+}
+
+private struct ReviewSyncStatus: View {
+    let message: String
+    let failed: Bool
+    let loading: Bool
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if loading {
+                ProgressView().controlSize(.small)
+            } else {
+                Image(systemName: failed ? "exclamationmark.arrow.triangle.2.circlepath" : "checkmark.circle")
+                    .foregroundStyle(failed ? .orange : .secondary)
+            }
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(failed ? .primary : .secondary)
+                .lineLimit(2)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(.ultraThinMaterial)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("review.sync.status")
     }
 }
 
