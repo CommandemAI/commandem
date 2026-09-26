@@ -138,6 +138,11 @@ enum AgentAccountProfiles {
          "--valid-for", "\(max(1, validityDays) * 24)h", "--json"]
     }
 
+    /// Whether a catalog refresh has actually succeeded for this provider.
+    /// Before that, accounts(for:) returns only [default] as a placeholder,
+    /// which must never be read as "the saved account no longer exists".
+    @MainActor static func isLoaded(_ provider: String) -> Bool { cache[provider] != nil }
+
     @MainActor static func accounts(for provider: String) -> [Account] {
         cache[provider] ?? [.init(name: "default", managed: false)]
     }
