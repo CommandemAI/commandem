@@ -1871,6 +1871,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Read and summarize active, waiting, and failed runs through the Go core"
+    done = true
 
   [[mission.task]]
     title = "Add confirmed open, acknowledge, snooze, and stop dispatch intents"
@@ -1884,6 +1885,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-16 audit before extending Siri. Existing committed work already provides App Intents for attention count, cached fleet status, and opening a project, with App Shortcut phrases and 23 passing bucketing/cache tests; the roadmap note had not recorded this shipped scaffold. It still duplicates bucket logic from the app cache instead of consuming the Go core, and lacks approvals/queue reads plus confirmed ack/snooze/kill dispatch. Phase remains next because reliable Siri discovery still requires the pending Team ID signing test. VoiceCommand now provides the closed command mapping that these dispatch intents can share."
     at = "2026-09-16T16:15:56Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 read-intent slice complete in 2aa625e0. Trigger: the shipped App Intents exposed cached fleet status and project opening, while the Mission promised approval and queue reads and the Swift layer would have needed to duplicate evolving Go urgency/run rules. Evidence: inbox --json already owns the urgency-ranked review contract and queue --json owns cross-project lifecycle; neither had an App Shortcut consumer. Mechanism: no intent could locate the CLI independently or decode those two envelopes, so Siri had no bounded, spoken representation of review work or agent activity. Change: extracted one shared GUI-safe CLI resolver used by both the live stream and App Intents; added Review Inbox and Agent Runs intents plus setup-free phrases; each runs the Go core with a 15-second timeout, handles wrapped and legacy queue JSON, and fails to a useful unavailable sentence. Spoken summaries group categories/phases, name at most three projects, and never include tasks, errors, prompts, paths, Profiles, or tool arguments. Effect: Shortcuts can ask what needs review and what agents are doing without acquiring approval or execution authority. Verification: the AppIntents compiler accepted all new phrases; 27 focused tests passed, including CLI precedence, category/phase grammar, malformed JSON, terminal exclusion, three-project bound, and secret task-title absence; the complete Swift commit gate passed. Confidence: high for build, decoding, privacy bound, and phrase registration. Actual Siri discovery and speech remain unclaimed until the app is signed with the real Team ID; confirmed dispatch and removal of the legacy cached status copy remain open."
+    at = "2026-09-26T10:11:38Z"
 
 [[mission]]
   id = "m-55636cb0"

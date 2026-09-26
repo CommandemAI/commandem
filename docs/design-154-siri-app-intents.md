@@ -29,9 +29,9 @@ Mission introduces no new backend authority.
 
 - [x] Register attention count, cached fleet status, and open-project intents
       with setup-free App Shortcut phrases.
-- [ ] Read the bounded unified review inbox through the Go core and return a
+- [x] Read the bounded unified review inbox through the Go core and return a
       short spoken count/category summary.
-- [ ] Read the bounded run queue through the Go core and return a short spoken
+- [x] Read the bounded run queue through the Go core and return a short spoken
       active/waiting/failed summary.
 - [ ] Add confirmed open, acknowledge, snooze, and stop dispatch intents.
 - [ ] Replace the legacy cached fleet bucketing copy with a Go-owned summary
