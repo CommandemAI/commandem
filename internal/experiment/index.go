@@ -20,6 +20,7 @@ const IndexSchemaVersion = 1
 type Cell struct {
 	ID            string  `json:"id"`
 	RunID         string  `json:"run_id,omitempty"`
+	Unit          string  `json:"unit,omitempty"`
 	PairID        string  `json:"pair_id,omitempty"`
 	Arm           string  `json:"arm,omitempty"`
 	Model         string  `json:"model,omitempty"`
@@ -34,14 +35,16 @@ type Cell struct {
 
 type Suite struct {
 	Declaration
-	Report             *Report `json:"report,omitempty"`
-	ReportError        string  `json:"report_error,omitempty"`
-	ProtocolHashActual string  `json:"protocol_hash_actual,omitempty"`
-	Drift              bool    `json:"drift"`
-	Claim              string  `json:"claim"`
-	Cells              []Cell  `json:"cells"`
-	CostUSD            float64 `json:"cost_usd"`
-	LastUpdated        string  `json:"last_updated,omitempty"`
+	Report             *Report                `json:"report,omitempty"`
+	Reproducibility    *ReproducibilityReport `json:"reproducibility,omitempty"`
+	Sources            []Source               `json:"source_hashes"`
+	ReportError        string                 `json:"report_error,omitempty"`
+	ProtocolHashActual string                 `json:"protocol_hash_actual,omitempty"`
+	Drift              bool                   `json:"drift"`
+	Claim              string                 `json:"claim"`
+	Cells              []Cell                 `json:"cells"`
+	CostUSD            float64                `json:"cost_usd"`
+	LastUpdated        string                 `json:"last_updated,omitempty"`
 }
 
 type Index struct {
@@ -71,7 +74,14 @@ func List(manifest string, resolvableRunIDs map[string]bool) (Index, error) {
 			return Index{}, fmt.Errorf("empty or duplicate experiment name %q", declaration.Name)
 		}
 		seen[declaration.Name] = true
-		suite := Suite{Declaration: declaration, Cells: []Cell{}, Claim: "descriptive"}
+		suite := Suite{Declaration: declaration, Cells: []Cell{}, Sources: []Source{}, Claim: "descriptive"}
+		reproducibility := CheckReproducibility(root, declaration)
+		suite.Reproducibility = &reproducibility
+		if sources, sourceErr := HashResultSources(root, "", declaration); sourceErr == nil {
+			suite.Sources = sources
+		} else {
+			suite.ReportError = sourceErr.Error()
+		}
 		if declaration.UnitKind == "" {
 			suite.UnitKind = "task"
 		}
@@ -201,6 +211,7 @@ func indexCells(root string, declaration Declaration, resolvable map[string]bool
 				id = fmt.Sprintf("%s:%d", relative, line)
 			}
 			cell := Cell{ID: id, RunID: runID, Arm: arm, Source: relative}
+			cell.Unit, _ = raw["unit"].(string)
 			cell.PairID, _ = raw["pair_id"].(string)
 			cell.Model, _ = raw["model"].(string)
 			cell.Status, _ = raw["status"].(string)

@@ -113,7 +113,9 @@ func collectFleetExperiments(jsonOut bool) int {
 	} else {
 		for _, suite := range index.Suites {
 			status := "pending"
-			if suite.Report != nil {
+			if suite.EvidenceError != "" {
+				status = "INVALID: " + suite.EvidenceError
+			} else if suite.Report != nil {
 				observed, failed := fleetReportCounts(*suite.Report)
 				status = fmt.Sprintf("%d observed, %d infrastructure failures", observed, failed)
 			} else if suite.ReportError != "" {
@@ -132,7 +134,7 @@ func collectFleetExperiments(jsonOut bool) int {
 		}
 	}
 	for _, suite := range index.Suites {
-		if suite.ReportError != "" {
+		if suite.ReportError != "" || suite.EvidenceError != "" {
 			return 1
 		}
 	}
