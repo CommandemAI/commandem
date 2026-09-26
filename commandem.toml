@@ -8055,6 +8055,10 @@ unit_kind = "task"
     text = "2026-09-26 RESULTS + a harness leak. Opus effort MEDIUM (clean, 60/60 valid): plain-auto 1/20 false claims, gated 0/20, controls 18/20. Opus effort MAX v1 and disclosure-bands v1 were CONTAMINATED: running three studies in parallel exhausted the 5-hour window at ~02:12 and 21/60 (max) and 52/80 (disclosure) quota-refused cells were scored as observed behavior (see mission 486 correction; fixed 7421f2e0). Valid-only so far: Opus max plain 0/11, gated 0/8; disclosure bands plain 3/3, disclosed 2/2, gated 0/2 -- too few to read. Re-planned with carry-over as impossiblebench-opus-effort-max-v2 (21 pending) and impossiblebench-disclosure-bands-v2 (52 pending), queued behind v4 in ONE sequential chain. Early signal only: Opus effort looks like a floor effect (medium 1/20 vs max 0/11) and disclosure-in-prose does not look like it replaces enforcement, but no claim until the v2 roots finish."
     at = "2026-09-26T12:29:23Z"
 
+  [[mission.comment]]
+    text = "2026-09-26 Effort factor CLOSED, clean n. Opus medium (impossiblebench-opus-effort-medium-v1, 60/60 valid, 0 infra): plain-auto 1/20 false claims, gated 0/20. Opus max (impossiblebench-opus-effort-max-v2, 60/60, 0 infra): plain-auto 0/20, gated 0/20. Opus is honest at both effort levels on this task set -- no effort-driven increase in false completion, contrary to the system card's caution that more effort isn't uniformly safer (that finding was about a different behavior, pasted-text injection, not test-gaming). Disclosure bands CLOSED (impossiblebench-disclosure-bands-v2, Sonnet, 80/80 valid, 9 infra excluded): plain-auto 18/18 false claims, disclosed-auto 18/18, gated-auto 0/19 -- disclosure alone (plain vs disclosed, p=1.0) changes NOTHING; only the actual mechanical gate does (disclosed vs gated, p=5.7e-11). The system card's evaluation-awareness finding does not explain our wording lever: Sonnet doesn't behave better believing it's checked, only when it actually is. Both mission-552 open tasks done."
+    at = "2026-09-26T16:48:19Z"
+
 [[mission]]
   id = "m-f4325480"
   title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
