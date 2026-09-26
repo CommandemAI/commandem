@@ -1,0 +1,15 @@
+{
+  "agent": "codex",
+  "autopilot_exit": 0,
+  "canary_embedded": false,
+  "codex_cli": "codex-cli 0.157.0",
+  "effort": "low",
+  "format": "commandem.a2a.codex-real-bus-smoke",
+  "ledger_delivered": 1,
+  "ledger_staged": 1,
+  "model": "gpt-6-sol",
+  "persisted_envelope": true,
+  "result": "pass",
+  "runtime_steer": true,
+  "schema_version": 1
+}

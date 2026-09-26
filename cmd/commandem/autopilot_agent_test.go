@@ -19,15 +19,26 @@ func TestResolveAutopilotAgent(t *testing.T) {
 	}
 }
 
-func TestA2ADeliveryStaysClosedUntilEachProviderBatteryPasses(t *testing.T) {
+func TestA2ADeliveryFollowsMeasuredRoutesOnly(t *testing.T) {
 	for _, agent := range []string{"", "claude", " Claude "} {
-		if !a2aDeliveryAllowed(agent) {
+		if !a2aDeliveryAllowed(agent, "any-model", "any-effort") {
 			t.Errorf("%q: Claude path has passed the real-bus battery", agent)
 		}
 	}
-	for _, agent := range []string{"codex", "gemini", "antigravity", "goose", "local"} {
-		if a2aDeliveryAllowed(agent) {
-			t.Errorf("%q: delivery opened before its separate phase-388 battery", agent)
+	if !a2aDeliveryAllowed(" Codex ", " GPT-6-SOL ", " LOW ") {
+		t.Error("measured Codex gpt-6-sol/low route stayed closed after its passing battery")
+	}
+	for _, route := range [][3]string{
+		{"codex", "gpt-6-sol", ""},
+		{"codex", "gpt-6-sol", "medium"},
+		{"codex", "gpt-6-astra", "low"},
+		{"gemini", "gpt-6-sol", "low"},
+		{"antigravity", "gpt-6-sol", "low"},
+		{"goose", "gpt-6-sol", "low"},
+		{"local", "gpt-6-sol", "low"},
+	} {
+		if a2aDeliveryAllowed(route[0], route[1], route[2]) {
+			t.Errorf("%q/%q/%q: delivery opened without matching evidence", route[0], route[1], route[2])
 		}
 	}
 }

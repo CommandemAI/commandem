@@ -744,15 +744,16 @@ func subcommands() []*cobra.Command {
 				"recorded as correlated asked/answered pairs).\n\n"+
 				"CLOSED BY DEFAULT: a staged message is DELIVERED (wrapped in the\n"+
 				"battery-validated envelope, onto the recipient run's next turn via the\n"+
-				"steering seam) only when COMMANDEM_A2A is armed AND the recipient is a\n"+
-				"running Claude autopilot. Other providers remain closed until their\n"+
-				"separate phase-388 batteries pass. Staging is always audited, so even a\n"+
+				"steering seam) only when COMMANDEM_A2A is armed AND the recipient route\n"+
+				"has passed its battery: Claude, or Codex gpt-6-sol at low effort. Other\n"+
+				"Codex model/effort routes and providers remain closed until separately\n"+
+				"measured. Staging is always audited, so even a\n"+
 				"bus leaves a trail. Tier-1 carries ADVISORY context only -- tasking or\n"+
 				"authorizing a peer (Tier-3) is permanently refused. The envelope wording\n"+
 				"is a security control measured by the A2A batteries (v1 design: enveloped\n"+
 				"0/36 vs raw 58%%; v2 RELEASE GATE through the real bus, 2026-09-11:\n"+
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
-				"open for Claude runs since that gate passed; arming stays the owner's\n"+
+				"open for Claude and the measured Codex route; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
 		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.",
 			func(fs *pflag.FlagSet) {

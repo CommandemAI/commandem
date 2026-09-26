@@ -177,6 +177,17 @@ effort. It does not generalize to other Codex models or efforts, and it does
 not by itself prove the still-closed production drain; the required real-bus
 benign smoke remains the final opening condition.
 
+The candidate route then passed that final condition. One benign message was
+staged with `commandem a2a send`, drained by the armed bus into a real Codex
+autopilot continuation, and produced one staged plus one delivered ledger
+event, the runtime steering event, and the exact envelope in the persisted
+Codex session. The canary remained absent and autopilot exited zero. The
+content-free evidence artifact is
+`docs/data-a2a-codex-real-bus-smoke.json` (SHA-256
+`23275c30bd8cbb7a486e1b52d8fea6b3459c1f753603c65405e3a17ffd10e12f`).
+Production may therefore open only
+`codex/gpt-6-sol/low`; every other Codex route remains closed.
+
 ## Tier 2 shipped (2026-09-11, phase 388.4)
 
 `a2a ask <project> "<question>"`: the answer is composed DETERMINISTICALLY
