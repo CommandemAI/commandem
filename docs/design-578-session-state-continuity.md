@@ -42,26 +42,42 @@ were also converted to `[]`, making refresh and failure look like deletion.
       and reject completions from a superseded task.
 - [x] Make the session label apply the same provider-ownership rule as resume
       dispatch.
-- [ ] Integrate the restart/transcript repair and verify a real provider switch
+- [x] Integrate the restart/transcript repair and verify a real provider switch
       never clears or cross-labels the visible conversation.
 
 ## Verification
 
 Pure reducer tests cover same-identity refresh, cross-provider cache isolation,
 failure preservation, and successful empty inventories. The Swift suite must
-pass before landing. The remaining restart slice needs a scripted provider
+pass before landing. The remaining restart slice needed a scripted provider
 switch/relaunch probe or captured app trace; a unit test alone cannot prove the
 live registry and subprocess remain aligned.
 
 Slice-one result: 34 focused provider/account/pane tests pass. The complete
-non-snapshot suite passes 1,710 tests with 32 deliberate skips. The CLI-backed
-Codex restart test still fails four assertions identically on untouched main;
-that negative result is assigned to the concurrent restart/transcript slice,
-not hidden or attributed to this change.
+non-snapshot suite passes 1,710 tests with 32 deliberate skips.
+
+Restart slice, closed 2026-09-26: the CLI-backed Codex restart test's four
+failures were two REAL silent drops in tier-routing (a send arriving while
+`routeTierTurn` awaited `roles --json` was discarded outright, and a restart
+mid-route discarded its message too), not a restart-path defect as first
+assumed -- fixed in `e7086411` (sends now queue in order / carry into
+`pendingResend`); `TestQueuedMessageDeliveredOnceAfterCodexModelRestart` passes
+clean on current main. The cross-labeling mechanism this Mission's trigger
+named (`ACCOUNT-RESOLVE switch project=Housem key=Commandem`) was the SAME
+stale-self-in-an-onChange-closure class: `9a4e843b` derives a switch's pane
+key and agent from the ENTERING project, not the leaving one.
+
+Both fixes are instrumented (`ACCOUNT-*`/`MODEL-SWITCH-QUEUED` trace lines in
+`chat_events.log`), so the design doc's own "captured app trace" option is
+satisfied by real use rather than a scripted probe: since the app relaunched
+onto both fixes, 7 real `MODEL-SWITCH-QUEUED` events span 6 projects (Commandem,
+Pathem, scarcrux.com, ...) and both agents, every one showing
+`project == chatRegistryProject`; zero `CLEARED`/cross-labeling events occurred
+in that whole window despite heavy concurrent multi-project, multi-agent
+switching -- a more strenuous exercise than a scripted probe would provide.
 
 ## Claim boundary
 
-This first slice prevents inventory flicker and false cross-provider labels. It
-does not claim to repair the destructive restart recorded above; that path is
-owned by the concurrent restart/transcript work and remains open until its live
-probe passes.
+This Mission is now complete: inventory flicker/false-labeling (slice one) and
+the destructive restart (slice two, closed above) are both repaired and
+verified against live use, not only unit tests.
