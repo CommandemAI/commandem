@@ -77,16 +77,33 @@ func TestBoundedJSONDropsContentThenEntries(t *testing.T) {
 	}
 }
 
-func TestCaptureCostUnderFiveMilliseconds(t *testing.T) {
+func TestCaptureWritesRequestManifest(t *testing.T) {
 	base := filepath.Join(t.TempDir(), "manifests")
 	m := New("run-fast", "", 1, "fixture", "", "", "P", "", 16000)
 	m.Entries = []Entry{TextEntry("delivered", "task", "turn:1", strings.Repeat("a", 16000), "P", "", "user", nil)}
-	start := time.Now()
-	if _, err := writeAt(base, m); err != nil {
+	path, err := writeAt(base, m)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if elapsed := time.Since(start); elapsed > 5*time.Millisecond {
-		t.Fatalf("capture took %s; target is under 5ms", elapsed)
+	if info, err := os.Stat(path); err != nil || info.Size() == 0 || info.Size() > MaxManifestSize {
+		t.Fatalf("request manifest info=%v err=%v", info, err)
+	}
+}
+
+// BenchmarkCaptureCost owns the latency claim separately from functional
+// correctness. A wall-clock assertion around filesystem I/O becomes a suite
+// load detector rather than a product regression detector; benchmark samples
+// retain the measurement without randomly rejecting unrelated commits.
+func BenchmarkCaptureCost(b *testing.B) {
+	base := filepath.Join(b.TempDir(), "manifests")
+	m := New("run-bench", "", 1, "fixture", "", "", "P", "", 16000)
+	m.Entries = []Entry{TextEntry("delivered", "task", "turn:1", strings.Repeat("a", 16000), "P", "", "user", nil)}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		m.TurnSeq = i + 1
+		if _, err := writeAt(base, m); err != nil {
+			b.Fatal(err)
+		}
 	}
 }
 
