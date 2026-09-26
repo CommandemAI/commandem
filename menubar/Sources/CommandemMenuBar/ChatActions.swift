@@ -88,7 +88,48 @@ extension ChatPaneView {
     // is queued for delivery, only MARK the switch pending -- the next send
     // applies it (restart + deliver in one step, when a reload is expected).
     // A queued pendingResend (flagged-retry) still restarts immediately.
+    /// Decides whether a chatModel/chatEffort onChange firing is a genuine
+    /// user-initiated change or the SIDE EFFECT of a project/agent switch
+    /// (chatAgent's own didSet in ChatPrefs.swift reassigns chatModel AND
+    /// chatEffort to the new agent's remembered values, synchronously, every
+    /// time the agent changes; a project switch does the same for that
+    /// project's own remembered values) -- with no way to distinguish the
+    /// two from inside a bare `.onChange(of: chatModel)`/`chatEffort`
+    /// closure without tracking the last settled combination explicitly.
+    ///
+    /// ROOT CAUSE, confirmed 2026-09-26 via live trace + a direct
+    /// reproduction (switch agent to Codex -> banner reads the OLD Claude
+    /// model "Opus"; switch back -> banner reads the OLD Codex model): NOT
+    /// a stale-self/cross-project bug (project == chatRegistryProject held
+    /// throughout) -- the notice was accurate about WHICH values were live,
+    /// it just fired for a switch the user never asked the model to make.
+    ///
+    /// Always returns a settled tuple to store, whether or not this firing
+    /// is genuine, so BOTH sibling properties' onChange firing for the SAME
+    /// transition settle correctly regardless of which SwiftUI fires first:
+    /// whichever fires first snapshots the full new tuple as settled, so the
+    /// other sees no further mismatch on its own dimension either. A pure
+    /// function (extracted, not restyled, matching rateLimitBanner above) so
+    /// this SwiftUI-coordination class of bug is unit-testable without
+    /// instantiating a live view.
+    static func modelSwitchSettlement(
+        previous: (project: String, agent: String, model: String, effort: String)?,
+        project: String, agent: String, model: String, effort: String
+    ) -> (settled: (project: String, agent: String, model: String, effort: String), isGenuine: Bool) {
+        let next = (project, agent, model, effort)
+        guard let previous, previous.project == project, previous.agent == agent,
+              previous.model != model || previous.effort != effort else {
+            return (next, false)
+        }
+        return (next, true)
+    }
+
     func queueModelSwitch() {
+        let (settled, isGenuine) = Self.modelSwitchSettlement(
+            previous: settledModelWatch, project: project, agent: chatAgent,
+            model: chatModel, effort: chatEffort)
+        settledModelWatch = settled
+        guard isGenuine else { return }
         if chat.pendingResend != nil {
             restartOnCurrentSettings()
             return
@@ -96,16 +137,6 @@ extension ChatPaneView {
         guard chat.isRunning else { return } // not live: the next start picks it up
         chat.pendingModelSwitch = true
         chat.notice = "Model set to \(ChatProviderModels.label(chatModel, agent: chatAgent)). Applies on your next message."
-        // 2026-09-26: a screenshot showed this notice naming a DIFFERENT
-        // project's agent/model (a Codex model, on a Claude session) while
-        // the session/resume id stayed correct in chat_events.log -- so the
-        // restart itself was fine but this label was not. Root cause
-        // unconfirmed: queueModelSwitch() is called from a bare
-        // `.onChange(of: chatModel) { _ in ... }`/`chatEffort` closure with
-        // no fresh project/agent parameter to cross-check against (unlike
-        // the project-switch handler's `newProject`, fixed in 9a4e843b for
-        // the same stale-self class of bug). Trace every firing so the next
-        // occurrence names project/chat identity instead of another guess.
         ChatTrace.note("MODEL-SWITCH-QUEUED project=\(project) chatRegistryProject=\(chat.registryProject) "
                        + "agent=\(chatAgent) model=\(chatModel) effort=\(chatEffort) chatKey=\(chat.registryPreferenceKey)")
     }
