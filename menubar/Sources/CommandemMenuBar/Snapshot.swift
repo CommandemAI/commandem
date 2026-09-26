@@ -2896,6 +2896,11 @@ enum Snapshot {
         shot("58-agent-model-manager", into: dir, size: CGSize(width: 860, height: 680)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil)
         }
+        trace("58c-api-provider-manager")
+        shot("58c-api-provider-manager", into: dir, size: CGSize(width: 920, height: 820)) {
+            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+                                   initialAgent: "providers")
+        }
         trace("58b-antigravity-permissions")
         shot("58b-antigravity-permissions", into: dir, size: CGSize(width: 860, height: 680)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
