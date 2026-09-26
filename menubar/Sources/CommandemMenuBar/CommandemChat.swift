@@ -1198,6 +1198,10 @@ final class CommandemChat {
         // an older commandem binary ignores an unrecognized env var instead
         // of erroring, and agents.Chat/ChatViaAgent independently validate
         // it (.Valid()) before trusting it either way.
+        // Which agent this proxy runs. The agent's own shell commands inherit
+        // it, so `commandem announce` run BY an agent knows its sender (skips
+        // its own lanes; tells the recipient how to reply).
+        env["COMMANDEM_CHAT_AGENT"] = agent
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue

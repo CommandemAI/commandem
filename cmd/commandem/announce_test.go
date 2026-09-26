@@ -151,3 +151,33 @@ func TestAnnounceExactNameTargetsOnlyThatProject(t *testing.T) {
 		t.Fatalf("broadcast (no pattern) narrowed to %d", len(got))
 	}
 }
+
+// Agent-to-agent addressing (2026-09-25): the sender is inferred from
+// COMMANDEM_CHAT_AGENT (set by the chat proxy, inherited by the agent's shell
+// commands), --to/--options are recorded, and addressing yourself is refused.
+func TestAnnounceAgentAddressing(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	t.Setenv("COMMANDEM_CHAT_AGENT", "Claude")
+
+	code, out := execVerb(t, "announce", "repoA", "status?", "--to", "codex",
+		"--options", " yes | no ||later ", "--json")
+	if code != 0 {
+		t.Fatalf("announce exit %d\n%s", code, out)
+	}
+	recs, _ := announce.List()
+	if len(recs) != 1 {
+		t.Fatalf("want 1 record, got %d", len(recs))
+	}
+	r := recs[0]
+	if r.From != "claude" || r.To != "codex" {
+		t.Fatalf("from/to = %q/%q, want claude/codex", r.From, r.To)
+	}
+	if strings.Join(r.Options, ",") != "yes,no,later" {
+		t.Fatalf("options = %q", r.Options)
+	}
+
+	if code, _ := execVerb(t, "announce", "repoA", "self", "--to", "claude", "--json"); code != 2 {
+		t.Fatalf("addressing the sender itself: exit %d, want 2", code)
+	}
+}
