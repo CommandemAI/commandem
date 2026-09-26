@@ -27,9 +27,9 @@ recorded here so the next auditor isn't misled:
   pinning on the card (the "✓sha256" in the sample card is aspirational);
   per-grant credential VAULTING (phase 1 brokered `aws`/`gcloud` use your
   AMBIENT creds for the exact authorized command, disclosed on the card);
-  phone/Secure-Enclave-over-network factor. Pause-and-page projection and the
-  local Touch ID decision wire are shipped; page-budget/cooldown and the final
-  adversarial end-to-end matrix remain pending.
+  phone/Secure-Enclave-over-network factor. Pause-and-page projection, the
+  local Touch ID decision wire, page budget/cooldown, drift re-page, native
+  notifications, and the adversarial end-to-end matrix are shipped.
 - **HONEST CEILING (unchanged):** even with Touch ID, this defends the confused/
   opportunistic agent, NOT a hostile same-uid agent that rewrites the helper
   binary or swaps the keychain item + the stored pubkey. That is the sandbox/
@@ -124,17 +124,20 @@ factor output, grant, uses counter, or reusable decision token.
 - The broker applies the same mint-time and dangerous-flag checks before it
   pages. An argv that could never mint is denied without creating a card.
 - Identity is deterministic over `(run id, exact argv hash)`, preventing retry
-  floods. The broker separately enforces a three-page per-run budget and
-  cooldown.
+  floods. An exact retry reuses its card without spending budget. Distinct
+  pages have a 30-second cooldown and a three-page per-run budget. A drift
+  re-page bypasses only the cooldown so changed facts surface immediately; it
+  still consumes the budget.
 - `Allow` is only a request for the run supervisor to start its own live Touch
   ID ceremony. The ordinary approvals nonce routes the request but conveys no
   authority. PWA, voice, and generic socket decisions cannot mint a grant.
 - A successful ceremony mints one use of the exact argv, bound to the original
   run and worktree and expiring no later than the pending card. The agent must
   retry exactly that command; the broker never executes from the UI process.
-- Deny, expiry, owner-process death, run kill, failed factor, changed argv, or
-  drift removes the pending card and leaves the hard floor intact. Duplicate
-  and stale decisions are idempotent failures.
+- Deny, expiry, owner-process death, run kill, failed factor, or changed argv
+  removes the pending card and leaves the hard floor intact. Config drift
+  exhausts the old grant and publishes a new card. Duplicate and stale
+  decisions are idempotent failures.
 - The broker exists for every unattended run even with zero spawn-time grants;
   its socket/routing token still carry no authority. Spawn-time `--cap` grants
   remain the pre-emptive path and skip paging when they match.
@@ -160,6 +163,15 @@ than ordinary Allow. Deny, failed/declined Touch ID, stale nonce, expiry during
 the prompt, broker exit, and owner-process death remove or invalidate the card
 without a grant. Phone approval still invokes Touch ID on the paired Mac; a
 phone Secure Enclave factor is a separate unfinished trust-root slice.
+
+**Adversarial proof slice shipped 2026-09-26:** a real local Git push test
+proves page → ceremony → exact retry executes once and a second attempt cannot
+reuse the grant. Tests also prove the three-page budget, distinct-request
+cooldown, immediate drift re-page with the old grant exhausted, native
+notification routing/copy, and that the child-visible broker token and the
+approval routing nonce cannot substitute for one another. The hardware
+signature half remains a manual verification boundary because an automated
+suite cannot supply a live fingerprint.
 
 The implementation stays deliberately split: `PendingRequest` is the pure
 in-memory contract, the approvals registry is routing/display only, and the

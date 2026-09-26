@@ -48,6 +48,10 @@ type Broker struct {
 	decisionNonces map[string]string
 	deciding       map[string]bool
 	authorize      func(Card) (*Grant, error)
+	pageCount      int
+	pageLimit      int
+	pageCooldown   time.Duration
+	lastPageAt     time.Time
 	// supervisorPID is the run's autopilot supervisor pid; a caller must have it
 	// in its parent chain (design attack #12: a concurrent run can't borrow this
 	// run's broker even holding the token, because its lineage traces to a
@@ -116,6 +120,7 @@ func New(runID, project, workDir string, seed []*Grant, supervisorPID int) (*Bro
 		runID: runID, project: project, workDir: workDir, ln: ln,
 		pending: make(map[string]PendingRequest), decisionNonces: make(map[string]string),
 		deciding: make(map[string]bool), authorize: AuthorizeTouchID,
+		pageLimit: defaultPageBudget, pageCooldown: defaultPageCooldown,
 		supervisorPID: supervisorPID,
 		now:           time.Now,
 	}
@@ -276,8 +281,17 @@ func (b *Broker) handle(conn net.Conn) {
 	// Config-drift gate: a bound input changed since approval => deny + (phase
 	// 2) re-page. Turns TOCTOU into a refusal, not a bypass (design attack #11).
 	if drift := driftedInput(hit); drift != "" {
+		// A drifted grant can never become usable again. Exhaust it before
+		// releasing the lock, then create a fresh exact-argv card so the
+		// human sees the changed inputs instead of reaching a dead-end denial.
+		hit.Uses = 0
 		b.mu.Unlock()
-		deny("config drift since approval: " + drift)
+		pending, err := b.publishPendingAfterDrift(req.Argv, now)
+		if err != nil {
+			deny("config drift since approval: " + drift + "; re-page refused: " + err.Error())
+			return
+		}
+		deny("config drift since approval: " + drift + "; pending " + pending.ID + " — review the new CapBroker card")
 		return
 	}
 	if hit.Uses > 0 {
@@ -292,14 +306,28 @@ func (b *Broker) handle(conn net.Conn) {
 	b.emit(AuditEvent{Event: "use", RunID: b.runID, Argv: prettyPattern(strings.Join(req.Argv, "\x00")), Factor: hit.Factor, ExitPtr: &exit})
 }
 
-const pendingPreviewBytes = 240
+const (
+	pendingPreviewBytes = 240
+	defaultPageBudget   = 3
+	defaultPageCooldown = 30 * time.Second
+)
 
 // publishPending makes an ungranted exact command visible in the shared
 // approval stream. The exact argv stays only in Broker.pending. The durable
-// entry is deliberately non-actionable in this slice: it contains no socket,
-// nonce, routing token, factor result, Grant, or reusable decision material.
-// A later supervisor-owned decision wire turns Allow into a live ceremony.
+// entry contains a routing nonce for a live ceremony, never the broker token,
+// factor result, Grant, use counter, or reusable authority.
 func (b *Broker) publishPending(argv []string, now time.Time) (PendingRequest, error) {
+	return b.publishPendingWithPolicy(argv, now, false)
+}
+
+// publishPendingAfterDrift bypasses only the inter-page cooldown. The original
+// approval has already been consumed by a changed input and the operator needs
+// the replacement facts immediately. It still consumes the per-run budget.
+func (b *Broker) publishPendingAfterDrift(argv []string, now time.Time) (PendingRequest, error) {
+	return b.publishPendingWithPolicy(argv, now, true)
+}
+
+func (b *Broker) publishPendingWithPolicy(argv []string, now time.Time, afterDrift bool) (PendingRequest, error) {
 	p, err := NewPendingRequest(b.runID, b.project, b.workDir, argv, now, defaultPageTTL)
 	if err != nil {
 		return PendingRequest{}, err
@@ -309,11 +337,24 @@ func (b *Broker) publishPending(argv []string, now time.Time) (PendingRequest, e
 		b.mu.Unlock()
 		return existing, nil
 	}
+	if b.pageLimit > 0 && b.pageCount >= b.pageLimit {
+		b.mu.Unlock()
+		return PendingRequest{}, fmt.Errorf("capbroker: page budget exhausted (%d per run)", b.pageLimit)
+	}
+	if !afterDrift && b.pageCooldown > 0 && !b.lastPageAt.IsZero() {
+		remaining := b.pageCooldown - now.Sub(b.lastPageAt)
+		if remaining > 0 {
+			b.mu.Unlock()
+			return PendingRequest{}, fmt.Errorf("capbroker: page cooldown active; retry in %s", remaining.Round(time.Second))
+		}
+	}
 	b.pending[p.ID] = p
 	nonceBytes := make([]byte, 16)
 	_, _ = rand.Read(nonceBytes)
 	nonce := hex.EncodeToString(nonceBytes)
 	b.decisionNonces[p.ID] = nonce
+	b.pageCount++
+	b.lastPageAt = now
 	b.mu.Unlock()
 
 	preview := secrets.Apply(strings.Join(argv, " "))
@@ -333,6 +374,12 @@ func (b *Broker) publishPending(argv []string, now time.Time) (PendingRequest, e
 		b.mu.Lock()
 		delete(b.pending, p.ID)
 		delete(b.decisionNonces, p.ID)
+		// A projection that never became visible is not a page. The cooldown
+		// prevents another concurrent page from racing this rollback.
+		if b.pageCount > 0 && b.lastPageAt.Equal(now) {
+			b.pageCount--
+			b.lastPageAt = time.Time{}
+		}
 		b.mu.Unlock()
 		return PendingRequest{}, fmt.Errorf("could not publish approval request: %w", err)
 	}

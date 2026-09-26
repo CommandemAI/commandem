@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -342,5 +343,168 @@ func TestPendingDecisionExpiryFailsClosedAndRemovesCard(t *testing.T) {
 	defer b.mu.Unlock()
 	if len(b.grants) != 0 {
 		t.Fatalf("expired decision minted grants: %+v", b.grants)
+	}
+}
+
+func TestPendingPageCooldownBudgetAndExactRetry(t *testing.T) {
+	isolate(t)
+	b, err := New("run-budget", "Commandem", t.TempDir(), nil, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	now := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+
+	first := []string{"git", "push", "origin", "main"}
+	p1, err := b.publishPending(first, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// An exact retry returns the existing card and spends neither another page
+	// nor the cooldown. This is the normal agent retry while an owner decides.
+	again, err := b.publishPending(first, now.Add(time.Second))
+	if err != nil || again.ID != p1.ID || b.pageCount != 1 {
+		t.Fatalf("exact retry = %+v err=%v pages=%d", again, err, b.pageCount)
+	}
+	if _, err := b.publishPending([]string{"git", "push", "origin", "release"}, now.Add(time.Second)); err == nil || !strings.Contains(err.Error(), "cooldown active") {
+		t.Fatalf("distinct request inside cooldown = %v", err)
+	}
+
+	now = now.Add(defaultPageCooldown)
+	if _, err := b.publishPending([]string{"git", "push", "origin", "release"}, now); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(defaultPageCooldown)
+	if _, err := b.publishPending([]string{"git", "push", "origin", "stable"}, now); err != nil {
+		t.Fatal(err)
+	}
+	now = now.Add(defaultPageCooldown)
+	if _, err := b.publishPending([]string{"git", "push", "origin", "fourth"}, now); err == nil || !strings.Contains(err.Error(), "page budget exhausted (3 per run)") {
+		t.Fatalf("fourth page = %v", err)
+	}
+	entries, err := approvals.List()
+	if err != nil || len(entries) != defaultPageBudget {
+		t.Fatalf("visible pages = %d, want %d (err=%v)", len(entries), defaultPageBudget, err)
+	}
+}
+
+func TestDriftExhaustsGrantAndRepagesImmediately(t *testing.T) {
+	isolate(t)
+	dir := t.TempDir()
+	input := filepath.Join(dir, "config")
+	if err := os.WriteFile(input, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	argv := []string{"git", "push", "origin", "main"}
+	g := &Grant{
+		Pattern: strings.Join(argv, "\x00"), RunID: "run-drift", WorkDir: dir,
+		Uses: 1, Factor: "touchid", BoundConfigHashes: SampleInputs(dir, input),
+	}
+	b, err := New("run-drift", "Commandem", dir, []*Grant{g}, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	for _, kv := range b.Env() {
+		name, value, _ := strings.Cut(kv, "=")
+		t.Setenv(name, value)
+	}
+	if err := os.WriteFile(input, []byte("after"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, callErr := Call(argv, &bytes.Buffer{}, &bytes.Buffer{})
+	if callErr == nil || !strings.Contains(callErr.Error(), "config drift since approval") ||
+		!strings.Contains(callErr.Error(), "pending cap-") {
+		t.Fatalf("drift call = %v", callErr)
+	}
+	if g.Uses != 0 {
+		t.Fatalf("drifted grant retained %d use(s)", g.Uses)
+	}
+	entries, err := approvals.List()
+	if err != nil || len(entries) != 1 || entries[0].Kind != "cap" {
+		t.Fatalf("drift re-page entries = %+v err=%v", entries, err)
+	}
+}
+
+func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
+	isolate(t)
+	dir := t.TempDir()
+	remote := filepath.Join(t.TempDir(), "remote.git")
+	runGit := func(workdir string, args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = workdir
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	runGit(dir, "init", "-q")
+	if err := os.WriteFile(filepath.Join(dir, "proof.txt"), []byte("one use\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	runGit(dir, "add", "proof.txt")
+	runGit(dir, "-c", "user.name=Commandem Test", "-c", "user.email=test@users.noreply.github.com", "commit", "-qm", "proof")
+	runGit(t.TempDir(), "init", "--bare", "-q", remote)
+
+	b, err := New("run-once", "Commandem", dir, nil, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	for _, kv := range b.Env() {
+		name, value, _ := strings.Cut(kv, "=")
+		t.Setenv(name, value)
+	}
+	now := time.Now()
+	b.now = func() time.Time { return now }
+	argv := []string{"git", "push", remote, "HEAD:refs/heads/main"}
+	if _, err := Call(argv, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pending cap-") {
+		t.Fatalf("initial ungranted call = %v", err)
+	}
+	entries, _ := approvals.List()
+	if len(entries) != 1 {
+		t.Fatalf("initial page entries = %+v", entries)
+	}
+	b.authorize = func(card Card) (*Grant, error) { return mkGrant(card, "touchid"), nil }
+	if ok, detail := sendBrokerDecision(t, b, entries[0].ID, "allow", entries[0].Nonce); !ok {
+		t.Fatalf("allow detail = %q", detail)
+	}
+	var out, errw bytes.Buffer
+	if exit, err := Call(argv, &out, &errw); err != nil || exit != 0 {
+		t.Fatalf("approved retry exit=%d err=%v stdout=%q stderr=%q", exit, err, out.String(), errw.String())
+	}
+	// Move beyond the anti-spam cooldown. A second execution cannot reuse the
+	// exhausted grant and returns to the approval path instead.
+	now = now.Add(defaultPageCooldown)
+	if _, err := Call(argv, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pending cap-") {
+		t.Fatalf("second execution reused one-use grant: %v", err)
+	}
+}
+
+func TestRoutingAndExecutionTokensAreNotInterchangeable(t *testing.T) {
+	isolate(t)
+	b, err := New("run-hostile", "Commandem", t.TempDir(), nil, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	p, err := b.publishPending([]string{"git", "push", "origin", "main"}, b.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _, _ := approvals.Get(p.ID)
+	if ok, _ := sendBrokerDecision(t, b, p.ID, "allow", b.token); ok {
+		t.Fatal("the child-visible broker token authorized a human decision")
+	}
+	t.Setenv("COMMANDEM_CAP_SOCK", b.sock)
+	t.Setenv("COMMANDEM_CAP_TOKEN", e.Nonce)
+	if _, err := Call(p.Argv, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "bad broker token") {
+		t.Fatalf("decision routing nonce worked as an execution token: %v", err)
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.grants) != 0 {
+		t.Fatalf("hostile token swaps minted grants: %+v", b.grants)
 	}
 }

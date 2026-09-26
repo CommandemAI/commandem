@@ -213,6 +213,18 @@ final class NotificationCenterTests: XCTestCase {
         XCTAssertTrue(items.isEmpty, "nothing pending -> an empty stream (clear state)")
     }
 
+    func testCapApprovalRetainsTouchIDSemanticsInUnifiedFeed() {
+        let cap = ApprovalItem(id: "cap-1", project: "Commandem", tool: "CapBroker",
+                               preview: "git push origin main", kind: "cap")
+        let items = NotificationCenterView.merge(
+            inbox: [], approvals: [cap], attention: [], fleet: [], denials: [],
+            updateAvailable: false)
+        XCTAssertEqual(items.count, 1)
+        XCTAssertEqual(items[0].approvalKind, "cap")
+        XCTAssertTrue(items[0].detail.contains("fingerprint"))
+        XCTAssertNil(items[0].pattern, "cap requests must never offer standing Allow")
+    }
+
     // A project already surfaced by a precise inbox/approval row must NOT also
     // appear as a duplicate generic attention row.
     func testAttentionDedupedByInboxAndApprovals() {
