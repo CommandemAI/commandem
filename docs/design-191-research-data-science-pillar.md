@@ -3,7 +3,7 @@ mission_id: m-c5a6035c
 ---
 # Phase 191 design: research and data-science pillar
 
-Status: In progress
+Status: Complete
 
 ## Product boundary
 
@@ -118,3 +118,12 @@ The completed pilot and preregistered tool-loop study remain separate records:
 `docs/research-pilot-status.md` and `docs/tool-loop-arm-design.md`. Their frozen
 protocols and results should not be silently rewritten as this product design
 evolves.
+
+## Closure
+
+Mission 191 is complete at its stated product boundary: binary cross-project
+collection and inference, exact provenance, worktree-safe repository identity,
+and reproducibility health are shipped and locally verified. Continuous
+endpoints, commit-hook enforcement, or a new meta-analysis recipe require a
+concrete study and separate Mission; leaving them outside this boundary avoids
+claiming statistical methods before a product need defines their contract.

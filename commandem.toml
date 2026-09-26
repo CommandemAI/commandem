@@ -2238,7 +2238,7 @@ unit_kind = "task"
   id = "m-c5a6035c"
   design = "docs/design-191-research-data-science-pillar.md"
   title = "Research and data-science pillar: cross-run inference and reproducibility"
-  status = "now"
+  status = "done"
   note = "The linked phase design owns the editable product boundary and remaining cross-run collection, reproducibility-enforcement, and recipe plan. Shipped evidence stays in phase comments and fixed study artifacts; automatic harvesting, continuous metrics, and research-health enforcement remain open."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
@@ -2266,6 +2266,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 fleet-collection rung shipped in 3f4426ff. Trigger: single-manifest inference required manual copies and could overstate cross-project evidence. Live evidence convicted two mechanisms before landing: one malformed manifest aborted discovery, and 21 registered linked worktrees repeated repositories as independent samples. The collector now identifies repositories by Git common directory, namespaces run/unit/pair IDs by project, pools only matching metric/arms/pairing/unit/hypothesis/threshold/stopping contracts, preserves project/path/SHA-256/model/failure/exclusion provenance, and reports conflicts, invalid manifests, invalid suites, pending declarations, and worktree aliases explicitly. Verified by fleet fixtures, go test ./... -count=1, go vet ./..., and a live 10-suite smoke. Reproducibility enforcement, producing-run references, continuous metrics, and recipes remain open, so Mission 191 stays now."
     at = "2026-09-26T16:15:08Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 CLOSED. Cross-project binary collection landed in 3f4426ff and reproducibility enforcement in 17db1518. Proven: compatible fleet fixtures pool while incompatible contracts are refused; linked worktrees are aliases rather than independent samples; malformed projects do not blank healthy evidence; paired and unpaired reports retain units, exclusions, intervals and power limits; project-qualified cells join producing run/unit/pair/model/source records to exact source hashes; all six reproducibility rules have red/green coverage and reasoned opt-outs remain visible. Validation: go test ./... -count=1 and go vet ./... passed after each rung; live fleet/index/health smokes exposed and preserved existing malformed, drifted, and native-schema limitations. Existing research recipe family already covers the convenience rung. Continuous endpoints and stronger hook enforcement are separate work only when a concrete study defines them."
+    at = "2026-09-26T16:23:55Z"
 
 [[mission]]
   id = "m-09bddf9a"
