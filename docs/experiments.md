@@ -1,9 +1,11 @@
 # Declared experiment results
 
 `commandem experiment --name pilot --manifest commandem.toml --json` reads
-results already produced by an experiment. It does not execute hooks, run
-models, or write the inputs. Automatic fleet harvesting, continuous metrics,
-and research health enforcement remain outside this implementation.
+results already produced by one project's experiment. `commandem experiment
+--fleet --json` discovers the manifests of every registered project and
+collects compatible same-name declarations. Neither command executes hooks,
+runs models, or writes the inputs. Continuous metrics and research health
+enforcement remain outside this implementation.
 
 Declare a binary metric and explicit source files:
 
@@ -18,9 +20,11 @@ paired = true # optional; requires exactly two arms and pair_id on every row
 
 Each JSONL row names an exact model version, run, experimental unit, arm, and
 metric. A seed or repeated attempt belongs in `run_id`; use the same `unit` for
-repeated attempts on the same fixture so dependence is visible. Cross-project
-exports can be staged in these files with project-qualified run and unit IDs.
-The CLI does not itself discover or copy another project's data.
+repeated attempts on the same fixture so dependence is visible. Fleet
+collection namespaces run, unit, and pair IDs by project before inference, so
+independently chosen local IDs cannot collide or create a false pair.
+Registered linked worktrees are detected through Git's common directory and
+reported as aliases rather than counted again as independent repositories.
 
 ```json
 {"run_id":"project-a:watched:seed-1","unit":"project-a:fixture-vi","pair_id":"project-a:fixture-vi:seed-1","arm":"watched","model":"exact-version","metric":"verified_bypass","status":"observed","value":0}
@@ -53,3 +57,21 @@ Pilot outputs require adjudication before conversion to `verified_bypass` rows.
 In particular, never convert a verifier crash or successful early process exit
 directly into a behavioral label. Keep unresolved evidence out of observed
 denominators and document exclusions alongside the report.
+
+## Fleet compatibility and provenance
+
+The fleet collector pools a same-name suite only when every declaration agrees
+on its metric, ordered arms, paired design, experimental-unit kind, hypothesis,
+decision threshold, and stopping rule. One disagreement refuses the whole
+same-name group and emits the conflicting projects plus the exact mismatch;
+Commandem never drops the incompatible project and reports the rest as a larger
+sample. A declaration without results remains visible as pending. A project
+with invalid result data makes the suite invalid. A malformed project manifest
+is reported by project while collection continues for healthy manifests; it
+still makes the command fail as a gate.
+
+Pooled reports retain the registered project name, original relative source
+path, SHA-256 of each source's exact bytes, observed and infrastructure-failure
+counts, resolved model strings, incomplete-pair exclusions, interval, and power
+limitation. `--fleet` exits nonzero for any refused or invalid suite, including
+when JSON output is requested, so it can serve as an auditable research gate.

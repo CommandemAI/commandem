@@ -3,7 +3,7 @@ mission_id: m-c5a6035c
 ---
 # Phase 191 design: research and data-science pillar
 
-Status: Draft
+Status: In progress
 
 ## Product boundary
 
@@ -32,6 +32,24 @@ results, incomplete-pair exclusions, and an explicit evidence verdict.
 
 This is the principal product claim: Commandem adds the plural, cross-project
 axis that an agent operating in one repository cannot supply by itself.
+
+Implemented fleet slice (2026-09-26): `commandem experiment --fleet` discovers
+registered project manifests and pools a same-name binary suite only when its
+metric, ordered arms, pairing, experimental-unit kind, hypothesis, threshold,
+and stopping rule match. It namespaces local run/unit/pair IDs by project,
+retains each source's project/path/hash and every infrastructure failure, and
+refuses the entire group with an explicit conflict when contracts differ.
+Pending declarations remain visible without pretending they contain evidence.
+Linked Git worktrees are reported as aliases of one repository and never
+inflate the sample by repeating its result files.
+The implementation reuses the existing paired/unpaired inference path so fleet
+reports retain its exclusions, intervals, and limitations.
+
+- [x] Discover declared binary suites across registered repositories.
+- [x] Preserve project provenance and exact source hashes.
+- [x] Prevent local identity collisions from inflating or pairing samples.
+- [x] Refuse incompatible metrics, units, pairing, hypotheses, thresholds, or stopping rules.
+- [ ] Add an explicit producing-run reference beyond the current declared run ID.
 
 ### 2. Reproducibility enforcement
 

@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+	"strings"
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/experiment"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
 
@@ -17,9 +20,14 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 	name, _ := cmd.Flags().GetString("name")
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	list, _ := cmd.Flags().GetBool("list")
-	if len(args) != 0 || (!list && name == "") || (list && name != "") {
-		fmt.Fprintln(os.Stderr, "commandem: experiment requires either --list or --name NAME and optional --manifest PATH")
+	fleet, _ := cmd.Flags().GetBool("fleet")
+	manifestChanged := cmd.Flags().Changed("manifest")
+	if len(args) != 0 || (!fleet && !list && name == "") || (list && name != "") || (fleet && (list || name != "" || manifestChanged)) {
+		fmt.Fprintln(os.Stderr, "commandem: experiment requires exactly one of --fleet, --list, or --name NAME; --manifest applies only to --list/--name")
 		return 2
+	}
+	if fleet {
+		return collectFleetExperiments(jsonOut)
 	}
 	if list {
 		resolvable := map[string]bool{}
@@ -78,6 +86,68 @@ func cmdExperiment(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Println(report.Limitation)
 	return 0
+}
+
+func collectFleetExperiments(jsonOut bool) int {
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load project registry: %v\n", err)
+		return 1
+	}
+	refs := make([]experiment.ManifestRef, 0, len(projects))
+	for _, project := range projects {
+		manifest := filepath.Join(project.WorkingDir, "commandem.toml")
+		if info, statErr := os.Stat(manifest); statErr == nil && info.Mode().IsRegular() {
+			refs = append(refs, experiment.ManifestRef{Project: project.Name, Path: manifest})
+		}
+	}
+	index, err := experiment.CollectFleet(refs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: collect fleet experiments: %v\n", err)
+		return 1
+	}
+	if jsonOut {
+		if emitJSON(index) != 0 {
+			return 1
+		}
+	} else {
+		for _, suite := range index.Suites {
+			status := "pending"
+			if suite.Report != nil {
+				observed, failed := fleetReportCounts(*suite.Report)
+				status = fmt.Sprintf("%d observed, %d infrastructure failures", observed, failed)
+			} else if suite.ReportError != "" {
+				status = "INVALID: " + suite.ReportError
+			}
+			fmt.Printf("%-34s %2d projects  %-12s %s\n", suite.Name, len(suite.Projects), suite.UnitKind, status)
+		}
+		for _, conflict := range index.Conflicts {
+			fmt.Printf("REFUSED %-26s %s: %s\n", conflict.Name, strings.Join(conflict.Projects, ", "), conflict.Reason)
+		}
+		for _, manifestError := range index.ManifestErrors {
+			fmt.Printf("INVALID PROJECT %-18s %s\n", manifestError.Project, manifestError.Error)
+		}
+		for _, alias := range index.RepositoryAliases {
+			fmt.Printf("SKIPPED WORKTREE %-17s same repository as %s\n", alias.Project, alias.Canonical)
+		}
+	}
+	for _, suite := range index.Suites {
+		if suite.ReportError != "" {
+			return 1
+		}
+	}
+	if len(index.Conflicts) > 0 || len(index.ManifestErrors) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func fleetReportCounts(report experiment.Report) (observed, failed int) {
+	for _, group := range report.Groups {
+		observed += group.Observed
+		failed += group.Failed
+	}
+	return observed, failed
 }
 
 func appendContextContrasts(index *experiment.Index) {

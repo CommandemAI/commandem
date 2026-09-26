@@ -1548,11 +1548,12 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", 1000, "With --run: maximum output tokens.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRoute),
-		leafCobra("experiment", "Summarize declared binary experiment results without running models or hooks.",
+		leafCobra("experiment", "Summarize project or fleet binary experiment results without running models or hooks.",
 			func(fs *pflag.FlagSet) {
 				fs.String("manifest", "commandem.toml", "Manifest declaring the experiment and relative results files.")
 				fs.String("name", "", "Declared experiment name (required).")
 				fs.Bool("list", false, "List every declared suite with protocol drift, cells, decisions, and Replay links.")
+				fs.Bool("fleet", false, "Collect compatible same-name declarations across every registered project; refuse protocol conflicts.")
 				fs.Bool("json", false, "Emit counts, source hashes, and descriptive intervals.")
 			}, cmdExperiment),
 		withLong(leafCobra("measure [all|directives|recipes|seeds|brief]",
