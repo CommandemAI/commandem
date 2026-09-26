@@ -34,16 +34,18 @@ type StreamResult struct {
 	UsageReported bool
 }
 
-// StreamChat runs one OpenAI-compatible streaming turn. The caller owns
-// conversation retention and cancellation; this function owns credential
-// resolution, bounded SSE parsing, and response redaction.
+// StreamChat runs one streaming turn through the profile's declared protocol.
+// The caller owns conversation retention and cancellation; this function owns
+// credential resolution, bounded SSE parsing, and response redaction.
 func StreamChat(ctx context.Context, p Profile, model string, messages []ChatMessage,
+	onDelta func(StreamDelta)) (StreamResult, error) {
+	return streamChat(ctx, p, model, messages, 4096, onDelta)
+}
+
+func streamChat(ctx context.Context, p Profile, model string, messages []ChatMessage, maxTokens int,
 	onDelta func(StreamDelta)) (StreamResult, error) {
 	if err := p.Validate(); err != nil {
 		return StreamResult{}, err
-	}
-	if p.Family != "openai-compatible" {
-		return StreamResult{}, errors.New("profile chat currently supports only openai-compatible profiles")
 	}
 	if model == "" || model == "default" {
 		model = p.DefaultModel
@@ -55,6 +57,20 @@ func StreamChat(ctx context.Context, p Profile, model string, messages []ChatMes
 	if err != nil {
 		return StreamResult{}, err
 	}
+	switch p.Family {
+	case "openai-compatible":
+		return streamOpenAIChat(ctx, p, key, model, messages, onDelta)
+	case "anthropic":
+		return streamAnthropicChat(ctx, p, key, model, messages, maxTokens, onDelta)
+	case "gemini":
+		return streamGeminiChat(ctx, p, key, model, messages, maxTokens, onDelta)
+	default:
+		return StreamResult{}, errors.New("unsupported provider protocol family")
+	}
+}
+
+func streamOpenAIChat(ctx context.Context, p Profile, key, model string, messages []ChatMessage,
+	onDelta func(StreamDelta)) (StreamResult, error) {
 	body, err := json.Marshal(map[string]any{
 		"model": model, "messages": messages, "stream": true,
 	})
