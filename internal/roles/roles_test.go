@@ -67,6 +67,19 @@ func TestRolesParseEffort(t *testing.T) {
 	}
 }
 
+func TestRolesParseAPIProfileAgent(t *testing.T) {
+	got, err := Parse("api:TeamCase/vendor/model")
+	if err != nil || got != (Binding{Agent: "api:TeamCase", Model: "vendor/model"}) {
+		t.Fatalf("Parse API profile = %+v, %v", got, err)
+	}
+	if _, err := Parse("api:bad name/model"); err == nil {
+		t.Fatal("accepted invalid API profile agent")
+	}
+	if _, err := Parse("api:TeamCase/model@high"); err == nil {
+		t.Fatal("accepted non-portable effort for API profile")
+	}
+}
+
 func TestRolesParseAccountBinding(t *testing.T) {
 	value := "codex/gpt-5-codex@high;account=work;fallback=personal"
 	got, err := Parse(value)

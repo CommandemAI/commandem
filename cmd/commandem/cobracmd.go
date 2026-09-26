@@ -754,9 +754,10 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude runs since that gate passed; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain references work on macOS, while chat integration remains pending.",
+		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")
+				fs.StringP("output", "o", "", "Write provider export to this file (0600); empty or - writes stdout.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")
 				fs.String("url", "", "API base URL, including /v1 when required (add).")
 				fs.String("credential-ref", "", "Environment variable name or keychain:item, never a secret (add; empty for unauthenticated servers).")
