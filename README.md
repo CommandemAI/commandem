@@ -70,6 +70,34 @@ early but real, and the tool I use daily.
 
 **Dispatch, not just status.** Open any project in Claude, VS Code, or Terminal with one command. Run/stop project commands. Enqueue agent tasks. The CLI answers "what should I do next?" and then does it.
 
+## Token tiering
+
+Commandem binds four roles—super, worker, research, and trivial—to an agent,
+model, effort, and optional Profile. Task preferences choose which role plans,
+reviews, implements, or researches; explicit per-run choices still win. The
+Agents & Models settings pane edits the same global or per-project bindings
+shown by `commandem roles`. Optional delegation enforcement keeps a super model
+in planning/review while a worker edits. `commandem hooks --install` extends
+that gate to raw Claude sessions without replacing unrelated hooks.
+
+The first seven-day receipt window ended 2026-09-26. It contains 225 unattended
+runs and 140 automatic demotions, but every receipt is attributed to the worker
+role; there are no super/research comparison groups. Reported rows contain
+98,312,610 input and 470,860 output tokens, while 113 of 225 runs have no token
+reporting. The sum of recorded costs is $185.44 across 179 runs; 46 costs are
+unknown. Delegated edits and escalations are both zero. This proves the routing
+and attribution operated at scale and that conservative demotion fired. It does
+**not** estimate token or dollar savings: the window has no role counterfactual,
+and missing usage cannot be treated as zero. The aggregate, including the exact
+commands, is committed at
+[docs/data-token-tiering-week-2026-09-26.json](docs/data-token-tiering-week-2026-09-26.json).
+
+```bash
+commandem roles --json
+commandem queue --receipts --period 168h --group-by role --json
+commandem usage --fleet --json   # by_role, demotions, escalations, delegated edits
+```
+
 ## Measured, not stockpiled
 
 Every agent tool ships "skills" — directives, recipes, prompts, memory — and

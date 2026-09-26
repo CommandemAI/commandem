@@ -8,16 +8,17 @@ Phase 497. Architect: fable (design only). Builder: codex via the product
 chain, in the order of the task sections below. Audit: fable, after each
 landing.
 
-Implementation status (2026-09-19): sections 1-6 and the raw-session escape
-hatch are implemented. `commandem hooks --install` now merges the tiering
+Implementation status (2026-09-26): complete. Sections 1-6 and the raw-session escape
+hatch are implemented. `commandem hooks --install` merges the tiering
 PreToolUse entry into `~/.claude/settings.json`, `--status` inspects it, and
 `--uninstall` removes only Commandem's entry. The mutation preserves unrelated
 settings and hooks, refuses malformed JSON rather than replacing it, writes
 atomically at mode 0600, refreshes a stale executable path idempotently, and is
 blocked inside unattended agent runs. A raw session prepares the same exclusive
-worker definition on its first denied edit. The remaining release item is the
-evidence-based README section after a week of `by_role` receipts; no savings
-claim is made before that evidence exists.
+worker definition on its first denied edit. The first seven-day receipt report
+is now published in the README and as a fixed aggregate artifact. Its 225 rows
+all carry the worker role, with 140 demotions and no comparison role, so it
+supports routing/attribution operation but deliberately makes no savings claim.
 
 ## Trigger
 

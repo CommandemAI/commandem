@@ -907,10 +907,11 @@ Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events 
 
 ### `commandem experiment`
 
-Summarize declared binary experiment results without running models or hooks.
+Summarize project or fleet binary experiment results without running models or hooks.
 
 | flag | meaning |
 |---|---|
+| `--fleet` | Collect compatible same-name declarations across every registered project; refuse protocol conflicts. |
 | `--json` | Emit counts, source hashes, and descriptive intervals. |
 | `--list` | List every declared suite with protocol drift, cells, decisions, and Replay links. |
 | `--manifest` | Manifest declaring the experiment and relative results files. |
@@ -1102,7 +1103,7 @@ List queued/in-flight/finished runner runs.
 
 | flag | meaning |
 |---|---|
-| `--group-by` | With --receipts: comma list of agent,account,model,effort to group into a summary table instead of the flat list. |
+| `--group-by` | With --receipts: comma list of role,agent,account,model,effort to group into a summary table instead of the flat list. |
 | `--json` | Emit machine-readable JSON. |
 | `--md` | With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run). |
 | `--period` | With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time. |

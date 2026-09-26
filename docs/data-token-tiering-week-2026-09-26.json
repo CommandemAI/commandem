@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-09-26T16:25:03Z",
+  "period": "168h",
+  "commands": [
+    "commandem queue --receipts --period 168h --group-by role --json",
+    "commandem usage --fleet --json"
+  ],
+  "economics": {
+    "runs": 225,
+    "cost_usd_reported_sum": 185.44281819999998,
+    "cost_reported_runs": 179,
+    "cost_unknown_runs": 46,
+    "turns": 449,
+    "input_tokens_reported_sum": 98312610,
+    "output_tokens_reported_sum": 470860,
+    "token_reported_runs": 112,
+    "token_unknown_runs": 113,
+    "duration_s": 15430,
+    "completed": 22,
+    "verify_fails": 7,
+    "quota_exhausted": 8
+  },
+  "by_role": [
+    {
+      "role": "worker",
+      "attribution": "complete",
+      "runs": 225,
+      "cost_usd_reported_sum": 185.44281819999998,
+      "cost_reported_runs": 179,
+      "cost_unknown_runs": 46,
+      "turns": 449,
+      "input_tokens_reported_sum": 98312610,
+      "output_tokens_reported_sum": 470860,
+      "token_reported_runs": 112,
+      "token_unknown_runs": 113
+    }
+  ],
+  "routing_events": {
+    "demotions": 140,
+    "escalations": 0,
+    "delegated_edits": 0
+  },
+  "claim": "The role router and receipt attribution operated for one week, and conservative demotion fired. This single-role observational window cannot estimate token or dollar savings.",
+  "limitations": [
+    "Every observed receipt is attributed to worker, so no between-role comparison or counterfactual exists.",
+    "Token fields are missing for 113 of 225 receipts; cost fields are missing for 46 of 225 receipts.",
+    "Reported token and cost sums cover only rows whose provider exposed those values; missing values are not zeros.",
+    "Receipts are operational observations, not randomized assignments."
+  ]
+}

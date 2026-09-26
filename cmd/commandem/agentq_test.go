@@ -163,9 +163,9 @@ func TestHumanizeDur(t *testing.T) {
 
 func receiptGroupFixture() []agents.Receipt {
 	return []agents.Receipt{
-		{Project: "a", Agent: "claude", Account: "default", Model: "sonnet", Effort: "high", Reason: "done", Turns: 3, CostUSD: 0.50, InTokens: 100, OutTokens: 20},
-		{Project: "b", Agent: "claude", Account: "work", Model: "opus", Effort: "high", Reason: "verified", Turns: 5, CostUSD: 1.50, InTokens: 200, OutTokens: 40},
-		{Project: "c", Agent: "codex", Account: "default", Model: "gpt-5", Effort: "low", Reason: "max-turns", Turns: 10, CostUSD: 2.00},
+		{Project: "a", Role: "worker", Agent: "claude", Account: "default", Model: "sonnet", Effort: "high", Reason: "done", Turns: 3, CostUSD: 0.50, InTokens: 100, OutTokens: 20},
+		{Project: "b", Role: "super", Agent: "claude", Account: "work", Model: "opus", Effort: "high", Reason: "verified", Turns: 5, CostUSD: 1.50, InTokens: 200, OutTokens: 40},
+		{Project: "c", Role: "worker", Agent: "codex", Account: "default", Model: "gpt-5", Effort: "low", Reason: "max-turns", Turns: 10, CostUSD: 2.00},
 	}
 }
 
@@ -196,7 +196,7 @@ func TestGroupReceipts(t *testing.T) {
 	if claude.InputTokens != 300 || claude.OutputTokens != 60 || claude.TokenUnknownRuns != 0 {
 		t.Errorf("claude token rollup wrong: %+v", claude)
 	}
-	if claude.Account != "" || claude.Model != "" || claude.Effort != "" {
+	if claude.Role != "" || claude.Account != "" || claude.Model != "" || claude.Effort != "" {
 		t.Errorf("unselected fields should stay zero-valued: %+v", claude)
 	}
 	if codex.Runs != 1 || codex.Completed != 0 { // max-turns is incomplete
@@ -212,6 +212,11 @@ func TestGroupReceipts(t *testing.T) {
 			t.Errorf("group by agent,model should split every row: %+v", g)
 		}
 	}
+
+	byRole := groupReceipts(rs, []string{"role"})
+	if len(byRole) != 2 || byRole[0].Role != "super" || byRole[0].Runs != 1 || byRole[1].Role != "worker" || byRole[1].Runs != 2 {
+		t.Fatalf("group by role = %+v", byRole)
+	}
 }
 
 func TestGroupReceiptsNamesLegacyUnknownAttribution(t *testing.T) {
@@ -220,7 +225,7 @@ func TestGroupReceiptsNamesLegacyUnknownAttribution(t *testing.T) {
 		t.Fatalf("groups = %+v", groups)
 	}
 	g := groups[0]
-	if g.Agent != unknownReceiptDimension || g.Account != unknownReceiptDimension ||
+	if g.Role != unknownReceiptDimension || g.Agent != unknownReceiptDimension || g.Account != unknownReceiptDimension ||
 		g.Model != unknownReceiptDimension || g.Effort != unknownReceiptDimension || g.Attribution != "unknown" {
 		t.Fatalf("legacy attribution was not named honestly: %+v", g)
 	}
@@ -236,8 +241,9 @@ func TestParseReceiptGroupBy(t *testing.T) {
 		wantErr bool
 	}{
 		{in: "agent", want: []string{"agent"}},
+		{in: "role", want: []string{"role"}},
 		{in: "agent,model", want: []string{"agent", "model"}},
-		{in: " agent , account , model , effort ", want: []string{"agent", "account", "model", "effort"}},
+		{in: " role, agent , account , model , effort ", want: []string{"role", "agent", "account", "model", "effort"}},
 		{in: "bogus", wantErr: true},
 		{in: "agent,bogus", wantErr: true},
 		{in: "", wantErr: true},

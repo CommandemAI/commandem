@@ -1213,7 +1213,7 @@ func filterReceiptsSince(receipts []agents.Receipt, cutoff time.Time) []agents.R
 
 // receiptGroupFields is the set of dimensions `queue --receipts --group-by`
 // accepts, in the order they compose a group key/label.
-var receiptGroupFields = []string{"agent", "account", "model", "effort"}
+var receiptGroupFields = []string{"role", "agent", "account", "model", "effort"}
 
 // parseReceiptGroupBy splits a comma list (e.g. "agent,model") and validates
 // each field against receiptGroupFields.
@@ -1248,6 +1248,7 @@ func parseReceiptGroupBy(s string) ([]string, error) {
 // grouping by "agent" alone merges across every account/model/effort) plus
 // the same economics rollup receiptEconomics reports at the top level.
 type receiptGroup struct {
+	Role        string `json:"role,omitempty"`
 	Agent       string `json:"agent,omitempty"`
 	Account     string `json:"account,omitempty"`
 	Model       string `json:"model,omitempty"`
@@ -1276,11 +1277,12 @@ func groupReceipts(receipts []agents.Receipt, fields []string) []receiptGroup {
 	for _, f := range fields {
 		has[f] = true
 	}
-	type key struct{ agent, account, model, effort string }
+	type key struct{ role, agent, account, model, effort string }
 	order := make([]key, 0)
 	buckets := make(map[key]*receiptGroup)
 	for _, r := range receipts {
 		k := key{
+			role:    selectedReceiptDimension(r.Role, has["role"]),
 			agent:   selectedReceiptDimension(r.Agent, has["agent"]),
 			account: selectedReceiptDimension(r.Account, has["account"]),
 			model:   selectedReceiptDimension(r.Model, has["model"]),
@@ -1289,11 +1291,11 @@ func groupReceipts(receipts []agents.Receipt, fields []string) []receiptGroup {
 		g, ok := buckets[k]
 		if !ok {
 			attribution := "complete"
-			if k.agent == unknownReceiptDimension || k.account == unknownReceiptDimension ||
+			if k.role == unknownReceiptDimension || k.agent == unknownReceiptDimension || k.account == unknownReceiptDimension ||
 				k.model == unknownReceiptDimension || k.effort == unknownReceiptDimension {
 				attribution = "unknown"
 			}
-			g = &receiptGroup{Agent: k.agent, Account: k.account, Model: k.model, Effort: k.effort, Attribution: attribution}
+			g = &receiptGroup{Role: k.role, Agent: k.agent, Account: k.account, Model: k.model, Effort: k.effort, Attribution: attribution}
 			buckets[k] = g
 			order = append(order, k)
 		}
@@ -1301,6 +1303,9 @@ func groupReceipts(receipts []agents.Receipt, fields []string) []receiptGroup {
 	}
 	sort.Slice(order, func(i, j int) bool {
 		a, b := order[i], order[j]
+		if a.role != b.role {
+			return a.role < b.role
+		}
 		if a.agent != b.agent {
 			return a.agent < b.agent
 		}
@@ -1333,10 +1338,10 @@ func printReceiptGroups(receipts []agents.Receipt, fields []string, spec string,
 	fmt.Printf("Execution economics grouped by %s: %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete\n\n",
 		spec, e.Runs, e.CostUSD, e.Turns, humanizeDur(e.DurationS), e.Completed, e.Runs-e.Completed)
 	for _, g := range groups {
-		label := fmt.Sprintf("%s / %s / %s / %s",
-			firstNonEmpty(g.Agent, "-"), firstNonEmpty(g.Account, "-"),
+		label := fmt.Sprintf("%s / %s / %s / %s / %s",
+			firstNonEmpty(g.Role, "-"), firstNonEmpty(g.Agent, "-"), firstNonEmpty(g.Account, "-"),
 			firstNonEmpty(g.Model, "-"), firstNonEmpty(g.Effort, "-"))
-		fmt.Printf("  %-40s · %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete",
+		fmt.Printf("  %-52s · %d runs · ~$%.2f · %d turns · %s · %d completed, %d incomplete",
 			label, g.Runs, g.CostUSD, g.Turns, humanizeDur(g.DurationS), g.Completed, g.Runs-g.Completed)
 		if g.TokenReportedRuns > 0 {
 			fmt.Printf(" · %d in/%d out tokens", g.InputTokens, g.OutputTokens)
