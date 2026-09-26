@@ -8703,4 +8703,13 @@ unit_kind = "task"
   note = "Done 2026-09-26 (1cc4442b). Trigger: the complete debug suite rendered every expected snapshot, then ./menubar/build.sh release failed because Snapshot.swift called installLocalCatalogFixture while that seam existed only under DEBUG. Mechanism: supported release snapshot mode and its fixture API had incompatible compile guards. Change: keep the narrow process-local catalog setter in every configuration; it remains called only by the explicit snapshot renderer and changes no credentials or persistent state. Effect: the exact staged patch passed the 1,716-test Swift hook with the snapshot corpus, and the optimized build compiled, wrapped, passed the architecture gate, and ad-hoc signed. Existing unrelated compiler warnings remain outside this Mission."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+[[mission]]
+  id = "m-c2fca112"
+  design = "docs/design-581-session-graph-swift6.md"
+  title = "Make session graph layout safe for Swift 6 concurrency"
+  status = "done"
+  note = "Done 2026-09-26 (df40cc13). Trigger: the canonical optimized build warned that SessionGraphCanvas.layout was main-actor isolated while called from Task.detached, a warning the compiler says becomes an error in Swift 6 mode. Mechanism: SwiftUI View isolation implicitly actor-bound an otherwise pure deterministic force-layout function. Change: declare the layout nonisolated, make node and edge values Sendable, and remove adjacent false mutation. Effect: a focused test invokes layout from Task.detached and proves repeatability plus bounded geometry; the exact staged patch passed the complete 1,717-test Swift hook with 32 intentional skips and zero failures; the optimized bundle compiled, wrapped, passed architecture checks, and signed; the retained release log contains none of the convicted actor or immutable-variable diagnostics. Graph algorithm and visuals are unchanged."
+  campaign = "Reach native parity across every surface"
+  issue = 0
 # <<< commandem roadmap <<<

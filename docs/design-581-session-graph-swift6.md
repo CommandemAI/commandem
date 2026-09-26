@@ -1,5 +1,5 @@
 ---
-mission_id: m-b4735dd2
+mission_id: m-c2fca112
 ---
 # Mission 581 — Swift 6-safe session graph layout
 
