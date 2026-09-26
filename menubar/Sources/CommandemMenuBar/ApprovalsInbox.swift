@@ -18,6 +18,8 @@ struct ApprovalsInboxView: View {
                 Spacer()
                 if !model.pendingApprovals.isEmpty {
                     Button("Deny all") { decideAll(allow: false) }
+                }
+                if model.pendingApprovals.contains(where: { $0.kind != "cap" }) {
                     Button("Allow all") { decideAll(allow: true) }
                 }
                 Button("Done") { dismiss() }
@@ -56,7 +58,8 @@ struct ApprovalsInboxView: View {
     // decideAll answers every pending approval at once. Optimistic clear;
     // the next `approvals` stream event reconciles the authoritative list.
     private func decideAll(allow: Bool) {
-        let items = model.pendingApprovals
+        let items = allow ? model.pendingApprovals.filter { $0.kind != "cap" }
+                          : model.pendingApprovals
         for a in items {
             CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
         }
@@ -79,6 +82,11 @@ private struct ApprovalCard: View {
                     .foregroundStyle(.secondary)
                 Text(item.tool)
                     .font(.body.weight(.semibold))
+                if item.kind == "cap" {
+                    Text("Touch ID required")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(StatusPalette.bad)
+                }
                 Spacer()
             }
             if !item.preview.isEmpty {
@@ -115,7 +123,7 @@ private struct ApprovalCard: View {
                 Button("Deny", role: .destructive) { decide(allow: false) }
                     .keyboardShortcut(.cancelAction)
                     .tint(StatusPalette.bad)
-                Button("Allow") { decide(allow: true) }
+                Button(item.kind == "cap" ? "Touch ID…" : "Allow") { decide(allow: true) }
                     .buttonStyle(.borderedProminent)
             }
         }
@@ -135,7 +143,9 @@ private struct ApprovalCard: View {
         // Optimistic removal so the card vanishes immediately; the next
         // stream `approvals` event reconciles the authoritative list.
         model.pendingApprovals.removeAll { $0.id == item.id }
-        model.flash("\(allow ? "Allowed" : "Denied") \(item.tool) in \(item.project)")
+        let action = allow && item.kind == "cap" ? "Requested Touch ID for" :
+            (allow ? "Allowed" : "Denied")
+        model.flash("\(action) \(item.tool) in \(item.project)")
     }
 
     // always records a standing always-allow at the chosen scope and clears

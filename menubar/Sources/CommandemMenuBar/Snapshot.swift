@@ -1541,6 +1541,9 @@ enum Snapshot {
             i % 2 == 0 ? "+ let refreshed\(i) = true" : "- let stale\(i) = false"
         }.joined(separator: "\n")
         m.pendingApprovals = [
+            ApprovalItem(id: "cap-a3", project: "release", tool: "CapBroker",
+                         preview: "git push origin main",
+                         diff: nil, pattern: nil, kind: "cap"),
             ApprovalItem(id: "a1", project: "api", tool: "Edit",
                          preview: "worker.go: swap the retry backoff",
                          diff: approvalDiff, pattern: "Edit(worker.go)", kind: "gate"),

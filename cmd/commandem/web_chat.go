@@ -469,7 +469,15 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		http.Error(w, `{"error":"this request supports one-time approval only"}`, http.StatusBadRequest)
 		return
 	}
-	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern); err != nil {
+	timeout := 3 * time.Second
+	if e.Kind == "cap" {
+		if d.Scope != "" {
+			http.Error(w, `{"error":"CapBroker requests are exact-command, one-use approvals"}`, http.StatusBadRequest)
+			return
+		}
+		timeout = 90 * time.Second
+	}
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, timeout); err != nil {
 		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
 		return
 	}

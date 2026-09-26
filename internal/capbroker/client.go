@@ -10,11 +10,11 @@ import (
 	"time"
 )
 
-// ErrNoBroker is returned by Call when the run has no cap broker (COMMANDEM_CAP_
-// SOCK unset) -- i.e. the run was not started with a --cap grant. The caller
-// (`cap exec`) turns this into the pause-and-page path in phase 2; in phase 1
-// it is a clean "no grant; start the run with --cap" refusal.
-var ErrNoBroker = errors.New("capbroker: no broker for this run (start the run with --cap)")
+// ErrNoBroker is returned by Call when the process is outside an unattended
+// run (COMMANDEM_CAP_SOCK unset) or its run supervisor is gone. Every current
+// autopilot run starts a zero-authority broker even without a --cap grant, so
+// an in-run ungranted request reaches the pause-and-page path instead.
+var ErrNoBroker = errors.New("capbroker: no broker for this process (run it under commandem autopilot)")
 
 // Call dials the run's broker (from COMMANDEM_CAP_SOCK/TOKEN in the env),
 // sends argv, and streams the response to out/errw, returning the exit code.

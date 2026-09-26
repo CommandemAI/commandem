@@ -128,7 +128,7 @@ struct MissionApprovalRow: View, Equatable {
     // standing grant may be offered on those cards, matching the chat card.
     static func standingGrantAllowed(_ a: ApprovalEntryJSON) -> Bool {
         let k = a.kind ?? ""
-        return k != "elevated" && k != "override"
+        return k != "elevated" && k != "override" && k != "cap"
     }
 
     // Heightened (per-call-only) requests render with the risk color the
@@ -136,7 +136,7 @@ struct MissionApprovalRow: View, Equatable {
     // zero risk affordance" finding.
     private var heightened: Bool {
         let k = approval.kind ?? ""
-        return k == "elevated" || k == "override"
+        return k == "elevated" || k == "override" || k == "cap"
     }
 
     private var expandable: Bool {
@@ -154,7 +154,8 @@ struct MissionApprovalRow: View, Equatable {
                     Text(a.project).font(Typography.projectNameCompact)
                     Text(a.tool).font(.caption).foregroundStyle(.secondary)
                     if heightened {
-                        Text((a.kind ?? "") == "override" ? "hard floor" : "elevated")
+                        Text((a.kind ?? "") == "cap" ? "Touch ID" :
+                             ((a.kind ?? "") == "override" ? "hard floor" : "elevated"))
                             .font(.caption2.weight(.semibold))
                             .foregroundStyle(StatusPalette.bad)
                     }
@@ -204,7 +205,7 @@ struct MissionApprovalRow: View, Equatable {
                     .menuStyle(.borderlessButton).fixedSize()
                     .help("Stop asking for exactly this pattern (writes policy, revisit with commandem policy)")
                 }
-                Button("Allow") { onDecide(true) }
+                Button((a.kind ?? "") == "cap" ? "Touch ID…" : "Allow") { onDecide(true) }
                     .controlSize(.small)
                 Button("Deny", role: .destructive) { onDecide(false) }
                     .controlSize(.small)

@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -27,8 +28,9 @@ import (
 
 // Broker is the supervisor-side authorization + mediated-exec server. It owns
 // the in-memory grants and the Unix socket the `cap exec` client dials. It is
-// created by the run supervisor (autopilot) AFTER the human ceremony mints the
-// initial grant, and dies with the run -- when it dies the socket dies, the
+// created by every run supervisor (autopilot), optionally seeded by grants a
+// spawn-time ceremony minted. A zero-grant broker can only page; it cannot
+// execute. The broker dies with the run -- when it dies the socket dies, the
 // grants vanish, and the hard floor is just the wall again (fail-closed;
 // design attack #8).
 type Broker struct {
@@ -41,6 +43,11 @@ type Broker struct {
 	workDir string
 	ln      net.Listener
 	pending map[string]PendingRequest
+	// decisionNonces route an owner click back to this supervisor. They convey
+	// no capability: Allow still has to complete a fresh Touch ID ceremony.
+	decisionNonces map[string]string
+	deciding       map[string]bool
+	authorize      func(Card) (*Grant, error)
 	// supervisorPID is the run's autopilot supervisor pid; a caller must have it
 	// in its parent chain (design attack #12: a concurrent run can't borrow this
 	// run's broker even holding the token, because its lineage traces to a
@@ -107,8 +114,10 @@ func New(runID, project, workDir string, seed []*Grant, supervisorPID int) (*Bro
 	b := &Broker{
 		grants: seed, sock: sp, token: hex.EncodeToString(tok),
 		runID: runID, project: project, workDir: workDir, ln: ln,
-		pending: make(map[string]PendingRequest), supervisorPID: supervisorPID,
-		now: time.Now,
+		pending: make(map[string]PendingRequest), decisionNonces: make(map[string]string),
+		deciding: make(map[string]bool), authorize: AuthorizeTouchID,
+		supervisorPID: supervisorPID,
+		now:           time.Now,
 	}
 	b.onEvent = func(ev AuditEvent) { appendAudit(ev) }
 	for _, g := range seed {
@@ -136,6 +145,8 @@ func (b *Broker) Close() {
 		ids = append(ids, id)
 	}
 	b.pending = make(map[string]PendingRequest)
+	b.decisionNonces = make(map[string]string)
+	b.deciding = make(map[string]bool)
 	b.mu.Unlock()
 	for _, id := range ids {
 		approvals.Remove(id)
@@ -161,8 +172,12 @@ func (b *Broker) emit(ev AuditEvent) {
 
 // request is the wire message from `cap exec`.
 type request struct {
-	Token string   `json:"token"`
-	Argv  []string `json:"argv"`
+	Type     string   `json:"type,omitempty"`
+	Token    string   `json:"token,omitempty"`
+	Argv     []string `json:"argv,omitempty"`
+	ID       string   `json:"id,omitempty"`
+	Decision string   `json:"decision,omitempty"`
+	Nonce    string   `json:"nonce,omitempty"`
 }
 
 // response is streamed back: output then a terminal frame with the exit code.
@@ -197,6 +212,10 @@ func (b *Broker) handle(conn net.Conn) {
 	enc := json.NewEncoder(conn)
 	var req request
 	if err := dec.Decode(&req); err != nil {
+		return
+	}
+	if req.Type == "decision" {
+		b.handleDecision(req, enc)
 		return
 	}
 	deny := func(reason string) {
@@ -291,6 +310,10 @@ func (b *Broker) publishPending(argv []string, now time.Time) (PendingRequest, e
 		return existing, nil
 	}
 	b.pending[p.ID] = p
+	nonceBytes := make([]byte, 16)
+	_, _ = rand.Read(nonceBytes)
+	nonce := hex.EncodeToString(nonceBytes)
+	b.decisionNonces[p.ID] = nonce
 	b.mu.Unlock()
 
 	preview := secrets.Apply(strings.Join(argv, " "))
@@ -303,15 +326,99 @@ func (b *Broker) publishPending(argv []string, now time.Time) (PendingRequest, e
 	}
 	if err := approvals.Write(approvals.Entry{
 		ID: p.ID, Project: p.Project, Tool: "CapBroker", Preview: preview,
-		Kind: "cap", OwnerPID: b.supervisorPID, CreatedAt: p.CreatedAt,
+		Kind: "cap", Socket: b.sock, Nonce: nonce,
+		OwnerPID: b.supervisorPID, CreatedAt: p.CreatedAt,
 		RunID: p.RunID, ArgvHash: p.ArgvHash, ExpiresAt: p.ExpiresAt,
 	}); err != nil {
 		b.mu.Lock()
 		delete(b.pending, p.ID)
+		delete(b.decisionNonces, p.ID)
 		b.mu.Unlock()
 		return PendingRequest{}, fmt.Errorf("could not publish approval request: %w", err)
 	}
 	return p, nil
+}
+
+func (b *Broker) handleDecision(req request, enc *json.Encoder) {
+	respond := func(ok bool, detail string) {
+		_ = enc.Encode(map[string]any{"ok": ok, "error": detail})
+	}
+	b.mu.Lock()
+	p, ok := b.pending[req.ID]
+	nonce := b.decisionNonces[req.ID]
+	validNonce := len(nonce) == len(req.Nonce) &&
+		subtle.ConstantTimeCompare([]byte(nonce), []byte(req.Nonce)) == 1
+	if !ok || !validNonce || p.Expired(b.now()) {
+		if ok && p.Expired(b.now()) {
+			delete(b.pending, req.ID)
+			delete(b.decisionNonces, req.ID)
+			delete(b.deciding, req.ID)
+			approvals.Remove(req.ID)
+		}
+		b.mu.Unlock()
+		respond(false, "CapBroker request is stale, expired, or has an invalid routing nonce")
+		return
+	}
+	if req.Decision == "deny" {
+		delete(b.pending, req.ID)
+		delete(b.decisionNonces, req.ID)
+		delete(b.deciding, req.ID)
+		b.mu.Unlock()
+		approvals.Remove(req.ID)
+		b.emit(AuditEvent{Event: "denied", RunID: b.runID,
+			Argv: prettyPattern(strings.Join(p.Argv, "\x00")), Detail: "owner denied pending request"})
+		respond(true, "")
+		return
+	}
+	if req.Decision != "allow" {
+		b.mu.Unlock()
+		respond(false, "CapBroker decision must be allow or deny")
+		return
+	}
+	if b.deciding[req.ID] {
+		b.mu.Unlock()
+		respond(false, "Touch ID ceremony is already in progress")
+		return
+	}
+	b.deciding[req.ID] = true
+	b.mu.Unlock()
+
+	card, cardErr := p.Card(b.now())
+	var grant *Grant
+	var authErr error
+	if cardErr == nil {
+		grant, authErr = b.authorize(card)
+	} else {
+		authErr = cardErr
+	}
+
+	b.mu.Lock()
+	current, stillPending := b.pending[req.ID]
+	stillSame := stillPending && current.ArgvHash == p.ArgvHash &&
+		b.decisionNonces[req.ID] == nonce && !current.Expired(b.now())
+	delete(b.deciding, req.ID)
+	delete(b.pending, req.ID)
+	delete(b.decisionNonces, req.ID)
+	if authErr == nil && grant != nil && stillSame {
+		if grant.Deadline.IsZero() || grant.Deadline.After(p.ExpiresAt) {
+			grant.Deadline = p.ExpiresAt
+		}
+		b.grants = append(b.grants, grant)
+	}
+	b.mu.Unlock()
+	approvals.Remove(req.ID)
+	if authErr != nil || grant == nil || !stillSame {
+		if authErr == nil {
+			authErr = errors.New("request expired or changed during Touch ID authorization")
+		}
+		b.emit(AuditEvent{Event: "denied", RunID: b.runID,
+			Argv: prettyPattern(strings.Join(p.Argv, "\x00")), Detail: authErr.Error()})
+		respond(false, "Touch ID authorization failed: "+authErr.Error())
+		return
+	}
+	b.emit(AuditEvent{Event: "minted", RunID: b.runID,
+		Argv: prettyPattern(strings.Join(p.Argv, "\x00")), Detail: p.ID, Factor: grant.Factor})
+	respond(true, "")
 }
 
 // execMediated runs argv with a hardened env and streams stdout/stderr back,

@@ -27,7 +27,9 @@ recorded here so the next auditor isn't misled:
   pinning on the card (the "✓sha256" in the sample card is aspirational);
   per-grant credential VAULTING (phase 1 brokered `aws`/`gcloud` use your
   AMBIENT creds for the exact authorized command, disclosed on the card);
-  phone/Secure-Enclave-over-network factor; pause-and-page queue.
+  phone/Secure-Enclave-over-network factor. Pause-and-page projection and the
+  local Touch ID decision wire are shipped; page-budget/cooldown and the final
+  adversarial end-to-end matrix remain pending.
 - **HONEST CEILING (unchanged):** even with Touch ID, this defends the confused/
   opportunistic agent, NOT a hostile same-uid agent that rewrites the helper
   binary or swaps the keychain item + the stored pubkey. That is the sandbox/
@@ -143,16 +145,25 @@ deterministic `kind=cap` entry in the shared approvals stream and tells the
 caller to retry the exact argv after review. The durable entry contains only a
 bounded, secret-redacted preview, the exact-argv hash, run/project identity,
 creation/expiry times, and owner liveness metadata. Exact argv remains in the
-supervisor's memory; broker token, approval socket/nonce, factor output,
-signature, Grant, and use counters are absent. Repeated exact requests reuse
-the same card, expiry and supervisor exit prune it, and broker shutdown removes
-it. The card is intentionally non-actionable until the next slice adds the
-supervisor-owned Touch ID decision wire.
+supervisor's memory; broker token, factor output, signature, Grant, and use
+counters are absent. Repeated exact requests reuse the same card, expiry and
+supervisor exit prune it, and broker shutdown removes it.
 
-The implementation is deliberately split: `PendingRequest` is the pure
-in-memory contract; the next slice projects it into the existing approvals
-stream and adds the supervisor-owned decision wire. This avoids teaching the
-durable registry how to mint authority.
+**Decision slice shipped 2026-09-26:** the projection now carries a distinct
+per-request routing nonce and the supervisor socket. That nonce can start a
+ceremony or deny the card, but cannot mint or execute anything. `Allow` calls
+the owning supervisor, which requires a fresh Touch ID / Secure Enclave
+signature and then holds one exact-argv use only in memory; the grant deadline
+is clamped to the original request expiry. Standing scopes are refused for
+`kind=cap`, and desktop/mobile surfaces label the action as Touch ID rather
+than ordinary Allow. Deny, failed/declined Touch ID, stale nonce, expiry during
+the prompt, broker exit, and owner-process death remove or invalidate the card
+without a grant. Phone approval still invokes Touch ID on the paired Mac; a
+phone Secure Enclave factor is a separate unfinished trust-root slice.
+
+The implementation stays deliberately split: `PendingRequest` is the pure
+in-memory contract, the approvals registry is routing/display only, and the
+supervisor alone owns the factor ceremony and in-memory grant.
 
 ### 2.4 The authorization mechanic
 

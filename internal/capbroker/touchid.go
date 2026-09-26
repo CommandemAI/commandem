@@ -3,6 +3,7 @@ package capbroker
 import (
 	"crypto/ecdsa"
 	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -117,6 +119,39 @@ func authorizeTouchID(msg []byte) error {
 		return fmt.Errorf("touch id sign (declined or unavailable): %w", err)
 	}
 	return verifyP256(pub, msg, strings.TrimSpace(string(out)))
+}
+
+// AuthorizeTouchID performs the only ceremony accepted for a pause-and-page
+// request. Unlike Authorize, it never falls back to a terminal passphrase: an
+// Allow click is routing, not authority, and must still be completed by a
+// fresh Secure Enclave signature backed by a live fingerprint.
+func AuthorizeTouchID(c Card) (*Grant, error) {
+	if err := ValidatePattern(c.Pattern); err != nil {
+		return nil, err
+	}
+	if !TouchIDEnrolled() {
+		return nil, errors.New("Touch ID is not enrolled or available")
+	}
+	if c.Nonce == "" {
+		n := make([]byte, 16)
+		_, _ = rand.Read(n)
+		c.Nonce = hex.EncodeToString(n)
+	}
+	if c.TTL <= 0 {
+		return nil, errors.New("capability card expired before Touch ID authorization")
+	}
+	renderCard(c, os.Stderr)
+	fmt.Fprintln(os.Stderr, "Authorize with Touch ID...")
+	if err := authorizeTouchID(cardMessage(c)); err != nil {
+		return nil, err
+	}
+	g := mkGrant(c, "touchid")
+	// mkGrant uses the current time. Preserve the card's remaining window and
+	// make an already elapsed window impossible even if the helper was slow.
+	if !g.Deadline.IsZero() && !g.Deadline.After(time.Now()) {
+		return nil, errors.New("capability card expired during Touch ID authorization")
+	}
+	return g, nil
 }
 
 // verifyP256 verifies an ECDSA-P256 signature (DER/ASN.1, over SHA-256 of msg,
