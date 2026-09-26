@@ -278,4 +278,48 @@ final class ChatQuotaHoldTests: XCTestCase {
         XCTAssertTrue(h.contains("(in 2h 13m)"))
         XCTAssertTrue(h.hasSuffix("hit 3x"))
     }
+
+    @MainActor
+    func testAutoContinueWaitsOnceForKnownResetThenDisarmsOnSecondRefusal() throws {
+        let logURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("autocontinue-quota-\(UUID().uuidString).jsonl")
+        AutoContinueOutcomeLog.pathOverride = logURL
+        var scheduled: (() -> Void)?
+        var resumed = 0
+        CommandemChat.autoContinueQuotaScheduler = { _, action in scheduled = action }
+        CommandemChat.autoContinueQuotaResumeProbe = { _ in resumed += 1 }
+        defer {
+            CommandemChat.autoContinueQuotaScheduler = nil
+            CommandemChat.autoContinueQuotaResumeProbe = nil
+            AutoContinueOutcomeLog.pathOverride = nil
+            try? FileManager.default.removeItem(at: logURL)
+        }
+
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let chat = CommandemChat()
+        chat.autoContinue = true
+        let originalBudget = chat.autoContinueRemaining
+        chat.rateLimit = .init(status: "rejected", type: "five_hour",
+                               resetsAt: now.addingTimeInterval(60), overage: false)
+
+        XCTAssertEqual(chat.handleAutoContinueQuotaReset(turnDidWork: false, now: now), .waiting)
+        XCTAssertEqual(chat.autoContinueRemaining, originalBudget,
+                       "waiting must not spend or erase the next continuation")
+        XCTAssertNotNil(chat.autoContinueQuotaResetAt)
+        XCTAssertNotNil(scheduled)
+
+        scheduled?() // fake clock reaches resets_at
+        XCTAssertEqual(resumed, 1, "the reset should re-enter the continuation gates exactly once")
+        XCTAssertNil(chat.autoContinueQuotaResetAt)
+        let firstLines = AutoContinueOutcomeLog.read()
+        XCTAssertEqual(firstLines.map(\.halt_reason), ["quota", nil])
+        XCTAssertEqual(firstLines.last?.resumed_after, "quota")
+
+        chat.rateLimit = .init(status: "rejected", type: "five_hour",
+                               resetsAt: now.addingTimeInterval(120), overage: false)
+        XCTAssertEqual(chat.handleAutoContinueQuotaReset(turnDidWork: false, now: now), .stopped)
+        XCTAssertEqual(chat.autoContinueRemaining, 0)
+        XCTAssertEqual(resumed, 1, "a second consecutive refusal must not schedule another resume")
+        XCTAssertTrue(chat.notice?.contains("second quota interruption") == true)
+    }
 }

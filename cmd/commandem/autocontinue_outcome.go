@@ -48,6 +48,8 @@ type AutoContinueOutcome struct {
 	NextTurn *AutoContinueNextTurn `json:"next_turn,omitempty"`
 	// HaltReason is set only on a halting line.
 	HaltReason string `json:"halt_reason,omitempty"`
+	// ResumedAfter is set on the separate wake record after a known pause.
+	ResumedAfter string `json:"resumed_after,omitempty"`
 }
 
 // AutoContinueNextTurn is the measured RESULT of a continuation -- the half

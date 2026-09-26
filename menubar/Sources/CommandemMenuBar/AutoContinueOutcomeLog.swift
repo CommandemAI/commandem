@@ -38,6 +38,9 @@ struct AutoContinueOutcome: Codable, Equatable {
     /// first or the turn failed.
     var next_turn: AutoContinueNextTurn?
     var halt_reason: String?
+    /// Set on the separate wake record when a paused continuation loop
+    /// re-enters its normal gates after a known provider reset.
+    var resumed_after: String?
     /// Length ONLY of an unparseable consult reply. Never its text: the reply
     /// is model output and the log is not a transcript.
     var consult_reply_len: Int?
@@ -46,7 +49,8 @@ struct AutoContinueOutcome: Codable, Equatable {
          composer: String, kind: String, state: String, turnDidWorkBefore: Bool,
          remaining: Int, decision: String, decisionSource: String,
          consultCostUSD: Double? = nil, haltReason: String? = nil,
-         consultReplyLen: Int? = nil, nextTurn: AutoContinueNextTurn? = nil) {
+         resumedAfter: String? = nil, consultReplyLen: Int? = nil,
+         nextTurn: AutoContinueNextTurn? = nil) {
         self.ts = ts
         self.project = project
         self.session_id = sessionID
@@ -61,6 +65,7 @@ struct AutoContinueOutcome: Codable, Equatable {
         self.consult_cost_usd = consultCostUSD
         self.next_turn = nextTurn
         self.halt_reason = haltReason
+        self.resumed_after = resumedAfter
         self.consult_reply_len = consultReplyLen
     }
 

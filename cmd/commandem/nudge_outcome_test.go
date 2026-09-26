@@ -98,3 +98,54 @@ func TestNudgeOutcomeLine(t *testing.T) {
 		t.Error("ts is empty")
 	}
 }
+
+// A watched nudge advertises a six-hour quota wait by default. Before Mission
+// 547's final slice that default was cosmetic: it applied only when the user
+// explicitly repeated --wait-quota. This fixture refuses once with a near
+// reset, succeeds on retry, and proves the shared outcome ledger records the
+// pause and wake without touching a provider.
+func TestNudgeWatchDefaultWaitResumesOnceAndRecordsCause(t *testing.T) {
+	dir := roleFixture(t, "")
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	t.Setenv("COMMANDEM_AGENT_MEM_MB", "0")
+	seedOwnedSession(t, home, dir, "role-fixture", "sess-owned", "I was interrupted while applying the migration.")
+
+	bin := filepath.Join(t.TempDir(), "claude-fixture")
+	state := filepath.Join(home, "nudge-quota-once")
+	argsLog := filepath.Join(home, "nudge-args")
+	reset := time.Now().Add(2 * time.Second).UTC().Format(time.RFC3339Nano)
+	script := "#!/bin/sh\n" +
+		"printf '%s\\n' \"$*\" >> '" + argsLog + "'\n" +
+		"case \" $* \" in *\" --resume sess-owned \"*) ;; *) printf '%s\\n' 'claude fixture 1.0'; exit 0;; esac\n" +
+		"if [ ! -f '" + state + "' ]; then\n" +
+		"  : > '" + state + "'\n" +
+		"  printf '%s\\n' '{\"type\":\"result\",\"is_error\":true,\"result\":\"usage limit; resets at " + reset + "\"}'\n" +
+		"else\n" +
+		"  printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"result\":\"continued after reset\",\"session_id\":\"sess-owned\"}'\n" +
+		"fi\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	if code, out, diag := roleVerb(t, "nudge", "role-fixture", "--yes", "--watch", "--max-turns", "1"); code != 0 {
+		t.Fatalf("exit %d: %s %s", code, out, diag)
+	}
+	got := readAutoContinueOutcomes(0)
+	if len(got) != 3 {
+		argv, _ := os.ReadFile(argsLog)
+		t.Fatalf("want pause, wake, continuation; got %d: %+v\nargv:\n%s", len(got), got, argv)
+	}
+	if got[0].HaltReason != "quota" || got[0].Decision != "halt_waiting" {
+		t.Fatalf("pause outcome = %+v", got[0])
+	}
+	if got[1].ResumedAfter != "quota" || got[1].Decision != "resume" {
+		t.Fatalf("wake outcome = %+v", got[1])
+	}
+	if got[2].Decision != "continue" || got[2].HaltReason != "" {
+		t.Fatalf("continuation outcome = %+v", got[2])
+	}
+}

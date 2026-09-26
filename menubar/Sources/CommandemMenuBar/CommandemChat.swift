@@ -361,6 +361,12 @@ final class CommandemChat {
     var autoContinue = false {
         didSet {
             if autoContinue && !oldValue { autoContinueRemaining = autoContinueCap }
+            if !autoContinue {
+                autoContinueQuotaResumeItem?.cancel()
+                autoContinueQuotaResumeItem = nil
+                autoContinueQuotaResetAt = nil
+                consecutiveAutoContinueQuotaWaits = 0
+            }
             // Persist the arm PER PROJECT so full auto survives a relaunch/reboot
             // (restored in start()). Skip before a project is known (startedProject
             // empty) and skip the internal restore write (restoringArm) to avoid a
@@ -404,6 +410,16 @@ final class CommandemChat {
     // re-armed on each turn end and cancelled on a user send, so an active session
     // is never nudged and at most ONE nudge is ever pending.
     private var idleNudgeItem: DispatchWorkItem?
+    // A hard quota event with a provider reset pauses the loop without spending
+    // or erasing its remaining turn budget. Exactly one consecutive wait is
+    // allowed; a second refusal after the resumed attempt disarms the loop.
+    @ObservationIgnored private var autoContinueQuotaResumeItem: DispatchWorkItem?
+    private(set) var autoContinueQuotaResetAt: Date?
+    private var consecutiveAutoContinueQuotaWaits = 0
+    // Test seam: captures the wall-clock callback without sleeping. Production
+    // always uses DispatchWallTime so a Mac sleep cannot delay the reset.
+    nonisolated(unsafe) static var autoContinueQuotaScheduler: ((Date, @escaping () -> Void) -> Void)?
+    nonisolated(unsafe) static var autoContinueQuotaResumeProbe: ((CommandemChat) -> Void)?
     // Save the CURRENT auto-continue configuration as the default for newly
     // opened chats: the armed on/off state, the turn budget, and the inter-attempt
     // delay. Cap + delay are already global keys (menu edits persist immediately);
@@ -1430,12 +1446,14 @@ final class CommandemChat {
     /// never fail the nudge it is measuring.
     func logAutoOutcome(composer: String, kind: String, state: String, turnDidWork: Bool,
                         decision: String, decisionSource: String,
-                        haltReason: String? = nil, replyLen: Int? = nil) {
+                        haltReason: String? = nil, resumedAfter: String? = nil,
+                        replyLen: Int? = nil) {
         AutoContinueOutcomeLog.append(AutoContinueOutcome(
             project: startedProject, sessionID: sessionID, composer: composer,
             kind: kind, state: state, turnDidWorkBefore: turnDidWork,
             remaining: autoContinueRemaining, decision: decision,
             decisionSource: decisionSource, haltReason: haltReason,
+            resumedAfter: resumedAfter,
             consultReplyLen: replyLen))
     }
 
@@ -1444,6 +1462,7 @@ final class CommandemChat {
     func recordAutoResult(toolUses: Int) {
         guard awaitingAutoResult else { return }
         awaitingAutoResult = false
+        consecutiveAutoContinueQuotaWaits = 0
         recentAutoNextTurnToolUses.append(toolUses)
         if recentAutoNextTurnToolUses.count > 4 { recentAutoNextTurnToolUses.removeFirst() }
         AutoContinueOutcomeLog.updateLastNextTurn(AutoContinueNextTurn(tool_uses: toolUses))
@@ -1530,6 +1549,65 @@ final class CommandemChat {
         severity == .blocked || severity == .overage
     }
 
+    /// Pause an armed loop until a confirmed reset without consuming its next
+    /// continuation. A repeated refusal before any successful continuation is
+    /// the cap: it disarms rather than waiting forever through shifting windows.
+    enum AutoQuotaDisposition: Equatable { case notHandled, waiting, stopped }
+
+    func handleAutoContinueQuotaReset(turnDidWork: Bool, now: Date = Date()) -> AutoQuotaDisposition {
+        guard rateLimit?.severity == .blocked,
+              let resetAt = rateLimit?.resetsAt, resetAt > now else { return .notHandled }
+        if autoContinueQuotaResetAt != nil { return .waiting } // duplicate event
+        if consecutiveAutoContinueQuotaWaits >= 1 {
+            autoContinueRemaining = 0
+            logAutoOutcome(composer: "composed", kind: lastAutoKind,
+                           state: currentSessionState().rawValue,
+                           turnDidWork: turnDidWork, decision: "halt_waiting",
+                           decisionSource: "rule", haltReason: "quota")
+            notice = "Auto-continue stopped after a second quota interruption. Send a message to resume."
+            return .stopped
+        }
+        consecutiveAutoContinueQuotaWaits += 1
+        lastTurnDidWork = turnDidWork
+        lastTurnEndedAt = now
+        autoContinueQuotaResetAt = resetAt
+        logAutoOutcome(composer: "composed", kind: lastAutoKind,
+                       state: currentSessionState().rawValue,
+                       turnDidWork: turnDidWork, decision: "halt_waiting",
+                       decisionSource: "rule", haltReason: "quota")
+        notice = "Auto-continue is waiting for the quota reset at \(resetAt.formatted(date: .omitted, time: .shortened))."
+        let fire: () -> Void = { [weak self] in
+            guard let self else { return }
+            self.resumeAutoContinueAfterQuota()
+        }
+        if let schedule = Self.autoContinueQuotaScheduler {
+            schedule(resetAt, fire)
+        } else {
+            let item = DispatchWorkItem(block: fire)
+            autoContinueQuotaResumeItem = item
+            let deadline = DispatchWallTime.now() + max(1, resetAt.timeIntervalSinceNow + 5)
+            DispatchQueue.main.asyncAfter(wallDeadline: deadline, execute: item)
+        }
+        return .waiting
+    }
+
+    func resumeAutoContinueAfterQuota() {
+        guard autoContinueQuotaResetAt != nil else { return }
+        autoContinueQuotaResumeItem?.cancel(); autoContinueQuotaResumeItem = nil
+        autoContinueQuotaResetAt = nil
+        rateLimit = nil // the rejected snapshot expired at its own reset
+        notice = nil
+        logAutoOutcome(composer: "composed", kind: lastAutoKind,
+                       state: currentSessionState().rawValue,
+                       turnDidWork: lastTurnDidWork, decision: "resume",
+                       decisionSource: "rule", resumedAfter: "quota")
+        if let probe = Self.autoContinueQuotaResumeProbe {
+            probe(self)
+        } else {
+            _ = maybeAutoContinue(turnDidWork: lastTurnDidWork, resumedAfterQuota: true)
+        }
+    }
+
     // Legacy unqualified picks remain Claude-owned; explicit Codex picks carry
     // their provider. Auto continues to use only this app's saved thread.
     static func launchAutonomy(agent: String, configured: String?) -> String? {
@@ -1606,7 +1684,7 @@ final class CommandemChat {
     // chatted session is never nudged. Returns true if a nudge was armed (the
     // caller then skips smart-replies for this turn).
     @discardableResult
-    func maybeAutoContinue(turnDidWork: Bool = true) -> Bool {
+    func maybeAutoContinue(turnDidWork: Bool = true, resumedAfterQuota: Bool = false) -> Bool {
         idleNudgeItem?.cancel(); idleNudgeItem = nil
         guard autoContinue, autoContinueRemaining > 0,
               pendingConfirm == nil, pendingPlan == nil, flaggedTurn == nil,
@@ -1622,12 +1700,17 @@ final class CommandemChat {
         }
         // QUOTA BACKSTOP: don't nudge into a hard rate limit / overage burn.
         if Self.autoContinueQuotaHalt(rateLimit?.severity) {
+            switch handleAutoContinueQuotaReset(turnDidWork: turnDidWork) {
+            case .waiting: return true
+            case .stopped: return false
+            case .notHandled: break
+            }
             autoContinueRemaining = 0
             logAutoOutcome(composer: "composed", kind: lastAutoKind, state: currentSessionState().rawValue,
                            turnDidWork: turnDidWork, decision: "halt_waiting",
                            decisionSource: "rule", haltReason: "quota")
             notice = rateLimit?.severity == .blocked
-                ? "Auto-continue paused: rate limited. Send a message when the window resets."
+                ? "Auto-continue paused: the provider did not report a usable reset time. Send a message to resume."
                 : "Auto-continue paused: drawing on overage quota. Send a message to keep going."
             return false
         }
@@ -1666,7 +1749,8 @@ final class CommandemChat {
         // finding was that a timer alone nudges working, done, and
         // waiting-on-you sessions indiscriminately.
         lastTurnDidWork = turnDidWork
-        lastTurnEndedAt = Date()
+        let idleWindow = SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec)
+        lastTurnEndedAt = resumedAfterQuota ? Date().addingTimeInterval(-idleWindow) : Date()
         let item = DispatchWorkItem { [weak self] in
             guard let self, self.autoContinue, self.autoContinueRemaining > 0,
                   self.process?.isRunning == true, !self.busy,
@@ -1735,6 +1819,7 @@ final class CommandemChat {
                 self.logAutoOutcome(composer: "custom", kind: "custom", state: state.rawValue,
                                     turnDidWork: self.lastTurnDidWork, decision: decision,
                                     decisionSource: decisionSource, replyLen: replyLen)
+                self.awaitingAutoResult = true
                 self.send(custom, auto: true)
             } else {
                 let kind = forcedKind ?? ContinuationPrompt.compose(
@@ -1753,7 +1838,7 @@ final class CommandemChat {
         }
         idleNudgeItem = item
         DispatchQueue.main.asyncAfter(
-            deadline: .now() + SessionStateSwift.idleWindow(autoContinueDelaySec: autoContinueDelaySec),
+            deadline: .now() + (resumedAfterQuota ? 0 : idleWindow),
             execute: item)
         return true
     }
@@ -1896,7 +1981,12 @@ final class CommandemChat {
         // no longer stale). A MANUAL send also means the human is participating:
         // refill the budget so answering a question doesn't count against the loop.
         idleNudgeItem?.cancel(); idleNudgeItem = nil
-        if !auto && autoContinue { autoContinueRemaining = autoContinueCap }
+        if !auto {
+            autoContinueQuotaResumeItem?.cancel(); autoContinueQuotaResumeItem = nil
+            autoContinueQuotaResetAt = nil
+            consecutiveAutoContinueQuotaWaits = 0
+            if autoContinue { autoContinueRemaining = autoContinueCap }
+        }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The bytes to claude: `wire` when a summon rewrote the prompt, else the
         // displayed text. Empty-guard uses the DISPLAY (a summon's display is
@@ -2304,6 +2394,10 @@ final class CommandemChat {
     }
 
     func stop() {
+        autoContinueQuotaResumeItem?.cancel()
+        autoContinueQuotaResumeItem = nil
+        autoContinueQuotaResetAt = nil
+        consecutiveAutoContinueQuotaWaits = 0
         for child in mentionTurns.values {
             child.mentionEvent = nil
             child.stop()
