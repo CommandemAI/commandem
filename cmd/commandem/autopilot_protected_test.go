@@ -15,6 +15,38 @@ func TestAutopilotProtectFileRequiresMechanicalSandbox(t *testing.T) {
 	}
 }
 
+func TestAutopilotBrowserVerificationNetworkBoundary(t *testing.T) {
+	roleFixture(t, "")
+	for _, tt := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "remote requires opt in",
+			args: []string{"autopilot", "role-fixture", "goal", "--yes", "--verify-url", "https://example.invalid/app"},
+			want: "defaults to loopback",
+		},
+		{
+			name: "browser gate refused under sandbox",
+			args: []string{"autopilot", "role-fixture", "goal", "--yes", "--sandbox", "--verify-url", "http://127.0.0.1:3000"},
+			want: "cannot run with --sandbox",
+		},
+		{
+			name: "remote flag requires URL",
+			args: []string{"autopilot", "role-fixture", "goal", "--yes", "--allow-remote-verify-url"},
+			want: "requires --verify-url",
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			code, _, diag := roleVerb(t, tt.args...)
+			if code != 2 || !strings.Contains(diag, tt.want) {
+				t.Fatalf("code=%d diag=%q want=%q", code, diag, tt.want)
+			}
+		})
+	}
+}
+
 func TestResolveProtectedFilesForRunRefusesMissingAndEscapingPaths(t *testing.T) {
 	runDir := t.TempDir()
 	inside := filepath.Join(runDir, "suite_test.go")

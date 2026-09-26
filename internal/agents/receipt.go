@@ -143,10 +143,12 @@ type Receipt struct {
 }
 
 type BrowserVerificationReceipt struct {
-	URL        string `json:"url,omitempty"`
-	StatusCode int    `json:"status_code,omitempty"`
-	Screenshot string `json:"screenshot,omitempty"`
-	Errors     int    `json:"errors,omitempty"`
+	URL          string `json:"url,omitempty"`
+	StatusCode   int    `json:"status_code,omitempty"`
+	Screenshot   string `json:"screenshot,omitempty"`
+	Errors       int    `json:"errors,omitempty"`
+	Passed       bool   `json:"passed"`
+	NetworkScope string `json:"network_scope"` // loopback | remote
 }
 
 func receiptPath() string { return support.Path("receipts.jsonl") }

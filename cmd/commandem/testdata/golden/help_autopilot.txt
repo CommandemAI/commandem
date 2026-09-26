@@ -7,6 +7,7 @@ Flags:
       --account string                   Named provider Profile (empty = inherited default; unknown names fail before spawn).
       --agent string                     Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on).
       --allow string                     Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted.
+      --allow-remote-verify-url          Allow --verify-url to reach a non-loopback host. Disclosed and receipted; incompatible with --sandbox.
       --allow-web                        Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default.
       --auto-merge                       After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable.
       --cap cap exec                     Authorize a hard-floor command for this run via a human ceremony at spawn (CapBroker, phase 136): the agent reaches it through cap exec, never --disallowedTools. Repeatable. Needs an enrolled factor (`commandem cap passphrase`); --yes never satisfies it.
@@ -37,7 +38,7 @@ Flags:
       --until string                     Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
       --verify string                    Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
       --verify-guard                     After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip -- the spec-gaming defense). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior (research) or if it false-positives. (default true)
-      --verify-url string                Browser gate AUTOPILOT_DONE: require a 2xx page load with no JavaScript exceptions or console.error; saves a screenshot. Composes with --verify.
+      --verify-url string                Browser gate AUTOPILOT_DONE: verify a loopback page has 2xx, meaningful content, and no JavaScript errors; saves a screenshot. Composes with --verify.
       --wait-quota duration              This run only: park for a known quota reset, up to this duration. (default 6h0m0s)
       --worktree                         Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).
       --yes                              Skip the confirmation prompt (it is autonomous + auto-approving).
