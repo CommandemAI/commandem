@@ -115,7 +115,7 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         chat.stop()
         chat.start(commandemPath: shim.path, project: project, mode: "plan", resume: session,
                    model: "next-model", agent: "codex")
-        try await waitFor("queued model-switch result", chat: chat) { !chat.busy && chat.outputTokens == 7 }
+        try await waitFor("queued model-switch result", chat: chat) { settled(chat) && argv(argvLog).contains("queued after model switch") }
         XCTAssertNil(chat.pendingResend)
         XCTAssertFalse(chat.pendingModelSwitch)
         XCTAssertEqual(chat.sessionID, session)
@@ -127,6 +127,17 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         XCTAssertEqual(args.filter { $0 == "next-model" }.count, 1)
         XCTAssertEqual(args.filter { $0 == "resume" }.count, 1)
         XCTAssertEqual(args.filter { $0 == "fixture-thread" }.count, 1)
+
+        // Two sends while the first is still awaiting its tier-routing
+        // decision: the second used to be silently DISCARDED by routeTierTurn's
+        // `guard !tierRoutingPending else { return }` (2026-09-26).
+        chat.send("back-to-back one")
+        chat.send("back-to-back two")
+        try await waitFor("both back-to-back sends delivered", chat: chat) {
+            settled(chat) && argv(argvLog).contains("back-to-back two")
+        }
+        let b2b = argv(argvLog).filter { $0.hasPrefix("back-to-back") }
+        XCTAssertEqual(b2b, ["back-to-back one", "back-to-back two"], "delivered once each, in order")
 
         XCTAssertTrue(chat.supportsAction("interrupt", agent: "codex"))
         XCTAssertFalse(ComposerChatState(chat).supports("images", agent: "codex"))
@@ -140,10 +151,10 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
         XCTAssertTrue(chat.isRunning)
         XCTAssertEqual(chat.sessionID, "fixture-thread")
         chat.send("continue after Stop")
-        try await waitFor("next turn after Stop", chat: chat) { !chat.busy }
+        try await waitFor("next turn after Stop", chat: chat) { settled(chat) && argv(argvLog).contains("continue after Stop") }
         let finalArgs = try String(contentsOf: argvLog, encoding: .utf8).components(separatedBy: "\n")
         XCTAssertEqual(finalArgs.filter { $0 == "continue after Stop" }.count, 1)
-        XCTAssertEqual(finalArgs.filter { $0 == "fixture-thread" }.count, 3)
+        XCTAssertEqual(finalArgs.filter { $0 == "fixture-thread" }.count, 5)
 
         // Populate both providers for one project. The same transport cache
         // must not leak the first provider's result into the second menu.
@@ -176,12 +187,23 @@ final class CodexModelSwitchIntegrationTests: XCTestCase {
                    model: "next-model", agent: "codex")
         try await waitFor("explicit history selection", chat: chat) { chat.connected && !chat.loading }
         chat.send("continue selected history")
-        try await waitFor("selected history reply", chat: chat) { !chat.busy }
+        try await waitFor("selected history reply", chat: chat) { settled(chat) && argv(argvLog).contains("continue selected history") }
         let selectedArgs = try String(contentsOf: argvLog, encoding: .utf8).components(separatedBy: "\n")
         XCTAssertEqual(selectedArgs.filter { $0 == "continue selected history" }.count, 1)
-        XCTAssertEqual(selectedArgs.filter { $0 == "fixture-thread" }.count, 4)
+        XCTAssertEqual(selectedArgs.filter { $0 == "fixture-thread" }.count, 6)
         XCTAssertFalse(selectedArgs.contains("different-auto-thread"))
         XCTAssertFalse(selectedArgs.contains("claude-only"))
+    }
+
+    /// A send is async while tier routing awaits `roles --json`, and neither
+    /// sets busy nor appends a bubble until it resolves, so `!busy` alone is
+    /// VACUOUS right after send(): the old waits returned before delivery
+    /// (the 2026-09-26 baseline failure). Wait for routing to settle AND the
+    /// vendor argv to show the message.
+    private func settled(_ chat: CommandemChat) -> Bool { !chat.busy && !chat.tierRoutingPending }
+
+    private func argv(_ log: URL) -> [String] {
+        ((try? String(contentsOf: log, encoding: .utf8)) ?? "").components(separatedBy: "\n")
     }
 
     private func waitFor(_ description: String, chat: CommandemChat,
