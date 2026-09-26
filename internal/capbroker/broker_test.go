@@ -3,6 +3,8 @@ package capbroker
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -161,8 +163,8 @@ func TestUngrantableExecPublishesNonAuthorizingApproval(t *testing.T) {
 		e.ArgvHash == "" || e.ExpiresAt.IsZero() {
 		t.Fatalf("cap projection = %+v", e)
 	}
-	if e.Socket != "" || e.Nonce != "" || e.Pattern != "" {
-		t.Fatalf("projection persisted decision authority: %+v", e)
+	if e.Socket != b.sock || e.Nonce == "" || e.Nonce == b.token || e.Pattern != "" {
+		t.Fatalf("projection lost safe decision routing or persisted exec authority: %+v", e)
 	}
 	if len(e.Preview) > pendingPreviewBytes+len("…") || strings.Contains(e.Preview, "UNPERSISTED_TAIL") {
 		t.Fatalf("preview was not bounded: len=%d %q", len(e.Preview), e.Preview)
@@ -194,5 +196,151 @@ func TestUngrantableExecPublishesNonAuthorizingApproval(t *testing.T) {
 	b.Close()
 	if _, ok, err := approvals.Get(e.ID); err != nil || ok {
 		t.Fatalf("broker close left pending card: ok=%v err=%v", ok, err)
+	}
+}
+
+func sendBrokerDecision(t *testing.T, b *Broker, id, decision, nonce string) (bool, string) {
+	t.Helper()
+	c, err := net.DialTimeout("unix", b.sock, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(time.Second))
+	if err := json.NewEncoder(c).Encode(request{
+		Type: "decision", ID: id, Decision: decision, Nonce: nonce,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var ack struct {
+		OK    bool   `json:"ok"`
+		Error string `json:"error"`
+	}
+	if err := json.NewDecoder(c).Decode(&ack); err != nil {
+		t.Fatal(err)
+	}
+	return ack.OK, ack.Error
+}
+
+func TestPendingAllowNeedsCeremonyThenMintsExactSingleUseGrant(t *testing.T) {
+	isolate(t)
+	dir := t.TempDir()
+	b, err := New("run-allow", "Commandem", dir, nil, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	argv := []string{"git", "push", "origin", "main"}
+	p, err := b.publishPending(argv, b.now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, ok, err := approvals.Get(p.ID)
+	if err != nil || !ok {
+		t.Fatalf("pending entry = %+v ok=%v err=%v", e, ok, err)
+	}
+	ceremonies := 0
+	b.authorize = func(card Card) (*Grant, error) {
+		ceremonies++
+		if card.Pattern != strings.Join(argv, "\x00") || card.Uses != 1 || card.RunID != "run-allow" {
+			t.Fatalf("ceremony card widened request: %+v", card)
+		}
+		return mkGrant(card, "touchid"), nil
+	}
+	allowed, detail := sendBrokerDecision(t, b, p.ID, "allow", e.Nonce)
+	if !allowed || detail != "" || ceremonies != 1 {
+		t.Fatalf("allow ack=%v detail=%q ceremonies=%d", allowed, detail, ceremonies)
+	}
+	if _, ok, _ := approvals.Get(p.ID); ok {
+		t.Fatal("successful ceremony left the pending card on disk")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.grants) != 1 || b.grants[0].Uses != 1 || b.grants[0].Factor != "touchid" ||
+		!b.grants[0].Deadline.Equal(p.ExpiresAt) ||
+		!Match(b.grants[0].Pattern, argv) || Match(b.grants[0].Pattern, []string{"git", "push", "origin", "other"}) {
+		t.Fatalf("minted grant = %+v", b.grants)
+	}
+}
+
+func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		decision string
+		nonce    string
+		authErr  error
+		wantOK   bool
+		kept     bool
+	}{
+		{name: "deny", decision: "deny", wantOK: true},
+		{name: "factor declined", decision: "allow", authErr: errors.New("declined")},
+		{name: "stale nonce", decision: "allow", nonce: "wrong", kept: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolate(t)
+			b, err := New("run-"+tc.name, "Commandem", t.TempDir(), nil, os.Getpid())
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer b.Close()
+			p, err := b.publishPending([]string{"git", "push", "origin", "main"}, b.now())
+			if err != nil {
+				t.Fatal(err)
+			}
+			e, _, _ := approvals.Get(p.ID)
+			b.authorize = func(card Card) (*Grant, error) {
+				if tc.authErr != nil {
+					return nil, tc.authErr
+				}
+				return mkGrant(card, "touchid"), nil
+			}
+			nonce := e.Nonce
+			if tc.nonce != "" {
+				nonce = tc.nonce
+			}
+			got, _ := sendBrokerDecision(t, b, p.ID, tc.decision, nonce)
+			if got != tc.wantOK {
+				t.Fatalf("decision ok=%v, want %v", got, tc.wantOK)
+			}
+			_, kept, _ := approvals.Get(p.ID)
+			if kept != tc.kept {
+				t.Fatalf("pending kept=%v, want %v", kept, tc.kept)
+			}
+			b.mu.Lock()
+			grantCount := len(b.grants)
+			b.mu.Unlock()
+			if grantCount != 0 {
+				t.Fatalf("failed decision minted %d grant(s)", grantCount)
+			}
+		})
+	}
+}
+
+func TestPendingDecisionExpiryFailsClosedAndRemovesCard(t *testing.T) {
+	isolate(t)
+	b, err := New("run-expire", "Commandem", t.TempDir(), nil, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
+	b.now = func() time.Time { return now }
+	p, err := b.publishPending([]string{"git", "push", "origin", "main"}, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _, _ := approvals.Get(p.ID)
+	now = p.ExpiresAt
+	ok, detail := sendBrokerDecision(t, b, p.ID, "allow", e.Nonce)
+	if ok || !strings.Contains(detail, "stale, expired") {
+		t.Fatalf("expired decision ok=%v detail=%q", ok, detail)
+	}
+	if _, exists, _ := approvals.Get(p.ID); exists {
+		t.Fatal("expired decision left the card visible")
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if len(b.grants) != 0 {
+		t.Fatalf("expired decision minted grants: %+v", b.grants)
 	}
 }

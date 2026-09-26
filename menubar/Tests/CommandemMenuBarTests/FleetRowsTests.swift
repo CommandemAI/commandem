@@ -47,6 +47,8 @@ final class FleetRowsTests: XCTestCase {
             entry(preview: "aws s3 ls", kind: "override")))
         XCTAssertFalse(MissionApprovalRow.standingGrantAllowed(
             entry(preview: "git push", kind: "elevated")))
+        XCTAssertFalse(MissionApprovalRow.standingGrantAllowed(
+            entry(preview: "git push origin main", kind: "cap")))
         XCTAssertTrue(MissionApprovalRow.standingGrantAllowed(
             entry(preview: "go test ./...", kind: "gate")))
         // An older core sends no kind: the ordinary-gate default applies.

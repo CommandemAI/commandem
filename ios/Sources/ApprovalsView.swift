@@ -143,11 +143,19 @@ private struct ApprovalInboxRow: View {
                     .labelsHidden().pickerStyle(.menu).fixedSize()
                 }
             }
+            if approval.kind == "cap" {
+                Label("A fingerprint on the paired Mac is still required.",
+                      systemImage: "touchid")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             HStack(spacing: 12) {
                 Button("Deny", role: .destructive) { onDecision("deny", "") }
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity)
-                Button("Allow") { onDecision("allow", duration.rawValue) }
+                Button(approval.kind == "cap" ? "Touch ID on Mac…" : "Allow") {
+                    onDecision("allow", approval.kind == "cap" ? "" : duration.rawValue)
+                }
                     .buttonStyle(.borderedProminent)
                     .frame(maxWidth: .infinity)
             }
