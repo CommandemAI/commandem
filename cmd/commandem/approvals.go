@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -93,7 +94,15 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	if scope != "" && pattern == "" {
 		pattern = e.Pattern // the gate-authored pattern rides on the entry
 	}
-	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern); err != nil {
+	timeout := 3 * time.Second
+	if e.Kind == "cap" {
+		if scope != "" {
+			fmt.Fprintln(os.Stderr, "commandem: CapBroker requests are exact-command, one-use approvals; a standing scope is not allowed.")
+			return 2
+		}
+		timeout = 90 * time.Second
+	}
+	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern, timeout); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: deliver decision: %v\n", err)
 		return 1
 	}
@@ -108,13 +117,16 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 // deliverDecision dials the proxy's permission socket and writes one
 // decision message. It reads (and discards) the proxy's ack so the
 // write is flushed before the connection closes.
-func deliverDecision(sock, id, decision, reason, nonce, scope, pattern string) error {
-	c, err := net.DialTimeout("unix", sock, 3*time.Second)
+func deliverDecision(sock, id, decision, reason, nonce, scope, pattern string, timeout time.Duration) error {
+	if timeout <= 0 {
+		timeout = 3 * time.Second
+	}
+	c, err := net.DialTimeout("unix", sock, timeout)
 	if err != nil {
 		return err
 	}
 	defer c.Close()
-	_ = c.SetDeadline(time.Now().Add(3 * time.Second))
+	_ = c.SetDeadline(time.Now().Add(timeout))
 	// The nonce (audit H1) proves this decision came from a surface that
 	// could read the 0600 approvals entry.
 	msg := map[string]string{"type": "decision", "id": id, "decision": decision, "nonce": nonce}
@@ -131,6 +143,19 @@ func deliverDecision(sock, id, decision, reason, nonce, scope, pattern string) e
 	if _, err := c.Write(append(b, '\n')); err != nil {
 		return err
 	}
-	_, _ = bufio.NewReader(c).ReadBytes('\n') // best-effort ack
+	line, err := bufio.NewReader(c).ReadBytes('\n')
+	if err != nil {
+		return err
+	}
+	var ack struct {
+		OK    *bool  `json:"ok"`
+		Error string `json:"error"`
+	}
+	if json.Unmarshal(line, &ack) == nil && ack.OK != nil && !*ack.OK {
+		if ack.Error == "" {
+			ack.Error = "decision was refused by the owning process"
+		}
+		return errors.New(ack.Error)
+	}
 	return nil
 }

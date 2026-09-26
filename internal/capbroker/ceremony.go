@@ -154,12 +154,7 @@ func Authorize(c Card) (*Grant, error) {
 	// the phase-1 fallback and is TTY-forgeable -- used only when Touch ID is
 	// not enrolled, and honestly labeled as such.
 	if TouchIDEnrolled() {
-		renderCard(c, os.Stderr)
-		fmt.Fprintln(os.Stderr, "Authorize with Touch ID...")
-		if err := authorizeTouchID(cardMessage(c)); err != nil {
-			return nil, err
-		}
-		return mkGrant(c, "touchid"), nil
+		return AuthorizeTouchID(c)
 	}
 	if !term.IsTerminal(int(os.Stdin.Fd())) {
 		return nil, errors.New("cap ceremony needs an interactive terminal; --yes/piped input cannot authorize a hard-floor grant")
