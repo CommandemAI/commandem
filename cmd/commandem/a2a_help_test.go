@@ -12,10 +12,10 @@ func TestA2AHelpPreservesPerProviderReleaseGate(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("a2a --help exit = %d\n%s", code, out)
 	}
-	if !strings.Contains(out, "running Claude autopilot") {
-		t.Fatalf("a2a help omits the currently eligible recipient:\n%s", out)
+	if !strings.Contains(out, "Claude, or Codex gpt-6-sol at low effort") {
+		t.Fatalf("a2a help omits the measured eligible routes:\n%s", out)
 	}
-	if !strings.Contains(out, "Other providers remain closed") {
+	if !strings.Contains(out, "Codex model/effort routes and providers remain closed") {
 		t.Fatalf("a2a help omits the pending vendor-battery gate:\n%s", out)
 	}
 }

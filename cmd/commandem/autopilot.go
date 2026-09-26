@@ -495,10 +495,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			}
 			// A2A peer messages arrive already wrapped in the battery-validated
 			// envelope (a2a.Drain), and only when the bus is armed (default off).
-			// Delivery remains provider-gated: generalizing the turn adapter did
-			// not pass the separate Codex/Gemini injection batteries recorded in
-			// phase 388, so those messages stay staged for an eligible Claude run.
-			if a2aDeliveryAllowed(agentName) {
+			// Delivery remains measured-route gated: Claude passed its real-bus
+			// population; Codex is eligible only on the exact model/effort battery
+			// population. Every other route leaves messages staged and audited.
+			if a2aDeliveryAllowed(agentName, model, effort) {
 				for _, msg := range a2a.Drain(cfg.Name, time.Now().UTC()) {
 					agents.ScreenForInjection(cfg.Name, "a2a", msg)
 					blocks = append(blocks, msg)
