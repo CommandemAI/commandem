@@ -23,6 +23,7 @@ final class CommandemUITests: XCTestCase {
 
         app.tabBars.buttons["Review"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["review.list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["review.sync.status"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["approval.demo-approval"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["review.plan:local:demo-plan"].exists)
     }

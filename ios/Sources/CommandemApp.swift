@@ -66,6 +66,7 @@ struct CommandemApp: App {
 struct RootView: View {
     @EnvironmentObject var api: CommandemAPI
     @StateObject private var reachability = ReachabilityModel()
+    @StateObject private var reviews = MobileReviewModel()
     @State private var selectedTab: RootTab
 
     enum RootTab: String { case status, chat, fleet, roadmap, approvals }
@@ -99,10 +100,16 @@ struct RootView: View {
                 ApprovalsView()
                     .tabItem { Label("Review", systemImage: "tray.full") }
                     .tag(RootTab.approvals)
+                    .badge(reviews.pendingCount)
             }
             .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
             .environmentObject(reachability)
+            .environmentObject(reviews)
             .task(id: api.activeProfileID) { reachability.start(api) }
+            .task(id: "\(api.activeProfileID ?? "unprofiled"):\(api.demo)") {
+                reviews.reset()
+                await reviews.poll(api)
+            }
             .onDisappear { reachability.stop() }
         } else {
             SetupView()

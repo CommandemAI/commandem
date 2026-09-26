@@ -1,4 +1,6 @@
 Commandem.xcodeproj/
+build-device/
+build-unsigned-device/
 build/
 DerivedData/
 *.xcuserstate

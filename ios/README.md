@@ -95,9 +95,10 @@ uses USB as a fallback if a cable is attached.
 [Apple's physical-device guide](https://developer.apple.com/documentation/xcode/running-your-app-on-simulated-or-physical-devices)
 describes the supported pairing and run-destination workflow.
 
-The generated `Commandem.xcodeproj` keeps the locally selected signing Team;
-the physical-device commands deliberately do not regenerate it. No phone name,
-UDID, serial number, or Team ID is stored in the repository.
+The physical-device commands regenerate `Commandem.xcodeproj` from
+`project.yml` and pass the sole locally installed Apple Development team only
+to `xcodebuild`. No phone name, UDID, serial number, identity name, or Team ID
+is stored in the repository.
 
 ```bash
 # Prove the phone is paired and show whether CoreDevice chose Wi-Fi or USB.
@@ -108,11 +109,18 @@ make ios-device-build
 make ios-device-test
 make ios-device-install
 make ios-device-launch
+make ios-device-approval-check
 make ios-device-screenshot IOS_SCREENSHOT=/tmp/commandem-iphone.png
 ```
 
 When multiple physical iOS devices are available, select one without changing
 the repository: `make ios-device-test IOS_DEVICE='<device name or UDID>'`.
+`make ios-device-approval-check` is the one-command Mission 349 handoff: it
+selects the sole local Apple Development team without printing identity names,
+builds and installs the current app, and opens the physical phone directly on
+Review. If more than one signing team exists, pass `IOS_DEVELOPMENT_TEAM`.
+The command prepares the live check; the Mission closes only after the owner
+sees and answers a real pending approval from that screen.
 The phone must be awake and unlocked for install, launch, screenshots, and UI
 tests. If Wi-Fi discovery fails, reconnect USB once, open Xcode's Device Hub,
 and verify the device remains paired; the commands themselves do not require a

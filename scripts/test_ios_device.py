@@ -68,7 +68,23 @@ class DeviceSelectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ios_device.DeviceError, "wake the phone"):
             ios_device.choose_device(self.payload())
 
+    def test_signing_team_parser_discards_identity_names(self):
+        output = """
+          1) ABCDEF \"Apple Development: Example Person (A1B2C3D4E5)\"
+          2) FEDCBA \"Apple Development: Another Identity (A1B2C3D4E5)\"
+        """
+        self.assertEqual(ios_device.signing_teams(output), ["A1B2C3D4E5"])
+
+    def test_multiple_signing_teams_remain_an_explicit_choice(self):
+        output = """
+        Apple Development: First (A1B2C3D4E5)
+        Apple Development: Second (F6G7H8I9J0)
+        """
+        self.assertEqual(
+            ios_device.signing_teams(output),
+            ["A1B2C3D4E5", "F6G7H8I9J0"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
-

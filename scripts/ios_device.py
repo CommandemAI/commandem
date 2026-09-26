@@ -12,6 +12,7 @@ import argparse
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ IOS_DIR = ROOT / "ios"
 PROJECT = IOS_DIR / "Commandem.xcodeproj"
 DERIVED = IOS_DIR / "build-device"
 BUNDLE_ID = "com.scarcrux.commandem"
+TEAM_ID = re.compile(r"\(([A-Z0-9]{10})\)")
 
 
 class DeviceError(RuntimeError):
@@ -130,6 +132,37 @@ def run(command: list[str]) -> None:
     subprocess.run(command, check=True)
 
 
+def signing_teams(identity_output: str) -> list[str]:
+    """Return unique team IDs without retaining identity names."""
+    teams = {
+        match
+        for line in identity_output.splitlines()
+        if "Apple Development:" in line
+        for match in TEAM_ID.findall(line)
+    }
+    return sorted(teams)
+
+
+def signing_team() -> str:
+    explicit = os.environ.get("IOS_DEVELOPMENT_TEAM", "").strip()
+    if explicit:
+        return explicit
+    identity_output = subprocess.run(
+        ["security", "find-identity", "-v", "-p", "codesigning"],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    teams = signing_teams(identity_output)
+    if len(teams) == 1:
+        return teams[0]
+    if not teams:
+        raise DeviceError(
+            "no Apple Development signing identity found; sign in to Xcode or set IOS_DEVELOPMENT_TEAM"
+        )
+    raise DeviceError("multiple Apple Development teams found; set IOS_DEVELOPMENT_TEAM")
+
+
 def destination(device: dict[str, Any]) -> str:
     return f"platform=iOS,id={device['udid']}"
 
@@ -143,7 +176,9 @@ def require_project() -> None:
 
 
 def xcode(action: str, device: dict[str, Any]) -> None:
+    run(["xcodegen", "generate", "--spec", str(IOS_DIR / "project.yml")])
     require_project()
+    team = signing_team()
     run(
         [
             "xcodebuild", action,
@@ -152,8 +187,28 @@ def xcode(action: str, device: dict[str, Any]) -> None:
             "-destination", destination(device),
             "-derivedDataPath", str(DERIVED),
             "-allowProvisioningUpdates",
+            f"DEVELOPMENT_TEAM={team}",
         ]
     )
+
+
+def install(device: dict[str, Any]) -> None:
+    xcode("build", device)
+    app = DERIVED / "Build/Products/Debug-iphoneos/Commandem.app"
+    if not app.exists():
+        raise DeviceError(f"device build did not produce {app}")
+    run(["xcrun", "devicectl", "device", "install", "app", "--device", device["udid"], str(app)])
+
+
+def launch(device: dict[str, Any], *, tab: str = "") -> None:
+    command = [
+        "xcrun", "devicectl", "device", "process", "launch",
+        "--device", device["udid"], "--terminate-existing",
+    ]
+    if tab:
+        command += ["--environment-variables", json.dumps({"COMMANDEM_IOS_TAB": tab})]
+    command.append(BUNDLE_ID)
+    run(command)
 
 
 def report(device: dict[str, Any]) -> None:
@@ -171,7 +226,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("status", "id", "build", "test", "install", "launch", "screenshot"),
+        choices=("status", "id", "build", "test", "install", "launch", "approval-check", "screenshot"),
         nargs="?",
         default="status",
     )
@@ -186,18 +241,13 @@ def main(argv: list[str] | None = None) -> int:
         elif args.action in {"build", "test"}:
             xcode(args.action, device)
         elif args.action == "install":
-            xcode("build", device)
-            app = DERIVED / "Build/Products/Debug-iphoneos/Commandem.app"
-            if not app.exists():
-                raise DeviceError(f"device build did not produce {app}")
-            run(["xcrun", "devicectl", "device", "install", "app", "--device", device["udid"], str(app)])
+            install(device)
         elif args.action == "launch":
-            run(
-                [
-                    "xcrun", "devicectl", "device", "process", "launch",
-                    "--device", device["udid"], "--terminate-existing", BUNDLE_ID,
-                ]
-            )
+            launch(device)
+        elif args.action == "approval-check":
+            install(device)
+            launch(device, tab="approvals")
+            print("Approval check ready: the installed app is open on Review; one live Allow/Deny remains the owner check.")
         elif args.action == "screenshot":
             output = Path(args.output or "/tmp/commandem-iphone.png").expanduser().resolve()
             output.parent.mkdir(parents=True, exist_ok=True)

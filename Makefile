@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal install-sweep verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -157,6 +157,8 @@ ios-device-install:
 	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py install
 ios-device-launch:
 	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py launch
+ios-device-approval-check:
+	IOS_DEVICE='$(IOS_DEVICE)' IOS_DEVELOPMENT_TEAM='$(IOS_DEVELOPMENT_TEAM)' ./scripts/ios_device.py approval-check
 ios-device-screenshot:
 	IOS_DEVICE='$(IOS_DEVICE)' ./scripts/ios_device.py screenshot '$(IOS_SCREENSHOT)'
 # Visual harness: render every menubar view off-screen to PNGs so a UI change
