@@ -30,18 +30,11 @@ let package = Package(
         // app does. Local builds clone it via the git credential helper.
         .package(url: "https://github.com/Scarcrux/AppRelaunch.git", branch: "main"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
-        .package(url: "https://github.com/CodeEditApp/CodeEditSourceEditor", from: "0.1.0"),
-        .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0"),
-        // Local stub overriding the upstream CodeEditSymbols (same package
-        // identity), whose asset-catalog Bundle.module doesn't build under Swift
-        // 6.3 SwiftPM. See vendor/CodeEditSymbols/Package.swift.
-        .package(path: "vendor/CodeEditSymbols"),
-        // Local no-op stub of the SwiftLint plugin the CodeEdit deps pull in
-        // to lint their own sources: SwiftPM 6.3 runs prebuild commands with
-        // an empty environment, which breaks the prebuilt swiftlint binary's
-        // sourcekitd load and killed every cold build. Same override
-        // mechanism. See vendor/SwiftLintPlugin/Package.swift.
-        .package(path: "vendor/SwiftLintPlugin")
+        // Pinned repository-owned copy of CodeEditSourceEditor 0.15.2. Its
+        // manifest uses the local CodeEditSymbols compatibility target and
+        // omits dependency-only SwiftLint; see vendor/CodeEditSourceEditor.
+        .package(path: "vendor/CodeEditSourceEditor"),
+        .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0")
     ],
     targets: [
         .executableTarget(

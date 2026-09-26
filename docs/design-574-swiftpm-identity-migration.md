@@ -52,3 +52,34 @@ configuration.
 Build 2507 is valid and installed; this is a future toolchain compatibility
 risk, not evidence that the current binary is broken. The Mission closes only
 on a clean dependency graph, not by filtering warning text.
+
+## Implementation evidence (2026-09-26)
+
+The initial failure theory was only partly correct. Standalone upstream builds
+of CodeEditSymbols 0.2.3 and CodeEditSourceEditor 0.15.2 both pass under the
+Xcode 27 default SwiftPM engine, including the real SwiftLint plugin. The full
+Commandem graph cannot use that engine yet: SwiftTerm 1.13.0's Metal resource is
+compiled with Xcode's nonfunctional default `metal` path, while `xcrun metal`
+resolves the downloaded cryptex toolchain. Commandem's native-engine fallback
+therefore remains load-bearing. Under that engine, CodeEditSymbols' implicit
+asset catalog is not registered as a resource and `Bundle.module` fails exactly
+as originally observed.
+
+The compatibility boundary is consequently expressed without identity
+collisions: repository-owned copies of the unmodified CodeEditSourceEditor
+0.15.2 and CodeEditTextView 0.12.1 runtime sources carry small manifests that
+select the adjacent resource-free CodeEditSymbols package and omit dependency-
+only SwiftLint plugins. The root manifest points only to that local editor
+source. `Package.resolved` no longer contains CodeEditSourceEditor,
+CodeEditTextView, CodeEditSymbols, or SwiftLintPlugin remote pins.
+
+The production build path also captures SwiftPM output and rejects duplicate-
+identity, unused-dependency, or any SwiftLint activity. The gate's positive and
+negative paths were exercised before the full clean-build matrix: ordinary
+output passed, while a synthetic unused-dependency warning failed with status
+1. A reset resolver then fetched no remote editor, text-view, symbols, or
+SwiftLint package. The complete Swift gate passed 1,705 tests with 31
+intentional skips and zero failures, including the 171-view snapshot catalog.
+The optimized build passed the dependency-output gate and produced the signed
+application bundle. Install identity is recorded separately after this commit
+lands on current main so it cannot claim a dirty or pre-land revision.
