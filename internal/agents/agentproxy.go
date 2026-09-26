@@ -313,6 +313,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	done := make(chan completion, 1)
 	var cancelTurn context.CancelFunc
+	var approvalBridge *providerApprovalBridge
 	var pending [][]byte
 	pendingBytes := 0
 	turnSeq := contextmanifest.NextSequence(opts.approvalConversation) - 1
@@ -346,10 +347,13 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			if interactive {
 				decisions = make(chan decisionLine, 16)
 				turnOpts.approvalDecisions = decisions
+				approvalBridge, _ = newProviderApprovalBridge(opts.Project, opts.Incognito,
+					opts.approvalTimeout, decisions)
 			}
 			turnSeq++
 			seq := turnSeq
-			go func(roadmapRef, prompt string, sequence int) {
+			go func(roadmapRef, prompt string, sequence int, bridge *providerApprovalBridge) {
+				defer bridge.close()
 				// Publish the terminal only from the owner loop. Otherwise a
 				// Stop between a vendor result and this completion can emit
 				// both success and interrupted for the same desktop turn.
@@ -358,6 +362,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					if e.Event == "result" || e.Event == "error" {
 						terminal = &e
 					} else {
+						// observe only queues in-memory work. It never waits for the
+						// registry or socket, so the provider's native decision path
+						// stays independent while remote surfaces can race neither a
+						// blocked writer nor the visible chat card.
+						bridge.observe(e)
 						emit(e)
 					}
 				}
@@ -384,7 +393,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 					err = fmt.Errorf("%s: turn interrupted; the conversation is retained", agent.Name())
 				}
 				done <- completion{sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
-			}(msg.RoadmapRef, msg.Text, seq)
+			}(msg.RoadmapRef, msg.Text, seq, approvalBridge)
 		}
 		select {
 		case <-ctx.Done():
@@ -396,6 +405,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		case result := <-done:
 			cancelTurn()
 			cancelTurn = nil
+			approvalBridge = nil
 			decisions = nil
 			if result.sid != "" {
 				resumeID = result.sid
