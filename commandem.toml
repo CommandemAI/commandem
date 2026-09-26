@@ -8232,6 +8232,15 @@ unit_kind = "task"
     title = "Verify healthy, console-error, HTTP-failure, privacy-redaction, help, and full-suite paths"
     done = true
 
+  [[mission.task]]
+    title = "Constrain browser verification to loopback by default; require explicit remote opt-in and refuse it under sandbox"
+
+  [[mission.task]]
+    title = "Contain Chrome navigation, redirects, DNS, and process lifetime without --no-sandbox on macOS"
+
+  [[mission.task]]
+    title = "Add hermetic protocol, composition, receipt-verdict, timeout, retention, and non-vacuous-page coverage"
+
   [[mission.comment]]
     text = "2026-09-25 Mission complete in ed8e1caf. Trigger: unattended shell gates could pass while a running web app failed to load or threw browser-side JavaScript errors. Evidence: Chrome CLI stderr flattened log, warning, and error calls into the same INFO:CONSOLE label, so string parsing could not support an honest error-only claim. Mechanism/change: autopilot --verify-url now requires a final HTTP 2xx, loads the page in a fresh Chrome profile over the private DevTools pipe, rejects Runtime exceptions and console.error, and writes a bounded PNG. It composes shell first then browser when --verify is also set, sends bounded failure evidence back through the existing quarantined verify channel, and persists redacted URL/status/screenshot/error count in the receipt. Query and fragment values are used for navigation but never logged or persisted. Verification: go vet ./... and the complete Go/e2e suite pass; an installed-Chrome hermetic test proves a healthy page with console.log passes and an HTTP-200 page with console.error fails; URL/privacy/parser/help and non-2xx cases are pinned. Boundary: this verifies one page load only; scripted click-through and design comparison remain future contracts."
     at = "2026-09-26T01:58:27Z"
