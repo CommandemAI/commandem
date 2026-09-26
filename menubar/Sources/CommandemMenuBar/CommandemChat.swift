@@ -2630,6 +2630,19 @@ final class CommandemChat {
         scheduleHoldRelease()
     }
 
+    /// Preserve exactly one rejected prompt for the model-switch restart. The
+    /// provider refused this turn before execution, so the latest non-queued
+    /// user message is the authoritative retry payload.
+    @discardableResult
+    func prepareModelCapacityRetry() -> Bool {
+        guard let prompt = messages.last(where: { $0.role == "user" && !$0.queued })?.text,
+              !prompt.isEmpty else { return false }
+        lastError = nil
+        pendingResend = prompt
+        pendingResendRoadmapRef = nil
+        return true
+    }
+
     private func freezeQueuedIntoHold() {
         commitLive()
         let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }

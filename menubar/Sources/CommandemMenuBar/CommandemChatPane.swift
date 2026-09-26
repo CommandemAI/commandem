@@ -602,15 +602,24 @@ struct ChatPaneView: View {
                     },
                     onDismiss: { chat.releaseQuotaHold(dispatch: false) })
             } else if let err = chat.lastError {
-                HStack(spacing: Space.sm) {
-                    Text(err).font(.caption).foregroundStyle(.red)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .accessibilityLabel("Chat error: \(err)")
-                    Button("Reconnect") { reconnectChat() }
-                        .font(.caption)
-                        .help("Restart the chat session, resuming the latest conversation")
+                if ChatCapacityError.isModelCapacity(err) {
+                    ChatModelCapacityBanner(
+                        detail: err,
+                        alternatives: models.filter { $0 != chatModel },
+                        agent: chatAgent,
+                        onRetry: { retryAfterModelCapacity(on: $0) },
+                        onReconnect: { reconnectChat() })
+                } else {
+                    HStack(spacing: Space.sm) {
+                        Text(err).font(.caption).foregroundStyle(.red)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityLabel("Chat error: \(err)")
+                        Button("Reconnect") { reconnectChat() }
+                            .font(.caption)
+                            .help("Restart the chat session, resuming the latest conversation")
+                    }
+                    .padding(.horizontal, Space.sm)
                 }
-                .padding(.horizontal, Space.sm)
             } else if let n = chat.notice {
                 Text(n).font(.caption).foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .leading)

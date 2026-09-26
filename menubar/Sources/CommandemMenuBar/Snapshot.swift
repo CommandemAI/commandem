@@ -2764,6 +2764,16 @@ enum Snapshot {
             .padding()
         }
 
+        trace("57b-chat-model-capacity")
+        shot("57b-chat-model-capacity", into: dir, size: CGSize(width: 620, height: 62)) {
+            ChatModelCapacityBanner(
+                detail: "Selected model is at capacity. Please try a different model.",
+                alternatives: ["gpt-6-sol", "gpt-6-luna"],
+                agent: "codex",
+                onRetry: { _ in }, onReconnect: {})
+                .padding(8)
+        }
+
         trace("58-chat-held-burst-preview")
         shot("58-chat-held-burst-preview", into: dir, size: CGSize(width: 460, height: 62)) {
             ChatHeldBurstPreviewBar(count: 3, onCancel: {}, onKeepSeparate: {})

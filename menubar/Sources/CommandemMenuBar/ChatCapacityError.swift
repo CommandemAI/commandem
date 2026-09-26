@@ -5,6 +5,18 @@ enum ChatCapacityError {
 
     private static let creditPatterns = ["insufficient_quota", "insufficient credits", "credit balance is too low", "no credits remaining", "out of credits"]
     private static let limitPatterns = ["you've hit your", "usage_limit_reached", "rate_limit_exceeded", "usage limit reached", "quota exceeded", "quota reached", "exhausted your daily quota", "session limit"]
+    private static let modelCapacityPatterns = [
+        "selected model is at capacity",
+        "selected model is currently at capacity",
+        "model is temporarily at capacity",
+    ]
+
+    /// Model saturation is transient provider routing pressure, not evidence
+    /// that the selected Profile exhausted a quota window.
+    static func isModelCapacity(_ raw: String) -> Bool {
+        let lower = sanitized(raw).lowercased()
+        return modelCapacityPatterns.contains(where: lower.contains)
+    }
 
     // Classify only explicit provider diagnostics, never ordinary tool errors
     // or conversational mentions of a budget.
@@ -19,6 +31,9 @@ enum ChatCapacityError {
     static func message(_ raw: String) -> String {
         let cleaned = sanitized(raw)
         let lower = cleaned.lowercased()
+        if isModelCapacity(cleaned) {
+            return cleaned + "\nThe selected model is temporarily unavailable. Choose another model to retry this prompt, or retry this model later."
+        }
         // Codex can return its transport worker's stderr as the turn error.
         // HTTP 451/no_biscuit is a provider rejection, not an actionable tool
         // trace; collapse the repeated ANSI log into one recovery state while

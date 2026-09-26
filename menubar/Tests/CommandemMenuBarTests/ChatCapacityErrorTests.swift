@@ -30,6 +30,46 @@ final class ChatCapacityErrorTests: XCTestCase {
         XCTAssertEqual(ChatCapacityError.message("test failed: budget calculation mismatch"), "test failed: budget calculation mismatch")
     }
 
+    func testSelectedModelCapacityIsDistinctFromProfileQuota() {
+        let raw = "codex exit status 1: Selected model is at capacity. Please try a different model."
+        XCTAssertTrue(ChatCapacityError.isModelCapacity(raw))
+        XCTAssertNil(ChatCapacityError.kind(raw))
+        let message = ChatCapacityError.message(raw)
+        XCTAssertTrue(message.hasPrefix(raw))
+        XCTAssertTrue(message.contains("Choose another model"))
+    }
+
+    func testOrdinaryCapacityTextDoesNotBecomeModelRecovery() {
+        XCTAssertFalse(ChatCapacityError.isModelCapacity("The planning view has capacity for four workers"))
+        XCTAssertFalse(ChatCapacityError.isModelCapacity("Provider connection failed"))
+    }
+
+    @MainActor
+    func testModelCapacityStopsTurnWithoutStartingQuotaHold() {
+        let chat = CommandemChat()
+        chat.busy = true
+        chat.handle(Data(#"{"event":"error","message":"Selected model is at capacity. Please try a different model."}"#.utf8))
+        XCTAssertFalse(chat.busy)
+        XCTAssertNil(chat.quotaHold)
+        XCTAssertTrue(ChatCapacityError.isModelCapacity(chat.lastError ?? ""))
+    }
+
+    @MainActor
+    func testModelCapacityRetryPreservesLatestRejectedPromptOnce() {
+        let chat = CommandemChat()
+        chat.messages = [
+            .init(role: "user", text: "older"),
+            .init(role: "assistant", text: "answer"),
+            .init(role: "user", text: "retry this"),
+            .init(role: "user", text: "queued later", queued: true),
+        ]
+        chat.lastError = "Selected model is at capacity. Please try a different model."
+        XCTAssertTrue(chat.prepareModelCapacityRetry())
+        XCTAssertEqual(chat.pendingResend, "retry this")
+        XCTAssertNil(chat.pendingResendRoadmapRef)
+        XCTAssertNil(chat.lastError)
+    }
+
     func testCodex451TransportFailureBecomesReadableRecoveryState() {
         let raw = "Codex turn failed: stream disconnected before completion: no_biscuit_no_service\n"
             + "\u{001B}[31m[ERROR][mcp::transport::worker]\u{001B}[m worker quit: UnexpectedServerResponse(\"HTTP 451\")\n"
