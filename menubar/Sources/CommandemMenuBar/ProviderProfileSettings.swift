@@ -217,10 +217,6 @@ struct ProviderProfilesSettingsPane: View {
                         .font(.caption).foregroundStyle(.secondary)
 					Toggle("Streaming responses", isOn: $draft.streaming)
 					Toggle("Advertise Commandem tools", isOn: $draft.tools)
-					if draft.family != "openai-compatible" && draft.tools {
-						Text("Anthropic and Gemini native tool loops are not enabled yet; chat remains text-only.")
-							.font(.caption).foregroundStyle(.orange)
-					}
                     HStack {
                         Button(busy ? "Saving…" : "Save") { Task { await save() } }
                             .buttonStyle(.borderedProminent).disabled(busy || !canSave)
@@ -234,7 +230,7 @@ struct ProviderProfilesSettingsPane: View {
                 .padding(10)
             }
 
-			Text("API profiles add a transport; they do not inherit CLI sessions or ambient authority. OpenAI-compatible profiles that advertise tools use Commandem's project policy and shared approval scopes.")
+			Text("API profiles add a transport; they do not inherit CLI sessions or ambient authority. Profiles that advertise tools use Commandem's project policy and shared approval scopes.")
                 .font(.caption).foregroundStyle(.secondary)
         }
         .task { await load() }

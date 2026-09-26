@@ -14,8 +14,9 @@ import (
 )
 
 // ChatMessage is the provider-neutral subset of the OpenAI chat message
-// vocabulary used by named API profiles. Tool messages remain out of this
-// transport until the shared permission boundary is connected.
+// vocabulary used by named API profiles. StreamChat stays text-only; the
+// watched StreamToolChat path owns native tool message shapes and calls back
+// into Commandem's shared permission boundary.
 type ChatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`

@@ -1,6 +1,6 @@
 package agents
 
-// apiProviderAgent adapts a named OpenAI-compatible API profile to the same
+// apiProviderAgent adapts a named API profile to the same
 // resume-per-turn wire used by Codex, Gemini, and Local. Its conversation is
 // intentionally memory-only: many APIs expose no durable session identity, so
 // Commandem keeps context while this pane process is alive and never invents a
@@ -56,7 +56,7 @@ func (a *apiProviderAgent) recordTurn(prompt, answer string) {
 
 func (a *apiProviderAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	_ = resumeID // no provider-owned session exists
-	_ = mode     // this transport advertises no tools or execution authority
+	_ = mode     // watched tools use the in-process shared-permission path
 	_ = effort   // refused by cmdChat before this boundary
 	a.mu.Lock()
 	history := append([]provider.ChatMessage(nil), a.history...)
