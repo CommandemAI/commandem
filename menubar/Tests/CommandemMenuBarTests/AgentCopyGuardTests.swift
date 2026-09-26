@@ -20,6 +20,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ChatComposerViews.swift", "Cached percentages are hidden for named profiles because Claude"), // Claude-specific named-profile quota disclosure.
         ("ChatComposerViews.swift", "Claude"), // Provider name passed to the Claude quota formatter.
         ("ChatPrefs.swift", "Claude's default"), // Claude model/effort defaults, not other providers' tiers.
+        ("CommandemManifestForm.swift", "Counts Claude transcripts plus token-reporting agent runs"), // The budget's measured scope is specifically Claude's stable transcript archive; other providers contribute through receipts.
         ("CommandemApp.swift", "Claude account"), // Menu invokes Claude auth login/logout.
         ("CommandemPanes.swift", "Claude"), // Stats section reads the Claude transcript-only payload.
         ("CommandemPanes.swift", "Claude config"), // Config reader lists Claude files.
