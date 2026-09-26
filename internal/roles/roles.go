@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/agentcli"
+	"github.com/Scarcrux/commandem/internal/provider"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -47,8 +48,12 @@ func Parse(value string) (Binding, error) {
 	parts := strings.Split(strings.TrimSpace(value), ";")
 	value, effort, hasEffort := strings.Cut(parts[0], "@")
 	agent, model, _ := strings.Cut(value, "/")
-	agent = strings.ToLower(strings.TrimSpace(agent))
-	if agent != "local" && agent != "apple" {
+	agent = strings.TrimSpace(agent)
+	_, apiProfile := provider.AgentProfileName(agent)
+	if !apiProfile {
+		agent = strings.ToLower(agent)
+	}
+	if !apiProfile && agent != "local" && agent != "apple" {
 		if _, ok := agentcli.Lookup(agent); !ok {
 			return Binding{}, fmt.Errorf("unknown role agent %q (known: %s, local, apple)", agent, strings.Join(agentcli.Names(), ", "))
 		}

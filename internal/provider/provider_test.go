@@ -173,3 +173,101 @@ func TestProfileCorruptStorePreserved(t *testing.T) {
 		t.Fatal("corrupt store modified")
 	}
 }
+
+func TestPortableProfileRoundTripPreservesLocalCredentials(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("PORTABLE_API_KEY", "fixture-secret-value")
+	originalKeychain := keychainCredential
+	defer func() { keychainCredential = originalKeychain }()
+	keychainCredential = func(item string) (string, error) {
+		if item == "existing-item" {
+			return "local-only-secret", nil
+		}
+		return "", errors.New("missing")
+	}
+	existing := Profile{Name: "TeamCase", Family: "openai-compatible", BaseURL: "https://old.invalid/v1",
+		CredentialRef: "keychain:existing-item", DefaultModel: "old", Capabilities: Capabilities{Streaming: true}}
+	if err := Save(existing); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := Export([]string{"TeamCase"})
+	if err != nil || len(bundle.Profiles) != 1 || bundle.Schema != PortableSchema {
+		t.Fatalf("export = %+v, %v", bundle, err)
+	}
+	encoded, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(encoded), "local-only-secret") || !strings.Contains(string(encoded), `"kind":"keychain"`) {
+		t.Fatalf("unsafe or incomplete export: %s", encoded)
+	}
+	// An omitted reference in a redacted bundle updates transport metadata but
+	// cannot erase the credential already configured on this machine.
+	bundle.Profiles[0].BaseURL = "https://new.invalid/v1"
+	bundle.Profiles[0].Credential = nil
+	result, err := Import(bundle)
+	if err != nil || result.Imported != 1 || len(result.Diagnostics) != 1 || result.Diagnostics[0].Credential != "available" {
+		t.Fatalf("import = %+v, %v", result, err)
+	}
+	got, err := Get("TeamCase")
+	if err != nil || got.CredentialRef != "keychain:existing-item" || got.BaseURL != "https://new.invalid/v1" {
+		t.Fatalf("stored = %+v, %v", got, err)
+	}
+}
+
+func TestPortableImportReportsMissingCredentialWithoutRejectingProfile(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	originalKeychain := keychainCredential
+	defer func() { keychainCredential = originalKeychain }()
+	keychainCredential = func(string) (string, error) { return "", errors.New("missing") }
+	bundle := PortableBundle{Schema: PortableSchema, Profiles: []PortableProfile{{
+		Name: "remote", Family: "openai-compatible", BaseURL: "https://example.invalid/v1",
+		Credential:   &PortableCredential{Kind: "keychain", Reference: "not-on-this-mac"},
+		DefaultModel: "small", Capabilities: Capabilities{Streaming: true, Tools: true},
+	}}}
+	result, err := Import(bundle)
+	if err != nil || len(result.Diagnostics) != 1 {
+		t.Fatalf("import = %+v, %v", result, err)
+	}
+	diagnostic := result.Diagnostics[0]
+	if diagnostic.Credential != "missing" || !strings.Contains(diagnostic.Detail, "not-on-this-mac") || strings.Contains(diagnostic.Detail, "fixture-secret") {
+		t.Fatalf("diagnostic = %+v", diagnostic)
+	}
+	got, err := Get("remote")
+	if err != nil || got.CredentialRef != "keychain:not-on-this-mac" || !got.Capabilities.Tools {
+		t.Fatalf("stored = %+v, %v", got, err)
+	}
+}
+
+func TestPortableImportValidatesWholeBundleBeforeMutation(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if err := Save(Profile{Name: "kept", Family: "gemini", BaseURL: "https://example.invalid"}); err != nil {
+		t.Fatal(err)
+	}
+	bundle := PortableBundle{Schema: PortableSchema, Profiles: []PortableProfile{
+		{Name: "would-write", Family: "gemini", BaseURL: "https://example.invalid"},
+		{Name: "broken", Family: "unknown", BaseURL: "https://example.invalid"},
+	}}
+	if _, err := Import(bundle); err == nil {
+		t.Fatal("invalid bundle imported")
+	}
+	profiles, err := List()
+	if err != nil || len(profiles) != 1 || profiles[0].Name != "kept" {
+		t.Fatalf("partial mutation: %+v, %v", profiles, err)
+	}
+	bundle.Schema = "future"
+	if _, err := Import(bundle); err == nil {
+		t.Fatal("unknown schema imported")
+	}
+}
+
+func TestAgentProfileNamePreservesProfileIdentity(t *testing.T) {
+	if got, ok := AgentProfileName("API:TeamCase"); !ok || got != "TeamCase" {
+		t.Fatalf("AgentProfileName = %q, %v", got, ok)
+	}
+	for _, invalid := range []string{"api:", "api:bad name", "claude"} {
+		if _, ok := AgentProfileName(invalid); ok {
+			t.Fatalf("accepted %q", invalid)
+		}
+	}
+}

@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
 	"github.com/Scarcrux/commandem/internal/provider"
+	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/spf13/cobra"
 )
 
@@ -38,8 +40,73 @@ func cmdProvider(cmd *cobra.Command, args []string) int {
 		}
 		return emit("profiles", ps)
 	}
+	if action == "export" {
+		bundle, err := provider.Export(args[1:])
+		if err != nil {
+			return fail(err)
+		}
+		data, err := json.MarshalIndent(bundle, "", "  ")
+		if err != nil {
+			return fail(err)
+		}
+		data = append(data, '\n')
+		output, _ := cmd.Flags().GetString("output")
+		if output == "" || output == "-" {
+			if _, err := os.Stdout.Write(data); err != nil {
+				return fail(err)
+			}
+			return 0
+		}
+		if err := store.WriteAtomic(output, data, 0600); err != nil {
+			return fail(err)
+		}
+		return emit("exported", map[string]any{"profiles": len(bundle.Profiles), "path": output})
+	}
+	if action == "import" {
+		if len(args) != 2 {
+			return fail(fmt.Errorf("usage: commandem provider import <bundle.json>"))
+		}
+		var reader io.Reader
+		var closeFile *os.File
+		if args[1] == "-" {
+			reader = os.Stdin
+		} else {
+			f, err := os.Open(args[1])
+			if err != nil {
+				return fail(err)
+			}
+			closeFile = f
+			reader = f
+		}
+		if closeFile != nil {
+			defer closeFile.Close()
+		}
+		const maxBundleBytes = 1 << 20
+		data, err := io.ReadAll(io.LimitReader(reader, maxBundleBytes+1))
+		if err != nil {
+			return fail(err)
+		}
+		if len(data) > maxBundleBytes {
+			return fail(fmt.Errorf("provider bundle exceeds 1 MiB"))
+		}
+		var bundle provider.PortableBundle
+		decoder := json.NewDecoder(strings.NewReader(string(data)))
+		decoder.DisallowUnknownFields()
+		if err := decoder.Decode(&bundle); err != nil {
+			return fail(fmt.Errorf("cannot decode provider bundle"))
+		}
+		var trailing any
+		if err := decoder.Decode(&trailing); err != io.EOF {
+			return fail(fmt.Errorf("cannot decode provider bundle"))
+		}
+		result, err := provider.Import(bundle)
+		if err != nil {
+			return fail(err)
+		}
+		return emit("import", result)
+	}
 	if len(args) != 2 {
-		return fail(fmt.Errorf("usage: commandem provider add|rm|discover|test <name>"))
+		return fail(fmt.Errorf("usage: commandem provider add|rm|discover|test <name>; export [name...]; import <bundle.json>"))
 	}
 	name := args[1]
 	switch action {

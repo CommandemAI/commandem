@@ -11,11 +11,11 @@ selectable with the same account, model, and project-default concepts as CLI
 agents. The shipped first slice stores named profiles in `providers.toml` and
 uses OpenAI-compatible profiles for bounded eval/review/suggest calls.
 
-The remaining gap is observable in the current contract: `Profile.Validate`
-accepts `keychain:<item>`, while `Credential` always rejects it. Profiles are
-also absent from interactive chat, Settings, per-project routing, streaming,
-and the shared tool-permission layer. The profile is therefore configuration
-for a sidecar request, not yet a first-class Commandem agent.
+The original gap was observable in the storage contract: profiles were absent
+from interactive chat, Settings, per-project routing, streaming, and the shared
+tool-permission layer. Credentials, Settings, streaming chat, and routing plus
+portable bundles now ship. The remaining product gaps are shared tool
+permissions and protocol-specific Anthropic/Gemini transports.
 
 ## Product boundary
 
@@ -59,6 +59,24 @@ durable session identifier.
 6. **Protocol families.** OpenAI-compatible completes first. Anthropic and
    Gemini profiles ship only with protocol-specific request, streaming, error,
    and tool-loop fixtures; selecting an unimplemented family fails clearly.
+
+## Shipped status
+
+- Slices 1–3 are complete: Keychain lookup, profile management, and normal-pane
+  OpenAI-compatible streaming all use the same stored profile.
+- Slice 5 is complete. `api:<profile>` is accepted anywhere Mission roles are
+  configured, including global and project role bindings, and resolves through
+  the same profile transport with an optional model override. `commandem
+  provider export [name...]` writes a versioned JSON bundle containing lookup
+  references but no secret values; `provider import <bundle.json>` validates
+  the whole file before one atomic upsert, preserves an existing local
+  credential when the bundle omits one, and reports unavailable Keychain items
+  or environment variables without rejecting the imported profile.
+- Slice 4 remains closed: API tool calls are surfaced as unsupported and never
+  executed outside Commandem's permission broker.
+- Slice 6 remains closed for Anthropic and Gemini. Their profiles can be stored
+  and moved, but selection fails explicitly until their fixtures and transports
+  exist.
 
 ## Verification and claim boundary
 

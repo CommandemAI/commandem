@@ -1419,7 +1419,7 @@ Security personas: bundle directives + policy floor + autonomy into one posture.
 
 ### `commandem provider`
 
-Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain references work on macOS, while chat integration remains pending.
+Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles contain credential references, never secret values; import diagnoses missing local credentials without erasing existing references.
 
 | flag | meaning |
 |---|---|
@@ -1428,6 +1428,7 @@ Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny comp
 | `--family` | Protocol family: openai-compatible, anthropic or gemini (add). |
 | `--header` | Non-secret header k=v (repeatable, add). |
 | `--json` | Emit a JSON object. |
+| `-o, --output` | Write provider export to this file (0600); empty or - writes stdout. |
 | `--url` | API base URL, including /v1 when required (add). |
 
 ### `commandem recipe [ls|show|versions|run|add|rm|export|import|search|install|publish] ...`

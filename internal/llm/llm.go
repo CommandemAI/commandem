@@ -30,6 +30,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/codexbin"
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/Scarcrux/commandem/internal/provider"
 	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
@@ -162,7 +163,26 @@ func (p configuredProvider) Query(prompt string, maxTokens int) (string, error) 
 // Unsupported combinations fail before any tokens are spent; options are
 // never accepted and then silently ignored.
 func ResolveConfigured(agent string, opts QueryOptions) (Provider, error) {
-	agent = strings.ToLower(strings.TrimSpace(agent))
+	agent = strings.TrimSpace(agent)
+	if profileName, ok := provider.AgentProfileName(agent); ok {
+		opts.Model = trimDefault(opts.Model, false)
+		opts.Effort = trimDefault(opts.Effort, true)
+		opts.Thinking = trimDefault(opts.Thinking, true)
+		if opts.Effort != "" || opts.Thinking != "" || opts.Account != "" {
+			return nil, fmt.Errorf("API profile agents select identity in api:<profile>; account, effort, and thinking overrides are unsupported")
+		}
+		base, err := resolveProfile(profileName)
+		if err != nil {
+			return nil, err
+		}
+		if selected, ok := base.(profileProvider); ok && opts.Model != "" {
+			selected.profile.DefaultModel = opts.Model
+			base = selected
+		}
+		opts.Account = profileName
+		return guardedProvider{base: base, opts: opts}, nil
+	}
+	agent = strings.ToLower(agent)
 	if agent == "codex" {
 		agent = "openai"
 	}

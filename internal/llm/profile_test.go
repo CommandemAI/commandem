@@ -88,3 +88,35 @@ func TestProfileConfiguredResolution(t *testing.T) {
 		t.Fatal("unsupported family accepted")
 	}
 }
+
+func TestAPIProfileAgentRoutesMissionProviderAndPreservesName(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("PROFILE_KEY", "fixture-key")
+	requestedModel := ""
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Error(err)
+		}
+		requestedModel, _ = body["model"].(string)
+		w.Write([]byte(`{"choices":[{"message":{"content":"mission response"}}]}`))
+	}))
+	defer srv.Close()
+	if err := provider.Save(provider.Profile{Name: "TeamCase", Family: "openai-compatible",
+		BaseURL: srv.URL + "/v1", CredentialRef: "PROFILE_KEY", DefaultModel: "default-model"}); err != nil {
+		t.Fatal(err)
+	}
+	selected, err := ResolveConfigured("api:TeamCase", QueryOptions{Model: "mission-model", Project: "Fixture"})
+	if err != nil || !selected.Available() || selected.Name() != "profile:TeamCase" {
+		t.Fatalf("selected = %T %v, %v", selected, selected, err)
+	}
+	got, err := selected.Query("plan it", 12)
+	if err != nil || got != "mission response" || requestedModel != "mission-model" {
+		t.Fatalf("query = %q model=%q err=%v", got, requestedModel, err)
+	}
+	for _, opts := range []QueryOptions{{Effort: "high"}, {Thinking: "on"}, {Account: "other"}} {
+		if _, err := ResolveConfigured("api:TeamCase", opts); err == nil {
+			t.Fatalf("unsupported API profile override accepted: %+v", opts)
+		}
+	}
+}
