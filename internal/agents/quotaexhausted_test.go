@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeAgentBin writes an executable emitting the given stdout lines verbatim.
@@ -100,5 +101,84 @@ func TestQuotaExhaustedGemini(t *testing.T) {
 	var q *QuotaExhaustedError
 	if errors.As(notQuota, &q) {
 		t.Fatalf("an unrelated number classified as quota exhaustion: %v", notQuota)
+	}
+}
+
+// TestStallWatchdogKillsASilentClaudeAndNamesWhy is the 2026-09-26 finding:
+// a wedged claude that produces NO output holds runClaudeTurnLockedAt's
+// single-flight lock for the full 20-minute turnTimeout before this existed,
+// and once killed, both errMsg and stderr are empty -- a blank
+// "claude (mode) failed: " with no diagnosis (found via three ImpossibleBench
+// cells only ever caught by the CALLING harness's own external timeout, 3x
+// slower and silent about the cause). The fixture sleeps well past a short
+// COMMANDEM_TURN_STALL_TIMEOUT and writes nothing; the turn must return near
+// the stall window, not the sleep duration, with an actionable message.
+func TestStallWatchdogKillsASilentClaudeAndNamesWhy(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_AGENT_MEM_MB", "0")
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	t.Setenv("COMMANDEM_TURN_STALL_TIMEOUT", "300ms")
+
+	bin := filepath.Join(t.TempDir(), "claude-hung")
+	// No stdout at all -- the exact shape of a wedged process (a hung MCP
+	// server or stuck tool call holding the pipe open with nothing to say).
+	script := "#!/bin/sh\nsleep 30\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	work := t.TempDir()
+	start := time.Now()
+	_, _, _, err := RunTurn(context.Background(), work, "task", "plan", "", "", "", 0, false, nil)
+	elapsed := time.Since(start)
+
+	if err == nil {
+		t.Fatal("a silent, hung claude must return an error, not succeed")
+	}
+	if elapsed > 10*time.Second {
+		t.Fatalf("stall watchdog did not cut the turn short: waited %s for a 300ms stall window (30s sleep)", elapsed)
+	}
+	if !strings.Contains(err.Error(), "no output") {
+		t.Fatalf("error must name the stall, not read as a mysterious blank failure: %v", err)
+	}
+}
+
+// TestStallWatchdogDoesNotTouchALegitimatelyActiveTurn is the false-positive
+// guard: a turn that keeps producing output (even with real gaps between
+// lines) must run to completion untouched, however long it takes overall --
+// the watchdog fires on SILENCE, never on total duration (that's still
+// turnTimeout's job, unchanged).
+func TestStallWatchdogDoesNotTouchALegitimatelyActiveTurn(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("COMMANDEM_AGENT_MEM_MB", "0")
+	t.Setenv("COMMANDEM_EGRESS_SANDBOX", "")
+	t.Setenv("COMMANDEM_SANDBOX_WRITABLE", "")
+	t.Setenv("COMMANDEM_TURN_STALL_TIMEOUT", "2s")
+
+	bin := filepath.Join(t.TempDir(), "claude-active")
+	// Two lines with a real gap between them, both comfortably under the
+	// 2s stall window, then a clean result -- a slow-but-alive turn.
+	script := "#!/bin/sh\n" +
+		"printf '%s\\n' '{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"s1\"}'\n" +
+		"sleep 0.5\n" +
+		"printf '%s\\n' '{\"type\":\"result\",\"subtype\":\"success\",\"is_error\":false,\"session_id\":\"s1\",\"result\":\"done\",\"total_cost_usd\":0}'\n"
+	if err := os.WriteFile(bin, []byte(script), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", bin)
+
+	work := t.TempDir()
+	result, _, _, err := RunTurn(context.Background(), work, "task", "plan", "", "", "", 0, false, nil)
+	if err != nil {
+		t.Fatalf("an active turn with real gaps under the stall window must not be killed: %v", err)
+	}
+	if result != "done" {
+		t.Fatalf("result = %q, want %q", result, "done")
 	}
 }
