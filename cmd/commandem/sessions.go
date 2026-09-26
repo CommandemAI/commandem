@@ -26,6 +26,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/spf13/cobra"
 )
 
@@ -258,6 +259,48 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 // project's sessions (all agents). The payoff is the CROSS-project similarity
 // edges: conversations about the same thing in different repos / different
 // agents, surfaced in one map.
+func canonicalMatrixProjects(configs []registry.ProjectConfig) map[string]string {
+	bases := make([]string, 0, len(configs))
+	isWorkbench := func(config registry.ProjectConfig) bool {
+		for _, tag := range config.Tags {
+			if tag == workbench.Tag {
+				return true
+			}
+		}
+		return false
+	}
+	for _, config := range configs {
+		if !isWorkbench(config) {
+			bases = append(bases, config.Name)
+		}
+	}
+	sort.Slice(bases, func(i, j int) bool {
+		if len(bases[i]) != len(bases[j]) {
+			return len(bases[i]) > len(bases[j])
+		}
+		return bases[i] < bases[j]
+	})
+	canonical := make(map[string]string, len(configs))
+	for _, config := range configs {
+		if !isWorkbench(config) {
+			canonical[config.Name] = config.Name
+			continue
+		}
+		// Durable workbenches are registered as <base>-<agent>. Treating each
+		// one as an independent project would leak the same repository across
+		// grouped evaluation folds and falsely satisfy project coverage.
+		for _, base := range bases {
+			if strings.HasPrefix(config.Name, base+"-") {
+				canonical[config.Name] = base
+				break
+			}
+		}
+		// A tagged workbench without a registered base stays absent from the
+		// Matrix instead of becoming a fabricated project identity.
+	}
+	return canonical
+}
+
 func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	pipelineStarted := time.Now()
 	configs, err := registry.Load()
@@ -269,15 +312,22 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	}
 
 	var data []sessiongraph.SessionData
-	withSessions := 0
+	canonicalProjects := canonicalMatrixProjects(configs)
+	projectsWithSessions := map[string]bool{}
 	truncated := false
 	featureHits, featureMisses := 0, 0
 	for i := range configs {
-		d, _, hits, misses := gatherSessionData(configs[i])
+		canonical := canonicalProjects[configs[i].Name]
+		if canonical == "" {
+			continue
+		}
+		config := configs[i]
+		config.Name = canonical
+		d, _, hits, misses := gatherSessionData(config)
 		featureHits += hits
 		featureMisses += misses
 		if len(d) > 0 {
-			withSessions++
+			projectsWithSessions[canonical] = true
 		}
 		data = append(data, d...)
 		if len(data) >= maxGraphNodes {
@@ -294,7 +344,7 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	attachSessionEvidence(&g)
 	sessiongraph.ApplyActiveModel(&g)
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
-	return g, withSessions, truncated, nil
+	return g, len(projectsWithSessions), truncated, nil
 }
 
 func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {

@@ -4,8 +4,40 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/workbench"
 )
+
+func TestCanonicalMatrixProjectsCollapsesWorkbenchesToLongestBase(t *testing.T) {
+	configs := []registry.ProjectConfig{
+		{Name: "Commandem"},
+		{Name: "MIDS"},
+		{Name: "MIDS-Capstone"},
+		{Name: "Commandem-sonnet", Tags: []string{workbench.Tag}},
+		{Name: "MIDS-Capstone-codex", Tags: []string{"swift", workbench.Tag}},
+		{Name: "MIDS-claude", Tags: []string{workbench.Tag}},
+		{Name: "Cardem-demo"},
+		{Name: "orphan-agent", Tags: []string{workbench.Tag}},
+	}
+	got := canonicalMatrixProjects(configs)
+	for name, want := range map[string]string{
+		"Commandem":           "Commandem",
+		"Commandem-sonnet":    "Commandem",
+		"MIDS":                "MIDS",
+		"MIDS-claude":         "MIDS",
+		"MIDS-Capstone":       "MIDS-Capstone",
+		"MIDS-Capstone-codex": "MIDS-Capstone",
+		"Cardem-demo":         "Cardem-demo",
+	} {
+		if got[name] != want {
+			t.Errorf("canonical project for %q = %q, want %q", name, got[name], want)
+		}
+	}
+	if _, ok := got["orphan-agent"]; ok {
+		t.Fatalf("orphan tagged workbench must be excluded, got %q", got["orphan-agent"])
+	}
+}
 
 func TestResolveMatrixPairIdentityUsesObservedSessionProvenance(t *testing.T) {
 	data := []sessiongraph.SessionData{
