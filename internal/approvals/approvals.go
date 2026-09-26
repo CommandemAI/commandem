@@ -67,6 +67,13 @@ type Entry struct {
 	// conversational content that Incognito promises not to retain on disk.
 	ArgsHash  string `json:"args_hash,omitempty"`
 	Incognito bool   `json:"incognito,omitempty"`
+	// CapBroker pause-and-page cards persist only routing/display metadata.
+	// ArgvHash binds the card to the exact in-memory argv without writing that
+	// argv or any reusable authority to disk. ExpiresAt lets every reader prune
+	// the card even while its owning supervisor remains alive.
+	RunID     string    `json:"run_id,omitempty"`
+	ArgvHash  string    `json:"argv_hash,omitempty"`
+	ExpiresAt time.Time `json:"expires_at,omitempty"`
 }
 
 // Dir is the registry directory: ~/Library/Application Support/commandem/approvals/.
@@ -160,6 +167,10 @@ func List() ([]Entry, error) {
 		var e Entry
 		if json.Unmarshal(b, &e) != nil || e.ID == "" {
 			continue // malformed; leave it rather than unlink blindly
+		}
+		if !e.ExpiresAt.IsZero() && !time.Now().Before(e.ExpiresAt) {
+			_ = os.Remove(p)
+			continue
 		}
 		if !alive(e) {
 			_ = os.Remove(p)
