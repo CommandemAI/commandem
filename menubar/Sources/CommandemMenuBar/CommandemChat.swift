@@ -653,6 +653,12 @@ final class CommandemChat {
     // applyRestoredUnsentIfAny) and this stays empty. Cleared by either
     // sendRestoredUnsent() or discardRestoredUnsent().
     var restoredUnsent: [ChatUnsentPrefs.Item] = []
+    // A staged operator/peer note for a lane that was not live when it
+    // arrived (AnnounceWatch's .drafted outcome). Surfaced as a labeled card
+    // (PendingAnnounceCard) instead of being dumped into the free-text
+    // composer -- see PendingAnnounceNote's declaration. Cleared by sending
+    // (ChatActions.sendPendingAnnounceNote) or discarding.
+    var pendingAnnounceNote: AnnounceWatch.PendingAnnounceNote?
     // Set by an agent switch or a release that had to respawn the proxy:
     // dispatch the held messages once the new session reports `ready`.
     private var pendingHeldDispatch = false

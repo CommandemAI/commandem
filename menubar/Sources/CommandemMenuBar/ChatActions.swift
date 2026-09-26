@@ -399,4 +399,26 @@ extension ChatPaneView {
         else { return nil }
         return png.base64EncodedString()
     }
+
+    // PendingAnnounceCard's Send action. The lane may not be running yet --
+    // that is exactly why it arrived as a card rather than a live delivery --
+    // so this mirrors the pane's own start-if-needed path (the fallback
+    // respawn a few lines up in this file): resumed if a session id is
+    // known, otherwise a fresh start, with the note queued via pendingResend
+    // so the `ready` handler delivers it the moment the session comes up
+    // (the same mechanism a queued model switch or a flagged retry uses).
+    func sendPendingAnnounceNote(_ note: AnnounceWatch.PendingAnnounceNote) {
+        chat.pendingAnnounceNote = nil
+        if chat.isRunning {
+            chat.send(note.sendText, force: true)
+            return
+        }
+        chat.pendingResend = note.sendText
+        chat.start(commandemPath: model.commandemPath, project: project,
+                   mode: mode, resume: effectiveResume,
+                   model: chatModel, effort: chatEffort, agent: chatAgent,
+                   account: agentAccount,
+                   workbench: chatWorkbench,
+                   privacyMode: privacyMode)
+    }
 }
