@@ -8729,4 +8729,13 @@ unit_kind = "task"
   note = "Done 2026-09-26 (4027077e). Trigger: canonical compilation warned that NotificationCenterStore poll cadence and background-PR policy constants were main-actor isolated while their XCTest assertion autoclosures were nonisolated; Swift says these become errors in Swift 6 mode. Mechanism: @MainActor on the observable store unnecessarily isolated immutable Sendable metadata. Change: mark only those three constants nonisolated; mutable notification state remains main-actor owned. Effect: all 29 NotificationCenterTests pass, the retained focused compiler log contains none of the convicted diagnostics, and the exact staged patch passed the full 1,717-test Swift gate with 32 intentional skips and zero failures. Poll timing and fan-out values are unchanged."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+[[mission]]
+  id = "m-bd8b8e95"
+  design = "docs/design-583-web-launcher-swift6.md"
+  title = "Make the supervised web launcher actor-safe for Swift 6"
+  status = "done"
+  note = "Done 2026-09-26 (9dbd0ba6). Trigger: canonical test compilation warned that the main-actor FakeLauncher conformance crossed into the nonisolated WebProcessLauncher protocol and becomes an error in Swift 6 mode. Mechanism: the launcher injection seam omitted the actor contract already enforced by its sole owner, @MainActor WebServerSupervisor. Change: annotate WebProcessLauncher with @MainActor; process arguments, token handling, reachability, restoration, and lifetime are unchanged. Effect: all 14 WebServerSupervisorTests pass, including start/restore/stop and 0600 token paths; the retained compiler log contains no conformance-isolation diagnostic; the exact staged patch passed the full 1,717-test Swift gate with 32 intentional skips and zero failures, including Connect Phone snapshots."
+  campaign = "Mobile remote access"
+  issue = 0
 # <<< commandem roadmap <<<

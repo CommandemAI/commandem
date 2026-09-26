@@ -1,5 +1,5 @@
 ---
-mission_id: m-60251d96
+mission_id: m-bd8b8e95
 ---
 # Mission 583 — Swift 6-safe supervised web launcher
 
