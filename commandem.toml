@@ -8493,4 +8493,13 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Release verification: the dedicated visual harness rendered all 172 views and the production-sized Matrix snapshot was inspected for header, graph, legend, and related-row clipping/collisions. Installed Commandem 1.1.0 build 2531 from 7a168500. verify-install proved the packaged and installed app match, all six Mach-O components support arm64, strict/deep codesigning passes, and the universal CLI reports the exact tree identity."
     at = "2026-09-26T06:49:17Z"
+
+[[mission]]
+  id = "m-c237ac8a"
+  design = "docs/design-578-session-state-continuity.md"
+  title = "Keep provider session state truthful during refresh and switching"
+  status = "now"
+  note = "Trigger: the 2026-09-26 screenshot showed Agent Codex with live Codex ID 01a09896 but a Claude Session a7ecfd87 label; chat_events then proved the transcript returned only after an operator-note restart. Evidence also found the session picker eagerly cleared before a roughly one-second scan and mapped transport failure to empty. Mechanism: inventory rows lacked identity provenance and the header rendered a raw foreign SessionPick even though resume dispatch rejected it. Slice landed in 6052dd25: stale-while-revalidate per provider/account/workbench, superseded-task rejection, failure preserves last truth, successful empty clears, and provider-safe session labels. Verification: 34 focused tests green; 1,710-test non-snapshot suite green; snapshot test passed. Claim boundary: Claude owns and is still repairing the destructive CommandemChat.swift restart path; its CLI-backed Codex model-restart test has four baseline failures reproduced on untouched main."
+  campaign = "Reach native parity across every surface"
+  issue = 0
 # <<< commandem roadmap <<<
