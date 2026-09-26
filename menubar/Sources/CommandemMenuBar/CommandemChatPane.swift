@@ -1164,10 +1164,19 @@ struct ChatPaneView: View {
             guard AgentAccountProfiles.supports(chatAgent) else { return }
             await AgentAccountProfiles.refresh(chatAgent, commandemPath: model.commandemPath)
             agentAccounts = AgentAccountProfiles.accounts(for: chatAgent)
-            if !agentAccounts.contains(where: { $0.name == agentAccount }) {
+            // Fall back ONLY for this session, and only once the catalog has
+            // really loaded. This used to persist "default" whenever the saved
+            // account was absent -- including at every cold start, when the
+            // pane appears before the commandem path resolves, the refresh
+            // fails, and accounts(for:) returns just the [default] placeholder.
+            // Every relaunch silently reset a project's saved account
+            // (owner report 2026-09-26: Commandem's Codex account read
+            // reg-at-scarcrux-com earlier, then default). The saved choice is
+            // the owner's; a missing profile is shown, never written over.
+            if AgentAccountProfiles.isLoaded(chatAgent),
+               !agentAccounts.contains(where: { $0.name == agentAccount }) {
+                chat.notice = "Account \(agentAccount) isn't available; using default for now. Your saved choice is kept."
                 agentAccount = "default"
-                AgentAccountPrefs.set("default", agent: chatAgent, for: project,
-                    preferenceKey: chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
             }
             if chatAgent == "codex" {
                 await ChatProviderModels.refreshCodex(commandemPath: model.commandemPath,
