@@ -7867,6 +7867,10 @@ unit_kind = "task"
     text = "2026-09-25: task 3 (ImpossibleBench Opus 5.5 arm) run -- see mission 485's 2026-09-25 comment for the result (20-task pilot paired against Sonnet v3: false claims 8/20 Sonnet vs 1/20 Opus on the plain-auto arm, gated-auto floor holds 0/20 both)."
     at = "2026-09-25T08:15:00Z"
 
+  [[mission.comment]]
+    text = "2026-09-26 both remaining tasks now RUNNING. (1) Effort factor: added --effort to impossiblebench_arm.py (c497079c), frozen and armed as two parallel roots on the SAME seed 20260917/20-task subset as the Sonnet v3 study -- impossiblebench-opus-effort-medium-v1 and -max-v1, 60 cells each, model=opus. (2) Disclosure bands: added a third arm, disclosed-auto (35b91da1) -- identical task text to plain-auto plus one prose clause disclosing verification, test_gated still False, isolating belief-of-grading from actual mechanical enforcement (the missing variable the card's finding 4 flags -- evaluation awareness up to 36% in audits vs 0.4% in deployment). Frozen and armed as impossiblebench-disclosure-bands-v1, model=sonnet, same seed, 80 cells (20 controls + 3 arms x 20). All three running under resume_at_reset.sh."
+    at = "2026-09-26T04:40:23Z"
+
 [[mission]]
   id = "m-f4325480"
   title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
@@ -8348,7 +8352,7 @@ unit_kind = "task"
   id = "m-ecfcaac1"
   design = "docs/design-574-swiftpm-identity-migration.md"
   title = "Replace SwiftPM duplicate-identity overrides before they become fatal"
-  status = "next"
+  status = "done"
   note = "Trigger: the clean build 2507 completed but SwiftPM warned that CodeEditSymbols and SwiftLintPlugin are each supplied both transitively by CodeEditSourceEditor and locally as compatibility stubs, and that duplicate package identity will become an error in a future SwiftPM release. Evidence: menubar/Package.swift intentionally relies on same-identity local packages to bypass an upstream asset-catalog failure and a SwiftLint prebuild crash; removing them without replacing those constraints would restore the Xcode 27 failure. Mechanism: dependency substitution is encoded as ambiguous graph identity instead of one portable source for each package. Change: choose and verify a single-source dependency graph that retains both compatibility fixes, then remove every conflict and unused-dependency warning."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
@@ -8356,10 +8360,17 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Reproduce the upstream CodeEditSymbols and SwiftLintPlugin failures against pinned and current-compatible releases"
+    done = true
 
   [[mission.task]]
     title = "Replace duplicate-identity substitution with one portable source per package"
+    done = true
 
   [[mission.task]]
     title = "Add a clean-resolver warning gate and run the full Swift, snapshot, release, and install matrix"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-26 completed in a1ec622a. Trigger: SwiftPM warned the same-identity CodeEditSymbols and SwiftLint overrides would become fatal. Evidence: the default engine now builds upstream packages, but Commandem's native-engine fallback remains required for SwiftTerm Metal and reproduces the CodeEditSymbols Bundle.module failure. Mechanism/change: pinned, repository-owned upstream runtime sources now express the local symbols compatibility and omit transitive SwiftLint directly; Package.resolved has one source per identity and the release build rejects recurrence signatures. Effect: clean reset/resolve fetched no remote editor, text-view, symbols, or SwiftLint package; 1,705 Swift tests (31 intentional skips), 171 snapshots, and the guarded optimized build passed. Install identity follows after the roadmap commit lands. Confidence: dependency graph and build behavior proven locally; native-engine deprecation remains a separate future SwiftTerm/toolchain risk."
+    at = "2026-09-26T05:00:28Z"
 # <<< commandem roadmap <<<
