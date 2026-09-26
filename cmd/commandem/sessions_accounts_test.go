@@ -60,7 +60,7 @@ func TestHistoryAndGraphAggregateNamedCodexAccounts(t *testing.T) {
 		t.Fatalf("history account owners = %v, want [default work]", owners)
 	}
 
-	data, _ := gatherSessionData(registry.ProjectConfig{Name: "Fixture", WorkingDir: workingDir})
+	data, _, _, _ := gatherSessionData(registry.ProjectConfig{Name: "Fixture", WorkingDir: workingDir})
 	if len(data) != 2 {
 		t.Fatalf("all-account graph data = %+v, want 2 sessions", data)
 	}

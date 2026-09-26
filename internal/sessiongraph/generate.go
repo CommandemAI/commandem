@@ -15,14 +15,17 @@ import (
 // SIMILARITY). Bounded -- only the first parseCapMessages are read, so a
 // multi-MB transcript can't stall the graph build.
 type SessionData struct {
-	ID      string
-	Title   string
-	Summary string
-	Source  string // "claude" | "codex" | "gemini" -- which agent produced it
-	Account string // named provider profile that owns the transcript
-	Project string // owning project (for a combined cross-project graph; "" = use the Generate arg)
-	UUIDs   []string
-	Times   []time.Time
+	ID       string
+	Title    string
+	Summary  string
+	Source   string // "claude" | "codex" | "gemini" -- which agent produced it
+	Account  string // named provider profile that owns the transcript
+	Project  string // owning project (for a combined cross-project graph; "" = use the Generate arg)
+	Model    string // provider-recorded historical model; empty means unknown
+	Runtime  string // transcript runtime family (claude-code | codex-cli | gemini-cli)
+	CacheHit bool   `json:"-"` // transient build telemetry; never part of graph identity
+	UUIDs    []string
+	Times    []time.Time
 }
 
 const parseCapMessages = 200
@@ -56,6 +59,17 @@ func ParseSession(path, id string) (SessionData, error) {
 				sd.Title = tl.Title
 			}
 		case "user", "assistant":
+			if sd.Runtime == "" {
+				sd.Runtime = "claude-code"
+			}
+			if tl.Type == "assistant" {
+				var env struct {
+					Model string `json:"model"`
+				}
+				if json.Unmarshal(tl.Message, &env) == nil && env.Model != "" {
+					sd.Model = env.Model
+				}
+			}
 			if tl.UUID != "" {
 				sd.UUIDs = append(sd.UUIDs, tl.UUID)
 				t, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
@@ -137,8 +151,8 @@ func MeaningfulPrompt(s string) string {
 	return s
 }
 
-// Generate builds the session graph by PROCESSING parsed sessions (the GNN-style
-// features->edges step), so the graph works for EXISTING sessions, not just ones
+// Generate builds the deterministic session graph by processing parsed session
+// features into edges, so the graph works for EXISTING sessions, not just ones
 // branched after lineage recording began:
 //   - branch: two sessions sharing a message-UUID prefix (a rewind/fork) -- the
 //     parent is the one whose divergent message is older; BranchPoint = prefix len.
@@ -153,7 +167,7 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 		if p == "" {
 			p = project
 		}
-		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: p, Title: sd.Title, Source: sd.Source, Account: sd.Account})
+		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: p, Title: sd.Title, Source: sd.Source, Account: sd.Account, Model: sd.Model, Runtime: sd.Runtime})
 	}
 	hasParent := map[string]bool{}
 	seenBranch := map[string]bool{}

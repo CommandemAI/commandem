@@ -799,6 +799,18 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dot", false, "With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render).")
 				fs.Bool("analyze", false, "With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities).")
 				fs.String("model", "auto", "With --analyze: LLM provider (claude|gemini|openai|local|auto).")
+				fs.String("label", "", "With --graph: record a related|unrelated judgment for --from/--to.")
+				fs.String("from", "", "With --label: first session id.")
+				fs.String("to", "", "With --label: second session id.")
+				fs.Float64("score", 0, "With --label: deterministic similarity shown when judged (0..1).")
+				fs.Bool("shared-file", false, "With --label: pair has an observed structured shared-file reference.")
+				fs.Bool("shared-mission", false, "With --label: pair shares an observed Mission anchor.")
+				fs.Bool("same-model", false, "With --label: pair records the same historical model.")
+				fs.Bool("cross-provider", false, "With --label: pair comes from different providers.")
+				fs.Bool("train-links", false, "Train and activate the local Matrix link scorer only if held-out metrics beat baseline.")
+				fs.String("export-links", "", "Export the frozen local Matrix training dataset to this JSON path.")
+				fs.Bool("learning-status", false, "Show local Matrix feedback/model status and held-out metrics.")
+				fs.Bool("rollback-learning", false, "Deactivate the learned Matrix scorer; deterministic edges remain intact.")
 				fs.Bool("workbench", false, "Read sessions from the selected agent's isolated workbench.")
 			}, cmdSessions)),
 		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
