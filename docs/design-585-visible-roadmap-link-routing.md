@@ -1,6 +1,6 @@
 ---
 mission_id: m-7dcaa1ec
-status: active
+status: shipped
 ---
 
 # Mission 585 — Route in-chat Mission links to the visible Roadmap
@@ -57,3 +57,9 @@ materialization. A snapshot can prove that the selected completed Mission is
 visible without expanding the full archive. It cannot prove AppKit click
 delivery by itself, so the existing document-link integration remains part of
 the evidence chain.
+
+## Result
+
+Landed in `76da90ec`. Nineteen focused tests and the complete Swift commit gate
+passed. Snapshot `21l-roadmap-done-focus` shows the selected completed Mission
+as one live card followed by the compact archive, with no duplicate line.

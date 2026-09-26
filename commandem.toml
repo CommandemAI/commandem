@@ -8752,7 +8752,30 @@ unit_kind = "task"
   id = "m-7dcaa1ec"
   design = "docs/design-585-visible-roadmap-link-routing.md"
   title = "Route in-chat Mission links to the visible Roadmap"
-  status = "now"
-  note = "Trigger: clicking commandem-roadmap://mission/584 in a left chat while the same project's Roadmap was visible on the right replaced the left chat and failed to reveal Mission 584. Evidence: the transcript handler always mutates the primary ProjectViewState; the secondary Roadmap polls the primary focus mailbox; completed Missions render in a document with no per-Mission anchor, while focus() scrolls to a missing row anchor. Change: route to an already-visible same-project Roadmap before switching the source pane, and mount one anchored completed-Mission detail card for deep-link focus without expanding hundreds of rows. Confidence target: pure pane-route matrix, completed-Mission focus regression, focused Swift tests, and a scripted UI snapshot."
+  status = "done"
+  note = "Done 2026-09-26 (76da90ec). Trigger: selecting commandem-roadmap://mission/584 from the left chat replaced that chat although the same project's Roadmap was visible on the right, then failed to reveal the completed Mission. Evidence/mechanism: the transcript action always mutated primary ProjectViewState; completed Missions were a compact document with no per-Mission row anchor. Change: the window now routes to an already-visible same-project Roadmap (explicit pane or full companion), otherwise changes only the source pane; a selected completed Mission mounts as one anchored live card and is excluded from the adjacent document. Effect: the left Chat/right Roadmap route, reverse route, companion route, fallback routes, URL parsing, and Mission-584 completed focus pass 19 focused tests; the full Swift commit gate passed; the 21l companion-width snapshot rendered the selected DONE card without expanding or duplicating the archive. Confidence: high for deterministic route/focus state and rendered output; a live installed click remains the final field check."
   issue = 0
+
+[[mission]]
+  id = "m-3a3cb9cb"
+  design = "docs/design-586-windows-port-feasibility.md"
+  title = "Prototype a Windows shell around the portable Commandem core"
+  status = "later"
+  note = "Trigger: owner asked whether a later Windows port is realistic without owning an x86 machine. Evidence: the Go command/orchestration core is cross-compilable, while the production desktop shell depends on SwiftUI/AppKit and must be replaced on Windows. Plan: keep the Go core and wire contract, prototype one native Windows shell slice, use Windows 11 ARM plus x64 emulation for daily development, x64 CI/cloud runners for architecture coverage, and require one real Windows validation lane before release. Confidence: high on core portability; shell stack, terminal fidelity, signing, updater, tray, credential storage, and sleep/resume remain prototype-gated."
+  issue = 0
+
+  [[mission.task]]
+    title = "Inventory Darwin-only core seams and establish Windows ARM64/x64 CLI builds"
+
+  [[mission.task]]
+    title = "Prototype one shell stack against the existing stream and command contracts"
+
+  [[mission.task]]
+    title = "Implement Windows terminal, credential, tray, notification, and process bridges"
+
+  [[mission.task]]
+    title = "Run Windows 11 ARM/x64-emulation and native x64 CI acceptance tests"
+
+  [[mission.task]]
+    title = "Verify one signed release candidate on real Windows hardware or a dedicated native host"
 # <<< commandem roadmap <<<
