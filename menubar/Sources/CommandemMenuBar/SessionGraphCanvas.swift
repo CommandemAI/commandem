@@ -183,7 +183,7 @@ struct SessionGraphCanvas: View {
     // Fruchterman-Reingold force-directed layout. Pure + deterministic (seeded
     // by index via the golden angle, no RNG), so it's stable across runs and
     // safe to call off the main actor.
-    static func layout(nodes: [SessionGraphNode], edges: [SessionGraphEdge], size: CGSize) -> [String: CGPoint] {
+    nonisolated static func layout(nodes: [SessionGraphNode], edges: [SessionGraphEdge], size: CGSize) -> [String: CGPoint] {
         let n = nodes.count
         guard n > 0 else { return [:] }
         let idx = Dictionary(uniqueKeysWithValues: nodes.enumerated().map { ($1.id, $0) })
@@ -218,7 +218,7 @@ struct SessionGraphCanvas: View {
                 }
             }
             for (a, b, wt) in eIdx {
-                var ddx = px[a] - px[b], ddy = py[a] - py[b]
+                let ddx = px[a] - px[b], ddy = py[a] - py[b]
                 var dist = (ddx * ddx + ddy * ddy).squareRoot()
                 if dist < 0.01 { dist = 0.01 }
                 let f = (dist * dist / k) * (0.5 + wt)
