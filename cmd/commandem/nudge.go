@@ -177,10 +177,13 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 		if live, err := registry.LoadManifest(cfg.WorkingDir); err == nil {
 			projectLimits = live.Limits
 		}
-		session := limitpolicy.Session{}
-		if cmd.Flags().Changed("wait-quota") {
-			session.OnExhausted = string(limitpolicy.Wait)
-			session.WaitMax = waitQuota.String()
+		// --watch is itself an instruction to keep this bounded loop alive.
+		// Its documented --wait-quota default therefore applies even when the
+		// user did not repeat the flag; the old Changed-only branch displayed a
+		// 6h default while silently resolving the normal stop policy instead.
+		session := limitpolicy.Session{
+			OnExhausted: string(limitpolicy.Wait),
+			WaitMax:     waitQuota.String(),
 		}
 		limitRule, err = limitpolicy.Resolve(prefs.Limits, projectLimits, session)
 		if err != nil {
@@ -231,6 +234,7 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 			break
 		}
 		outcome.Decision = "continue"
+		waitedForQuota := false
 		turnStart := time.Now()
 		// RunTurn applies the RiskyToolDenylist floor + the per-turn single-flight
 		// quota flock; allowWeb=false and a nil allowlist keep the full floor.
@@ -242,14 +246,27 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 			turn = withQuotaWait(turn, limitRule, quotaWaitHooks{
 				ShouldStop: func() bool { return agents.StopRequested() || runHalted(runRecord.RunID) },
 				OnWait: func(resetAt, window, source string) error {
+					waitedForQuota = true
 					runRecord.Phase = agents.WaitingQuota
 					runRecord.QuotaResetAt, runRecord.QuotaWindow, runRecord.WaitingUntil = resetAt, window, resetAt
 					runRecord.LimitAction, runRecord.LimitRuleSource = string(limitpolicy.Wait), source
-					return runStore.PutRun(runRecord)
+					if err := runStore.PutRun(runRecord); err != nil {
+						return err
+					}
+					pause := outcome
+					pause.Decision, pause.HaltReason = "halt_waiting", "quota"
+					appendAutoContinueOutcome(pause)
+					return nil
 				},
 				OnResume: func() error {
 					runRecord.Phase, runRecord.WaitingUntil = agents.Executing, ""
-					return runStore.PutRun(runRecord)
+					if err := runStore.PutRun(runRecord); err != nil {
+						return err
+					}
+					wake := outcome
+					wake.Decision, wake.ResumedAfter = "resume", "quota"
+					appendAutoContinueOutcome(wake)
+					return nil
 				},
 				Log: func(message string) { fmt.Fprintf(os.Stderr, "commandem: nudge: %s\n", message) },
 			})
@@ -262,6 +279,11 @@ func cmdNudge(cmd *cobra.Command, args []string) int {
 				applyLimitOutcome(runRecord, err, limitRule)
 			}
 			outcome.Decision, outcome.HaltReason = "fallback", "error"
+			if waitedForQuota {
+				if _, _, _, exhausted := agents.QuotaDetails(err); exhausted {
+					outcome.Decision, outcome.HaltReason = "halt_waiting", "quota"
+				}
+			}
 			appendAutoContinueOutcome(outcome)
 			if strings.Contains(err.Error(), "No conversation found") {
 				fmt.Fprintf(os.Stderr,
