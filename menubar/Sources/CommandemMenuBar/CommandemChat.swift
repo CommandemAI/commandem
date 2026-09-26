@@ -293,7 +293,7 @@ final class CommandemChat {
             case .modelSwitch: "cache reset · model"
             case .profileSwitch: "cache reset · Profile"
             case .compaction: "cache reset · compacted"
-            case .none, .some(.none): "cache continuity unknown"
+            case nil, .some(.none): "cache continuity unknown"
             }
         }
 
@@ -306,7 +306,7 @@ final class CommandemChat {
             case .modelSwitch: cause = "The model changed."
             case .profileSwitch: cause = "The provider Profile changed."
             case .compaction: cause = "The provider compacted the conversation."
-            case .none, .some(.none): cause = "A newer cache-prefix reset reason was reported."
+            case nil, .some(.none): cause = "A newer cache-prefix reset reason was reported."
             }
             return "\(cause) Shared history may be billed as fresh input; Commandem did not observe the provider's cache or billing decision."
         }
