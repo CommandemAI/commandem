@@ -228,6 +228,72 @@ private func runIntentSummary(arguments: [String], unavailable: String,
     return summary
 }
 
+// MARK: - Confirmed dispatch
+
+/// The complete mutating authority exposed through Siri/Shortcuts. Keeping the
+/// argv closed and typed prevents a recognized phrase from becoming an
+/// arbitrary CLI or shell surface.
+enum IntentDispatchAction: Equatable {
+    case acknowledge(project: String)
+    case snooze(project: String)
+    case stopAll
+
+    var arguments: [String] {
+        switch self {
+        case .acknowledge(let project): ["ack", project]
+        case .snooze(let project): ["snooze", project]
+        case .stopAll: ["kill", "--all"]
+        }
+    }
+
+    var successMessage: String {
+        switch self {
+        case .acknowledge(let project): "Acknowledged \(project) in Commandem."
+        case .snooze(let project): "Snoozed \(project) in Commandem."
+        case .stopAll: "Stopped local Commandem agent runs and paused the local runner."
+        }
+    }
+
+    var unavailableMessage: String {
+        switch self {
+        case .acknowledge: "Commandem could not acknowledge that project."
+        case .snooze: "Commandem could not snooze that project."
+        case .stopAll: "Commandem could not stop the local agent runs."
+        }
+    }
+}
+
+typealias IntentDispatchRunner = @Sendable ([String]) async -> CommandemExec.Result
+
+/// Execute one closed action and return only Commandem-owned spoken text. Raw
+/// CLI output may contain paths or operational detail and is never read aloud.
+func performIntentDispatch(_ action: IntentDispatchAction,
+                           using run: IntentDispatchRunner) async -> String {
+    let result = await run(action.arguments)
+    return result.ok ? action.successMessage : action.unavailableMessage
+}
+
+private func performIntentDispatch(_ action: IntentDispatchAction) async -> String {
+    guard let binary = CommandemExec.commandemBinaryPath() else { return action.unavailableMessage }
+    return await performIntentDispatch(action) { arguments in
+        await CommandemExec.captureRaw(binary: binary, args: arguments, cwd: nil, timeout: 15)
+    }
+}
+
+extension AppIntent {
+    /// macOS 15 gained a dialog-bearing confirmation API. Commandem still
+    /// supports macOS 14, whose nondeprecated API provides the system's generic
+    /// confirmation prompt. Both paths stop before dispatch when declined.
+    func requestCommandemConfirmation(_ dialog: IntentDialog,
+                                      actionName: ConfirmationActionName) async throws {
+        if #available(macOS 15.0, *) {
+            try await requestConfirmation(actionName: actionName, dialog: dialog)
+        } else {
+            try await requestConfirmation()
+        }
+    }
+}
+
 // MARK: - Intents
 
 struct AttentionCountIntent: AppIntent {
@@ -290,7 +356,10 @@ struct OpenProjectIntent: AppIntent {
     @Parameter(title: "Project name")
     var projectName: String
 
-    func perform() async throws -> some IntentResult {
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        try await requestCommandemConfirmation(
+            "Open \(projectName) in Commandem?",
+            actionName: .open)
         // Use the commandem:// URL scheme the app already handles
         // (see CommandemApp.handleCommandemURL). percent-encode so
         // project names with spaces survive the round-trip.
@@ -301,7 +370,68 @@ struct OpenProjectIntent: AppIntent {
                 NSWorkspace.shared.open(url)
             }
         }
-        return .result()
+        return .result(dialog: "Opening \(projectName) in Commandem.")
+    }
+}
+
+struct AcknowledgeProjectIntent: AppIntent {
+    static var title: LocalizedStringResource = "Acknowledge Project in Commandem"
+    static var description = IntentDescription(
+        "Acknowledge a project's current attention state after confirmation")
+
+    @Parameter(title: "Project name")
+    var projectName: String
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        try await requestCommandemConfirmation(
+            "Acknowledge the current attention state for \(projectName)?",
+            actionName: .custom(
+                acceptLabel: "Acknowledge",
+                acceptAlternatives: ["Confirm"],
+                denyLabel: "Cancel",
+                denyAlternatives: ["Don't Acknowledge"]))
+        let message = await performIntentDispatch(.acknowledge(project: projectName))
+        return .result(value: message, dialog: IntentDialog(stringLiteral: message))
+    }
+}
+
+struct SnoozeProjectIntent: AppIntent {
+    static var title: LocalizedStringResource = "Snooze Project in Commandem"
+    static var description = IntentDescription(
+        "Snooze a project's attention using your Commandem default duration after confirmation")
+
+    @Parameter(title: "Project name")
+    var projectName: String
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        try await requestCommandemConfirmation(
+            "Snooze \(projectName) using the Commandem default duration?",
+            actionName: .custom(
+                acceptLabel: "Snooze",
+                acceptAlternatives: ["Confirm"],
+                denyLabel: "Cancel",
+                denyAlternatives: ["Don't Snooze"]))
+        let message = await performIntentDispatch(.snooze(project: projectName))
+        return .result(value: message, dialog: IntentDialog(stringLiteral: message))
+    }
+}
+
+struct StopAllAgentRunsIntent: AppIntent {
+    static var title: LocalizedStringResource = "Stop Commandem Agent Runs"
+    static var description = IntentDescription(
+        "Stop local agent runs and pause the local Commandem runner after confirmation")
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        try await requestCommandemConfirmation(
+            "Stop every local Commandem agent run and pause the local runner? Remote Outposts are not affected.",
+            actionName: .custom(
+                acceptLabel: "Stop Runs",
+                acceptAlternatives: ["Stop All"],
+                denyLabel: "Cancel",
+                denyAlternatives: ["Keep Running"],
+                destructive: true))
+        let message = await performIntentDispatch(.stopAll)
+        return .result(value: message, dialog: IntentDialog(stringLiteral: message))
     }
 }
 
@@ -348,5 +478,26 @@ struct CommandemShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Open Project",
             systemImageName: "arrow.right.circle")
+        AppShortcut(
+            intent: AcknowledgeProjectIntent(),
+            phrases: [
+                "Acknowledge \(\.$projectName) in \(.applicationName)",
+            ],
+            shortTitle: "Acknowledge Project",
+            systemImageName: "checkmark.circle")
+        AppShortcut(
+            intent: SnoozeProjectIntent(),
+            phrases: [
+                "Snooze \(\.$projectName) in \(.applicationName)",
+            ],
+            shortTitle: "Snooze Project",
+            systemImageName: "moon.zzz")
+        AppShortcut(
+            intent: StopAllAgentRunsIntent(),
+            phrases: [
+                "Stop all agent runs in \(.applicationName)",
+            ],
+            shortTitle: "Stop Agent Runs",
+            systemImageName: "stop.circle")
     }
 }

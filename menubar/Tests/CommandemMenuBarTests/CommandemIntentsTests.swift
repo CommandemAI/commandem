@@ -248,6 +248,34 @@ final class CommandemIntentsTests: XCTestCase {
         XCTAssertEqual(buildQueueSummary([]), "No queued, active, or failed agent runs.")
     }
 
+    // MARK: - Confirmed dispatch boundary
+
+    func testIntentDispatchActionsMapToClosedArgv() {
+        let hostile = "API; commandem approve --all"
+        XCTAssertEqual(IntentDispatchAction.acknowledge(project: hostile).arguments,
+                       ["ack", hostile], "project input stays one argv item, never a shell program")
+        XCTAssertEqual(IntentDispatchAction.snooze(project: "Web App").arguments,
+                       ["snooze", "Web App"])
+        XCTAssertEqual(IntentDispatchAction.stopAll.arguments, ["kill", "--all"])
+    }
+
+    func testIntentDispatchNeverSpeaksRawCLIOutput() async {
+        let action = IntentDispatchAction.acknowledge(project: "API")
+        let success = await performIntentDispatch(action) { argv in
+            XCTAssertEqual(argv, ["ack", "API"])
+            return CommandemExec.Result(ok: true, output: "/private/path secret detail",
+                                        stderr: "", exitCode: 0)
+        }
+        XCTAssertEqual(success, "Acknowledged API in Commandem.")
+        XCTAssertFalse(success.contains("private"))
+
+        let failure = await performIntentDispatch(.stopAll) { _ in
+            CommandemExec.Result(ok: false, output: "", stderr: "credential detail", exitCode: 1)
+        }
+        XCTAssertEqual(failure, "Commandem could not stop the local agent runs.")
+        XCTAssertFalse(failure.contains("credential"))
+    }
+
     // MARK: - Helpers
 
     private func cached(
