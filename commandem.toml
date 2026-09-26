@@ -8452,7 +8452,7 @@ unit_kind = "task"
   id = "m-91a2edcf"
   design = "docs/design-577-evidence-backed-trainable-matrix.md"
   title = "Make Matrix an evidence-backed, trainable conversation graph"
-  status = "now"
+  status = "done"
   note = "Trigger: the all-project Matrix can visualize Claude/Codex/Gemini sessions, but a global node click only opens its project; nodes omit historical model/runtime; analysis receives titles and similarity pairs rather than Replay, receipt, context, run, or shared-file evidence; and full recomputation of 261 sessions took about two minutes. Evidence: source audit of cmd/commandem/sessions.go, internal/sessiongraph, SessionGraphView.swift, and AllSessionsGraphView.swift on 2026-09-26. Mechanism: session identity, artifact lineage, navigation, embeddings, and analysis are coupled into one lossy summary graph, while the product calls deterministic similarity GNN-style without any learned model or evaluation gate. Change: make exact sessions resumable globally, add provider/model/runtime identity, attach bounded causal evidence and conservative shared-file relations, cache unchanged features incrementally, ground analysis in evidence, and add opt-in local feedback/export/train/evaluate with a deterministic baseline and rollback. Effect target: useful cross-agent continuation with faster refreshes and a learned scorer activated only after held-out improvement. Confidence: mechanism confirmed by code and a live inventory; quality and latency gains remain hypotheses until measured."
   campaign = "Prove the cross-project moat"
   issue = 0
@@ -8484,8 +8484,13 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Ship tests, visual verification, performance evidence, and an integrated install"
+    done = true
 
   [[mission.comment]]
     text = "Trigger: Matrix could visualize sessions but could not resume exact provider/account identities, distinguish model/runtime, explain relationships from durable evidence, refresh quickly, or improve from user feedback. Evidence: the live all-project graph contains 261 sessions; 261/261 have runtime identity, 232/261 have model identity, and explicit run/receipt/context/Mission/file joins produce 93 evidence edges including 12 conservative shared-file session links. Mechanism: identity and evidence fields were absent, graph generation reparsed every source session, and similarity had no supervised calibration boundary. Change: commit 261fa220 adds exact resume targets; provider/model/runtime provenance; bounded evidence-backed analysis; content-valid feature and embedding caches; and a local, versioned, reversible link calibrator with append-only feedback and frozen exports. Effect: first cache population completed in 4.81 s and the measured warm graph build in 1.288 s with 994 feature-cache hits, 0 misses, and 43 ms generation time, versus a pre-change probe still CPU-bound after 2m18s. Verification: full Go/e2e and 1,707 Swift tests plus the UI snapshot catalog passed. Confidence: operational graph behavior and cache improvement are proven locally; learned scoring remains inactive at 0/20 required labels, and this is deliberately an interpretable calibrator—not yet a message-passing GNN."
     at = "2026-09-26T06:42:46Z"
+
+  [[mission.comment]]
+    text = "Release verification: the dedicated visual harness rendered all 172 views and the production-sized Matrix snapshot was inspected for header, graph, legend, and related-row clipping/collisions. Installed Commandem 1.1.0 build 2531 from 7a168500. verify-install proved the packaged and installed app match, all six Mach-O components support arm64, strict/deep codesigning passes, and the universal CLI reports the exact tree identity."
+    at = "2026-09-26T06:49:17Z"
 # <<< commandem roadmap <<<
