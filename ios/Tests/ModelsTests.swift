@@ -79,6 +79,18 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(ApprovalDuration.allProjects.label, "All projects")
     }
 
+    func testInboxDecodesCanonicalGoContract() throws {
+        let data = Data(#"{"items":[{"kind":"plan","urgency":70,"project":"commandem","title":"ship it","detail":"reviewed plan","ref":"1751-abc","action":"approve --run 1751-abc","created":"2026-09-26T12:00:00Z","risk":3,"risk_why":"1 verify retry"}],"total":1,"by_kind":{"plan":1}}"#.utf8)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let response = try decoder.decode(InboxResponse.self, from: data)
+        XCTAssertEqual(response.total, 1)
+        XCTAssertEqual(response.byKind["plan"], 1)
+        XCTAssertEqual(response.items[0].id, "plan:local:1751-abc")
+        XCTAssertEqual(response.items[0].riskWhy, "1 verify retry")
+        XCTAssertNotNil(response.items[0].created)
+    }
+
     func testChatConfirmDecodesRememberablePattern() throws {
         let data = Data(#"{"event":"confirm","confirm_id":"c1","tool":"Bash","pattern":"go test"}"#.utf8)
         let event = try JSONDecoder().decode(ChatEvent.self, from: data)
