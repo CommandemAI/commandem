@@ -5485,8 +5485,8 @@ unit_kind = "task"
   id = "m-0f41805e"
   design = "docs/design-472-named-llm-provider-profiles.md"
   title = "Named LLM API provider profiles"
-  status = "now"
-  note = "Editable product and security contract: docs/design-472-named-llm-provider-profiles.md. Slice 1 storage plus OpenAI-compatible eval/review/suggest transport shipped earlier. Remaining work is tracked as explicit Keychain, Settings, chat, shared-tool, routing/import, and protocol-family slices."
+  status = "done"
+  note = "Editable product and security contract: docs/design-472-named-llm-provider-profiles.md. All six slices are shipped: Keychain credentials, Settings management, first-class streaming chat, shared-permission tools, global/project routing plus redacted portability, and native OpenAI-compatible/Anthropic/Gemini protocol adapters."
   issue = 0
 
   [[mission.task]]
@@ -5503,6 +5503,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Route API tool calls through Commandem shared permissions"
+    done = true
 
   [[mission.task]]
     title = "Add global/project routing plus redacted profile export and import diagnostics"
@@ -5539,6 +5540,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 Task 4 materially advanced for OpenAI-compatible profiles. Trigger: named API profiles detected tool calls but could only refuse them, even though the local OpenAI adapter already had bounded schemas and Commandem's approval broker. Evidence: the API subprocess boundary could stream text but could not pause for a parent-owned confirmation; a loopback tool-call fixture reproduced that gap. Mechanism: profile chat delegated the whole turn to a child process, so proposals never entered project policy, shared grants, hard-floor rules, live confirm cards, or timeouts. Change: watched, non-plan OpenAI-compatible profiles that explicitly declare tools now run an in-process bounded tool loop and reuse the exact local permission handler for project-confined read/search/edit/shell actions; capability flags are editable in Settings and provider add. Explicit unauthenticated profiles cannot inherit the local-model key, redirects are refused, response bytes are bounded, HTTP bodies are redacted, pane memory persists, and no synthetic session ID is created. Effect: a confirmed edit proposal executes, returns its tool result to the model, and reaches a final reply under the same policy and saved-scope rules as local agents. Verification: go vet ./... and go test ./... including e2e passed; the full macOS suite passed 1,717 tests with 32 skips and zero failures; the commit gate repeated all checks; the freshly rendered 58c provider-manager snapshot shows the capability controls without clipping. Confidence: high under hermetic loopback coverage; no paid endpoint was invoked. Task 4 remains open for native Anthropic and Gemini tool-result round trips."
     at = "2026-09-26T09:46:23Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 Task 4 and Mission complete in 594134a7. Trigger: after the OpenAI-compatible broker landed, Anthropic and Gemini profiles still advertised a tools capability that their native streams could only refuse. Evidence: their adapters detected tool_use/functionCall events but had no native result round trip; current official contracts require Anthropic tool_result blocks and Gemini functionResponse parts with matching ids. Mechanism: protocol translation stopped at text/thinking/usage and never retained provider-specific assistant tool content for request two. Change: added bounded 12-round Anthropic Messages and Gemini GenerateContent loops that translate the same four Commandem schemas, send every proposal through the exact shared approval/policy/grant executor, and return approved, denied, or failed results in native envelopes. The Gemini path retains raw model parts so opaque Gemini 3 thoughtSignature values replay byte-for-byte; Anthropic accumulates streamed input_json_delta fragments before structural validation. Unwatched, plan, and undeclared-tool profiles remain text-only. Effect: both native fixtures pause on a real edit confirmation, apply the edit only after allow, return the result to the provider, and emit a final answer with pane memory and no invented session. Verification: all three protocol loops passed 20 consecutive stress runs; go vet ./... and go test ./... including e2e passed; the full Swift commit gate passed; four focused Settings tests passed; all 174 snapshots regenerated and 58c was inspected without clipping. An intermediate full run failed because my fixture-only string replacement corrupted one older OpenAI nested JSON escape; restoring that line byte-for-byte from HEAD produced the 20-run and full-suite passes. Confidence: high under hermetic protocol fixtures and official wire-contract review; no paid live endpoint was invoked."
+    at = "2026-09-26T10:02:09Z"
 
 [[mission]]
   id = "m-a83c107e"
