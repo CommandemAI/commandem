@@ -136,6 +136,9 @@ enum ChatProviderModels {
 
     @MainActor
     static func baseModels(for agent: String, account: String = "default") -> [String] {
+        if let profile = AgentModelPreferences.apiProfile(agent: agent) {
+            return ["default"] + profile.models
+        }
         switch agent {
         case "claude": return ChatModelPrefs.all
         case "codex": return ["default"] + codexModels(for: account)
@@ -148,7 +151,10 @@ enum ChatProviderModels {
     static func models(for agent: String, selected: String = "default",
                        preferencesRaw: String? = nil, includeHidden: Bool = false,
                        account: String = "default") -> [String] {
-        AgentModelPreferences.models(agent: agent, base: baseModels(for: agent, account: account),
+        let base = AgentModelPreferences.apiProfile(agent: agent, raw: preferencesRaw)
+            .map { ["default"] + $0.models }
+            ?? baseModels(for: agent, account: account)
+        return AgentModelPreferences.models(agent: agent, base: base,
                                      selected: selected, raw: preferencesRaw,
                                      includeHidden: includeHidden)
     }
@@ -156,6 +162,7 @@ enum ChatProviderModels {
     static func label(_ model: String, agent: String, preferencesRaw: String? = nil) -> String {
         let fallback: String
         if agent == "claude" { fallback = ChatModelPrefs.label(model) }
+        else if agent.hasPrefix("api:"), model == "default" { fallback = "Profile default" }
         else { fallback = model == "default" ? "\(ChatAgentPrefs.label(agent))'s default" : model }
         return AgentModelPreferences.label(model: model, agent: agent,
                                            fallback: fallback, raw: preferencesRaw)
@@ -246,6 +253,14 @@ struct ChatProviderPicker: View {
         // provider change) -- an event path, not a render path; .task dies
         // with the view and refreshCodex self-limits to one shell per minute.
         .task(id: agent + "|" + account) {
+            if let profiles = await loadAPIProfiles() {
+                let updated = AgentModelPreferences.syncingAPIProfiles(profiles, raw: preferencesRaw)
+                if updated != preferencesRaw { preferencesRaw = updated }
+                if agent.hasPrefix("api:"), !AgentModelPreferences.apiAgentIDs(raw: updated).contains(agent) {
+                    agent = "claude"
+                    model = "default"
+                }
+            }
             if agent == "codex" {
                 await ChatProviderModels.refreshCodex(commandemPath: commandemPath,
                                                       account: account)
@@ -256,7 +271,17 @@ struct ChatProviderPicker: View {
     }
 
     private var supportsCustomModel: Bool {
-        agent == "codex" || agent == "gemini" || agent == "antigravity"
+        agent == "codex" || agent == "gemini" || agent == "antigravity" || agent.hasPrefix("api:")
+    }
+
+    @MainActor private func loadAPIProfiles() async -> [ProviderProfileWire]? {
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                 ["provider", "ls", "--json"])
+        guard result.ok,
+              let envelope = try? JSONDecoder().decode(ProviderProfilesEnvelope.self,
+                                                        from: Data(result.output.utf8))
+        else { return nil }
+        return envelope.profiles
     }
 
     private func beginEditingCustomModel() {

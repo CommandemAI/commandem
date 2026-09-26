@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -159,7 +160,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		ta, ok := agents.LookupTurnAgent(agentName)
 		if !ok {
 			fmt.Fprintf(os.Stderr,
-				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local).\n",
+				"commandem: chat --agent %q is not supported (try: claude, codex, gemini, antigravity, goose, local, or api:<profile>).\n",
 				agentName)
 			return 2
 		}
@@ -190,6 +191,9 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			if agents.LocalToolEnabled(agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
 				posture = "a local model with Commandem-owned, project-confined tools and shared approval scopes"
 			}
+		}
+		if strings.HasPrefix(agentName, "api:") {
+			posture = "a chat-only named API profile; it has no tools or execution authority in any permission mode"
 		}
 		// Effort is PROVIDER vocabulary (395.1): codex takes its own
 		// model_reasoning_effort values; gemini/goose have no verified effort

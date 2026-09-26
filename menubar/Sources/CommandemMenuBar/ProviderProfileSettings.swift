@@ -115,6 +115,7 @@ struct ProviderProfilesSettingsPane: View {
     @State private var busy = false
     @State private var status = ""
     @State private var pendingDelete: ProviderProfileWire?
+    @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -265,6 +266,8 @@ struct ProviderProfilesSettingsPane: View {
               let envelope = try? JSONDecoder().decode(ProviderProfilesEnvelope.self, from: data)
         else { status = result.combined.isEmpty ? "Could not load profiles." : result.combined; return }
         profiles = envelope.profiles.sorted { $0.name < $1.name }
+        let updated = AgentModelPreferences.syncingAPIProfiles(profiles, raw: preferencesRaw)
+        if updated != preferencesRaw { preferencesRaw = updated }
         if let name, let profile = profiles.first(where: { $0.name == name }) { select(profile, clearStatus: false) }
         else if let profile = profiles.first(where: { $0.name == selectedName }) { select(profile, clearStatus: false) }
         else if let first = profiles.first { select(first, clearStatus: false) }
