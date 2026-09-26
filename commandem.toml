@@ -1876,6 +1876,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Add confirmed open, acknowledge, snooze, and stop dispatch intents"
+    done = true
 
   [[mission.task]]
     title = "Replace copied cached fleet bucketing with a resilient Go-owned summary"
@@ -1890,6 +1891,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 read-intent slice complete in 2aa625e0. Trigger: the shipped App Intents exposed cached fleet status and project opening, while the Mission promised approval and queue reads and the Swift layer would have needed to duplicate evolving Go urgency/run rules. Evidence: inbox --json already owns the urgency-ranked review contract and queue --json owns cross-project lifecycle; neither had an App Shortcut consumer. Mechanism: no intent could locate the CLI independently or decode those two envelopes, so Siri had no bounded, spoken representation of review work or agent activity. Change: extracted one shared GUI-safe CLI resolver used by both the live stream and App Intents; added Review Inbox and Agent Runs intents plus setup-free phrases; each runs the Go core with a 15-second timeout, handles wrapped and legacy queue JSON, and fails to a useful unavailable sentence. Spoken summaries group categories/phases, name at most three projects, and never include tasks, errors, prompts, paths, Profiles, or tool arguments. Effect: Shortcuts can ask what needs review and what agents are doing without acquiring approval or execution authority. Verification: the AppIntents compiler accepted all new phrases; 27 focused tests passed, including CLI precedence, category/phase grammar, malformed JSON, terminal exclusion, three-project bound, and secret task-title absence; the complete Swift commit gate passed. Confidence: high for build, decoding, privacy bound, and phrase registration. Actual Siri discovery and speech remain unclaimed until the app is signed with the real Team ID; confirmed dispatch and removal of the legacy cached status copy remain open."
     at = "2026-09-26T10:11:38Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 confirmed dispatch slice complete in df4f0242. Trigger: Siri could summarize review work and runs, but the Mission promised attention-management actions and the existing Open Project intent bypassed the design's confirmation rule. Evidence: App Intents exposed only five read/navigation shortcuts; no closed mapping existed for ack, snooze, or the global local-run brake. Mechanism: without a typed boundary, adding voice dispatch directly around CLI strings would risk arbitrary argument growth and could read operational stderr aloud. Change: Open Project now confirms; new Acknowledge Project, Snooze Project, and Stop Agent Runs intents use Apple confirmation before any effect. The only CLI argv are ack plus one project argument, snooze plus one project argument, and kill --all. Project input stays one Process argument, never a shell program; success/failure speech is fixed Commandem text and never raw CLI output. Stop explicitly says it affects local runs and the local runner, not remote Outposts. macOS 15+ receives an action-specific dialog and macOS 14 uses Apple's system confirmation API. Verification: 29 focused intent tests, App Intents metadata compilation for eight shortcuts/phrases, and the complete Swift pre-commit suite passed. Confidence: high for authority, confirmation call sites, argv integrity, and privacy; actual Siri discovery/decline behavior remains unclaimed until the signed physical-device task."
+    at = "2026-09-26T13:54:32Z"
 
 [[mission]]
   id = "m-55636cb0"
