@@ -143,12 +143,14 @@ enum ChatProviderModels {
         localCatalog.evidence.first { $0.model == model }
     }
 
-    #if DEBUG
+    /// Snapshot mode is a supported release-build path, so its in-memory
+    /// fixture seam must compile in both debug and optimized configurations.
+    /// The caller is the explicit Snapshot renderer; no user preference or
+    /// credential state is changed.
     @MainActor static func installLocalCatalogFixture(_ catalog: LocalCatalog) {
         localCatalog = catalog
         localModels = catalog.models
     }
-    #endif
 
     @MainActor private static var lastCodexRefresh: [String: Date] = [:]
     @MainActor private static var codexRefreshInFlight: Set<String> = []
