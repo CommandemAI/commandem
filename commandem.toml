@@ -8856,6 +8856,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Build a diverse uncertainty-aware labeling queue with coverage and class-balance progress"
+    done = true
 
   [[mission.task]]
     title = "Collect the preregistered non-Cardem multi-project and cross-provider corpus"
@@ -8876,4 +8877,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
     at = "2026-09-26T18:15:29Z"
+
+  [[mission.comment]]
+    text = "Slice 2 (2026-09-26): Matrix now offers a bounded labeling queue from its brain menu. Sampling excludes Cardem and prior pairs, ranks uncertain deterministic-baseline links, prioritizes new project/provider and cross-provider coverage, caps per-project representation before sparse fallback, and uses a stable hash only for exploration ties. The sheet shows preregistered label/project/provider/cross-provider targets, class balance, titles, providers, baseline score, and sampling reasons; Related and Unrelated use equal visual weight and explicit definitions. Each judgment returns updated corpus progress. Learned-score feedback records the frozen baseline feature rather than training on the model own prediction. Evidence: the real 261-session Matrix returned diverse Claude/Codex/Gemini candidates while the corpus remained 0/120 and Cardem absent. Verification: go test ./... and go vet ./... passed; the supported Swift suite passed 1,724 tests before the final baseline regression, then the focused nine-test decoder/feedback contract passed; make snapshots rendered 177 views and the new 20d Matrix-training image was visually checked. The e2e empty-queue case first exposed candidates null, then passed after the wire contract was fixed to candidates []."
+    at = "2026-09-26T18:34:26Z"
 # <<< commandem roadmap <<<

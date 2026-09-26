@@ -29,6 +29,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 var binPath string
@@ -1695,6 +1697,22 @@ func TestSessionsAndStats(t *testing.T) {
 	}
 	if _, _, code := c.run("sessions", "alpha", "--graph"); code != 0 {
 		t.Errorf("sessions --graph exit %d", code)
+	}
+	queueOut, queueErr, queueCode := c.run("sessions", "--graph", "--all", "--label-queue", "--json")
+	if queueCode != 0 {
+		t.Fatalf("sessions --label-queue exit %d: %s", queueCode, queueErr)
+	}
+	var queue struct {
+		Corpus struct {
+			MinimumLabels int `json:"minimum_labels"`
+		} `json:"corpus"`
+		Candidates []json.RawMessage `json:"candidates"`
+	}
+	if err := json.Unmarshal([]byte(queueOut), &queue); err != nil {
+		t.Fatalf("sessions --label-queue returned invalid JSON: %v\n%s", err, queueOut)
+	}
+	if queue.Corpus.MinimumLabels != sessiongraph.MinimumTrainingLabels || queue.Candidates == nil {
+		t.Fatalf("sessions --label-queue contract missing corpus/candidates: %s", queueOut)
 	}
 	if out, _, code := c.run("stats", "alpha"); code != 0 || !strings.Contains(out, "alpha") {
 		t.Errorf("stats exit %d:\n%s", code, out)

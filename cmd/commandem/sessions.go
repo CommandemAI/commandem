@@ -258,16 +258,14 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 // project's sessions (all agents). The payoff is the CROSS-project similarity
 // edges: conversations about the same thing in different repos / different
 // agents, surfaced in one map.
-func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
+func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	pipelineStarted := time.Now()
 	configs, err := registry.Load()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
-		return 1
+		return sessiongraph.Graph{}, 0, false, err
 	}
 	if len(configs) == 0 {
-		fmt.Fprintln(os.Stderr, "commandem: no projects in the registry (run `commandem scan` or `commandem import`).")
-		return 1
+		return sessiongraph.Graph{}, 0, false, errors.New("no projects in the registry (run `commandem scan` or `commandem import`)")
 	}
 
 	var data []sessiongraph.SessionData
@@ -296,6 +294,15 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 	attachSessionEvidence(&g)
 	sessiongraph.ApplyActiveModel(&g)
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
+	return g, withSessions, truncated, nil
+}
+
+func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
+	g, withSessions, truncated, err := loadCombinedSessionGraph()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
 
 	if analyze {
 		return analyzeSessionGraph(g, model)
@@ -476,12 +483,13 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 	label, _ := cmd.Flags().GetString("label")
+	labelQueue, _ := cmd.Flags().GetBool("label-queue")
 	trainLinks, _ := cmd.Flags().GetBool("train-links")
 	learningStatus, _ := cmd.Flags().GetBool("learning-status")
 	rollbackLearning, _ := cmd.Flags().GetBool("rollback-learning")
 	exportLinks, _ := cmd.Flags().GetString("export-links")
-	if label != "" || trainLinks || learningStatus || rollbackLearning || exportLinks != "" {
-		return cmdMatrixLearning(cmd, label, trainLinks, learningStatus, rollbackLearning, jsonOut)
+	if label != "" || labelQueue || trainLinks || learningStatus || rollbackLearning || exportLinks != "" {
+		return cmdMatrixLearning(cmd, label, labelQueue, trainLinks, learningStatus, rollbackLearning, jsonOut)
 	}
 
 	agent, _ := cmd.Flags().GetString("agent")
@@ -714,7 +722,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	return 0
 }
 
-func cmdMatrixLearning(cmd *cobra.Command, label string, train, status, rollback, jsonOut bool) int {
+func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, status, rollback, jsonOut bool) int {
 	if rollback {
 		if err := sessiongraph.RollbackLinkModel(); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
@@ -730,6 +738,34 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, train, status, rollback
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
+	}
+	if labelQueue {
+		nStr, _ := cmd.Flags().GetString("limit")
+		limit, parseErr := strconv.Atoi(nStr)
+		if parseErr != nil || limit < 0 {
+			fmt.Fprintf(os.Stderr, "commandem: invalid --n %q\n", nStr)
+			return 2
+		}
+		g, _, _, graphErr := loadCombinedSessionGraph()
+		if graphErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", graphErr)
+			return 1
+		}
+		candidates := sessiongraph.BuildLabelQueue(g, feedback, limit)
+		corpus := sessiongraph.InspectTrainingCorpus(feedback)
+		if jsonOut {
+			return emitJSON(map[string]any{"corpus": corpus, "candidates": candidates})
+		}
+		fmt.Printf("Matrix labeling: %d/%d labels · %d/%d projects · %d/%d providers · cross-provider %d/%d\n",
+			corpus.Labels, corpus.MinimumLabels, corpus.Projects, corpus.MinimumProjects,
+			corpus.Providers, corpus.MinimumProviders, corpus.CrossProviderLabels, corpus.MinimumCrossProvider)
+		for i, candidate := range candidates {
+			fmt.Printf("%2d. [%s/%s] %s  ~  [%s/%s] %s  %.2f  (%s)\n", i+1,
+				candidate.FromProject, candidate.FromProvider, shorten(candidate.FromTitle, 38),
+				candidate.ToProject, candidate.ToProvider, shorten(candidate.ToTitle, 38),
+				candidate.Features.Similarity, strings.Join(candidate.Reasons, ", "))
+		}
+		return 0
 	}
 	if path, _ := cmd.Flags().GetString("export-links"); path != "" {
 		dataset, exportErr := sessiongraph.ExportTrainingDataset(path, feedback)
@@ -821,8 +857,9 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, train, status, rollback
 	}
 	recorded, _ := sessiongraph.LoadLinkFeedback()
 	labelCount := len(recorded)
+	corpus := sessiongraph.InspectTrainingCorpus(recorded)
 	if jsonOut {
-		return emitJSON(map[string]any{"recorded": true, "labels": labelCount})
+		return emitJSON(map[string]any{"recorded": true, "labels": labelCount, "corpus": corpus})
 	}
 	fmt.Printf("Recorded Matrix judgment (%d/%d minimum labels).\n", labelCount, sessiongraph.MinimumTrainingLabels)
 	return 0

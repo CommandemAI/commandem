@@ -1108,6 +1108,37 @@ enum Snapshot {
                                  onSelectProject: { _ in })
         }
 
+        trace("20d-matrix-training")
+        shot("20d-matrix-training", into: dir, size: CGSize(width: 720, height: 500)) {
+            MatrixLabelingSheet(
+                commandemPath: nil,
+                initial: MatrixLabelQueueResponse(
+                    corpus: MatrixLearningCorpus(
+                        labels: 37, minimumLabels: 120,
+                        projects: 6, minimumProjects: 8,
+                        providers: 3, minimumProviders: 3,
+                        crossProviderLabels: 14, minimumCrossProviderLabels: 30,
+                        related: 19, unrelated: 18,
+                        evaluation: "leave-one-project-out", ready: false,
+                        blockedReason: "need 83 more labels"
+                    ),
+                    candidates: [MatrixLabelCandidate(
+                        from: "claude-commandem", to: "codex-capstone",
+                        fromProject: "Commandem", toProject: "MIDS-Capstone",
+                        fromProvider: "claude", toProvider: "codex",
+                        fromTitle: "Design cross-agent continuity retrieval",
+                        toTitle: "Evaluate the blinded handoff protocol",
+                        features: MatrixLinkFeatures(
+                            similarity: 0.51, sharedFile: false,
+                            sharedMission: true, sameModel: false,
+                            crossProvider: true
+                        ),
+                        reasons: ["cross-provider", "underrepresented project"]
+                    )]
+                )
+            )
+        }
+
         let missionGraph = SessionGraphData(
             nodes: [
                 SessionGraphNode(id: "week-root", title: "Power-worker planning",

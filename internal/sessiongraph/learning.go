@@ -117,6 +117,20 @@ type TrainingCorpusStatus struct {
 	BlockedReason        string `json:"blocked_reason,omitempty"`
 }
 
+type LabelCandidate struct {
+	From         string       `json:"from"`
+	To           string       `json:"to"`
+	FromProject  string       `json:"from_project"`
+	ToProject    string       `json:"to_project"`
+	FromProvider string       `json:"from_provider"`
+	ToProvider   string       `json:"to_provider"`
+	FromTitle    string       `json:"from_title,omitempty"`
+	ToTitle      string       `json:"to_title,omitempty"`
+	Features     LinkFeatures `json:"features"`
+	Reasons      []string     `json:"reasons"`
+	priority     float64
+}
+
 func feedbackPath() string { return support.Path("matrix_feedback.jsonl") }
 func modelPath() string    { return support.Path("matrix_link_model.json") }
 
@@ -380,6 +394,129 @@ func InspectTrainingCorpus(all []LinkFeedback) TrainingCorpusStatus {
 		status.Ready = true
 	}
 	return status
+}
+
+// BuildLabelQueue turns the existing Matrix into a bounded review queue. It
+// never reads transcript text: titles and features are already-bounded graph
+// metadata. The seeded hash term preserves exploration while keeping output
+// byte-stable for a fixed graph and feedback ledger.
+func BuildLabelQueue(g Graph, feedback []LinkFeedback, limit int) []LabelCandidate {
+	if limit <= 0 {
+		limit = 40
+	}
+	nodes := map[string]Node{}
+	for _, node := range g.Nodes {
+		nodes[node.ID] = node
+	}
+	labeled, projectLabels, providerLabels := map[string]bool{}, map[string]int{}, map[string]int{}
+	for _, item := range feedback {
+		item = normalizeFeedback(item)
+		labeled[feedbackPairKey(item)] = true
+		projectLabels[item.FromProject]++
+		if item.ToProject != item.FromProject {
+			projectLabels[item.ToProject]++
+		}
+		providerLabels[item.FromProvider]++
+		if item.ToProvider != item.FromProvider {
+			providerLabels[item.ToProvider]++
+		}
+	}
+	candidates := make([]LabelCandidate, 0)
+	seenCandidates := map[string]bool{}
+	for _, edge := range g.Edges {
+		if edge.Kind != "similar" {
+			continue
+		}
+		a, aok := nodes[edge.Parent]
+		b, bok := nodes[edge.Child]
+		if !aok || !bok || a.Project == "" || b.Project == "" || a.Source == "" || b.Source == "" {
+			continue
+		}
+		if strings.EqualFold(a.Project, "Cardem") || strings.EqualFold(b.Project, "Cardem") {
+			continue
+		}
+		from, to := a, b
+		if to.ID < from.ID {
+			from, to = to, from
+		}
+		pairKey := from.ID + "\x00" + to.ID
+		if labeled[pairKey] || seenCandidates[pairKey] {
+			continue
+		}
+		seenCandidates[pairKey] = true
+		similarity := edge.Weight
+		if edge.ScoreSource != "" {
+			similarity = edge.BaselineWeight
+		}
+		features := FeaturesForPair(g, from.ID, to.ID, similarity)
+		var reasons []string
+		priority := 0.0
+		if projectLabels[from.Project] == 0 || projectLabels[to.Project] == 0 {
+			reasons = append(reasons, "new project coverage")
+			priority += 4
+		}
+		if providerLabels[from.Source] == 0 || providerLabels[to.Source] == 0 {
+			reasons = append(reasons, "new provider coverage")
+			priority += 3
+		}
+		if features.CrossProvider {
+			reasons = append(reasons, "cross-provider coverage")
+			priority += 2
+		}
+		uncertainty := 1 - math.Min(1, math.Abs(similarity-.5)*2)
+		if uncertainty >= .6 {
+			reasons = append(reasons, "uncertain baseline")
+		}
+		priority += uncertainty * 2
+		h := sha256.Sum256([]byte(from.ID + "\x00" + to.ID))
+		priority += float64(h[0]) / 1024 // deterministic exploration tie-break
+		if len(reasons) == 0 {
+			reasons = append(reasons, "seeded exploration")
+		}
+		candidates = append(candidates, LabelCandidate{
+			From: from.ID, To: to.ID, FromProject: from.Project, ToProject: to.Project,
+			FromProvider: from.Source, ToProvider: to.Source, FromTitle: from.Title, ToTitle: to.Title,
+			Features: features, Reasons: reasons, priority: priority,
+		})
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		if candidates[i].priority != candidates[j].priority {
+			return candidates[i].priority > candidates[j].priority
+		}
+		return candidates[i].From+"\x00"+candidates[i].To < candidates[j].From+"\x00"+candidates[j].To
+	})
+	if len(candidates) <= limit {
+		return candidates
+	}
+	// First pass caps any one project at 25% of the queue. A second pass fills
+	// sparse inventories without silently returning fewer than requested.
+	capPerProject := (limit + 3) / 4
+	counts, selected := map[string]int{}, make([]LabelCandidate, 0, limit)
+	used := map[string]bool{}
+	for _, candidate := range candidates {
+		if len(selected) == limit {
+			break
+		}
+		if counts[candidate.FromProject] >= capPerProject || counts[candidate.ToProject] >= capPerProject {
+			continue
+		}
+		selected = append(selected, candidate)
+		used[candidate.From+"\x00"+candidate.To] = true
+		counts[candidate.FromProject]++
+		if candidate.ToProject != candidate.FromProject {
+			counts[candidate.ToProject]++
+		}
+	}
+	for _, candidate := range candidates {
+		if len(selected) == limit {
+			break
+		}
+		if used[candidate.From+"\x00"+candidate.To] {
+			continue
+		}
+		selected = append(selected, candidate)
+	}
+	return selected
 }
 
 func evaluateProjectGrouped(all []LinkFeedback) (LearningMetrics, error) {

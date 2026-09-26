@@ -50,4 +50,72 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(r.total.sessions, 2, "present fields still decode")
         XCTAssertEqual(r.total.outputTokens, 0, "the renamed field degrades to 0, not a decode failure")
     }
+
+    func testMatrixLabelQueueContractDecodesCLIResponse() throws {
+        let json = """
+        {
+          "corpus": {
+            "labels": 17, "minimum_labels": 120,
+            "projects": 4, "minimum_projects": 8,
+            "providers": 3, "minimum_providers": 3,
+            "cross_provider_labels": 7, "minimum_cross_provider_labels": 30,
+            "related": 9, "unrelated": 8,
+            "evaluation": "leave-one-project-out", "ready": false,
+            "blocked_reason": "need 103 more labels"
+          },
+          "candidates": [{
+            "from": "claude-1", "to": "codex-2",
+            "from_project": "Commandem", "to_project": "MIDS-Capstone",
+            "from_provider": "claude", "to_provider": "codex",
+            "from_title": "Matrix retrieval", "to_title": "Evaluation protocol",
+            "features": {
+              "similarity": 0.51, "shared_file": false,
+              "shared_mission": true, "same_model": false,
+              "cross_provider": true
+            },
+            "reasons": ["cross-provider", "underrepresented project"]
+          }]
+        }
+        """
+
+        let response = try JSONDecoder().decode(
+            MatrixLabelQueueResponse.self,
+            from: XCTUnwrap(json.data(using: .utf8))
+        )
+
+        XCTAssertEqual(response.corpus.labels, 17)
+        XCTAssertEqual(response.corpus.providers, 3)
+        XCTAssertEqual(response.corpus.crossProviderLabels, 7)
+        XCTAssertEqual(response.candidates.first?.fromProject, "Commandem")
+        XCTAssertEqual(response.candidates.first?.toProvider, "codex")
+        XCTAssertEqual(response.candidates.first?.features.similarity, 0.51)
+        XCTAssertEqual(response.candidates.first?.features.crossProvider, true)
+        XCTAssertEqual(response.candidates.first?.reasons.first, "cross-provider")
+    }
+
+    func testMatrixFeedbackUsesBaselineAfterLearnedScoring() throws {
+        let json = """
+        {
+          "nodes": [
+            {"id":"a","project":"Alpha","title":"One","root":true,"source":"claude",
+             "degree":1,"hub":true,"community":0,"roadmap_refs":null},
+            {"id":"b","project":"Beta","title":"Two","root":true,"source":"codex",
+             "degree":1,"hub":true,"community":0,"roadmap_refs":null}
+          ],
+          "edges": [{
+            "parent":"a","child":"b","kind":"similar","weight":0.82,
+            "baseline_weight":0.51,"score_source":"learned:fixture-v1"
+          }]
+        }
+        """
+        let graph = try JSONDecoder().decode(
+            SessionGraphData.self,
+            from: XCTUnwrap(json.data(using: .utf8))
+        )
+
+        let connection = try XCTUnwrap(AllSessionsGraphView.derive(graph).conns.first)
+        XCTAssertEqual(connection.w, 0.82, accuracy: 0.001)
+        XCTAssertEqual(connection.feedbackWeight, 0.51, accuracy: 0.001,
+                       "human feedback must not train the scorer on its own output")
+    }
 }

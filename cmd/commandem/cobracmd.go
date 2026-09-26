@@ -811,6 +811,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("shared-mission", false, "With --label: pair shares an observed Mission anchor.")
 				fs.Bool("same-model", false, "With --label: pair records the same historical model.")
 				fs.Bool("cross-provider", false, "With --label: pair comes from different providers.")
+				fs.Bool("label-queue", false, "Show a diverse Matrix feedback queue; use -n to limit candidates.")
 				fs.Bool("train-links", false, "Train and activate the local Matrix link scorer only if held-out metrics beat baseline.")
 				fs.String("export-links", "", "Export the frozen local Matrix training dataset to this JSON path.")
 				fs.Bool("learning-status", false, "Show local Matrix feedback/model status and held-out metrics.")
