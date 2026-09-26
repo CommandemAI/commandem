@@ -1868,6 +1868,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Read and summarize the bounded unified review inbox through the Go core"
+    done = true
 
   [[mission.task]]
     title = "Read and summarize active, waiting, and failed runs through the Go core"
