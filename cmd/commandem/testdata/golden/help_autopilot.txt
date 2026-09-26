@@ -37,6 +37,7 @@ Flags:
       --until string                     Shell goal-check; exit 0 ends the run (e.g. "go test ./...").
       --verify string                    Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues.
       --verify-guard                     After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip -- the spec-gaming defense). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior (research) or if it false-positives. (default true)
+      --verify-url string                Browser gate AUTOPILOT_DONE: require a 2xx page load with no JavaScript exceptions or console.error; saves a screenshot. Composes with --verify.
       --wait-quota duration              This run only: park for a known quota reset, up to this duration. (default 6h0m0s)
       --worktree                         Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree).
       --yes                              Skip the confirmation prompt (it is autonomous + auto-approving).

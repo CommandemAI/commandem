@@ -69,7 +69,10 @@ func TestReadOnlyGoalExplainsNoMutationContract(t *testing.T) {
 			t.Fatalf("goal %q lacks %q", got, want)
 		}
 	}
-	if got := agentVerificationGate("", true); got == "" {
+	if got := agentVerificationGate("", "", true); got == "" {
 		t.Fatal("read-only contract did not satisfy the non-Claude verifier requirement")
+	}
+	if got := agentVerificationGate("", "http://127.0.0.1:3000/?token=secret", false); got != "browser verification: http://127.0.0.1:3000/" {
+		t.Fatalf("browser verification gate = %q", got)
 	}
 }
