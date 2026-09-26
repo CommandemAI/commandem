@@ -4,7 +4,7 @@ Usage:
   commandem queue [flags]
 
 Flags:
-      --group-by string                      With --receipts: comma list of agent,account,model,effort to group into a summary table instead of the flat list.
+      --group-by string                      With --receipts: comma list of role,agent,account,model,effort to group into a summary table instead of the flat list.
   -h, --help                                 help for queue
       --json                                 Emit machine-readable JSON.
       --md                                   With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).
