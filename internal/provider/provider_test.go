@@ -2,6 +2,7 @@ package provider
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -37,9 +38,6 @@ func TestProfileRoundTrip(t *testing.T) {
 	if err := Save(p); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Credential(p); err == nil {
-		t.Fatal("keychain read must fail explicitly")
-	}
 	ps, err := List()
 	if err != nil || len(ps) != 2 || ps[0].Name != "another" {
 		t.Fatalf("list: %v %v", ps, err)
@@ -52,6 +50,32 @@ func TestProfileRoundTrip(t *testing.T) {
 	}
 	if err := Remove("missing"); err == nil {
 		t.Fatal("missing remove succeeded")
+	}
+}
+
+func TestCredentialResolvesKeychainReferenceWithoutPersistingValue(t *testing.T) {
+	original := keychainCredential
+	defer func() { keychainCredential = original }()
+	called := ""
+	keychainCredential = func(item string) (string, error) {
+		called = item
+		return "fixture-secret-value", nil
+	}
+	p := Profile{CredentialRef: "keychain:API item"}
+	got, err := Credential(p)
+	if err != nil || got != "fixture-secret-value" || called != "API item" {
+		t.Fatalf("Credential = %q, %v; item=%q", got, err, called)
+	}
+
+	keychainCredential = func(string) (string, error) {
+		return "", errors.New("lookup failed")
+	}
+	if _, err := Credential(p); err == nil || strings.Contains(err.Error(), "fixture-secret-value") {
+		t.Fatalf("unsafe Keychain error: %v", err)
+	}
+	keychainCredential = func(string) (string, error) { return "", nil }
+	if _, err := Credential(p); err == nil || !strings.Contains(err.Error(), "is empty") {
+		t.Fatalf("empty Keychain value = %v", err)
 	}
 }
 func TestProfileRejectsInlineCredentials(t *testing.T) {
