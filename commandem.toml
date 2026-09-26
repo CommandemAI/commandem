@@ -1570,11 +1570,24 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-118ba30a"
+  design = "docs/cap-broker-design.md"
   title = "CapBroker: app-enforced floors (OWNER GREEN-LIT)"
-  status = "next"
+  status = "now"
   note = "Owner decisions 2026-07-27: (1) the APP enforces + EXECUTES floor operations -- the agent requests, Commandem performs; claude must not be able to override the app (= CapBroker's supervisor-mediated exec, docs/cap-broker-design.md); (2) spawn-time --cap grants pre-empt pause-and-page; (3) the COMMAND CENTER is the approval console: all chats + all agent actions viewable AND overridable there. First slice shipped: home Chats overview (every session, state chip, inline Allow/Deny on pending confirms, Stop, Open) joining the already-decidable approvals + killable runs. Next: cap exec verb + broker + ceremony + pause-and-page queue kind."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[mission.task]]
+    title = "Freeze the pause-and-page request, decision, expiry, and exact-argv retry contract"
+
+  [[mission.task]]
+    title = "Publish ungranted cap exec requests into the approval stream without persisting authority"
+
+  [[mission.task]]
+    title = "Make Command Center Allow invoke a live Touch ID ceremony; Deny, timeout, kill, and stale owner fail closed"
+
+  [[mission.task]]
+    title = "Prove retry, single use, drift re-page, page budget, notification, and hostile self-decision paths end to end"
 
   [[mission.comment]]
     text = "2026-09-11 PHASE 0 SHIPPED (batch 5): CapBroker prerequisites, each convicted not asserted. (1) Setsid on the claude child SysProcAttr -- severs the controlling tty so an unattended run can't read /dev/tty to phish a passphrase (design row 4). CAUGHT A REAL BUG en route: Setpgid+Setsid TOGETHER EPERM the spawn on Darwin (setsid already makes the child a group leader), which would have broken EVERY agent spawn if shipped; fix is Setsid alone (it makes the new pgid the negative-pid reap needs). New TestReapProcessGroupKillsChildAndGrandchildWithSetsid proves the group reap still kills a child+grandchild. (2) Nested-agent floor: Bash(claude/codex/gemini:*) added to the HARD floor across all four definitions in lockstep (policy.DefaultFloor + policy.HardFloor + agentpolicy.HardFloor + contract/vocab.json) + the Swift Settings catalog gains a 'Nested agents' category -- closes design row 10 (a bare nested agent inherits none of the run's wall). The vocab + partition + floor-contract pins all caught the change and were updated in lockstep. (3) Socket-decision trust model: best-effort peer-pid logging on the type:decision branch (diagnostic; the nonce is the auth) + TestSocketDecisionTrustModel pinning that an unauthenticated allow is refused. Full Go + Swift(1142) suites green. The broker itself (Phase 1: cap verb + supervisor-mediated exec + ceremony) remains the owner-gated build."
