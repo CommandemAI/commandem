@@ -295,7 +295,7 @@ final class CommandemStream {
     // can assert THIS list against contract/vocab.json instead of keeping
     // its own hand-typed copy that could drift from production. Keep in
     // sync with the switch in handle(line:).
-    static let handledEvents: Set<String> = [
+    nonisolated static let handledEvents: Set<String> = [
         "hello", "snapshot", "attention_enter", "attention_leave",
         "approvals", "monitor_snapshot", "monitor_delta", "error",
     ]
