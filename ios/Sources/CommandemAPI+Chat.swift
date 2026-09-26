@@ -182,6 +182,37 @@ extension CommandemAPI {
         return response.approvals
     }
 
+    func inbox() async throws -> [RemoteInboxItem] {
+        if demo { return DemoData.inbox }
+        let response: InboxResponse = try await getChat("/api/inbox")
+        return response.items
+    }
+
+    func inboxDecision(ref: String, decision: String) async throws {
+        if demo { return }
+        guard let url = URL(string: base + "/api/inbox/decision") else {
+            throw APIError.badURL
+        }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "kind": "plan", "ref": ref, "decision": decision,
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        guard http.statusCode == 200 else {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = object["error"] as? String {
+                throw APIError.message(message)
+            }
+            throw APIError.status(http.statusCode)
+        }
+    }
+
     func approvalDecision(id: String, decision: String, scope: String = "") async throws {
         if demo { return }
         guard let url = URL(string: base + "/api/approvals/decision") else {

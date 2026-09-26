@@ -97,7 +97,7 @@ struct RootView: View {
                     .tabItem { Label("Roadmap", systemImage: "map") }
                     .tag(RootTab.roadmap)
                 ApprovalsView()
-                    .tabItem { Label("Approvals", systemImage: "hand.raised") }
+                    .tabItem { Label("Review", systemImage: "tray.full") }
                     .tag(RootTab.approvals)
             }
             .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))

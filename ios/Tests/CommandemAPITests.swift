@@ -220,6 +220,24 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertEqual(body, ["id": "approval-1", "decision": "allow", "scope": "project"])
     }
 
+    func testInboxReadAndPlanDecisionUseTypedAuthenticatedEndpoints() async throws {
+        StubURLProtocol.reset(body: #"{"items":[{"kind":"plan","urgency":70,"project":"commandem","title":"ship it","ref":"1751-abc","action":"approve --run 1751-abc"}],"total":1,"by_kind":{"plan":1}}"#)
+        let api = freshAPI()
+        let items = try await api.inbox()
+        XCTAssertEqual(items.first?.ref, "1751-abc")
+        XCTAssertEqual(StubURLProtocol.captured[0].request.url?.path, "/api/inbox")
+        XCTAssertEqual(StubURLProtocol.captured[0].request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+
+        StubURLProtocol.reset()
+        try await api.inboxDecision(ref: "1751-abc", decision: "deny")
+        let captured = StubURLProtocol.captured[0]
+        XCTAssertEqual(captured.request.url?.path, "/api/inbox/decision")
+        XCTAssertEqual(captured.request.httpMethod, "POST")
+        let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
+        XCTAssertEqual(body, ["kind": "plan", "ref": "1751-abc", "decision": "deny"])
+    }
+
     func testChatDecisionCarriesPatternOnlyForRememberedAllow() async throws {
         let api = freshAPI()
         try await api.chatDecision(key: "turn", confirmID: "confirm", decision: "allow",
@@ -319,9 +337,12 @@ final class CommandemAPITests: XCTestCase {
         try await api.conductExecute(goal: "g", assigns: plan)
         let approvals = try await api.approvals()
         try await api.approvalDecision(id: "demo-approval", decision: "allow")
+        let inbox = try await api.inbox()
+        try await api.inboxDecision(ref: "demo-plan", decision: "approve")
         try await api.chatDecision(key: "demo-key", confirmID: "demo-confirm", decision: "allow")
         XCTAssertFalse(plan.isEmpty)
         XCTAssertFalse(approvals.isEmpty)
+        XCTAssertFalse(inbox.isEmpty)
         XCTAssertTrue(StubURLProtocol.captured.isEmpty,
                       "demo mode sent \(StubURLProtocol.captured.count) network request(s)")
         api.signOut()
