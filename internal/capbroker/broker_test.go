@@ -353,7 +353,10 @@ func TestPendingPageCooldownBudgetAndExactRetry(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer b.Close()
-	now := time.Date(2026, 9, 26, 12, 0, 0, 0, time.UTC)
+	// approvals.List reconciles expiry against the real wall clock. Keep this
+	// broker clock relative to the test run so the cards do not begin expiring
+	// once the calendar passes a fixed fixture timestamp.
+	now := time.Now().UTC().Truncate(time.Second)
 	b.now = func() time.Time { return now }
 
 	first := []string{"git", "push", "origin", "main"}
