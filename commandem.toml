@@ -1855,11 +1855,31 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-5aed8305"
+  design = "docs/design-154-siri-app-intents.md"
   title = "Siri+ / App Intents (voice + Shortcuts surface)"
-  status = "next"
+  status = "now"
   note = "Owner decision 2026-08-01 (enrolling in Apple Developer to unblock). Siri via APP INTENTS -- Apple owns wake word, speech-in and speech-out; we declare intents, never touch audio. Fits the thesis: 'what needs my attention' across 40 repos, spoken, is the proactive+plural moat. Architecture: intents live in the APP, which already shells the Go core, so Siri is another SHELL with no new authority (same posture as the menubar/iOS/MCP). SCOPE LINE (hard): READ + DISPATCH only -- status, attention list, approvals COUNT, open/ack/snooze/kill. NEVER approve-a-tool, lift-a-policy, or run exec by voice: Siri cannot authenticate that it is you, and the gate's whole premise is a human at the gate. BUILD ORDER: (1) AppIntents scaffold + one read intent (attention summary) to prove discovery; (2) status/approvals/queue read intents with spoken-friendly phrasing; (3) dispatch intents (open/ack/snooze/kill) each confirming via Siri's own confirmation prompt; (4) Shortcuts donation + App Shortcuts phrases so they work without setup. BLOCKED ON: real Team ID signing + notarization (ad-hoc signing does not get reliable Siri/Shortcuts discovery -- same class as the notification-registration incident). Test path once enrolled: sign with the Team ID, run 'Hey Siri, what needs my attention'."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[mission.task]]
+    title = "Register attention count, cached fleet status, and open-project App Shortcuts"
+    done = true
+
+  [[mission.task]]
+    title = "Read and summarize the bounded unified review inbox through the Go core"
+
+  [[mission.task]]
+    title = "Read and summarize active, waiting, and failed runs through the Go core"
+
+  [[mission.task]]
+    title = "Add confirmed open, acknowledge, snooze, and stop dispatch intents"
+
+  [[mission.task]]
+    title = "Replace copied cached fleet bucketing with a resilient Go-owned summary"
+
+  [[mission.task]]
+    title = "Verify Siri discovery and one spoken round trip with the real Team ID"
 
   [[mission.comment]]
     text = "2026-09-16 audit before extending Siri. Existing committed work already provides App Intents for attention count, cached fleet status, and opening a project, with App Shortcut phrases and 23 passing bucketing/cache tests; the roadmap note had not recorded this shipped scaffold. It still duplicates bucket logic from the app cache instead of consuming the Go core, and lacks approvals/queue reads plus confirmed ack/snooze/kill dispatch. Phase remains next because reliable Siri discovery still requires the pending Team ID signing test. VoiceCommand now provides the closed command mapping that these dispatch intents can share."
