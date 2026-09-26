@@ -12,7 +12,7 @@ ifeq ($(GOBINDIR),)
 GOBINDIR := $(shell go env GOPATH)/bin
 endif
 
-.PHONY: build install universal install-sweep verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
+.PHONY: build install universal install-sweep setup-signing signing-test verify-architectures test test-race e2e menubar-test menubar-chat-test verify-install ios-test ios-test-sim ios-device-status ios-device-build ios-device-test ios-device-install ios-device-launch ios-device-approval-check ios-device-screenshot vet fmt lint coverage vulncheck golangci ci-local hooks man recipes-index gallery snapshots live-snapshots soak cli-docs
 
 # Fast native single-arch build for local iteration. Build separately because
 # Go refuses to overwrite a universal Mach-O produced by the install path.
@@ -71,6 +71,12 @@ universal:
 	@# (best effort; the guard only compares commits).
 	@d="$$(git rev-parse --git-common-dir 2>/dev/null)" && mkdir -p "$$d/commandem-hook" && git rev-parse HEAD > "$$d/commandem-hook/last-installed-go-sha" 2>/dev/null || true
 
+setup-signing:
+	./menubar/setup-signing.sh
+
+signing-test:
+	./menubar/test-signing.sh
+
 # Research helper is opt-in, but an old local copy must not remain Intel-only.
 install-sweep:
 	@build_tmp=$$(mktemp -d /tmp/commandem-sweep-build.XXXXXX) || exit $$?; \
@@ -117,6 +123,14 @@ verify-install: verify-architectures
 	codesign --verify --deep --strict /Applications/Commandem.app \
 		&& echo "app: deep/strict codesign verification passed" \
 		|| { echo "verify-install: codesign verification FAILED"; exit 1; }; \
+	sig=$$(codesign -dvv /Applications/Commandem.app 2>&1); \
+	case "$$sig" in *"Signature=adhoc"*) echo "verify-install: app is ad-hoc signed; TCC grants will break after rebuilds"; exit 1;; \
+	*) echo "app: persistent certificate-backed signature present";; esac; \
+	app_req=$$(codesign -d -r- /Applications/Commandem.app 2>&1 | sed -n 's/^designated => //p'); \
+	pkg_req=$$(codesign -d -r- menubar/.build/Commandem.app 2>&1 | sed -n 's/^designated => //p'); \
+	[ -n "$$app_req" ] && [ "$$app_req" = "$$pkg_req" ] \
+		&& echo "app: installed and packaged designated requirements match" \
+		|| { echo "verify-install: installed signing requirement differs from packaged build"; exit 1; }; \
 	want=$$(git describe --tags --dirty --always); \
 	got=$$($(GOBINDIR)/commandem version 2>/dev/null | head -1); \
 	echo "cli: installed reports '$$got' (tree is $$want)"; \

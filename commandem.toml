@@ -8912,4 +8912,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Completed 2026-09-26. Trigger/evidence: Scrubem's per-project CLI JSON never contained Textem's 'Parity+ with Texty' mission, reproducing the mismatch as retained companion UI state rather than registry or roadmap contamination. Mechanism: the companion intentionally preserves SwiftUI identity across project switches, while an old subprocess can finish after task cancellation and publish its previous project's payload. Change: both glance and full roadmap views now clear project-bound state at activation, gate rendering on the loaded project, and accept async results only for the current project/generation; stale mutation reloads are rejected. Effect: the Textem-to-Scrubem regression test rejects late Textem results and cancellation, focused RoadmapStalenessTests pass 5/5, full Swift suite passes 1,728 tests with 32 skipped and 0 failures (including snapshots), and go test ./... passes."
     at = "2026-09-26T21:10:27Z"
+
+[[mission]]
+  id = "m-ba0e9021"
+  title = "Make local macOS signing stable across rebuilds"
+  status = "now"
+  note = "Trigger: Accessibility and Screen Recording stayed denied after relaunch. Evidence: TCC logged 'Failed to match existing code requirement' for com.scarcrux.commandem.menubar, while codesign reported Signature=adhoc. Mechanism: an ad-hoc designated requirement binds the changing code hash, invalidating stored TCC grants on every rebuild. Work: select a persistent keychain identity, refuse silent ad-hoc installs, and make verify-install enforce the stable requirement."
+  issue = 0
 # <<< commandem roadmap <<<

@@ -68,12 +68,12 @@ enum LiveSnapshot {
         let dst = out.appendingPathComponent("\(name).png")
 
         // Composite capture is OPT-IN (COMMANDEM_LIVE_COMPOSITE=1): it calls the
-        // Screen-Recording-gated CGWindowListCreateImage, and because dev
-        // builds are ad-hoc signed, EVERY rebuild is a new TCC identity -- so
-        // each harness run on a fresh build re-prompted the user ("keeps
-        // asking to screen record"). cacheDisplay (below) needs no permission
-        // and is the documented reliable floor; ask for the composite only
-        // when its sidebar fidelity is actually wanted.
+        // Screen-Recording-gated CGWindowListCreateImage. Certificate-backed
+        // local builds now keep one designated code requirement, so their grant
+        // survives rebuilds; explicitly disposable ad-hoc builds do not.
+        // cacheDisplay (below) needs no permission and is the documented
+        // reliable floor; ask for the composite only when its sidebar fidelity
+        // is actually wanted.
         if ProcessInfo.processInfo.commandemEnv("LIVE_COMPOSITE") == "1",
            let png = compositedWindowPNG(win) {
             try? png.write(to: dst)

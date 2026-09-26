@@ -5,6 +5,7 @@
 set -euo pipefail
 
 cd "$(dirname "$0")"
+source ./signing-identity.sh
 
 # The CodeEdit editor dependencies are fetched by SwiftPM from GitHub. If this
 # machine has git's safe.bareRepository=explicit (a common hardening), SwiftPM
@@ -107,20 +108,37 @@ for helper in CommandemEmbed CommandemGenerate CommandemTouchID; do
 done
 python3 ../scripts/verify-architectures.py "${ARCH_ARTIFACTS[@]}"
 
-# Ad-hoc codesign the ASSEMBLED bundle. `swift build` only linker-signs the
+# Codesign the ASSEMBLED bundle. `swift build` only linker-signs the
 # executable, which leaves the bundle with `Info.plist=not bound` and no sealed
 # resources -- an incoherent identity. UNUserNotificationCenter refuses to
 # register such an app, so it never appears in Notification settings,
 # `requestAuthorization` never prompts, and EVERY notification falls back to the
 # `osascript` path -- which macOS attributes to Script Editor, so clicking one
 # opens a broken Script Editor document instead of Commandem. Signing the whole
-# bundle (ad-hoc, `-s -`) binds the Info.plist + seals resources, giving the
-# stable identity notification registration requires. --deep covers the
-# embedded SwiftPM dylibs/frameworks. No Developer account needed; ad-hoc is
-# enough for a locally-built app to register + own its notifications.
-echo "Codesigning ${APP} (ad-hoc)..."
-codesign --force --deep --sign - "${APP}" 2>/dev/null \
-  || echo "warning: codesign failed; notifications may fall back to Script Editor."
+# bundle binds the Info.plist and seals resources. The certificate-backed
+# identity is ALSO required for TCC: an ad-hoc designated requirement includes
+# the changing code hash, so Accessibility and Screen Recording grants stop
+# matching after every rebuild. --deep covers embedded SwiftPM libraries.
+SIGNING_IDENTITY="$(commandem_codesign_identity || true)"
+if [ -z "${SIGNING_IDENTITY}" ]; then
+  SIGNING_IDENTITY="-"
+fi
+
+if [ "${SIGNING_IDENTITY}" = "-" ]; then
+  if [ "${DO_INSTALL}" = "install" ] && [ -z "${COMMANDEM_ALLOW_ADHOC_SIGNING:-}" ]; then
+    echo "build.sh: refusing an ad-hoc install because macOS privacy grants would break on the next rebuild." >&2
+    echo "Run ./setup-signing.sh once, or set COMMANDEM_CODESIGN_IDENTITY to an existing identity." >&2
+    echo "For an intentionally disposable install only, set COMMANDEM_ALLOW_ADHOC_SIGNING=1." >&2
+    exit 1
+  fi
+  echo "Codesigning ${APP} (ad-hoc; TCC grants will not survive rebuilds)..."
+else
+  # Do not print the certificate label: Apple development identities commonly
+  # contain a person's name. The selector returns the non-identifying hash.
+  echo "Codesigning ${APP} (persistent keychain identity)..."
+fi
+codesign --force --deep --timestamp=none --sign "${SIGNING_IDENTITY}" "${APP}" 2>/dev/null \
+  || { echo "build.sh: codesign failed; refusing to install an incoherent app bundle." >&2; exit 1; }
 
 RUN_APP="${APP}"
 if [ "${DO_INSTALL}" = "install" ]; then
@@ -182,7 +200,8 @@ if [ "${DO_INSTALL}" = "install" ]; then
   # option 2). Unlike the embed/generate helpers, this one MUST be codesigned:
   # Secure Enclave key creation (SecKeyCreateRandomKey with kSecAttrTokenID
   # SecureEnclave) is refused for an unsigned binary (errSecMissingEntitlement).
-  # Ad-hoc signing is sufficient (same as the .app), no Developer account.
+  # This helper does not own durable TCC grants, so ad-hoc signing remains
+  # sufficient for Secure Enclave key creation.
   TID_SRC=".build/${CONFIG}/CommandemTouchID"
   TID_DEST="${HOME}/go/bin/commandem-touchid"
   if [ -f "${TID_SRC}" ]; then
