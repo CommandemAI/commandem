@@ -8412,4 +8412,21 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 completed in a1ec622a. Trigger: SwiftPM warned the same-identity CodeEditSymbols and SwiftLint overrides would become fatal. Evidence: the default engine now builds upstream packages, but Commandem's native-engine fallback remains required for SwiftTerm Metal and reproduces the CodeEditSymbols Bundle.module failure. Mechanism/change: pinned, repository-owned upstream runtime sources now express the local symbols compatibility and omit transitive SwiftLint directly; Package.resolved has one source per identity and the release build rejects recurrence signatures. Effect: clean reset/resolve fetched no remote editor, text-view, symbols, or SwiftLint package; 1,705 Swift tests (31 intentional skips), 171 snapshots, and the guarded optimized build passed. Install identity follows after the roadmap commit lands. Confidence: dependency graph and build behavior proven locally; native-engine deprecation remains a separate future SwiftTerm/toolchain risk."
     at = "2026-09-26T05:00:28Z"
+
+[[mission]]
+  id = "m-86050089"
+  title = "Open Office documents from cross-project chat links"
+  status = "now"
+  note = "Trigger: the owner clicked the absolute cross-project link for W221 Fall 2026 Learning Groups.docx and it did not open. Evidence: the stored transcript carries a valid percent-encoded absolute path, and FileLinkOpen decodes it correctly, but the opaque/system-document allowlist omits Office formats, so .docx is misrouted into Commandem's text preview. Change: classify document containers as system-open files and pin the exact link shape plus cross-project behavior. Effect to prove: the click is consumed once and handed to the macOS default document app rather than the text preview. Confidence: mechanism confirmed statically; completion requires focused Swift tests and installed-build verification."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    title = "Reproduce the exact percent-encoded DOCX chat link and pin its decoded path"
+
+  [[mission.task]]
+    title = "Route Office and native document containers to the macOS default app"
+
+  [[mission.task]]
+    title = "Run the focused and full Swift gates, then install the verified build"
 # <<< commandem roadmap <<<
