@@ -8738,4 +8738,13 @@ unit_kind = "task"
   note = "Done 2026-09-26 (9dbd0ba6). Trigger: canonical test compilation warned that the main-actor FakeLauncher conformance crossed into the nonisolated WebProcessLauncher protocol and becomes an error in Swift 6 mode. Mechanism: the launcher injection seam omitted the actor contract already enforced by its sole owner, @MainActor WebServerSupervisor. Change: annotate WebProcessLauncher with @MainActor; process arguments, token handling, reachability, restoration, and lifetime are unchanged. Effect: all 14 WebServerSupervisorTests pass, including start/restore/stop and 0600 token paths; the retained compiler log contains no conformance-isolation diagnostic; the exact staged patch passed the full 1,717-test Swift gate with 32 intentional skips and zero failures, including Connect Phone snapshots."
   campaign = "Mobile remote access"
   issue = 0
+
+[[mission]]
+  id = "m-e0cee781"
+  design = "docs/design-584-stream-vocab-swift6.md"
+  title = "Make stream wire vocabulary Swift 6-safe"
+  status = "done"
+  note = "Done 2026-09-26 (d27882f3). Trigger: the retained compiler inventory found one remaining open-ground Swift 6 error-class diagnostic: WireVocabTests read CommandemStream.handledEvents from a nonisolated assertion while @MainActor on the stream implicitly isolated the immutable set. Mechanism: immutable Sendable wire-contract metadata inherited runtime actor isolation. Change: mark only handledEvents nonisolated; process ownership, decoding, reconnection, and model mutation remain on MainActor. Effect: all five WireVocabTests pass against contract/vocab.json, the handledEvents diagnostic is absent, the focused rebuild reports zero Swift 6 error-class diagnostics, and the exact staged patch passed the full 1,717-test Swift gate with 32 intentional skips and zero failures."
+  campaign = "Reach native parity across every surface"
+  issue = 0
 # <<< commandem roadmap <<<

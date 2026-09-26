@@ -1,5 +1,5 @@
 ---
-mission_id: m-4458aef8
+mission_id: m-e0cee781
 ---
 # Mission 584 — Swift 6-safe stream vocabulary
 
