@@ -269,6 +269,7 @@ struct AgentModelSettingsView: View {
                 }
             } else if selectedAgent == "local" {
                 await ChatProviderModels.refreshLocal(commandemPath: commandemPath)
+                preferenceRevision += 1
                 await loadLocalProfile()
             }
         }
@@ -436,6 +437,15 @@ struct AgentModelSettingsView: View {
                         Text(localProfileStatus).font(.caption).foregroundStyle(.secondary)
                     }
                 }
+                Text(ChatProviderModels.localCatalog.statusText)
+                    .font(.caption)
+                    .foregroundStyle(ChatProviderModels.localCatalog.state == "ready"
+                                     ? Color.secondary : Color.orange)
+                if ChatProviderModels.localCatalog.state == "no_models" {
+                    Text("Download in your server, for example: ollama pull qwen2.5-coder:14b")
+                        .font(.system(.caption, design: .monospaced))
+                        .textSelection(.enabled)
+                }
                 Text("The URL may be Ollama, LM Studio, llama.cpp, vLLM, or another OpenAI-compatible endpoint. Saving also makes this model the all-project Local chat default.")
                     .font(.caption).foregroundStyle(.secondary)
             }
@@ -492,11 +502,22 @@ struct AgentModelSettingsView: View {
                                                                              preferencesRaw: "") {
                                 Text(model).font(.caption).foregroundStyle(.secondary)
                             }
+                            if selectedAgent == "local", model != "default",
+                               let evidence = ChatProviderModels.localEvidence(for: model) {
+                                Text(evidence.badge)
+                                    .font(.caption)
+                                    .foregroundStyle(evidence.use == "tools" ? Color.green : Color.secondary)
+                            }
                         }
                         Spacer()
                         TextField("Display name", text: aliasBinding(model))
                             .textFieldStyle(.roundedBorder)
                             .frame(width: 150)
+                        if selectedAgent == "local", model != "default", !modelIsSelected(model) {
+                            Button(isGlobal ? "Use globally" : "Use here") { useModel(model) }
+                                .help(isGlobal ? "Make this the default Local model for all projects"
+                                              : "Use this Local model for \(scopeProject)")
+                        }
                         Button { moveModel(model, by: -1) } label: { Image(systemName: "arrow.up") }
                             .disabled(model == "default" || allModels.firstIndex(of: model) == 1)
                             .help("Move earlier")
@@ -591,6 +612,16 @@ struct AgentModelSettingsView: View {
     }
     private func effortLabel(_ effort: String) -> String {
         effort == "default" ? "Provider default" : effort.capitalized
+    }
+    private func modelIsSelected(_ model: String) -> Bool {
+        let effective = selectedModelValue.isEmpty
+            ? ChatModelPrefs.globalModel(for: selectedAgent) : selectedModelValue
+        return effective == model
+    }
+    private func useModel(_ model: String) {
+        if isGlobal { ChatModelPrefs.setGlobalModel(model, for: selectedAgent) }
+        else { ChatModelPrefs.setModel(model, for: scopeProject, agent: selectedAgent) }
+        preferenceRevision += 1
     }
     private func aliasBinding(_ model: String) -> Binding<String> {
         Binding(get: { providerConfig.aliases[model] ?? "" }, set: { alias in
@@ -725,5 +756,6 @@ struct AgentModelSettingsView: View {
         catalogRaw = AgentModelPreferences.encode(config)
         localProfileStatus = "Saved for the CLI and app."
         await ChatProviderModels.refreshLocal(commandemPath: commandemPath, force: true)
+        preferenceRevision += 1
     }
 }
