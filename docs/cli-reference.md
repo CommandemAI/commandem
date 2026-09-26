@@ -1429,6 +1429,8 @@ Manage named LLM API profiles: ls|add|rm|discover|test|export|import. Bundles co
 | `--header` | Non-secret header k=v (repeatable, add). |
 | `--json` | Emit a JSON object. |
 | `-o, --output` | Write provider export to this file (0600); empty or - writes stdout. |
+| `--streaming` | Profile supports streaming responses (add). |
+| `--tools` | Profile supports tool calls (add; execution still uses Commandem shared permissions). |
 | `--url` | API base URL, including /v1 when required (add). |
 
 ### `commandem recipe [ls|show|versions|run|add|rm|export|import|search|install|publish] ...`

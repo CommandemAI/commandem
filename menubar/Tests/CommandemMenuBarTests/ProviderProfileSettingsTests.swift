@@ -15,6 +15,8 @@ final class ProviderProfileSettingsTests: XCTestCase {
         XCTAssertTrue(args.contains("keychain:team-api"))
         XCTAssertFalse(args.contains { $0.contains("fixture-secret-value") })
         XCTAssertEqual(args.filter { $0 == "--header" }.count, 2)
+		XCTAssertTrue(args.contains("--streaming=true"))
+		XCTAssertTrue(args.contains("--tools=false"))
     }
 
     func testWireRoundTripRetainsNonSecretProfileFacts() throws {
@@ -25,6 +27,8 @@ final class ProviderProfileSettingsTests: XCTestCase {
         XCTAssertEqual(draft.credentialMode, .keychain)
         XCTAssertEqual(draft.credentialName, "team-api")
         XCTAssertTrue(draft.secret.isEmpty)
+		XCTAssertTrue(draft.streaming)
+		XCTAssertFalse(draft.tools)
     }
 
     func testSwiftAndGoUseSameKeychainService() throws {

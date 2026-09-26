@@ -65,6 +65,13 @@ func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string,
 }
 
 func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall, emit func(ChatEvent)) localchat.ToolResult {
+	providerName := opts.toolGrantProvider
+	providerLabel := "Local"
+	if providerName == "" {
+		providerName = "local"
+	} else {
+		providerLabel = "API profile"
+	}
 	op, err := prepareLocalOperation(opts.WorkingDir, call)
 	if err != nil {
 		return localToolError("Invalid "+call.Name+" request: ", err)
@@ -136,7 +143,7 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 			return localchat.ToolResult{Text: "Permission timed out and was denied.", IsError: true}
 		case d := <-opts.approvalDecisions:
 			if d.ConfirmID != card.ConfirmID {
-				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local approval reply did not match the pending request; ignored."})
+				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: providerLabel + " approval reply did not match the pending request; ignored."})
 				continue
 			}
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
@@ -152,7 +159,7 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 					return localchat.ToolResult{Text: "Standing guardrail permission was not saved; retry with Allow once.", IsError: true}
 				}
 				actions := generalizeCommandActions(op.actions, d.Pattern)
-				if err := policy.AddGrant(opts.Project, opts.approvalConversation, "local", d.Scope, actions); err != nil {
+				if err := policy.AddGrant(opts.Project, opts.approvalConversation, providerName, d.Scope, actions); err != nil {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission was not saved: " + err.Error() + ". Request denied; retry with Allow once."})
 					return localchat.ToolResult{Text: "Permission could not be saved; retry with Allow once.", IsError: true}
 				}

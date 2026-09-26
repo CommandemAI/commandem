@@ -192,8 +192,11 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 				posture = "a local model with Commandem-owned, project-confined tools and shared approval scopes"
 			}
 		}
-		if strings.HasPrefix(agentName, "api:") {
-			posture = "a chat-only named API profile; it has no tools or execution authority in any permission mode"
+		if strings.HasPrefix(strings.ToLower(agentName), "api:") {
+			posture = "a named API profile with no enabled tool loop"
+			if agents.APIProviderToolEnabled(agentName, agents.ChatOpts{InteractiveApproval: approve || os.Getenv("COMMANDEM_CHAT_APPROVE") == "1", Mode: mode, Autonomy: agents.ParseAutonomyTier(autonomy)}) {
+				posture = "a named API profile with Commandem-owned, project-confined tools and shared approval scopes"
+			}
 		}
 		// Effort is PROVIDER vocabulary (395.1): codex takes its own
 		// model_reasoning_effort values; gemini/goose have no verified effort

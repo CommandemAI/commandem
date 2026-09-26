@@ -72,8 +72,14 @@ durable session identifier.
   the whole file before one atomic upsert, preserves an existing local
   credential when the bundle omits one, and reports unavailable Keychain items
   or environment variables without rejecting the imported profile.
-- Slice 4 remains closed: API tool calls are surfaced as unsupported and never
-  executed outside Commandem's permission broker.
+- Slice 4 has shipped for OpenAI-compatible profiles that explicitly declare
+  `tools = true`. A watched, non-plan chat advertises the same bounded
+  read/search/edit/shell schemas as the local adapter; every mutating proposal
+  enters Commandem's project policy, shared grants, hard floor, and live
+  confirmation card before execution. Unwatched, plan, undeclared, Anthropic,
+  and Gemini profile turns remain text-only and refuse tool requests. Native
+  Anthropic/Gemini tool-result round trips are the remaining part of this
+  slice.
 - Slice 6 is complete. Anthropic Messages and Gemini GenerateContent profiles
   translate system/history roles, stream text and thinking, report usage, use
   their native auth headers, discover models, and support the Settings

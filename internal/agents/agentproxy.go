@@ -183,7 +183,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	opts.approvalConversation = approvalConversation()
 	interactive := (agent.Name() == "codex" && CodexApprovalEnabled(opts)) ||
 		(agent.Name() == "gemini" && GeminiApprovalEnabled(opts)) ||
-		(agent.Name() == "local" && LocalToolEnabled(opts))
+		(agent.Name() == "local" && LocalToolEnabled(opts)) || APIProviderToolEnabled(agent.Name(), opts)
 	capabilities := []string{"interrupt"}
 	if interactive {
 		capabilities = append(capabilities, "approvals")
@@ -217,8 +217,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// routing a chat through ChatViaAgent at all IS switching provider.
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts))})
 	if isAPIProfile {
+		toolNotice := " API tools are unavailable because this profile does not advertise the verified shared-permission tool loop."
+		if APIProviderToolEnabled(agent.Name(), opts) {
+			toolNotice = " Tool requests use Commandem's project-confined operations and shared approval scopes."
+		}
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(),
-			Text: "This named API profile keeps context only while this pane is open. The endpoint exposes no resumable session, and API tools are unavailable until shared permissions are enabled."})
+			Text: "This named API profile keeps context only while this pane is open. The endpoint exposes no resumable session." + toolNotice})
 	}
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
@@ -531,6 +535,9 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	}
 	if agent.Name() == "local" && LocalToolEnabled(opts) {
 		return runLocalToolTurn(ctx, opts, resumeID, text, emit)
+	}
+	if apiAgent, ok := agent.(*apiProviderAgent); ok && APIProviderToolEnabled(agent.Name(), opts) {
+		return runAPIProviderToolTurn(ctx, apiAgent, opts, text, emit)
 	}
 
 	mode := capUnattendedModeFor(opts.Mode, opts.Unattended)

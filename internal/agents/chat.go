@@ -389,6 +389,7 @@ type ChatImageReference struct {
 // ChatOpts configures one proxy session.
 type ChatOpts struct {
 	approvalConversation string
+	toolGrantProvider    string
 	Project              string // display name (lock + hello)
 	WorkingDir           string // claude runs here
 	AgentHome            string // selected account's vendor state root; empty inherits the process default

@@ -37,6 +37,23 @@ func newAPIProviderAgent(profile string) *apiProviderAgent {
 }
 func (a *apiProviderAgent) Name() string { return "api:" + a.profile }
 
+func (a *apiProviderAgent) historySnapshot() []provider.ChatMessage {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]provider.ChatMessage(nil), a.history...)
+}
+
+func (a *apiProviderAgent) recordTurn(prompt, answer string) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.history = append(a.history,
+		provider.ChatMessage{Role: "user", Content: prompt},
+		provider.ChatMessage{Role: "assistant", Content: answer})
+	if len(a.history) > apiProviderHistoryCap {
+		a.history = append([]provider.ChatMessage(nil), a.history[len(a.history)-apiProviderHistoryCap:]...)
+	}
+}
+
 func (a *apiProviderAgent) Command(ctx context.Context, workingDir, resumeID, prompt, model, mode, effort string) *exec.Cmd {
 	_ = resumeID // no provider-owned session exists
 	_ = mode     // this transport advertises no tools or execution authority
@@ -73,8 +90,7 @@ func (a *apiProviderAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, st
 		}
 	case "result":
 		if a.pendingPrompt != "" && a.pendingAnswer != "" {
-			a.history = append(a.history,
-				provider.ChatMessage{Role: "user", Content: a.pendingPrompt},
+			a.history = append(a.history, provider.ChatMessage{Role: "user", Content: a.pendingPrompt},
 				provider.ChatMessage{Role: "assistant", Content: a.pendingAnswer})
 			if len(a.history) > apiProviderHistoryCap {
 				a.history = append([]provider.ChatMessage(nil), a.history[len(a.history)-apiProviderHistoryCap:]...)

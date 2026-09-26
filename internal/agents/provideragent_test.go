@@ -4,9 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/provider"
 )
 
 func TestAPIProviderAgentUsesStdinAndNeverSynthesizesSession(t *testing.T) {
@@ -42,6 +48,72 @@ func TestAPIProviderAgentUsesStdinAndNeverSynthesizesSession(t *testing.T) {
 	}
 	if _, ok := LookupTurnAgent("api:team"); !ok {
 		t.Fatal("named API profile did not route")
+	}
+}
+
+func TestAPIProviderToolLoopUsesSharedApprovalBoundary(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("PROFILE_TOOL_KEY", "profile-tool-secret")
+	root := t.TempDir()
+	path := filepath.Join(root, "note.txt")
+	if err := os.WriteFile(path, []byte("before\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	requests := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer profile-tool-secret" {
+			t.Errorf("profile credential missing")
+		}
+		requests++
+		w.Header().Set("Content-Type", "text/event-stream")
+		if requests == 1 {
+			_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"edit-1\",\"function\":{\"name\":\"edit_file\",\"arguments\":\"{\\\"path\\\":\\\"note.txt\\\",\\\"old_text\\\":\\\"before\\\",\\\"new_text\\\":\\\"after\\\"}\"}}]}}]}\n\ndata: [DONE]\n\n"))
+			return
+		}
+		_, _ = w.Write([]byte("data: {\"choices\":[{\"delta\":{\"content\":\"edit complete\"}}]}\n\ndata: [DONE]\n\n"))
+	}))
+	defer srv.Close()
+	if err := provider.Save(provider.Profile{Name: "team", Family: "openai-compatible", BaseURL: srv.URL,
+		CredentialRef: "PROFILE_TOOL_KEY", DefaultModel: "fixture", Capabilities: provider.Capabilities{Streaming: true, Tools: true}}); err != nil {
+		t.Fatal(err)
+	}
+	decisions := make(chan decisionLine, 1)
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true,
+		approvalConversation: "api-profile-conversation", approvalDecisions: decisions}
+	if !APIProviderToolEnabled("api:team", opts) || APIProviderToolEnabled("api:team", ChatOpts{WorkingDir: root, Mode: "plan", InteractiveApproval: true}) {
+		t.Fatal("API profile tool capability gate is wrong")
+	}
+	a := newAPIProviderAgent("team")
+	var events []ChatEvent
+	_, err := runAPIProviderToolTurn(t.Context(), a, opts, "edit the note", func(event ChatEvent) {
+		events = append(events, event)
+		if event.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: event.ConfirmID, Decision: "allow"}
+		}
+	})
+	if err != nil {
+		t.Fatalf("tool turn: %v events=%+v", err, events)
+	}
+	content, err := os.ReadFile(path)
+	if err != nil || string(content) != "after\n" {
+		t.Fatalf("approved edit = %q, %v", content, err)
+	}
+	var confirm, resolved, toolResult, message bool
+	for _, event := range events {
+		confirm = confirm || event.Event == "confirm"
+		resolved = resolved || event.Event == "confirm_resolved"
+		toolResult = toolResult || (event.Event == "tool_result" && !event.ToolError)
+		message = message || (event.Event == "message" && event.Text == "edit complete")
+		if event.Session != "" {
+			t.Fatalf("API tool loop synthesized session: %+v", event)
+		}
+	}
+	if !confirm || !resolved || !toolResult || !message || requests != 2 {
+		t.Fatalf("approval/tool lifecycle incomplete: %+v requests=%d", events, requests)
+	}
+	history := a.historySnapshot()
+	if len(history) != 2 || history[0].Content != "edit the note" || history[1].Content != "edit complete" {
+		t.Fatalf("tool turn history = %+v", history)
 	}
 }
 
