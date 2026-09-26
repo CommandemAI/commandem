@@ -1,0 +1,95 @@
+import Foundation
+import Combine
+
+// The review queue belongs to the configured app connection, not to the
+// lifetime of one tab. Keeping it here lets the root view poll while another
+// tab is selected and gives the tab bar a truthful pending count.
+@MainActor
+protocol MobileReviewServing: AnyObject {
+    func approvals() async throws -> [RemoteApproval]
+    func inbox() async throws -> [RemoteInboxItem]
+}
+
+extension CommandemAPI: MobileReviewServing {}
+
+@MainActor
+final class MobileReviewModel: ObservableObject {
+    @Published private(set) var approvals: [RemoteApproval] = []
+    @Published private(set) var inbox: [RemoteInboxItem] = []
+    @Published private(set) var loading = true
+    @Published private(set) var approvalError: String?
+    @Published private(set) var inboxError: String?
+    @Published private(set) var lastRefresh: Date?
+
+    var visibleInbox: [RemoteInboxItem] {
+        inbox.filter { $0.kind != "approval" }
+    }
+
+    var pendingCount: Int { approvals.count + visibleInbox.count }
+
+    var errorMessage: String? {
+        [approvalError, inboxError].compactMap { $0 }.joined(separator: " ").nilIfEmpty
+    }
+
+    var statusMessage: String {
+        if loading && lastRefresh == nil { return "Checking the paired Mac…" }
+        if let errorMessage {
+            return pendingCount == 0
+                ? "Review check failed: \(errorMessage)"
+                : "Showing \(pendingCount) saved; latest check failed: \(errorMessage)"
+        }
+        let noun = pendingCount == 1 ? "item" : "items"
+        let checked = lastRefresh?.formatted(date: .omitted, time: .shortened) ?? "now"
+        return "Checked \(checked) · \(pendingCount) \(noun) waiting"
+    }
+
+    func refresh(_ service: any MobileReviewServing) async {
+        loading = true
+        do {
+            approvals = try await service.approvals()
+            approvalError = nil
+        } catch {
+            approvalError = error.localizedDescription
+        }
+        do {
+            inbox = try await service.inbox()
+            inboxError = nil
+        } catch {
+            inboxError = error.localizedDescription
+        }
+        lastRefresh = Date()
+        loading = false
+    }
+
+    func poll(_ service: any MobileReviewServing) async {
+        while !Task.isCancelled {
+            await refresh(service)
+            do {
+                try await Task.sleep(for: .seconds(5))
+            } catch {
+                return
+            }
+        }
+    }
+
+    func reset() {
+        approvals = []
+        inbox = []
+        loading = true
+        approvalError = nil
+        inboxError = nil
+        lastRefresh = nil
+    }
+
+    func removeApproval(id: String) {
+        approvals.removeAll { $0.id == id }
+    }
+
+    func removeInboxItem(id: String) {
+        inbox.removeAll { $0.id == id }
+    }
+}
+
+private extension String {
+    var nilIfEmpty: String? { isEmpty ? nil : self }
+}
