@@ -34,7 +34,7 @@ Mission introduces no new backend authority.
 - [x] Read the bounded run queue through the Go core and return a short spoken
       active/waiting/failed summary.
 - [x] Add confirmed open, acknowledge, snooze, and stop dispatch intents.
-- [ ] Replace the legacy cached fleet bucketing copy with a Go-owned summary
+- [x] Replace the legacy cached fleet bucketing copy with a Go-owned summary
       without making Siri fail when the CLI is temporarily unavailable.
 - [ ] Sign with the real Team ID and verify Siri discovery plus one physical
       spoken round trip; ad-hoc signing is not sufficient evidence.

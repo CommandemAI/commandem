@@ -1880,6 +1880,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Replace copied cached fleet bucketing with a resilient Go-owned summary"
+    done = true
 
   [[mission.task]]
     title = "Verify Siri discovery and one spoken round trip with the real Team ID"
@@ -1895,6 +1896,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 confirmed dispatch slice complete in df4f0242. Trigger: Siri could summarize review work and runs, but the Mission promised attention-management actions and the existing Open Project intent bypassed the design's confirmation rule. Evidence: App Intents exposed only five read/navigation shortcuts; no closed mapping existed for ack, snooze, or the global local-run brake. Mechanism: without a typed boundary, adding voice dispatch directly around CLI strings would risk arbitrary argument growth and could read operational stderr aloud. Change: Open Project now confirms; new Acknowledge Project, Snooze Project, and Stop Agent Runs intents use Apple confirmation before any effect. The only CLI argv are ack plus one project argument, snooze plus one project argument, and kill --all. Project input stays one Process argument, never a shell program; success/failure speech is fixed Commandem text and never raw CLI output. Stop explicitly says it affects local runs and the local runner, not remote Outposts. macOS 15+ receives an action-specific dialog and macOS 14 uses Apple's system confirmation API. Verification: 29 focused intent tests, App Intents metadata compilation for eight shortcuts/phrases, and the complete Swift pre-commit suite passed. Confidence: high for authority, confirmation call sites, argv integrity, and privacy; actual Siri discovery/decline behavior remains unclaimed until the signed physical-device task."
     at = "2026-09-26T13:54:32Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 Go-owned spoken status slice complete in ff80e2bb. Trigger: Siri status decoded the snapshot cache and copied attention, active, acknowledgement, snooze, urgency, and decay rules into Swift. Evidence: live status JSON exposed merged projects but no canonical bucket summary, and its JSON path returned before loading acknowledgement state. Mechanism: two implementations could drift, while a CLI or state-read failure had no honest resilient response. Change: status --json now adds a Go-owned summary from the same canonical bucketing path, including urgency-sorted attention names, muted counts, and state availability. Swift only formats that contract, bounds spoken names to three, and keeps a private mode-0600 last-known cache; speech labels partial and last-known evidence explicitly. The shared decay boundary now initializes fallback state maps so degraded reads cannot panic. Effect: Siri status follows terminal semantics without duplicating policy and remains useful during transient CLI failure without presenting stale or incomplete data as live. Verification: 10 focused Swift intent tests, cmd/commandem tests, go vet, the complete Swift commit gate, live JSON inspection, and 10/10 context-performance reruns passed. The full Go suite also exposed a separate date-sensitive CapBroker test fixture, recorded for the next isolated fix. Confidence: high for the wire contract, canonical bucketing, privacy bound, fallback labeling, and cache permissions; physical Siri discovery remains unclaimed pending real Team ID verification."
+    at = "2026-09-26T14:09:26Z"
 
 [[mission]]
   id = "m-55636cb0"
