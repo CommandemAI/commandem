@@ -201,6 +201,8 @@ struct AgentModelSettingsView: View {
                                               shownAgents: visibleAgents, catalogRaw: catalogRaw,
                                               fixture: rolesFixture)
                                 .id(scopeProject)
+                        } else if selectedAgent == "providers" {
+                            ProviderProfilesSettingsPane(commandemPath: commandemPath)
                         } else {
                         defaultsSection
                         agentSection
@@ -218,7 +220,9 @@ struct AgentModelSettingsView: View {
         .frame(minWidth: 760, idealWidth: 860, minHeight: 560, idealHeight: 680)
         .background(Color(nsColor: .windowBackgroundColor))
         .task(id: selectedAgent) {
-            if AgentAccountProfiles.supports(selectedAgent) {
+            if selectedAgent == "providers" || selectedAgent == "roles" {
+                return
+            } else if AgentAccountProfiles.supports(selectedAgent) {
                 // Swap to this provider's cached catalog before the CLI
                 // refresh finishes; never flash the previous agent's names.
                 agentAccounts = AgentAccountProfiles.accounts(for: selectedAgent)
@@ -261,6 +265,13 @@ struct AgentModelSettingsView: View {
                             .background(selectedAgent == "roles" ? Color.accentColor.opacity(0.13) : .clear,
                                         in: RoundedRectangle(cornerRadius: 7))
                     }.buttonStyle(.plain)
+                    Button { selectedAgent = "providers" } label: {
+                        Label("API providers", systemImage: "network")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(9)
+                            .background(selectedAgent == "providers" ? Color.accentColor.opacity(0.13) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                    }.buttonStyle(.plain)
                     Divider()
                     ForEach(orderedAgents, id: \.self) { agent in
                         Button { selectedAgent = agent } label: {
@@ -291,10 +302,10 @@ struct AgentModelSettingsView: View {
             Divider()
             HStack {
                 Button { moveAgent(-1) } label: { Image(systemName: "arrow.up") }
-                    .disabled(selectedAgent == "roles" || orderedAgents.first == selectedAgent)
+                    .disabled(selectedAgent == "roles" || selectedAgent == "providers" || orderedAgents.first == selectedAgent)
                     .help("Move earlier")
                 Button { moveAgent(1) } label: { Image(systemName: "arrow.down") }
-                    .disabled(selectedAgent == "roles" || orderedAgents.last == selectedAgent)
+                    .disabled(selectedAgent == "roles" || selectedAgent == "providers" || orderedAgents.last == selectedAgent)
                     .help("Move later")
                 Spacer()
                 Text("\(visibleAgents.count) shown")
