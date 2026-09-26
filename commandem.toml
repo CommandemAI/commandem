@@ -8920,7 +8920,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-ba0e9021"
   title = "Make local macOS signing stable across rebuilds"
-  status = "now"
-  note = "Trigger: Accessibility and Screen Recording stayed denied after relaunch. Evidence: TCC logged 'Failed to match existing code requirement' for com.scarcrux.commandem.menubar, while codesign reported Signature=adhoc. Mechanism: an ad-hoc designated requirement binds the changing code hash, invalidating stored TCC grants on every rebuild. Work: select a persistent keychain identity, refuse silent ad-hoc installs, and make verify-install enforce the stable requirement."
+  status = "done"
+  note = "Completed 2026-09-26 in fcb5020e. Trigger/evidence: TCC logged code-requirement mismatches for the installed app and codesign reported Signature=adhoc. Mechanism: the ad-hoc designated requirement changed with each code hash, invalidating Accessibility and Screen Recording grants. Change: builds select a persistent keychain identity without logging its potentially identifying label; a generic local-only setup path covers machines without one; installed builds refuse silent ad-hoc signing; verify-install now rejects ad-hoc delivery and compares installed/package requirements. Effect: a changed-code-hash probe retained the exact designated requirement; the explicit ad-hoc install probe was refused; 1,726 Swift tests passed with 32 intentional skips; clean build 2633 installed to /Applications and passed architecture, executable identity, deep/strict signature, persistent-certificate, designated-requirement, and CLI-version gates. No new keychain identity was created because a valid one already existed. Confidence: high for signing stability and delivered artifacts; the post-migration TCC grant still needs one final reset/toggle because the stored grant was created against the old ad-hoc requirement."
   issue = 0
 # <<< commandem roadmap <<<
