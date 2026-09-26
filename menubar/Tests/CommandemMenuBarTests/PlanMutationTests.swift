@@ -42,6 +42,38 @@ final class PlanMutationTests: XCTestCase {
         }
     }
 
+    /// Holds the first write until the test has submitted and observed the
+    /// newer optimistic edit. This names the ordering the regression needs;
+    /// sibling `async let`s do not guarantee which child starts first.
+    actor OrderedFailureGate {
+        private var firstStarted = false
+        private var firstReleased = false
+        private var startWaiters: [CheckedContinuation<Void, Never>] = []
+        private var releaseWaiters: [CheckedContinuation<Void, Never>] = []
+
+        func run() async -> Bool {
+            guard !firstStarted else { return true }
+            firstStarted = true
+            startWaiters.forEach { $0.resume() }
+            startWaiters.removeAll()
+            if !firstReleased {
+                await withCheckedContinuation { releaseWaiters.append($0) }
+            }
+            return false
+        }
+
+        func waitForFirstStart() async {
+            guard !firstStarted else { return }
+            await withCheckedContinuation { startWaiters.append($0) }
+        }
+
+        func releaseFirst() {
+            firstReleased = true
+            releaseWaiters.forEach { $0.resume() }
+            releaseWaiters.removeAll()
+        }
+    }
+
     func testEachMutationMapsToOneExistingArgv() {
         XCTAssertEqual(PlanMutation.title("New").argv(project: "A", index: 3, missionID: "m-0000abcd"),
                        ["roadmap", "A", "--set", "3", "--title", "New"])
@@ -241,18 +273,26 @@ final class PlanMutationTests: XCTestCase {
 
     func testNewerSameFieldEditSurvivesOlderFailure() async {
         let m = mission("A", 1, id: "m-000000f1", title: "Original")
-        actor Gate { var first = true; func take() -> Bool { defer { first = false }; return first } }
-        let gate = Gate()
+        let gate = OrderedFailureGate()
         let mutator = PlanMutator(state: PlanState(missions: [m], committed: []),
                                   run: { _ in
-                                      let isFirst = await gate.take()
-                                      try? await Task.sleep(nanoseconds: 30_000_000)
-                                      return isFirst ? Self.result(false, "write refused") : Self.result(true)
+                                      await gate.run()
+                                          ? Self.result(true)
+                                          : Self.result(false, "write refused")
                                   },
                                   resolveIndex: { _, _ in 1 })
-        async let older = mutator.submit(.title("Older"), to: m)
-        async let newer = mutator.submit(.title("Newer"), to: m)
-        let (e1, e2) = await (older, newer)
+        let older = Task { await mutator.submit(.title("Older"), to: m) }
+        await gate.waitForFirstStart()
+
+        let projected = expectation(description: "newer edit projected while older write is in flight")
+        mutator.onStateChange = { state in
+            if state.missions.first?.title == "Newer" { projected.fulfill() }
+        }
+        let newer = Task { await mutator.submit(.title("Newer"), to: m) }
+        await fulfillment(of: [projected], timeout: 1)
+        await gate.releaseFirst()
+
+        let (e1, e2) = await (older.value, newer.value)
         XCTAssertNotNil(e1, "the older failure is still reported")
         XCTAssertNil(e2)
         XCTAssertEqual(mutator.state.missions[0].title, "Newer",
