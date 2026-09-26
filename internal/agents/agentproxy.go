@@ -455,6 +455,12 @@ func captureInteractiveContext(opts ChatOpts, agentName, prompt, sessionID strin
 	}
 	m := contextmanifest.New(owner, sessionID, turnSeq, agentName, opts.Model, opts.Effort,
 		opts.Project, opts.Account, len([]byte(prompt)))
+	if turnSeq == 1 {
+		appendManifestContinuity(&m, effectiveContinuityReason(opts), m.CapturedAt)
+	}
+	for _, observation := range ClaimContinuityForManifest(sessionID) {
+		appendManifestContinuity(&m, observation.Reason, observation.ObservedAt)
+	}
 	m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "task",
 		fmt.Sprintf("turn:%d", turnSeq), prompt, opts.Project, opts.Account, "user",
 		&contextmanifest.Ref{Kind: "transcript", ID: owner}))

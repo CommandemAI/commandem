@@ -278,6 +278,40 @@ final class CommandemChat {
     var promptTokens: Int = 0
     var outputTokens: Int = 0
     var contextWindow: Int = 0
+    // Most recent CONFIRMED cache-prefix reset for this live session. Nil is
+    // deliberately "no evidence", never "cache warm": providers do not expose
+    // a reliable cache-state bit on every turn.
+    struct CacheContinuity: Equatable {
+        let reason: String
+        let observedAt: Date
+
+        var shortLabel: String {
+            switch ContinuityReasonVocab(rawValue: reason) {
+            case .fork: "cache reset · fork"
+            case .agentSwitch: "cache reset · agent"
+            case .modeFlip: "cache reset · mode"
+            case .modelSwitch: "cache reset · model"
+            case .profileSwitch: "cache reset · Profile"
+            case .compaction: "cache reset · compacted"
+            case .none, .some(.none): "cache continuity unknown"
+            }
+        }
+
+        var explanation: String {
+            let cause: String
+            switch ContinuityReasonVocab(rawValue: reason) {
+            case .fork: cause = "The conversation was forked."
+            case .agentSwitch: cause = "The underlying agent changed."
+            case .modeFlip: cause = "The permission mode changed and the session process restarted."
+            case .modelSwitch: cause = "The model changed."
+            case .profileSwitch: cause = "The provider Profile changed."
+            case .compaction: cause = "The provider compacted the conversation."
+            case .none, .some(.none): cause = "A newer cache-prefix reset reason was reported."
+            }
+            return "\(cause) Shared history may be billed as fresh input; Commandem did not observe the provider's cache or billing decision."
+        }
+    }
+    var cacheContinuity: CacheContinuity? = nil
     // Slash commands claude's system/init advertises (built-in + the
     // project's custom .claude/commands), surfaced in the / menu.
     var slashCommands: [String] = []
@@ -2724,6 +2758,13 @@ final class CommandemChat {
         return cleaned.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    static func cacheContinuity(reason: String?, ts: String?) -> CacheContinuity? {
+        guard let reason, !reason.isEmpty, reason != ContinuityReasonVocab.none.rawValue else {
+            return nil
+        }
+        return CacheContinuity(reason: reason, observedAt: parseEventTS(ts))
+    }
+
     // only production caller; flipping visibility doesn't change
     // anyone else's behavior.
     func handle(_ data: Data) {
@@ -2747,6 +2788,9 @@ final class CommandemChat {
             adapterCapabilities = ev.capabilities
             capabilityProvider = ev.provider
             incognitoActive = ev.incognito ?? false
+            // A hello describes THIS process spawn. Absence clears an older
+            // badge but remains unknown; only an explicit reason is rendered.
+            cacheContinuity = Self.cacheContinuity(reason: ev.continuityReason, ts: ev.ts)
             if let provider = ev.provider, !provider.isEmpty {
                 thinkingProvider = provider
             }
@@ -2956,6 +3000,9 @@ final class CommandemChat {
             commitThinking()
             if let t = ev.text { streamingBuf += t; scheduleRender() }
         case "message":
+            if let continuity = Self.cacheContinuity(reason: ev.continuityReason, ts: ev.ts) {
+                cacheContinuity = continuity
+            }
             let role = ev.role ?? "assistant"
             let text = Self.cleanChatText(ev.text ?? "")
             let historical = ev.historical ?? false
@@ -3687,6 +3734,7 @@ struct ChatEvent: Decodable {
     let pending: Int?        // queued/accepted_mid_turn: turns still ahead
     let sidecarID: String?   // sidecar_start/result/error: correlation id
     let incognito: Bool?     // hello: provider accepted ephemeral retention
+    let continuityReason: String? // hello/message: confirmed cache-prefix reset cause
 
     enum CodingKeys: String, CodingKey {
         case event, ts, text, role, tool, message, mode, project, resumed
@@ -3702,6 +3750,7 @@ struct ChatEvent: Decodable {
         case sessionID = "session_id"
         case capabilities, provider, account
         case schemaVersion = "schema_version"
+        case continuityReason = "continuity_reason"
         case confirmID = "confirm_id"
         case toolInput = "tool_input"
         case filePath = "file_path"

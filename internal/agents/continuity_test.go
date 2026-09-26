@@ -1,6 +1,9 @@
 package agents
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 // TestContinuityReasonWireValues pins each constant's literal wire string.
 // These values may end up in receipts/manifests per tasks 4-5 of mission
@@ -135,5 +138,36 @@ func TestContinuityWireValue(t *testing.T) {
 		if got := continuityWireValue(r); got != r {
 			t.Errorf("continuityWireValue(%q) = %q, want unchanged", r, got)
 		}
+	}
+}
+
+func TestContinuityObservationManifestCursorAndReceiptRetention(t *testing.T) {
+	session := "continuity-ledger-test"
+	_ = TakeContinuityForReceipt(session)
+	t.Cleanup(func() { _ = TakeContinuityForReceipt(session) })
+
+	first := time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
+	RecordContinuityObservation(session, ContinuityNone, first)
+	RecordContinuityObservation(session, ContinuityReason("future"), first)
+	RecordContinuityObservation(session, ContinuityCompaction, first)
+	claimed := ClaimContinuityForManifest(session)
+	if len(claimed) != 1 || claimed[0].Reason != ContinuityCompaction || !claimed[0].ObservedAt.Equal(first) {
+		t.Fatalf("first manifest claim = %+v", claimed)
+	}
+	if again := ClaimContinuityForManifest(session); len(again) != 0 {
+		t.Fatalf("manifest claim repeated evidence: %+v", again)
+	}
+	second := first.Add(time.Minute)
+	RecordContinuityObservation(session, ContinuityModelSwitch, second)
+	claimed = ClaimContinuityForManifest(session)
+	if len(claimed) != 1 || claimed[0].Reason != ContinuityModelSwitch {
+		t.Fatalf("second manifest claim = %+v", claimed)
+	}
+	all := TakeContinuityForReceipt(session)
+	if len(all) != 2 || all[0].Reason != ContinuityCompaction || all[1].Reason != ContinuityModelSwitch {
+		t.Fatalf("receipt evidence = %+v", all)
+	}
+	if left := TakeContinuityForReceipt(session); len(left) != 0 {
+		t.Fatalf("receipt take did not release state: %+v", left)
 	}
 }

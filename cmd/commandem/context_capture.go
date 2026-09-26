@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/secrets"
@@ -45,8 +46,18 @@ func withContextCapture(base autopilot.TurnFunc, role roleRow, capture turnConte
 			contextmanifest.RecordFailure(runID, seq, err)
 		}
 		result, sessionID, cost, err := base(ctx, task, resumeID)
+		rewrite := false
 		if sessionID != "" && sessionID != m.SessionID {
 			m.SessionID = sessionID
+			rewrite = true
+		}
+		for _, observation := range agents.ClaimContinuityForManifest(sessionID) {
+			m.Continuity = append(m.Continuity, contextmanifest.ContinuityEvidence{
+				Reason: string(observation.Reason), ObservedAt: observation.ObservedAt,
+			})
+			rewrite = true
+		}
+		if rewrite {
 			if _, writeErr := contextmanifest.Write(m); writeErr != nil {
 				contextmanifest.RecordFailure(runID, seq, writeErr)
 			}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 // 2026-09-24: a headless plan-mode turn wrote its 320-line plan to
@@ -25,6 +26,22 @@ func TestParseAgentRunDetailCapturesPlanFile(t *testing.T) {
 	}
 	if d.resultText == "" {
 		t.Fatal("result text lost")
+	}
+}
+
+func TestParseAgentRunDetailRecordsCompactionForDurableEvidence(t *testing.T) {
+	session := "continuity-parse-session"
+	_ = TakeContinuityForReceipt(session)
+	t.Cleanup(func() { _ = TakeContinuityForReceipt(session) })
+	stream := strings.Join([]string{
+		`{"type":"system","subtype":"init","session_id":"continuity-parse-session"}`,
+		`{"type":"system","subtype":"compact_boundary","compact_metadata":{"pre_tokens":120000,"post_tokens":30000,"trigger":"auto"}}`,
+		`{"type":"result","subtype":"success","is_error":false,"result":"done"}`,
+	}, "\n")
+	_ = parseAgentRunDetail(strings.NewReader(stream), "p", "default", nil)
+	got := TakeContinuityForReceipt(session)
+	if len(got) != 1 || got[0].Reason != ContinuityCompaction || got[0].ObservedAt.Before(time.Now().Add(-time.Minute)) {
+		t.Fatalf("compaction evidence = %+v", got)
 	}
 }
 

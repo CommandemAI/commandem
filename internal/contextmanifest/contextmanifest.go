@@ -67,22 +67,31 @@ type Limit struct {
 	Detail string `json:"detail"`
 }
 
+// ContinuityEvidence names a cache-prefix discontinuity Commandem observed at
+// the request/provider boundary. It is intentionally weaker than a cache-miss
+// claim: provider cache state and the resulting billing effect remain unknown.
+type ContinuityEvidence struct {
+	Reason     string    `json:"reason"`
+	ObservedAt time.Time `json:"observed_at"`
+}
+
 type Manifest struct {
-	SchemaVersion int       `json:"schema_version"`
-	CapturedAt    time.Time `json:"captured_at"`
-	RunID         string    `json:"run_id,omitempty"`
-	SessionID     string    `json:"session_id,omitempty"`
-	TurnSeq       int       `json:"turn_seq"`
-	Agent         string    `json:"agent"`
-	Model         string    `json:"model,omitempty"`
-	Effort        string    `json:"effort,omitempty"`
-	Project       string    `json:"project,omitempty"`
-	Account       string    `json:"account,omitempty"`
-	RequestBytes  int       `json:"request_bytes"`
-	TokenEstimate int       `json:"token_estimate"`
-	Entries       []Entry   `json:"entries"`
-	Unknown       []string  `json:"unknown"`
-	Limits        []Limit   `json:"limits,omitempty"`
+	SchemaVersion int                  `json:"schema_version"`
+	CapturedAt    time.Time            `json:"captured_at"`
+	RunID         string               `json:"run_id,omitempty"`
+	SessionID     string               `json:"session_id,omitempty"`
+	TurnSeq       int                  `json:"turn_seq"`
+	Agent         string               `json:"agent"`
+	Model         string               `json:"model,omitempty"`
+	Effort        string               `json:"effort,omitempty"`
+	Project       string               `json:"project,omitempty"`
+	Account       string               `json:"account,omitempty"`
+	RequestBytes  int                  `json:"request_bytes"`
+	TokenEstimate int                  `json:"token_estimate"`
+	Entries       []Entry              `json:"entries"`
+	Unknown       []string             `json:"unknown"`
+	Limits        []Limit              `json:"limits,omitempty"`
+	Continuity    []ContinuityEvidence `json:"continuity,omitempty"`
 }
 
 type Failure struct {

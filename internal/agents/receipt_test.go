@@ -63,6 +63,30 @@ func TestReceiptJoinKeysRoundTrip(t *testing.T) {
 	}
 }
 
+func TestReceiptClaimsObservedContinuityWithoutInventingWarmState(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	session := "receipt-continuity-session"
+	_ = TakeContinuityForReceipt(session)
+	observed := time.Date(2026, 9, 25, 12, 30, 0, 0, time.UTC)
+	RecordContinuityObservation(session, ContinuityCompaction, observed)
+	if err := AppendReceipt(Receipt{
+		Project: "p", Reason: "verified", SessionID: session,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RecentReceipts(1)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("receipt = %+v err=%v", got, err)
+	}
+	if len(got[0].Continuity) != 1 || got[0].Continuity[0].Reason != ContinuityCompaction ||
+		!got[0].Continuity[0].ObservedAt.Equal(observed) {
+		t.Fatalf("continuity evidence did not round-trip: %+v", got[0].Continuity)
+	}
+	if left := TakeContinuityForReceipt(session); len(left) != 0 {
+		t.Fatalf("receipt did not release process-local evidence: %+v", left)
+	}
+}
+
 // Agent and Effort mirror AgentRun's fields and must round-trip the same way
 // Account/Model already do.
 func TestReceiptAgentEffortRoundTrip(t *testing.T) {

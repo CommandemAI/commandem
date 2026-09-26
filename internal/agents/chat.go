@@ -2334,6 +2334,12 @@ func captureClaudeContext(opts ChatOpts, owner string, turnSeq int, userText, re
 	}
 	m := contextmanifest.New(owner, sessionID, turnSeq, "claude", opts.Model, opts.Effort,
 		opts.Project, opts.Account, len([]byte(requestText)))
+	if turnSeq == 1 {
+		appendManifestContinuity(&m, effectiveContinuityReason(opts), m.CapturedAt)
+	}
+	for _, observation := range ClaimContinuityForManifest(sessionID) {
+		appendManifestContinuity(&m, observation.Reason, observation.ObservedAt)
+	}
 	m.Entries = append(m.Entries, contextmanifest.TextEntry("delivered", "task",
 		fmt.Sprintf("turn:%d", turnSeq), userText, opts.Project, opts.Account, "user",
 		&contextmanifest.Ref{Kind: "transcript", ID: owner}))
@@ -2351,6 +2357,23 @@ func captureClaudeContext(opts ChatOpts, owner string, turnSeq int, userText, re
 	if _, err := contextmanifest.Write(m); err != nil {
 		contextmanifest.RecordFailure(owner, turnSeq, err)
 	}
+}
+
+func appendManifestContinuity(m *contextmanifest.Manifest, reason ContinuityReason, observedAt time.Time) {
+	if m == nil || reason == ContinuityNone || !reason.Valid() {
+		return
+	}
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
+	for _, existing := range m.Continuity {
+		if existing.Reason == string(reason) && existing.ObservedAt.Equal(observedAt) {
+			return
+		}
+	}
+	m.Continuity = append(m.Continuity, contextmanifest.ContinuityEvidence{
+		Reason: string(reason), ObservedAt: observedAt.UTC(),
+	})
 }
 
 // sendTurns is the single ordered writer of user turns to claude's stdin.
@@ -2471,6 +2494,11 @@ func pumpOutput(stdout io.Reader, workingDir, project, account string, emit func
 				if agentStore != nil {
 					_ = agentStore.SetLastChatSession(storeProject, e.Session)
 				}
+			}
+			if e.ContinuityReason != "" && e.ContinuityReason != ContinuityNone &&
+				e.ContinuityReason.Valid() && liveSessionID != "" {
+				observedAt, _ := time.Parse(time.RFC3339Nano, e.Ts)
+				RecordContinuityObservation(liveSessionID, e.ContinuityReason, observedAt)
 			}
 			// Refusal diagnostics: claude DECLINED this turn, either as a
 			// flagged result (stop_reason "refusal") or as an error whose
