@@ -58,3 +58,38 @@ final class ChatTailMergeTests: XCTestCase {
         XCTAssertNil(CommandemChat.tailMergedTranscript(preload: preload, replay: replay))
     }
 }
+
+// 2026-09-26, named by the call-site trace: via=ChatActions.swift:111
+// (restartOnCurrentSettings, a model switch applied on the next send)
+// REPLACED preload=93 with a 5-row non-overlapping replay (sameSession=false)
+// and the pane emptied. A restart that CONTINUES the live conversation keeps
+// what is on screen; a rewind to a different id still replaces.
+@MainActor
+final class ChatContinueRestartTests: XCTestCase {
+    typealias M = CommandemChat.ChatMessage
+    private func rows(_ n: Int, _ p: String) -> [M] {
+        (0..<n).map { M(role: $0 % 2 == 0 ? "user" : "assistant", text: "\(p)\($0)") }
+    }
+
+    func testSettingsRestartOfTheLiveSessionKeepsTheTranscript() {
+        let c = CommandemChat()
+        c.testSetMessages(rows(93, "live"))
+        c.setSessionIDForTesting("sess-live")
+        c.testPrepareForStart(resume: "sess-live", fork: false)   // same live conversation
+        c.setSessionIDForTesting("sess-reported-new")             // resume reported a new id
+        c.setHistoryBufferForTesting(rows(5, "tail"))             // short, non-overlapping replay
+        c.reconcileHistoryForTesting()
+        XCTAssertEqual(c.messages.count, 93, "the on-screen transcript must survive")
+        XCTAssertEqual(c.messages.first?.text, "live0")
+    }
+
+    func testRewindToADifferentSessionStillReplaces() {
+        let c = CommandemChat()
+        c.testSetMessages(rows(10, "live"))
+        c.setSessionIDForTesting("sess-live")
+        c.testPrepareForStart(resume: "sess-rewound", fork: false) // a DIFFERENT id
+        c.setHistoryBufferForTesting(rows(3, "rew"))
+        c.reconcileHistoryForTesting()
+        XCTAssertEqual(c.messages.map(\.text), ["rew0", "rew1", "rew2"])
+    }
+}
