@@ -1185,6 +1185,22 @@ enum Snapshot {
                 .chatContextHeader
         }
 
+        // A busy turn keeps its current Profile honest while showing the
+        // queued replacement. Render the exact DeferredMenu label shape used by
+        // the header so long account names cannot turn the pending state into
+        // clipped or ambiguous copy.
+        trace("21j-profile-switch-pending")
+        shot("21j-profile-switch-pending", into: dir,
+             size: CGSize(width: 360, height: 64)) {
+            DeferredMenu(
+                title: ChatPaneView.profileHeaderTitle(
+                    current: "reg-at-first-example", pending: "reg-at-second-example"),
+                accessibilityLabel: "Agent Profile switch pending") {
+                    []
+                }
+                .padding(16)
+        }
+
         // Campaign detail now owns the editable definition-of-done field.
         // Render the sheet directly so its editor and the mission document below
         // it are both checked without opening an interactive presentation.

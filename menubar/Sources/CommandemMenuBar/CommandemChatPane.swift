@@ -165,6 +165,11 @@ struct ChatPaneView: View {
     @State var sessions: [CommandemSessions.SessionInfo] = []
     @State var agentAccount = "default"
     @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
+    // A Profile choice made during a live turn applies at the first idle edge.
+    // Keep the running identity honest until then: changing agentAccount
+    // immediately would relabel a turn that is still using the old CODEX_HOME.
+    @State private var pendingAgentAccount: String?
+    @State private var pendingAgentAccountClearsOverride = false
     @State private var activeWorkModeID = ""
     @State var privacyMode: PrivacyMode = .standard
     @State private var privacyPreflight: PrivacyPreflight?
@@ -332,6 +337,30 @@ struct ChatPaneView: View {
         return String(value.prefix(cap - 1)) + "…"
     }
 
+    enum ProfileSwitchDecision: Equatable {
+        case unchanged
+        case deferUntilIdle
+        case applyNow
+    }
+
+    static func profileSwitchDecision(current: String, requested: String,
+                                      busy: Bool, clearOverride: Bool) -> ProfileSwitchDecision {
+        if current == requested && !clearOverride { return .unchanged }
+        return busy ? .deferUntilIdle : .applyNow
+    }
+
+    static func profileHeaderTitle(current: String, pending: String?) -> String {
+        guard let pending else { return "Profile: \(compactHeaderValue(current))" }
+        func transitionValue(_ value: String) -> String {
+            // Generated OAuth Profile names share this non-distinguishing
+            // prefix. Drop it only in the temporary transition label so the
+            // scarce header width carries the part that identifies the login.
+            let visible = value.hasPrefix("reg-at-") ? String(value.dropFirst(7)) : value
+            return compactHeaderValue(visible, cap: 9)
+        }
+        return "\(transitionValue(current)) → \(transitionValue(pending))"
+    }
+
     private var loadoutHeaderControl: some View {
         DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Loadout",
                      contextItems: {
@@ -379,24 +408,21 @@ struct ChatPaneView: View {
     @ViewBuilder private var profileHeaderControl: some View {
         if AgentAccountProfiles.supports(chatAgent) {
             DeferredMenu(
-                title: "Profile: \(Self.compactHeaderValue(agentAccount))",
-                accessibilityLabel: "Agent Profile \(agentAccount)",
+                title: Self.profileHeaderTitle(
+                    current: agentAccount, pending: pendingAgentAccount),
+                accessibilityLabel: pendingAgentAccount.map {
+                    "Agent Profile \(agentAccount), switching to \($0) after the current turn"
+                } ?? "Agent Profile \(agentAccount)",
                 contextItems: {
                     [.init(title: "Agent Settings…") {
                         model.openSettings(.agents)
                     }]
                 }) {
                     var items = agentAccounts.map { account in
-                        DeferredMenu.Item(title: account.name,
-                                          checked: account.name == agentAccount,
-                                          disabled: chat.busy) {
-                            let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
-                            AgentAccountPrefs.set(account.name, agent: chatAgent,
-                                                  for: project, preferenceKey: base)
-                            agentAccount = account.name
-                            pick = ChatPickPrefs.pick(
-                                for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent, account: account.name),
-                                agent: chatAgent)
+                        DeferredMenu.Item(
+                            title: account.name + (pendingAgentAccount == account.name ? " (after current turn)" : ""),
+                            checked: account.name == (pendingAgentAccount ?? agentAccount)) {
+                            requestAgentAccount(account.name)
                         }
                     }
                     items.append(.separator)
@@ -408,18 +434,46 @@ struct ChatPaneView: View {
                         let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
                         let inherited = base == project ? AgentAccountPrefs.global(agent: chatAgent)
                             : AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: project)
-                        items.append(.init(title: "Use inherited account (\(inherited))",
-                                           disabled: chat.busy) {
-                            AgentAccountPrefs.clear(agent: chatAgent, for: project, preferenceKey: base)
-                            agentAccount = inherited
+                        items.append(.init(title: "Use inherited account (\(inherited))") {
+                            requestAgentAccount(inherited, clearOverride: true)
                         })
                     }
                     return items
                 }
                 .font(.caption2)
                 .fixedSize()
-                .help("Profile \(agentAccount). Each Profile has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
+            .help(pendingAgentAccount.map {
+                "Profile \(agentAccount) is running. Switches to \($0) after the current turn."
+            } ?? "Profile \(agentAccount). Each Profile has isolated authentication, sessions, settings, and provider metadata. Right-click for Agents & Models Settings.")
         }
+    }
+
+    private func requestAgentAccount(_ name: String, clearOverride: Bool = false) {
+        switch Self.profileSwitchDecision(current: agentAccount, requested: name,
+                                          busy: chat.busy, clearOverride: clearOverride) {
+        case .unchanged:
+            pendingAgentAccount = nil
+            pendingAgentAccountClearsOverride = false
+        case .deferUntilIdle:
+            pendingAgentAccount = name
+            pendingAgentAccountClearsOverride = clearOverride
+            model.flash("Profile will switch to \(name) after the current turn.")
+        case .applyNow:
+            applyAgentAccount(name, clearOverride: clearOverride)
+        }
+    }
+
+    private func applyAgentAccount(_ name: String, clearOverride: Bool = false) {
+        let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        if clearOverride {
+            AgentAccountPrefs.clear(agent: chatAgent, for: project, preferenceKey: base)
+        } else {
+            AgentAccountPrefs.set(name, agent: chatAgent, for: project, preferenceKey: base)
+        }
+        agentAccount = name
+        pick = ChatPickPrefs.pick(
+            for: AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent, account: name),
+            agent: chatAgent)
     }
 
     private var chatIdentityHeaderRow: some View {
@@ -1158,6 +1212,8 @@ struct ChatPaneView: View {
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
         .onChange(of: chatAgent) { newAgent in
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+            pendingAgentAccount = nil
+            pendingAgentAccountClearsOverride = false
             cancelHeldBurstPreview(keepSeparate: false)
             if let handoff = pendingAgentHandoff, handoff.targetAgent == newAgent {
                 agentAccount = AgentAccountPrefs.supports(newAgent)
@@ -1199,6 +1255,13 @@ struct ChatPaneView: View {
                 agent: chatAgent,
                 fallback: base == project ? .auto : .fresh)
         }
+        .onChange(of: chat.busy) { isBusy in
+            guard !isBusy, let pending = pendingAgentAccount else { return }
+            let clearOverride = pendingAgentAccountClearsOverride
+            pendingAgentAccount = nil
+            pendingAgentAccountClearsOverride = false
+            applyAgentAccount(pending, clearOverride: clearOverride)
+        }
         // Persistence of mode/chatModel/chatEffort/chatPick to
         // UserDefaults now lives in ProjectViewState's didSet
         // observers (set there because it co-locates per-project view
@@ -1239,6 +1302,8 @@ struct ChatPaneView: View {
             // (each project visit starts with collapsed tools).
             draftSaveTask?.cancel()
             pendingAgentHandoff = nil
+            pendingAgentAccount = nil
+            pendingAgentAccountClearsOverride = false
             cancelHeldBurstPreview(keepSeparate: false)
             if !loadedDraftKey.isEmpty {
                 if !privacyMode.usesEphemeralRetention {
@@ -1261,6 +1326,8 @@ struct ChatPaneView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .commandemAgentAccountChanged)) { _ in
             guard AgentAccountPrefs.supports(chatAgent) else { return }
+            pendingAgentAccount = nil
+            pendingAgentAccountClearsOverride = false
             let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             agentAccount = AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key)
         }

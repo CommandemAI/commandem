@@ -18,6 +18,39 @@ final class CommandemChatPaneTests: XCTestCase {
         XCTAssertEqual(compact.count, 18)
     }
 
+    func testProfileSwitchDefersOnlyWhileATurnIsBusy() {
+        XCTAssertEqual(
+            ChatPaneView.profileSwitchDecision(
+                current: "first", requested: "second", busy: true, clearOverride: false),
+            .deferUntilIdle)
+        XCTAssertEqual(
+            ChatPaneView.profileSwitchDecision(
+                current: "first", requested: "second", busy: false, clearOverride: false),
+            .applyNow)
+    }
+
+    func testChoosingCurrentProfileCancelsPendingSwitchUnlessClearingOverride() {
+        XCTAssertEqual(
+            ChatPaneView.profileSwitchDecision(
+                current: "first", requested: "first", busy: true, clearOverride: false),
+            .unchanged)
+        XCTAssertEqual(
+            ChatPaneView.profileSwitchDecision(
+                current: "first", requested: "first", busy: true, clearOverride: true),
+            .deferUntilIdle,
+            "removing a pane override is a real preference change even when its resolved Profile matches")
+    }
+
+    func testPendingProfileLabelKeepsRunningAndQueuedIdentitiesVisible() {
+        XCTAssertEqual(
+            ChatPaneView.profileHeaderTitle(current: "default", pending: nil),
+            "Profile: default")
+        XCTAssertEqual(
+            ChatPaneView.profileHeaderTitle(
+                current: "reg-at-first-example", pending: "reg-at-second-example"),
+            "first-ex… → second-e…")
+    }
+
     // MARK: - ChatDraftPrefs round-trip
 
     func testChatDraftPrefsSetGetClear() {
