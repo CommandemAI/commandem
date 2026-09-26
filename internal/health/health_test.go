@@ -145,6 +145,28 @@ func TestFindingHash_DifferentInputs(t *testing.T) {
 	}
 }
 
+func TestResearchReproducibilityHealthIsAbsentWithoutExperiments(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte("name='fixture'\nworking_dir='.'\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := checkResearchReproducibility(root); len(got) != 0 {
+		t.Fatalf("checks = %+v", got)
+	}
+}
+
+func TestResearchReproducibilityHealthNamesMissingEvidence(t *testing.T) {
+	root := t.TempDir()
+	manifest := "name='fixture'\nworking_dir='.'\n[[experiment]]\nname='study'\nmetric='pass'\narms=['a','b']\n"
+	if err := os.WriteFile(filepath.Join(root, "commandem.toml"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	checks := checkResearchReproducibility(root)
+	if len(checks) != 1 || checks[0].Status != StatusFail || !strings.Contains(checks[0].Message, "seed: no seed recorded") || !strings.Contains(checks[0].Message, "dataset: no dataset datasheet") || checks[0].FixHint == "" {
+		t.Fatalf("checks = %+v", checks)
+	}
+}
+
 func TestFindingHash_IsHex(t *testing.T) {
 	h := findingHash("a", "b", "c")
 	// SHA256 truncated to 8 bytes = 16 hex chars.

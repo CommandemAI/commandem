@@ -54,8 +54,11 @@ unit_kind = "task"
 	if strings.Join(suite.Projects, ",") != "Alpha,Beta" || suite.Report == nil || suite.ReportError != "" {
 		t.Fatalf("suite = %+v", suite)
 	}
-	if strings.Join(suite.Report.Projects, ",") != "Alpha,Beta" || len(suite.Report.Sources) != 2 {
+	if strings.Join(suite.Report.Projects, ",") != "Alpha,Beta" || len(suite.Report.Sources) != 2 || len(suite.Sources) != 2 {
 		t.Fatalf("report provenance = %+v", suite.Report)
+	}
+	if len(suite.Cells) != 3 || suite.Cells[0].Project != "Alpha" || suite.Cells[0].RunID == "" || suite.Cells[0].Unit == "" || suite.Cells[0].Source != "rows.jsonl" {
+		t.Fatalf("cells = %+v", suite.Cells)
 	}
 	wantHashes := map[string]string{
 		"Alpha": fmt.Sprintf("%x", sha256.Sum256([]byte(firstRows))),
