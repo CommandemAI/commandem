@@ -131,11 +131,11 @@ final class NotificationCenterStore {
     /// boundary for those graphs.
     @ObservationIgnored var onPresentationChange: (() -> Void)?
 
-    static let pollInterval: TimeInterval = 25
-    static let backgroundPollInterval: TimeInterval = 120
+    nonisolated static let pollInterval: TimeInterval = 25
+    nonisolated static let backgroundPollInterval: TimeInterval = 120
     /// The app-lifetime poll only badges a count; the PR fan-out runs when the
     /// pane refreshes on demand (2026-09-22 audit F1).
-    static let backgroundIncludesPRs = false
+    nonisolated static let backgroundIncludesPRs = false
     private static let coalesceWindow: TimeInterval = 2
 
     init(defaults: UserDefaults = .standard) {
