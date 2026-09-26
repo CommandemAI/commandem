@@ -1,5 +1,5 @@
 ---
-mission_id: m-8add7644
+mission_id: m-6d27c077
 ---
 # Mission 580 — Release-safe snapshot fixtures
 
