@@ -48,9 +48,10 @@ type Row struct {
 	Status string `json:"status"`
 }
 type Source struct {
-	Path   string `json:"path"`
-	SHA256 string `json:"sha256"`
-	Rows   int    `json:"rows"`
+	Project string `json:"project,omitempty"`
+	Path    string `json:"path"`
+	SHA256  string `json:"sha256"`
+	Rows    int    `json:"rows"`
 }
 type Group struct {
 	Model    string    `json:"model"`
@@ -78,6 +79,7 @@ type Comparison struct {
 type Report struct {
 	Name        string       `json:"name"`
 	Metric      string       `json:"metric"`
+	Projects    []string     `json:"projects,omitempty"`
 	Sources     []Source     `json:"sources"`
 	Groups      []Group      `json:"groups"`
 	Comparisons []Comparison `json:"comparisons,omitempty"`
