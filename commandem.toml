@@ -8712,4 +8712,13 @@ unit_kind = "task"
   note = "Done 2026-09-26 (df40cc13). Trigger: the canonical optimized build warned that SessionGraphCanvas.layout was main-actor isolated while called from Task.detached, a warning the compiler says becomes an error in Swift 6 mode. Mechanism: SwiftUI View isolation implicitly actor-bound an otherwise pure deterministic force-layout function. Change: declare the layout nonisolated, make node and edge values Sendable, and remove adjacent false mutation. Effect: a focused test invokes layout from Task.detached and proves repeatability plus bounded geometry; the exact staged patch passed the complete 1,717-test Swift hook with 32 intentional skips and zero failures; the optimized bundle compiled, wrapped, passed architecture checks, and signed; the retained release log contains none of the convicted actor or immutable-variable diagnostics. Graph algorithm and visuals are unchanged."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+[[mission]]
+  id = "m-c57d484f"
+  design = "docs/design-582-notification-constants-swift6.md"
+  title = "Make notification polling constants Swift 6-safe"
+  status = "done"
+  note = "Done 2026-09-26 (4027077e). Trigger: canonical compilation warned that NotificationCenterStore poll cadence and background-PR policy constants were main-actor isolated while their XCTest assertion autoclosures were nonisolated; Swift says these become errors in Swift 6 mode. Mechanism: @MainActor on the observable store unnecessarily isolated immutable Sendable metadata. Change: mark only those three constants nonisolated; mutable notification state remains main-actor owned. Effect: all 29 NotificationCenterTests pass, the retained focused compiler log contains none of the convicted diagnostics, and the exact staged patch passed the full 1,717-test Swift gate with 32 intentional skips and zero failures. Poll timing and fan-out values are unchanged."
+  campaign = "Reach native parity across every surface"
+  issue = 0
 # <<< commandem roadmap <<<
