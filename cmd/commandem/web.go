@@ -259,6 +259,14 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// Pairing: unauthenticated BY DESIGN (the one-time code is the auth; see
 	// devices.go for TTL/single-use/anti-bruteforce). Rate-limited like
 	// everything else, and inert unless `commandem pair` armed a code.
+	if r.Method == http.MethodPost && r.URL.Path == "/api/pair/preflight" {
+		if !s.allow(ip, now) {
+			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)
+			return
+		}
+		s.handlePairPreflight(w, r)
+		return
+	}
 	if r.Method == http.MethodPost && r.URL.Path == "/api/pair" {
 		if !s.allow(ip, now) {
 			http.Error(w, "rate limit exceeded", http.StatusTooManyRequests)

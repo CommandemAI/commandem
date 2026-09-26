@@ -1004,6 +1004,22 @@ func (s *webServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// --- POST /api/pair/preflight: prove CLI + server share pairing state -------
+
+func (s *webServer) handlePairPreflight(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Proof string `json:"proof"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil ||
+		!pairingPreflightMatches(strings.TrimSpace(req.Proof)) {
+		// Deliberately generic. A valid proof is high-entropy and exists only
+		// between the local CLI and the server it is checking.
+		http.Error(w, `{"error":"pairing state mismatch"}`, http.StatusConflict)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
 // --- POST /api/pair: exchange a one-time pairing code for a device token ---
 
 func (s *webServer) handlePair(w http.ResponseWriter, r *http.Request) {

@@ -165,10 +165,11 @@ func (a *deviceAuther) reloadLocked() {
 // --- pairing.json (the armed one-time code) ---------------------------------
 
 type pairingState struct {
-	CodeHash string    `json:"code_hash"`
-	Name     string    `json:"name,omitempty"` // suggested device name
-	Expires  time.Time `json:"expires"`
-	Failures int       `json:"failures"`
+	CodeHash      string    `json:"code_hash"`
+	PreflightHash string    `json:"preflight_hash,omitempty"`
+	Name          string    `json:"name,omitempty"` // suggested device name
+	Expires       time.Time `json:"expires"`
+	Failures      int       `json:"failures"`
 }
 
 func pairingPath() string { return support.Path("pairing.json") }
@@ -176,20 +177,69 @@ func pairingPath() string { return support.Path("pairing.json") }
 // armPairing writes a fresh one-time pairing code (returned in plaintext for
 // the QR; only the hash is stored) valid for ttl.
 func armPairing(name string, ttl time.Duration) (code string, err error) {
+	code, _, err = armPairingWithPreflight(name, ttl)
+	return code, err
+}
+
+// armPairingWithPreflight also returns a high-entropy proof that the CLI uses
+// to verify the advertised web server reads this exact pairing store before it
+// discloses the short code. The proof is never printed or sent to the phone.
+func armPairingWithPreflight(name string, ttl time.Duration) (code, proof string, err error) {
 	var b [4]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", err
+		return "", "", err
 	}
 	// 9 digits: comfortable to type manually as the QR fallback, 10^9 space
 	// against 3 attempts.
 	n := (uint32(b[0])<<24 | uint32(b[1])<<16 | uint32(b[2])<<8 | uint32(b[3])) % 1_000_000_000
 	code = fmt.Sprintf("%09d", n)
-	ps := pairingState{CodeHash: hashToken(code), Name: name, Expires: time.Now().Add(ttl)}
+	var proofBytes [32]byte
+	if _, err := rand.Read(proofBytes[:]); err != nil {
+		return "", "", err
+	}
+	proof = hex.EncodeToString(proofBytes[:])
+	ps := pairingState{
+		CodeHash: hashToken(code), PreflightHash: hashToken(proof),
+		Name: name, Expires: time.Now().Add(ttl),
+	}
 	data, _ := json.Marshal(ps)
 	if err := store.WriteAtomic(pairingPath(), data, 0o600); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return code, nil
+	return code, proof, nil
+}
+
+// pairingPreflightMatches is read-only: unlike consumePairing it neither burns
+// a failure nor consumes the one-time code. The proof has 256 bits of entropy,
+// so exposing this yes/no endpoint does not weaken the code's three-strike
+// brute-force floor.
+func pairingPreflightMatches(proof string) bool {
+	data, err := os.ReadFile(pairingPath())
+	if err != nil {
+		return false
+	}
+	var ps pairingState
+	if json.Unmarshal(data, &ps) != nil || time.Now().After(ps.Expires) || ps.PreflightHash == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(hashToken(proof)), []byte(ps.PreflightHash)) == 1
+}
+
+// clearPairingPreflight removes only the pairing state created by this caller.
+// A concurrent newer `commandem pair` must survive an older preflight failure.
+func clearPairingPreflight(proof string) {
+	_ = store.WithLock(pairingPath(), func() error {
+		data, err := os.ReadFile(pairingPath())
+		if err != nil {
+			return nil
+		}
+		var ps pairingState
+		if json.Unmarshal(data, &ps) == nil &&
+			subtle.ConstantTimeCompare([]byte(hashToken(proof)), []byte(ps.PreflightHash)) == 1 {
+			_ = os.Remove(pairingPath())
+		}
+		return nil
+	})
 }
 
 // consumePairing validates a presented code against the armed pairing. On

@@ -26,6 +26,8 @@ DERIVED = IOS_DIR / "build-device"
 BUNDLE_ID = "com.scarcrux.commandem"
 TEAM_ID = re.compile(r"\(([A-Z0-9]{10})\)")
 PROJECT_TEAM_ID = re.compile(r"DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*;")
+SIGNING_IDENTITY = re.compile(r"Apple Development:[^\n\"]+")
+EMAIL_ADDRESS = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
 
 
 class DeviceError(RuntimeError):
@@ -133,6 +135,29 @@ def run(command: list[str]) -> None:
     subprocess.run(command, check=True)
 
 
+def sanitize_xcode_output(text: str, device: dict[str, Any], team: str) -> str:
+    """Remove local account and device identifiers from failed build output."""
+    redacted = SIGNING_IDENTITY.sub("Apple Development: [redacted]", text)
+    redacted = EMAIL_ADDRESS.sub("[redacted email]", redacted)
+    for value in (team, device.get("udid"), device.get("core_id"), device.get("name")):
+        if value:
+            redacted = redacted.replace(str(value), "[redacted]")
+    return redacted
+
+
+def run_xcodebuild(command: list[str], device: dict[str, Any], team: str, action: str) -> None:
+    """Keep successful signing logs private; redact concise diagnostics on failure."""
+    result = subprocess.run(command, check=False, capture_output=True, text=True)
+    if result.returncode == 0:
+        print(f"Physical iOS {action} succeeded.")
+        return
+    output = sanitize_xcode_output(result.stdout + result.stderr, device, team)
+    lines = [line for line in output.splitlines() if line.strip()]
+    if lines:
+        print("\n".join(lines[-120:]), file=sys.stderr)
+    raise DeviceError(f"xcodebuild {action} failed (exit {result.returncode}); redacted diagnostics above")
+
+
 def signing_teams(identity_output: str) -> list[str]:
     """Return unique team IDs without retaining identity names."""
     teams = {
@@ -196,7 +221,7 @@ def xcode(action: str, device: dict[str, Any]) -> None:
     team = signing_team()
     run(["xcodegen", "generate", "--spec", str(IOS_DIR / "project.yml")])
     require_project()
-    run(
+    run_xcodebuild(
         [
             "xcodebuild", action,
             "-project", str(PROJECT),
@@ -205,7 +230,10 @@ def xcode(action: str, device: dict[str, Any]) -> None:
             "-derivedDataPath", str(DERIVED),
             "-allowProvisioningUpdates",
             f"DEVELOPMENT_TEAM={team}",
-        ]
+        ],
+        device,
+        team,
+        action,
     )
 
 

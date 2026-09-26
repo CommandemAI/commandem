@@ -106,6 +106,26 @@ class DeviceSelectionTests(unittest.TestCase):
             (project / "project.pbxproj").write_text("DEVELOPMENT_TEAM = \"\";\n")
             self.assertEqual(ios_device.project_signing_teams(project), [])
 
+    def test_failed_xcode_output_redacts_local_signing_and_device_identity(self):
+        device = {
+            "udid": "00001234-DEVICE-ID",
+            "core_id": "CORE-PRIVATE-ID",
+            "name": "Owner Phone",
+        }
+        output = """
+        Signing Identity: Apple Development: Example Person (A1B2C3D4E5)
+        Account owner@example.com cannot sign Owner Phone
+        destination id=00001234-DEVICE-ID core=CORE-PRIVATE-ID
+        error: provisioning profile is unavailable
+        """
+        sanitized = ios_device.sanitize_xcode_output(output, device, "A1B2C3D4E5")
+        for private_value in (
+            "Example Person", "A1B2C3D4E5", "owner@example.com",
+            "Owner Phone", "00001234-DEVICE-ID", "CORE-PRIVATE-ID",
+        ):
+            self.assertNotIn(private_value, sanitized)
+        self.assertIn("error: provisioning profile is unavailable", sanitized)
+
 
 if __name__ == "__main__":
     unittest.main()

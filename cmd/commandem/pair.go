@@ -11,8 +11,12 @@ package main
 //	commandem pair --revoke <name>
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -50,9 +54,14 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 	const ttl = 2 * time.Minute
-	code, err := armPairing(name, ttl)
+	code, proof, err := armPairingWithPreflight(name, ttl)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: arm pairing: %v\n", err)
+		return 1
+	}
+	if err := verifyPairingServer(url, proof); err != nil {
+		clearPairingPreflight(proof)
+		fmt.Fprintf(os.Stderr, "commandem: cannot issue pairing code: %v\n", err)
 		return 1
 	}
 	payload := fmt.Sprintf("commandem://pair?u=%s&c=%s", url, code)
@@ -85,6 +94,35 @@ func cmdPair(cmd *cobra.Command, _ []string) int {
 	fmt.Printf("\nThe server must be running (`commandem web --token-file ... [--allow-dispatch]`).\n")
 	fmt.Printf("Manage devices: `commandem pair --list`, `commandem pair --revoke <name>`.\n")
 	return 0
+}
+
+func verifyPairingServer(rawURL, proof string) error {
+	base, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || base.Host == "" || (base.Scheme != "http" && base.Scheme != "https") {
+		return fmt.Errorf("invalid server URL %q", rawURL)
+	}
+	endpoint := *base
+	endpoint.Path = "/api/pair/preflight"
+	endpoint.RawQuery = ""
+	endpoint.Fragment = ""
+	body, _ := json.Marshal(map[string]string{"proof": proof})
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	req, _ := http.NewRequestWithContext(ctx, http.MethodPost, endpoint.String(), bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("pairing server at %s is unreachable; start Commandem's phone server and try again", base.Host)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNoContent {
+		return nil
+	}
+	if resp.StatusCode == http.StatusConflict {
+		return fmt.Errorf("the server at %s uses different Commandem state; another service may own this address", base.Host)
+	}
+	return fmt.Errorf("the service at %s is not this Commandem pairing server (HTTP %d); stop the conflicting or outdated service and restart phone access",
+		base.Host, resp.StatusCode)
 }
 
 func pairList(jsonOut bool) int {

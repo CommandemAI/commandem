@@ -308,6 +308,30 @@ func TestPairingLoop(t *testing.T) {
 	}
 }
 
+func TestPairingPreflightProvesSharedStoreWithoutConsumingCode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	s := newTestWebServer(t)
+	code, proof, err := armPairingWithPreflight("iPhone", time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	w := webReq(t, s, "POST", "/api/pair/preflight", "", `{"proof":"wrong"}`)
+	if w.Code != http.StatusConflict {
+		t.Fatalf("wrong preflight proof = %d, want 409", w.Code)
+	}
+	w = webReq(t, s, "POST", "/api/pair/preflight", "", `{"proof":"`+proof+`"}`)
+	if w.Code != http.StatusNoContent {
+		t.Fatalf("matching preflight proof = %d, want 204: %s", w.Code, w.Body.String())
+	}
+
+	// Preflight proves ownership but does not consume the phone's one-time code.
+	w = webReq(t, s, "POST", "/api/pair", "", `{"code":"`+code+`"}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("pair after preflight = %d, want 200: %s", w.Code, w.Body.String())
+	}
+}
+
 func TestPairingThreeStrikesVoids(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	s := newTestWebServer(t)
