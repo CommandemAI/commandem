@@ -5499,6 +5499,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Integrate profile-backed streaming as a first-class chat transport"
+    done = true
 
   [[mission.task]]
     title = "Route API tool calls through Commandem shared permissions"
@@ -5520,6 +5521,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: named API profiles and Keychain references existed only in the CLI, so desktop users could not configure or validate them. Evidence: the Agents & Models manager had no API-profile surface while provider ls/add/discover/test were available. Mechanism: no Swift bridge exposed the provider registry or Security.framework secret storage. Change: added an API providers rail with create/edit/remove, endpoint/protocol/credential/default-model/header fields, model discovery, connection testing, and direct Keychain writes under com.commandem.provider; secrets never enter argv, UserDefaults, or providers.toml. Effect: profile administration is now available in one settings manager. Verified by 1,716 Swift tests with 0 failures, three focused secret/wire/service tests, and visual inspection of snapshot 58c. Confidence: high for configuration and UI; live provider chat and shared tool permissions remain tasks 3-4."
     at = "2026-09-26T08:53:17Z"
+
+  [[mission.comment]]
+    text = "Task 3 complete. Trigger: named provider profiles existed only in Settings and could not be selected in a normal chat pane. Evidence: the agent registry and model selectors used a fixed built-in catalog, and no provider stream was translated into ChatEvent output. Mechanism: there was no dynamic api:<profile> TurnAgent or bounded OpenAI-compatible SSE bridge. Change: added profile-backed streaming chat with model override/default selection, cancellation and retry compatibility, bounded in-memory pane history, usage/thinking events, cached nonsecret profile metadata for Swift selectors, and no synthetic resume ID. Tool calls are refused with a clear shared-permissions-pending message rather than executed outside the broker. Effect: a pane can now select a named API profile and stream replies through the existing transcript UI. Verification: go test ./... including e2e passed; 1,717 Swift tests passed with 0 failures and 32 skips; loopback SSE, adapter, launch-argument, no-resume, and catalog tests passed; snapshot 58d-api-provider-chat-picker rendered cleanly. Confidence: high for the OpenAI-compatible transport under local deterministic tests; no paid live endpoint was invoked, and shared tools remain Task 4."
+    at = "2026-09-26T09:13:26Z"
 
 [[mission]]
   id = "m-a83c107e"
