@@ -807,7 +807,8 @@ enum ChatAgentPrefs {
     // "local" is the open-source-models agent (phase 412): a model on the
     // machine's own OpenAI-compatible server (ollama / LM Studio / llama.cpp),
     // chat-only until the gated tool loop ships, zero cloud spend.
-    static let all = ["claude", "codex", "gemini", "antigravity", "local"]
+    static let builtIn = ["claude", "codex", "gemini", "antigravity", "local"]
+    static var all: [String] { builtIn + AgentModelPreferences.apiAgentIDs() }
     // Global default (audit quick-win #1): the agent a NEW project's chat
     // uses -- parity with model/mode/effort, which always had one. A
     // per-project pick still wins. PrefsSync reconciles this with
@@ -819,7 +820,10 @@ enum ChatAgentPrefs {
     // CommandemModel.projects.didSet (change-gated -- ~never a write). Kept
     // in defaults so this resolver stays a synchronous render-leaf-safe read.
     static func manifestKey(_ p: String) -> String { "commandem.manifestAgent.\(p)" }
-    static func label(_ a: String) -> String { a.prefix(1).uppercased() + a.dropFirst() }
+    static func label(_ a: String) -> String {
+        if a.hasPrefix("api:") { return String(a.dropFirst("api:".count)) + " API" }
+        return a.prefix(1).uppercased() + a.dropFirst()
+    }
     static var globalAgent: String {
         let value = UserDefaults.standard.string(forKey: defaultKey) ?? "claude"
         return all.contains(value) ? value : "claude"

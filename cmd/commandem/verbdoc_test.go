@@ -48,9 +48,10 @@ func TestEveryVerbDocumented(t *testing.T) {
 	text := string(doc)
 
 	undocOK := map[string]bool{
-		"completion": true, // shell completion plumbing
-		"help":       true, // cobra's built-in
-		"local-turn": true, // hidden subprocess half of `chat --agent local` (phase 412)
+		"completion":    true, // shell completion plumbing
+		"help":          true, // cobra's built-in
+		"local-turn":    true, // hidden subprocess half of `chat --agent local` (phase 412)
+		"provider-turn": true, // hidden subprocess half of `chat --agent api:<profile>` (phase 472)
 	}
 
 	var missing []string

@@ -823,7 +823,7 @@ func subcommands() []*cobra.Command {
 			}, cmdTrace)),
 		withProjectCompletion(leafCobra("chat [flags] <pattern>", "Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).",
 			func(fs *pflag.FlagSet) {
-				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, or local. Antigravity uses agy with native headless permissions.")
+				fs.String("agent", "claude", "Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local.")
 				fs.String("account", "", "Named account profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("mode", "default", "Claude permission mode ("+agents.ModesHelp()+").")
 				fs.String("resume", "", "Resume a session ID owned by the selected agent.")
@@ -1611,6 +1611,7 @@ func subcommands() []*cobra.Command {
 		hidden("__chat-permission-hook", cmdChatPermissionHook),
 		hidden("__resolve-claude-bin", cmdResolveClaudeBin),
 		hidden("local-turn", cmdLocalTurn),
+		hidden("provider-turn", cmdProviderTurn),
 	}
 }
 

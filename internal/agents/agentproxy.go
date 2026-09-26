@@ -141,7 +141,8 @@ type TurnAgent interface {
 // LookupTurnAgent returns the resume-per-turn adapter for a non-claude agent.
 // The bool is false for an unknown or not-yet-supported agent.
 func LookupTurnAgent(name string) (TurnAgent, bool) {
-	switch strings.ToLower(strings.TrimSpace(name)) {
+	trimmed := strings.TrimSpace(name)
+	switch strings.ToLower(trimmed) {
 	case "codex":
 		return codexAgent{}, true
 	case "antigravity":
@@ -152,6 +153,9 @@ func LookupTurnAgent(name string) (TurnAgent, bool) {
 		return &gooseAgent{}, true
 	case "local":
 		return localAgent{}, true
+	}
+	if strings.HasPrefix(strings.ToLower(trimmed), "api:") && len(trimmed) > len("api:") {
+		return newAPIProviderAgent(trimmed[len("api:"):]), true
 	}
 	return nil, false
 }
@@ -197,6 +201,13 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	if resumeID == ResumeLatest {
 		resumeID = ""
 	}
+	isAPIProfile := strings.HasPrefix(strings.ToLower(agent.Name()), "api:")
+	if isAPIProfile {
+		// An OpenAI-compatible HTTP endpoint has no provider-owned resume id.
+		// Keep the adapter's in-memory history, but never echo a caller's stale
+		// id as if the remote service owned a durable conversation.
+		resumeID = ""
+	}
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
 		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID,
@@ -205,6 +216,10 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 		// m-b78d462e task 2) -- most commonly ContinuityAgentSwitch, since
 		// routing a chat through ChatViaAgent at all IS switching provider.
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts))})
+	if isAPIProfile {
+		emit(ChatEvent{Event: "notice", Ts: nowRFC(),
+			Text: "This named API profile keeps context only while this pane is open. The endpoint exposes no resumable session, and API tools are unavailable until shared permissions are enabled."})
+	}
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
 	}

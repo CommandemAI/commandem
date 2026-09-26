@@ -533,7 +533,7 @@ Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|a
 | flag | meaning |
 |---|---|
 | `--account` | Named account profile for Claude, Codex, or Gemini (empty = default). |
-| `--agent` | Agent to proxy: claude (default), codex, gemini, antigravity, goose, or local. Antigravity uses agy with native headless permissions. |
+| `--agent` | Agent to proxy: claude (default), codex, gemini, antigravity, goose, local, or api:<profile>. Named API profiles are chat-only and pane-local. |
 | `--allow-elevated` | With --approve: let normally-denied tools (git push, gh, curl, wget, WebFetch) PROMPT instead of being blocked; the hard floor stays blocked. |
 | `--allow-override` | With --approve: ONE-TIME overrides -- even hard-floor tools (ssh, cloud CLIs, publishers, git history rewrite) PROMPT for a per-call Allow/Deny instead of being blocked. Every approval is logged. Implies --allow-elevated. |
 | `--approve` | Enable interactive Allow/Deny PreToolUse approval prompts. |

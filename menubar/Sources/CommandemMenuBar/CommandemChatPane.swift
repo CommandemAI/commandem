@@ -256,6 +256,7 @@ struct ChatPaneView: View {
 
     static func providerSafeSessionLabel(agent: String, pick: SessionPick,
                                          effectiveResume: String?) -> String {
+        if agent.hasPrefix("api:") { return "Pane conversation" }
         switch pick {
         case .auto: return "Most recent"
         case .fresh: return "New conversation"
