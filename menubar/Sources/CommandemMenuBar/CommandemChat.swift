@@ -574,6 +574,9 @@ final class CommandemChat {
         return true
     }
     @ObservationIgnored private var holdReleaseItem: DispatchWorkItem?
+    // Which call site asked for the most recent start() (file:line). Trace
+    // only -- ObservationIgnored so recording it never invalidates a view.
+    @ObservationIgnored private(set) var lastStartCaller = "?"
     // NSWorkspace wake observer backing armWakeRecheck's sleep-proofing;
     // removed in deinit like the other resources below.
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
@@ -959,7 +962,14 @@ final class CommandemChat {
                agent: String = "claude", account: String = "default",
                workbench: Bool = false, noSeed: Bool = false,
                privacyMode: PrivacyMode = .standard,
-               handoffFromSession: String? = nil, handoffFromAgent: String? = nil) {
+               handoffFromSession: String? = nil, handoffFromAgent: String? = nil,
+               callerFile: String = #fileID, callerLine: Int = #line) {
+        // Name the code path that asked for this start, so every KEPT/CLEARED/
+        // REPLACED trace line says WHY the chat restarted (2026-09-25: this
+        // pane restarted twice 14s apart after a relaunch, the second time
+        // showing 11 of 152 messages, and nothing recorded which path fired).
+        // #fileID/#line evaluate at the CALL site, so no caller changes.
+        lastStartCaller = "\(callerFile):\(callerLine)"
         thinkingProvider = agent
         // The soak harness NEVER spawns sessions: it stresses layout with
         // typing + synthesized churn, and a real claude/codex spawn would
@@ -970,7 +980,12 @@ final class CommandemChat {
             NSLog("commandem-soak: suppressed chat start for %@", project)
             return
         }
-        guard process == nil else { return }
+        guard process == nil else {
+            // A start that arrives while a proxy is already live is a no-op;
+            // tracing it shows duplicate-start races by name.
+            ChatTrace.note("START-SKIPPED \(project) already-running via=\(lastStartCaller)")
+            return
+        }
         generation &+= 1
         everStarted = true
         if !pendingTierResend { tierSuperSession = false; tierDemotionText = nil; tierDemotionDraft = nil }
@@ -3272,7 +3287,7 @@ final class CommandemChat {
         if keepAcrossRestart {
             NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
                   project, resume ?? "?", messages.count)
-            ChatTrace.note("KEPT-ACROSS-RESTART \(project) resume=\(resume ?? "?") msgs=\(messages.count)")
+            ChatTrace.note("KEPT-ACROSS-RESTART \(project) resume=\(resume ?? "?") msgs=\(messages.count) via=\(lastStartCaller)")
         } else {
             // Vanish breadcrumb: every path that can blank a visible transcript
             // names itself (2026-07-26 field report: "the chat disappeared for
@@ -3282,7 +3297,7 @@ final class CommandemChat {
             if !messages.isEmpty {
                 NSLog("commandem-chat: transcript cleared for %@ (start/restart, resume=%@, %d msgs)",
                       project, resume ?? "<fresh>", messages.count)
-                ChatTrace.note("CLEARED \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count)")
+                ChatTrace.note("CLEARED \(project) resume=\(resume ?? "<fresh>") msgs=\(messages.count) via=\(lastStartCaller)")
             }
             messages.removeAll()
             filesTouched = []  // rebuilt below if a cached transcript is restored
@@ -3384,7 +3399,7 @@ final class CommandemChat {
             } else {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
                       traceProject, messages.count, historyBuffer.count)
-                ChatTrace.note("REPLACED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count)")
+                ChatTrace.note("REPLACED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count) via=\(lastStartCaller)")
                 // ATOMIC swap. removeAll() followed by a refill leaves
                 // `messages` EMPTY in between, and under @Observable that
                 // intermediate state is publishable -- so the transcript can
