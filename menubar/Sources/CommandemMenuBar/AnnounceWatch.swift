@@ -77,6 +77,33 @@ enum AnnounceWatch {
     // pendingDraft tee are marked identically (the CLI stores the RAW message).
     static func marked(_ message: String) -> String { "[operator] " + message }
 
+    /// The delivered text. A note from another agent says who sent it, lists
+    /// any suggested replies, and gives the exact one-line command that
+    /// answers ONLY the sender's lane -- so an agent can reply without a
+    /// human relaying it (2026-09-25: Codex answered a Claude status check in
+    /// its own chat, where Claude could never see it).
+    static func composed(_ rec: AnnounceRecord) -> String {
+        let from = (rec.from ?? "").trimmingCharacters(in: .whitespaces)
+        var text = from.isEmpty ? marked(rec.message) : "[operator from \(from)] " + rec.message
+        let opts = (rec.options ?? []).filter { !$0.isEmpty }
+        if !opts.isEmpty {
+            text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
+        }
+        if !from.isEmpty {
+            text += "\n\n(To reply to \(from) only: commandem announce \(rec.project) --to \(from) --yes \"<your reply>\")"
+        }
+        return text
+    }
+
+    /// Whether a live lane running `agent` should receive the note: `to`, if
+    /// set, must match; the sender's own lanes never receive it.
+    static func accepts(agent: String, to: String?, from: String?) -> Bool {
+        let a = agent.lowercased()
+        if let from, !from.isEmpty, a == from.lowercased() { return false }
+        if let to, !to.isEmpty { return a == to.lowercased() }
+        return true
+    }
+
     enum Outcome: String { case delivered, drafted, skipped, expired }
 
     // plan is the PURE routing decision (no side effects), so every branch is
@@ -97,9 +124,11 @@ enum AnnounceWatch {
         let reg = ChatRegistry.shared
         // Every running lane for the project (both panes, every agent), not
         // just the pane's preferred agent -- see runningChats(for:).
-        let running = reg.runningChats(for: rec.project)
+        let running = reg.runningChats(for: rec.project).filter {
+            accepts(agent: $0.registryAgent, to: rec.to, from: rec.from)
+        }
         let outcome = plan(rec, live: !running.isEmpty, now: now)
-        let text = marked(rec.message)
+        let text = composed(rec)
         switch outcome {
         case .delivered:
             for chat in running { chat.send(text) }
@@ -108,7 +137,8 @@ enum AnnounceWatch {
             // chat(for:) creates the registry-owned instance if absent; the
             // draft rides on it until the pane opens and tees it into the
             // composer (CommandemChatPane's onChange(chat.pendingDraft)).
-            reg.chat(for: rec.project).pendingDraft = text
+            let lane = (rec.to?.isEmpty == false) ? rec.to : nil
+            reg.chat(for: rec.project, agent: lane).pendingDraft = text
             sink?("drafted:\(rec.project)")
         case .skipped:
             sink?("skipped:\(rec.project)")
@@ -129,6 +159,12 @@ struct AnnounceRecord: Codable {
     let message: String
     let draft: Bool?
     let created_at: String?
+    // Agent-to-agent addressing (additive; older records decode as nil):
+    // `to` limits delivery to lanes running that agent, `from` is the
+    // sender (its own lanes are skipped), `options` are suggested replies.
+    var to: String? = nil
+    var from: String? = nil
+    var options: [String]? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }

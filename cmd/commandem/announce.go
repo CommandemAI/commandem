@@ -47,6 +47,21 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	yes, _ := cmd.Flags().GetBool("yes")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	to, _ := cmd.Flags().GetString("to")
+	from, _ := cmd.Flags().GetString("from")
+	optionsRaw, _ := cmd.Flags().GetString("options")
+	if from == "" {
+		// A chat proxy sets COMMANDEM_CHAT_AGENT for its agent, and the
+		// agent's own shell commands inherit it -- so an agent running
+		// `commandem announce` is identified as the sender without a flag.
+		from = os.Getenv("COMMANDEM_CHAT_AGENT")
+	}
+	to, from = strings.ToLower(strings.TrimSpace(to)), strings.ToLower(strings.TrimSpace(from))
+	if to != "" && to == from {
+		fmt.Fprintf(os.Stderr, "commandem: --to %s is the sender itself; nothing would be delivered.\n", to)
+		return 2
+	}
+	options := announceOptions(optionsRaw)
 
 	explicit := splitProjectsList(projectsCSV)
 	broadcast := all || group != "" || tag != "" || len(explicit) > 0
@@ -85,6 +100,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{
 				"message": message, "projects": projectNames(projects),
 				"draft": draft, "dry_run": true,
+				"to": to, "from": from, "options": options,
 			})
 		}
 		fmt.Printf("Would stage an operator note for %d project(s):\n  %q\n", len(projects), message)
@@ -119,6 +135,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			Message:   message,
 			Draft:     draft,
 			CreatedAt: time.Now().UTC(),
+			To:        to,
+			From:      from,
+			Options:   options,
 		}
 		if err := announce.Write(rec); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: stage %s: %v\n", p.Name, err)
@@ -134,6 +153,9 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			"draft":    draft,
 			"staged":   len(ids),
 			"ids":      ids,
+			"to":       to,
+			"from":     from,
+			"options":  options,
 		})
 	}
 	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))
@@ -183,4 +205,16 @@ func announceExactFirst(projects []registry.ProjectConfig, pattern string) []reg
 		}
 	}
 	return projects
+}
+
+// announceOptions splits a "yes|no|later" --options value into trimmed,
+// non-empty choices.
+func announceOptions(raw string) []string {
+	var out []string
+	for _, o := range strings.Split(raw, "|") {
+		if o = strings.TrimSpace(o); o != "" {
+			out = append(out, o)
+		}
+	}
+	return out
 }
