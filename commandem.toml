@@ -8680,8 +8680,8 @@ unit_kind = "task"
   id = "m-f59c9821"
   design = "docs/design-579-outpost-readiness.md"
   title = "Distinguish reachable Outposts from runnable ones before dispatch"
-  status = "now"
-  note = "Trigger: the paired Outpost rehearsal became HTTP-reachable after correcting its host route, while its latest run still failed because the node's Claude credential had expired. Mechanism: fleet status equates a successful /api/queue response with provider readiness, so a known-unrunnable node can accept work and fail only after dispatch. Change planned: derive bounded readiness from durable terminal evidence, surface it separately from reachability, and refuse dispatch only when a newer success has not cleared a known authentication failure. Unknown readiness remains dispatchable and status polling makes no paid provider call."
+  status = "done"
+  note = "Trigger: the paired Outpost rehearsal answered /api/queue after its route was repaired, while its latest Claude run proved the provider credential was expired. Evidence: fleet previously returned reachable=true and EnqueueRemote posted without consulting terminal provider evidence. Mechanism: HTTP transport health was standing in for runnable provider capacity. Change: 18a1ac82 derives ready/blocked/unknown from durable run and receipt evidence, adds it to /api/queue and fleet text/JSON, and refuses a blocked enqueue before POST; unknown stays usable and no status poll invokes a provider. Effect: tests prove auth failure blocks, later success clears it, unrelated failures remain unknown, the web contract carries the state, and blocked dispatch sends zero POSTs. Verification: full go test ./..., e2e, vet, pre-commit gates, secret scan, roadmap guard, and universal CLI rebuild passed. Confidence: software behavior is proven; Mission 506's second-machine successful receipt remains open."
   campaign = "Prove the cross-project moat"
   issue = 0
 # <<< commandem roadmap <<<
