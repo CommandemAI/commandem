@@ -1583,6 +1583,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Publish ungranted cap exec requests into the approval stream without persisting authority"
+    done = true
 
   [[mission.task]]
     title = "Make Command Center Allow invoke a live Touch ID ceremony; Deny, timeout, kill, and stale owner fail closed"
@@ -1629,6 +1630,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 pause-and-page contract slice landed in 42334b2c. Trigger: the remaining design described paging prose but had no executable identity/expiry boundary, inviting the durable approvals registry to become accidental authority. Change: PendingRequest is now a pure in-memory, run/workdir/exact-argv-bound request; it applies the same mint and dangerous-flag checks before paging, has deterministic per-run identity, expires closed, matches only an exact retry, and can produce only a one-use Card whose TTL cannot outlive the request. The design freezes the supervisor-owned Touch ID decision path, three-page budget, durable-registry non-authority, and terminal deny/expiry/kill semantics. Evidence: focused pending/mint/blocklist tests and go vet pass; the commit hook passed repository-wide vet/tidy/secret/workbench gates. Confidence: high for the pure contract; approval-stream projection, decision wire, UI ceremony, and adversarial end-to-end proof remain explicitly open tasks 2-4."
     at = "2026-09-26T05:20:38Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 slice 1 landed as 3b787c2d. Trigger/evidence: an ungranted cap exec only returned denied and no card because autopilot created a broker only when --cap had already minted authority. Mechanism/change: every unattended supervisor now owns a zero-grant broker; a safe exact argv creates one deterministic kind=cap approval projection with bounded secret-redacted preview, argv hash, run/project identity, owner liveness, and expiry. Exact argv remains in supervisor memory; broker token, socket/nonce, factor output, signature, Grant, and counters are absent. Exact retries reuse the card; expiry and broker exit remove it. Verification: focused capbroker/approvals/CLI tests and go test ./... pass. Claim boundary: the card is visible but intentionally non-actionable until task 3 adds the supervisor-owned Touch ID decision wire."
+    at = "2026-09-26T07:59:45Z"
 
 [[mission]]
   id = "m-d7d03a9a"
