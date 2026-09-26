@@ -8447,4 +8447,34 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-26 shipped. Registry repair: re-registered Claimem from its canonical path; the named Codex profile now lists the affected session and renders its 7,661-byte bounded transcript. Product fix: exact lexical matches stay cheap, while os.SameFile verifies case and symlink aliases without equating distinct directories. Regression coverage exercises list, history, graph, and search through one alias, the exact case-only shape when the filesystem supports it, and a distinct-directory rejection. Verification: focused Codex tests, go vet ./..., go build ./..., and the second full go test ./... run pass. The first full run had one unrelated contextmanifest timing miss (6.14 ms against a 5 ms target); that test then passed three isolated repetitions and the complete rerun. Confidence: high for the observed path-identity failure and read-only ownership checks; no provider transcript bytes were changed."
     at = "2026-09-26T05:33:55Z"
+
+[[mission]]
+  id = "m-91a2edcf"
+  title = "Make Matrix an evidence-backed, trainable conversation graph"
+  status = "now"
+  note = "Trigger: the all-project Matrix can visualize Claude/Codex/Gemini sessions, but a global node click only opens its project; nodes omit historical model/runtime; analysis receives titles and similarity pairs rather than Replay, receipt, context, run, or shared-file evidence; and full recomputation of 261 sessions took about two minutes. Evidence: source audit of cmd/commandem/sessions.go, internal/sessiongraph, SessionGraphView.swift, and AllSessionsGraphView.swift on 2026-09-26. Mechanism: session identity, artifact lineage, navigation, embeddings, and analysis are coupled into one lossy summary graph, while the product calls deterministic similarity GNN-style without any learned model or evaluation gate. Change: make exact sessions resumable globally, add provider/model/runtime identity, attach bounded causal evidence and conservative shared-file relations, cache unchanged features incrementally, ground analysis in evidence, and add opt-in local feedback/export/train/evaluate with a deterministic baseline and rollback. Effect target: useful cross-agent continuation with faster refreshes and a learned scorer activated only after held-out improvement. Confidence: mechanism confirmed by code and a live inventory; quality and latency gains remain hypotheses until measured."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  estimate = "XL"
+
+  [[mission.task]]
+    title = "Resume the exact provider/account session from every Matrix node"
+
+  [[mission.task]]
+    title = "Ingest historical model and runtime identity with explicit unknowns"
+
+  [[mission.task]]
+    title = "Attach Replay, receipt, context, run, mission, and conservative shared-file evidence"
+
+  [[mission.task]]
+    title = "Cache unchanged session features and measure warm-refresh latency"
+
+  [[mission.task]]
+    title = "Ground Matrix analysis in bounded evidence with claim confidence"
+
+  [[mission.task]]
+    title = "Add local feedback, frozen dataset export, training, evaluation, versioning, and rollback"
+
+  [[mission.task]]
+    title = "Ship tests, visual verification, performance evidence, and an integrated install"
 # <<< commandem roadmap <<<
