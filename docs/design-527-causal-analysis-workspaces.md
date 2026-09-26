@@ -1,3 +1,10 @@
+---
+mission_ids:
+  - m-947cd496
+  - m-c0458601
+  - m-d2916bc2
+  - m-3161d944
+---
 # Missions 528-531 design: causal analysis workspaces
 
 Status: shipped. Run Replay (528), Experiments (529), Automations (530), and

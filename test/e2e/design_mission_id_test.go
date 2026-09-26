@@ -11,9 +11,9 @@ import (
 )
 
 // TestNumberedDesignDocsCarryStableMissionID keeps display-number filenames
-// from becoming identity again. One owner-edited document is explicitly held
-// out until that live edit lands; every other numbered design linked from the
-// roadmap must carry the durable Mission id in YAML front matter.
+// from becoming identity again. Every numbered design carries either one
+// mission_id or (for an umbrella document) a mission_ids list. Roadmap-linked
+// designs must name the exact Mission that links them.
 func TestNumberedDesignDocsCarryStableMissionID(t *testing.T) {
 	root, err := filepath.Abs(filepath.Join("..", ".."))
 	if err != nil {
@@ -28,41 +28,82 @@ func TestNumberedDesignDocsCarryStableMissionID(t *testing.T) {
 	if _, err := toml.DecodeFile(filepath.Join(root, "commandem.toml"), &manifest); err != nil {
 		t.Fatal(err)
 	}
-	numbered := regexp.MustCompile(`^docs/design-[0-9]+-`)
-	heldOut := map[string]bool{
-		"docs/design-519-apple-organization-enrollment.md": true,
+	numbered := regexp.MustCompile(`^design-[0-9]+-.*\.md$`)
+	knownIDs := make(map[string]bool, len(manifest.Missions))
+	linked := make(map[string]string)
+	for _, mission := range manifest.Missions {
+		knownIDs[mission.ID] = true
+		if strings.HasPrefix(mission.Design, "docs/") {
+			linked[filepath.Clean(mission.Design)] = mission.ID
+		}
 	}
 	checked := 0
-	for _, mission := range manifest.Missions {
-		if !numbered.MatchString(mission.Design) || heldOut[mission.Design] {
+	entries, err := os.ReadDir(filepath.Join(root, "docs"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !numbered.MatchString(entry.Name()) {
 			continue
 		}
-		raw, err := os.ReadFile(filepath.Join(root, mission.Design))
+		rel := filepath.Join("docs", entry.Name())
+		raw, err := os.ReadFile(filepath.Join(root, rel))
 		if err != nil {
-			t.Errorf("%s (%s): %v", mission.Design, mission.ID, err)
+			t.Errorf("%s: %v", rel, err)
 			continue
 		}
 		lines := strings.Split(string(raw), "\n")
 		if len(lines) < 3 || lines[0] != "---" {
-			t.Errorf("%s: missing YAML front matter", mission.Design)
+			t.Errorf("%s: missing YAML front matter", rel)
 			continue
 		}
-		want := "mission_id: " + mission.ID
-		found := false
+		var ids []string
+		inList := false
 		for _, line := range lines[1:] {
 			if line == "---" {
 				break
 			}
-			if line == want {
-				found = true
+			if strings.HasPrefix(line, "mission_id: ") {
+				ids = append(ids, strings.TrimSpace(strings.TrimPrefix(line, "mission_id:")))
+				inList = false
+				continue
+			}
+			if line == "mission_ids:" {
+				inList = true
+				continue
+			}
+			if inList && strings.HasPrefix(line, "  - ") {
+				ids = append(ids, strings.TrimSpace(strings.TrimPrefix(line, "  - ")))
+				continue
+			}
+			if strings.TrimSpace(line) != "" {
+				inList = false
 			}
 		}
-		if !found {
-			t.Errorf("%s: front matter missing %q", mission.Design, want)
+		if len(ids) == 0 {
+			t.Errorf("%s: front matter has no mission_id or mission_ids", rel)
+			continue
+		}
+		for _, id := range ids {
+			if !knownIDs[id] {
+				t.Errorf("%s: unknown Mission id %q", rel, id)
+			}
+		}
+		if want := linked[rel]; want != "" && !containsString(ids, want) {
+			t.Errorf("%s: linked Mission id %q absent from %v", rel, want, ids)
 		}
 		checked++
 	}
-	if checked < 30 {
-		t.Fatalf("checked only %d numbered design documents; expected at least 30", checked)
+	if checked < 40 {
+		t.Fatalf("checked only %d numbered design documents; expected at least 40", checked)
 	}
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
 }

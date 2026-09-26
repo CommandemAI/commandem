@@ -61,7 +61,9 @@ Give each mission a stable `id` and make `N` display-only.
    `--force` (recorded as a comment on the affected missions).
 5. **Docs.** New design docs are slug-named (`design-<slug>.md`) with the
    mission id in the status line; existing `design-<n>-` files keep their
-   names and gain a `mission_id:` front-matter key. A "Mission mapping"
+   names and gain a `mission_id:` front-matter key. A numbered umbrella that
+   deliberately specifies multiple Missions uses a `mission_ids:` list and
+   must bind every listed id to a live Mission. A "Mission mapping"
    table in `docs/design-527-causal-analysis-workspaces.md` records the
    2026-09-22 renumbering for the four docs it affected.
 6. **Tooling.** `roadmap --json` emits both `index` and `id`. The app's

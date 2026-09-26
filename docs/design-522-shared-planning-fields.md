@@ -1,3 +1,6 @@
+---
+mission_id: m-483ae1f7
+---
 # Design: shared planning fields and stable cross-project dependency references
 
 Mission `m-483ae1f7` (roadmap index 522 as of 2026-09-24, subject to
