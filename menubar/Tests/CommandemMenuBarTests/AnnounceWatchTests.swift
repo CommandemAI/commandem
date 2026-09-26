@@ -100,5 +100,41 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertEqual(got.count, 3)
         XCTAssertFalse(got.contains { $0.hasPrefix("Commandem-opus3") })
     }
+
+    // Agent-to-agent addressing (2026-09-25).
+    func testAcceptsFiltersByRecipientAndSkipsTheSender() {
+        XCTAssertTrue(AnnounceWatch.accepts(agent: "codex", to: "codex", from: "claude"))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: "claude", to: "codex", from: "claude"))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: "gemini", to: "codex", from: nil))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: "claude", to: nil, from: "Claude"),
+                       "the sender's own lane never receives its note")
+        XCTAssertTrue(AnnounceWatch.accepts(agent: "claude", to: nil, from: nil),
+                      "an unaddressed human announce still reaches every lane")
+    }
+
+    func testComposedNoteNamesSenderOptionsAndReplyCommand() {
+        let rec = AnnounceRecord(id: "a", project: "Commandem", message: "which mission?",
+                                 draft: nil, created_at: nil, to: "codex", from: "claude",
+                                 options: ["558", "none"])
+        let text = AnnounceWatch.composed(rec)
+        XCTAssertTrue(text.hasPrefix("[operator from claude] which mission?"), text)
+        XCTAssertTrue(text.contains("Suggested replies: 558 | none"), text)
+        XCTAssertTrue(text.contains("commandem announce Commandem --to claude --yes"), text)
+    }
+
+    func testUnaddressedNoteKeepsTheClassicMarker() {
+        let rec = AnnounceRecord(id: "b", project: "P", message: "hold pushes",
+                                 draft: nil, created_at: nil)
+        XCTAssertEqual(AnnounceWatch.composed(rec), "[operator] hold pushes")
+    }
+
+    func testRecordDecodesAddressingFieldsAndOlderRecords() throws {
+        let new = try JSONDecoder().decode(AnnounceRecord.self, from: Data(
+            #"{"id":"x","project":"P","message":"m","to":"codex","from":"claude","options":["a"]}"#.utf8))
+        XCTAssertEqual(new.to, "codex"); XCTAssertEqual(new.options ?? [], ["a"])
+        let old = try JSONDecoder().decode(AnnounceRecord.self, from: Data(
+            #"{"id":"y","project":"P","message":"m"}"#.utf8))
+        XCTAssertNil(old.to); XCTAssertNil(old.from)
+    }
 }
 

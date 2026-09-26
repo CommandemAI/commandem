@@ -414,6 +414,9 @@ func subcommands() []*cobra.Command {
 				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
 				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
 				fs.Bool("json", false, "Emit the staged records as JSON (machine mode; no interactive confirm).")
+				fs.String("to", "", "Deliver only to the project's chat lanes running this agent (claude, codex, gemini, ...).")
+				fs.String("from", "", "Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set.")
+				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 			}, cmdAnnounce),
 			"Broadcast an operator note into LIVE chat sessions -- the missing third\n"+
 				"broadcast: `exec --all` acts across repos, `orchestrate --all` spawns a\n"+
