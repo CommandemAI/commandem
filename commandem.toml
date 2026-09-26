@@ -5506,6 +5506,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Add global/project routing plus redacted profile export and import diagnostics"
+    done = true
 
   [[mission.task]]
     title = "Implement and fixture-test Anthropic and Gemini protocol families"
@@ -5525,6 +5526,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 3 complete. Trigger: named provider profiles existed only in Settings and could not be selected in a normal chat pane. Evidence: the agent registry and model selectors used a fixed built-in catalog, and no provider stream was translated into ChatEvent output. Mechanism: there was no dynamic api:<profile> TurnAgent or bounded OpenAI-compatible SSE bridge. Change: added profile-backed streaming chat with model override/default selection, cancellation and retry compatibility, bounded in-memory pane history, usage/thinking events, cached nonsecret profile metadata for Swift selectors, and no synthetic resume ID. Tool calls are refused with a clear shared-permissions-pending message rather than executed outside the broker. Effect: a pane can now select a named API profile and stream replies through the existing transcript UI. Verification: go test ./... including e2e passed; 1,717 Swift tests passed with 0 failures and 32 skips; loopback SSE, adapter, launch-argument, no-resume, and catalog tests passed; snapshot 58d-api-provider-chat-picker rendered cleanly. Confidence: high for the OpenAI-compatible transport under local deterministic tests; no paid live endpoint was invoked, and shared tools remain Task 4."
     at = "2026-09-26T09:13:26Z"
+
+  [[mission.comment]]
+    text = "Task 5 complete. Trigger: API profiles could stream in a pane but Mission role bindings rejected api:<profile>, and moving profiles between machines required manual TOML edits with no credential diagnosis. Evidence: roles.Parse accepted only built-in agent names; provider had no export/import actions. Mechanism: dynamic profile identity stopped at the chat adapter, while the provider registry exposed only single-record mutation. Change: Mission/global/project role bindings now accept case-preserving api:<profile> agents and resolve them through the configured provider with model overrides; unsupported account, effort, and thinking overrides fail before a request. Added a versioned secret-free JSON bundle, deterministic export, 0600 atomic file writes, bounded strict import, whole-bundle validation, one-lock upsert, preservation of existing credentials when an imported record omits one, and explicit Keychain/environment availability diagnostics. Effect: named profiles can be selected for Mission work and moved safely without copying secret values or silently erasing working local references. Verification: go vet ./... and go test ./... including e2e passed; focused role/runtime loopback tests prove profile identity and model routing; an actual CLI export/import test proves bundle schema, 0600 mode, no secret value, and restored profile; the phase design and generated CLI reference are current. Confidence: high for OpenAI-compatible routing and portability; Anthropic/Gemini remain explicitly unsupported until Task 6, and API tools remain closed pending Task 4."
+    at = "2026-09-26T09:21:14Z"
 
 [[mission]]
   id = "m-a83c107e"
