@@ -145,6 +145,27 @@ final class ChatProviderModelsTests: XCTestCase {
                      "a failed refresh must keep the current list, not blank it")
     }
 
+    func testLocalWirePreservesHonestEvidenceStates() throws {
+        let data = Data(#"{"agent":"local","server":"http://localhost:11434/v1","state":"ready","models":["safe","chat"],"evidence":[{"model":"safe","tier":"high","tier_source":"measured","grade_class":"tool-grade","grade_score":13,"grade_total":13,"conformance":"safe","use":"tools"},{"model":"chat","tier":"medium","tier_source":"measured","grade_class":"chat-grade","grade_score":8,"grade_total":13,"conformance":"unmeasured","use":"chat_only"}]}"#.utf8)
+        let catalog = try XCTUnwrap(ChatProviderModels.decodeLocalWire(data))
+        XCTAssertEqual(catalog.models, ["safe", "chat"])
+        XCTAssertEqual(catalog.statusText, "Server reachable · 2 downloaded models")
+        XCTAssertEqual(catalog.evidence[0].badge, "High · tools verified")
+        XCTAssertEqual(catalog.evidence[1].badge, "Medium · chat only")
+
+        let unreachable = try XCTUnwrap(ChatProviderModels.decodeLocalWire(Data(
+            #"{"agent":"local","state":"unreachable","models":[],"evidence":[]}"#.utf8)))
+        XCTAssertTrue(unreachable.statusText.contains("unreachable"))
+        XCTAssertNil(ChatProviderModels.decodeLocalWire(Data("invalid".utf8)))
+    }
+
+    func testUnmeasuredLocalModelDoesNotClaimAConformancePass() throws {
+        let data = Data(#"{"agent":"local","state":"ready","models":["mystery"],"evidence":[{"model":"mystery","tier":"low","tier_source":"inferred","conformance":"unmeasured","use":"unmeasured"}]}"#.utf8)
+        let evidence = try XCTUnwrap(ChatProviderModels.decodeLocalWire(data)?.evidence.first)
+        XCTAssertEqual(evidence.badge, "Low inferred · not graded")
+        XCTAssertNotEqual(evidence.use, "tools")
+    }
+
     @MainActor func testProviderDefaultsAndStoredModelSurviveMissingCatalog() {
         XCTAssertEqual(ChatProviderModels.label("default", agent: "codex"), "Codex's default")
         XCTAssertTrue(ChatProviderModels.models(for: "codex", selected: "custom-model").contains("custom-model"))

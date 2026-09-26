@@ -15,6 +15,49 @@ extension EnvironmentValues {
 /// Codex owns model availability. Read its local discovery cache instead of
 /// shipping a second catalog that drifts from the signed-in account.
 enum ChatProviderModels {
+    struct LocalEvidence: Decodable, Equatable {
+        let model: String
+        let tier: String
+        let tierSource: String
+        let gradeClass: String?
+        let gradeScore: Int?
+        let gradeTotal: Int?
+        let conformance: String
+        let use: String
+
+        enum CodingKeys: String, CodingKey {
+            case model, tier, conformance, use
+            case tierSource = "tier_source"
+            case gradeClass = "grade_class"
+            case gradeScore = "grade_score"
+            case gradeTotal = "grade_total"
+        }
+
+        var badge: String {
+            let tierLabel = tier.prefix(1).uppercased() + tier.dropFirst()
+            switch use {
+            case "tools": return "\(tierLabel) · tools verified"
+            case "chat_only": return "\(tierLabel) · chat only"
+            default: return "\(tierLabel) inferred · not graded"
+            }
+        }
+    }
+
+    struct LocalCatalog: Decodable, Equatable {
+        let server: String?
+        let state: String
+        let models: [String]
+        let evidence: [LocalEvidence]
+
+        var statusText: String {
+            switch state {
+            case "ready": return "Server reachable · \(models.count) downloaded model\(models.count == 1 ? "" : "s")"
+            case "no_models": return "Server reachable, but it has no downloaded models."
+            default: return "Local model server is unreachable. Start it, then refresh."
+            }
+        }
+    }
+
     struct Catalog: Decodable {
         struct Model: Decodable {
             let slug: String
@@ -85,10 +128,27 @@ enum ChatProviderModels {
         return (try? JSONDecoder().decode(Wire.self, from: data))?.models
     }
 
+    static func decodeLocalWire(_ data: Data) -> LocalCatalog? {
+        try? JSONDecoder().decode(LocalCatalog.self, from: data)
+    }
+
     /// The LOCAL server's live catalog (phase 412). Nothing to seed from disk
     /// -- the server is the source of truth and refreshLocal fills it when
     /// the picker shows the agent.
     @MainActor private(set) static var localModels: [String] = []
+    @MainActor private(set) static var localCatalog = LocalCatalog(
+        server: nil, state: "unreachable", models: [], evidence: [])
+
+    @MainActor static func localEvidence(for model: String) -> LocalEvidence? {
+        localCatalog.evidence.first { $0.model == model }
+    }
+
+    #if DEBUG
+    @MainActor static func installLocalCatalogFixture(_ catalog: LocalCatalog) {
+        localCatalog = catalog
+        localModels = catalog.models
+    }
+    #endif
 
     @MainActor private static var lastCodexRefresh: [String: Date] = [:]
     @MainActor private static var codexRefreshInFlight: Set<String> = []
@@ -106,9 +166,12 @@ enum ChatProviderModels {
         lastLocalRefresh = Date()
         let result = await CommandemExec.capture(commandemPath: commandemPath,
                                                  ["model", "--agent", "local", "--json"])
-        guard result.ok, let fresh = decodeWire(Data(result.output.utf8)),
-              !fresh.isEmpty, fresh != localModels else { return }
-        localModels = fresh
+        guard result.ok, let fresh = decodeLocalWire(Data(result.output.utf8)) else { return }
+        // Empty is meaningful: clear a stale picker when the server disappears
+        // or has no downloaded models instead of implying yesterday's catalog
+        // is still runnable.
+        localCatalog = fresh
+        localModels = fresh.models
     }
 
     /// Refresh the codex catalog through the Go-owned contract. At most one

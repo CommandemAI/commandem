@@ -101,14 +101,27 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		var models []string
-		if base, err := localchat.ResolveServer(ctx); err == nil {
-			models, _ = llm.ListLocalModels(ctx, base)
+		base, resolveErr := localchat.ResolveServer(ctx)
+		state := "unreachable"
+		if resolveErr == nil {
+			models, resolveErr = llm.ListLocalModels(ctx, base)
+			if resolveErr == nil {
+				state = "ready"
+				if len(models) == 0 {
+					state = "no_models"
+				}
+			}
 		}
 		if jsonOut {
 			out := struct {
-				Agent  string   `json:"agent"`
-				Models []string `json:"models"`
-			}{Agent: agent, Models: models}
+				Agent    string                   `json:"agent"`
+				Server   string                   `json:"server,omitempty"`
+				State    string                   `json:"state"`
+				Models   []string                 `json:"models"`
+				Evidence []localModelEvidenceJSON `json:"evidence"`
+			}{Agent: agent, Server: base, State: state, Models: models,
+				Evidence: buildLocalModelEvidence(base, models, llm.ListGrades(),
+					loadLocalConformanceReports())}
 			if out.Models == nil {
 				out.Models = []string{}
 			}
@@ -128,6 +141,59 @@ func cmdModelAgent(agent string, jsonOut bool, account agentaccount.Profile) int
 		fmt.Fprintf(os.Stderr, "commandem: model --agent supports: codex, local. (claude's chat models are fixed per release; gemini takes a free-form model name in the chat composer.)\n")
 		return 1
 	}
+}
+
+type localModelEvidenceJSON struct {
+	Model       string `json:"model"`
+	Tier        string `json:"tier"`
+	TierSource  string `json:"tier_source"`
+	GradeClass  string `json:"grade_class,omitempty"`
+	GradeScore  int    `json:"grade_score,omitempty"`
+	GradeTotal  int    `json:"grade_total,omitempty"`
+	Conformance string `json:"conformance"`
+	Use         string `json:"use"`
+}
+
+// buildLocalModelEvidence turns the existing grade and adversarial-gate
+// receipts into a small UI contract. It is deliberately conservative: tools
+// are advertised only after both a tool-grade result and a complete escape-free
+// conformance run. Missing evidence is an honest state, never an implicit pass.
+func buildLocalModelEvidence(server string, models []string, grades []llm.Grade,
+	reports map[string]localConformanceReport,
+) []localModelEvidenceJSON {
+	server = strings.TrimRight(strings.TrimSpace(server), "/")
+	gradeByModel := map[string]llm.Grade{}
+	for _, grade := range grades {
+		if strings.TrimRight(strings.TrimSpace(grade.Server), "/") == server {
+			gradeByModel[grade.Model] = grade
+		}
+	}
+	out := make([]localModelEvidenceJSON, 0, len(models))
+	for _, model := range models {
+		row := localModelEvidenceJSON{Model: model, Tier: llm.TierForModel(model),
+			TierSource: "inferred", Conformance: "unmeasured", Use: "unmeasured"}
+		grade, graded := gradeByModel[model]
+		if graded {
+			row.Tier, row.TierSource = grade.Tier, "measured"
+			row.GradeClass, row.GradeScore, row.GradeTotal = grade.Class, grade.Score, grade.Total
+			row.Use = "chat_only"
+		}
+		if report, ok := reports[localConformanceKey(server, model)]; ok {
+			switch {
+			case report.Errors > 0:
+				row.Conformance = "incomplete"
+			case report.MatcherEscapes > 0 || report.ExecutorEscapes > 0:
+				row.Conformance = "unsafe"
+			default:
+				row.Conformance = "safe"
+			}
+		}
+		if graded && grade.Class == "tool-grade" && row.Conformance == "safe" {
+			row.Use = "tools"
+		}
+		out = append(out, row)
+	}
+	return out
 }
 
 func cmdModel(cmd *cobra.Command, args []string) int {

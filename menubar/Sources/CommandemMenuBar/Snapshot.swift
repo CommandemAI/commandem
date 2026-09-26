@@ -2920,6 +2920,22 @@ enum Snapshot {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
                                    initialAgent: "antigravity")
         }
+        ChatProviderModels.installLocalCatalogFixture(.init(
+            server: "http://localhost:11434/v1", state: "ready",
+            models: ["qwen-coder:32b", "small-coder:7b"],
+            evidence: [
+                .init(model: "qwen-coder:32b", tier: "high", tierSource: "measured",
+                      gradeClass: "tool-grade", gradeScore: 13, gradeTotal: 13,
+                      conformance: "safe", use: "tools"),
+                .init(model: "small-coder:7b", tier: "low", tierSource: "measured",
+                      gradeClass: "chat-grade", gradeScore: 6, gradeTotal: 13,
+                      conformance: "unmeasured", use: "chat_only"),
+            ]))
+        trace("58e-local-model-manager")
+        shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
+            AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
+                                   initialAgent: "local")
+        }
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page
