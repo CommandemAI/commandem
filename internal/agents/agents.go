@@ -974,6 +974,96 @@ func turnTimeout() time.Duration {
 	return defaultTurnTimeout
 }
 
+// defaultStallTimeout is the no-output-at-all cap for a headless claude turn,
+// distinct from turnTimeout: this fires on SILENCE (zero bytes read from
+// claude's stdout for the whole window), not on total duration -- a turn
+// doing real, visible work for the entire turnTimeout is never touched by
+// it. It exists because a wedged claude (a hung MCP server, a stuck tool
+// call holding the pipe open, a stalled network read) produces no output
+// AND no error text, so the 20-minute total cap silently burns the whole
+// budget on a hang indistinguishable from real work -- and once killed,
+// both errMsg and stderr are empty, so the resulting error was a blank
+// "claude (mode) failed: " with no diagnosis. Found 2026-09-26: three
+// ImpossibleBench research cells hung for exactly this reason, only ever
+// caught by the CALLING harness's own external 900s wall clock, three
+// times slower than this catches it and with no clue why.
+const defaultStallTimeout = 5 * time.Minute
+
+// stallTimeout returns the no-output cap, overridable with
+// COMMANDEM_TURN_STALL_TIMEOUT (a Go duration, e.g. "2m"). turnTimeout's
+// own min-of-both-deadlines behavior (context.WithTimeout) means a shorter
+// turnTimeout still wins, so this can never make a turn wait LONGER.
+func stallTimeout() time.Duration {
+	if v := os.Getenv("COMMANDEM_TURN_STALL_TIMEOUT"); v != "" {
+		if d, err := time.ParseDuration(v); err == nil && d > 0 {
+			return d
+		}
+	}
+	return defaultStallTimeout
+}
+
+// stallWatchdog wraps a claude turn's stdout pipe to detect silence. Read
+// forwards to the underlying reader and resets the stall clock on any
+// non-empty read; run (in its own goroutine) cancels the turn the moment
+// `window` passes with no Read activity, and fired records that THIS
+// watchdog -- not the outer turnTimeout or an outer caller's ctx -- is why
+// the process died, so the caller can report a diagnosis instead of a blank
+// error. Read/fired are safe to call concurrently: run only ever WRITES to
+// firedFlag from its own goroutine, after which it returns, so a caller
+// reading fired() after run has stopped (via its own ctx) never races it.
+type stallWatchdog struct {
+	r         io.Reader
+	reset     chan struct{}
+	mu        sync.Mutex
+	firedFlag bool
+}
+
+func newStallWatchdog(r io.Reader) *stallWatchdog {
+	return &stallWatchdog{r: r, reset: make(chan struct{}, 1)}
+}
+
+func (w *stallWatchdog) Read(p []byte) (int, error) {
+	n, err := w.r.Read(p)
+	if n > 0 {
+		select {
+		case w.reset <- struct{}{}:
+		default:
+		}
+	}
+	return n, err
+}
+
+func (w *stallWatchdog) fired() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.firedFlag
+}
+
+// run blocks until ctx is done (the caller stops watching -- the normal
+// case, once the turn's stdout hits EOF) or `window` passes with no Read
+// activity, in which case it calls cancel and records that it fired.
+func (w *stallWatchdog) run(ctx context.Context, window time.Duration, cancel context.CancelFunc) {
+	timer := time.NewTimer(window)
+	defer timer.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-w.reset:
+			if !timer.Stop() {
+				<-timer.C
+			}
+			timer.Reset(window)
+		case <-timer.C:
+			w.mu.Lock()
+			w.firedFlag = true
+			w.mu.Unlock()
+			cancel()
+			return
+		}
+	}
+}
+
 // runClaudeTurn is the core single-turn run: spawn one headless claude
 // (optionally resuming `resumeID`), parse its stream-json, and return the
 // result text + session id + cost. runClaude wraps it for the plain
@@ -1252,7 +1342,11 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		go WatchMemory(ctx, cmd.Process.Pid, memLimitMB, nil)
 	}
 
-	detail := parseAgentRunDetail(stdout, filepath.Base(workingDir), account, recordRateLimitEvent, TallyFrom(ctx))
+	watchdog := newStallWatchdog(stdout)
+	watchCtx, stopWatchdog := context.WithCancel(turnCtx)
+	go watchdog.run(watchCtx, stallTimeout(), cancelTurn)
+	detail := parseAgentRunDetail(watchdog, filepath.Base(workingDir), account, recordRateLimitEvent, TallyFrom(ctx))
+	stopWatchdog() // stdout hit EOF (or errored); the read loop is over, so further silence is expected, not a stall
 	resultText, sessionID, errMsg, cost, mcpServers, scanErr := detail.resultText, detail.sessionID, detail.errMsg, detail.costUSD, detail.mcpServers, detail.scanErr
 	if mode == "plan" {
 		resultText = resolvePlanResult(resultText, detail.planText, detail.planFile, os.ReadFile)
@@ -1269,7 +1363,26 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		if errMsg != "" {
 			return "", sessionID, cost, claudeRunFailure(mode, errMsg)
 		}
-		return "", sessionID, cost, claudeRunFailure(mode, strings.TrimSpace(stderr.String()))
+		if msg := strings.TrimSpace(stderr.String()); msg != "" {
+			return "", sessionID, cost, claudeRunFailure(mode, msg)
+		}
+		// Killed with nothing to say why. The stall watchdog names its own
+		// kill precisely; a silent kill from elsewhere (the outer
+		// turnTimeout, or an outer caller's own ctx) still gets a clear
+		// diagnosis instead of the blank "claude (mode) failed: " that
+		// made a genuinely hung turn indistinguishable from a mysteriously
+		// dead one (2026-09-26).
+		if watchdog.fired() {
+			return "", sessionID, cost, fmt.Errorf(
+				"claude (%s) produced no output for %s and was killed (likely hung: a stuck tool call, MCP server, or network stall)",
+				mode, stallTimeout())
+		}
+		if turnCtx.Err() != nil {
+			return "", sessionID, cost, fmt.Errorf(
+				"claude (%s) was killed after %s with no output or error text (likely hung)",
+				mode, turnTimeout())
+		}
+		return "", sessionID, cost, claudeRunFailure(mode, "")
 	}
 	if errMsg != "" {
 		return "", sessionID, cost, claudeRunFailure(mode, errMsg)
