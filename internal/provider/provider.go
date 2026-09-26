@@ -180,13 +180,27 @@ func Remove(name string) error {
 	})
 }
 
-// Credential deliberately does not read Keychain in this slice.
+var keychainCredential = readKeychainCredential
+
+// Credential resolves a reference only at request time. The returned value is
+// never persisted by this package and errors never include the secret.
 func Credential(p Profile) (string, error) {
 	if p.CredentialRef == "" {
 		return "", nil
 	}
 	if strings.HasPrefix(p.CredentialRef, "keychain:") {
-		return "", errors.New("Keychain credential reads are not supported yet; use an environment variable reference")
+		item := strings.TrimSpace(strings.TrimPrefix(p.CredentialRef, "keychain:"))
+		if item == "" || strings.ContainsAny(item, "\r\n") {
+			return "", errors.New("invalid Keychain credential reference")
+		}
+		v, err := keychainCredential(item)
+		if err != nil {
+			return "", err
+		}
+		if v == "" {
+			return "", fmt.Errorf("Keychain credential %q is empty", item)
+		}
+		return v, nil
 	}
 	if !envName.MatchString(p.CredentialRef) {
 		return "", errors.New("invalid credential reference")
