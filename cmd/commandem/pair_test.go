@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -15,11 +17,13 @@ import (
 // commandem://pair deep link the iOS app parses.
 func TestPairJSONShape(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
+	server := httptest.NewServer(newWebServer(webConfig{Rate: webDefaultRate}))
+	defer server.Close()
 	cmd := &cobra.Command{}
 	cmd.Flags().Bool("list", false, "")
 	cmd.Flags().String("revoke", "", "")
 	cmd.Flags().String("name", "iPhone", "")
-	cmd.Flags().String("url", "http://test.local:7375", "")
+	cmd.Flags().String("url", server.URL, "")
 	cmd.Flags().Bool("json", true, "")
 
 	old := os.Stdout
@@ -42,7 +46,7 @@ func TestPairJSONShape(t *testing.T) {
 			t.Errorf("missing key %q in %v", k, m)
 		}
 	}
-	if m["url"] != "http://test.local:7375" {
+	if m["url"] != server.URL {
 		t.Errorf("url = %v", m["url"])
 	}
 	if pl, _ := m["payload"].(string); !strings.HasPrefix(pl, "commandem://pair?u=") {
@@ -50,5 +54,73 @@ func TestPairJSONShape(t *testing.T) {
 	}
 	if code, _ := m["code"].(string); code == "" {
 		t.Error("code is empty")
+	}
+}
+
+func TestPairRefusesWrongOwnerBeforeDisclosingCode(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	wrongOwner := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, `{"error":"pairing state mismatch"}`, http.StatusConflict)
+	}))
+	defer wrongOwner.Close()
+
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("list", false, "")
+	cmd.Flags().String("revoke", "", "")
+	cmd.Flags().String("name", "iPhone", "")
+	cmd.Flags().String("url", wrongOwner.URL, "")
+	cmd.Flags().Bool("json", true, "")
+	cmd.Flags().Bool("show-url", false, "")
+
+	oldOut, oldErr := os.Stdout, os.Stderr
+	outR, outW, _ := os.Pipe()
+	errR, errW, _ := os.Pipe()
+	os.Stdout, os.Stderr = outW, errW
+	rc := cmdPair(cmd, nil)
+	_ = outW.Close()
+	_ = errW.Close()
+	os.Stdout, os.Stderr = oldOut, oldErr
+	out, _ := io.ReadAll(outR)
+	errOut, _ := io.ReadAll(errR)
+
+	if rc != 1 {
+		t.Fatalf("cmdPair rc = %d, want 1", rc)
+	}
+	if len(out) != 0 {
+		t.Fatalf("wrong-owner pair disclosed output: %s", out)
+	}
+	if !strings.Contains(string(errOut), "uses different Commandem state") ||
+		!strings.Contains(string(errOut), "another service may own this address") {
+		t.Fatalf("wrong-owner error lacks cause/action: %s", errOut)
+	}
+	if _, err := os.Stat(pairingPath()); !os.IsNotExist(err) {
+		t.Fatalf("undisclosed pairing state survived failed preflight: %v", err)
+	}
+}
+
+func TestPairRefusesAbsentServerWithCausalError(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	cmd := &cobra.Command{}
+	cmd.Flags().Bool("list", false, "")
+	cmd.Flags().String("revoke", "", "")
+	cmd.Flags().String("name", "iPhone", "")
+	cmd.Flags().String("url", "http://127.0.0.1:1", "")
+	cmd.Flags().Bool("json", true, "")
+	cmd.Flags().Bool("show-url", false, "")
+
+	oldErr := os.Stderr
+	errR, errW, _ := os.Pipe()
+	os.Stderr = errW
+	rc := cmdPair(cmd, nil)
+	_ = errW.Close()
+	os.Stderr = oldErr
+	errOut, _ := io.ReadAll(errR)
+
+	if rc != 1 {
+		t.Fatalf("cmdPair rc = %d, want 1", rc)
+	}
+	if !strings.Contains(string(errOut), "is unreachable") ||
+		!strings.Contains(string(errOut), "start Commandem's phone server") {
+		t.Fatalf("absent-server error lacks cause/action: %s", errOut)
 	}
 }

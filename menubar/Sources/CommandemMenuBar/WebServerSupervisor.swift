@@ -151,7 +151,12 @@ enum WebServerState: Equatable {
 // fake and drive the state machine without spawning a real server.
 protocol WebProcessHandle: AnyObject {
     var isRunning: Bool { get }
+    var failureDetail: String? { get }
     func terminate()
+}
+
+extension WebProcessHandle {
+    var failureDetail: String? { nil }
 }
 
 @MainActor
@@ -162,14 +167,43 @@ protocol WebProcessLauncher {
                 onExit: @escaping (Int32) -> Void) throws -> WebProcessHandle
 }
 
-// Real launcher: wraps a Foundation Process. stdout/stderr are drained to
-// /dev/null (the server logs to stderr; we never surface the token, and any
-// diagnostics stay off the UI). Binding is the Go default (0.0.0.0:7375).
+// Real launcher: wraps a Foundation Process. Binding is the Go default
+// (0.0.0.0:7375). stderr is drained into a bounded private buffer solely to
+// classify a bind conflict; raw process output is never rendered or logged.
 final class RealWebProcessLauncher: WebProcessLauncher {
+    private final class Diagnostics {
+        private let lock = NSLock()
+        private var bytes = Data()
+        private let limit = 8 * 1024
+
+        func append(_ next: Data) {
+            guard !next.isEmpty else { return }
+            lock.lock()
+            bytes.append(next)
+            if bytes.count > limit { bytes.removeFirst(bytes.count - limit) }
+            lock.unlock()
+        }
+
+        var failureDetail: String? {
+            lock.lock()
+            let text = String(decoding: bytes, as: UTF8.self).lowercased()
+            lock.unlock()
+            if text.contains("address already in use") {
+                return "Port 7375 is already in use by another service. Stop it, then start phone access again."
+            }
+            return nil
+        }
+    }
+
     private final class Handle: WebProcessHandle {
         let process: Process
-        init(_ p: Process) { process = p }
+        let diagnostics: Diagnostics
+        init(_ p: Process, diagnostics: Diagnostics) {
+            process = p
+            self.diagnostics = diagnostics
+        }
         var isRunning: Bool { process.isRunning }
+        var failureDetail: String? { diagnostics.failureDetail }
         func terminate() { if process.isRunning { process.terminate() } }
     }
 
@@ -179,13 +213,20 @@ final class RealWebProcessLauncher: WebProcessLauncher {
         p.executableURL = URL(fileURLWithPath: commandemPath)
         p.arguments = ["web", "--token-file", tokenFile, "--allow-dispatch"]
         p.standardOutput = FileHandle.nullDevice
-        p.standardError = FileHandle.nullDevice
+        let stderr = Pipe()
+        let diagnostics = Diagnostics()
+        stderr.fileHandleForReading.readabilityHandler = { handle in
+            diagnostics.append(handle.availableData)
+        }
+        p.standardError = stderr
         p.terminationHandler = { proc in
+            stderr.fileHandleForReading.readabilityHandler = nil
+            diagnostics.append(stderr.fileHandleForReading.readDataToEndOfFile())
             let code = proc.terminationStatus
             DispatchQueue.main.async { onExit(code) }
         }
         try p.run()
-        return Handle(p)
+        return Handle(p, diagnostics: diagnostics)
     }
 }
 
@@ -292,11 +333,13 @@ final class WebServerSupervisor: ObservableObject {
     private func processDidExit(_ code: Int32) {
         reachabilityTask?.cancel()
         reachabilityTask = nil
+        let failureDetail = handle?.failureDetail
         handle = nil
         if userStopped {
             state = .stopped
         } else {
-            state = code == 0 ? .stopped : .failed("server exited (code \(code))")
+            state = code == 0 ? .stopped : .failed(
+                failureDetail ?? "server exited (code \(code))")
         }
     }
 

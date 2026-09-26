@@ -12,6 +12,7 @@ import XCTest
 private final class FakeHandle: WebProcessHandle {
     var running = true
     var terminateCount = 0
+    var failureDetail: String?
     var isRunning: Bool { running }
     func terminate() { terminateCount += 1; running = false }
 }
@@ -157,6 +158,21 @@ final class WebServerSupervisorTests: XCTestCase {
         if case .failed = sup.state {} else {
             XCTFail("an unexpected non-zero exit must surface as .failed, got \(sup.state)")
         }
+    }
+
+    @MainActor
+    func testBindConflictSurfacesCausalRecovery() {
+        let sup = WebServerSupervisor()
+        let launcher = FakeLauncher()
+        sup.start(commandemPath: "/usr/bin/true", boundURL: "http://mac.local:7375",
+                  launcher: launcher)
+        launcher.handle.failureDetail =
+            "Port 7375 is already in use by another service. Stop it, then start phone access again."
+
+        launcher.onExit?(1)
+
+        XCTAssertEqual(sup.state, .failed(
+            "Port 7375 is already in use by another service. Stop it, then start phone access again."))
     }
 
     @MainActor
