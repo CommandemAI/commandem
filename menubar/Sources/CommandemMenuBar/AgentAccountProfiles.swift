@@ -223,7 +223,9 @@ enum AgentAccountPrefs {
             ?? "default"
         return value.isEmpty ? "default" : value
     }
-    static func setGlobal(_ name: String, agent: String) {
+    static func setGlobal(_ name: String, agent: String,
+                          callerFile: String = #fileID, callerLine: Int = #line) {
+        trace("SET-GLOBAL agent=\(agent) account=\(name)", callerFile, callerLine)
         let defaults = UserDefaults.standard
         // A shipped Codex-only key may still carry the old selection. Once the
         // generic control is touched, retire it so selecting default cannot
@@ -251,16 +253,31 @@ enum AgentAccountPrefs {
         return defaults.object(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey)) != nil
             || (agent == "codex" && defaults.object(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) != nil)
     }
-    static func set(_ name: String, agent: String, for project: String, preferenceKey: String? = nil) {
+    static func set(_ name: String, agent: String, for project: String, preferenceKey: String? = nil,
+                    callerFile: String = #fileID, callerLine: Int = #line) {
+        let previous = UserDefaults.standard.string(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
+        trace("SET agent=\(agent) project=\(project) key=\(preferenceKey ?? project) \(previous ?? "(unset)")->\(name)",
+              callerFile, callerLine)
         UserDefaults.standard.set(name, forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
     }
-    static func clear(agent: String, for project: String, preferenceKey: String? = nil) {
+    static func clear(agent: String, for project: String, preferenceKey: String? = nil,
+                      callerFile: String = #fileID, callerLine: Int = #line) {
+        trace("CLEAR agent=\(agent) project=\(project) key=\(preferenceKey ?? project)", callerFile, callerLine)
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: key(agent: agent, project: project, preferenceKey: preferenceKey))
         if agent == "codex" { defaults.removeObject(forKey: legacyCodexKey(project: project, preferenceKey: preferenceKey)) }
         NotificationCenter.default.post(name: .commandemAgentAccountChanged, object: agent)
     }
+    /// Every write names its call site in chat_events.log. Added 2026-09-26:
+    /// several Codex projects held a persisted "default" after the cold-start
+    /// writer was removed (45319f23), and a stored value carries no origin, so
+    /// a bug-written default was indistinguishable from a deliberate one. The
+    /// next unexpected flip now names its writer instead of needing a hunt.
+    private static func trace(_ msg: String, _ file: String, _ line: Int) {
+        ChatTrace.note("ACCOUNT-\(msg) via=\(file):\(line)")
+    }
+
     static func removeReferences(to name: String, agent: String) {
         let defaults = UserDefaults.standard
         let prefix = "commandem.agentAccount.\(agent).project."

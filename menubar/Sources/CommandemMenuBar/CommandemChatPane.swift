@@ -1384,6 +1384,10 @@ struct ChatPaneView: View {
             consumePendingDraft()
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: newProject, preferenceKey: key) : "default"
+            // Read side of the account trace (writes trace in AgentAccountPrefs):
+            // which agent + key a switch resolved, so a wrong account on
+            // switch shows whether the value or the lookup was wrong.
+            ChatTrace.note("ACCOUNT-RESOLVE switch project=\(newProject) agent=\(chatAgent) key=\(key) -> \(agentAccount)")
             activeWorkModeID = WorkModeStore.activeID(project: newProject, paneKey: key) ?? ""
             privacyMode = nextPrivacyMode
         }
