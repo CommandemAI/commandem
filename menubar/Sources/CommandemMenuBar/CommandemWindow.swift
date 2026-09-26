@@ -165,6 +165,36 @@ func groupProjectsByGroup(
     }) }
 }
 
+/// Chooses the pane that owns a Mission link selected in chat.
+///
+/// This stays pure because the failure was a routing decision: a link selected
+/// in the primary chat used to switch that same pane even while a Roadmap was
+/// already visible beside it. The caller performs the chosen mutation and
+/// writes the reference to the project's shared focus mailbox.
+enum RoadmapLinkPane: Equatable {
+    case primary, secondary, companion
+}
+
+enum RoadmapLinkRouting {
+    static func destination(sourceIsSecondary: Bool,
+                            primaryRoadmapVisible: Bool,
+                            secondaryRoadmapVisible: Bool,
+                            fullCompanionVisible: Bool) -> RoadmapLinkPane {
+        // Prefer an explicit visible pane. The source cannot itself be both a
+        // Chat and a Roadmap, but keeping the ordering deterministic makes the
+        // helper safe for restoration's transient overlap frames too.
+        if sourceIsSecondary {
+            if primaryRoadmapVisible { return .primary }
+            if secondaryRoadmapVisible { return .secondary }
+        } else {
+            if secondaryRoadmapVisible { return .secondary }
+            if primaryRoadmapVisible { return .primary }
+        }
+        if fullCompanionVisible { return .companion }
+        return sourceIsSecondary ? .secondary : .primary
+    }
+}
+
 struct CommandemWindowView: View {
     let model: CommandemModel
     // App-lifetime singleton so a live chat survives project switches
@@ -1647,7 +1677,11 @@ struct CommandemWindowView: View {
                 ProjectDetailView(project: live, model: model,
                                   chat: chatRegistry.chat(for: live.name),
                                   state: chatRegistry.viewState(for: live.name),
-                                  chatRegistry: chatRegistry)
+                                  chatRegistry: chatRegistry,
+                                  openRoadmapRef: { ref in
+                    openRoadmapReference(ref, project: live.name,
+                                         sourceIsSecondary: false)
+                })
             }
         } else {
             // No project selected: a blank landing with a picker, NOT the full
@@ -1923,6 +1957,10 @@ struct CommandemWindowView: View {
                                       chat: chatRegistry.chat(for: live.name, secondary: true),
                                       state: chatRegistry.viewState(for: live.name, secondary: true),
                                       chatRegistry: chatRegistry, secondaryChat: true,
+                                      openRoadmapRef: { ref in
+                        openRoadmapReference(ref, project: live.name,
+                                             sourceIsSecondary: true)
+                    },
                                       trailing: secondaryPaneAccessory(sName))
                 }
             }
@@ -1941,6 +1979,40 @@ struct CommandemWindowView: View {
                 .id("\(proj)/\(path)")
             }
         }
+    }
+
+    /// Route a chat reference to a Roadmap already on screen when possible.
+    /// The focus mailbox remains primary/shared by design: every same-project
+    /// RoadmapView consumes it, including an explicit secondary pane and the
+    /// automatic companion. Only the chosen destination's tab may change.
+    private func openRoadmapReference(_ ref: TranscriptDoc.RoadmapRef,
+                                      project: String,
+                                      sourceIsSecondary: Bool) {
+        let primaryState = chatRegistry.viewState(for: project)
+        let secondaryState = chatRegistry.viewState(for: project, secondary: true)
+        let primaryVisible = selection == project && primaryState.tab == .roadmap
+        let secondaryVisible: Bool = {
+            guard case .project(let name)? = secondaryContent else { return false }
+            return name == project && secondaryState.tab == .roadmap
+        }()
+        let companionVisible = secondaryContent == nil
+            && roadmapCompanionProject == project
+            && Self.companionUsesFullPane
+        let destination = RoadmapLinkRouting.destination(
+            sourceIsSecondary: sourceIsSecondary,
+            primaryRoadmapVisible: primaryVisible,
+            secondaryRoadmapVisible: secondaryVisible,
+            fullCompanionVisible: companionVisible)
+
+        switch destination {
+        case .primary:
+            primaryState.tab = .roadmap
+        case .secondary:
+            secondaryState.tab = .roadmap
+        case .companion:
+            break
+        }
+        primaryState.roadmapFocus = ref
     }
 
     // The second pane's title-row accessory: an icon-only project picker +
@@ -4329,6 +4401,7 @@ struct ProjectDetailView: View {
     // and repurposing it.
     var chatRegistry: ChatRegistry? = nil
     var secondaryChat = false
+    var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)? = nil
     @State private var providerChat: CommandemChat?
     // Optional right-aligned accessory rendered in the title row (the second
     // pane passes its project-picker icon + close button here, so they share
@@ -4594,7 +4667,8 @@ struct ProjectDetailView: View {
                              chatAgent: providerBinding,
                              chatWorkbench: $state.chatWorkbench,
                              pick: $state.chatPick,
-                             reloadNonce: $state.chatReloadNonce)
+                             reloadNonce: $state.chatReloadNonce,
+                             openRoadmapRef: openRoadmapRef)
             case .files:
                 FilesPaneView(project: project.name,
                               workingDir: project.workingDir, model: model)

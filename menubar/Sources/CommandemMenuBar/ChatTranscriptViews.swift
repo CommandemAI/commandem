@@ -1868,6 +1868,10 @@ extension ChatPaneView {
             // selection (it already does for the pulse stats), so this only
             // names the target.
             openRoadmapRef: { ref in
+                if let openRoadmapRef {
+                    openRoadmapRef(ref)
+                    return
+                }
                 let vs = ChatRegistry.shared.viewState(for: project)
                 vs.roadmapFocus = ref
                 vs.tab = .roadmap

@@ -8747,4 +8747,12 @@ unit_kind = "task"
   note = "Done 2026-09-26 (d27882f3). Trigger: the retained compiler inventory found one remaining open-ground Swift 6 error-class diagnostic: WireVocabTests read CommandemStream.handledEvents from a nonisolated assertion while @MainActor on the stream implicitly isolated the immutable set. Mechanism: immutable Sendable wire-contract metadata inherited runtime actor isolation. Change: mark only handledEvents nonisolated; process ownership, decoding, reconnection, and model mutation remain on MainActor. Effect: all five WireVocabTests pass against contract/vocab.json, the handledEvents diagnostic is absent, the focused rebuild reports zero Swift 6 error-class diagnostics, and the exact staged patch passed the full 1,717-test Swift gate with 32 intentional skips and zero failures."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+[[mission]]
+  id = "m-7dcaa1ec"
+  design = "docs/design-585-visible-roadmap-link-routing.md"
+  title = "Route in-chat Mission links to the visible Roadmap"
+  status = "now"
+  note = "Trigger: clicking commandem-roadmap://mission/584 in a left chat while the same project's Roadmap was visible on the right replaced the left chat and failed to reveal Mission 584. Evidence: the transcript handler always mutates the primary ProjectViewState; the secondary Roadmap polls the primary focus mailbox; completed Missions render in a document with no per-Mission anchor, while focus() scrolls to a missing row anchor. Change: route to an already-visible same-project Roadmap before switching the source pane, and mount one anchored completed-Mission detail card for deep-link focus without expanding hundreds of rows. Confidence target: pure pane-route matrix, completed-Mission focus regression, focused Swift tests, and a scripted UI snapshot."
+  issue = 0
 # <<< commandem roadmap <<<

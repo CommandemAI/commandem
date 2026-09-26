@@ -1256,6 +1256,22 @@ enum Snapshot {
             return RoadmapView(project: "Commandem", model: m, preview: preview)
         }
 
+        // A chat deep link to a COMPLETED Mission. The selected item is one
+        // anchored live card above the compact done document; it must not enter
+        // the all-rows editor or duplicate the selected Mission in the document.
+        trace("21l-roadmap-done-focus")
+        shot("21l-roadmap-done-focus", into: dir, size: CGSize(width: 560, height: 720)) {
+            let done = (1...18).map { i in
+                RoadmapMission(title: "Shipped wave \(i): verified release evidence",
+                             status: "done", note: i == 14 ? "Opened from chat via Mission 14" : nil,
+                             campaign: nil)
+            }
+            let preview = RoadmapPreview(missions: done, passed: 8, total: 8,
+                                         failing: [], next: "No active Mission.")
+            return RoadmapView(project: "Commandem", model: m, preview: preview,
+                               previewSelect: 13)
+        }
+
         // The SELECTED-mission splice (overlap repro, owner screenshot 2026-09-03):
         // a mid-list open mission is pre-selected, so its live missionRow is spliced
         // BETWEEN two editorDocSegment documents whose missions carry long, wrapping

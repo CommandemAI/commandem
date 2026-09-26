@@ -1217,8 +1217,14 @@ struct RoadmapView: View {
 
     private func select(_ idx: Int) {
         selectedOpen = idx
-        withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
-            scrollProxy?.scrollTo(Self.anchorID(idx), anchor: .center)
+        // A completed Mission's focus row is mounted because of selectedOpen.
+        // Wait one main-loop turn before scrolling so that anchor exists; the
+        // old synchronous scroll targeted a row that the compact done document
+        // never mounted and silently did nothing.
+        DispatchQueue.main.async {
+            withAnimation(Motion.animation(.easeOut(duration: 0.22))) {
+                scrollProxy?.scrollTo(Self.anchorID(idx), anchor: .center)
+            }
         }
     }
 
@@ -2114,6 +2120,20 @@ struct RoadmapView: View {
                 idx.filter { missions[$0].status == "done" })
     }
 
+    /// A deep-linked completed Mission gets one live, anchored row while the
+    /// rest remain a document. This is the bounded counterpart to entering the
+    /// old "View details" mode, which can mount the entire archive.
+    static func focusedDoneIndex(_ missions: [RoadmapMission], selected: Int?) -> Int? {
+        guard let selected, missions.indices.contains(selected),
+              missions[selected].status == "done" else { return nil }
+        return selected
+    }
+
+    static func doneDocumentOrder(_ order: [Int], focused: Int?) -> [Int] {
+        guard let focused else { return order }
+        return order.filter { $0 != focused }
+    }
+
     /// The done document: pure + unit-pinned (RoadmapDoneDocTests). One line
     /// per mission; the stored 1-based number stays visible so the CLI address
     /// ("roadmap --set N") survives the compression.
@@ -2561,12 +2581,16 @@ struct RoadmapView: View {
                     // unless the session expand (showAllDone) or the persistent
                     // "always expanded" pref is on.
                     let doneOrder = Array(split.done.reversed())
+                    let focusedDone = Self.focusedDoneIndex(missions, selected: selectedOpen)
+                    let documentOrder = Self.doneDocumentOrder(doneOrder, focused: focusedDone)
                     let fullyExpanded = alwaysExpandDone || showAllDone
                     let cap = fullyExpanded ? Self.doneDocCap : Self.doneRecentCap
                     // Memoized; the cap is part of the key so expanding rebuilds.
                     let docPair = DocMemo.pair("roadmap.done",
-                                               key: Self.genKey(dataGen, 3, cap)) {
-                        Self.doneDocText(missions, order: doneOrder, cap: cap)
+                                               key: Self.genKey(
+                                                dataGen, 3,
+                                                Self.genKey(cap, 4, focusedDone ?? -1))) {
+                        Self.doneDocText(missions, order: documentOrder, cap: cap)
                     }
                     HStack(spacing: Space.sm) {
                         Text("Done (\(split.done.count))").font(.headline)
@@ -2594,6 +2618,10 @@ struct RoadmapView: View {
                             .help("Show each finished mission's notes and tasks (and rename, reopen, move or remove them)")
                     }
                     .padding(.top, Space.xs)
+                    if let focusedDone {
+                        missionRow(focusedDone)
+                            .id(Self.anchorID(focusedDone))
+                    }
                     Text(docPair.text)
                         .font(.callout)
                         // No .textSelection -- same SelectionOverlay mechanism

@@ -59,6 +59,10 @@ struct ChatPaneView: View {
     // graph). Part of chatKey so re-selecting the session a project is ALREADY
     // pinned to still counts as a change and actually reloads.
     @Binding var reloadNonce: Int
+    /// Window-owned navigation keeps pane composition intact when another pane
+    /// already shows the same project's Roadmap. Snapshot and isolated call
+    /// sites may omit it and use the legacy primary-state fallback.
+    var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)? = nil
 
     // Global chat-appearance prefs (Settings). @AppStorage so the
     // bubbles re-render the instant a pref changes.

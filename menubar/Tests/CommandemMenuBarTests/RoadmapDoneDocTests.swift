@@ -76,6 +76,28 @@ final class RoadmapDoneDocTests: XCTestCase {
         XCTAssertTrue(doc.text.runs.contains { $0.foregroundColor == StatusPalette.good },
                       "the checkmark carries the done color as an attribute run")
     }
+
+    func testDeepLinkedCompletedMissionGetsOneBoundedFocusRow() {
+        var missions = (1...585).map { mission("Mission \($0)", "done") }
+        missions[584] = mission("current work", "now")
+
+        let target = RoadmapView.focusedDoneIndex(missions, selected: 583)
+        XCTAssertEqual(target, 583, "commandem-roadmap://mission/584 is a 1-based reference")
+
+        let newestFirst = Array(missions.indices.filter { missions[$0].status == "done" }.reversed())
+        let document = RoadmapView.doneDocumentOrder(newestFirst, focused: target)
+        XCTAssertFalse(document.contains(583),
+                       "the one live focus row must not be duplicated in the compact document")
+        XCTAssertEqual(document.count, newestFirst.count - 1,
+                       "focusing one completed Mission must not expand or drop the archive")
+    }
+
+    func testOpenOrInvalidSelectionDoesNotCreateACompletedFocusRow() {
+        let missions = [mission("done", "done"), mission("active", "now")]
+        XCTAssertNil(RoadmapView.focusedDoneIndex(missions, selected: 1))
+        XCTAssertNil(RoadmapView.focusedDoneIndex(missions, selected: 99))
+        XCTAssertNil(RoadmapView.focusedDoneIndex(missions, selected: nil))
+    }
 }
 
 /// Contracts for the open-mission visibility fix (mission 170). The cap was a
