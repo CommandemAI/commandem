@@ -4,6 +4,18 @@ import SwiftUI
 /// Discovery remains authoritative for availability; this overlay only controls
 /// order, visibility, aliases, and extra IDs the user knows their account serves.
 struct AgentModelCatalogConfig: Codable, Equatable {
+    struct APIProfile: Codable, Equatable {
+        var name: String
+        var family: String
+        var models: [String]
+        var defaultModel: String
+
+        enum CodingKeys: String, CodingKey {
+            case name, family, models
+            case defaultModel = "default_model"
+        }
+    }
+
     struct Provider: Codable, Equatable {
         var modelOrder: [String] = []
         var hiddenModels: [String] = []
@@ -27,8 +39,9 @@ struct AgentModelCatalogConfig: Codable, Equatable {
     var agentOrder: [String] = []
     var hiddenAgents: [String] = []
     var providers: [String: Provider] = [:]
+    var apiProfiles: [APIProfile] = []
 
-    enum CodingKeys: String, CodingKey { case agentOrder, hiddenAgents, providers }
+    enum CodingKeys: String, CodingKey { case agentOrder, hiddenAgents, providers, apiProfiles }
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -36,6 +49,7 @@ struct AgentModelCatalogConfig: Codable, Equatable {
         agentOrder = try values.decodeIfPresent([String].self, forKey: .agentOrder) ?? []
         hiddenAgents = try values.decodeIfPresent([String].self, forKey: .hiddenAgents) ?? []
         providers = try values.decodeIfPresent([String: Provider].self, forKey: .providers) ?? [:]
+        apiProfiles = try values.decodeIfPresent([APIProfile].self, forKey: .apiProfiles) ?? []
     }
 }
 
@@ -59,6 +73,27 @@ enum AgentModelPreferences {
 
     static func orderedAgents(raw: String? = nil) -> [String] {
         ordered(decode(raw).agentOrder, over: ChatAgentPrefs.all)
+    }
+
+    static func apiAgentID(_ name: String) -> String { "api:\(name)" }
+
+    static func apiProfile(agent: String, raw: String? = nil) -> AgentModelCatalogConfig.APIProfile? {
+        guard agent.hasPrefix("api:") else { return nil }
+        let name = String(agent.dropFirst("api:".count))
+        return decode(raw).apiProfiles.first { $0.name == name }
+    }
+
+    static func apiAgentIDs(raw: String? = nil) -> [String] {
+        decode(raw).apiProfiles.map { apiAgentID($0.name) }
+    }
+
+    static func syncingAPIProfiles(_ profiles: [ProviderProfileWire], raw: String? = nil) -> String {
+        var config = decode(raw)
+        config.apiProfiles = profiles.map {
+            .init(name: $0.name, family: $0.family, models: $0.models,
+                  defaultModel: $0.defaultModel)
+        }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        return encode(config)
     }
 
     static func visibleAgents(raw: String? = nil, selected: String? = nil) -> [String] {

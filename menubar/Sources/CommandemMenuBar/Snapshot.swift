@@ -2901,6 +2901,20 @@ enum Snapshot {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
                                    initialAgent: "providers")
         }
+        let priorAgentModels = UserDefaults.standard.string(forKey: AgentModelPreferences.key)
+        UserDefaults.standard.set(
+            AgentModelPreferences.syncingAPIProfiles([.fixture], raw: priorAgentModels),
+            forKey: AgentModelPreferences.key)
+        trace("58d-api-provider-chat-picker")
+        shot("58d-api-provider-chat-picker", into: dir, size: CGSize(width: 620, height: 90)) {
+            ChatProviderPicker(agent: .constant("api:team-api"), model: .constant("default"),
+                               commandemPath: nil)
+        }
+        if let priorAgentModels {
+            UserDefaults.standard.set(priorAgentModels, forKey: AgentModelPreferences.key)
+        } else {
+            UserDefaults.standard.removeObject(forKey: AgentModelPreferences.key)
+        }
         trace("58b-antigravity-permissions")
         shot("58b-antigravity-permissions", into: dir, size: CGSize(width: 860, height: 680)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
