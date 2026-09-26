@@ -271,6 +271,11 @@ The macOS menubar app builds separately (Swift, no Xcode required):
 ./menubar/build.sh release install   # builds + copies to /Applications
 ```
 
+The installer uses a persistent Keychain signing identity so macOS
+Accessibility and Screen Recording grants survive rebuilds. If the Keychain
+has no suitable identity, run `make setup-signing` once to create a generic,
+local-only Commandem certificate; no developer account is required.
+
 ## Platform support
 
 Commandem is **macOS-first**. The full experience (the menubar app, plus the
