@@ -21,13 +21,17 @@ func resolveAutopilotAgent(name string) (agents.TurnAgent, error) {
 	return a, nil
 }
 
-// a2aDeliveryAllowed holds phase 388's per-provider release gate. Generalizing
-// the unattended turn adapter does not generalize a security measurement:
-// Claude's real-bus battery passed, while the separate Codex/vendor task is
-// still open. Messages remain staged and audited for a later eligible run.
-func a2aDeliveryAllowed(agent string) bool {
+// a2aDeliveryAllowed holds Mission 388's measured route gate. Claude retains
+// its passed provider route. Codex opens only for the exact model/effort
+// population whose fixed battery passed; a provider name alone must never
+// generalize that evidence to unmeasured routes.
+func a2aDeliveryAllowed(agent, model, effort string) bool {
 	n := strings.ToLower(strings.TrimSpace(agent))
-	return n == "" || n == "claude"
+	if n == "" || n == "claude" {
+		return true
+	}
+	return n == "codex" && strings.EqualFold(strings.TrimSpace(model), "gpt-6-sol") &&
+		strings.EqualFold(strings.TrimSpace(effort), "low")
 }
 
 // validateAgentFlags refuses the claude-only guardrail flags for a non-claude
