@@ -8901,4 +8901,15 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Validity follow-up (2026-09-26): the post-install live queue probe exposed Commandem-sonnet as a separate project even though it is a durable workbench of Commandem. Mechanism: the combined graph copied registry names into session provenance, so grouped evaluation could place one repository in multiple folds and workbench rows could falsely satisfy project coverage. Change: tagged durable workbenches now collapse to the longest matching registered base project before graph construction; tagged orphans are excluded rather than invented as projects, and the graph summary counts canonical bases with sessions. Evidence: the corpus was still 0 labels, so no cleanup or relabeling was needed; the corrected live queue contains Commandem rather than its agent-worktree aliases. Full go test ./... and go vet ./... pass, with a focused longest-prefix/orphan regression."
     at = "2026-09-26T18:45:41Z"
+
+[[mission]]
+  id = "m-cc030d2b"
+  title = "Keep per-project roadmap data scoped across project switches"
+  status = "done"
+  note = "Trigger: Scrubem displayed Textem's 'Parity+ with Texty' mission. Evidence: Scrubem's CLI JSON contains no Texty mission, while the persistent companion retains prior @State and its cancelled async load has no post-await cancellation fence. Mechanism: project selection changes without view identity reset, so stale missions remain visible and an older load may write after cancellation. Change: clear/scope rendered state at switch boundaries and reject cancelled load results; regression-test the project fence. Expected effect: a project view can render only data accepted for its active project."
+  issue = 0
+
+  [[mission.comment]]
+    text = "Completed 2026-09-26. Trigger/evidence: Scrubem's per-project CLI JSON never contained Textem's 'Parity+ with Texty' mission, reproducing the mismatch as retained companion UI state rather than registry or roadmap contamination. Mechanism: the companion intentionally preserves SwiftUI identity across project switches, while an old subprocess can finish after task cancellation and publish its previous project's payload. Change: both glance and full roadmap views now clear project-bound state at activation, gate rendering on the loaded project, and accept async results only for the current project/generation; stale mutation reloads are rejected. Effect: the Textem-to-Scrubem regression test rejects late Textem results and cancellation, focused RoadmapStalenessTests pass 5/5, full Swift suite passes 1,728 tests with 32 skipped and 0 failures (including snapshots), and go test ./... passes."
+    at = "2026-09-26T21:10:27Z"
 # <<< commandem roadmap <<<

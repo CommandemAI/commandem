@@ -1,5 +1,39 @@
 import SwiftUI
 
+/// Rejects roadmap reads that no longer belong to the selected project.
+///
+/// The companion deliberately keeps one SwiftUI identity across project
+/// switches (remounting it made switching measurably slower), so cancellation
+/// is the boundary between two projects. A subprocess may still finish after
+/// its task is cancelled, though. The generation makes that late result
+/// harmless, and also makes two overlapping reloads of one project last-write
+/// wins.
+struct RoadmapLoadFence: Equatable {
+    struct Request: Equatable {
+        let project: String
+        let generation: UInt64
+    }
+
+    private(set) var activeProject: String?
+    private var generation: UInt64 = 0
+
+    mutating func activate(_ project: String) -> Request {
+        activeProject = project
+        generation &+= 1
+        return Request(project: project, generation: generation)
+    }
+
+    mutating func request(for project: String) -> Request? {
+        guard activeProject == project else { return nil }
+        generation &+= 1
+        return Request(project: project, generation: generation)
+    }
+
+    func accepts(_ request: Request, cancelled: Bool = false) -> Bool {
+        !cancelled && activeProject == request.project && generation == request.generation
+    }
+}
+
 // RoadmapView is the per-project roadmap: an ordered, editable list of missions
 // (the managed [[mission]] block in the project's commandem.toml), an engineering-
 // health strip (the opinionated best-practices surface: tests / lint / pre-commit
@@ -817,6 +851,8 @@ struct RoadmapGlanceView: View {
     @State private var nextAction = ""
     @State private var loading = true
     @State private var loadError: String?
+    @State private var loadedProject: String?
+    @State private var loadFence = RoadmapLoadFence()
     /// Same maintained index as the full pane: bumped where data is ASSIGNED,
     /// so the document memo is keyed in O(1) rather than by re-hashing every
     /// mission on every render.
@@ -866,12 +902,25 @@ struct RoadmapGlanceView: View {
     /// Re-read after a mutation, invalidating the shared cache so the full
     /// editor sees the change if it is opened next.
     private func refresh() async {
-        RoadmapView.roadmapCache.invalidate(project)
+        guard let request = loadFence.request(for: project) else { return }
+        RoadmapView.roadmapCache.invalidate(request.project)
+        await load(request)
+    }
+
+    private func load(_ request: RoadmapLoadFence.Request, useCache: Bool = false) async {
+        if useCache, let hit = RoadmapView.roadmapCache.cached(request.project) {
+            guard loadFence.accepts(request, cancelled: Task.isCancelled) else { return }
+            apply(hit.value, project: request.project)
+            loading = false
+            if hit.fresh { return }
+        }
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["roadmap", project, "--json"])
-        loading = false
+                                            ["roadmap", request.project, "--json"])
+        guard loadFence.accepts(request, cancelled: Task.isCancelled) else { return }
         guard r.ok else {
             loadError = RoadmapPayload.readFailure(r.combined)
+            loadedProject = request.project
+            loading = false
             return
         }
         let decoded: RoadmapPayload
@@ -879,13 +928,37 @@ struct RoadmapGlanceView: View {
             decoded = try RoadmapPayload.decodeCLIOutput(r.output)
         } catch {
             loadError = RoadmapPayload.decodeFailure(error)
+            loadedProject = request.project
+            loading = false
             return
         }
         loadError = nil
-        RoadmapView.roadmapCache.set(project, decoded)
+        RoadmapView.roadmapCache.set(request.project, decoded)
+        apply(decoded, project: request.project)
+        loading = false
+    }
+
+    private func apply(_ decoded: RoadmapPayload, project: String) {
+        loadedProject = project
         if missions != decoded.missions { missions = decoded.missions; dataGen &+= 1 }
         let ms = decoded.campaigns ?? []
         if campaigns != ms { campaigns = ms; dataGen &+= 1 }
+        let next = (decoded.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        if nextAction != next { nextAction = next; dataGen &+= 1 }
+    }
+
+    private func beginProject(_ project: String) -> RoadmapLoadFence.Request {
+        let request = loadFence.activate(project)
+        loadedProject = nil
+        missions = []
+        campaigns = []
+        nextAction = ""
+        loadError = nil
+        loading = true
+        newMission = ""
+        adding = false
+        dataGen &+= 1
+        return request
     }
 
     var body: some View {
@@ -918,7 +991,7 @@ struct RoadmapGlanceView: View {
                     .font(.caption2).foregroundStyle(.orange)
                     .lineLimit(3)
             }
-            if loading && missions.isEmpty {
+            if loadedProject != project || (loading && missions.isEmpty) {
                 ProgressView().controlSize(.small)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, Space.md)
@@ -1001,44 +1074,17 @@ struct RoadmapGlanceView: View {
             }
         }
         .task(id: project) {
-            loadError = nil
+            let request = beginProject(project)
             if let preview {
                 missions = preview.missions
                 campaigns = preview.campaigns
                 dataGen &+= 1
                 nextAction = preview.next
+                loadedProject = project
                 loading = false
                 return
             }
-            if let hit = RoadmapView.roadmapCache.cached(project) {
-                missions = hit.value.missions
-                campaigns = hit.value.campaigns ?? []
-                dataGen &+= 1
-                nextAction = (hit.value.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-                loading = false
-                if hit.fresh { return }
-            }
-            let r = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                                ["roadmap", project, "--json"])
-            loading = false
-            guard r.ok else {
-                loadError = RoadmapPayload.readFailure(r.combined)
-                return
-            }
-            let decoded: RoadmapPayload
-            do {
-                decoded = try RoadmapPayload.decodeCLIOutput(r.output)
-            } catch {
-                loadError = RoadmapPayload.decodeFailure(error)
-                return
-            }
-            loadError = nil
-            RoadmapView.roadmapCache.set(project, decoded)
-            if missions != decoded.missions { missions = decoded.missions }
-            let ms = decoded.campaigns ?? []
-            if campaigns != ms { campaigns = ms }
-            let next = (decoded.next ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            if nextAction != next { nextAction = next }
+            await load(request, useCache: true)
         }
     }
 }
@@ -1256,6 +1302,8 @@ struct RoadmapView: View {
     @State private var loading = true
     @State private var noManifest = false
     @State private var loadError: String?
+    @State private var loadedProject: String?
+    @State private var loadFence = RoadmapLoadFence()
     @State private var newTitle = ""
     @State private var busy = false
     @State private var taskDrafts: [Int: String] = [:]   // per-mission "add task" drafts
@@ -1376,6 +1424,7 @@ struct RoadmapView: View {
             }
         }
         .task(id: project) {
+            let request = beginProject(project)
             if let preview {
                 missions = preview.missions
                 campaigns = preview.campaigns
@@ -1384,6 +1433,7 @@ struct RoadmapView: View {
                                        failing: preview.failing)
                 if let dc = preview.docContent { doc = RoadmapDoc(path: "ROADMAP.md", content: dc) }
                 selectedOpen = previewSelect
+                loadedProject = project
                 loading = false
                 return
             }
@@ -1392,10 +1442,7 @@ struct RoadmapView: View {
             // cost). This view persists instead; .task(id: project) reloads the
             // data. Reset the transient per-project drafts here so they don't
             // carry over from the previous project (what .id gave for free).
-            newTitle = ""
-            newCampaign = ""
-            taskDrafts = [:]
-            await reload(useCache: true)
+            await reload(useCache: true, request: request)
         }
     }
 
@@ -1423,7 +1470,7 @@ struct RoadmapView: View {
     }
 
     @ViewBuilder private var content: some View {
-        if loading {
+        if loadedProject != project || loading {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if noManifest {
             noManifestView
@@ -3300,19 +3347,30 @@ struct RoadmapView: View {
         await CommandemExec.capture(commandemPath: model.commandemPath, args)
     }
 
-    private func reload(useCache: Bool = false) async {
+    private func reload(useCache: Bool = false,
+                        request initialRequest: RoadmapLoadFence.Request? = nil) async {
+        let request: RoadmapLoadFence.Request
+        if let initialRequest {
+            guard loadFence.accepts(initialRequest, cancelled: Task.isCancelled) else { return }
+            request = initialRequest
+        } else {
+            guard let next = loadFence.request(for: project) else { return }
+            request = next
+        }
         loadError = nil
         // Instant paint on remount: serve the cached roadmap (+ cached health)
         // and, if still fresh, skip the refetch entirely. Mutations pass
         // useCache: false so they always reflect the just-written change.
-        if useCache, let hit = Self.roadmapCache.cached(project) {
-            applyPayload(hit.value)
+        if useCache, let hit = Self.roadmapCache.cached(request.project) {
+            guard loadFence.accepts(request, cancelled: Task.isCancelled) else { return }
+            applyPayload(hit.value, project: request.project)
             noManifest = false
             loading = false
-            if let h = Self.healthCache.cached(project) { health = h.value }
+            if let h = Self.healthCache.cached(request.project) { health = h.value }
             if hit.fresh { return }
         }
-        let r = await run(["roadmap", project, "--json"])
+        let r = await run(["roadmap", request.project, "--json"])
+        guard loadFence.accepts(request, cancelled: Task.isCancelled) else { return }
         if !r.ok {
             // The verb errors when there's no manifest -- treat that as the
             // friendly empty state, not a hard error. Match only the CLI's
@@ -3325,23 +3383,25 @@ struct RoadmapView: View {
             } else {
                 loadError = RoadmapPayload.readFailure(r.combined)
             }
+            loadedProject = request.project
             loading = false
             return
         }
         noManifest = false
         do {
             let decoded = try RoadmapPayload.decodeCLIOutput(r.output)
-            applyPayload(decoded)
-            Self.roadmapCache.set(project, decoded)
+            applyPayload(decoded, project: request.project)
+            Self.roadmapCache.set(request.project, decoded)
             loadError = nil
         } catch {
             // Never translate a transport/schema failure into an empty
             // roadmap. Keep any cached/visible data and name the failed read;
             // commandem.toml was not changed by this path.
             loadError = RoadmapPayload.decodeFailure(error)
+            loadedProject = request.project
         }
         loading = false
-        await loadHealth()
+        await loadHealth(request)
     }
 
     // applyPayload copies a decoded roadmap into the view state -- but ONLY
@@ -3353,7 +3413,8 @@ struct RoadmapView: View {
     // transaction is running (the wedge's was a composer keystroke;
     // MissionTitleField x23 in the census was this reload's re-render). An
     // unchanged roadmap must cost nothing.
-    private func applyPayload(_ p: RoadmapPayload) {
+    private func applyPayload(_ p: RoadmapPayload, project: String) {
+        loadedProject = project
         // BUMP THE GENERATION, or nothing you fetched reaches the screen.
         //
         // `dataGen` is the document memo's key (genKey/editorKey). This
@@ -3374,21 +3435,61 @@ struct RoadmapView: View {
         if changed { dataGen &+= 1 }
     }
 
-    private func loadHealth() async {
+    private func loadHealth(_ request: RoadmapLoadFence.Request) async {
         // Health is the expensive audit; serve it from a longer-TTL cache so a
         // mission edit (or a tab re-open) doesn't re-run it every time. It
         // self-corrects within the fresh window; the header Reload forces it.
-        if let hit = Self.healthCache.cached(project) {
+        if let hit = Self.healthCache.cached(request.project) {
+            guard loadFence.accepts(request, cancelled: Task.isCancelled) else { return }
             health = hit.value
             if hit.fresh { return }
         }
-        let r = await run(["health", project, "--json"])
+        let r = await run(["health", request.project, "--json"])
+        guard loadFence.accepts(request, cancelled: Task.isCancelled) else { return }
         guard r.ok, let data = r.output.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(HealthPayload.self, from: data),
               let p = decoded.projects.first else { return }
         let summary = HealthSummary(p)
         health = summary
-        Self.healthCache.set(project, summary)
+        Self.healthCache.set(request.project, summary)
+    }
+
+    private func beginProject(_ project: String) -> RoadmapLoadFence.Request {
+        let request = loadFence.activate(project)
+        loadedProject = nil
+        missions = []
+        campaigns = []
+        nextAction = ""
+        health = nil
+        doc = nil
+        loadError = nil
+        noManifest = false
+        loading = true
+        busy = false
+        selectedOpen = nil
+        editingTitleIdx = nil
+        supportsPickerFor = nil
+        duePickerFor = nil
+        detailMission = nil
+        detailCampaign = nil
+        pendingDeleteMission = nil
+        pendingPromoteMission = nil
+        pendingDeleteCampaign = nil
+        suggestion = nil
+        suggesting = false
+        syncStatus = ""
+        newTitle = ""
+        newCampaign = ""
+        taskDrafts = [:]
+        commentDrafts = [:]
+        dueDrafts = [:]
+        expandedNotes = []
+        showAllMissions = false
+        showAllDone = false
+        editDone = false
+        docExpanded = false
+        dataGen &+= 1
+        return request
     }
 
     private func addMission() async {
