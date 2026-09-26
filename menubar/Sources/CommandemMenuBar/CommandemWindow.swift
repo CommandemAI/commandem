@@ -177,6 +177,106 @@ struct CommandemWindowView: View {
     // commandem.lastTab). Replaces a plain @State, which reset to nil every launch.
     @SceneStorage("commandem.selectedProject") private var selection: String?
 
+    // One per-property observable boundary for the main window's persisted
+    // preferences. Dotted @AppStorage keys globally invalidate their owner on
+    // every defaults write; WindowPreferences compares first and publishes only
+    // the key that actually changed.
+    @State private var windowPreferences = WindowPreferences()
+
+    private var lastSelectionRaw: String {
+        get { windowPreferences.lastSelectionRaw }
+        nonmutating set { windowPreferences.lastSelectionRaw = newValue }
+    }
+    private var sidebarSingleClick: String {
+        get { windowPreferences.sidebarSingleClick }
+        nonmutating set { windowPreferences.sidebarSingleClick = newValue }
+    }
+    private var sidebarDoubleClick: String {
+        get { windowPreferences.sidebarDoubleClick }
+        nonmutating set { windowPreferences.sidebarDoubleClick = newValue }
+    }
+    private var lastSecondaryRaw: String {
+        get { windowPreferences.lastSecondaryRaw }
+        nonmutating set { windowPreferences.lastSecondaryRaw = newValue }
+    }
+    private var roadmapCompanionHidden: Bool {
+        get { windowPreferences.roadmapCompanionHidden }
+        nonmutating set { windowPreferences.roadmapCompanionHidden = newValue }
+    }
+    private var companionExpectedRaw: String {
+        get { windowPreferences.companionExpectedRaw }
+        nonmutating set { windowPreferences.companionExpectedRaw = newValue }
+    }
+    private var sidebarCollapsed: Bool {
+        get { windowPreferences.sidebarCollapsed }
+        nonmutating set { windowPreferences.sidebarCollapsed = newValue }
+    }
+    private var dualPaneDefault: Bool {
+        get { windowPreferences.dualPaneDefault }
+        nonmutating set { windowPreferences.dualPaneDefault = newValue }
+    }
+    private var simpleLayoutPref: Bool {
+        get { windowPreferences.simpleLayoutPref }
+        nonmutating set { windowPreferences.simpleLayoutPref = newValue }
+    }
+    private var defaultSecondPane: String {
+        get { windowPreferences.defaultSecondPane }
+        nonmutating set { windowPreferences.defaultSecondPane = newValue }
+    }
+    private var hiddenRaw: String {
+        get { windowPreferences.hiddenRaw }
+        nonmutating set { windowPreferences.hiddenRaw = newValue }
+    }
+    private var lastProject: String {
+        get { windowPreferences.lastProject }
+        nonmutating set { windowPreferences.lastProject = newValue }
+    }
+    private var pinnedRaw: String {
+        get { windowPreferences.pinnedRaw }
+        nonmutating set { windowPreferences.pinnedRaw = newValue }
+    }
+    private var sortRaw: String {
+        get { windowPreferences.sortRaw }
+        nonmutating set { windowPreferences.sortRaw = newValue }
+    }
+    private var sidebarStatusRaw: String {
+        get { windowPreferences.sidebarStatusRaw }
+        nonmutating set { windowPreferences.sidebarStatusRaw = newValue }
+    }
+    private var sidebarGroup: String {
+        get { windowPreferences.sidebarGroup }
+        nonmutating set { windowPreferences.sidebarGroup = newValue }
+    }
+    private var sidebarShowInfra: Bool {
+        get { windowPreferences.sidebarShowInfra }
+        nonmutating set { windowPreferences.sidebarShowInfra = newValue }
+    }
+    private var paneSplit: Double {
+        get { windowPreferences.paneSplit }
+        nonmutating set { windowPreferences.paneSplit = newValue }
+    }
+    private var paneSplitVertical: Bool {
+        get { windowPreferences.paneSplitVertical }
+        nonmutating set { windowPreferences.paneSplitVertical = newValue }
+    }
+    private var focusGroup: String {
+        get { windowPreferences.focusGroup }
+        nonmutating set { windowPreferences.focusGroup = newValue }
+    }
+    private var hostAccentName: String {
+        get { windowPreferences.hostAccentName }
+        nonmutating set { windowPreferences.hostAccentName = newValue }
+    }
+    private var hostThemeGen: Int {
+        get { windowPreferences.hostThemeGen }
+        nonmutating set { windowPreferences.hostThemeGen = newValue }
+    }
+
+    private func preferenceBinding<Value>(_ keyPath: ReferenceWritableKeyPath<WindowPreferences, Value>) -> Binding<Value> {
+        Binding(get: { windowPreferences[keyPath: keyPath] },
+                set: { windowPreferences[keyPath: keyPath] = $0 })
+    }
+
     /// Every project in the order the sidebar PAINTS them, flattened across
     /// whatever grouping is active. Arrow navigation has to follow what the
     /// eye sees, not the unsorted model order -- otherwise "next" jumps
@@ -223,7 +323,6 @@ struct CommandemWindowView: View {
     // mirror is the fallback restore (applied in restoreOrDefaultPanes once
     // projects load), completing resume-like-last-session together with chat
     // auto-resume + composer focus. Home stays one click away.
-    @AppStorage("commandem.lastSelection") private var lastSelectionRaw = ""
     // Sidebar click actions (Settings -> Layout). "open" = select only, keep the
     // project's last-used tab; a tab name jumps there; "sidebar-files" turns the
     // SIDEBAR into the selected project's file browser (files open in the second
@@ -232,8 +331,6 @@ struct CommandemWindowView: View {
     // sidebar the project's files menu (2026-08-28), which is what "open its
     // files view" meant (NOT the detail Files tab, the earlier misread). Both
     // declarations of a key MUST share this default (SettingsWindow mirrors it).
-    @AppStorage("commandem.sidebarSingleClick") private var sidebarSingleClick = "open"
-    @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "sidebar-files"
     @State private var dropTargeted = false
     // Secondary pane: when non-nil, the detail area splits horizontally
     // and renders the secondary project alongside the primary. The
@@ -257,7 +354,6 @@ struct CommandemWindowView: View {
     @State private var secondPaneFollowsSelection = true
     // Persisted encoding of secondaryContent so the exact 2nd-pane composition
     // survives a relaunch (restored once projects load; see restoreSecondaryContent).
-    @AppStorage("commandem.lastSecondary") private var lastSecondaryRaw = ""
     // Named workspaces (customizable-surfaces phase): saved window
     // compositions -- project, tab, second pane, split direction -- applied
     // from the palette. Stored as a [name: encoded] dict in defaults.
@@ -270,12 +366,10 @@ struct CommandemWindowView: View {
     // companion). Dismissable via the roadmap pane's × or the title-bar map
     // toggle; an explicit secondaryContent always wins. PERSISTED, so a dismissed
     // companion (single-pane layout) is restored on relaunch too.
-    @AppStorage("commandem.roadmapCompanionHidden") private var roadmapCompanionHidden = false
     // The project whose roadmap companion was LIVE last time this window ran
     // ("" = none). Written when launch settles and on selection changes (never
     // per keystroke); read at the NEXT launch to predict the split geometry
     // before any stream data exists. See LaunchPaneReservation.
-    @AppStorage("commandem.companionExpected") private var companionExpectedRaw = ""
     // First-frame split reservation: latched at init from prefs alone, so the
     // window paints its FINAL one-vs-two-pane geometry on frame 1 instead of
     // visibly re-splitting when the companion mounts at launch-settle (+4s) or
@@ -296,16 +390,13 @@ struct CommandemWindowView: View {
     // PERSISTED across relaunch. The compact state keeps a narrow avatar/status
     // rail visible instead of removing project navigation altogether; that rail
     // is the low-risk foundation for the activity destinations in phase 109.
-    @AppStorage("commandem.sidebarCollapsed") private var sidebarCollapsed = false
     // Default the window to two panes: on launch (per session) the second pane
     // opens on the current project's Diff -- the review split -- unless the user
     // turned it off or already has a second pane. Toggle lives in the View menu.
-    @AppStorage("commandem.dualPaneDefault") private var dualPaneDefault = true
     /// SIMPLE LAYOUT (phase 169): flatten the detail area to a single pane.
     /// Default OFF; COMMANDEM_SIMPLE_LAYOUT=1 forces it on (the env wins, so
     /// the owner can get relief without touching Settings, and a field bisect
     /// can be armed from a launch command). See detailPanes.
-    @AppStorage("commandem.simpleLayout") private var simpleLayoutPref = false
     private var simpleLayout: Bool {
         if ProcessInfo.processInfo.commandemEnv("SIMPLE_LAYOUT") == "1" { return true }
         return simpleLayoutPref
@@ -313,7 +404,6 @@ struct CommandemWindowView: View {
     // What the auto-opened second pane shows by default: "project" (the current
     // project's normal detail pane with its own toolbar/tab state), "roadmap"
     // (the tab-less companion), "diff" (the review split), or "none".
-    @AppStorage("commandem.defaultSecondPane") private var defaultSecondPane = SecondPanePreference.defaultMode
     @State private var didDefaultPanes = false
     @State private var showingAdd = false
     @State private var showGuidedNew = false
@@ -406,18 +496,11 @@ struct CommandemWindowView: View {
     @State private var tagEditProject: String?
     @State private var tagEditText = ""
     @State private var filter: SidebarFilter = .all
-    @AppStorage("commandem.hiddenProjects") private var hiddenRaw = ""
-    @AppStorage("commandem.lastProject") private var lastProject = ""
-    @AppStorage("commandem.pinnedProjects") private var pinnedRaw = ""
-    @AppStorage("commandem.sortMode") private var sortRaw = "name"
     // What the sidebar row's status line shows: "action" (last performed
     // action + recency), "recency", "git" (the legacy ahead/behind/dirty), or
     // "branch". User-chosen via Sidebar options -> Row status.
-    @AppStorage("commandem.sidebarStatus") private var sidebarStatusRaw = "action"
-    @AppStorage("commandem.sidebarGroup") private var sidebarGroup = "status"
     /// Settings > Sidebar: show agent workbenches and research fixtures as
     /// ordinary rows (default off -- see SidebarTree.rowHidden).
-    @AppStorage("commandem.sidebarShowInfra") private var sidebarShowInfra = false
     // The VS Code-style activity destination. Persisted manually (rather than
     // another @AppStorage subscription on this expensive window body) whenever
     // the user selects an icon. `sidebarCollapsed` owns panel visibility; the
@@ -425,14 +508,11 @@ struct CommandemWindowView: View {
     @State private var sidebarActivity = SidebarActivityPrefs.current
     // Persisted divider fraction for the two detail panes (first pane's share):
     // defaults to an even 50/50 split and remembers a resize.
-    @AppStorage("commandem.paneSplit") private var paneSplit = 0.5
     // Pane-split orientation preference: false = side by side (default, vertical
     // divider), true = stacked top/bottom (horizontal divider). Toggle lives in
     // the title bar's "more" menu.
-    @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     // Single-group focus: when non-empty, the sidebar shows only this
     // group's projects (across every sidebar mode). "" = all groups.
-    @AppStorage("commandem.focusGroup") private var focusGroup = ""
     // Customizable keyboard shortcuts (acting on the selected project) are read
     // from UserDefaults DIRECTLY at the use site, NOT via a stored property:
     // keybindings change rarely, so they must not subscribe this window's
@@ -1119,7 +1199,7 @@ struct CommandemWindowView: View {
         // by default, stacked top/bottom when the user prefers it.
         let companion = roadmapCompanionProject
         DraggableSplit(axis: paneSplitVertical ? .vertical : .horizontal,
-                       fraction: $paneSplit,
+                       fraction: preferenceBinding(\.paneSplit),
                        // launchReserveSecondPane keeps the split OPEN from the
                        // first frame when prefs predict a second pane, so the
                        // real content (companion at launch-settle, pin at first
@@ -1494,8 +1574,6 @@ struct CommandemWindowView: View {
     // CommandemApp.themeAccent; @AppStorage keeps it live on a theme change.
     // colorScheme needs no such bridge: .preferredColorScheme sets the
     // window's NSAppearance, which a nested NSHostingView inherits via AppKit.
-    @AppStorage(ThemePrefs.accentKey) private var hostAccentName = "system"
-    @AppStorage(ThemeStore.generationKey) private var hostThemeGen = 0
     private var hostAccent: Color? {
         _ = hostThemeGen  // re-derive when a theme is imported/activated
         if let t = ThemeStore.current { return Color(hex: t.accent) }
@@ -1950,7 +2028,7 @@ struct CommandemWindowView: View {
                     Label(selectMode ? "Done selecting" : "Select projects…", systemImage: "checkmark.circle")
                 }
                 Divider()
-                Toggle("Open in two panes by default", isOn: $dualPaneDefault)
+                Toggle("Open in two panes by default", isOn: preferenceBinding(\.dualPaneDefault))
                 // Every Picker in this menu is .inline. A DEFAULT-styled
                 // Picker inside a Menu is an NSPopUpButton
                 // (AppKitPopUpAdaptor), and a Menu builds its content
@@ -2196,7 +2274,7 @@ struct CommandemWindowView: View {
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
-                Toggle(isOn: $paneSplitVertical) {
+                Toggle(isOn: preferenceBinding(\.paneSplitVertical)) {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
                 }
                 Divider()

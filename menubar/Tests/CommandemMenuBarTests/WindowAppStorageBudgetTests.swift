@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import CommandemMenuBar
 
-/// A BUDGET on how many @AppStorage properties the window view may hold.
+/// The main window must own no direct @AppStorage properties.
 ///
 /// @AppStorage observes UserDefaults' GLOBAL didChangeNotification, so a write
 /// to ANY key invalidates EVERY @AppStorage property in a view. That makes
@@ -17,11 +17,9 @@ import XCTest
 /// STRUCTURE is untouched, so the next frequent writer costs the same again
 /// and nothing goes red when someone adds one.
 ///
-/// This is the interim guard until the window stops reading defaults directly
-/// (a settings holder that publishes per key). It cannot stop a bad writer --
-/// only make the exposure's GROWTH visible, which is the half a test can hold.
-/// Reducing the count is always fine; raising it is a deliberate decision that
-/// should be made in the open, with this comment read first.
+/// Mission 276 replaced the interim count budget with WindowPreferences, which
+/// compares values before publishing. Direct wrappers here would restore the
+/// global invalidation class, so the stable budget is zero.
 final class WindowAppStorageBudgetTests: XCTestCase {
 
     /// Counted from the source rather than by reflection: @AppStorage is a
@@ -31,14 +29,13 @@ final class WindowAppStorageBudgetTests: XCTestCase {
     /// thing being budgeted anyway.
     func testWindowViewAppStorageCountStaysWithinBudget() throws {
         let src = try Self.windowSource()
-        let count = src.components(separatedBy: "@AppStorage").count - 1
-        // The budget is TODAY'S count, deliberately: this is a ratchet, not a
-        // target. It exists to make growth a conversation.
-        XCTAssertLessThanOrEqual(count, 25,
-            "CommandemWindowView gained an @AppStorage property (now \(count)). Each one "
-            + "subscribes the app's most expensive body to EVERY defaults write in the "
-            + "app -- see this file's doc and the 2026-08-19 chatLastRead incident. If "
-            + "this is intentional, raise the budget in the same commit and say why.")
+        let count = src.split(separator: "\n").filter {
+            $0.trimmingCharacters(in: .whitespaces).hasPrefix("@AppStorage")
+        }.count
+        XCTAssertEqual(count, 0,
+            "CommandemWindowView regained \(count) direct @AppStorage declaration(s). "
+            + "Route persisted window state through WindowPreferences so an unrelated "
+            + "defaults write cannot invalidate the app's most expensive body.")
     }
 
     /// The paired half: the incident was a WRITE on a per-message path. A test
