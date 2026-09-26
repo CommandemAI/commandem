@@ -85,6 +85,35 @@ enum CommandemSessions {
                                   allAccounts: allAccounts))
     }
 
+    // The picker is a stale-while-revalidate surface. A pane that already has
+    // a truthful inventory must not flash empty merely because its background
+    // refresh has started, while a provider/account switch must never keep the
+    // previous identity's rows on screen. Expose the cache's last good value so
+    // the view can seed the requested identity synchronously before shelling
+    // the CLI.
+    static func cachedList(commandemPath: String?, project: String, agent: String,
+                           account: String = "default", workbench: Bool = false,
+                           allAccounts: Bool = false) -> [SessionInfo]? {
+        let key = cacheKey(commandemPath: commandemPath, project: project,
+                           agent: agent, account: account, workbench: workbench,
+                           allAccounts: allAccounts)
+        return cache.cached(key)?.value
+    }
+
+    // Pure presentation reducers used by ChatPaneView and pinned directly by
+    // tests. nil means transport/decode failure and therefore carries no new
+    // truth; [] is a successful inventory proving there are no sessions.
+    static func visibleAtRefreshStart(current: [SessionInfo], currentKey: String,
+                                      requestedKey: String,
+                                      cachedForRequestedKey: [SessionInfo]?) -> [SessionInfo] {
+        currentKey == requestedKey ? current : (cachedForRequestedKey ?? [])
+    }
+
+    static func visibleAfterRefresh(current: [SessionInfo],
+                                    loaded: [SessionInfo]?) -> [SessionInfo] {
+        loaded ?? current
+    }
+
     static func list(commandemPath: String?, project: String, agent: String = "claude",
                      account: String = "default", workbench: Bool = false,
                      allAccounts: Bool = false) async -> [SessionInfo]? {

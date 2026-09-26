@@ -163,6 +163,10 @@ struct ChatPaneView: View {
     // outlives this view) so an async drop/paste completion can't be
     // lost on a tab switch. Accessed as chat.pendingImages below.
     @State var sessions: [CommandemSessions.SessionInfo] = []
+    // Identity that owns `sessions`. The pane survives provider/project
+    // rebinds, so the rows need their own provenance; otherwise retaining rows
+    // during a refresh can briefly present Claude history in a Codex menu.
+    @State private var sessionsIdentity = ""
     @State var agentAccount = "default"
     @State var agentAccounts: [AgentAccountProfiles.Account] = [.init(name: "default", managed: false)]
     // A Profile choice made during a live turn applies at the first idle edge.
@@ -250,14 +254,35 @@ struct ChatPaneView: View {
                                       preferenceKey: activeSessionPreferenceKey)
     }
 
-    var sessionLabel: String {
-        if privacyMode.usesEphemeralRetention { return privacyMode.label }
+    static func providerSafeSessionLabel(agent: String, pick: SessionPick,
+                                         effectiveResume: String?) -> String {
         switch pick {
         case .auto: return "Most recent"
         case .fresh: return "New conversation"
-        case .resume(let id): return "Session " + id.prefix(8)
-        case .providerResume(let provider, let id): return "\(ChatAgentPrefs.label(provider)) session " + id.prefix(8)
+        case .resume(let id):
+            // Legacy unqualified picks belong to Claude. If one survives a
+            // provider transition, effectiveResume already refuses to send it
+            // to the other provider; keep the header equally truthful.
+            guard agent == "claude" else {
+                return effectiveResume.map {
+                    "\(ChatAgentPrefs.label(agent)) session " + $0.prefix(8)
+                } ?? "Most recent"
+            }
+            return "Session " + id.prefix(8)
+        case .providerResume(let provider, let id):
+            guard provider == agent else {
+                return effectiveResume.map {
+                    "\(ChatAgentPrefs.label(agent)) session " + $0.prefix(8)
+                } ?? "Most recent"
+            }
+            return "\(ChatAgentPrefs.label(provider)) session " + id.prefix(8)
         }
+    }
+
+    var sessionLabel: String {
+        if privacyMode.usesEphemeralRetention { return privacyMode.label }
+        return Self.providerSafeSessionLabel(agent: chatAgent, pick: pick,
+                                             effectiveResume: effectiveResume)
     }
 
     // Identity of the conversation this pane drives. Must be
@@ -1119,44 +1144,63 @@ struct ChatPaneView: View {
             if pendingAgentHandoff?.targetAgent == chatAgent { pendingAgentHandoff = nil }
         }
         .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: chatAgent, account: agentAccount, workbench: chatWorkbench)) {
-            sessions = []
+            let requestedAgent = chatAgent
+            let requestedAccount = agentAccount
+            let requestedWorkbench = chatWorkbench
+            let requestedPreferenceKey = activeSessionPreferenceKey
+            let requestedKey = CommandemSessions.cacheKey(
+                commandemPath: model.commandemPath, project: project,
+                agent: requestedAgent, account: requestedAccount,
+                workbench: requestedWorkbench)
+            let cached = CommandemSessions.cachedList(
+                commandemPath: model.commandemPath, project: project,
+                agent: requestedAgent, account: requestedAccount,
+                workbench: requestedWorkbench)
+            sessions = CommandemSessions.visibleAtRefreshStart(
+                current: sessions, currentKey: sessionsIdentity,
+                requestedKey: requestedKey, cachedForRequestedKey: cached)
+            sessionsIdentity = requestedKey
             // Picker menu only - no longer on the chat-start path, so
             // a slow full session scan never delays opening a chat.
             let loaded = await CommandemSessions.list(
-                commandemPath: model.commandemPath, project: project, agent: chatAgent,
-                account: agentAccount, workbench: chatWorkbench)
-            guard !Task.isCancelled else { return }
-            sessions = loaded ?? []   // picker convenience; nil (failure) -> empty
+                commandemPath: model.commandemPath, project: project, agent: requestedAgent,
+                account: requestedAccount, workbench: requestedWorkbench)
+            // A superseded task may finish after cancellation if its subprocess
+            // ignored cancellation. Never let that older identity overwrite the
+            // currently selected provider/account's menu.
+            guard !Task.isCancelled, sessionsIdentity == requestedKey else { return }
+            sessions = CommandemSessions.visibleAfterRefresh(current: sessions,
+                                                              loaded: loaded)
             // Phase 417 repair: older provider switches could cross-save an ID,
             // and Gemini init IDs were persisted before a turn succeeded.
-            if let loaded, chatAgent != "claude",
-               let saved = ChatLiveSessionPrefs.id(for: project, agent: chatAgent,
-                                                   preferenceKey: activeSessionPreferenceKey),
+            if let loaded, requestedAgent != "claude",
+               let saved = ChatLiveSessionPrefs.id(for: project, agent: requestedAgent,
+                                                   preferenceKey: requestedPreferenceKey),
                !loaded.contains(where: { $0.id == saved }) {
                 let foreignOwner = await CommandemSessions.conflictingProvider(
                     commandemPath: model.commandemPath, project: project,
-                    currentProvider: chatAgent, id: saved, currentSessions: loaded,
-                    workbench: chatWorkbench)
+                    currentProvider: requestedAgent, id: saved, currentSessions: loaded,
+                    workbench: requestedWorkbench)
                 // Re-check after the async scans so a newly established session
                 // cannot be erased by stale work.
-                guard !Task.isCancelled,
-                      ChatLiveSessionPrefs.id(for: project, agent: chatAgent,
-                                              preferenceKey: activeSessionPreferenceKey) == saved,
+                guard !Task.isCancelled, sessionsIdentity == requestedKey,
+                      ChatLiveSessionPrefs.id(for: project, agent: requestedAgent,
+                                              preferenceKey: requestedPreferenceKey) == saved,
                       chat.sessionID != saved else { return }
                 // Gemini exact resume is backed by its local transcript. A
                 // successful Gemini archive scan that cannot find this UUID is
                 // enough to reject a legacy provisional pointer; other agents
                 // still require positive ownership by a foreign archive.
-                let reason = foreignOwner ?? (chatAgent == "gemini" ? "missing-gemini-archive" : "")
+                let reason = foreignOwner ?? (requestedAgent == "gemini" ? "missing-gemini-archive" : "")
                 guard !reason.isEmpty else { return }
                 if let newest = loaded.first?.id, !newest.isEmpty {
-                    ChatLiveSessionPrefs.set(newest, for: project, agent: chatAgent,
-                                             preferenceKey: activeSessionPreferenceKey)
-                    ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=\(newest.prefix(8))")
+                    ChatLiveSessionPrefs.set(newest, for: project, agent: requestedAgent,
+                                             preferenceKey: requestedPreferenceKey)
+                    ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(requestedAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=\(newest.prefix(8))")
                 } else {
-                    ChatLiveSessionPrefs.clear(for: project, agent: chatAgent,
-                                               preferenceKey: activeSessionPreferenceKey)
-                    ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(chatAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=<fresh>")
+                    ChatLiveSessionPrefs.clear(for: project, agent: requestedAgent,
+                                               preferenceKey: requestedPreferenceKey)
+                    ChatTrace.note("PROVIDER-POINTER-REPAIRED \(project) selected=\(requestedAgent) reason=\(reason) id=\(saved.prefix(8)) replacement=<fresh>")
                 }
             }
         }
