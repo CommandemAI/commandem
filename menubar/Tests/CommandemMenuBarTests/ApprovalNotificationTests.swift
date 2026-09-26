@@ -13,6 +13,16 @@ final class ApprovalNotificationTests: XCTestCase {
             ["fresh", "other"])
     }
 
+    func testCapApprovalProducesTouchIDNotificationCopy() {
+        let cap = ApprovalItem(id: "cap-1", project: "Commandem", tool: "CapBroker",
+                               preview: "git push origin main", kind: "cap")
+        XCTAssertEqual(approvalNotificationCandidates(notified: [], incoming: [cap]).map(\.id),
+                       ["cap-1"])
+        let copy = approvalNotificationCopy(cap)
+        XCTAssertEqual(copy.title, "Touch ID needed · Commandem")
+        XCTAssertTrue(copy.body.contains("fingerprint"))
+    }
+
     func testClickRouteRequiresFreshExactApproval() throws {
         let data = try JSONEncoder().encode([item("a1"), item("a2", project: "Pathem")])
         XCTAssertTrue(ApprovalNotificationRoute.contains(
