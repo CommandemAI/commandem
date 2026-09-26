@@ -11,7 +11,7 @@ import SwiftUI
 // `commandem sessions --graph <project> --json` and draws the result. The graph
 // (lineage inference + semantic similarity) is computed Go-side.
 
-struct SessionGraphNode: Decodable, Identifiable {
+struct SessionGraphNode: Decodable, Identifiable, Sendable {
     let id: String
     let title: String?
     let root: Bool
@@ -43,7 +43,7 @@ extension SessionGraphNode {
     }
 }
 
-struct SessionGraphEdge: Decodable {
+struct SessionGraphEdge: Decodable, Sendable {
     let parent: String
     let child: String
     let kind: String?
