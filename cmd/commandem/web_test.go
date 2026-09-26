@@ -88,8 +88,10 @@ func TestWebAuthRequired(t *testing.T) {
 		{"GET", "/api/roadmap"},
 		{"GET", "/api/themes"},
 		{"GET", "/api/approvals"},
+		{"GET", "/api/inbox"},
 		{"POST", "/api/dispatch"},
 		{"POST", "/api/approvals/decision"},
+		{"POST", "/api/inbox/decision"},
 	}
 	for _, p := range paths {
 		t.Run(p.method+" "+p.path, func(t *testing.T) {
@@ -98,6 +100,51 @@ func TestWebAuthRequired(t *testing.T) {
 				t.Errorf("status = %d, want 401 (no token)", w.Code)
 			}
 		})
+	}
+}
+
+func TestWebInboxDecisionArgv(t *testing.T) {
+	tests := []struct {
+		name string
+		body webInboxDecision
+		want []string
+		bad  bool
+	}{
+		{"approve plan", webInboxDecision{Kind: "plan", Ref: "1751-abc", Decision: "approve"}, []string{"approve", "--run", "1751-abc"}, false},
+		{"deny plan", webInboxDecision{Kind: "plan", Ref: "1751-abc", Decision: "deny"}, []string{"kill", "--run", "1751-abc"}, false},
+		{"no arbitrary item action", webInboxDecision{Kind: "review", Ref: "42", Decision: "approve"}, nil, true},
+		{"no option injection", webInboxDecision{Kind: "plan", Ref: "--all", Decision: "deny"}, nil, true},
+		{"known decision only", webInboxDecision{Kind: "plan", Ref: "1751-abc", Decision: "merge"}, nil, true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, message := webInboxDecisionArgv(tt.body)
+			if tt.bad {
+				if message == "" {
+					t.Fatalf("accepted: %v", got)
+				}
+				return
+			}
+			if message != "" {
+				t.Fatal(message)
+			}
+			if strings.Join(got, " ") != strings.Join(tt.want, " ") {
+				t.Fatalf("argv = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestWebInboxDecisionGatedAndDispatched(t *testing.T) {
+	disabled := newTestWebServer(t, func(c *webConfig) { c.AllowDispatch = false })
+	body := `{"kind":"plan","ref":"1751-abc","decision":"approve"}`
+	if got := webReq(t, disabled, "POST", "/api/inbox/decision", "test-web-token", body).Code; got != http.StatusForbidden {
+		t.Fatalf("disabled status = %d, want 403", got)
+	}
+
+	enabled := newTestWebServer(t)
+	if got := webReq(t, enabled, "POST", "/api/inbox/decision", "test-web-token", body).Code; got != http.StatusOK {
+		t.Fatalf("enabled status = %d, want 200", got)
 	}
 }
 

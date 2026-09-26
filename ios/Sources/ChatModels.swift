@@ -165,6 +165,43 @@ struct ApprovalsResponse: Codable {
     let count: Int
 }
 
+// The phone consumes the same normalized rows as `commandem inbox --json`.
+// The action string is explanatory only: mutations go through typed endpoints,
+// never by asking the phone to execute the server-provided command text.
+struct RemoteInboxItem: Codable, Identifiable, Hashable {
+    let kind: String
+    let urgency: Int
+    let project: String
+    let title: String
+    let detail: String?
+    let ref: String
+    let action: String
+    let url: String?
+    let age: String?
+    let created: Date?
+    let node: String?
+    let risk: Int?
+    let riskWhy: String?
+
+    var id: String { "\(kind):\(node ?? "local"):\(ref)" }
+
+    enum CodingKeys: String, CodingKey {
+        case kind, urgency, project, title, detail, ref, action, url, age, created, node, risk
+        case riskWhy = "risk_why"
+    }
+}
+
+struct InboxResponse: Codable {
+    let items: [RemoteInboxItem]
+    let total: Int
+    let byKind: [String: Int]
+
+    enum CodingKeys: String, CodingKey {
+        case items, total
+        case byKind = "by_kind"
+    }
+}
+
 enum ApprovalDuration: String, CaseIterable, Identifiable {
     case once = ""
     case conversation = "session"

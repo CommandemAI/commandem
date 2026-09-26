@@ -178,6 +178,29 @@ extension DemoData {
             createdAt: Date().addingTimeInterval(-45))]
     }
 
+    static var inbox: [RemoteInboxItem] {
+        [
+            RemoteInboxItem(
+                kind: "approval", urgency: 100, project: "commandem",
+                title: "Bash: go test ./...", detail: nil, ref: "demo-approval",
+                action: "approve-tool demo-approval", url: nil, age: "45s",
+                created: Date().addingTimeInterval(-45), node: nil, risk: nil, riskWhy: nil),
+            RemoteInboxItem(
+                kind: "plan", urgency: 70, project: "fable",
+                title: "Add deterministic export receipts",
+                detail: "Implement the reviewed plan on an isolated branch and run the release gate.",
+                ref: "demo-plan", action: "approve --run demo-plan", url: nil,
+                age: "3m", created: Date().addingTimeInterval(-180), node: nil,
+                risk: nil, riskWhy: nil),
+            RemoteInboxItem(
+                kind: "review", urgency: 60, project: "hearthsim",
+                title: "PR #42: Bound replay memory", detail: "Checks passed",
+                ref: "42", action: "review", url: "https://example.com/pull/42",
+                age: "12m", created: Date().addingTimeInterval(-720), node: nil,
+                risk: nil, riskWhy: nil),
+        ]
+    }
+
     static func chatTurn(message: String) -> [ChatEvent] {
         [
             ChatEvent(event: "delta", text: "Looking at ", sessionId: nil, message: nil),
