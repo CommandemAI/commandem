@@ -9,6 +9,13 @@ import UniformTypeIdentifiers
 // ChatActions.swift, and the pref stores in ChatPrefs.swift -- a pure
 // file split of the former single-file CommandemChatPane.
 
+/// The (project, agent) pair the agent-change handler observes, so the
+/// handler can tell an agent change within a project from a project switch.
+struct PaneAgentIdentity: Equatable {
+    let project: String
+    let agent: String
+}
+
 struct ChatPaneView: View {
     let project: String
 
@@ -1273,7 +1280,15 @@ struct ChatPaneView: View {
         .environment(\.chatAgentName, ChatAgentPrefs.label(chatAgent))
         .onChange(of: chatModel) { _ in queueModelSwitch() }
         .onChange(of: chatEffort) { _ in queueModelSwitch() }
-        .onChange(of: chatAgent) { newAgent in
+        .onChange(of: PaneAgentIdentity(project: project, agent: chatAgent)) { next in
+            // A project switch between projects on different agents changes
+            // chatAgent too. This closure's `project`/`chat`/`pick` are the
+            // project being left, so acting here resolved the OLD project's
+            // account and wrote a pick into the OLD project's state. The
+            // project handler owns a switch; this one owns an agent change
+            // within the same project.
+            guard next.project == project else { return }
+            let newAgent = next.agent
             let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
@@ -1373,7 +1388,14 @@ struct ChatPaneView: View {
                     ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
                 }
             }
-            let key = chat.registryPreferenceKey.isEmpty ? newProject : chat.registryPreferenceKey
+            // `chat`, `project`, and the `chatAgent` binding in this closure are
+            // the project being LEFT (an onChange action is the previous
+            // render's closure). Derive the new pane's key and agent from
+            // newProject instead; see ChatRegistry.paneKey(switchingTo:).
+            let key = ChatRegistry.paneKey(switchingTo: newProject, fromPaneKey:
+                chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
+            let newAgent = ChatRegistry.shared.viewState(
+                for: newProject, secondary: key.hasSuffix("\u{1}secondary")).chatAgent
             let nextPrivacyMode = PrivacyModePrefs.effective(project: newProject, paneKey: key)
             draft = nextPrivacyMode.usesEphemeralRetention ? "" : ChatDraftPrefs.draft(for: key)
             showAllHistory = false
@@ -1382,12 +1404,12 @@ struct ChatPaneView: View {
             SpeechPlaybackController.shared.stop()
             loadedDraftKey = key
             consumePendingDraft()
-            agentAccount = AgentAccountPrefs.supports(chatAgent)
-                ? AgentAccountPrefs.account(agent: chatAgent, for: newProject, preferenceKey: key) : "default"
+            agentAccount = AgentAccountPrefs.supports(newAgent)
+                ? AgentAccountPrefs.account(agent: newAgent, for: newProject, preferenceKey: key) : "default"
             // Read side of the account trace (writes trace in AgentAccountPrefs):
             // which agent + key a switch resolved, so a wrong account on
             // switch shows whether the value or the lookup was wrong.
-            ChatTrace.note("ACCOUNT-RESOLVE switch project=\(newProject) agent=\(chatAgent) key=\(key) -> \(agentAccount)")
+            ChatTrace.note("ACCOUNT-RESOLVE switch project=\(newProject) agent=\(newAgent) key=\(key) -> \(agentAccount)")
             activeWorkModeID = WorkModeStore.activeID(project: newProject, paneKey: key) ?? ""
             privacyMode = nextPrivacyMode
         }

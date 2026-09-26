@@ -4193,6 +4193,16 @@ final class ChatRegistry: ObservableObject {
         secondary ? project + "\u{1}secondary" : project
     }
 
+    /// The pane key for `newProject` in the SAME pane role (primary vs
+    /// secondary) as `previousPaneKey`. A project-switch handler must build
+    /// its keys from this, never from the chat it captured: SwiftUI runs an
+    /// `.onChange` action closure built on the PREVIOUS render, so that chat
+    /// is the project being left (2026-09-26: ACCOUNT-RESOLVE logged
+    /// project=Housem key=Commandem, loading the old project's account).
+    nonisolated static func paneKey(switchingTo newProject: String, fromPaneKey previousPaneKey: String) -> String {
+        storageKey(for: newProject, secondary: previousPaneKey.hasSuffix("\u{1}secondary"))
+    }
+
     nonisolated static func chatStorageKey(for project: String, secondary: Bool = false,
                                            agent: String) -> String {
         storageKey(for: project, secondary: secondary) + "\u{1}agent:" + agent
