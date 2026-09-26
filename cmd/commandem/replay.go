@@ -166,6 +166,29 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	}
 	out.Sources["agents"] = replaySource{CapturedAt: now, DurationMS: time.Since(started).Milliseconds(), Count: 1}
 	add := func(e replayEvent) { e.Summary = clipLine(e.Summary, 180); out.Events = append(out.Events, e) }
+	seenContinuity := map[string]bool{}
+	continuityCount := 0
+	addContinuity := func(reason agents.ContinuityReason, observedAt time.Time, source, parent string) {
+		if reason == agents.ContinuityNone || !reason.Valid() {
+			return
+		}
+		if observedAt.IsZero() {
+			observedAt = out.Run.StartedAt
+		}
+		key := string(reason) + "|" + observedAt.UTC().Format(time.RFC3339Nano)
+		if seenContinuity[key] {
+			return
+		}
+		seenContinuity[key] = true
+		continuityCount++
+		add(replayEvent{
+			ID: fmt.Sprintf("run:%s:continuity:%d", runID, continuityCount), TS: observedAt,
+			Source: source, Kind: "cache_continuity", Actor: "commandem", Parent: parent,
+			Grade: "observed", Relation: "structural", Summary: continuityReplaySummary(reason),
+			Detail: map[string]any{"reason": reason, "cache_miss_observed": false,
+				"billing_effect": "unknown; provider cache telemetry was not observed"},
+		})
+	}
 	add(replayEvent{ID: "run:" + runID + ":queued", TS: out.Run.EnqueuedAt, Source: "agents", Kind: "phase", Actor: "commandem", Grade: "observed", Relation: "structural", Summary: "run queued", Ref: &replayRef{Kind: "run", ID: runID, URL: "commandem://replay/" + runID}})
 	planID := ""
 	if strings.TrimSpace(out.Run.Plan) != "" {
@@ -218,6 +241,13 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 				Summary: fmt.Sprintf("turn %d context: %d captured source(s), %d estimated tokens", manifest.TurnSeq, len(manifest.Entries), manifest.TokenEstimate),
 				Ref:     &replayRef{Kind: "context_manifest", ID: fmt.Sprintf("%s/%d", runID, manifest.TurnSeq), URL: fmt.Sprintf("commandem://context/%s/%d", runID, manifest.TurnSeq)},
 				Detail:  map[string]any{"unknown": manifest.Unknown, "limits": manifest.Limits}})
+			for _, observation := range manifest.Continuity {
+				at := observation.ObservedAt
+				if at.IsZero() {
+					at = manifest.CapturedAt
+				}
+				addContinuity(agents.ContinuityReason(observation.Reason), at, "context", id)
+			}
 		}
 		out.Sources["context"] = replaySource{CapturedAt: now, DurationMS: time.Since(manifestStart).Milliseconds(), Count: len(manifests)}
 	}
@@ -246,6 +276,9 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	if out.Receipt == nil {
 		out.Limits = append(out.Limits, replayLimit{Code: "receipt_missing", Detail: "no receipt has been written for this run"})
 	} else {
+		for _, observation := range out.Receipt.Continuity {
+			addContinuity(observation.Reason, observation.ObservedAt, "receipt", "run:"+runID+":started")
+		}
 		diffID := ""
 		if strings.TrimSpace(out.Receipt.DiffStat) != "" {
 			diffID = "run:" + runID + ":diff"
@@ -319,6 +352,12 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 			receiptParent = diffID
 		}
 		add(replayEvent{ID: "run:" + runID + ":receipt", TS: out.Receipt.FinishedAt, Source: "receipt", Kind: "receipt", Actor: "commandem", Parent: receiptParent, Grade: "observed", Relation: "structural", Summary: "run finished: " + out.Receipt.Reason, Ref: &replayRef{Kind: "receipt", ID: runID, URL: "commandem://receipts/" + runID}, Detail: map[string]any{"cost_usd": out.Receipt.CostUSD, "turns": out.Receipt.Turns, "duration_s": out.Receipt.DurationS}})
+	}
+	if continuityCount == 0 {
+		out.Limits = append(out.Limits, replayLimit{
+			Code:   "cache_continuity_unknown",
+			Detail: "no cache-prefix reset observation was recorded; this does not prove that the provider cache remained warm",
+		})
 	}
 
 	configs, _ := registry.Load()
@@ -474,6 +513,21 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	out.Sources["policy"] = replaySource{CapturedAt: now, Count: len(decisions)}
 	finalizeReplay(&out, maxEvents)
 	return out, nil
+}
+
+func continuityReplaySummary(reason agents.ContinuityReason) string {
+	label := map[agents.ContinuityReason]string{
+		agents.ContinuityFork:          "the conversation was forked",
+		agents.ContinuityAgentSwitch:   "the agent changed",
+		agents.ContinuityModeFlip:      "the permission mode changed",
+		agents.ContinuityModelSwitch:   "the model changed",
+		agents.ContinuityProfileSwitch: "the Profile changed",
+		agents.ContinuityCompaction:    "the provider compacted the conversation",
+	}[reason]
+	if label == "" {
+		label = "an unrecognized reset was reported"
+	}
+	return "cache prefix reset: " + label + "; billing effect was not measured"
 }
 
 func finalizeReplay(out *replaySnapshot, maxEvents int) {

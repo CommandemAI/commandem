@@ -34,6 +34,32 @@ func TestWriteRedactsBoundsAndUsesPrivatePermissions(t *testing.T) {
 	}
 }
 
+func TestContinuityEvidenceRoundTripsWithoutClaimingCacheOutcome(t *testing.T) {
+	base := filepath.Join(t.TempDir(), "manifests")
+	at := time.Date(2026, 9, 25, 12, 0, 0, 0, time.UTC)
+	m := New("run-continuity", "session-1", 2, "claude", "opus", "high", "P", "work", 42)
+	m.Continuity = []ContinuityEvidence{{Reason: "compaction", ObservedAt: at}}
+	path, err := writeAt(base, m)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var decoded Manifest
+	if err := json.Unmarshal(b, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if len(decoded.Continuity) != 1 || decoded.Continuity[0].Reason != "compaction" ||
+		!decoded.Continuity[0].ObservedAt.Equal(at) {
+		t.Fatalf("continuity evidence = %+v", decoded.Continuity)
+	}
+	if strings.Contains(string(b), "cache_miss") || strings.Contains(string(b), "billing_effect") {
+		t.Fatalf("manifest invented an unobserved provider outcome: %s", b)
+	}
+}
+
 func TestBoundedJSONDropsContentThenEntries(t *testing.T) {
 	m := New("run-2", "", 1, "fixture", "", "", "P", "", 100)
 	for i := 0; i < 500; i++ {

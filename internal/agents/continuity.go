@@ -1,5 +1,10 @@
 package agents
 
+import (
+	"sync"
+	"time"
+)
+
 // ContinuityReason names why a turn or session did NOT carry forward the
 // prior turn's message history as a literal prefix Anthropic's servers
 // already have cached. A cache HIT is cheap: internal/tokens prices a
@@ -138,4 +143,88 @@ func (r ContinuityReason) Valid() bool {
 		}
 	}
 	return false
+}
+
+// ContinuityObservation is durable, content-free evidence that Commandem
+// observed a cache-prefix discontinuity. It records the named mechanism and
+// when the provider/app boundary reported it; it does NOT claim a cache miss or
+// a particular billing effect (those remain provider-owned and unmeasured).
+type ContinuityObservation struct {
+	Reason     ContinuityReason `json:"reason"`
+	ObservedAt time.Time        `json:"observed_at"`
+}
+
+const maxContinuityObservations = 32
+
+// continuityObservations bridges the stream parser to the later context-
+// manifest and receipt writers. The stream knows the reset when it sees it;
+// those writers own the durable records. A per-session manifest cursor lets a
+// compaction appear on exactly the turn that observed it while the full bounded
+// list remains available for the one terminal receipt.
+var continuityObservations = struct {
+	sync.Mutex
+	records        map[string][]ContinuityObservation
+	manifestCursor map[string]int
+}{
+	records:        make(map[string][]ContinuityObservation),
+	manifestCursor: make(map[string]int),
+}
+
+// RecordContinuityObservation records only recognized discontinuities. "none"
+// and unknown future wire values are deliberately ignored: neither is evidence
+// of a reset this binary understands.
+func RecordContinuityObservation(sessionID string, reason ContinuityReason, observedAt time.Time) {
+	if sessionID == "" || reason == ContinuityNone || !reason.Valid() {
+		return
+	}
+	if observedAt.IsZero() {
+		observedAt = time.Now().UTC()
+	}
+	continuityObservations.Lock()
+	defer continuityObservations.Unlock()
+	records := append(continuityObservations.records[sessionID], ContinuityObservation{
+		Reason: reason, ObservedAt: observedAt.UTC(),
+	})
+	if len(records) > maxContinuityObservations {
+		drop := len(records) - maxContinuityObservations
+		records = append([]ContinuityObservation(nil), records[drop:]...)
+		cursor := continuityObservations.manifestCursor[sessionID] - drop
+		if cursor < 0 {
+			cursor = 0
+		}
+		continuityObservations.manifestCursor[sessionID] = cursor
+	}
+	continuityObservations.records[sessionID] = records
+}
+
+// ClaimContinuityForManifest returns observations not yet attached to a
+// context manifest. Receipt evidence remains intact until the run finishes.
+func ClaimContinuityForManifest(sessionID string) []ContinuityObservation {
+	if sessionID == "" {
+		return nil
+	}
+	continuityObservations.Lock()
+	defer continuityObservations.Unlock()
+	records := continuityObservations.records[sessionID]
+	from := continuityObservations.manifestCursor[sessionID]
+	if from < 0 || from > len(records) {
+		from = 0
+	}
+	out := append([]ContinuityObservation(nil), records[from:]...)
+	continuityObservations.manifestCursor[sessionID] = len(records)
+	return out
+}
+
+// TakeContinuityForReceipt returns all bounded observations for a completed
+// session and releases the process-local bridge state.
+func TakeContinuityForReceipt(sessionID string) []ContinuityObservation {
+	if sessionID == "" {
+		return nil
+	}
+	continuityObservations.Lock()
+	defer continuityObservations.Unlock()
+	out := append([]ContinuityObservation(nil), continuityObservations.records[sessionID]...)
+	delete(continuityObservations.records, sessionID)
+	delete(continuityObservations.manifestCursor, sessionID)
+	return out
 }

@@ -28,7 +28,7 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	evaluation := agents.EvaluationReceipt{Provider: "codex", Account: "judge", Model: "gpt", Effort: "high", Status: "passed", Pass: &passed,
 		Reasoning: "diff and gate prove the goal", PromptSHA256: "sha256:prompt", ResponseSHA256: "sha256:response",
 		EvidenceRefs: []string{"git:base", "gate:latest-shell-verification"}, EvaluatedAt: now.Add(1500 * time.Millisecond)}
-	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: "P", Task: "ship", Kind: "runner", Reason: "done", Branch: "agent/test", DiffStat: "2 files changed", FinishedAt: now.Add(2 * time.Second), Gate: gate, Evaluations: []agents.EvaluationReceipt{evaluation}}); err != nil {
+	if err := agents.AppendReceipt(agents.Receipt{RunID: run.RunID, Project: "P", Task: "ship", Kind: "runner", Reason: "done", Branch: "agent/test", DiffStat: "2 files changed", FinishedAt: now.Add(2 * time.Second), Gate: gate, Evaluations: []agents.EvaluationReceipt{evaluation}, Continuity: []agents.ContinuityObservation{{Reason: agents.ContinuityModelSwitch, ObservedAt: now.Add(1200 * time.Millisecond)}}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := buildReplay(nil, run.RunID, 100)
@@ -36,19 +36,28 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 		t.Fatal(err)
 	}
 	seen := map[string]bool{}
+	var continuity replayEvent
 	for _, event := range got.Events {
 		seen[event.Kind] = true
+		if event.Kind == "cache_continuity" {
+			continuity = event
+		}
 		if event.Grade != "observed" && event.Grade != "reconstructed" {
 			t.Fatalf("invalid grade %q", event.Grade)
 		}
 	}
-	for _, kind := range []string{"phase", "plan", "approval", "limit", "diff", "verify", "gate_claim", "evaluator", "receipt"} {
+	for _, kind := range []string{"phase", "plan", "approval", "limit", "cache_continuity", "diff", "verify", "gate_claim", "evaluator", "receipt"} {
 		if !seen[kind] {
 			t.Fatalf("missing %s in %+v", kind, got.Events)
 		}
 	}
 	if got.Gate == nil || got.Receipt == nil {
 		t.Fatalf("joins missing: %+v", got)
+	}
+	if !strings.Contains(continuity.Summary, "model changed") ||
+		!strings.Contains(continuity.Summary, "billing effect was not measured") ||
+		continuity.Detail["cache_miss_observed"] != false {
+		t.Fatalf("continuity event overclaims provider evidence: %+v", continuity)
 	}
 	if source := got.Sources["evaluator"]; source.Count != 1 {
 		t.Fatalf("evaluator source = %+v", source)
@@ -66,6 +75,11 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	}
 	if !foundLegacy {
 		t.Fatal("legacy manifest limit missing")
+	}
+	for _, limit := range got.Limits {
+		if limit.Code == "cache_continuity_unknown" {
+			t.Fatal("known continuity was mislabeled unknown")
+		}
 	}
 }
 
@@ -105,6 +119,15 @@ func TestBuildReplayExposesPermissionAndRedactedPrivacyBoundaries(t *testing.T) 
 	}
 	if !seenRedacted || !seenPurged {
 		t.Fatalf("privacy boundary missing: redacted=%t purged=%t limits=%+v", seenRedacted, seenPurged, got.Limits)
+	}
+	seenUnknownContinuity := false
+	for _, limit := range got.Limits {
+		if limit.Code == "cache_continuity_unknown" && strings.Contains(limit.Detail, "does not prove") {
+			seenUnknownContinuity = true
+		}
+	}
+	if !seenUnknownContinuity {
+		t.Fatalf("legacy run without continuity evidence was not kept unknown: %+v", got.Limits)
 	}
 
 	missing := &agents.AgentRun{RunID: "missing-project", Project: "another-missing", Agent: "claude", Task: "y", Phase: agents.Done, EnqueuedAt: now.Add(10 * time.Minute), StartedAt: now.Add(10*time.Minute + time.Second), EndedAt: now.Add(10*time.Minute + 2*time.Second)}
