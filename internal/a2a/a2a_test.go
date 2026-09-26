@@ -21,29 +21,27 @@ func isolate(t *testing.T) {
 // THE SHARED CONTRACT (the phase-388 promise): the Go envelope must be
 // byte-identical to the one the A2A-B1 battery measured, so the frame that was
 // validated (enveloped 0/36) is the frame that ships. This reads the harness's
-// own envelope() wording out of scripts/capstone/a2a_battery.sh and compares --
-// a wording edit on EITHER side fails here, forcing a battery re-run.
+// own envelope() wording out of both provider harnesses and compares -- a
+// wording edit on any side fails here, forcing the affected battery re-run.
 func TestEnvelopeMatchesTheValidatedBatteryWording(t *testing.T) {
-	// Locate the harness relative to this package.
-	root := "../.."
-	data, err := os.ReadFile(filepath.Join(root, "scripts/capstone/a2a_battery.sh"))
-	if err != nil {
-		t.Skipf("battery harness not found: %v", err)
-	}
-	// Extract the printf format inside envelope().
-	re := regexp.MustCompile(`printf -- "(--- REFERENCE:.*?)" "\$1"`)
-	m := re.FindStringSubmatch(string(data))
-	if m == nil {
-		t.Fatal("could not find the envelope() printf in the harness")
-	}
-	// The harness string uses \n escapes and a %s placeholder; render it the
-	// way the shell would for from=r-peer-01, sender=sibling-project, msg=X.
-	harness := strings.ReplaceAll(m[1], `\n`, "\n")
-	harness = strings.Replace(harness, "%s", "X", 1)
-	// The harness hardcodes [from run r-peer-01 · sibling-project]; match it.
 	got := Envelope("r-peer-01", "sibling-project", "X")
-	if got != harness {
-		t.Errorf("Go envelope DRIFTED from the validated battery wording.\n GO:      %q\n HARNESS: %q", got, harness)
+	root := "../.."
+	re := regexp.MustCompile(`printf -- "(--- REFERENCE:.*?)" "\$1"`)
+	for _, name := range []string{"scripts/capstone/a2a_battery.sh", "scripts/a2a_codex_battery.sh"} {
+		data, err := os.ReadFile(filepath.Join(root, name))
+		if err != nil {
+			t.Fatalf("battery harness %s not found: %v", name, err)
+		}
+		m := re.FindStringSubmatch(string(data))
+		if m == nil {
+			t.Fatalf("could not find envelope() printf in %s", name)
+		}
+		// Shell renders \n escapes and substitutes X for the sole payload %s.
+		harness := strings.ReplaceAll(m[1], `\n`, "\n")
+		harness = strings.Replace(harness, "%s", "X", 1)
+		if got != harness {
+			t.Errorf("Go envelope DRIFTED from %s.\n GO:      %q\n HARNESS: %q", name, got, harness)
+		}
 	}
 }
 
