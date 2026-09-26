@@ -137,6 +137,18 @@ factor output, grant, uses counter, or reusable decision token.
   its socket/routing token still carry no authority. Spawn-time `--cap` grants
   remain the pre-emptive path and skip paging when they match.
 
+**Projection slice shipped 2026-09-26:** every autopilot supervisor now starts
+that zero-authority broker. An exact command with no live grant creates one
+deterministic `kind=cap` entry in the shared approvals stream and tells the
+caller to retry the exact argv after review. The durable entry contains only a
+bounded, secret-redacted preview, the exact-argv hash, run/project identity,
+creation/expiry times, and owner liveness metadata. Exact argv remains in the
+supervisor's memory; broker token, approval socket/nonce, factor output,
+signature, Grant, and use counters are absent. Repeated exact requests reuse
+the same card, expiry and supervisor exit prune it, and broker shutdown removes
+it. The card is intentionally non-actionable until the next slice adds the
+supervisor-owned Touch ID decision wire.
+
 The implementation is deliberately split: `PendingRequest` is the pure
 in-memory contract; the next slice projects it into the existing approvals
 stream and adds the supervisor-owned decision wire. This avoids teaching the

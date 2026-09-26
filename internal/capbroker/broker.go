@@ -17,7 +17,10 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
+	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -29,12 +32,15 @@ import (
 // grants vanish, and the hard floor is just the wall again (fail-closed;
 // design attack #8).
 type Broker struct {
-	mu     sync.Mutex
-	grants []*Grant
-	sock   string
-	token  string // routing token exported to the child; NOT authority
-	runID  string
-	ln     net.Listener
+	mu      sync.Mutex
+	grants  []*Grant
+	sock    string
+	token   string // routing token exported to the child; NOT authority
+	runID   string
+	project string
+	workDir string
+	ln      net.Listener
+	pending map[string]PendingRequest
 	// supervisorPID is the run's autopilot supervisor pid; a caller must have it
 	// in its parent chain (design attack #12: a concurrent run can't borrow this
 	// run's broker even holding the token, because its lineage traces to a
@@ -79,7 +85,7 @@ func ledgerPath() string { return support.Path("cap_audit.jsonl") }
 // starts serving. token is a fresh routing secret exported to the child env;
 // supervisorPID binds callers to the run (the caller's parent chain must reach
 // it). Pass os.Getpid() of the autopilot supervisor. Close() tears it down.
-func New(runID string, seed []*Grant, supervisorPID int) (*Broker, error) {
+func New(runID, project, workDir string, seed []*Grant, supervisorPID int) (*Broker, error) {
 	if supervisorPID <= 0 {
 		return nil, errors.New("capbroker: New requires the run supervisor pid (a 0 would disable caller-binding)")
 	}
@@ -100,7 +106,8 @@ func New(runID string, seed []*Grant, supervisorPID int) (*Broker, error) {
 	_, _ = rand.Read(tok)
 	b := &Broker{
 		grants: seed, sock: sp, token: hex.EncodeToString(tok),
-		runID: runID, ln: ln, supervisorPID: supervisorPID,
+		runID: runID, project: project, workDir: workDir, ln: ln,
+		pending: make(map[string]PendingRequest), supervisorPID: supervisorPID,
 		now: time.Now,
 	}
 	b.onEvent = func(ev AuditEvent) { appendAudit(ev) }
@@ -123,6 +130,16 @@ func (b *Broker) Close() {
 		b.ln.Close()
 	}
 	_ = os.Remove(b.sock)
+	b.mu.Lock()
+	ids := make([]string, 0, len(b.pending))
+	for id := range b.pending {
+		ids = append(ids, id)
+	}
+	b.pending = make(map[string]PendingRequest)
+	b.mu.Unlock()
+	for _, id := range ids {
+		approvals.Remove(id)
+	}
 }
 
 // Revoke drops a grant mid-run (cap revoke); the next matching call denies.
@@ -229,7 +246,12 @@ func (b *Broker) handle(conn net.Conn) {
 	}
 	if hit == nil {
 		b.mu.Unlock()
-		deny("no live grant authorizes this exact command")
+		pending, err := b.publishPending(req.Argv, now)
+		if err != nil {
+			deny(err.Error())
+			return
+		}
+		deny("pending " + pending.ID + " — review the CapBroker card, then retry EXACTLY this command")
 		return
 	}
 	// Config-drift gate: a bound input changed since approval => deny + (phase
@@ -249,6 +271,47 @@ func (b *Broker) handle(conn net.Conn) {
 	// real (design §2.4). Streams output back.
 	exit := b.execMediated(req.Argv, conn, enc)
 	b.emit(AuditEvent{Event: "use", RunID: b.runID, Argv: prettyPattern(strings.Join(req.Argv, "\x00")), Factor: hit.Factor, ExitPtr: &exit})
+}
+
+const pendingPreviewBytes = 240
+
+// publishPending makes an ungranted exact command visible in the shared
+// approval stream. The exact argv stays only in Broker.pending. The durable
+// entry is deliberately non-actionable in this slice: it contains no socket,
+// nonce, routing token, factor result, Grant, or reusable decision material.
+// A later supervisor-owned decision wire turns Allow into a live ceremony.
+func (b *Broker) publishPending(argv []string, now time.Time) (PendingRequest, error) {
+	p, err := NewPendingRequest(b.runID, b.project, b.workDir, argv, now, defaultPageTTL)
+	if err != nil {
+		return PendingRequest{}, err
+	}
+	b.mu.Lock()
+	if existing, ok := b.pending[p.ID]; ok && !existing.Expired(now) {
+		b.mu.Unlock()
+		return existing, nil
+	}
+	b.pending[p.ID] = p
+	b.mu.Unlock()
+
+	preview := secrets.Apply(strings.Join(argv, " "))
+	if len(preview) > pendingPreviewBytes {
+		end := pendingPreviewBytes
+		for end > 0 && !utf8.RuneStart(preview[end]) {
+			end--
+		}
+		preview = preview[:end] + "…"
+	}
+	if err := approvals.Write(approvals.Entry{
+		ID: p.ID, Project: p.Project, Tool: "CapBroker", Preview: preview,
+		Kind: "cap", OwnerPID: b.supervisorPID, CreatedAt: p.CreatedAt,
+		RunID: p.RunID, ArgvHash: p.ArgvHash, ExpiresAt: p.ExpiresAt,
+	}); err != nil {
+		b.mu.Lock()
+		delete(b.pending, p.ID)
+		b.mu.Unlock()
+		return PendingRequest{}, fmt.Errorf("could not publish approval request: %w", err)
+	}
+	return p, nil
 }
 
 // execMediated runs argv with a hardened env and streams stdout/stderr back,

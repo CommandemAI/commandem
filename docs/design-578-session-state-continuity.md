@@ -1,3 +1,6 @@
+---
+mission_id: m-c237ac8a
+---
 # Mission 578 — Session state continuity
 
 ## Trigger and evidence

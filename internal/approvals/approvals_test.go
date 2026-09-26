@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"testing"
+	"time"
 )
 
 func TestWriteListGetRemove(t *testing.T) {
@@ -77,6 +78,24 @@ func TestListReconcilesDeadOwner(t *testing.T) {
 	// The ghost's file must be unlinked, not just filtered.
 	if _, ok, _ := Get("ghost"); ok {
 		t.Error("dead-owner entry should be unlinked from disk")
+	}
+}
+
+func TestListPrunesExpiredEntryFromLiveOwner(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if err := Write(Entry{ID: "expired-cap", Project: "p", Tool: "CapBroker",
+		Kind: "cap", OwnerPID: os.Getpid(), ExpiresAt: time.Now().Add(-time.Second)}); err != nil {
+		t.Fatal(err)
+	}
+	entries, err := List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 0 {
+		t.Fatalf("expired entry remained visible: %+v", entries)
+	}
+	if _, ok, err := Get("expired-cap"); err != nil || ok {
+		t.Fatalf("expired entry was not removed: ok=%v err=%v", ok, err)
 	}
 }
 

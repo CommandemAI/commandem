@@ -2,12 +2,15 @@ package capbroker
 
 import (
 	"bytes"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/approvals"
 )
 
 // A caller whose lineage does NOT reach the run supervisor is denied over the
@@ -22,7 +25,7 @@ func TestBrokerLineageDeniesForeignCaller(t *testing.T) {
 	isolate(t)
 	marker := filepath.Join(t.TempDir(), "should-not-run")
 	g := &Grant{Pattern: marsh("touch", marker), RunID: "rl", Uses: 5}
-	b, err := New("rl", []*Grant{g}, 999999) // non-ancestor supervisor
+	b, err := New("rl", "P", t.TempDir(), []*Grant{g}, 999999) // non-ancestor supervisor
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +56,7 @@ func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 	isolate(t)
 	// A grant for exactly `echo hello` (a harmless stand-in for a floor cmd).
 	g := &Grant{Pattern: marsh("echo", "hello"), RunID: "r1", Uses: 2, Factor: "passphrase"}
-	b, err := New("r1", []*Grant{g}, os.Getpid()) // test process is its own supervisor -> lineage admits self
+	b, err := New("r1", "P", t.TempDir(), []*Grant{g}, os.Getpid()) // test process is its own supervisor -> lineage admits self
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +96,7 @@ func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 
 func TestBrokerBadTokenDenies(t *testing.T) {
 	isolate(t)
-	b, _ := New("r2", []*Grant{{Pattern: marsh("echo", "x"), RunID: "r2", Uses: 1}}, os.Getpid())
+	b, _ := New("r2", "P", t.TempDir(), []*Grant{{Pattern: marsh("echo", "x"), RunID: "r2", Uses: 1}}, os.Getpid())
 	defer b.Close()
 	t.Setenv("COMMANDEM_CAP_SOCK", b.sock)
 	t.Setenv("COMMANDEM_CAP_TOKEN", "not-the-token")
@@ -109,7 +112,7 @@ func TestBrokerBadTokenDenies(t *testing.T) {
 func TestBrokerNeverPersistsGrants(t *testing.T) {
 	isolate(t)
 	home := os.Getenv("COMMANDEM_HOME")
-	b, _ := New("r3", []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: "r3", Uses: 5, Deadline: time.Now().Add(time.Hour)}}, os.Getpid())
+	b, _ := New("r3", "P", t.TempDir(), []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: "r3", Uses: 5, Deadline: time.Now().Add(time.Hour)}}, os.Getpid())
 	b.Close()
 	// Walk the support dir; no file may contain the pattern's tokens.
 	found := false
@@ -129,5 +132,67 @@ func TestBrokerNeverPersistsGrants(t *testing.T) {
 	})
 	if found {
 		t.Error("grant counter/deadline state was persisted -- design attack #7 reopened")
+	}
+}
+
+func TestUngrantableExecPublishesNonAuthorizingApproval(t *testing.T) {
+	isolate(t)
+	b, err := New("run-page", "Commandem", t.TempDir(), nil, os.Getpid())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	for _, kv := range b.Env() {
+		name, value, _ := strings.Cut(kv, "=")
+		t.Setenv(name, value)
+	}
+
+	argv := []string{"git", "push", "origin", "main", strings.Repeat("z", 300) + "UNPERSISTED_TAIL"}
+	_, callErr := Call(argv, &bytes.Buffer{}, &bytes.Buffer{})
+	if callErr == nil || !strings.Contains(callErr.Error(), "pending cap-") {
+		t.Fatalf("ungranted call error = %v", callErr)
+	}
+	entries, err := approvals.List()
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("approval entries = %+v, %v", entries, err)
+	}
+	e := entries[0]
+	if e.Kind != "cap" || e.RunID != "run-page" || e.Project != "Commandem" ||
+		e.ArgvHash == "" || e.ExpiresAt.IsZero() {
+		t.Fatalf("cap projection = %+v", e)
+	}
+	if e.Socket != "" || e.Nonce != "" || e.Pattern != "" {
+		t.Fatalf("projection persisted decision authority: %+v", e)
+	}
+	if len(e.Preview) > pendingPreviewBytes+len("…") || strings.Contains(e.Preview, "UNPERSISTED_TAIL") {
+		t.Fatalf("preview was not bounded: len=%d %q", len(e.Preview), e.Preview)
+	}
+	raw, err := os.ReadFile(filepath.Join(approvals.Dir(), e.ID+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, []byte(b.token)) || bytes.Contains(raw, []byte(strings.Join(argv, "\x00"))) {
+		t.Fatalf("approval file persisted broker authority or exact argv: %s", raw)
+	}
+	var persisted map[string]any
+	if err := json.Unmarshal(raw, &persisted); err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"grant", "factor", "uses", "token", "signature"} {
+		if _, ok := persisted[forbidden]; ok {
+			t.Fatalf("approval file contains forbidden authority field %q: %s", forbidden, raw)
+		}
+	}
+
+	// The same exact retry reuses the deterministic request instead of
+	// creating a second card.
+	_, _ = Call(argv, &bytes.Buffer{}, &bytes.Buffer{})
+	entries, err = approvals.List()
+	if err != nil || len(entries) != 1 || entries[0].ID != e.ID {
+		t.Fatalf("retry duplicated request: %+v, %v", entries, err)
+	}
+	b.Close()
+	if _, ok, err := approvals.Get(e.ID); err != nil || ok {
+		t.Fatalf("broker close left pending card: ok=%v err=%v", ok, err)
 	}
 }

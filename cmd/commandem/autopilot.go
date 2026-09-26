@@ -755,6 +755,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// door beside it. --yes never satisfies the ceremony (it reads the tty;
 	// the Setsid'd child can't). A failure means NO grant, and the floor is
 	// just the wall -- fail-closed.
+	var capGrants []*capbroker.Grant
 	if len(capPatterns) > 0 {
 		if agents.IsUnattendedChild() {
 			fmt.Fprintln(os.Stderr, "commandem: --cap cannot be armed from inside an agent run (a run cannot grant itself hard-floor capability).")
@@ -768,7 +769,6 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		if rec != nil {
 			runID = rec.RunID
 		}
-		var grants []*capbroker.Grant
 		for _, pat := range capPatterns {
 			card := capbroker.Card{
 				Pattern:    strings.ReplaceAll(pat, " ", "\x00"),
@@ -784,20 +784,29 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 				fmt.Fprintf(os.Stderr, "commandem: --cap not authorized (%v); the hard floor stays whole for this run.\n", err)
 				return 1
 			}
-			grants = append(grants, g)
+			capGrants = append(capGrants, g)
 		}
-		broker, berr := capbroker.New(runID, grants, os.Getpid())
-		if berr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: cap broker: %v\n", berr)
-			return 1
+	}
+	// Every unattended run owns a zero-authority broker, even when no spawn-time
+	// grant was requested. That broker cannot execute an ungranted command; it
+	// can only publish a bounded pause-and-page request for human review.
+	runID := "autopilot-" + cfg.Name
+	if rec != nil {
+		runID = rec.RunID
+	}
+	broker, berr := capbroker.New(runID, cfg.Name, runDir, capGrants, os.Getpid())
+	if berr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: cap broker: %v\n", berr)
+		return 1
+	}
+	defer broker.Close()
+	for _, kv := range broker.Env() {
+		if i := strings.IndexByte(kv, '='); i > 0 {
+			os.Setenv(kv[:i], kv[i+1:])
 		}
-		defer broker.Close()
-		for _, kv := range broker.Env() {
-			if i := strings.IndexByte(kv, '='); i > 0 {
-				os.Setenv(kv[:i], kv[i+1:])
-			}
-		}
-		fmt.Printf("commandem: cap broker armed -- %d grant(s), mediated exec via `commandem cap exec` (the floor is unchanged).\n", len(grants))
+	}
+	if len(capGrants) > 0 {
+		fmt.Printf("commandem: cap broker armed -- %d grant(s), mediated exec via `commandem cap exec` (the floor is unchanged).\n", len(capGrants))
 	}
 
 	// --seed (P5): prepend the turn-1 prompt with live project state (failing
