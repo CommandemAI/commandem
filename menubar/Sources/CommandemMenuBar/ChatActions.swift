@@ -96,6 +96,18 @@ extension ChatPaneView {
         guard chat.isRunning else { return } // not live: the next start picks it up
         chat.pendingModelSwitch = true
         chat.notice = "Model set to \(ChatProviderModels.label(chatModel, agent: chatAgent)). Applies on your next message."
+        // 2026-09-26: a screenshot showed this notice naming a DIFFERENT
+        // project's agent/model (a Codex model, on a Claude session) while
+        // the session/resume id stayed correct in chat_events.log -- so the
+        // restart itself was fine but this label was not. Root cause
+        // unconfirmed: queueModelSwitch() is called from a bare
+        // `.onChange(of: chatModel) { _ in ... }`/`chatEffort` closure with
+        // no fresh project/agent parameter to cross-check against (unlike
+        // the project-switch handler's `newProject`, fixed in 9a4e843b for
+        // the same stale-self class of bug). Trace every firing so the next
+        // occurrence names project/chat identity instead of another guess.
+        ChatTrace.note("MODEL-SWITCH-QUEUED project=\(project) chatRegistryProject=\(chat.registryProject) "
+                       + "agent=\(chatAgent) model=\(chatModel) effort=\(chatEffort) chatKey=\(chat.registryPreferenceKey)")
     }
 
     // restartOnCurrentSettings respawns the proxy on the CURRENT model/effort,
