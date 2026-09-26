@@ -74,6 +74,7 @@ struct NotifItem: Identifiable, Equatable {
     let url: String?       // review items: the PR URL
     let node: String?      // remote Outpost origin, if any
     let pattern: String?   // approval always-allow pattern, or denial command pattern
+    var approvalKind: String = ""
     /// Stable source revision not necessarily rendered (for example, the
     /// installed build date or actionable attention condition). Clear All keys the
     /// observation, not merely the row's visible copy.
@@ -645,7 +646,8 @@ struct NotificationCenterView: View {
                     .fixedSize()
                 }
                 Button("Deny", role: .destructive) { deny(it) }.tint(StatusPalette.bad)
-                Button("Allow") { allow(it) }.buttonStyle(.borderedProminent)
+                Button(it.approvalKind == "cap" ? "Touch ID…" : "Allow") { allow(it) }
+                    .buttonStyle(.borderedProminent)
             case .plan:
                 Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
             case .review:
@@ -924,8 +926,10 @@ struct NotificationCenterView: View {
             let title = a.preview.isEmpty ? a.tool : "\(a.tool): \(a.preview)"
             out.append(NotifItem(
                 id: "approval:\(a.project):\(a.id)", kind: .approval, urgency: urgencyApproval,
-                project: a.project, title: title, detail: "", age: "",
-                ref: a.id, url: nil, node: nil, pattern: a.pattern))
+                project: a.project, title: title,
+                detail: a.kind == "cap" ? "A fingerprint on this Mac is required." : "",
+                age: "", ref: a.id, url: nil, node: nil, pattern: a.pattern,
+                approvalKind: a.kind ?? ""))
         }
 
         // The Go-ranked inbox remainder (plan/killed/review/run). The `approval`
