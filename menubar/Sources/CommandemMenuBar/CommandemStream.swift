@@ -482,24 +482,7 @@ final class CommandemStream {
     }
 
     private func findCommandem() -> URL? {
-        let home = NSHomeDirectory()
-        // Prefer the new "commandem" binary; fall back to the legacy "commandem"
-        // name during the rename so an app built mid-migration still finds it.
-        var candidates: [String] = []
-        for name in ["commandem", "polaris"] {
-            candidates += [
-                "\(home)/go/bin/\(name)",
-                "/opt/homebrew/bin/\(name)",
-                "/usr/local/bin/\(name)",
-                "\(home)/.local/bin/\(name)",
-            ]
-        }
-        for path in candidates {
-            if FileManager.default.isExecutableFile(atPath: path) {
-                return URL(fileURLWithPath: path)
-            }
-        }
-        return nil
+        CommandemExec.commandemBinaryPath().map { URL(fileURLWithPath: $0) }
     }
 }
 
