@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Decides whether Enter/Send has content to hand to `CommandemChat.send`.
+/// Tier routing deliberately does not veto submission: the chat owns an
+/// ordered routing queue, so suppressing the composer here would discard the
+/// keystroke before that queue can preserve it.
+enum ComposerSubmissionPolicy {
+    static func canSubmit(trimmedText: String, imageCount: Int,
+                          tierRoutingPending _: Bool) -> Bool {
+        !trimmedText.isEmpty || imageCount > 0
+    }
+}
+
 // ChatPaneView: the composer half -- the input box, chip/reply bars, the
 // command (/) menu, usage ring, mode/session controls, and the send/stop
 // button. Split verbatim from CommandemChatPane.swift; pure code motion.
@@ -851,9 +862,12 @@ extension ChatPaneView {
     }
 
     private func submit() {
-        guard !chat.tierRoutingPending else { return }
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty || !chat.pendingImages.isEmpty else { return }
+        guard ComposerSubmissionPolicy.canSubmit(
+            trimmedText: text,
+            imageCount: chat.pendingImages.count,
+            tierRoutingPending: chat.tierRoutingPending
+        ) else { return }
         if let preview = heldBurstPreview {
             guard chat.consumeHeldBurst(preview) else {
                 heldBurstPreview = nil
