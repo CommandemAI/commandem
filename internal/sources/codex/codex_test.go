@@ -20,6 +20,7 @@ func TestSessionsScopedByCwd(t *testing.T) {
 	}
 	// A session in our project.
 	mine := `{"timestamp":"2026-06-20T10:00:00Z","type":"session_meta","payload":{"id":"abc","cwd":"` + wd + `"}}
+{"timestamp":"2026-06-20T10:00:00Z","type":"turn_context","payload":{"model":"gpt-6-astra"}}
 {"timestamp":"2026-06-20T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"fix the retry race"}}
 {"timestamp":"2026-06-20T10:00:02Z","type":"event_msg","payload":{"type":"agent_message","message":"done"}}
 `
@@ -39,6 +40,9 @@ func TestSessionsScopedByCwd(t *testing.T) {
 	}
 	if got[0].Source != "codex" || got[0].ID != "abc" || got[0].Title != "fix the retry race" {
 		t.Errorf("session = %+v, want codex/abc/'fix the retry race'", got[0])
+	}
+	if got[0].Runtime != "codex-cli" || got[0].Model != "gpt-6-astra" {
+		t.Errorf("identity = %q/%q", got[0].Runtime, got[0].Model)
 	}
 }
 

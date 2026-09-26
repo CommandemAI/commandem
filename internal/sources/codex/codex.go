@@ -21,6 +21,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 const parseCapLines = 2000 // bound per-file scanning on a long transcript
@@ -129,15 +130,26 @@ func SessionsAt(home, workingDir string) ([]sessiongraph.SessionData, error) {
 		return nil, nil
 	}
 	var out []sessiongraph.SessionData
+	cache := sessiongraph.LoadFeatureCache(support.Path("session_graph_codex_features.json"))
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
-		if sd, cwd, ok := parseFile(path); ok && sameWorkingDir(cwd, workingDir) {
+		sd, cwd, cached := cache.Get(path, "codex-v2")
+		ok := cached
+		if !cached {
+			sd, cwd, ok = parseFile(path)
+			if ok {
+				cache.Put(path, "codex-v2", cwd, sd)
+			}
+		}
+		if ok && sameWorkingDir(cwd, workingDir) {
+			sd.CacheHit = cached
 			out = append(out, sd)
 		}
 		return nil
 	})
+	_ = cache.Save()
 	return out, nil
 }
 
@@ -162,6 +174,7 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, stri
 
 	var sd sessiongraph.SessionData
 	sd.Source = "codex"
+	sd.Runtime = "codex-cli"
 	var cwd, eventFirstUser, modernFirstUser string
 	var eventTimes, modernTimes []time.Time
 	var modernUUIDs []string
@@ -228,6 +241,20 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, stri
 			}
 			if role == "user" && modernFirstUser == "" {
 				modernFirstUser = sessiongraph.MeaningfulPrompt(text)
+			}
+		case "turn_context":
+			var p struct {
+				Model          string `json:"model"`
+				ThreadSettings struct {
+					Model string `json:"model"`
+				} `json:"thread_settings"`
+			}
+			if json.Unmarshal(line.Payload, &p) == nil {
+				if p.Model != "" {
+					sd.Model = p.Model
+				} else if p.ThreadSettings.Model != "" {
+					sd.Model = p.ThreadSettings.Model
+				}
 			}
 		}
 	}

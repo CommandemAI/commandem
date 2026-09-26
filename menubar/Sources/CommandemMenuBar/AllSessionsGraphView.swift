@@ -9,6 +9,7 @@ import SwiftUI
 struct AllSessionsGraphView: View {
     var commandemPath: String?
     var onSelectProject: (String) -> Void
+    var onOpenSession: (SessionGraphNode) -> Void
     private let preview: SessionGraphData?
 
     @Environment(\.dismiss) private var dismiss
@@ -23,11 +24,14 @@ struct AllSessionsGraphView: View {
     @State private var analysis: String?
     @State private var analyzing = false
     @State private var showAnalysis = false
+    @State private var learningMessage: String?
 
     init(commandemPath: String?, preview: SessionGraphData? = nil,
-         onSelectProject: @escaping (String) -> Void) {
+         onSelectProject: @escaping (String) -> Void,
+         onOpenSession: @escaping (SessionGraphNode) -> Void = { _ in }) {
         self.commandemPath = commandemPath
         self.onSelectProject = onSelectProject
+        self.onOpenSession = onOpenSession
         self.preview = preview
         _data = State(initialValue: preview)
         _derived = State(initialValue: preview.map(Self.derive))
@@ -59,6 +63,16 @@ struct AllSessionsGraphView: View {
                 .help(showAnalysis ? "Back to \(ProductWorkspace.matrix.title)" : "AI analysis of cross-project work")
                 .accessibilityLabel(showAnalysis ? "Back to \(ProductWorkspace.matrix.title)" : "Analyze \(ProductWorkspace.matrix.title)")
                 .disabled(analyzing || loading)
+                Menu {
+                    Button("Train from feedback") {
+                        Task { await updateLearning(["--train-links"]) }
+                    }
+                    Button("Use deterministic scoring") {
+                        Task { await updateLearning(["--rollback-learning"]) }
+                    }
+                } label: { Image(systemName: "brain.head.profile") }
+                .menuStyle(.borderlessButton)
+                .help("Train or roll back local Matrix relationship scoring")
                 if !showAnalysis {
                     Button { Task { await load(force: true) } } label: { Image(systemName: "arrow.clockwise") }
                         .buttonStyle(.borderless).help("Reload").accessibilityLabel("Reload")
@@ -133,13 +147,22 @@ struct AllSessionsGraphView: View {
         let bySource = d.bySource
         let projects = d.projectCount
         let conns = d.conns
-        let canvas = SessionGraphCanvas(data: data, onSelect: onSelectProject)
+        let canvas = SessionGraphCanvas(data: data, onSelect: onOpenSession)
         return VStack(spacing: 0) {
             HStack {
                 Text("\(data.nodes.count) sessions across \(projects) projects "
                      + "(claude \(bySource["claude"] ?? 0), codex \(bySource["codex"] ?? 0), gemini \(bySource["gemini"] ?? 0))")
                     .font(.caption).foregroundStyle(.secondary)
                 Spacer()
+                if let stats = data.build_stats {
+                    Text(String(format: "%.2f s · %d reused", Double(stats.duration_ms) / 1000,
+                                (stats.feature_cache_hits ?? 0) + stats.embedding_cache_hits))
+                        .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
+                        .help("End-to-end Matrix build duration and reused local session features/embeddings")
+                }
+                if let learningMessage {
+                    Text(learningMessage).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                }
             }
             .padding(.horizontal, Space.md).padding(.top, Space.sm).padding(.bottom, Space.xs)
 
@@ -189,7 +212,10 @@ struct AllSessionsGraphView: View {
                         Text("Related conversations across different projects")
                             .font(.caption).bold().foregroundStyle(.secondary)
                         ForEach(conns.prefix(60)) { c in
-                            Button { onSelectProject(c.pa) } label: {
+                            Button {
+                                if let node = data.nodes.first(where: { $0.id == c.ida }) { onOpenSession(node) }
+                                else { onSelectProject(c.pa) }
+                            } label: {
                                 HStack(spacing: 6) {
                                     tag(c.pa); Text(trunc(c.ta)).lineLimit(1)
                                     Image(systemName: "arrow.left.arrow.right").font(.caption2).foregroundStyle(.tertiary)
@@ -205,6 +231,14 @@ struct AllSessionsGraphView: View {
                             }
                             .buttonStyle(.plain)
                             .help("Jump to \(c.pa)")
+                            .contextMenu {
+                                Button("Mark related") {
+                                    Task { await recordFeedback(c, related: true) }
+                                }
+                                Button("Mark unrelated") {
+                                    Task { await recordFeedback(c, related: false) }
+                                }
+                            }
                         }
                     }
                     .padding(Space.md)
@@ -224,12 +258,32 @@ struct AllSessionsGraphView: View {
         s.count > 44 ? String(s.prefix(43)) + "…" : s
     }
 
+    private func recordFeedback(_ c: GraphConn, related: Bool) async {
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+            ["sessions", "--graph", "--label", related ? "related" : "unrelated",
+             "--from", c.ida, "--to", c.idb, "--score", String(c.w)]
+            + (c.sharedFile ? ["--shared-file"] : [])
+            + (c.sharedMission ? ["--shared-mission"] : [])
+            + (c.sameModel ? ["--same-model"] : [])
+            + (c.crossProvider ? ["--cross-provider"] : []))
+        learningMessage = result.ok ? result.output.trimmingCharacters(in: .whitespacesAndNewlines) : "Couldn't record feedback"
+    }
+
+    private func updateLearning(_ arguments: [String]) async {
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                  ["sessions", "--graph"] + arguments)
+        learningMessage = (result.ok ? result.output : result.combined)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if result.ok { await load(force: true) }
+    }
+
     // A cross-project "similar" connection, de-duped + strongest-first.
     struct GraphConn: Identifiable {
         // Stable content-derived id (a fresh UUID() would change every eval).
         var id: String { pa + "\u{1}" + ta + "\u{1}" + pb + "\u{1}" + tb }
-        let pa, ta, pb, tb: String
+        let ida, pa, ta, idb, pb, tb: String
         let w: Double
+        let sharedFile, sharedMission, sameModel, crossProvider: Bool
     }
 
     // Precomputed render model: everything graph(_:) used to derive per body eval.
@@ -243,6 +297,15 @@ struct AllSessionsGraphView: View {
     private static func derive(_ data: SessionGraphData) -> GraphDerived {
         let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.title ?? "(untitled)") })
         let project = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.project ?? "") })
+        let node = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0) })
+        var evidence: [String: Set<String>] = [:]
+        for item in data.evidence_edges ?? [] where item.kind == "file" || item.kind == "mission" {
+            evidence[item.session, default: []].insert(item.kind + "\u{0}" + item.id)
+        }
+        func shares(_ kind: String, _ a: String, _ b: String) -> Bool {
+            let prefix = kind + "\u{0}"
+            return (evidence[a] ?? []).contains { $0.hasPrefix(prefix) && (evidence[b] ?? []).contains($0) }
+        }
         var bySource: [String: Int] = [:]
         var projects = Set<String>()
         for n in data.nodes {
@@ -257,7 +320,13 @@ struct AllSessionsGraphView: View {
             guard !pa.isEmpty, pa != pb else { continue }
             let ta = title[e.parent] ?? "", tb = title[e.child] ?? ""
             if ta.prefix(32).lowercased() == tb.prefix(32).lowercased() { continue }
-            conns.append(GraphConn(pa: pa, ta: ta, pb: pb, tb: tb, w: e.weight ?? 0))
+            let a = node[e.parent], b = node[e.child]
+            conns.append(GraphConn(ida: e.parent, pa: pa, ta: ta,
+                                   idb: e.child, pb: pb, tb: tb, w: e.weight ?? 0,
+                                   sharedFile: shares("file", e.parent, e.child),
+                                   sharedMission: shares("mission", e.parent, e.child),
+                                   sameModel: a?.model?.isEmpty == false && a?.model == b?.model,
+                                   crossProvider: a?.source?.isEmpty == false && a?.source != b?.source))
         }
         conns.sort { $0.w > $1.w }
         return GraphDerived(bySource: bySource, projectCount: projects.count, conns: conns)

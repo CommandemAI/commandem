@@ -9,6 +9,23 @@ import (
 	"time"
 )
 
+func TestParseSessionRecordsHistoricalModelAndRuntime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "claude.jsonl")
+	body := `{"type":"user","uuid":"u1","timestamp":"2026-09-26T01:00:00Z","message":{"role":"user","content":"make Matrix useful"}}
+{"type":"assistant","uuid":"a1","timestamp":"2026-09-26T01:00:01Z","message":{"role":"assistant","model":"claude-opus-4-8","content":"ok"}}
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sd, err := ParseSession(path, "s1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sd.Model != "claude-opus-4-8" || sd.Runtime != "claude-code" {
+		t.Fatalf("identity = %q/%q", sd.Runtime, sd.Model)
+	}
+}
+
 func TestNormalizeAndAttachRoadmapRefs(t *testing.T) {
 	for _, tc := range []struct {
 		ref  string

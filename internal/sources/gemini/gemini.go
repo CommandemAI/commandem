@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func geminiHome() (string, bool) { return geminiHomeAt("") }
@@ -142,14 +143,26 @@ func SessionsAt(profileHome, workingDir string) ([]sessiongraph.SessionData, err
 		return nil, nil
 	}
 	var out []sessiongraph.SessionData
+	cache := sessiongraph.LoadFeatureCache(support.Path("session_graph_gemini_features.json"))
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasPrefix(e.Name(), "session-") || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
-		if sd, ok := parseFile(filepath.Join(chats, e.Name())); ok {
+		path := filepath.Join(chats, e.Name())
+		sd, _, cached := cache.Get(path, "gemini-v2")
+		ok := cached
+		if !cached {
+			sd, ok = parseFile(path)
+			if ok {
+				cache.Put(path, "gemini-v2", "", sd)
+			}
+		}
+		if ok {
+			sd.CacheHit = cached
 			out = append(out, sd)
 		}
 	}
+	_ = cache.Save()
 	return out, nil
 }
 
@@ -181,15 +194,24 @@ func parseReader(r io.Reader, idFallback string) (sessiongraph.SessionData, bool
 	sc := bufio.NewScanner(r)
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 
-	sd := sessiongraph.SessionData{Source: "gemini"}
+	sd := sessiongraph.SessionData{Source: "gemini", Runtime: "gemini-cli"}
 	var latest []geminiMessage
 
 	for sc.Scan() {
 		var meta struct {
 			SessionID string `json:"sessionId"`
+			Model     string `json:"model"`
+			ModelID   string `json:"modelId"`
 		}
-		if json.Unmarshal(sc.Bytes(), &meta) == nil && meta.SessionID != "" {
-			sd.ID = meta.SessionID
+		if json.Unmarshal(sc.Bytes(), &meta) == nil {
+			if meta.SessionID != "" {
+				sd.ID = meta.SessionID
+			}
+			if meta.Model != "" {
+				sd.Model = meta.Model
+			} else if meta.ModelID != "" {
+				sd.Model = meta.ModelID
+			}
 		}
 		var upd struct {
 			Set struct {

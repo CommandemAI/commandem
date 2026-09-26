@@ -19,7 +19,7 @@ func TestSessionsViaProjectRoot(t *testing.T) {
 	chats := filepath.Join(home, ".gemini", "tmp", "myproj", "chats")
 	os.MkdirAll(chats, 0o755)
 	// Event-sourced: the LAST $set.messages snapshot wins.
-	sess := `{"sessionId":"g1","projectHash":"h","kind":"chat"}
+	sess := `{"sessionId":"g1","projectHash":"h","kind":"chat","modelId":"gemini-3-pro"}
 {"$set":{"messages":[{"timestamp":"2026-06-19T10:00:00Z","type":"user","content":[{"text":"old"}]}]}}
 {"$set":{"messages":[{"timestamp":"2026-06-19T10:00:00Z","type":"user","content":[{"text":"design the parser"}]},{"timestamp":"2026-06-19T10:00:05Z","type":"model","content":[{"text":"ok"}]}]}}
 `
@@ -34,6 +34,9 @@ func TestSessionsViaProjectRoot(t *testing.T) {
 	}
 	if got[0].Source != "gemini" || got[0].ID != "g1" || got[0].Title != "design the parser" {
 		t.Errorf("session = %+v, want gemini/g1/'design the parser' (latest snapshot)", got[0])
+	}
+	if got[0].Runtime != "gemini-cli" || got[0].Model != "gemini-3-pro" {
+		t.Errorf("identity = %q/%q", got[0].Runtime, got[0].Model)
 	}
 }
 

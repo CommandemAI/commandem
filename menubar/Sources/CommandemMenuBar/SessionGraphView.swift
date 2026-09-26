@@ -17,6 +17,8 @@ struct SessionGraphNode: Decodable, Identifiable {
     let root: Bool
     let source: String?  // "claude" | "codex" | "gemini"
     var account: String? = nil // provider profile that owns this transcript
+    var model: String? = nil   // historical provider model; nil means unknown
+    var runtime: String? = nil // claude-code | codex-cli | gemini-cli
     let project: String? // owning repo (set in the combined --all graph)
     // Classic graph-algorithm insights (Go-side, deterministic). Decoded
     // tolerantly so an older graph JSON without them still renders.
@@ -26,6 +28,21 @@ struct SessionGraphNode: Decodable, Identifiable {
     let roadmap_refs: [String]?
 }
 
+struct SessionResumeTarget: Equatable {
+    let project: String
+    let session: String
+    let provider: String
+    let account: String
+}
+
+extension SessionGraphNode {
+    var resumeTarget: SessionResumeTarget? {
+        guard let project, !project.isEmpty else { return nil }
+        return SessionResumeTarget(project: project, session: id,
+                                   provider: source ?? "claude", account: account ?? "default")
+    }
+}
+
 struct SessionGraphEdge: Decodable {
     let parent: String
     let child: String
@@ -33,9 +50,28 @@ struct SessionGraphEdge: Decodable {
     let weight: Double?
 }
 
+struct SessionEvidenceEdge: Decodable {
+    let session: String
+    let kind: String
+    let id: String
+    let label: String?
+    let confidence: String
+}
+
+struct SessionGraphBuildStats: Decodable {
+    let duration_ms: Int
+    let generation_ms: Int?
+    let embedding_cache_hits: Int
+    let embedding_cache_misses: Int
+    let feature_cache_hits: Int?
+    let feature_cache_misses: Int?
+}
+
 struct SessionGraphData: Decodable {
     let nodes: [SessionGraphNode]
     let edges: [SessionGraphEdge]
+    var evidence_edges: [SessionEvidenceEdge]? = nil
+    var build_stats: SessionGraphBuildStats? = nil
 }
 
 struct SessionGraphView: View {
@@ -104,6 +140,7 @@ struct SessionGraphView: View {
         let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, displayTitle($0)) })
         let branch = data.edges.filter { $0.kind == "branch" || $0.kind == "handoff" }
         let similar = data.edges.filter { $0.kind == "similar" }
+        let evidenceCount = Dictionary(grouping: data.evidence_edges ?? [], by: \.session).mapValues(\.count)
         // child -> parent (branch lineage)
         let parentOf = Dictionary(branch.map { ($0.child, $0.parent) }, uniquingKeysWith: { a, _ in a })
         let lineageKind = Dictionary(branch.map { ($0.child, $0.kind ?? "branch") },
@@ -134,6 +171,12 @@ struct SessionGraphView: View {
                                 sourceBadge(node.source, account: node.account)
                                 Text(node.id.prefix(6))
                                     .font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                            }
+                            Text(identityLine(node))
+                                .font(.caption2).foregroundStyle(.tertiary).lineLimit(1)
+                            if let count = evidenceCount[node.id], count > 0 {
+                                Label("\(count) evidence link\(count == 1 ? "" : "s")", systemImage: "checkmark.seal")
+                                    .font(.caption2).foregroundStyle(.secondary)
                             }
                             if let p = parentOf[node.id], let pt = title[p] {
                                 Text(lineageKind[node.id] == "handoff"
@@ -188,6 +231,12 @@ struct SessionGraphView: View {
     private func displayTitle(_ n: SessionGraphNode) -> String {
         let t = (n.title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? "(untitled)" : t
+    }
+
+    private func identityLine(_ n: SessionGraphNode) -> String {
+        let runtime = n.runtime?.isEmpty == false ? n.runtime! : "runtime unknown"
+        let model = n.model?.isEmpty == false ? n.model! : "model unknown"
+        return "\(runtime) · \(model)"
     }
 
     private func load(force: Bool = false) async {

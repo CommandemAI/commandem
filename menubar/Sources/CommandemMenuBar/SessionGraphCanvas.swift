@@ -4,10 +4,10 @@ import SwiftUI
 // (not a text list): nodes are sessions colored by project, edges are
 // branch/similar links. The layout settles via a Fruchterman-Reingold
 // force simulation run once off the main actor; hovering a node shows its
-// title, tapping it calls onSelect with the node's project.
+// title, tapping it returns the exact node identity to its host.
 struct SessionGraphCanvas: View {
     let data: SessionGraphData
-    var onSelect: (String) -> Void
+    var onSelect: (SessionGraphNode) -> Void
 
     @State private var pos: [String: CGPoint] = [:]
     @State private var hover: String?
@@ -148,7 +148,7 @@ struct SessionGraphCanvas: View {
             }
             .gesture(SpatialTapGesture(coordinateSpace: .local).onEnded { ev in
                 if let id = nearest(to: ev.location, maxDist: 18),
-                   let p = projOf[id], !p.isEmpty { onSelect(p) }
+                   let node = displayNodes.first(where: { $0.id == id }) { onSelect(node) }
             })
             .task(id: "\(Int(geo.size.width))x\(Int(geo.size.height))x\(displayNodes.count)") {
                 guard geo.size.width > 20, geo.size.height > 20 else { return }

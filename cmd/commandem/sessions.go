@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,7 +13,9 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/memory"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -22,10 +25,36 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/spf13/cobra"
 )
 
 const maxGraphNodes = 500
+
+func buildSessionGraph(project string, data []sessiongraph.SessionData, branches []sessiongraph.Branch, featureHits, featureMisses int) sessiongraph.Graph {
+	started := time.Now()
+	var embedFn func(string) ([]float32, error)
+	var cache *sessiongraph.EmbeddingCache
+	if memory.EmbedAvailable() {
+		namespace := strings.Join([]string{os.Getenv("COMMANDEM_EMBED_MODEL"), os.Getenv("COMMANDEM_EMBED_URL"), os.Getenv("COMMANDEM_LOCAL_LLM_URL")}, "|")
+		cache = sessiongraph.LoadEmbeddingCache(support.Path("session_graph_embeddings.json"), namespace)
+		embedFn = func(text string) ([]float32, error) {
+			return cache.Embed(text, func(value string) ([]float32, error) {
+				return memory.Embed(context.Background(), value)
+			})
+		}
+	}
+	g := sessiongraph.Generate(project, data, branches, embedFn)
+	if cache != nil {
+		_ = cache.Save()
+	}
+	g.Stats = &sessiongraph.BuildStats{GenerationMS: time.Since(started).Milliseconds(), FeatureHits: featureHits, FeatureMisses: featureMisses}
+	if cache != nil {
+		g.Stats.EmbeddingHits = cache.Hits
+		g.Stats.EmbeddingMisses = cache.Misses
+	}
+	return g
+}
 
 // sessionProfiles returns every distinct configured state root for a provider.
 // A managed profile wins if a registry entry happens to point at the physical
@@ -54,15 +83,27 @@ func sessionProfiles(agent string) []agentaccount.Profile {
 // gatherSessionData reads one project's graph-ready sessions across ALL agents
 // (claude + codex + gemini), tagged with Source and Project, with probe/canary
 // and one-shot fragments filtered. Returns the data and the skipped count.
-func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, int) {
+func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, int, int, int) {
 	var data []sessiongraph.SessionData
 	skipped := 0
+	featureHits, featureMisses := 0, 0
+	claudeCache := sessiongraph.LoadFeatureCache(support.Path("session_graph_claude_features.json"))
 	for _, profile := range sessionProfiles("claude") {
 		cs, _ := claude.SessionsAt(profile.Home, cfg.WorkingDir)
 		for _, s := range cs {
-			sd, perr := sessiongraph.ParseSession(s.Path, s.ID)
-			if perr != nil {
-				continue
+			sd, _, cached := claudeCache.Get(s.Path, "claude-v2")
+			if !cached {
+				var perr error
+				sd, perr = sessiongraph.ParseSession(s.Path, s.ID)
+				if perr != nil {
+					continue
+				}
+				claudeCache.Put(s.Path, "claude-v2", "", sd)
+			}
+			if cached {
+				featureHits++
+			} else {
+				featureMisses++
 			}
 			if s.Messages < sessiongraph.MinGraphMessages || sessiongraph.IsProbe(sd.Title) {
 				skipped++
@@ -83,6 +124,11 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 			}
 			sd.Account = profile.Name
 			sd.Project = cfg.Name
+			if sd.CacheHit {
+				featureHits++
+			} else {
+				featureMisses++
+			}
 			data = append(data, sd)
 		}
 	}
@@ -95,10 +141,117 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 			}
 			sd.Account = profile.Name
 			sd.Project = cfg.Name
+			if sd.CacheHit {
+				featureHits++
+			} else {
+				featureMisses++
+			}
 			data = append(data, sd)
 		}
 	}
-	return data, skipped
+	_ = claudeCache.Save()
+	return data, skipped, featureHits, featureMisses
+}
+
+// attachSessionEvidence joins the session inventory to Commandem-owned causal
+// artifacts. It uses explicit join keys and structured file refs only; it does
+// not scrape shell commands or transcript prose for paths.
+func attachSessionEvidence(g *sessiongraph.Graph) {
+	if g == nil {
+		return
+	}
+	seen := map[string]bool{}
+	files := map[string][]string{}
+	add := func(e sessiongraph.EvidenceEdge) {
+		if e.Session == "" || e.ID == "" {
+			return
+		}
+		key := e.Session + "\x00" + e.Kind + "\x00" + e.ID
+		if seen[key] {
+			return
+		}
+		seen[key] = true
+		g.Evidence = append(g.Evidence, e)
+		if e.Kind == "file" {
+			files[e.ID] = append(files[e.ID], e.Session)
+		}
+	}
+	nodeBySession := map[string]*sessiongraph.Node{}
+	for i := range g.Nodes {
+		n := &g.Nodes[i]
+		nodeBySession[n.ID] = n
+		for _, ref := range n.MissionRefs {
+			add(sessiongraph.EvidenceEdge{Session: n.ID, Kind: "mission", ID: ref,
+				Label: ref, Confidence: "observed"})
+		}
+	}
+
+	runIDs := map[string][]string{}
+	if st, err := agents.LoadStore(); err == nil {
+		for _, run := range st.ListRuns() {
+			if node := nodeBySession[run.SessionID]; node != nil {
+				add(sessiongraph.EvidenceEdge{Session: node.ID, Kind: "run", ID: run.RunID,
+					Label: string(run.Phase), ObservedAt: run.EndedAt, Confidence: "observed"})
+				runIDs[node.ID] = append(runIDs[node.ID], run.RunID)
+				if node.Model == "" && run.Model != "" {
+					node.Model = run.Model
+				}
+				if node.Runtime == "" && run.Agent != "" {
+					node.Runtime = run.Agent + "-cli"
+				}
+			}
+		}
+	}
+	if receipts, err := agents.RecentReceipts(500); err == nil {
+		for i, receipt := range receipts {
+			if node := nodeBySession[receipt.SessionID]; node != nil {
+				id := receipt.RunID
+				if id == "" {
+					id = fmt.Sprintf("receipt-%d-%d", receipt.FinishedAt.Unix(), i)
+				}
+				add(sessiongraph.EvidenceEdge{Session: node.ID, Kind: "receipt", ID: id,
+					Label: shorten(receipt.Reason, 80), ObservedAt: receipt.FinishedAt, Confidence: "observed"})
+				if receipt.RunID != "" {
+					runIDs[node.ID] = append(runIDs[node.ID], receipt.RunID)
+				}
+				if node.Model == "" && receipt.Model != "" {
+					node.Model = receipt.Model
+				}
+			}
+		}
+	}
+
+	for _, node := range g.Nodes {
+		owners := append([]string{node.ID}, runIDs[node.ID]...)
+		for _, owner := range owners {
+			manifests, err := contextmanifest.List(owner)
+			if err != nil {
+				continue
+			}
+			for _, manifest := range manifests {
+				id := fmt.Sprintf("%s/%d", owner, manifest.TurnSeq)
+				add(sessiongraph.EvidenceEdge{Session: node.ID, Kind: "context", ID: id,
+					Label:      fmt.Sprintf("turn %d · %d entries", manifest.TurnSeq, len(manifest.Entries)),
+					ObservedAt: manifest.CapturedAt, Confidence: "observed"})
+				for _, entry := range manifest.Entries {
+					if entry.Ref == nil || entry.Ref.Kind != "file" || strings.TrimSpace(entry.Ref.ID) == "" {
+						continue
+					}
+					ref := filepath.Clean(entry.Ref.ID)
+					add(sessiongraph.EvidenceEdge{Session: node.ID, Kind: "file", ID: ref,
+						Label: filepath.Base(ref), ObservedAt: manifest.CapturedAt, Confidence: "observed"})
+				}
+			}
+		}
+	}
+	for _, sessions := range files {
+		sort.Strings(sessions)
+		for i := 0; i < len(sessions); i++ {
+			for j := i + 1; j < len(sessions); j++ {
+				g.Edges = append(g.Edges, sessiongraph.Edge{Parent: sessions[i], Child: sessions[j], Kind: "shared-file", Weight: 1})
+			}
+		}
+	}
 }
 
 // cmdSessionsGraphAll builds ONE combined graph across every registered
@@ -106,6 +259,7 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 // edges: conversations about the same thing in different repos / different
 // agents, surfaced in one map.
 func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
+	pipelineStarted := time.Now()
 	configs, err := registry.Load()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -119,8 +273,11 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 	var data []sessiongraph.SessionData
 	withSessions := 0
 	truncated := false
+	featureHits, featureMisses := 0, 0
 	for i := range configs {
-		d, _ := gatherSessionData(configs[i])
+		d, _, hits, misses := gatherSessionData(configs[i])
+		featureHits += hits
+		featureMisses += misses
 		if len(d) > 0 {
 			withSessions++
 		}
@@ -133,13 +290,12 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 	}
 
 	branches, _ := sessiongraph.Load()
-	var embedFn func(string) ([]float32, error)
-	if memory.EmbedAvailable() {
-		embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
-	}
-	g := sessiongraph.Generate("", data, branches, embedFn) // "" -> per-node project
+	g := buildSessionGraph("", data, branches, featureHits, featureMisses) // "" -> per-node project
 	anchors, _ := sessiongraph.LoadAnchors()
 	sessiongraph.AttachRoadmapRefs(&g, anchors)
+	attachSessionEvidence(&g)
+	sessiongraph.ApplyActiveModel(&g)
+	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
 
 	if analyze {
 		return analyzeSessionGraph(g, model)
@@ -147,7 +303,7 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 
 	switch {
 	case jsonOut:
-		return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "truncated": truncated})
+		return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats, "truncated": truncated})
 	case dot:
 		fmt.Print(sessiongraph.DOT(g))
 		return 0
@@ -262,7 +418,7 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 		sb.WriteString(fmt.Sprintf("- %s: %s\n", p, strings.Join(ts, "; ")))
 	}
 	if len(cross) > 0 {
-		sb.WriteString("\nConversations that are SIMILAR across DIFFERENT projects (strongest first):\n")
+		sb.WriteString("\nINFERRED conversations that are similar across different projects (strongest first):\n")
 		for i, c := range cross {
 			if i >= 25 {
 				break
@@ -270,10 +426,23 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 			sb.WriteString(fmt.Sprintf("- [%s] %s ~ [%s] %s\n", c.ap, shorten(c.at, 50), c.bp, shorten(c.bt, 50)))
 		}
 	}
+	if len(g.Evidence) > 0 {
+		sb.WriteString("\nOBSERVED causal artifacts joined by recorded identity (bounded):\n")
+		for i, e := range g.Evidence {
+			if i >= 60 {
+				break
+			}
+			n := nodeByID[e.Session]
+			sb.WriteString(fmt.Sprintf("- [%s] %s -> %s:%s (%s)\n",
+				n.Project, shorten(n.Title, 42), e.Kind, shorten(e.Label, 56), e.Confidence))
+		}
+	}
 	sb.WriteString("\nWrite a concise, actionable analysis in markdown (under ~250 words):\n")
 	sb.WriteString("1. **Cross-cutting themes** -- recurring problems/patterns showing up in multiple repos.\n")
 	sb.WriteString("2. **Related work** -- which projects are solving similar problems (could share code/approach).\n")
 	sb.WriteString("3. **Opportunities** -- concrete consolidation, shared-library extraction, or coordination worth doing.\n")
+	sb.WriteString("Prefix each claim with Observed, Inferred, or Unknown. Similarity is inferred, not proof of causation. ")
+	sb.WriteString("Do not claim shared files, runs, context, or outcomes unless an observed artifact above supports it. ")
 	sb.WriteString("Be specific to the projects/topics above; skip generic advice.\n")
 
 	provider, err := llm.Resolve(model)
@@ -295,6 +464,7 @@ func analyzeSessionGraph(g sessiongraph.Graph, model string) int {
 }
 
 func cmdSessions(cmd *cobra.Command, args []string) int {
+	commandStarted := time.Now()
 	view, _ := cmd.Flags().GetBool("view")
 	sessionID, _ := cmd.Flags().GetString("session")
 	nStr, _ := cmd.Flags().GetString("limit")
@@ -305,6 +475,14 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	analyze, _ := cmd.Flags().GetBool("analyze")
 	model, _ := cmd.Flags().GetString("model")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
+	label, _ := cmd.Flags().GetString("label")
+	trainLinks, _ := cmd.Flags().GetBool("train-links")
+	learningStatus, _ := cmd.Flags().GetBool("learning-status")
+	rollbackLearning, _ := cmd.Flags().GetBool("rollback-learning")
+	exportLinks, _ := cmd.Flags().GetString("export-links")
+	if label != "" || trainLinks || learningStatus || rollbackLearning || exportLinks != "" {
+		return cmdMatrixLearning(cmd, label, trainLinks, learningStatus, rollbackLearning, jsonOut)
+	}
 
 	agent, _ := cmd.Flags().GetString("agent")
 	accountName, _ := cmd.Flags().GetString("account")
@@ -432,18 +610,17 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	// edges (cosine over session summaries when an embed model is configured,
 	// else keyword overlap). text | dot | json.
 	if graph {
-		data, skipped := gatherSessionData(*cfg)
+		data, skipped, featureHits, featureMisses := gatherSessionData(*cfg)
 		branches, _ := sessiongraph.Load()
-		var embedFn func(string) ([]float32, error)
-		if memory.EmbedAvailable() {
-			embedFn = func(t string) ([]float32, error) { return memory.Embed(context.Background(), t) }
-		}
-		g := sessiongraph.Generate(cfg.Name, data, branches, embedFn)
+		g := buildSessionGraph(cfg.Name, data, branches, featureHits, featureMisses)
 		anchors, _ := sessiongraph.LoadAnchors()
 		sessiongraph.AttachRoadmapRefs(&g, anchors)
+		attachSessionEvidence(&g)
+		sessiongraph.ApplyActiveModel(&g)
+		g.Stats.DurationMS = time.Since(commandStarted).Milliseconds()
 		switch {
 		case jsonOut:
-			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges})
+			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats})
 		case dot:
 			fmt.Print(sessiongraph.DOT(g))
 		default:
@@ -534,6 +711,96 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 
 	printSessionsList(cfg.Name, pattern, sessions, n, jsonOut)
+	return 0
+}
+
+func cmdMatrixLearning(cmd *cobra.Command, label string, train, status, rollback, jsonOut bool) int {
+	if rollback {
+		if err := sessiongraph.RollbackLinkModel(); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"active": false, "rolled_back": true})
+		}
+		fmt.Println("Matrix learned scoring is inactive; deterministic scoring restored.")
+		return 0
+	}
+	feedback, err := sessiongraph.LoadLinkFeedback()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if path, _ := cmd.Flags().GetString("export-links"); path != "" {
+		dataset, exportErr := sessiongraph.ExportTrainingDataset(path, feedback)
+		if exportErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", exportErr)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"path": path, "examples": len(dataset.Examples), "schema_version": dataset.SchemaVersion})
+		}
+		fmt.Printf("Exported %d frozen Matrix examples to %s.\n", len(dataset.Examples), path)
+		return 0
+	}
+	if status {
+		m, modelErr := sessiongraph.LoadLinkModel()
+		if modelErr != nil && !errors.Is(modelErr, os.ErrNotExist) {
+			fmt.Fprintln(os.Stderr, "commandem:", modelErr)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(map[string]any{"labels": len(feedback), "minimum_labels": sessiongraph.MinimumTrainingLabels, "model": m})
+		}
+		fmt.Printf("Matrix learning: %d/%d minimum labels; active=%v version=%s\n", len(feedback), sessiongraph.MinimumTrainingLabels, m.Active, m.Version)
+		if m.Version != "" {
+			fmt.Printf("holdout=%d baseline_accuracy=%.3f learned_accuracy=%.3f baseline_log_loss=%.3f learned_log_loss=%.3f\n", m.Metrics.Holdout, m.Metrics.BaselineAccuracy, m.Metrics.LearnedAccuracy, m.Metrics.BaselineLogLoss, m.Metrics.LearnedLogLoss)
+		}
+		return 0
+	}
+	if train {
+		m, trainErr := sessiongraph.TrainLinkModel(feedback)
+		if trainErr != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Matrix model not activated:", trainErr)
+			return 1
+		}
+		if err := sessiongraph.SaveLinkModel(m); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(m)
+		}
+		fmt.Printf("Activated %s: held-out accuracy %.3f vs baseline %.3f; rollback with --rollback-learning.\n", m.Version, m.Metrics.LearnedAccuracy, m.Metrics.BaselineAccuracy)
+		return 0
+	}
+	if label != "related" && label != "unrelated" {
+		fmt.Fprintln(os.Stderr, "commandem: --label must be related or unrelated")
+		return 2
+	}
+	from, _ := cmd.Flags().GetString("from")
+	to, _ := cmd.Flags().GetString("to")
+	score, _ := cmd.Flags().GetFloat64("score")
+	sharedFile, _ := cmd.Flags().GetBool("shared-file")
+	sharedMission, _ := cmd.Flags().GetBool("shared-mission")
+	sameModel, _ := cmd.Flags().GetBool("same-model")
+	crossProvider, _ := cmd.Flags().GetBool("cross-provider")
+	if score < 0 || score > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: --score must be between 0 and 1")
+		return 2
+	}
+	item := sessiongraph.LinkFeedback{From: from, To: to, Related: label == "related", Features: sessiongraph.LinkFeatures{
+		Similarity: score, SharedFile: sharedFile, SharedMission: sharedMission,
+		SameModel: sameModel, CrossProvider: crossProvider,
+	}}
+	if err := sessiongraph.RecordLinkFeedback(item); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"recorded": true, "labels": len(feedback) + 1})
+	}
+	fmt.Printf("Recorded Matrix judgment (%d/%d minimum labels).\n", len(feedback)+1, sessiongraph.MinimumTrainingLabels)
 	return 0
 }
 

@@ -196,6 +196,8 @@ type Node struct {
 	Title   string `json:"title,omitempty"`
 	Source  string `json:"source,omitempty"`  // "claude" | "codex" | "gemini"
 	Account string `json:"account,omitempty"` // provider profile that owns the transcript
+	Model   string `json:"model,omitempty"`   // recorded historical model; absent means unknown
+	Runtime string `json:"runtime,omitempty"` // provider runtime that owns the session
 	Root    bool   `json:"root"`              // appears only as a parent (no recorded parent of its own)
 	// Classic graph-algorithm insights (deterministic, computed by Annotate).
 	Degree      int      `json:"degree"`        // undirected edge count (in+out); centrality
@@ -210,17 +212,43 @@ type Node struct {
 // "shared-file" (touched the same files). Weight carries the relationship
 // strength (cosine, overlap count) for the non-lineage kinds.
 type Edge struct {
-	Parent      string  `json:"parent"`
-	Child       string  `json:"child"`
-	BranchPoint int     `json:"branch_point,omitempty"`
-	Kind        string  `json:"kind,omitempty"`
-	Weight      float64 `json:"weight,omitempty"`
+	Parent         string  `json:"parent"`
+	Child          string  `json:"child"`
+	BranchPoint    int     `json:"branch_point,omitempty"`
+	Kind           string  `json:"kind,omitempty"`
+	Weight         float64 `json:"weight,omitempty"`
+	BaselineWeight float64 `json:"baseline_weight,omitempty"`
+	ScoreSource    string  `json:"score_source,omitempty"` // deterministic | learned:<version>
+}
+
+// EvidenceEdge connects a session to a causal artifact without forcing
+// heterogeneous artifact nodes into the visual session map. ID is a stable,
+// content-free reference; Label is bounded display metadata, never transcript
+// content. Confidence is "observed" or "inferred".
+type EvidenceEdge struct {
+	Session    string    `json:"session"`
+	Kind       string    `json:"kind"` // run | receipt | context | file | mission
+	ID         string    `json:"id"`
+	Label      string    `json:"label,omitempty"`
+	ObservedAt time.Time `json:"observed_at,omitempty"`
+	Confidence string    `json:"confidence"`
 }
 
 // Graph is the branch graph for one project.
 type Graph struct {
-	Nodes []Node `json:"nodes"`
-	Edges []Edge `json:"edges"`
+	Nodes    []Node         `json:"nodes"`
+	Edges    []Edge         `json:"edges"`
+	Evidence []EvidenceEdge `json:"evidence_edges,omitempty"`
+	Stats    *BuildStats    `json:"build_stats,omitempty"`
+}
+
+type BuildStats struct {
+	DurationMS      int64 `json:"duration_ms"` // end-to-end inventory + graph + evidence
+	GenerationMS    int64 `json:"generation_ms"`
+	EmbeddingHits   int   `json:"embedding_cache_hits"`
+	EmbeddingMisses int   `json:"embedding_cache_misses"`
+	FeatureHits     int   `json:"feature_cache_hits"`
+	FeatureMisses   int   `json:"feature_cache_misses"`
 }
 
 // AttachRoadmapRefs folds the local anchor ledger into existing graph nodes.

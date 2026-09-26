@@ -2516,10 +2516,16 @@ struct CommandemWindowView: View {
                                      commandemPath: model.commandemPath)
             }
             .sheet(isPresented: $showAllGraph) {
-                AllSessionsGraphView(commandemPath: model.commandemPath) { proj in
+                AllSessionsGraphView(commandemPath: model.commandemPath, onSelectProject: { proj in
                     selection = proj
                     showAllGraph = false
-                }
+                }, onOpenSession: { node in
+                    guard let target = node.resumeTarget else { return }
+                    selection = target.project
+                    ChatRegistry.shared.viewState(for: target.project)
+                        .selectSession(target.session, agent: target.provider, account: target.account)
+                    showAllGraph = false
+                })
             }
             .sheet(isPresented: $showAgents) {
                 AgentsView(model: model)
