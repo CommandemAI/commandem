@@ -5,6 +5,44 @@ import XCTest
 // displayTitle fallback that surfaces a useful label even when
 // claude's own ai-title wasn't recorded.
 final class CommandemSessionsTests: XCTestCase {
+    func testSessionLabelNeverClaimsForeignProviderPick() {
+        XCTAssertEqual(ChatPaneView.providerSafeSessionLabel(
+            agent: "codex", pick: .resume("claude-thread"),
+            effectiveResume: "codex-thread"), "Codex session codex-th")
+        XCTAssertEqual(ChatPaneView.providerSafeSessionLabel(
+            agent: "codex", pick: .providerResume("claude", "claude-thread"),
+            effectiveResume: nil), "Most recent")
+        XCTAssertEqual(ChatPaneView.providerSafeSessionLabel(
+            agent: "codex", pick: .providerResume("codex", "codex-thread"),
+            effectiveResume: "codex-thread"), "Codex session codex-th")
+    }
+
+    func testRefreshStartKeepsRowsForSameIdentity() {
+        let current = [make(id: "codex-live", title: "Current")]
+        XCTAssertEqual(CommandemSessions.visibleAtRefreshStart(
+            current: current, currentKey: "codex/default",
+            requestedKey: "codex/default", cachedForRequestedKey: nil), current)
+    }
+
+    func testRefreshStartNeverLeaksPreviousProviderRows() {
+        let claude = [make(id: "claude-live", title: "Claude")]
+        let codex = [make(id: "codex-live", title: "Codex")]
+        XCTAssertEqual(CommandemSessions.visibleAtRefreshStart(
+            current: claude, currentKey: "claude/default",
+            requestedKey: "codex/default", cachedForRequestedKey: codex), codex)
+        XCTAssertEqual(CommandemSessions.visibleAtRefreshStart(
+            current: claude, currentKey: "claude/default",
+            requestedKey: "codex/other", cachedForRequestedKey: nil), [])
+    }
+
+    func testRefreshFailureKeepsLastTruthButSuccessfulEmptyClearsIt() {
+        let current = [make(id: "codex-live", title: "Current")]
+        XCTAssertEqual(CommandemSessions.visibleAfterRefresh(current: current,
+                                                              loaded: nil), current)
+        XCTAssertEqual(CommandemSessions.visibleAfterRefresh(current: current,
+                                                              loaded: []), [])
+    }
+
     func testConflictingProviderRequiresPositiveForeignOwnership() {
         func row(_ id: String, _ provider: String) -> CommandemSessions.SessionInfo {
             CommandemSessions.SessionInfo(id: id, provider: provider, title: nil,
