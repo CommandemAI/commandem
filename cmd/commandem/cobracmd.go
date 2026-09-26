@@ -754,7 +754,7 @@ func subcommands() []*cobra.Command {
 				"0/18 per injection arm, delivery 100%%, PASS). Run-to-run staging is\n"+
 				"open for Claude runs since that gate passed; arming stays the owner's\n"+
 				"(COMMANDEM_A2A, default off) and plugins stay refused."),
-		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain reads and chat integration are not supported yet.",
+		leafCobra("provider", "Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain references work on macOS, while chat integration remains pending.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit a JSON object.")
 				fs.String("family", "", "Protocol family: openai-compatible, anthropic or gemini (add).")

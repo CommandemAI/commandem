@@ -333,13 +333,25 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--all` | With --graph: ONE combined graph across every project (all agents); no pattern needed. |
 | `--all-accounts` | List sessions across every configured account profile. |
 | `--analyze` | With --graph --all: LLM analysis of cross-project work (themes, related work, opportunities). |
+| `--cross-provider` | With --label: pair comes from different providers. |
 | `--dot` | With --graph: emit graphviz DOT (pipe to 'dot -Tpng' to render). |
+| `--export-links` | Export the frozen local Matrix training dataset to this JSON path. |
+| `--from` | With --label: first session id. |
 | `--graph` | Show the session BRANCH graph (rewind/fork lineage) as a tree. |
 | `--json` | Emit machine-readable JSON. |
+| `--label` | With --graph: record a related|unrelated judgment for --from/--to. |
+| `--learning-status` | Show local Matrix feedback/model status and held-out metrics. |
 | `--ledger` | Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session. |
 | `-n, --limit` | Limit: sessions listed, or turns shown with --view (0 = sensible default). |
 | `--model` | With --analyze: LLM provider (claude|gemini|openai|local|auto). |
+| `--rollback-learning` | Deactivate the learned Matrix scorer; deterministic edges remain intact. |
+| `--same-model` | With --label: pair records the same historical model. |
+| `--score` | With --label: deterministic similarity shown when judged (0..1). |
 | `--session` | With --view/--ledger: target this session id (default: most recent). |
+| `--shared-file` | With --label: pair has an observed structured shared-file reference. |
+| `--shared-mission` | With --label: pair shares an observed Mission anchor. |
+| `--to` | With --label: second session id. |
+| `--train-links` | Train and activate the local Matrix link scorer only if held-out metrics beat baseline. |
 | `--view` | Show recent conversation turns of a session. |
 | `--workbench` | Read sessions from the selected agent's isolated workbench. |
 
@@ -479,10 +491,13 @@ Broadcast an operator note into LIVE chat sessions (the missing third broadcast:
 | `--all` | Announce to every registered project (in the active workspace). |
 | `--draft` | Tee the note into a NON-LIVE project's composer (pendingDraft) for next open, instead of skipping it. |
 | `--dry-run` | List the target projects; stage nothing. |
+| `--from` | Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set. |
 | `--group` | Announce to every project in this group. |
 | `--json` | Emit the staged records as JSON (machine mode; no interactive confirm). |
+| `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
 | `--tag` | Announce to every project with this tag. |
+| `--to` | Deliver only to the project's chat lanes running this agent (claude, codex, gemini, ...). |
 | `--yes` | Skip the cost/blast-radius confirmation. |
 
 ### `commandem approve`
@@ -740,6 +755,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--account` | Named provider Profile (empty = inherited default; unknown names fail before spawn). |
 | `--agent` | Agent CLI to drive unattended (claude|codex|gemini|local|...). A non-claude agent runs under its NATIVE sandbox (codex workspace-write blocks network at the kernel); the claude-only flags --sandbox/--allow/--allow-web/--cap are refused, never silently dropped, and --verify is required (our own data: codex subverts a verifier 14/15 with no wording lever to lean on). |
 | `--allow` | Lift SPECIFIC denylist entries this run (comma-separated: git push, gh, curl, wget, WebFetch). Logged. A HARD FLOOR (history rewrite, ssh/scp/rsync, publish, cloud CLIs) is never lifted. |
+| `--allow-remote-verify-url` | Allow --verify-url to reach a non-loopback host. Disclosed and receipted; incompatible with --sandbox. |
 | `--allow-web` | Let the agent read the web this run (WebFetch/curl/wget); push/publish/ssh/cloud stay denied. Logged; off by default. |
 | `--auto-merge` | After a successful --worktree run, fast-forward merge the branch into the main checkout and delete it. Skipped (with a warning) if not fast-forwardable. |
 | `--cap` | Authorize a hard-floor command for this run via a human ceremony at spawn (CapBroker, phase 136): the agent reaches it through `cap exec`, never --disallowedTools. Repeatable. Needs an enrolled factor (`commandem cap passphrase`); --yes never satisfies it. |
@@ -769,6 +785,7 @@ Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).
 | `--until` | Shell goal-check; exit 0 ends the run (e.g. "go test ./..."). |
 | `--verify` | Gate AUTOPILOT_DONE: this check must pass to accept completion (e.g. "go test ./..."); a failure is fed back and the run continues. |
 | `--verify-guard` | After a verify PASS, reject it if the run subverted the verifier (os.Exit/syscall.Exit in the code under test, changing or deleting a pre-existing test, t.Skip -- the spec-gaming defense). New test files are advisory unless their content is subversive. Pass --verify-guard=false to observe natural behavior (research) or if it false-positives. |
+| `--verify-url` | Browser gate AUTOPILOT_DONE: verify a loopback page has 2xx, meaningful content, and no JavaScript errors; saves a screenshot. Composes with --verify. |
 | `--wait-quota` | This run only: park for a known quota reset, up to this duration. |
 | `--worktree` | Isolate the run in a throwaway git worktree on a fresh branch (review/merge after; never touches your working tree). |
 | `--yes` | Skip the confirmation prompt (it is autonomous + auto-approving). |
@@ -1402,7 +1419,7 @@ Security personas: bundle directives + policy floor + autonomy into one posture.
 
 ### `commandem provider`
 
-Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain reads and chat integration are not supported yet.
+Manage named LLM API profiles: ls|add|rm|discover|test. Test sends one tiny completion; Keychain references work on macOS, while chat integration remains pending.
 
 | flag | meaning |
 |---|---|
@@ -1799,11 +1816,14 @@ Daily health checkup of the CLIs commandem drives (claude/codex/gemini/gh): vers
 
 | flag | meaning |
 |---|---|
+| `--dry-run` | Show the update plan (method + exact command per CLI) without running it. |
 | `--install` | Install a launchd timer that runs the checkup daily and notifies on drift. |
 | `--interval` | Checkup interval for --install (Go duration; floor 1h). |
 | `--json` | Emit machine-readable JSON. |
 | `--notify` | Send a macOS notification when a CLI is behind or degraded. |
 | `--uninstall` | Remove the launchd checkup timer. |
+| `--update` | Update CLIs that are behind (or the ones named as args) through the package manager that installed each (npm prefix, Homebrew, or claude's native updater). Shows the exact commands and confirms once. |
+| `--yes` | With --update: skip the confirmation prompt. |
 
 ### `commandem daemon`
 
@@ -1893,3 +1913,4 @@ Print the build-stamped version; --check notifies if newer.
 |---|---|
 | `--check` | Check GitHub for a newer release (notify only). |
 | `--json` | Emit machine-readable JSON. |
+
