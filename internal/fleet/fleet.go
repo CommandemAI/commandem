@@ -271,8 +271,9 @@ type wireReceipt struct {
 }
 
 type wireQueue struct {
-	Runs     []wireRun     `json:"runs"`
-	Receipts []wireReceipt `json:"receipts"`
+	Runs      []wireRun     `json:"runs"`
+	Receipts  []wireReceipt `json:"receipts"`
+	Readiness Readiness     `json:"readiness"`
 }
 
 // RemoteRun is one run pulled from a node, ready to fold into the Mac's queue.
@@ -350,6 +351,35 @@ func FetchRuns(ctx context.Context, nodes []Node) ([]RemoteRun, map[string]error
 	}
 	_ = g.Wait()
 	return runs, errs
+}
+
+// FetchReadiness pulls each node's evidence-backed provider readiness. It is
+// intentionally separate from HTTP reachability and never invokes a provider.
+func FetchReadiness(ctx context.Context, nodes []Node) (map[string]Readiness, map[string]error) {
+	ready := make(map[string]Readiness, len(nodes))
+	errs := map[string]error{}
+	var mu sync.Mutex
+	g, gctx := errgroup.WithContext(ctx)
+	g.SetLimit(FanoutLimit)
+	for _, n := range nodes {
+		n := n
+		g.Go(func() error {
+			q, err := fetchQueue(gctx, n)
+			mu.Lock()
+			defer mu.Unlock()
+			if err != nil {
+				errs[n.Name] = err
+				return nil
+			}
+			if q.Readiness.Status == "" {
+				q.Readiness.Status = ReadinessUnknown
+			}
+			ready[n.Name] = q.Readiness
+			return nil
+		})
+	}
+	_ = g.Wait()
+	return ready, errs
 }
 
 var httpClient = &http.Client{Timeout: nodeTimeout}
@@ -504,6 +534,17 @@ func KillRemote(ctx context.Context, n Node, runID string) error {
 func EnqueueRemote(ctx context.Context, n Node, project, task string) error {
 	cctx, cancel := context.WithTimeout(ctx, nodeTimeout)
 	defer cancel()
+	q, err := fetchQueue(cctx, n)
+	if err != nil {
+		return fmt.Errorf("check node readiness: %w", err)
+	}
+	if q.Readiness.Status == ReadinessBlocked {
+		provider := q.Readiness.Provider
+		if provider == "" {
+			provider = "provider"
+		}
+		return fmt.Errorf("node is reachable but %s is not runnable: %s; repair the node credential and complete one successful run to clear this evidence", provider, q.Readiness.Reason)
+	}
 	body, _ := json.Marshal(map[string]any{
 		"action":  "enqueue",
 		"project": project,

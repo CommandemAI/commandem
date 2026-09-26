@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/theme"
 )
 
@@ -557,6 +558,38 @@ func TestWebQueueEnrichedRunFields(t *testing.T) {
 	// fixture it must be absent, never an empty-string key.
 	if _, present := exec["live"]; present {
 		t.Errorf("live should be omitted when there is no fresh session")
+	}
+}
+
+func TestWebQueueReportsProviderReadinessSeparatelyFromReachability(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := time.Date(2026, 9, 26, 14, 0, 0, 0, time.UTC)
+	if err := store.PutRun(&agents.AgentRun{
+		RunID: "outpost-auth-failure", Agent: "claude", Project: "alpha",
+		Task: "remote check", Phase: agents.Failed,
+		Err:        "OAuth session expired and could not be refreshed",
+		EnqueuedAt: ended.Add(-time.Minute), StartedAt: ended.Add(-30 * time.Second), EndedAt: ended,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	s := newTestWebServer(t)
+	w := webReq(t, s, "GET", "/api/queue", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", w.Code)
+	}
+	var resp struct {
+		Readiness fleet.Readiness `json:"readiness"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.Readiness.Status != fleet.ReadinessBlocked || resp.Readiness.Provider != "claude" {
+		t.Fatalf("readiness = %+v, want blocked claude", resp.Readiness)
 	}
 }
 

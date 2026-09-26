@@ -43,6 +43,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -517,14 +518,17 @@ type webRunJSON struct {
 }
 
 type webQueueResponse struct {
-	Runs     []webRunJSON     `json:"runs"`
-	Receipts []agents.Receipt `json:"receipts"`
+	Runs      []webRunJSON     `json:"runs"`
+	Receipts  []agents.Receipt `json:"receipts"`
+	Readiness fleet.Readiness  `json:"readiness"`
 }
 
 func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
-	resp := webQueueResponse{Runs: []webRunJSON{}, Receipts: []agents.Receipt{}}
+	resp := webQueueResponse{Runs: []webRunJSON{}, Receipts: []agents.Receipt{}, Readiness: fleet.Readiness{Status: fleet.ReadinessUnknown}}
+	var localRuns []*agents.AgentRun
 	if store, err := agents.LoadStore(); err == nil {
 		runs := store.ListRuns()
+		localRuns = runs
 		sort.Slice(runs, func(i, j int) bool { return runs[i].EnqueuedAt.After(runs[j].EnqueuedAt) })
 		dirByName := projectDirMap()
 		for _, run := range runs {
@@ -565,6 +569,9 @@ func (s *webServer) handleQueue(w http.ResponseWriter, r *http.Request) {
 		for i := len(rc) - 1; i >= 0; i-- {
 			resp.Receipts = append(resp.Receipts, rc[i])
 		}
+		resp.Readiness = fleet.EvaluateReadiness(localRuns, rc)
+	} else {
+		resp.Readiness = fleet.EvaluateReadiness(localRuns, nil)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(resp)

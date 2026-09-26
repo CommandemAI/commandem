@@ -8675,4 +8675,13 @@ unit_kind = "task"
   note = "Trigger: the 2026-09-26 screenshot showed Agent Codex with live Codex ID 01a09896 but a Claude Session a7ecfd87 label; chat_events then proved the transcript returned only after an operator-note restart. Evidence also found the session picker eagerly cleared before a roughly one-second scan and mapped transport failure to empty. Mechanism: inventory rows lacked identity provenance and the header rendered a raw foreign SessionPick even though resume dispatch rejected it. Slice landed in 6052dd25: stale-while-revalidate per provider/account/workbench, superseded-task rejection, failure preserves last truth, successful empty clears, and provider-safe session labels. Verification: 34 focused tests green; 1,710-test non-snapshot suite green; snapshot test passed. Claim boundary: Claude owns and is still repairing the destructive CommandemChat.swift restart path; its CLI-backed Codex model-restart test has four baseline failures reproduced on untouched main."
   campaign = "Reach native parity across every surface"
   issue = 0
+
+[[mission]]
+  id = "m-f59c9821"
+  design = "docs/design-579-outpost-readiness.md"
+  title = "Distinguish reachable Outposts from runnable ones before dispatch"
+  status = "now"
+  note = "Trigger: the paired Outpost rehearsal became HTTP-reachable after correcting its host route, while its latest run still failed because the node's Claude credential had expired. Mechanism: fleet status equates a successful /api/queue response with provider readiness, so a known-unrunnable node can accept work and fail only after dispatch. Change planned: derive bounded readiness from durable terminal evidence, surface it separately from reachability, and refuse dispatch only when a newer success has not cleared a known authentication failure. Unknown readiness remains dispatchable and status polling makes no paid provider call."
+  campaign = "Prove the cross-project moat"
+  issue = 0
 # <<< commandem roadmap <<<

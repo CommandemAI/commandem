@@ -72,6 +72,7 @@ func fleetList(jsonOut bool) int {
 	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	runs, errs := fleet.FetchRuns(ctx, nodes)
+	readiness, _ := fleet.FetchReadiness(ctx, nodes)
 	countByNode := map[string]int{}
 	for _, r := range runs {
 		countByNode[r.Node]++
@@ -79,13 +80,14 @@ func fleetList(jsonOut bool) int {
 
 	if jsonOut {
 		type nodeJSON struct {
-			Name      string `json:"name"`
-			BaseURL   string `json:"base_url"`
-			Slots     int    `json:"slots,omitempty"`
-			AddedAt   string `json:"added_at"`
-			Reachable bool   `json:"reachable"`
-			Runs      int    `json:"runs"`
-			Error     string `json:"error,omitempty"`
+			Name      string          `json:"name"`
+			BaseURL   string          `json:"base_url"`
+			Slots     int             `json:"slots,omitempty"`
+			AddedAt   string          `json:"added_at"`
+			Reachable bool            `json:"reachable"`
+			Runs      int             `json:"runs"`
+			Error     string          `json:"error,omitempty"`
+			Readiness fleet.Readiness `json:"readiness"`
 		}
 		out := struct {
 			Nodes []nodeJSON `json:"nodes"`
@@ -95,6 +97,10 @@ func fleetList(jsonOut bool) int {
 				Name: n.Name, BaseURL: n.BaseURL, Slots: n.Slots,
 				AddedAt: n.AddedAt.Format(time.RFC3339),
 				Runs:    countByNode[n.Name], Reachable: true,
+				Readiness: readiness[n.Name],
+			}
+			if nj.Readiness.Status == "" {
+				nj.Readiness.Status = fleet.ReadinessUnknown
 			}
 			if e, bad := errs[n.Name]; bad {
 				nj.Reachable = false
@@ -125,6 +131,26 @@ func fleetList(jsonOut bool) int {
 		}
 		fmt.Printf("  ● %-16s %s  (%d run%s, %s)\n", n.Name, n.BaseURL,
 			countByNode[n.Name], plural(countByNode[n.Name]), capacity)
+		rd := readiness[n.Name]
+		if rd.Status == "" {
+			rd.Status = fleet.ReadinessUnknown
+		}
+		switch rd.Status {
+		case fleet.ReadinessBlocked:
+			fmt.Printf("      provider blocked: %s", rd.Reason)
+			if rd.Provider != "" {
+				fmt.Printf(" (%s)", rd.Provider)
+			}
+			fmt.Println()
+		case fleet.ReadinessReady:
+			fmt.Printf("      provider ready")
+			if rd.Provider != "" {
+				fmt.Printf(" (%s)", rd.Provider)
+			}
+			fmt.Println()
+		default:
+			fmt.Println("      provider readiness unknown (no terminal evidence)")
+		}
 	}
 	fmt.Println("\nTheir runs appear in `commandem queue`; stop one with `commandem kill --run <name>:<id>`.")
 	return 0
