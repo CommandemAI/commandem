@@ -4,11 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/approvals"
 )
 
 // The test executable is the vendor: no network, model, or user credentials.
@@ -236,6 +239,180 @@ func TestCodexApprovalProxyDisconnectFailsClosed(t *testing.T) {
 	if !confirmed || !failed {
 		t.Fatal("disconnect failed to cancel pending approval")
 	}
+}
+
+func TestCodexApprovalSharedRegistryDecisionResolvesEverySurface(t *testing.T) {
+	codexApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	inputR, inputW := io.Pipe()
+	outputR, outputW := io.Pipe()
+	done := make(chan error, 1)
+	go func() {
+		done <- ChatViaAgent(ctx, codexAgent{}, ChatOpts{
+			WorkingDir: t.TempDir(), Project: "fixture", Mode: "default",
+			InteractiveApproval: true,
+		}, inputR, outputW)
+		_ = outputW.Close()
+	}()
+	writeErr := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(inputW, "{\"text\":\"approve\"}\n")
+		writeErr <- err
+	}()
+	dec := json.NewDecoder(outputR)
+	var confirmID string
+	var sawResolved, sawDecline, sawResult bool
+	for !sawResult {
+		var event ChatEvent
+		if err := dec.Decode(&event); err != nil {
+			t.Fatalf("decode event: %v", err)
+		}
+		switch event.Event {
+		case "confirm":
+			confirmID = event.ConfirmID
+			entry := waitForApprovalEntry(t, confirmID)
+			if entry.Project != "fixture" || entry.Tool != "Bash" ||
+				!strings.Contains(entry.Preview, "git push") || entry.Socket == "" || entry.Nonce == "" {
+				t.Fatalf("shared approval entry = %+v", entry)
+			}
+			if attemptProviderDecision(t, entry, "allow", "wrong-nonce") {
+				t.Fatal("provider bridge accepted an unauthenticated allow")
+			}
+			deliverProviderDecision(t, entry, "deny")
+		case "confirm_resolved":
+			sawResolved = event.ConfirmID == confirmID
+		case "message":
+			sawDecline = strings.Contains(event.Text, "decision=decline")
+		case "result":
+			sawResult = true
+		}
+	}
+	if err := <-writeErr; err != nil {
+		t.Fatal(err)
+	}
+	waitForApprovalRemoval(t, confirmID)
+	if confirmID == "" || !sawResolved || !sawDecline {
+		t.Fatalf("mobile decision lifecycle: id=%q resolved=%v declined=%v", confirmID, sawResolved, sawDecline)
+	}
+
+	// The reverse direction uses the existing in-pane channel. Its resulting
+	// confirm_resolved event must retire the same registry card, proving the
+	// bridge is additive and both surfaces converge on one lifecycle.
+	secondWrite := make(chan error, 1)
+	go func() {
+		_, err := io.WriteString(inputW, "{\"text\":\"approve again\"}\n")
+		secondWrite <- err
+	}()
+	var secondID string
+	var secondResolved, sawAccept, secondResult bool
+	decisionWrite := make(chan error, 1)
+	for !secondResult {
+		var event ChatEvent
+		if err := dec.Decode(&event); err != nil {
+			t.Fatalf("decode second event: %v", err)
+		}
+		switch event.Event {
+		case "confirm":
+			secondID = event.ConfirmID
+			_ = waitForApprovalEntry(t, secondID)
+			go func(id string) {
+				decisionWrite <- json.NewEncoder(inputW).Encode(decisionLine{
+					ConfirmID: id, Decision: "allow",
+				})
+			}(secondID)
+		case "confirm_resolved":
+			secondResolved = event.ConfirmID == secondID
+		case "message":
+			sawAccept = strings.Contains(event.Text, "decision=accept")
+		case "result":
+			secondResult = true
+		}
+	}
+	if err := <-secondWrite; err != nil {
+		t.Fatal(err)
+	}
+	if err := <-decisionWrite; err != nil {
+		t.Fatal(err)
+	}
+	waitForApprovalRemoval(t, secondID)
+	if secondID == "" || !secondResolved || !sawAccept {
+		t.Fatalf("in-pane decision lifecycle: id=%q resolved=%v accepted=%v", secondID, secondResolved, sawAccept)
+	}
+
+	_ = inputW.Close()
+	for {
+		var event ChatEvent
+		if dec.Decode(&event) != nil {
+			break
+		}
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+func waitForApprovalEntry(t *testing.T, id string) approvals.Entry {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		entry, ok, err := approvals.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ok {
+			return entry
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("approval %q never reached shared registry", id)
+	return approvals.Entry{}
+}
+
+func waitForApprovalRemoval(t *testing.T, id string) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		_, ok, err := approvals.Get(id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !ok {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("resolved approval %q remained in shared registry", id)
+}
+
+func deliverProviderDecision(t *testing.T, entry approvals.Entry, decision string) {
+	t.Helper()
+	if !attemptProviderDecision(t, entry, decision, entry.Nonce) {
+		t.Fatal("provider bridge refused authenticated decision")
+	}
+}
+
+func attemptProviderDecision(t *testing.T, entry approvals.Entry, decision, nonce string) bool {
+	t.Helper()
+	conn, err := net.DialTimeout("unix", entry.Socket, time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(time.Second))
+	request := map[string]string{
+		"type": "decision", "id": entry.ID, "decision": decision, "nonce": nonce,
+	}
+	if err := json.NewEncoder(conn).Encode(request); err != nil {
+		t.Fatal(err)
+	}
+	var ack struct {
+		OK bool `json:"ok"`
+	}
+	if err := json.NewDecoder(conn).Decode(&ack); err != nil {
+		t.Fatalf("provider approval ack = %+v, %v", ack, err)
+	}
+	return ack.OK
 }
 func TestCodexApprovalModeBoundary(t *testing.T) {
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
