@@ -75,3 +75,38 @@ path, SHA-256 of each source's exact bytes, observed and infrastructure-failure
 counts, resolved model strings, incomplete-pair exclusions, interval, and power
 limitation. `--fleet` exits nonzero for any refused or invalid suite, including
 when JSON output is requested, so it can serve as an auditable research gate.
+The additive `cells` ledger retains each project's run ID, unit, pair, model,
+arm, status, and source path; joining that source to its reported hash traces an
+aggregate back to the exact producing record without copying result content.
+
+## Reproducibility health
+
+Every declared suite is audited by `commandem health` and included under
+`reproducibility` in experiment index and fleet JSON. The audit is read-only;
+in particular, it records a regeneration command but never executes it. Add
+the evidence beside the experiment declaration:
+
+```toml
+seed = 20260926
+environment = ["requirements.lock"]
+datasheet = "docs/data-card.md"
+regenerate = "python3 scripts/study.py --analyze"
+artifacts = ["docs/adjudication.jsonl"] # results are scanned automatically
+```
+
+Environment files and datasheets must be regular project-contained files and
+are reported with SHA-256 hashes. Protocol sources must match the frozen
+`protocol_hash`. Result and additional artifact files pass through Commandem's
+bounded local credential and personal-data scanner; findings report only path,
+line, category, and kind, never the matched value. A truncated scan fails.
+
+When a rule truly does not apply, declare why rather than suppressing it
+silently. Empty reasons do not count:
+
+```toml
+reproducibility_opt_out = { dataset = "synthetic code fixtures; no human or external dataset", seed = "exhaustive enumeration with stable lexical order" }
+```
+
+The recognized keys are `seed`, `environment`, `dataset`, `regeneration`,
+`protocol`, and `artifact_hygiene`. Opt-outs appear as explicit `skip` checks;
+they do not disappear from the evidence.

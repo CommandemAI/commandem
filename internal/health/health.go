@@ -27,6 +27,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/brief"
+	"github.com/Scarcrux/commandem/internal/experiment"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -1002,6 +1003,7 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		checkLargeFiles(c.WorkingDir),
 		checkBackupStatus(c.WorkingDir),
 	}
+	checks = append(checks, checkResearchReproducibility(c.WorkingDir)...)
 
 	hp.Checks = checks
 	hp.Total = len(checks)
@@ -1011,6 +1013,41 @@ func RunProjectChecks(c registry.ProjectConfig) Project {
 		}
 	}
 	return hp
+}
+
+func checkResearchReproducibility(workingDir string) []Result {
+	manifest := registry.ManifestPath(workingDir)
+	if _, err := os.Stat(manifest); err != nil {
+		return nil // polaris_manifest already owns this failure
+	}
+	reports, err := experiment.CheckManifestReproducibility(manifest)
+	if err != nil {
+		return []Result{{Name: "research_reproducibility", Status: StatusFail, Message: "cannot audit experiment declarations: " + err.Error()}}
+	}
+	results := make([]Result, 0, len(reports))
+	for _, report := range reports {
+		result := Result{Name: "research_reproducibility/" + report.Experiment, Status: StatusPass}
+		var evidence []string
+		for _, check := range report.Checks {
+			if check.Status == experiment.ReproFail {
+				result.Status = StatusFail
+			}
+			if check.Status == experiment.ReproFail || check.Status == experiment.ReproSkip {
+				evidence = append(evidence, check.Name+": "+strings.Join(check.Evidence, "; "))
+			}
+		}
+		if result.Status == StatusPass {
+			result.Message = fmt.Sprintf("reproducible: %d checks satisfied", len(report.Checks))
+			if len(evidence) > 0 {
+				result.Message += " (" + strings.Join(evidence, " | ") + ")"
+			}
+		} else {
+			result.Message = strings.Join(evidence, " | ")
+			result.FixHint = "declare the missing experiment evidence or a reasoned reproducibility_opt_out in commandem.toml"
+		}
+		results = append(results, result)
+	}
+	return results
 }
 
 // checkPolarisManifest verifies the project carries its committed commandem

@@ -49,7 +49,7 @@ reports retain its exclusions, intervals, and limitations.
 - [x] Preserve project provenance and exact source hashes.
 - [x] Prevent local identity collisions from inflating or pairing samples.
 - [x] Refuse incompatible metrics, units, pairing, hypotheses, thresholds, or stopping rules.
-- [ ] Add an explicit producing-run reference beyond the current declared run ID.
+- [x] Retain project-qualified run/unit/pair/model/source cells beside hashed sources.
 
 ### 2. Reproducibility enforcement
 
@@ -64,11 +64,32 @@ Use the existing fleet health and hook-distribution paths to detect or gate:
 Each check needs a documented opt-out for projects where it does not apply and
 must explain the evidence that caused a failure.
 
+Implemented health slice (2026-09-26): each declared experiment now receives a
+read-only six-part reproducibility report in `commandem health`, the Experiments
+index JSON, and fleet JSON. It distinguishes a recorded seed (including zero),
+hashed declared environment files, a hashed datasheet, a one-command
+regeneration path, a frozen current protocol hash, and a bounded local scan of
+results/additional artifacts for credentials and personal data. Failures name
+their cause; findings disclose path/line/category/kind without the matched
+value. Every rule accepts only a non-empty, surfaced opt-out reason.
+
+- [x] Detect an unrecorded seed without treating seed zero as absent.
+- [x] Require and hash declared environment pins.
+- [x] Require and hash a dataset datasheet or a reasoned no-dataset opt-out.
+- [x] Require a one-command regeneration path without executing it during health.
+- [x] Detect protocol drift and unfrozen protocol sources.
+- [x] Scan research artifacts for credential/PII findings with bounded, content-free evidence.
+- [x] Surface reasoned opt-outs as visible skips.
+
 ### 3. Research recipes
 
-Add lightweight research-pipeline, research-ML, paper-reproduction, and
-meta-analysis recipes only after the first two rungs are useful. Recipes are
-convenience and should not be presented as the differentiating capability.
+Resolved outside this Mission before the inference rungs landed: the existing
+recipe system already ships the built-in `research-repro` blueprint plus the
+community `research-pipeline`, `research-ml`, and `research-paper` blueprints.
+The roadmap explicitly scoped recipe expansion out of this pillar under the
+route-never-rebuild rule. A future meta-analysis blueprint needs demonstrated
+demand and its own Mission; duplicating the shipped recipe family here would
+not improve cross-project inference.
 
 ## Verification
 
@@ -80,13 +101,16 @@ convenience and should not be presented as the differentiating capability.
   after correction.
 - A full result can be traced back to the source file hash and producing run.
 
-## Open decisions
+## Decisions
 
-- Manifest schema for automatic harvesting.
-- First continuous metric family beyond the binary endpoint.
-- Minimum evidence threshold for fleet-wide research claims.
-- Which reproducibility checks begin as health notices and which may become
-  commit gates.
+- Automatic harvesting uses the additive experiment declaration and registered
+  project manifests; Git common-directory identity prevents worktree inflation.
+- Binary paired/unpaired inference is the shipped statistical boundary. A
+  continuous endpoint is separate work after a concrete study requires it.
+- Evidence thresholds remain study-declared because one global minimum would
+  misrepresent different designs; Commandem labels underpowered paired results.
+- Reproducibility checks begin as health findings and machine-readable gates.
+  They do not install commit hooks or execute regeneration commands.
 
 ## Related fixed artifacts
 

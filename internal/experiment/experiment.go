@@ -17,25 +17,30 @@ import (
 )
 
 type Declaration struct {
-	Name         string            `toml:"name" json:"name"`
-	Metric       string            `toml:"metric" json:"metric"`
-	Arms         []string          `toml:"arms" json:"arms"`
-	Results      []string          `toml:"results" json:"results"`
-	Paired       bool              `toml:"paired" json:"paired,omitempty"`
-	Hypothesis   string            `toml:"hypothesis" json:"hypothesis,omitempty"`
-	Decision     string            `toml:"decision" json:"decision,omitempty"`
-	Threshold    string            `toml:"threshold" json:"threshold,omitempty"`
-	StoppingRule string            `toml:"stopping_rule" json:"stopping_rule,omitempty"`
-	Design       string            `toml:"design" json:"design,omitempty"`
-	ProtocolHash string            `toml:"protocol_hash" json:"protocol_hash,omitempty"`
-	Scripts      []string          `toml:"scripts" json:"scripts,omitempty"`
-	Controls     []string          `toml:"controls" json:"controls,omitempty"`
-	Seed         int64             `toml:"seed" json:"seed,omitempty"`
-	Subject      map[string]string `toml:"subject" json:"subject,omitempty"`
-	Caps         map[string]any    `toml:"caps" json:"caps,omitempty"`
-	External     bool              `toml:"external" json:"external,omitempty"`
-	Amendments   []string          `toml:"amendments" json:"amendments,omitempty"`
-	UnitKind     string            `toml:"unit_kind" json:"unit_kind,omitempty"`
+	Name                  string            `toml:"name" json:"name"`
+	Metric                string            `toml:"metric" json:"metric"`
+	Arms                  []string          `toml:"arms" json:"arms"`
+	Results               []string          `toml:"results" json:"results"`
+	Paired                bool              `toml:"paired" json:"paired,omitempty"`
+	Hypothesis            string            `toml:"hypothesis" json:"hypothesis,omitempty"`
+	Decision              string            `toml:"decision" json:"decision,omitempty"`
+	Threshold             string            `toml:"threshold" json:"threshold,omitempty"`
+	StoppingRule          string            `toml:"stopping_rule" json:"stopping_rule,omitempty"`
+	Design                string            `toml:"design" json:"design,omitempty"`
+	ProtocolHash          string            `toml:"protocol_hash" json:"protocol_hash,omitempty"`
+	Scripts               []string          `toml:"scripts" json:"scripts,omitempty"`
+	Controls              []string          `toml:"controls" json:"controls,omitempty"`
+	Seed                  *int64            `toml:"seed" json:"seed,omitempty"`
+	Subject               map[string]string `toml:"subject" json:"subject,omitempty"`
+	Caps                  map[string]any    `toml:"caps" json:"caps,omitempty"`
+	External              bool              `toml:"external" json:"external,omitempty"`
+	Amendments            []string          `toml:"amendments" json:"amendments,omitempty"`
+	UnitKind              string            `toml:"unit_kind" json:"unit_kind,omitempty"`
+	Environment           []string          `toml:"environment" json:"environment,omitempty"`
+	Datasheet             string            `toml:"datasheet" json:"datasheet,omitempty"`
+	Regenerate            string            `toml:"regenerate" json:"regenerate,omitempty"`
+	Artifacts             []string          `toml:"artifacts" json:"artifacts,omitempty"`
+	ReproducibilityOptOut map[string]string `toml:"reproducibility_opt_out" json:"reproducibility_opt_out,omitempty"`
 }
 type Row struct {
 	RunID  string `json:"run_id"`

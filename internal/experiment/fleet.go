@@ -40,14 +40,28 @@ type FleetRepositoryAlias struct {
 }
 
 type FleetSuite struct {
-	Name        string   `json:"name"`
-	Metric      string   `json:"metric"`
-	Arms        []string `json:"arms"`
-	Paired      bool     `json:"paired,omitempty"`
-	UnitKind    string   `json:"unit_kind"`
-	Projects    []string `json:"projects"`
-	Report      *Report  `json:"report,omitempty"`
-	ReportError string   `json:"report_error,omitempty"`
+	Name            string                   `json:"name"`
+	Metric          string                   `json:"metric"`
+	Arms            []string                 `json:"arms"`
+	Paired          bool                     `json:"paired,omitempty"`
+	UnitKind        string                   `json:"unit_kind"`
+	Projects        []string                 `json:"projects"`
+	Report          *Report                  `json:"report,omitempty"`
+	ReportError     string                   `json:"report_error,omitempty"`
+	Reproducibility []ProjectReproducibility `json:"reproducibility"`
+	Cells           []FleetCell              `json:"cells"`
+	EvidenceError   string                   `json:"evidence_error,omitempty"`
+	Sources         []Source                 `json:"source_hashes"`
+}
+
+type FleetCell struct {
+	Project string `json:"project"`
+	Cell
+}
+
+type ProjectReproducibility struct {
+	Project string                `json:"project"`
+	Report  ReproducibilityReport `json:"report"`
 }
 
 type FleetIndex struct {
@@ -131,7 +145,25 @@ func CollectFleet(refs []ManifestRef) (FleetIndex, error) {
 		}
 		base := group[0].dec
 		suite := FleetSuite{Name: name, Metric: base.Metric, Arms: append([]string{}, base.Arms...),
-			Paired: base.Paired, UnitKind: effectiveUnitKind(base), Projects: projects}
+			Paired: base.Paired, UnitKind: effectiveUnitKind(base), Projects: projects, Reproducibility: []ProjectReproducibility{}, Cells: []FleetCell{}, Sources: []Source{}}
+		for _, item := range group {
+			suite.Reproducibility = append(suite.Reproducibility, ProjectReproducibility{
+				Project: item.ref.Project,
+				Report:  CheckReproducibility(filepath.Dir(item.ref.Path), item.dec),
+			})
+			cells, _, _, cellErr := indexCells(filepath.Dir(item.ref.Path), item.dec, nil)
+			if cellErr != nil && suite.EvidenceError == "" {
+				suite.EvidenceError = item.ref.Project + ": " + cellErr.Error()
+			}
+			for _, cell := range cells {
+				suite.Cells = append(suite.Cells, FleetCell{Project: item.ref.Project, Cell: cell})
+			}
+			sources, sourceErr := HashResultSources(filepath.Dir(item.ref.Path), item.ref.Project, item.dec)
+			if sourceErr != nil && suite.EvidenceError == "" {
+				suite.EvidenceError = item.ref.Project + ": " + sourceErr.Error()
+			}
+			suite.Sources = append(suite.Sources, sources...)
+		}
 		if err := validateFleetContract(base); err != nil {
 			suite.ReportError = err.Error()
 			index.Suites = append(index.Suites, suite)
