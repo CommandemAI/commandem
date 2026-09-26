@@ -186,6 +186,24 @@ struct ChatPaneView: View {
     @State private var pendingAgentAccount: String?
     @State private var pendingAgentAccountClearsOverride = false
     @State private var activeWorkModeID = ""
+    // The (agent, model, effort) triple queueModelSwitch() last considered
+    // SETTLED -- i.e. not itself the side effect of an agent switch. chatAgent's
+    // own didSet (ChatPrefs.swift) reassigns chatModel AND chatEffort to the new
+    // agent's own remembered values, synchronously, every time the agent changes
+    // -- so `.onChange(of: chatModel)`/`.onChange(of: chatEffort)` both fire as
+    // an unavoidable side effect of a plain agent switch, with no way to tell
+    // "the user picked a new model" from "the agent switch just loaded one".
+    // 2026-09-26: this produced a real, reproducible symptom -- switching TO
+    // Codex showed "Model set to Opus" (Claude's OLD model), and the reverse
+    // showed "Model set to gpt-5.6-sol" -- because the switch armed
+    // pendingModelSwitch and queued a restart for a model the user never chose.
+    // FIX: snapshot the full triple the first time EITHER onChange notices
+    // chatAgent has moved past what was last settled; this absorbs BOTH
+    // sibling properties' onChange firings for the SAME switch regardless of
+    // which one SwiftUI happens to fire first (race-safe: whichever fires
+    // first snapshots the full new triple, so the other sees no further
+    // mismatch on its own dimension and also settles silently).
+    @State var settledModelWatch: (project: String, agent: String, model: String, effort: String)?
     @State var privacyMode: PrivacyMode = .standard
     @State private var privacyPreflight: PrivacyPreflight?
     // Explicit per-pane spoken conversation. It never persists or crosses a
@@ -1368,6 +1386,13 @@ struct ChatPaneView: View {
             agentAccount = AgentAccountPrefs.supports(chatAgent)
                 ? AgentAccountPrefs.account(agent: chatAgent, for: project, preferenceKey: key) : "default"
             activeWorkModeID = WorkModeStore.activeID(project: project, paneKey: key) ?? ""
+            // Seed the model-switch settle-guard so the pane's first-ever
+            // genuine model/effort change (with no prior agent switch to
+            // absorb) is not itself swallowed as "unsettled". See
+            // settledModelWatch's declaration.
+            if settledModelWatch == nil {
+                settledModelWatch = (project, chatAgent, chatModel, chatEffort)
+            }
             Task {
                 guard AgentAccountProfiles.supports(chatAgent) else { return }
                 await AgentAccountProfiles.refresh(chatAgent, commandemPath: model.commandemPath)
