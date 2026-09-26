@@ -627,6 +627,9 @@ final class CommandemChat {
     // Which call site asked for the most recent start() (file:line). Trace
     // only -- ObservationIgnored so recording it never invalidates a view.
     @ObservationIgnored private(set) var lastStartCaller = "?"
+    // True while a restart continues the conversation already live in this
+    // process; reconcileHistory then keeps the on-screen transcript.
+    @ObservationIgnored private var continuingLiveSession = false
     // NSWorkspace wake observer backing armWakeRecheck's sleep-proofing;
     // removed in deinit like the other resources below.
     @ObservationIgnored private var wakeObserver: NSObjectProtocol?
@@ -3512,6 +3515,17 @@ final class CommandemChat {
             && ChatTranscriptCache.get(resume!) != nil
         let keepAcrossRestart = sameProvider && resuming && !messages.isEmpty && !pickedCached
             && (priorSID == nil || resume == priorSID || resume == "@latest")
+        // A restart that CONTINUES the conversation already live in this
+        // process (a model/mode/Profile switch, a capacity retry) must never
+        // let its replay discard what is on screen: nothing new can be in it
+        // (a message sent with the restart is delivered AFTER ready). Named
+        // 2026-09-26 by the call-site trace: via=ChatActions.swift:111
+        // (restartOnCurrentSettings) REPLACED preload=93 with replay=5,
+        // sameSession=false -- the resume replayed a short, non-overlapping
+        // tail and the pane emptied mid-conversation. A rewind or a picked
+        // session resumes a DIFFERENT id and is unaffected.
+        continuingLiveSession = keepAcrossRestart && priorSID?.isEmpty == false
+            && (resume == priorSID || resume == "@latest")
         if keepAcrossRestart {
             NSLog("commandem-chat: transcript kept across restart for %@ (resume=%@, %d msgs)",
                   project, resume ?? "?", messages.count)
@@ -3640,6 +3654,14 @@ final class CommandemChat {
                 }
                 if m.count != messages.count { messages = m }
                 rebuildFilesTouched(from: messages)
+            } else if continuingLiveSession {
+                // Same live conversation restarted for a settings change:
+                // the on-screen transcript is authoritative. Keep it; do not
+                // cache the short replay.
+                ChatTrace.note("KEPT-ON-CONTINUE \(traceProject) shown=\(messages.count) replay=\(historyBuffer.count) sameSession=\(sessionID == sid) via=\(lastStartCaller)")
+                historyBuffer.removeAll()
+                continuingLiveSession = false
+                return
             } else {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
                       traceProject, messages.count, historyBuffer.count)
