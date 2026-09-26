@@ -1,4 +1,7 @@
 ---
+status: approved
+approved_at: 2026-09-26T18:07:00Z
+approved_hash: 2757bef6945bffe2a18a52996e9cd38a8455fadb96b83c66f79b68cffc75af03
 mission_id: m-2823edae
 ---
 # Mission 592: train Matrix retrieval before the Cardem transfer test

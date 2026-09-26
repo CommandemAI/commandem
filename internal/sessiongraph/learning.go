@@ -10,13 +10,20 @@ import (
 	"math"
 	"os"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
-const MinimumTrainingLabels = 20
+const (
+	MinimumTrainingLabels      = 120
+	MinimumTrainingProjects    = 8
+	MinimumTrainingProviders   = 3
+	MinimumCrossProviderLabels = 30
+	CurrentLinkFeatureRevision = "matrix-link-features-v1"
+)
 
 // LinkFeatures are deliberately interpretable. They are also the stable export
 // contract a future message-passing GNN can consume without rewriting operator
@@ -31,20 +38,46 @@ type LinkFeatures struct {
 }
 
 type LinkFeedback struct {
-	From      string       `json:"from"`
-	To        string       `json:"to"`
-	Related   bool         `json:"related"`
-	Features  LinkFeatures `json:"features"`
-	CreatedAt time.Time    `json:"created_at"`
+	From            string       `json:"from"`
+	To              string       `json:"to"`
+	FromProject     string       `json:"from_project,omitempty"`
+	ToProject       string       `json:"to_project,omitempty"`
+	FromProvider    string       `json:"from_provider,omitempty"`
+	ToProvider      string       `json:"to_provider,omitempty"`
+	FeatureRevision string       `json:"feature_revision,omitempty"`
+	Related         bool         `json:"related"`
+	Features        LinkFeatures `json:"features"`
+	CreatedAt       time.Time    `json:"created_at"`
 }
 
 type LearningMetrics struct {
-	Labels           int     `json:"labels"`
-	Holdout          int     `json:"holdout"`
+	Labels                       int                          `json:"labels"`
+	Holdout                      int                          `json:"holdout"`
+	BaselineAccuracy             float64                      `json:"baseline_accuracy"`
+	LearnedAccuracy              float64                      `json:"learned_accuracy"`
+	BaselineLogLoss              float64                      `json:"baseline_log_loss"`
+	LearnedLogLoss               float64                      `json:"learned_log_loss"`
+	ProjectFolds                 int                          `json:"project_folds,omitempty"`
+	ImprovedFolds                int                          `json:"improved_folds,omitempty"`
+	CrossProviderBaselineLogLoss float64                      `json:"cross_provider_baseline_log_loss,omitempty"`
+	CrossProviderLearnedLogLoss  float64                      `json:"cross_provider_learned_log_loss,omitempty"`
+	Folds                        []ProjectFoldMetrics         `json:"folds,omitempty"`
+	Subgroups                    map[string]EvaluationMetrics `json:"subgroups,omitempty"`
+}
+
+type EvaluationMetrics struct {
+	Examples         int     `json:"examples"`
 	BaselineAccuracy float64 `json:"baseline_accuracy"`
 	LearnedAccuracy  float64 `json:"learned_accuracy"`
 	BaselineLogLoss  float64 `json:"baseline_log_loss"`
 	LearnedLogLoss   float64 `json:"learned_log_loss"`
+}
+
+type ProjectFoldMetrics struct {
+	Project string            `json:"project"`
+	Train   int               `json:"train"`
+	Holdout int               `json:"holdout"`
+	Metrics EvaluationMetrics `json:"metrics"`
 }
 
 type LinkModel struct {
@@ -64,15 +97,39 @@ type TrainingExample struct {
 type TrainingDataset struct {
 	SchemaVersion int               `json:"schema_version"`
 	ExportedAt    time.Time         `json:"exported_at"`
+	Evaluation    string            `json:"evaluation"`
 	Examples      []TrainingExample `json:"examples"`
+}
+
+type TrainingCorpusStatus struct {
+	Labels               int    `json:"labels"`
+	MinimumLabels        int    `json:"minimum_labels"`
+	Projects             int    `json:"projects"`
+	MinimumProjects      int    `json:"minimum_projects"`
+	Providers            int    `json:"providers"`
+	MinimumProviders     int    `json:"minimum_providers"`
+	CrossProviderLabels  int    `json:"cross_provider_labels"`
+	MinimumCrossProvider int    `json:"minimum_cross_provider_labels"`
+	Related              int    `json:"related"`
+	Unrelated            int    `json:"unrelated"`
+	Evaluation           string `json:"evaluation"`
+	Ready                bool   `json:"ready"`
+	BlockedReason        string `json:"blocked_reason,omitempty"`
 }
 
 func feedbackPath() string { return support.Path("matrix_feedback.jsonl") }
 func modelPath() string    { return support.Path("matrix_link_model.json") }
 
 func RecordLinkFeedback(f LinkFeedback) error {
+	f = normalizeFeedback(f)
 	if f.From == "" || f.To == "" || f.From == f.To {
 		return errors.New("matrix feedback needs two distinct session ids")
+	}
+	if f.FromProject == "" || f.ToProject == "" || f.FromProvider == "" || f.ToProvider == "" {
+		return errors.New("matrix feedback needs graph-resolved project and provider provenance")
+	}
+	if f.FeatureRevision == "" {
+		return errors.New("matrix feedback needs a feature revision")
 	}
 	if f.CreatedAt.IsZero() {
 		f.CreatedAt = time.Now().UTC()
@@ -94,15 +151,34 @@ func LoadLinkFeedback() ([]LinkFeedback, error) {
 	}
 	defer f.Close()
 	var out []LinkFeedback
+	positions := map[string]int{}
 	sc := bufio.NewScanner(f)
 	for sc.Scan() {
 		var item LinkFeedback
 		if json.Unmarshal(sc.Bytes(), &item) == nil {
-			out = append(out, item)
+			item = normalizeFeedback(item)
+			key := feedbackPairKey(item)
+			if i, ok := positions[key]; ok {
+				out[i] = item // append-only ledger; the newest judgment wins
+			} else {
+				positions[key] = len(out)
+				out = append(out, item)
+			}
 		}
 	}
 	return out, sc.Err()
 }
+
+func normalizeFeedback(f LinkFeedback) LinkFeedback {
+	if f.To < f.From {
+		f.From, f.To = f.To, f.From
+		f.FromProject, f.ToProject = f.ToProject, f.FromProject
+		f.FromProvider, f.ToProvider = f.ToProvider, f.FromProvider
+	}
+	return f
+}
+
+func feedbackPairKey(f LinkFeedback) string { return f.From + "\x00" + f.To }
 
 func featureVector(f LinkFeatures) []float64 {
 	b := func(v bool) float64 {
@@ -135,41 +211,13 @@ func (m LinkModel) Score(f LinkFeatures) float64 {
 	return sigmoid(z)
 }
 
-func splitFeedback(all []LinkFeedback) (train, holdout []LinkFeedback) {
-	for _, item := range all {
-		h := sha256.Sum256([]byte(item.From + "\x00" + item.To))
-		if int(h[0])%5 == 0 {
-			holdout = append(holdout, item)
-		} else {
-			train = append(train, item)
-		}
-	}
-	if len(holdout) < 4 {
-		sorted := append([]LinkFeedback(nil), all...)
-		sort.Slice(sorted, func(i, j int) bool { return sorted[i].From+sorted[i].To < sorted[j].From+sorted[j].To })
-		n := len(sorted) / 5
-		if n < 4 {
-			n = 4
-		}
-		if n >= len(sorted) {
-			n = len(sorted) - 1
-		}
-		holdout, train = sorted[:n], sorted[n:]
-	}
-	return train, holdout
-}
-
 func ExportTrainingDataset(path string, all []LinkFeedback) (TrainingDataset, error) {
 	if path == "" {
 		return TrainingDataset{}, errors.New("Matrix dataset export needs a path")
 	}
-	train, holdout := splitFeedback(all)
-	d := TrainingDataset{SchemaVersion: 1, ExportedAt: time.Now().UTC()}
-	for _, item := range train {
-		d.Examples = append(d.Examples, TrainingExample{LinkFeedback: item, Split: "train"})
-	}
-	for _, item := range holdout {
-		d.Examples = append(d.Examples, TrainingExample{LinkFeedback: item, Split: "holdout"})
+	d := TrainingDataset{SchemaVersion: 2, ExportedAt: time.Now().UTC(), Evaluation: "leave-one-project-out"}
+	for _, item := range all {
+		d.Examples = append(d.Examples, TrainingExample{LinkFeedback: normalizeFeedback(item), Split: "grouped"})
 	}
 	b, err := json.MarshalIndent(d, "", "  ")
 	if err != nil {
@@ -182,14 +230,43 @@ func ExportTrainingDataset(path string, all []LinkFeedback) (TrainingDataset, er
 }
 
 func TrainLinkModel(all []LinkFeedback) (LinkModel, error) {
-	if len(all) < MinimumTrainingLabels {
-		return LinkModel{}, fmt.Errorf("need at least %d labels; have %d", MinimumTrainingLabels, len(all))
+	if err := ValidateTrainingCorpus(all); err != nil {
+		return LinkModel{}, err
 	}
-	train, holdout := splitFeedback(all)
+	m := fitLinkModel(all)
+	metrics, err := evaluateProjectGrouped(all)
+	if err != nil {
+		return LinkModel{}, err
+	}
+	m.Metrics = metrics
+	m.Metrics.Labels = len(all)
+	if m.Metrics.LearnedLogLoss >= m.Metrics.BaselineLogLoss {
+		return m, fmt.Errorf("learned scorer did not lower project-held-out log loss")
+	}
+	if m.Metrics.LearnedAccuracy < m.Metrics.BaselineAccuracy {
+		return m, fmt.Errorf("learned scorer reduced project-held-out accuracy")
+	}
+	if m.Metrics.ImprovedFolds*4 < m.Metrics.ProjectFolds*3 {
+		return m, fmt.Errorf("learned scorer improved %d/%d project folds; need at least 75%%", m.Metrics.ImprovedFolds, m.Metrics.ProjectFolds)
+	}
+	if m.Metrics.CrossProviderLearnedLogLoss > m.Metrics.CrossProviderBaselineLogLoss+0.05 {
+		return m, fmt.Errorf("learned scorer regressed cross-provider log loss by more than 0.05")
+	}
+	b, _ := json.Marshal(struct {
+		Weights []float64
+		Metrics LearningMetrics
+	}{m.Weights, m.Metrics})
+	h := sha256.Sum256(b)
+	m.Version = "matrix-link-" + hex.EncodeToString(h[:6])
+	m.Active = true
+	return m, nil
+}
+
+func fitLinkModel(all []LinkFeedback) LinkModel {
 	w := make([]float64, 7)
 	for epoch := 0; epoch < 500; epoch++ {
 		grad := make([]float64, len(w))
-		for _, item := range train {
+		for _, item := range all {
 			x := featureVector(item.Features)
 			y := 0.0
 			if item.Related {
@@ -205,24 +282,204 @@ func TrainLinkModel(all []LinkFeedback) (LinkModel, error) {
 			}
 		}
 		for i := range w {
-			w[i] -= 0.15 * grad[i] / float64(len(train))
+			w[i] -= 0.15 * grad[i] / float64(len(all))
 		}
 	}
-	m := LinkModel{SchemaVersion: 1, CreatedAt: time.Now().UTC(), Weights: w}
-	m.Metrics = evaluate(m, holdout)
-	m.Metrics.Labels, m.Metrics.Holdout = len(all), len(holdout)
-	if m.Metrics.LearnedAccuracy < m.Metrics.BaselineAccuracy ||
-		(m.Metrics.LearnedAccuracy == m.Metrics.BaselineAccuracy && m.Metrics.LearnedLogLoss >= m.Metrics.BaselineLogLoss) {
-		return m, fmt.Errorf("learned scorer did not beat deterministic baseline on holdout")
+	return LinkModel{SchemaVersion: 2, CreatedAt: time.Now().UTC(), Weights: w}
+}
+
+func ValidateTrainingCorpus(all []LinkFeedback) error {
+	if len(all) < MinimumTrainingLabels {
+		return fmt.Errorf("need at least %d labels; have %d", MinimumTrainingLabels, len(all))
 	}
-	b, _ := json.Marshal(struct {
-		Weights []float64
-		Metrics LearningMetrics
-	}{w, m.Metrics})
-	h := sha256.Sum256(b)
-	m.Version = "matrix-link-" + hex.EncodeToString(h[:6])
-	m.Active = true
-	return m, nil
+	projects, providers, contributions := map[string]bool{}, map[string]bool{}, map[string]int{}
+	related, crossProvider := 0, 0
+	seen := map[string]bool{}
+	for _, raw := range all {
+		item := normalizeFeedback(raw)
+		if item.From == "" || item.To == "" || item.From == item.To || seen[feedbackPairKey(item)] {
+			return errors.New("training corpus contains an invalid or duplicate session pair")
+		}
+		seen[feedbackPairKey(item)] = true
+		if item.FromProject == "" || item.ToProject == "" || item.FromProvider == "" || item.ToProvider == "" || item.FeatureRevision == "" {
+			return errors.New("training corpus contains a label without project/provider/feature provenance")
+		}
+		if strings.EqualFold(item.FromProject, "Cardem") || strings.EqualFold(item.ToProject, "Cardem") {
+			return errors.New("Cardem is reserved for external transfer evaluation and cannot enter training")
+		}
+		projects[item.FromProject], projects[item.ToProject] = true, true
+		providers[item.FromProvider], providers[item.ToProvider] = true, true
+		contributions[item.FromProject]++
+		if item.ToProject != item.FromProject {
+			contributions[item.ToProject]++
+		}
+		if item.Related {
+			related++
+		}
+		observedCrossProvider := item.FromProvider != item.ToProvider
+		if item.Features.CrossProvider != observedCrossProvider {
+			return errors.New("training corpus provider provenance disagrees with its cross-provider feature")
+		}
+		if observedCrossProvider {
+			crossProvider++
+		}
+	}
+	if len(projects) < MinimumTrainingProjects {
+		return fmt.Errorf("need at least %d projects; have %d", MinimumTrainingProjects, len(projects))
+	}
+	if len(providers) < MinimumTrainingProviders {
+		return fmt.Errorf("need at least %d providers; have %d", MinimumTrainingProviders, len(providers))
+	}
+	if crossProvider < MinimumCrossProviderLabels {
+		return fmt.Errorf("need at least %d cross-provider labels; have %d", MinimumCrossProviderLabels, crossProvider)
+	}
+	if related*10 < len(all)*4 || (len(all)-related)*10 < len(all)*4 {
+		return errors.New("related and unrelated labels must each represent at least 40% of the corpus")
+	}
+	for project, count := range contributions {
+		if count*4 > len(all) {
+			return fmt.Errorf("project %s contributes %d/%d labels; maximum is 25%%", project, count, len(all))
+		}
+	}
+	return nil
+}
+
+func InspectTrainingCorpus(all []LinkFeedback) TrainingCorpusStatus {
+	status := TrainingCorpusStatus{
+		Labels: len(all), MinimumLabels: MinimumTrainingLabels,
+		MinimumProjects: MinimumTrainingProjects, MinimumProviders: MinimumTrainingProviders,
+		MinimumCrossProvider: MinimumCrossProviderLabels, Evaluation: "leave-one-project-out",
+	}
+	projects, providers := map[string]bool{}, map[string]bool{}
+	for _, item := range all {
+		if item.FromProject != "" {
+			projects[item.FromProject] = true
+		}
+		if item.ToProject != "" {
+			projects[item.ToProject] = true
+		}
+		if item.FromProvider != "" {
+			providers[item.FromProvider] = true
+		}
+		if item.ToProvider != "" {
+			providers[item.ToProvider] = true
+		}
+		if item.FromProvider != "" && item.ToProvider != "" && item.FromProvider != item.ToProvider {
+			status.CrossProviderLabels++
+		}
+		if item.Related {
+			status.Related++
+		} else {
+			status.Unrelated++
+		}
+	}
+	status.Projects, status.Providers = len(projects), len(providers)
+	if err := ValidateTrainingCorpus(all); err != nil {
+		status.BlockedReason = err.Error()
+	} else {
+		status.Ready = true
+	}
+	return status
+}
+
+func evaluateProjectGrouped(all []LinkFeedback) (LearningMetrics, error) {
+	projects := map[string]bool{}
+	for _, item := range all {
+		projects[item.FromProject], projects[item.ToProject] = true, true
+	}
+	names := make([]string, 0, len(projects))
+	for project := range projects {
+		names = append(names, project)
+	}
+	sort.Strings(names)
+	out := LearningMetrics{Subgroups: map[string]EvaluationMetrics{}}
+	for _, project := range names {
+		var train, holdout []LinkFeedback
+		for _, item := range all {
+			if item.FromProject == project || item.ToProject == project {
+				holdout = append(holdout, item)
+			} else {
+				train = append(train, item)
+			}
+		}
+		if len(train) == 0 || len(holdout) == 0 {
+			continue
+		}
+		foldModel := fitLinkModel(train)
+		fold := evaluate(foldModel, holdout)
+		out.BaselineAccuracy += fold.BaselineAccuracy
+		out.LearnedAccuracy += fold.LearnedAccuracy
+		out.BaselineLogLoss += fold.BaselineLogLoss
+		out.LearnedLogLoss += fold.LearnedLogLoss
+		out.Holdout += len(holdout)
+		out.ProjectFolds++
+		if fold.LearnedLogLoss < fold.BaselineLogLoss {
+			out.ImprovedFolds++
+		}
+		out.Folds = append(out.Folds, ProjectFoldMetrics{Project: project, Train: len(train), Holdout: len(holdout), Metrics: evaluationMetrics(fold, len(holdout))})
+		groups := map[string]func(LinkFeedback) bool{
+			"related":        func(item LinkFeedback) bool { return item.Related },
+			"unrelated":      func(item LinkFeedback) bool { return !item.Related },
+			"same_provider":  func(item LinkFeedback) bool { return item.FromProvider == item.ToProvider },
+			"cross_provider": func(item LinkFeedback) bool { return item.FromProvider != item.ToProvider },
+		}
+		for name, include := range groups {
+			var subset []LinkFeedback
+			for _, item := range holdout {
+				if include(item) {
+					subset = append(subset, item)
+				}
+			}
+			if len(subset) > 0 {
+				out.Subgroups[name] = accumulateEvaluation(out.Subgroups[name], evaluate(foldModel, subset), len(subset))
+			}
+		}
+	}
+	if out.ProjectFolds < MinimumTrainingProjects {
+		return out, fmt.Errorf("need %d evaluable project folds; have %d", MinimumTrainingProjects, out.ProjectFolds)
+	}
+	n := float64(out.ProjectFolds)
+	out.BaselineAccuracy /= n
+	out.LearnedAccuracy /= n
+	out.BaselineLogLoss /= n
+	out.LearnedLogLoss /= n
+	for name, metrics := range out.Subgroups {
+		out.Subgroups[name] = finalizeEvaluation(metrics)
+	}
+	if cross, ok := out.Subgroups["cross_provider"]; ok {
+		out.CrossProviderBaselineLogLoss = cross.BaselineLogLoss
+		out.CrossProviderLearnedLogLoss = cross.LearnedLogLoss
+	}
+	return out, nil
+}
+
+func evaluationMetrics(m LearningMetrics, examples int) EvaluationMetrics {
+	return EvaluationMetrics{Examples: examples, BaselineAccuracy: m.BaselineAccuracy, LearnedAccuracy: m.LearnedAccuracy,
+		BaselineLogLoss: m.BaselineLogLoss, LearnedLogLoss: m.LearnedLogLoss}
+}
+
+// accumulateEvaluation stores weighted sums until finalizeEvaluation divides
+// them. This keeps subgroup results example-weighted even when project folds
+// have different sizes.
+func accumulateEvaluation(total EvaluationMetrics, m LearningMetrics, examples int) EvaluationMetrics {
+	total.Examples += examples
+	total.BaselineAccuracy += m.BaselineAccuracy * float64(examples)
+	total.LearnedAccuracy += m.LearnedAccuracy * float64(examples)
+	total.BaselineLogLoss += m.BaselineLogLoss * float64(examples)
+	total.LearnedLogLoss += m.LearnedLogLoss * float64(examples)
+	return total
+}
+
+func finalizeEvaluation(m EvaluationMetrics) EvaluationMetrics {
+	if m.Examples == 0 {
+		return m
+	}
+	n := float64(m.Examples)
+	m.BaselineAccuracy /= n
+	m.LearnedAccuracy /= n
+	m.BaselineLogLoss /= n
+	m.LearnedLogLoss /= n
+	return m
 }
 
 func evaluate(m LinkModel, set []LinkFeedback) LearningMetrics {

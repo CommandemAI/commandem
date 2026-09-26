@@ -8,20 +8,10 @@ import (
 )
 
 func TestTrainLinkModelRequiresLabelsAndBeatsBaseline(t *testing.T) {
-	if _, err := TrainLinkModel(make([]LinkFeedback, MinimumTrainingLabels-1)); err == nil {
+	if _, err := TrainLinkModel(trainingFeedback(MinimumTrainingLabels - 1)); err == nil {
 		t.Fatal("insufficient labels should refuse activation")
 	}
-	var feedback []LinkFeedback
-	for i := 0; i < 60; i++ {
-		related := i%2 == 0
-		// Similarity alone is deliberately uninformative; explicit shared-file
-		// evidence carries the label. The learned scorer should discover that
-		// feature and beat the deterministic similarity baseline on holdout.
-		feedback = append(feedback, LinkFeedback{
-			From: fmt.Sprintf("a-%02d", i), To: fmt.Sprintf("b-%02d", i), Related: related,
-			Features: LinkFeatures{Similarity: 0.6, SharedFile: related},
-		})
-	}
+	feedback := trainingFeedback(MinimumTrainingLabels)
 	model, err := TrainLinkModel(feedback)
 	if err != nil {
 		t.Fatal(err)
@@ -31,6 +21,17 @@ func TestTrainLinkModelRequiresLabelsAndBeatsBaseline(t *testing.T) {
 	}
 	if model.Metrics.LearnedAccuracy <= model.Metrics.BaselineAccuracy {
 		t.Fatalf("learned %.3f did not beat baseline %.3f", model.Metrics.LearnedAccuracy, model.Metrics.BaselineAccuracy)
+	}
+	if model.Metrics.ProjectFolds != MinimumTrainingProjects || model.Metrics.ImprovedFolds != MinimumTrainingProjects {
+		t.Fatalf("project folds = %d improved=%d", model.Metrics.ProjectFolds, model.Metrics.ImprovedFolds)
+	}
+	if len(model.Metrics.Folds) != MinimumTrainingProjects {
+		t.Fatalf("fold reports = %d", len(model.Metrics.Folds))
+	}
+	for _, name := range []string{"related", "unrelated", "same_provider", "cross_provider"} {
+		if model.Metrics.Subgroups[name].Examples == 0 {
+			t.Fatalf("missing subgroup %q: %+v", name, model.Metrics.Subgroups)
+		}
 	}
 	if model.Score(LinkFeatures{Similarity: .6, SharedFile: true}) <= model.Score(LinkFeatures{Similarity: .6}) {
 		t.Fatal("learned scorer did not rank observed shared-file evidence higher")
@@ -62,10 +63,7 @@ func TestApplyActiveModelPreservesBaselineAndVersion(t *testing.T) {
 
 func TestExportTrainingDatasetFreezesSplitAndPermissions(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "matrix-dataset.json")
-	items := make([]LinkFeedback, 25)
-	for i := range items {
-		items[i] = LinkFeedback{From: fmt.Sprintf("a%d", i), To: fmt.Sprintf("b%d", i)}
-	}
+	items := trainingFeedback(25)
 	dataset, err := ExportTrainingDataset(path, items)
 	if err != nil {
 		t.Fatal(err)
@@ -74,9 +72,12 @@ func TestExportTrainingDatasetFreezesSplitAndPermissions(t *testing.T) {
 		t.Fatalf("examples=%d", len(dataset.Examples))
 	}
 	for _, item := range dataset.Examples {
-		if item.Split != "train" && item.Split != "holdout" {
+		if item.Split != "grouped" {
 			t.Fatalf("split=%q", item.Split)
 		}
+	}
+	if dataset.SchemaVersion != 2 || dataset.Evaluation != "leave-one-project-out" {
+		t.Fatalf("dataset contract = %+v", dataset)
 	}
 	info, err := os.Stat(path)
 	if err != nil {
@@ -85,4 +86,68 @@ func TestExportTrainingDatasetFreezesSplitAndPermissions(t *testing.T) {
 	if info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode=%o", info.Mode().Perm())
 	}
+}
+
+func TestFeedbackDeduplicatesReversePairAndKeepsNewestJudgment(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	first := LinkFeedback{
+		From: "a", To: "b", FromProject: "Alpha", ToProject: "Beta",
+		FromProvider: "claude", ToProvider: "codex", FeatureRevision: CurrentLinkFeatureRevision,
+		Related: true, Features: LinkFeatures{CrossProvider: true},
+	}
+	if err := RecordLinkFeedback(first); err != nil {
+		t.Fatal(err)
+	}
+	second := first
+	second.From, second.To = second.To, second.From
+	second.FromProject, second.ToProject = second.ToProject, second.FromProject
+	second.FromProvider, second.ToProvider = second.ToProvider, second.FromProvider
+	second.Related = false
+	if err := RecordLinkFeedback(second); err != nil {
+		t.Fatal(err)
+	}
+	got, err := LoadLinkFeedback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].From != "a" || got[0].To != "b" || got[0].Related {
+		t.Fatalf("deduped feedback = %+v", got)
+	}
+}
+
+func TestTrainingCorpusRejectsCardemAndMissingProvenance(t *testing.T) {
+	items := trainingFeedback(MinimumTrainingLabels)
+	items[0].FromProject = "Cardem"
+	if err := ValidateTrainingCorpus(items); err == nil {
+		t.Fatal("Cardem contamination should be rejected")
+	}
+	items = trainingFeedback(MinimumTrainingLabels)
+	items[0].FromProvider = ""
+	if err := ValidateTrainingCorpus(items); err == nil {
+		t.Fatal("missing provenance should be rejected")
+	}
+}
+
+func trainingFeedback(n int) []LinkFeedback {
+	providers := []string{"claude", "codex", "gemini"}
+	items := make([]LinkFeedback, 0, n)
+	for i := 0; i < n; i++ {
+		related := i%2 == 0
+		project := fmt.Sprintf("Project-%d", i%MinimumTrainingProjects)
+		fromProvider := providers[i%len(providers)]
+		toProvider := fromProvider
+		if related {
+			toProvider = providers[(i+1)%len(providers)]
+		}
+		items = append(items, LinkFeedback{
+			From: fmt.Sprintf("a-%03d", i), To: fmt.Sprintf("b-%03d", i),
+			FromProject: project, ToProject: project,
+			FromProvider: fromProvider, ToProvider: toProvider,
+			FeatureRevision: CurrentLinkFeatureRevision, Related: related,
+			// Similarity predicts every pair as related. SharedFile carries the
+			// portable signal that grouped evaluation should learn.
+			Features: LinkFeatures{Similarity: 0.6, SharedFile: related, CrossProvider: fromProvider != toProvider},
+		})
+	}
+	return items
 }
