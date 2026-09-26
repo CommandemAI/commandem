@@ -8416,19 +8416,26 @@ unit_kind = "task"
 [[mission]]
   id = "m-86050089"
   title = "Open Office documents from cross-project chat links"
-  status = "now"
+  status = "done"
   note = "Trigger: the owner clicked the absolute cross-project link for W221 Fall 2026 Learning Groups.docx and it did not open. Evidence: the stored transcript carries a valid percent-encoded absolute path, and FileLinkOpen decodes it correctly, but the opaque/system-document allowlist omits Office formats, so .docx is misrouted into Commandem's text preview. Change: classify document containers as system-open files and pin the exact link shape plus cross-project behavior. Effect to prove: the click is consumed once and handed to the macOS default document app rather than the text preview. Confidence: mechanism confirmed statically; completion requires focused Swift tests and installed-build verification."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[mission.task]]
     title = "Reproduce the exact percent-encoded DOCX chat link and pin its decoded path"
+    done = true
 
   [[mission.task]]
     title = "Route Office and native document containers to the macOS default app"
+    done = true
 
   [[mission.task]]
     title = "Run the focused and full Swift gates, then install the verified build"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-26 shipped in c3b705cf. Trigger: the exact cross-project DOCX link rendered but did not open. Evidence/mechanism: the stored Codex transcript used a valid angle-bracket destination with percent-encoded spaces; decoding and cross-project routing were already correct, but DOCX was absent from FileLinkOpen's system-document set and therefore entered the text preview. Change: Office, OpenDocument, and iWork containers now bypass text viewers and open through the macOS default application. Effect: the exact W221-shaped fixture resolves its decoded path and takes the system-viewer branch; 12/12 focused tests and the full 1,706-test Swift suite passed with 32 intentional skips and zero failures. The integrated app/CLI at 37e76302 passed installed identity, universal architecture, and strict codesign checks before this roadmap-only closure. Confidence: high for absolute chat links and listed document formats; actual application choice remains macOS Launch Services configuration."
+    at = "2026-09-26T05:38:51Z"
 
 [[mission]]
   id = "m-691c2d87"
