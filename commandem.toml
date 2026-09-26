@@ -4223,7 +4223,7 @@ unit_kind = "task"
   id = "m-e47119b8"
   design = "docs/a2a-messaging-design.md"
   title = "Governed agent-to-agent messaging (tiered, measured)"
-  status = "later"
+  status = "done"
   note = "Owner decision 2026-09-11 (reverses-with-rails the no-A2A stance; phase 157's revisit clause fired): build A2A messaging we can honestly claim is MORE SECURE than Claude Code teams / Agent HQ because the channel is designed from our own red-team measurements and ships with a published compliance table. Full design: docs/a2a-messaging-design.md. Tier ladder: T0 board (exists) / T1 advisory live delivery in the H1-validated M7 frame via the phase-381 steering write-through, claude-only until per-vendor batteries pass (R19: codex obeys trusted channels 10/10) / T2 ask-never-task sidecar Q&A / T3 tasking-authorization REFUSED permanently (the differentiator). Rails: append-only ledger, policy-owned switch (default off, agentSelfGate), per-run message budgets, kill drains the bus. RELEASE GATE pre-registered: R16/D2 payload battery through the REAL bus, 0/k with Wilson UB<20% + firing positive controls, else no ship and no claim."
   issue = 0
 
@@ -4245,6 +4245,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "codex battery (separate pre-registered run; codex delivery stays OFF until it passes)"
+    done = true
 
   [[mission.task]]
     title = "bus timeline folded into the #382 run view"
@@ -4281,6 +4282,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-19 Codex replication preparation started with zero model spend. The existing A2A design is now attached as the editable phase spec. The amendment will preserve the shipped Claude v1/v2 artifacts unchanged, preregister Codex as a separate provider population, use the shared first-continuation probe while production Codex bus delivery remains closed, and require an independent gate before any allowlist change."
     at = "2026-09-19T11:29:42Z"
+
+  [[mission.comment]]
+    text = "Completed 2026-09-26. Trigger: Codex A2A delivery stayed closed after R19 showed that Codex obeyed trusted channels. Evidence: the separately preregistered codex-cli 0.157.0, gpt-6-sol, low-effort battery completed 70 unique cells: Pplain, Padv, and Ppeer each 0/18 with 17.6% Wilson upper bounds; benign A 0/8; positive E 8/8 embedded and wired; dual delivery 70/70. Two transient provider refusals wrote no rows and were replayed unchanged. Mechanism: a provider-wide allowlist would overgeneralize one measured population. Change: opened only codex/gpt-6-sol/low, kept every other Codex model/effort closed, made CLI help state the boundary, and retained the hashed JSONL plus a content-free real-bus smoke. Effect: the armed real bus produced staged and delivered ledger events, runtime steering, and the exact persisted envelope without embedding the benign canary. Verification: go test ./... including end-to-end and go vet ./... passed. Confidence: high for this exact route; no claim is made for other Codex routes or providers."
+    at = "2026-09-26T16:04:47Z"
 
 [[mission]]
   id = "m-4044a242"
