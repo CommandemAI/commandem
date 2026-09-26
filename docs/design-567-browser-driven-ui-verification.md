@@ -1,3 +1,6 @@
+---
+mission_id: m-c1a010a3
+---
 # Mission 567: Browser-driven UI verification
 
 ## Trigger and evidence
@@ -54,6 +57,8 @@ stay canonical.
   exit, JavaScript exceptions, and `console.error` all fail closed.
 - Redirects are bounded by Go's HTTP client. Diagnostics and console values are
   clipped before they reach prompts or receipts.
+- Query and fragment values are used for navigation but stripped from logs,
+  prompts, screenshots' receipt metadata, and durable evidence references.
 - Browser verification never weakens `--verify`, pristine-test restoration, or
   verify-guard. When both gates exist they run in a fixed shell-then-browser order.
 - The browser receives an isolated temporary profile and no user's cookies.

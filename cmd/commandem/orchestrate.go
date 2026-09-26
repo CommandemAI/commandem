@@ -166,7 +166,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
-	if err := validateAgentFlags(binding.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, readOnly), false); err != nil {
+	if err := validateAgentFlags(binding.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, "", readOnly), false); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 2
 	}
@@ -199,7 +199,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
-		if err := validateAgentFlags(row.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, readOnly), false); err != nil {
+		if err := validateAgentFlags(row.Agent, false, allowWeb, allowList, nil, agentVerificationGate(verifyCmd, "", readOnly), false); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", err)
 			return 2
 		}
@@ -970,7 +970,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		if _, err := resolveAutopilotAgent(b.Agent); err != nil {
 			return nil, err
 		}
-		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, agentVerificationGate(o.verifyCmd, o.readOnly), false); err != nil {
+		if err := validateAgentFlags(b.Agent, false, o.allowWeb, o.allow, nil, agentVerificationGate(o.verifyCmd, "", o.readOnly), false); err != nil {
 			return nil, fmt.Errorf("%s: %w", a.proj.Name, err)
 		}
 		bindings[i+1] = b

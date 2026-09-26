@@ -73,6 +73,10 @@ type Receipt struct {
 	CostUSD        float64  `json:"cost_usd,omitempty"`
 	DurationS      int      `json:"duration_s,omitempty"`
 	VerifyFails    int      `json:"verify_fails,omitempty"`
+	// BrowserVerification records the last --verify-url attempt. The screenshot
+	// is a Commandem-owned, fresh-profile artifact; Errors includes bounded
+	// diagnostics and any omitted overflow.
+	BrowserVerification *BrowserVerificationReceipt `json:"browser_verification,omitempty"`
 	// InTokens / OutTokens are the run's token totals summed across turns
 	// from the provider result events. Additive/omitempty; zero when the
 	// provider reported no usage.
@@ -136,6 +140,13 @@ type Receipt struct {
 	MCPTools []string `json:"mcp_tools,omitempty"`
 
 	FinishedAt time.Time `json:"finished_at"`
+}
+
+type BrowserVerificationReceipt struct {
+	URL        string `json:"url,omitempty"`
+	StatusCode int    `json:"status_code,omitempty"`
+	Screenshot string `json:"screenshot,omitempty"`
+	Errors     int    `json:"errors,omitempty"`
 }
 
 func receiptPath() string { return support.Path("receipts.jsonl") }

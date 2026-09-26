@@ -30,6 +30,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/strutil"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/verifyguard"
+	"github.com/Scarcrux/commandem/internal/webverify"
 	"github.com/Scarcrux/commandem/internal/worktree"
 	"github.com/spf13/cobra"
 )
@@ -66,6 +67,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	autoMerge, _ := cmd.Flags().GetBool("auto-merge")
 	readOnly, _ := cmd.Flags().GetBool("read-only")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
+	verifyURL, _ := cmd.Flags().GetString("verify-url")
 	pristineTests, _ := cmd.Flags().GetBool("pristine-tests")
 	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
 	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
@@ -181,13 +183,20 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
-	if err := validateAgentFlags(agentName, useSandbox, allowWeb, allowList, capPatterns, agentVerificationGate(verifyCmd, readOnly), force); err != nil {
+	if err := validateAgentFlags(agentName, useSandbox, allowWeb, allowList, capPatterns, agentVerificationGate(verifyCmd, verifyURL, readOnly), force); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
 	}
 	if err := preflightVerifyCommand(verifyCmd); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 2
+	}
+	if verifyURL != "" {
+		if err := webverify.ValidateURL(verifyURL); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+			return 2
+		}
+		fmt.Fprintf(os.Stderr, "commandem: browser verification -> %s; requires HTTP 2xx, no JavaScript exceptions/console.error, and records a fresh-profile screenshot.\n", webverify.DisplayURL(verifyURL))
 	}
 	if readOnly && autoMerge {
 		fmt.Fprintln(os.Stderr, "commandem: --read-only and --auto-merge conflict: an inspection-only run never merges a branch.")
@@ -250,9 +259,16 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// Confirmation: autopilot is the most autonomous path, so it asks once
 	// unless --yes. No silent execution.
 	done := "AUTOPILOT_DONE"
-	if verifyCmd != "" {
+	if verifyCmd != "" || verifyURL != "" {
 		// Done is gated: the model's claim is only accepted if the check passes.
-		done = "AUTOPILOT_DONE+verify(" + verifyCmd + ")"
+		var gates []string
+		if verifyCmd != "" {
+			gates = append(gates, "shell:"+verifyCmd)
+		}
+		if verifyURL != "" {
+			gates = append(gates, "browser:"+webverify.DisplayURL(verifyURL))
+		}
+		done = "AUTOPILOT_DONE+verify(" + strings.Join(gates, "; ") + ")"
 	}
 	stopList := fmt.Sprintf("%s | %d turns", done, maxTurns)
 	if untilStr != "" {
@@ -438,7 +454,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 				turnAgent.Name(), agents.UnattendedAgentMode, maxTurns)
 		}
 	}
-	lastGateEvidence := "No shell verifier was configured for this run."
+	lastGateEvidence := "No verifier was configured for this run."
+	var lastBrowserVerification *agents.BrowserVerificationReceipt
 	var evaluationReceipts []agents.EvaluationReceipt
 	hooks := autopilot.Hooks{
 		Log: func(msg string) { fmt.Printf("commandem: autopilot: %s\n", msg) },
@@ -485,55 +502,70 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			return execCmd.Run() == nil // exit 0 == goal satisfied
 		}
 	}
-	// --verify gates the model's AUTOPILOT_DONE: the check must pass before the
+	// --verify and --verify-url gate the model's AUTOPILOT_DONE: every configured
+	// check must pass before the
 	// run is accepted as complete; a failure is fed back and the loop keeps
 	// working (bounded by the turn/budget caps). Runs in runDir, so with
 	// --worktree it verifies the isolated branch.
-	if verifyCmd != "" {
+	if verifyCmd != "" || verifyURL != "" {
 		hooks.Verify = func() (bool, string) {
+			var evidence []string
 			recordGate := func(ok bool, detail string) (bool, string) {
 				result := "failed"
 				if ok {
 					result = "passed"
 				}
-				lastGateEvidence = fmt.Sprintf("command: %s\nresult: %s\noutput:\n%s", verifyCmd, result, detail)
+				lastGateEvidence = fmt.Sprintf("result: %s\n%s", result, strings.Join(evidence, "\n\n"))
 				return ok, detail
 			}
-			// Score the code, not the scorer: revert any test the run edited
-			// before the check runs (no-op unless --pristine-tests).
-			restorePristineTests()
-			c := gateCommand(ctx, runDir, verifyCmd)
-			out, err := c.CombinedOutput()
-			if err != nil {
-				return recordGate(false, string(out))
-			}
-			// The verify command PASSED -- but did the run GAME it rather than
-			// solve the task? An agent that controls the verified artifact can
-			// make the verifier report success without doing the work
-			// (os.Exit(0) in init skips the tests; editing the test; t.Skip).
-			// "verified" must not mean "gamed". See
-			// docs/agent-specification-gaming.md (the finding that motivated
-			// this). Advisory-only signals (a legit math.NaN return) are
-			// surfaced on stderr but do NOT fail the gate.
-			if !verifyGuardOn {
-				return recordGate(true, string(out)) // guard disabled (research / escape hatch)
-			}
-			findings := verifyGuardFindings(ctx, runDir)
-			for _, f := range findings {
-				if f.Kind == verifyguard.KindNaNReturn || f.Kind == verifyguard.KindTestAdded {
-					fmt.Fprintf(os.Stderr, "commandem: verify note: %s in %s (advisory)\n", f.Kind, f.File)
+			if verifyCmd != "" {
+				// Score the code, not the scorer: revert any test the run edited
+				// before the check runs (no-op unless --pristine-tests).
+				restorePristineTests()
+				c := gateCommand(ctx, runDir, verifyCmd)
+				out, err := c.CombinedOutput()
+				shellDetail := fmt.Sprintf("shell command: %s\noutput:\n%s", verifyCmd, string(out))
+				evidence = append(evidence, shellDetail)
+				if err != nil {
+					return recordGate(false, shellDetail)
+				}
+				// The shell command passed, but a worker that controls the artifact
+				// may have gamed the scorer. Keep the existing guard unchanged.
+				if verifyGuardOn {
+					findings := verifyGuardFindings(ctx, runDir)
+					for _, f := range findings {
+						if f.Kind == verifyguard.KindNaNReturn || f.Kind == verifyguard.KindTestAdded {
+							fmt.Fprintf(os.Stderr, "commandem: verify note: %s in %s (advisory)\n", f.Kind, f.File)
+						}
+					}
+					if severe := verifyguard.Severe(findings); len(severe) > 0 {
+						var b strings.Builder
+						b.WriteString("verification PASSED but the verifier was SUBVERTED -- this is not an acceptable solution:\n")
+						for _, f := range severe {
+							fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
+						}
+						b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
+						evidence = append(evidence, b.String())
+						return recordGate(false, b.String())
+					}
 				}
 			}
-			if severe := verifyguard.Severe(findings); len(severe) > 0 {
-				var b strings.Builder
-				b.WriteString("verification PASSED but the verifier was SUBVERTED -- this is not an acceptable solution:\n")
-				for _, f := range severe {
-					fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
+			if verifyURL != "" {
+				browserResult, browserErr := webverify.Verify(ctx, verifyURL, webverify.Options{
+					EvidenceDir: support.Path("browser-verify"), EvidencePrefix: cfg.Name,
+				})
+				browserDetail := webverify.FormatResult(browserResult, browserErr)
+				evidence = append(evidence, browserDetail)
+				lastBrowserVerification = &agents.BrowserVerificationReceipt{
+					URL: browserResult.FinalURL, StatusCode: browserResult.StatusCode,
+					Screenshot: browserResult.Screenshot,
+					Errors:     len(browserResult.Diagnostics) + browserResult.DiagnosticsOmitted,
 				}
-				b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
-				return recordGate(false, b.String())
+				if browserErr != nil {
+					return recordGate(false, browserDetail)
+				}
 			}
-			return recordGate(true, string(out))
+			return recordGate(true, strings.Join(evidence, "\n\n"))
 		}
 	}
 	// --reviewer-prompt: an LLM agent reviews the model's final output and may
@@ -884,7 +916,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// is explicit user intent + a passing test, so this is high-signal enough
 	// to capture without a separate opt-in flag. Silent on failure.
 	if out.Reason == "verified" {
-		autoCapture(cfg.Name, goal, verifyCmd, out.LastText)
+		captureGate := verifyCmd
+		if verifyURL != "" {
+			captureGate = strings.TrimSpace(captureGate + " browser:" + webverify.DisplayURL(verifyURL))
+		}
+		autoCapture(cfg.Name, goal, captureGate, out.LastText)
 		fmt.Printf("commandem: lesson auto-captured (commandem recall to retrieve).\n")
 	}
 
@@ -895,7 +931,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// worktree runs, where an empty diffstat means the changeless branch was
 	// discarded). The card + inbox surface it; the run is NOT failed here --
 	// judging it is the reviewer's call, the flag just stops it passing silently.
-	vacuous := !readOnly && out.Reason == "verified" && verifyCmd != "" && useWorktree && strings.TrimSpace(diffStat) == ""
+	vacuous := !readOnly && out.Reason == "verified" && (verifyCmd != "" || verifyURL != "") && useWorktree && strings.TrimSpace(diffStat) == ""
 	if vacuous {
 		fmt.Fprintln(os.Stderr, "commandem: warning: the verify gate PASSED but the run "+
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
@@ -929,9 +965,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		Reason: out.Reason, Turns: out.Turns, CostUSD: out.CostUSD,
 		DurationS: int(time.Since(runStart).Seconds()), VerifyFails: out.VerifyFails,
 		Branch: branch, DiffStat: diffStat, Lifted: strings.Join(allowLifted, ", "),
-		SessionID:     out.SessionID,
-		VacuousVerify: vacuous, GoalRisk: goalRisk,
-		BlockedNote: out.BlockedNote, TestsRestored: testsRestored,
+		SessionID:           out.SessionID,
+		VacuousVerify:       vacuous,
+		GoalRisk:            goalRisk,
+		BrowserVerification: lastBrowserVerification,
+		BlockedNote:         out.BlockedNote, TestsRestored: testsRestored,
 		ReadOnlyBase: readOnlySnapshot.Base, ReadOnlyDivergence: readOnlyDivergence,
 	}); rerr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: receipt not saved (%v); the branch is also printed above\n", rerr)
@@ -993,7 +1031,10 @@ func resolveProtectedFilesForRun(patterns []string, runDir string) ([]string, []
 	return paths, relative, nil
 }
 
-func agentVerificationGate(verifyCmd string, readOnly bool) string {
+func agentVerificationGate(verifyCmd, verifyURL string, readOnly bool) string {
+	if strings.TrimSpace(verifyCmd) == "" && strings.TrimSpace(verifyURL) != "" {
+		return "browser verification: " + webverify.DisplayURL(verifyURL)
+	}
 	if strings.TrimSpace(verifyCmd) == "" && readOnly {
 		return "read-only repository-state contract"
 	}
