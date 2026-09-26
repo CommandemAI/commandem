@@ -116,6 +116,12 @@ enum FileLinkOpen {
         "mov", "mp4", "m4v", "avi", "webm", "mp3", "wav", "aiff", "m4a",
         "zip", "gz", "tgz", "bz2", "xz", "tar", "dmg", "pkg",
         "sqlite", "sqlite3", "db", "woff", "woff2", "ttf", "otf",
+        // Office/OpenDocument/iWork files are ZIP or compound-document
+        // containers, not source text. Sending one to PaneContent.file either
+        // renders binary noise or appears to do nothing; macOS should dispatch
+        // it to Word, Pages, LibreOffice, or the owner's chosen default app.
+        "doc", "docx", "xls", "xlsx", "ppt", "pptx",
+        "odt", "ods", "odp", "pages", "numbers", "keynote", "rtf", "rtfd",
     ]
 
     /// True when the path should bypass both text viewers and open in the
