@@ -637,6 +637,16 @@ struct ChatPaneView: View {
                     onDiscard: { chat.discardRestoredUnsent() })
             }
 
+            // A staged operator/peer note for a lane that wasn't live when it
+            // arrived (AnnounceWatch's .drafted outcome). Independent of the
+            // other banners here -- ready to co-display with any of them.
+            if let note = chat.pendingAnnounceNote {
+                PendingAnnounceCard(
+                    note: note,
+                    onSend: { sendPendingAnnounceNote(note) },
+                    onDiscard: { chat.pendingAnnounceNote = nil })
+            }
+
             if let hold = chat.quotaHold {
                 let merge = chat.heldBurstMerge
                 ChatQuotaHoldBanner(

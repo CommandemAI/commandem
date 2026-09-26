@@ -106,6 +106,23 @@ enum AnnounceWatch {
 
     enum Outcome: String { case delivered, drafted, skipped, expired }
 
+    /// A staged note for a lane that was not live when it arrived, shown as a
+    /// labeled card in that lane's pane (PendingAnnounceCard) instead of being
+    /// silently dumped into the free-text composer -- 2026-09-26: a --draft
+    /// note appeared in the OWNER's composer indistinguishable from something
+    /// they typed, and the "reply" command embedded in the text only works
+    /// from a shell, not a tap. The card names the sender and offers Send
+    /// (delivers `sendText` verbatim, starting the lane if it isn't running
+    /// yet) or Discard, with no silent auto-fire either way -- the same
+    /// doctrine as ChatRestoredUnsentBanner.
+    struct PendingAnnounceNote: Equatable {
+        let from: String
+        let project: String
+        let message: String
+        let options: [String]
+        let sendText: String
+    }
+
     // plan is the PURE routing decision (no side effects), so every branch is
     // unit-testable without a claude process.
     static func plan(_ rec: AnnounceRecord, live: Bool, now: Date = Date()) -> Outcome {
@@ -135,10 +152,13 @@ enum AnnounceWatch {
             sink?("delivered:\(rec.project)")
         case .drafted:
             // chat(for:) creates the registry-owned instance if absent; the
-            // draft rides on it until the pane opens and tees it into the
-            // composer (CommandemChatPane's onChange(chat.pendingDraft)).
+            // note rides on it until the pane opens and renders the labeled
+            // card (CommandemChatPane reads chat.pendingAnnounceNote
+            // directly, the same pattern as chat.restoredUnsent).
             let lane = (rec.to?.isEmpty == false) ? rec.to : nil
-            reg.chat(for: rec.project, agent: lane).pendingDraft = text
+            reg.chat(for: rec.project, agent: lane).pendingAnnounceNote = PendingAnnounceNote(
+                from: rec.from ?? "", project: rec.project, message: rec.message,
+                options: rec.options ?? [], sendText: text)
             sink?("drafted:\(rec.project)")
         case .skipped:
             sink?("skipped:\(rec.project)")

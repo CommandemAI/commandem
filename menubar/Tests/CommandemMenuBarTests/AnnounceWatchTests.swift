@@ -62,20 +62,43 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertNotNil(r.createdDate, "RFC3339 with fractional seconds must parse")
     }
 
-    // deliver on a NON-LIVE project (no process spawned) tees the marked note
-    // into the registry-owned chat's pendingDraft -- the real hand-off path,
-    // exercised without a claude turn.
-    func testDeliverNonLiveDraftsPendingDraft() {
+    // deliver on a NON-LIVE project (no process spawned) stages the note as a
+    // labeled card (pendingAnnounceNote), NOT a silent dump into the
+    // free-text composer -- 2026-09-26: a --draft note previously landed in
+    // pendingDraft, indistinguishable from something the owner typed. The
+    // full composed() text (marker + reply hint) rides as sendText so Send
+    // still delivers it verbatim; the card's own preview uses the RAW
+    // message instead.
+    func testDeliverNonLiveStagesAPendingAnnounceNoteNotADraft() {
         let project = "announce-probe-\(UUID().uuidString.prefix(8))"
         let outcome = AnnounceWatch.deliver(
             AnnounceRecord(id: "x", project: project, message: "review the diff",
                            draft: true, created_at: nil))
         XCTAssertEqual(outcome, .drafted)
         let chat = ChatRegistry.shared.existingChat(for: project)
-        XCTAssertEqual(chat?.pendingDraft, "[operator] review the diff")
+        XCTAssertNil(chat?.pendingDraft, "must not silently fill the free-text composer")
+        let note = chat?.pendingAnnounceNote
+        XCTAssertEqual(note?.message, "review the diff", "the card previews the RAW message")
+        XCTAssertEqual(note?.sendText, "[operator] review the diff", "Send still delivers the composed text")
+        XCTAssertEqual(note?.from, "")
     }
 
-    // A non-live project without --draft is dropped (no chat created, no draft).
+    // The addressed case: from/options ride onto the card so it can name the
+    // sender and show suggested replies, matching composed()'s own content.
+    func testDeliverNonLiveAddressedNoteCarriesFromAndOptions() {
+        let project = "announce-addr-\(UUID().uuidString.prefix(8))"
+        let outcome = AnnounceWatch.deliver(
+            AnnounceRecord(id: "z", project: project, message: "which mission?",
+                           draft: true, created_at: nil, to: "codex", from: "claude",
+                           options: ["558", "none"]))
+        XCTAssertEqual(outcome, .drafted)
+        let note = ChatRegistry.shared.existingChat(for: project, agent: "codex")?.pendingAnnounceNote
+        XCTAssertEqual(note?.from, "claude")
+        XCTAssertEqual(note?.options ?? [], ["558", "none"])
+        XCTAssertTrue(note?.sendText.contains("Suggested replies: 558 | none") ?? false)
+    }
+
+    // A non-live project without --draft is dropped (no chat created, no card).
     func testDeliverNonLiveNoDraftSkips() {
         let project = "announce-skip-\(UUID().uuidString.prefix(8))"
         let outcome = AnnounceWatch.deliver(
@@ -83,6 +106,7 @@ final class AnnounceWatchTests: XCTestCase {
                            draft: false, created_at: nil))
         XCTAssertEqual(outcome, .skipped)
         XCTAssertNil(ChatRegistry.shared.existingChat(for: project)?.pendingDraft)
+        XCTAssertNil(ChatRegistry.shared.existingChat(for: project)?.pendingAnnounceNote)
     }
 
     // 2026-09-25: a Claude chat and a Codex chat were both live on the same
