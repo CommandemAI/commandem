@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 import importlib.util
 from pathlib import Path
+import tempfile
 import unittest
 
 
@@ -84,6 +85,26 @@ class DeviceSelectionTests(unittest.TestCase):
             ios_device.signing_teams(output),
             ["A1B2C3D4E5", "F6G7H8I9J0"],
         )
+
+    def test_reads_team_selected_in_generated_xcode_project(self):
+        with tempfile.TemporaryDirectory() as root:
+            project = Path(root) / "Commandem.xcodeproj"
+            project.mkdir()
+            (project / "project.pbxproj").write_text(
+                "DEVELOPMENT_TEAM = A1B2C3D4E5;\n"
+                "DEVELOPMENT_TEAM = A1B2C3D4E5;\n"
+            )
+            self.assertEqual(
+                ios_device.project_signing_teams(project),
+                ["A1B2C3D4E5"],
+            )
+
+    def test_generated_project_without_team_is_ignored(self):
+        with tempfile.TemporaryDirectory() as root:
+            project = Path(root) / "Commandem.xcodeproj"
+            project.mkdir()
+            (project / "project.pbxproj").write_text("DEVELOPMENT_TEAM = \"\";\n")
+            self.assertEqual(ios_device.project_signing_teams(project), [])
 
 
 if __name__ == "__main__":

@@ -25,6 +25,7 @@ PROJECT = IOS_DIR / "Commandem.xcodeproj"
 DERIVED = IOS_DIR / "build-device"
 BUNDLE_ID = "com.scarcrux.commandem"
 TEAM_ID = re.compile(r"\(([A-Z0-9]{10})\)")
+PROJECT_TEAM_ID = re.compile(r"DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*;")
 
 
 class DeviceError(RuntimeError):
@@ -143,10 +144,23 @@ def signing_teams(identity_output: str) -> list[str]:
     return sorted(teams)
 
 
+def project_signing_teams(project: Path = PROJECT) -> list[str]:
+    """Return Team selections from the generated project without exposing names."""
+    settings = project / "project.pbxproj"
+    if not settings.exists():
+        return []
+    return sorted(set(PROJECT_TEAM_ID.findall(settings.read_text(errors="replace"))))
+
+
 def signing_team() -> str:
     explicit = os.environ.get("IOS_DEVELOPMENT_TEAM", "").strip()
     if explicit:
         return explicit
+    selected = project_signing_teams()
+    if len(selected) == 1:
+        return selected[0]
+    if len(selected) > 1:
+        raise DeviceError("multiple Teams are selected in Xcode; set IOS_DEVELOPMENT_TEAM")
     identity_output = subprocess.run(
         ["security", "find-identity", "-v", "-p", "codesigning"],
         check=True,
@@ -176,9 +190,12 @@ def require_project() -> None:
 
 
 def xcode(action: str, device: dict[str, Any]) -> None:
+    # Capture a Team selected in Xcode before xcodegen replaces the generated
+    # project. This lets the first physical build register a new device even
+    # when Keychain still contains an older account's development certificate.
+    team = signing_team()
     run(["xcodegen", "generate", "--spec", str(IOS_DIR / "project.yml")])
     require_project()
-    team = signing_team()
     run(
         [
             "xcodebuild", action,
