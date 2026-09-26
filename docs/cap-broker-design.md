@@ -111,6 +111,37 @@ commandem cap passphrase       # (re)seal the offline Ed25519 fallback key (argo
 #   SET in red; per-project use meters. Never N silent shares, never N pages.
 ```
 
+### 2.3.1 Frozen pause-and-page contract (2026-09-26)
+
+The pending card is a request, never a serialized grant. The run supervisor
+holds `PendingRequest{run, workdir, exact argv, argv hash, created, expires}` in
+memory. Its approvals-registry projection may persist the id, project, bounded
+preview, argv hash, expiry, and `kind=cap`; it never contains a signature,
+factor output, grant, uses counter, or reusable decision token.
+
+- The broker applies the same mint-time and dangerous-flag checks before it
+  pages. An argv that could never mint is denied without creating a card.
+- Identity is deterministic over `(run id, exact argv hash)`, preventing retry
+  floods. The broker separately enforces a three-page per-run budget and
+  cooldown.
+- `Allow` is only a request for the run supervisor to start its own live Touch
+  ID ceremony. The ordinary approvals nonce routes the request but conveys no
+  authority. PWA, voice, and generic socket decisions cannot mint a grant.
+- A successful ceremony mints one use of the exact argv, bound to the original
+  run and worktree and expiring no later than the pending card. The agent must
+  retry exactly that command; the broker never executes from the UI process.
+- Deny, expiry, owner-process death, run kill, failed factor, changed argv, or
+  drift removes the pending card and leaves the hard floor intact. Duplicate
+  and stale decisions are idempotent failures.
+- The broker exists for every unattended run even with zero spawn-time grants;
+  its socket/routing token still carry no authority. Spawn-time `--cap` grants
+  remain the pre-emptive path and skip paging when they match.
+
+The implementation is deliberately split: `PendingRequest` is the pure
+in-memory contract; the next slice projects it into the existing approvals
+stream and adds the supervisor-owned decision wire. This avoids teaching the
+durable registry how to mint authority.
+
 ### 2.4 The authorization mechanic
 
 **Ceremony (mint):** the supervisor generates a 128-bit nonce and composes a fixed-format **capability card** — supervisor-computed facts only: exact argv, **resolved effects** (remote URL from `.git/config`, effective AWS endpoint/profile, ssh HostName — never bare aliases), resolved absolute binary path + sha256, project, worktree, uses, TTL, provenance (who spawned this run, and "this pattern came from repo file X" when agent-authored text is involved — visually flagged). The human authorizes via one of three factors, **none of which is a TTY answer, a `--yes`, or a socket write**:
