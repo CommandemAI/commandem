@@ -749,10 +749,17 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, train, status, rollback
 			fmt.Fprintln(os.Stderr, "commandem:", modelErr)
 			return 1
 		}
+		corpus := sessiongraph.InspectTrainingCorpus(feedback)
 		if jsonOut {
-			return emitJSON(map[string]any{"labels": len(feedback), "minimum_labels": sessiongraph.MinimumTrainingLabels, "model": m})
+			return emitJSON(map[string]any{"labels": corpus.Labels, "minimum_labels": corpus.MinimumLabels, "corpus": corpus, "model": m})
 		}
-		fmt.Printf("Matrix learning: %d/%d minimum labels; active=%v version=%s\n", len(feedback), sessiongraph.MinimumTrainingLabels, m.Active, m.Version)
+		fmt.Printf("Matrix learning: %d/%d labels; %d/%d projects; %d/%d providers; cross-provider %d/%d; active=%v version=%s\n",
+			corpus.Labels, corpus.MinimumLabels, corpus.Projects, corpus.MinimumProjects,
+			corpus.Providers, corpus.MinimumProviders, corpus.CrossProviderLabels,
+			corpus.MinimumCrossProvider, m.Active, m.Version)
+		if !corpus.Ready {
+			fmt.Printf("training blocked: %s\n", corpus.BlockedReason)
+		}
 		if m.Version != "" {
 			fmt.Printf("holdout=%d baseline_accuracy=%.3f learned_accuracy=%.3f baseline_log_loss=%.3f learned_log_loss=%.3f\n", m.Metrics.Holdout, m.Metrics.BaselineAccuracy, m.Metrics.LearnedAccuracy, m.Metrics.BaselineLogLoss, m.Metrics.LearnedLogLoss)
 		}
@@ -789,19 +796,90 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, train, status, rollback
 		fmt.Fprintln(os.Stderr, "commandem: --score must be between 0 and 1")
 		return 2
 	}
-	item := sessiongraph.LinkFeedback{From: from, To: to, Related: label == "related", Features: sessiongraph.LinkFeatures{
-		Similarity: score, SharedFile: sharedFile, SharedMission: sharedMission,
-		SameModel: sameModel, CrossProvider: crossProvider,
-	}}
+	fromIdentity, toIdentity, identityErr := matrixPairIdentity(from, to)
+	if identityErr != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", identityErr)
+		return 1
+	}
+	observedCrossProvider := fromIdentity.Provider != toIdentity.Provider
+	if crossProvider && !observedCrossProvider {
+		fmt.Fprintln(os.Stderr, "commandem: --cross-provider disagrees with the recorded session providers")
+		return 2
+	}
+	item := sessiongraph.LinkFeedback{
+		From: from, To: to,
+		FromProject: fromIdentity.Project, ToProject: toIdentity.Project,
+		FromProvider: fromIdentity.Provider, ToProvider: toIdentity.Provider,
+		FeatureRevision: sessiongraph.CurrentLinkFeatureRevision,
+		Related:         label == "related", Features: sessiongraph.LinkFeatures{
+			Similarity: score, SharedFile: sharedFile, SharedMission: sharedMission,
+			SameModel: sameModel, CrossProvider: observedCrossProvider,
+		}}
 	if err := sessiongraph.RecordLinkFeedback(item); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
 	}
+	recorded, _ := sessiongraph.LoadLinkFeedback()
+	labelCount := len(recorded)
 	if jsonOut {
-		return emitJSON(map[string]any{"recorded": true, "labels": len(feedback) + 1})
+		return emitJSON(map[string]any{"recorded": true, "labels": labelCount})
 	}
-	fmt.Printf("Recorded Matrix judgment (%d/%d minimum labels).\n", len(feedback)+1, sessiongraph.MinimumTrainingLabels)
+	fmt.Printf("Recorded Matrix judgment (%d/%d minimum labels).\n", labelCount, sessiongraph.MinimumTrainingLabels)
 	return 0
+}
+
+type matrixSessionIdentity struct {
+	Project  string
+	Provider string
+}
+
+// matrixPairIdentity resolves provenance from Commandem's own session
+// inventory. Feedback flags are operator judgments, but project/provider
+// identity is observed data and must never be accepted on trust from argv.
+func matrixPairIdentity(from, to string) (matrixSessionIdentity, matrixSessionIdentity, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return matrixSessionIdentity{}, matrixSessionIdentity{}, err
+	}
+	var data []sessiongraph.SessionData
+	for _, cfg := range configs {
+		projectData, _, _, _ := gatherSessionData(cfg)
+		data = append(data, projectData...)
+	}
+	return resolveMatrixPairIdentity(data, from, to)
+}
+
+func resolveMatrixPairIdentity(data []sessiongraph.SessionData, from, to string) (matrixSessionIdentity, matrixSessionIdentity, error) {
+	if from == "" || to == "" || from == to {
+		return matrixSessionIdentity{}, matrixSessionIdentity{}, errors.New("matrix feedback needs two distinct session ids")
+	}
+	candidates := map[string]map[matrixSessionIdentity]bool{from: {}, to: {}}
+	for _, item := range data {
+		set, wanted := candidates[item.ID]
+		if !wanted || item.Project == "" || item.Source == "" {
+			continue
+		}
+		set[matrixSessionIdentity{Project: item.Project, Provider: item.Source}] = true
+	}
+	resolve := func(id string) (matrixSessionIdentity, error) {
+		set := candidates[id]
+		if len(set) == 0 {
+			return matrixSessionIdentity{}, fmt.Errorf("session %q is absent from the current Matrix", id)
+		}
+		if len(set) > 1 {
+			return matrixSessionIdentity{}, fmt.Errorf("session %q has ambiguous project/provider provenance", id)
+		}
+		for identity := range set {
+			return identity, nil
+		}
+		return matrixSessionIdentity{}, fmt.Errorf("session %q has no provenance", id)
+	}
+	a, err := resolve(from)
+	if err != nil {
+		return matrixSessionIdentity{}, matrixSessionIdentity{}, err
+	}
+	b, err := resolve(to)
+	return a, b, err
 }
 
 // printSessionTranscript renders a single session's transcript turns.
