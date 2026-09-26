@@ -698,7 +698,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("md", false, "With --receipts: emit an exportable Markdown execution-economics report (cost + delivered + outcome per run).")
 				fs.Bool("timeline", false, "Run observability (phase 382): lanes grouped by dispatch kind with per-run turns/cost/verify-fails/branch-grade; `queue --timeline <run-id>` for one run's detail.")
 				fs.String("run", "", "Show exactly this local run, including its full plan (no fleet pull). With --json: {\"run\": {...}}.")
-				fs.String("group-by", "", "With --receipts: comma list of agent,account,model,effort to group into a summary table instead of the flat list.")
+				fs.String("group-by", "", "With --receipts: comma list of role,agent,account,model,effort to group into a summary table instead of the flat list.")
 				fs.String("period", "", "With --receipts: only include receipts finished within this lookback (e.g. 7d, 30d, 168h). Empty = all time.")
 			}, cmdQueue),
 		leafCobra("evidence <run-id>", "Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.",
