@@ -8456,6 +8456,10 @@ unit_kind = "task"
     text = "2026-09-25 mechanism found in code and fixed, 2b63e56a: reconcileHistory's REPLACE set messages to the replay alone (226 -> 6 rows) and cached the short copy. Now a replay that is the preload's tail MERGES (logged MERGED), a rewind prefix still REPLACEs, REPLACED logs sameSession=, and a shorter transcript never overwrites a longer same-session cache (CACHE-SHRINK-REFUSED). The instrument (0fc6182b, via=<file:line>) is live; a deliberate relaunch at 20:10 produced exactly one clean start, so the original restarts were in-process, not relaunch-driven. Still open: why the pane restarted in-process at 23:46Z -- the next occurrence will name its call site."
     at = "2026-09-26T00:31:50Z"
 
+  [[mission.comment]]
+    text = "2026-09-26 e7086411: CodexModelSwitchIntegrationTests baseline failure (Codex report) root-caused and fixed. Not a restart bug: since 635b8e90 every send awaits routeTierTurn's 'roles --json' before anything happens, so the test's !busy waits were vacuous (read argv before delivery). The same seam had two REAL silent drops: a send during routing (guard !tierRoutingPending else return -- e.g. restored-unsent auto-resend items 2..n) and a restart mid-route (generation guards). Now queued in order / carried into pendingResend (TIER-ROUTE-CARRIED trace). New back-to-back case verified RED on old code (silent drop, Chat error: none) and GREEN with the fix; test passes with COMMANDEM_TEST_CHAT_CLI. Routing hop measured 0.12s at load 8 -- NOT the multi-second send lag."
+    at = "2026-09-26T12:39:15Z"
+
 [[mission]]
   id = "m-1a90564b"
   design = "docs/design-model-capacity-recovery.md"
