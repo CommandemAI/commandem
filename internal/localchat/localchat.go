@@ -334,6 +334,16 @@ type TurnOpts struct {
 	Prompt     string
 	BaseURL    string // "" = ResolveServer
 	HandleTool ToolHandler
+	// Explicit transport fields let Commandem reuse this bounded OpenAI tool
+	// loop for a named API profile without copying credentials into argv or
+	// mutating process-wide environment variables.
+	APIKey          string
+	Headers         map[string]string
+	UseExplicitAuth bool
+	Prior           []Msg
+	NoSession       bool
+	RedactErrors    bool
+	DenyRedirects   bool
 	// SystemPrompt overrides the project guide for bounded evaluation runs.
 	// NoPersist keeps those probes out of the user's resumable chat history.
 	SystemPrompt string
@@ -380,6 +390,9 @@ func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {
 // agents package while HandleTool performs the bidirectional permission wait.
 func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	emit := func(e Event) { e.Ts = nowRFC(); sink(e) }
+	if opts.NoSession {
+		opts.NoPersist = true
+	}
 	base := opts.BaseURL
 	if base == "" {
 		var err error
@@ -399,17 +412,21 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 	}
 
 	id := opts.ResumeID
-	var prior []Msg
-	if id == "" {
+	prior := append([]Msg(nil), opts.Prior...)
+	if opts.NoSession {
+		id = ""
+	} else if id == "" {
 		id = NewSessionID()
-	} else {
+	} else if opts.Prior == nil {
 		h, err := ReadHistory(opts.WorkingDir, id)
 		if err != nil {
 			return fmt.Errorf("cannot resume local session %s: %w", id, err)
 		}
 		prior = h.Messages
 	}
-	emit(Event{Event: "session", Session: id})
+	if !opts.NoSession {
+		emit(Event{Event: "session", Session: id})
+	}
 
 	systemPrompt := opts.SystemPrompt
 	if systemPrompt == "" {
@@ -456,16 +473,34 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 			return err
 		}
 		req.Header.Set("Content-Type", "application/json")
-		if k := os.Getenv("COMMANDEM_LOCAL_LLM_KEY"); k != "" {
+		for k, v := range opts.Headers {
+			req.Header.Set(k, v)
+		}
+		if opts.UseExplicitAuth {
+			if opts.APIKey != "" {
+				req.Header.Set("Authorization", "Bearer "+opts.APIKey)
+			}
+		} else if k := os.Getenv("COMMANDEM_LOCAL_LLM_KEY"); k != "" {
 			req.Header.Set("Authorization", "Bearer "+k)
 		}
-		resp, err := http.DefaultClient.Do(req)
+		client := http.DefaultClient
+		if opts.DenyRedirects {
+			client = &http.Client{Timeout: 120 * time.Second,
+				CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+		}
+		resp, err := client.Do(req)
 		if err != nil {
 			return fmt.Errorf("local server unreachable at %s: %w", base, err)
 		}
 		if resp.StatusCode != http.StatusOK {
-			msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+			msg := []byte(nil)
+			if !opts.RedactErrors {
+				msg, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
+			}
 			_ = resp.Body.Close()
+			if opts.RedactErrors {
+				return fmt.Errorf("provider returned HTTP %d", resp.StatusCode)
+			}
 			return fmt.Errorf("local server %s: %s", resp.Status, strings.TrimSpace(string(msg)))
 		}
 
@@ -485,7 +520,8 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 				}
 			}
 		}
-		sc := bufio.NewScanner(resp.Body)
+		limited := &io.LimitedReader{R: resp.Body, N: (16 << 20) + 1}
+		sc := bufio.NewScanner(limited)
 		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 		for sc.Scan() {
 			line := strings.TrimSpace(sc.Text())
@@ -553,6 +589,9 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		if readErr != nil {
 			return fmt.Errorf("stream read: %w", readErr)
 		}
+		if limited.N <= 0 {
+			return fmt.Errorf("provider stream exceeds 16 MiB")
+		}
 		consume(split.Flush())
 
 		if len(order) == 0 {
@@ -616,7 +655,10 @@ func RunTurnEvents(ctx context.Context, opts TurnOpts, sink func(Event)) error {
 		}
 	}
 	emit(Event{Event: "message", Role: "assistant", Text: answer})
-	result := Event{Event: "result", Session: id, PromptTokens: inputTokens, OutputTokens: outputTokens}
+	result := Event{Event: "result", PromptTokens: inputTokens, OutputTokens: outputTokens}
+	if !opts.NoSession {
+		result.Session = id
+	}
 	if usageReported {
 		reported := true
 		result.UsageReported = &reported

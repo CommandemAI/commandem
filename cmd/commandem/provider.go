@@ -115,8 +115,11 @@ func cmdProvider(cmd *cobra.Command, args []string) int {
 		base, _ := cmd.Flags().GetString("url")
 		ref, _ := cmd.Flags().GetString("credential-ref")
 		model, _ := cmd.Flags().GetString("default-model")
+		streaming, _ := cmd.Flags().GetBool("streaming")
+		tools, _ := cmd.Flags().GetBool("tools")
 		headers, _ := cmd.Flags().GetStringArray("header")
-		p := provider.Profile{Name: name, Family: family, BaseURL: base, CredentialRef: ref, DefaultModel: model, Headers: map[string]string{}, Models: []string{}}
+		p := provider.Profile{Name: name, Family: family, BaseURL: base, CredentialRef: ref, DefaultModel: model,
+			Headers: map[string]string{}, Models: []string{}, Capabilities: provider.Capabilities{Streaming: streaming, Tools: tools}}
 		for _, h := range headers {
 			k, v, ok := strings.Cut(h, "=")
 			if !ok {

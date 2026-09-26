@@ -763,6 +763,8 @@ func subcommands() []*cobra.Command {
 				fs.String("credential-ref", "", "Environment variable name or keychain:item, never a secret (add; empty for unauthenticated servers).")
 				fs.StringArray("header", nil, "Non-secret header k=v (repeatable, add).")
 				fs.String("default-model", "", "Model ID (add); discover selects the first model when unset.")
+				fs.Bool("streaming", true, "Profile supports streaming responses (add).")
+				fs.Bool("tools", false, "Profile supports tool calls (add; execution still uses Commandem shared permissions).")
 			}, cmdProvider),
 		leafCobra("fleet", "Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).",
 			func(fs *pflag.FlagSet) {
