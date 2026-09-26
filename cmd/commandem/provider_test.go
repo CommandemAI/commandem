@@ -72,3 +72,16 @@ func TestProviderExportImportCLI(t *testing.T) {
 		t.Fatalf("imported = %+v, %v", got, err)
 	}
 }
+
+func TestProviderAddPersistsDeclaredCapabilities(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if _, err := runProviderCommand(t, "provider", "add", "tools-api",
+		"--family", "openai-compatible", "--url", "https://example.invalid/v1",
+		"--default-model", "fixture", "--streaming=true", "--tools=true", "--json"); err != nil {
+		t.Fatal(err)
+	}
+	got, err := provider.Get("tools-api")
+	if err != nil || !got.Capabilities.Streaming || !got.Capabilities.Tools {
+		t.Fatalf("profile capabilities = %+v, %v", got.Capabilities, err)
+	}
+}
