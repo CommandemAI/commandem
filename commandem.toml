@@ -3848,6 +3848,10 @@ unit_kind = "task"
     text = "NEGATIVE PHYSICAL APPROVAL RESULT 2026-09-21. A watched Claude turn produced a real Bash confirmation (cat of a harmless 0600 /tmp challenge); the shared registry held it for the full five-minute gate, but the owner reported no row on the iPhone and the request timed out denied. A model-free diagnostic then proved the live GET /api/approvals handler returned one redacted item and the iOS Swift decoder parsed that exact payload, narrowing the remaining uncertainty to the installed phone surface/request path rather than registry publication, server projection, or payload decoding. Owner paused mobile tests before the UI path was instrumented further. Separately, Phase 517 now provides a wireless physical-device harness for the eventual retest."
     at = "2026-09-21T05:08:29Z"
 
+  [[mission.comment]]
+    text = "APPROVAL PRESENTATION FIX VERIFIED IN SIMULATOR 2026-09-26 (commit 7e8b8333). Trigger: the 2026-09-21 physical run held a real approval in the shared registry; live /api/approvals and exact Swift decoding passed, but the signed iPhone rendered no row. Mechanism: the remaining request/reconciliation state existed only inside ApprovalsView tab lifecycle, with no app-owned polling, pending count, or visible request/result/error evidence. Change: RootView now owns five-second review polling across tabs, badges Review, resets safely when switching Macs, preserves a valid approval when only /api/inbox fails, and paints the latest check or failure. Effect: 53 Swift logic tests, the full simulator scheme, focused Review UI test, six device-harness tests, and an unsigned generic-device build pass; an inspected 1179x2556 capture shows the approval row, controls, sync status, and badge. Confidence: app lifecycle/presentation is automated; Mission 349 remains OPEN because Xcode currently has no signed-in account or provisioning profile and no owner live approval decision was made."
+    at = "2026-09-26T21:09:48Z"
+
 [[mission]]
   id = "m-b188cdda"
   title = "Chat content escape hatches: clickable file links + system share"
@@ -5060,6 +5064,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-16 closure update: first-run copy now points to Home > Connect your phone; rich transcripts (465), multi-Mac profiles (466), and the UI/accessibility harness (467) are complete. The dependable pair-once claim now has two remaining gates: Phase 349's signed physical-iPhone LAN/Tailscale round trip and background approval notification/deep-link delivery."
     at = "2026-09-16T16:34:34Z"
+
+  [[mission.comment]]
+    text = "MOBILE RELIABILITY INCREMENT 2026-09-26 (commit 7e8b8333). Approval discovery now belongs to the configured app rather than a transient Review tab, with cross-tab polling, a pending badge, self-describing sync state, partial-source failure retention, and cross-Mac reset. The physical harness now offers one command, make ios-device-approval-check, which regenerates, signs, installs, and opens Review without storing or printing identity names; six harness tests pass. Current external gate is explicit: sign back into Xcode Accounts and provisioning, rerun that command, then have the owner tap Allow or Deny on one real approval. This prepares but does not complete Mission 349."
+    at = "2026-09-26T21:09:49Z"
 
 [[mission]]
   id = "m-c1187f84"
