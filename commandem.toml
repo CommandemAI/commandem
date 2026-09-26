@@ -6002,7 +6002,7 @@ unit_kind = "task"
   id = "m-105fc481"
   design = "docs/design-497-tiered-orchestrator-roles.md"
   title = "Tiered orchestrator: roles (super, worker, research) bound to an agent and model at every spawn seam"
-  status = "now"
+  status = "done"
   note = "AUDIT 2026-09-18 of spec 23 passed and sections 1-6 are landed. FUNCTIONAL REMAINDER CLOSED 2026-09-19: commandem hooks --install/status/uninstall now carries the tier gate into raw Claude sessions by merging one identifiable PreToolUse entry into the user settings. It preserves unrelated settings/hooks, refuses malformed JSON, writes atomically at 0600, refreshes stale executable paths idempotently, prepares the exclusive worker definition on first denied raw-session edit, and is self-gated from unattended runs. Focused installer, tier gate, agent-self, golden-help tests pass; go build ./... and go vet ./... pass. The only remaining item is the deliberately evidence-gated README Token tiering section after one week of by_role receipts; there is still no token-savings claim."
   issue = 0
 
@@ -6012,6 +6012,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Collect one week of by_role receipts and write the evidence-based README Token tiering section"
+    done = true
 
   [[mission.comment]]
     text = "Sections 1-2 implemented in the codex workbench: role bindings now persist globally and per manifest, resolve manifest > global > default, and are exposed by the roles verb with unattended self-rebinding refused. Trigger/evidence: the design identified no role vocabulary in either routing layer. Focused parser, CLI JSON/prefs round-trip, comment-preserving manifest/settings, registry decoding, completeness/documentation, and agentSelfGate tests pass; go build ./... and go vet ./... pass. An existing Preferences comparison test needed deep equality after adding the roles map. Sections 3-5 (spawn seams and runtime availability fallback, receipts, app) remain for the next task; no runtime routing or token-saving claim yet."
@@ -6072,6 +6073,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-19 raw-session escape hatch implemented and locally verified. No command was run against the owner real ~/.claude/settings.json; installation remains an explicit user action."
     at = "2026-09-19T09:37:55Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 CLOSED in 8128fcec after the preregistered seven-day wait. The 168-hour report contains 225 role-attributed receipts, 140 automatic demotions, and one observed role: worker. Known rows sum to 98,312,610 input and 470,860 output tokens and 185.44 USD; token data is absent for 113 runs and cost data for 46. Delegated edits and escalations were zero. Because there is no super/research comparison group and missing usage is not zero, the README makes no token- or dollar-savings claim. The fixed privacy-safe aggregate is docs/data-token-tiering-week-2026-09-26.json. queue --receipts now accepts --group-by role, so future mixed-role windows are directly reproducible. Full Go tests and vet passed."
+    at = "2026-09-26T16:28:43Z"
 
 [[mission]]
   id = "m-b38d94aa"
