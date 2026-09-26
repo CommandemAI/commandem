@@ -2171,9 +2171,14 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-dae799d2"
+  design = "docs/design-182-project-token-budgets.md"
   title = "Per-project quota budgets + alerts: settings/manifest budget_tokens_week (or usd) per project; the tokens accounting compares rolling spend vs budget; crossing 80%/100% raises attention (rules.Bucket reason budget-warn) + notification -- catches a runaway auto-continue BEFORE the weekly window does. status shows a per-project budget bar when set; --json additive. Builds entirely on internal/tokens' cache-aware per-model accounting."
-  status = "later"
+  status = "done"
   issue = 0
+
+  [[mission.comment]]
+    text = "Completed 2026-09-26. Trigger: account quota meters could not attribute usage or set project ceilings. Evidence: existing Claude transcript accounting and provider-neutral run-receipt tokens were disconnected. Mechanism: snapshot assembly had no configured limit or join. Change: added budget_tokens_week, cached rolling seven-day tracked aggregation, additive token_budget JSON, honest partial and unreported coverage, 80/100 Needs You rules and acknowledgement invalidation, plus Settings and project-header UI. Verified: go test ./... and vet passed; the Swift suite passed 1,713 tests with 32 skipped; 175 snapshots rendered and the detail and Settings fixtures were inspected. Confidence: high for configured ceilings, caching, attention, JSON, and macOS UI; ad-hoc non-Claude chats without token telemetry remain explicitly excluded."
+    at = "2026-09-26T15:14:03Z"
 
 [[mission]]
   id = "m-025a211b"
