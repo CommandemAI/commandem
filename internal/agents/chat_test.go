@@ -233,6 +233,11 @@ func TestCompactBoundaryEvent(t *testing.T) {
 			t.Errorf("compact note %q missing %q", evs[0].Text, want)
 		}
 	}
+	// Mission m-b78d462e task 2: a real compact_boundary is a CONFIRMED
+	// continuity discontinuity, stamped directly on this synthetic event.
+	if evs[0].ContinuityReason != ContinuityCompaction {
+		t.Errorf("compact_boundary ContinuityReason = %q, want %q", evs[0].ContinuityReason, ContinuityCompaction)
+	}
 	// init still yields the session id (regression guard for the shared case).
 	got := mapClaudeEvent([]byte(`{"type":"system","subtype":"init","session_id":"abc"}`), time.Now())
 	if len(got) != 1 || got[0].Event != "session" || got[0].Session != "abc" {

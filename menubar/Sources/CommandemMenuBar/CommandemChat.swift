@@ -950,6 +950,59 @@ final class CommandemChat {
         return args
     }
 
+    // detectContinuityHint names WHY start() is about to respawn the proxy
+    // instead of leaving the live process alone, for the classes ONLY
+    // start() can confirm (mission m-b78d462e task 2): a fresh
+    // `commandem chat` invocation has no memory of the PREVIOUS invocation's
+    // settings, but start() does, via `previous` (lastStartArgs, read by the
+    // caller BEFORE this call overwrites it). --fork-session is deliberately
+    // NOT one of these -- chat.go/agentproxy.go confirm that one entirely on
+    // their own from opts.Fork + opts.ResumeID (effectiveContinuityReason),
+    // so a fork here would double-report it.
+    //
+    // Returns nil (report nothing) when there is no previous launch to
+    // compare against (a first-ever start) or this call IS a fork --
+    // chat.go already has that one covered.
+    //
+    // agentSwitch is checked FIRST and does NOT require resume ==
+    // liveSessionID: per-provider session tracking means switching provider
+    // is a discontinuity BY CONSTRUCTION (there is no shared prefix across
+    // providers regardless of which session, if any, the new provider
+    // resumes) -- restartResume() itself falls through to the NEW agent's
+    // OWN last-known session when the agent differs (see restartResume's
+    // `lastStartArgs?.agent == agent` guard), so requiring session equality
+    // here would make an agent switch undetectable by construction, exactly
+    // backwards from the mission's most explicit example class.
+    //
+    // The remaining three classes (modeFlip / modelSwitch / profileSwitch)
+    // DO require resuming the SAME live session: they only mean anything as
+    // "a reset of the conversation in progress" when there IS one in
+    // progress being restarted, vs. the user picking a different past
+    // conversation via the session picker (mirrors start()'s own
+    // `changedConversation` "different session" carve-out just above this
+    // call site). Priority among them: modeFlip (the permission-mode/
+    // autonomy-tier/arm-toggle respawn, chatKey's identity) before
+    // modelSwitch/profileSwitch, the two settings deliberately excluded from
+    // chatKey and applied lazily instead (queueModelSwitch /
+    // restartOnCurrentSettings) -- an arbitrary but stable tie-break for the
+    // rare case more than one changed in the same restart.
+    //
+    // The returned strings are internal/agents.ContinuityReason's wire
+    // values, asserted in lockstep against contract/vocab.json's
+    // continuity_reasons by both TestContinuityReasonsMatchContract (Go) and
+    // WireVocabTests (Swift) -- a rename on either side fails one of them.
+    static func detectContinuityHint(previous: StartArgs?, fork: Bool, resume: String?,
+                                      liveSessionID: String?, mode: String, agent: String,
+                                      model: String, account: String) -> String? {
+        guard !fork, let previous else { return nil }
+        if previous.agent != agent { return "agent_switch" }
+        guard let resume, !resume.isEmpty, resume == liveSessionID else { return nil }
+        if previous.mode != mode { return "mode_flip" }
+        if previous.model != model { return "model_switch" }
+        if previous.account != account { return "profile_switch" }
+        return nil
+    }
+
     // start launches the proxy for `project`. `resume` continues a
     // prior session. Safe to call again after stop(); a no-op if already running.
     // noSeed suppresses the invisible carried-context seeds (compaction
@@ -1005,6 +1058,14 @@ final class CommandemChat {
         if fork || changedConversation || (sameProvider && lastStartArgs != nil && resume?.isEmpty != false) {
             approvalConversationID = UUID().uuidString
         }
+        // Read BEFORE lastStartArgs is overwritten below -- this is the one
+        // place that has both the PREVIOUS launch's settings and the new
+        // ones, so it is the one place that can confirm mission m-b78d462e's
+        // agent/mode/model/profile continuity classes (see
+        // detectContinuityHint's doc comment for why this is the right seam).
+        let continuityHint = Self.detectContinuityHint(
+            previous: lastStartArgs, fork: fork, resume: resume, liveSessionID: sessionID,
+            mode: mode, agent: agent, model: model, account: account)
         let outgoingMayPersist = lastStartArgs?.privacyMode.usesEphemeralRetention != true
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project,
                                   mode: mode, model: model, effort: effort,
@@ -1080,6 +1141,15 @@ final class CommandemChat {
         env["COMMANDEM_APPROVAL_CONVERSATION"] = approvalConversationID
         env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_SESSION")
         env.removeValue(forKey: "COMMANDEM_CHAT_HANDOFF_FROM_AGENT")
+        // Mission m-b78d462e task 2: tell chat.go/agentproxy.go WHY this
+        // start doesn't continue the same live process, when start() alone
+        // could confirm it (see detectContinuityHint). Env, not a --flag,
+        // for the same skew-safety as every other desktop-only signal here --
+        // an older commandem binary ignores an unrecognized env var instead
+        // of erroring, and agents.Chat/ChatViaAgent independently validate
+        // it (.Valid()) before trusting it either way.
+        env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
+        if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
         if privacyMode.usesEphemeralRetention {
             env["COMMANDEM_CHAT_INCOGNITO"] = "1"

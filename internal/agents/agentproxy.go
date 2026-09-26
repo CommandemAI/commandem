@@ -199,7 +199,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 	}
 	emit(ChatEvent{Event: "hello", Ts: nowRFC(), Schema: ChatSchemaVersion,
 		Mode: agent.Name(), Provider: agent.Name(), Account: opts.Account,
-		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID})
+		Capabilities: capabilities, Project: opts.Project, Resumed: resumeID,
+		// ContinuityReason: resume-per-turn agents have no --fork-session
+		// concept, so only the caller's hint applies here (mission
+		// m-b78d462e task 2) -- most commonly ContinuityAgentSwitch, since
+		// routing a chat through ChatViaAgent at all IS switching provider.
+		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts))})
 	if agent.Name() == "antigravity" && resumeID != "" {
 		emit(ChatEvent{Event: "session", Ts: nowRFC(), Session: resumeID})
 	}

@@ -56,6 +56,12 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 	// an older installed binary ignores them instead of rejecting unknown flags.
 	handoffFromSession := os.Getenv("COMMANDEM_CHAT_HANDOFF_FROM_SESSION")
 	handoffFromAgent := os.Getenv("COMMANDEM_CHAT_HANDOFF_FROM_AGENT")
+	// Same env-only, skew-safe pattern as the handoff fields above: only the
+	// desktop client (which alone tracks the PREVIOUS start's settings) ever
+	// has a real continuity hint to report, so there is no matching --flag.
+	// agents.Chat/ChatViaAgent validate it (.Valid()) and drop anything an
+	// older/newer app version might send that this binary doesn't recognize.
+	continuityHint := agents.ContinuityReason(os.Getenv("COMMANDEM_CHAT_CONTINUITY_HINT"))
 	// Bypass-mode autonomy contract (guarded / guarded-web / full). Skew-safe
 	// dual source like approve/allow-elevated: the desktop client sets the ENV
 	// var (an old binary ignores an unknown env var but errors on an unknown
@@ -238,6 +244,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 			PrivacyAcknowledged: privacyAck,
 			Incognito:           incognitoMode,
 			PrivacyMode:         privacyMode,
+			ContinuityHint:      continuityHint,
 		}, os.Stdin, os.Stdout)
 		if err != nil && ctx.Err() == nil {
 			fmt.Fprintf(os.Stderr, "commandem: chat (%s): %v\n", agentName, err)
@@ -279,6 +286,7 @@ func cmdChat(cmd *cobra.Command, args []string) int {
 		PrivacyMode:         privacyMode,
 		HandoffFromSession:  handoffFromSession,
 		HandoffFromAgent:    handoffFromAgent,
+		ContinuityHint:      continuityHint,
 	}, os.Stdin, os.Stdout)
 	if err != nil && ctx.Err() == nil {
 		// The error was already emitted as an `error` ChatEvent on

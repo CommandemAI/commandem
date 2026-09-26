@@ -363,6 +363,16 @@ type ChatEvent struct {
 	// chooses -- so this is the only place the actual model is known. Surfacing
 	// it fixes the "the picker says Default but what IS that?" confusion. Additive.
 	Model string `json:"model,omitempty"`
+	// ContinuityReason names why this hello/message does NOT carry forward
+	// the prior turn's history as a cache-eligible prefix (see
+	// internal/agents.ContinuityReason's doc comment for the full class
+	// list). hello: the effective reason for THIS spawn (fork or the
+	// caller's ContinuityHint, resolved by effectiveContinuityReason).
+	// message (compact_boundary's synthetic system note): ContinuityCompaction.
+	// Omitted (empty string) rather than "none" so the common, continuous
+	// case adds no bytes to the wire -- a consumer that cares checks for a
+	// non-empty value. Additive/omitempty; an older client ignores it.
+	ContinuityReason ContinuityReason `json:"continuity_reason,omitempty"`
 }
 
 // ChatImageReference is the provider-neutral, bounded handoff for an image
@@ -457,6 +467,48 @@ type ChatOpts struct {
 	// impossible to tell whether the user's own text or the carried summary
 	// tripped the safety system. Off -> exact prior behavior.
 	NoSeed bool
+	// ContinuityHint carries the CALLER's own detection of WHY this start
+	// does not continue the same live claude process (see the class list on
+	// ContinuityReason's doc comment). Chat()/ChatViaAgent() cannot see this
+	// on their own -- a fresh `commandem chat` invocation has no memory of
+	// the PREVIOUS invocation's settings -- so the caller that decided to
+	// restart (the Swift menubar's CommandemChat.start(), comparing its own
+	// prior StartArgs) passes what it already knows. Combined with Fork
+	// (which Chat() CAN confirm on its own) by effectiveContinuityReason;
+	// an unrecognized/invalid value is dropped rather than trusted (an
+	// older/newer binary skew must never mislabel a session). Empty for a
+	// CLI-only invocation or an unattended run (RunTurn/autopilot never set
+	// it) -- nothing there decides to restart a live session out from under
+	// itself, so ContinuityNone is the honest default.
+	ContinuityHint ContinuityReason
+}
+
+// effectiveContinuityReason resolves the ContinuityReason to stamp on this
+// session's hello event. Pure and package-visible so it is unit-tested
+// without spawning a process. Fork is the one class Chat()/ChatViaAgent() can
+// confirm entirely on their own; every other wired class arrives via
+// opts.ContinuityHint (see its doc comment) and is trusted only when it
+// validates.
+func effectiveContinuityReason(opts ChatOpts) ContinuityReason {
+	if opts.Fork && opts.ResumeID != "" {
+		return ContinuityFork
+	}
+	if opts.ContinuityHint != "" && opts.ContinuityHint.Valid() {
+		return opts.ContinuityHint
+	}
+	return ContinuityNone
+}
+
+// continuityWireValue maps ContinuityNone to the empty string so the wire
+// omits the field (via ChatEvent's `omitempty`) on the common, continuous
+// case -- ContinuityNone itself is the non-empty literal "none" (it is a
+// real, testable enum value, per ContinuityReason.Valid()), so leaving it as
+// -is would put "continuity_reason":"none" on every single hello event.
+func continuityWireValue(r ContinuityReason) ContinuityReason {
+	if r == ContinuityNone {
+		return ""
+	}
+	return r
 }
 
 // chatArgs builds the claude argv for the streaming proxy. Pure +
@@ -1138,8 +1190,14 @@ func mapClaudeEventForAccount(raw []byte, now time.Time, account string) []ChatE
 			}
 			_ = json.Unmarshal(raw, &cb)
 			m := cb.CompactMetadata
+			// ContinuityReason: claude compacted this session server-side, a
+			// confirmed discontinuity class (mission m-b78d462e task 2) --
+			// this event mapper is shared by the interactive chat proxy AND
+			// the headless RunTurn parser (agents.go's parseAgentRunDetail),
+			// so an unattended autopilot/runner turn sees it too.
 			return []ChatEvent{{Event: "message", Role: "system", Ts: ts,
-				Text: compactBoundaryNote(m.PreTokens, m.PostTokens, m.Trigger)}}
+				Text:             compactBoundaryNote(m.PreTokens, m.PostTokens, m.Trigger),
+				ContinuityReason: ContinuityCompaction}}
 		}
 		return nil
 
@@ -1894,6 +1952,9 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// (395.1) covers every backend, and its silence means agreement.
 		Provider: "claude", Account: opts.Account,
 		Project: opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
+		// ContinuityReason names why THIS spawn does not carry forward the
+		// prior turn's cache-eligible prefix (mission m-b78d462e task 2).
+		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts)),
 	})
 	tlog("emitted hello")
 
