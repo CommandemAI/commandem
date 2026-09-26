@@ -7425,7 +7425,7 @@ unit_kind = "task"
   id = "m-91c364bc"
   design = "docs/design-stable-mission-identity.md"
   title = "Stable Mission identity: replace ordinal Project#N with a durable id"
-  status = "now"
+  status = "done"
   note = "Trigger: commit 27103352 (2026-09-22) inserted a mission at position 420 and renumbered every later mission; design docs 5xx now lag their missions by one and two mission notes cite wrong numbers. Evidence: roadmap.MissionRef is Project#N by position and is PERSISTED in session anchors, chat RoadmapRef, Week roadmap_refs, and gatecontract.MissionRef (hashed into the contract revision); roadmap --move/--rm and any mid-list insert renumber. Mechanism: display position used as identity. Change: additive id per mission, id-form refs with #N as a read-only legacy alias, doctor --missions migration, roadmap refuses reorders while unmigrated refs exist. Effect to prove: inserting at position 1 leaves every persisted ref and gate revision resolving to the same mission."
   issue = 0
 
@@ -7443,6 +7443,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Bind every numbered design document to its durable Mission id"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-22 slice 1-3 LANDED (8a198094): missions carry id=m-<8hex> assigned once by the managed-block writer; MissionRef emits Project@id when known, parses both forms, Resolve never falls back from an unknown id; DeepLink and sessiongraph accept both; roadmap --json emits id. This comment's write assigns ids to every existing mission (the one-time manifest diff the design predicted). Next slice: week/chat/gate writers emit the id form; doctor --missions migration; roadmap refuses --move/--rm while unmigrated refs exist."
@@ -7471,6 +7472,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-25 concurrency mechanism confirmed and protected in 5b669f73. Evidence: roadmap mutations loaded commandem.toml before any shared lock; atomic rename prevented torn TOML but could not prevent two valid processes from reading the same snapshot and the later writer erasing the earlier edit. Change: mutating roadmap verbs now acquire a fail-closed per-manifest cross-process lock before LoadManifest and hold it through write/response; read-only JSON/status views remain lock-free. A widened-window test proves two concurrent comment writers preserve both comments and the unrelated note. Verification: focused lock/registry/CLI tests pass; the first full Go run recorded one unrelated 18.7 ms Context Manifest timing sample against its 5 ms target, the isolated probe then passed three consecutive runs, and the complete rerun passed. Commit 3cb9b10d also adds matching mission_id front matter to all 39 safely editable numbered design documents plus an e2e mapping guard. The owner-edited design-519 Apple-enrollment document is the one explicit holdout, so this Mission remains now rather than claiming a complete sweep. Confidence: high for the reproduced concurrent CLI mutation class and metadata mapping; no claim is made that the earlier single note-loss event's exact process interleaving can be reconstructed after the fact."
     at = "2026-09-25T18:05:00Z"
+
+  [[mission.comment]]
+    text = "2026-09-26 final document-binding slice completed in 6678b176 and bb039847. Trigger: the existing guard checked only roadmap-linked numbered designs and explicitly skipped the live-edited Apple enrollment design, leaving two numbered umbrella/extension documents outside the invariant. Evidence: a full docs/design-[0-9]+-* scan found four files without stable-ID metadata. Change: preserved the enrollment design approval metadata verbatim and bound it to m-7474e843; bound the shared-planning extension to m-483ae1f7; bound the causal-analysis umbrella to all four Missions it specifies; and changed the e2e guard to enumerate every numbered design, require only live IDs, and require exact identity for roadmap-linked files. Effect: all 42 numbered designs are bound, the focused mapping test and complete Go/e2e suite pass, and no holdout remains. Confidence: high for the tracked tree; slug-named designs continue to carry their identity in their status/front matter by convention."
+    at = "2026-09-26T05:17:04Z"
 
 [[mission]]
   id = "m-3e0303fe"
