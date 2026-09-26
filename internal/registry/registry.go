@@ -314,6 +314,7 @@ type ProjectConfig struct {
 	Checks               []CheckSpec
 	LinksCheckCommand    string
 	MemLimitMB           int
+	BudgetTokensWeek     int64
 	Tags                 []string
 	PinnedLinks          []string // per-project pinned URLs (docs/dashboards/tickets)
 	Campaigns            []Campaign
@@ -374,6 +375,7 @@ type tomlProject struct {
 	Checks               []CheckSpec               `toml:"check"` // [[check]] array
 	LinksCheckCommand    string                    `toml:"links_check_command"`
 	MemLimitMB           int                       `toml:"mem_limit_mb"`
+	BudgetTokensWeek     int64                     `toml:"budget_tokens_week"`
 	Tags                 []string                  `toml:"tags"`
 	PinnedLinks          []string                  `toml:"pinned_links"`
 	Attention            AttentionConfig           `toml:"attention"`
@@ -472,6 +474,10 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			invalid = append(invalid, InvalidConfig{Path: path, Err: "name and working_dir are required"})
 			continue
 		}
+		if tp.BudgetTokensWeek < 0 {
+			invalid = append(invalid, InvalidConfig{Path: path, Err: "budget_tokens_week must be zero or positive"})
+			continue
+		}
 		configs = append(configs, ProjectConfig{
 			Name:                 tp.Name,
 			WorkingDir:           support.ExpandHome(tp.WorkingDir),
@@ -490,6 +496,7 @@ func LoadFromCollect(dir string) ([]ProjectConfig, []InvalidConfig, error) {
 			Checks:               tp.Checks,
 			LinksCheckCommand:    tp.LinksCheckCommand,
 			MemLimitMB:           tp.MemLimitMB,
+			BudgetTokensWeek:     tp.BudgetTokensWeek,
 			Tags:                 tp.Tags,
 			PinnedLinks:          tp.PinnedLinks,
 			Attention:            tp.Attention,

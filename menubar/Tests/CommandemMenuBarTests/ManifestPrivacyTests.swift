@@ -9,6 +9,7 @@ final class ManifestPrivacyTests: XCTestCase {
         )
         XCTAssertEqual(fields.privacy.classification, "")
         XCTAssertTrue(fields.privacy.restricted_paths.isEmpty)
+		XCTAssertEqual(fields.budget_tokens_week, 0)
 		XCTAssertEqual(fields.limits.on_exhausted, "")
 		XCTAssertTrue(fields.limits.failover.isEmpty)
     }
@@ -35,5 +36,13 @@ final class ManifestPrivacyTests: XCTestCase {
 		let data = try JSONEncoder().encode(fields)
 		let decoded = try JSONDecoder().decode(ManifestFields.self, from: data)
 		XCTAssertEqual(decoded, fields)
+	}
+
+	func testTokenBudgetRoundTripsThroughAppPayload() throws {
+		var fields = ManifestFields()
+		fields.budget_tokens_week = 2_500_000
+		let data = try JSONEncoder().encode(fields)
+		let decoded = try JSONDecoder().decode(ManifestFields.self, from: data)
+		XCTAssertEqual(decoded.budget_tokens_week, 2_500_000)
 	}
 }

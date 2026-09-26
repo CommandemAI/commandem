@@ -189,6 +189,12 @@ func assemble(ctx context.Context, configs []registry.ProjectConfig, store *chec
 			LogGlob:    cfg.LogGlob,
 			Tags:       cfg.Tags,
 			AgentCLI:   cfg.Agent,
+			TokenBudget: func() *project.TokenBudgetStatus {
+				if cfg.BudgetTokensWeek <= 0 {
+					return nil
+				}
+				return &project.TokenBudgetStatus{Limit: cfg.BudgetTokensWeek, Window: "7d"}
+			}(),
 			// Visual identity: emoji from the manifest; monogram + color
 			// deterministically from the name (pure, so assemble stays
 			// hermetic). The custom-image lookup (a support-dir stat)
