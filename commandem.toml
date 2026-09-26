@@ -8815,11 +8815,12 @@ unit_kind = "task"
   id = "m-4ce60557"
   design = "docs/design-591-blind-cardem-continuity.md"
   title = "Prove blind Claude-to-Codex continuity on Cardem"
-  status = "next"
+  status = "later"
   note = "Trigger: Cardem was developed primarily in Claude and the owner wants to switch to a fresh Codex session without telling it to inspect Claude logs. Evidence: Commandem discovers five Cardem Claude sessions, but Matrix learning is inactive at 0/20 labels and fresh interactive chats do not receive related-session content; they receive the repository contract and only same-session continuation seeds unless an explicit handoff is prepared. Mechanism under test: repository/roadmap state can support ordinary continuation, while Matrix retrieval needs a bounded delivery seam before it can claim cross-provider transfer. Plan: freeze a natural Cardem task and hidden rubric, run a clean baseline, add visible Matrix-selected evidence with an off switch, then run paired isolated trials and score correct decisions, rediscovery, unsupported assumptions, and verified task outcome. Confidence: the current delivery gap is proven by code and live status; whether retrieved Claude evidence improves Codex remains unknown until the paired run."
   campaign = "Prove the cross-project moat"
   issue = 0
   estimate = "M"
+  depends_on = ["Commandem@m-2823edae"]
 
   [[mission.task]]
     title = "Freeze the Cardem revision, dirty-state exclusions, ordinary task prompt, and hidden fact rubric"
@@ -8838,4 +8839,35 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Publish the result and narrow or strengthen the continuity claim from the evidence"
+
+[[mission]]
+  id = "m-2823edae"
+  design = "docs/design-592-matrix-training-before-cardem.md"
+  title = "Train and validate Matrix retrieval before the Cardem transfer test"
+  status = "next"
+  note = "Trigger: the owner correctly challenged running the Cardem continuity test before the Matrix has meaningful training. Evidence: learning status is 0 labels against a 20-label mechanical minimum; no model is active, and the current deterministic pair-hash holdout can place sessions from the same project in both train and holdout. Mechanism: sparse, unstratified feedback cannot establish cross-project or cross-provider generalization, and training on Cardem would contaminate the intended unseen transfer test. Change: add a low-friction diverse-pair labeling queue, retain content-free provenance needed for grouped evaluation, collect a preregistered multi-project/multi-provider corpus that excludes Cardem, compare the interpretable calibrator against the deterministic baseline on held-out projects, and make a data-based go/no-go decision before any message-passing GNN prototype. Effect target: activate only a scorer that improves held-out ranking/calibration without subgroup regressions, then use Cardem as the first untouched external transfer case. Confidence: the data and split deficiencies are proven; useful learnability remains unknown."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  estimate = "L"
+
+  [[mission.task]]
+    title = "Store content-free project and provider provenance with unique link judgments"
+
+  [[mission.task]]
+    title = "Build a diverse uncertainty-aware labeling queue with coverage and class-balance progress"
+
+  [[mission.task]]
+    title = "Collect the preregistered non-Cardem multi-project and cross-provider corpus"
+
+  [[mission.task]]
+    title = "Replace pair-hash validation with project-grouped evaluation and subgroup reporting"
+
+  [[mission.task]]
+    title = "Train and activate the interpretable scorer only if every promotion gate passes"
+
+  [[mission.task]]
+    title = "Make a data-based go or no-go decision for a message-passing GNN"
+
+  [[mission.task]]
+    title = "Release the frozen scorer and context manifest for the untouched Cardem trial"
 # <<< commandem roadmap <<<
