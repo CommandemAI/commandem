@@ -128,13 +128,12 @@ func SessionsAt(home, workingDir string) ([]sessiongraph.SessionData, error) {
 	if !ok {
 		return nil, nil
 	}
-	want := filepath.Clean(workingDir)
 	var out []sessiongraph.SessionData
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
-		if sd, cwd, ok := parseFile(path); ok && filepath.Clean(cwd) == want {
+		if sd, cwd, ok := parseFile(path); ok && sameWorkingDir(cwd, workingDir) {
 			out = append(out, sd)
 		}
 		return nil
@@ -309,7 +308,6 @@ func SearchSessionsAt(home, workingDir string) ([]sessiongraph.ConvSession, erro
 	if !ok {
 		return nil, nil
 	}
-	want := filepath.Clean(workingDir)
 	var out []sessiongraph.ConvSession
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
@@ -317,10 +315,10 @@ func SearchSessionsAt(home, workingDir string) ([]sessiongraph.ConvSession, erro
 		}
 		// The cwd sits in the leading session_meta line: check it before the
 		// full parse, or every project re-reads every (possibly huge) rollout.
-		if filepath.Clean(rolloutCwd(path)) != want {
+		if !sameWorkingDir(rolloutCwd(path), workingDir) {
 			return nil
 		}
-		if cs, cwd, ok := parseConvFile(path); ok && filepath.Clean(cwd) == want {
+		if cs, cwd, ok := parseConvFile(path); ok && sameWorkingDir(cwd, workingDir) {
 			out = append(out, cs)
 		}
 		return nil
