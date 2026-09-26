@@ -3396,10 +3396,26 @@ final class CommandemChat {
             }
             if messagesMatch(messages, historyBuffer) {
                 historyBuffer.removeAll() // identical -> keep the instant preload
+            } else if let merged = Self.tailMergedTranscript(preload: messages, replay: historyBuffer) {
+                // The replay is this transcript's TAIL (a long or compacted
+                // session resumes replaying only recent history). Keep the
+                // preload's rows (ids stable, no flicker) and append only what
+                // is new. 2026-09-25: the REPLACE branch below turned a
+                // 226-row preload into a 6-row replay, and the pane showed a
+                // handful of messages mid-conversation.
+                ChatTrace.note("MERGED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count) kept=\(merged.count) via=\(lastStartCaller)")
+                historyBuffer.removeAll()
+                var m = merged
+                if m.count > Self.maxRetainedHistory {
+                    m.removeFirst(m.count - Self.maxRetainedHistory)
+                    historyTruncated = true
+                }
+                if m.count != messages.count { messages = m }
+                rebuildFilesTouched(from: messages)
             } else {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
                       traceProject, messages.count, historyBuffer.count)
-                ChatTrace.note("REPLACED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count) via=\(lastStartCaller)")
+                ChatTrace.note("REPLACED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count) sameSession=\(sessionID == sid) via=\(lastStartCaller)")
                 // ATOMIC swap. removeAll() followed by a refill leaves
                 // `messages` EMPTY in between, and under @Observable that
                 // intermediate state is publishable -- so the transcript can
@@ -3423,8 +3439,19 @@ final class CommandemChat {
             // so get("@latest") would hand this transcript to ANY project
             // resuming its latest session.
             let cacheKey = (sessionID?.isEmpty == false) ? sessionID! : sid
+            // Never let a SHORTER transcript overwrite a longer cache for the
+            // same conversation: that is how the 2026-09-25 shrink persisted
+            // (later opens preloaded the shortened copy). Same rule as the
+            // empty-replay guard above -- a short replay is not evidence the
+            // earlier history is gone. A different key (rewind/branch minted
+            // a new session id) is a new conversation and caches normally.
+            let prior = ChatTranscriptCache.get(cacheKey)?.count ?? 0
+            let shrinksSameSession = cacheKey == sid && messages.count < prior
+            if shrinksSameSession {
+                ChatTrace.note("CACHE-SHRINK-REFUSED \(traceProject) cached=\(prior) now=\(messages.count)")
+            }
             if lastStartArgs?.privacyMode.usesEphemeralRetention != true,
-               cacheKey != "@latest" { ChatTranscriptCache.set(cacheKey, messages) }
+               cacheKey != "@latest", !shrinksSameSession { ChatTranscriptCache.set(cacheKey, messages) }
             return
         }
         flushHistory()
@@ -3435,6 +3462,33 @@ final class CommandemChat {
            let sid = sessionID, !messages.isEmpty {
             ChatTranscriptCache.set(sid, messages)
         }
+    }
+
+    /// A resume REPLAY that is the tail of the cached PRELOAD, merged: the
+    /// preload's rows followed by any replayed rows past the overlap. The
+    /// overlap must run through to the preload's LAST row -- that is what
+    /// distinguishes a resumed tail (long/compacted session) from a rewind,
+    /// whose replay is a PREFIX that must still truncate via REPLACE. Up to
+    /// two leading replay rows may be unmatched (a compaction summary).
+    /// nil = no such overlap; the caller keeps its REPLACE behavior.
+    nonisolated static func tailMergedTranscript(preload: [ChatMessage],
+                                                 replay: [ChatMessage]) -> [ChatMessage]? {
+        guard !preload.isEmpty, !replay.isEmpty else { return nil }
+        func same(_ a: ChatMessage, _ b: ChatMessage) -> Bool {
+            a.role == b.role && a.text == b.text && a.toolImages == b.toolImages
+        }
+        for i in preload.indices {                   // ascending = longest overlap first
+            let overlap = preload.count - i
+            for j in 0...min(2, replay.count - 1) {
+                guard replay.count - j >= overlap else { continue }   // must reach preload's end
+                let appending = replay.count - j > overlap
+                if overlap < 2 && appending { continue }             // 1-row coincidence can't extend
+                var ok = true
+                for k in 0..<overlap where !same(preload[i + k], replay[j + k]) { ok = false; break }
+                if ok { return preload + replay[(j + overlap)...] }
+            }
+        }
+        return nil
     }
 
     private func messagesMatch(_ a: [ChatMessage], _ b: [ChatMessage]) -> Bool {
