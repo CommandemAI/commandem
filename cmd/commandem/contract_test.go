@@ -93,6 +93,30 @@ func TestGoVocabMatchesContract(t *testing.T) {
 	}, v.StreamEvents)
 }
 
+// TestContinuityReasonsMatchContract pins internal/agents.ContinuityReason's
+// wire values against contract/vocab.json's continuity_reasons array; the
+// Swift side asserts the same fixture in WireVocabTests. Mission m-b78d462e
+// task 2 stamps these into ChatEvent's hello/message events, a Go<->Swift
+// wire boundary like every other enum here, so it gets the same lockstep
+// guard rather than a hand-typed Swift mirror that can silently drift.
+func TestContinuityReasonsMatchContract(t *testing.T) {
+	var v struct {
+		ContinuityReasons []string `json:"continuity_reasons"`
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "contract", "vocab.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	got := make([]string, 0, len(agents.AllContinuityReasons()))
+	for _, r := range agents.AllContinuityReasons() {
+		got = append(got, string(r))
+	}
+	assertSetEqual(t, "continuity_reasons", got, v.ContinuityReasons)
+}
+
 // Audit H7: three enum-like sets crossed the Go/Swift boundary with NO
 // lockstep guard -- chat modes, autonomy tiers, and the floor/policy
 // vocabularies (PolicySettingsPane.swift hand-mirrors all 27 DefaultFloor

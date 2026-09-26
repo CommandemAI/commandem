@@ -46,6 +46,15 @@
     "auto",
     "bypassPermissions"
   ],
+  "continuity_reasons": [
+    "none",
+    "fork",
+    "agent_switch",
+    "mode_flip",
+    "model_switch",
+    "profile_switch",
+    "compaction"
+  ],
   "autonomy_tiers": [
     "standard",
     "guarded",

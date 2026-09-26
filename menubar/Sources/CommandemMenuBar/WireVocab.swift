@@ -85,3 +85,19 @@ enum PolicyTierVocab: String, CaseIterable {
     case deny, ask, allow
     case unsafeAllow = "unsafe_allow"
 }
+
+// Mission m-b78d462e task 2: mirrors internal/agents.ContinuityReason's wire
+// values. CommandemChat.detectContinuityHint emits the raw strings directly
+// (it predates this enum being needed there and is exercised by
+// ContinuityHintTests), so this enum's job today is the same lockstep
+// contract role as the others above -- asserted against
+// contract/vocab.json's continuity_reasons by WireVocabTests, so a rename on
+// either side of the Go/Swift boundary fails a test.
+enum ContinuityReasonVocab: String, CaseIterable {
+    case none, fork
+    case agentSwitch = "agent_switch"
+    case modeFlip = "mode_flip"
+    case modelSwitch = "model_switch"
+    case profileSwitch = "profile_switch"
+    case compaction
+}
