@@ -31,6 +31,15 @@ extension ChatPaneView {
         chatModel = flagFallbackModel
     }
 
+    /// Retry a provider-rejected prompt on an explicitly selected alternative.
+    /// The original user bubble is already in the transcript, so retain its
+    /// text only as the one pending delivery drained after the resumed proxy is
+    /// ready; the provider never accepted the failed turn.
+    func retryAfterModelCapacity(on targetModel: String) {
+        guard targetModel != chatModel, chat.prepareModelCapacityRetry() else { return }
+        chatModel = targetModel
+    }
+
     // Refusal recovery: resend the SAME prompt on a session carrying nothing.
     // A refusal that repeats on every retry is usually reacting to context the
     // user cannot see -- the resumed transcript (retries reattach to it by
@@ -80,11 +89,11 @@ extension ChatPaneView {
     // applies it (restart + deliver in one step, when a reload is expected).
     // A queued pendingResend (flagged-retry) still restarts immediately.
     func queueModelSwitch() {
-        guard chat.isRunning else { return } // not live: the next start picks it up
         if chat.pendingResend != nil {
             restartOnCurrentSettings()
             return
         }
+        guard chat.isRunning else { return } // not live: the next start picks it up
         chat.pendingModelSwitch = true
         chat.notice = "Model set to \(ChatProviderModels.label(chatModel, agent: chatAgent)). Applies on your next message."
     }
