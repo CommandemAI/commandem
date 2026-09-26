@@ -141,6 +141,93 @@ func buildStatusSummary(_ projects: [CachedProject]) -> String {
     return parts.joined(separator: ", ")
 }
 
+// MARK: - Go-owned spoken summaries
+
+private struct IntentQueueEnvelope: Decodable {
+    let runs: [CommandemAgentRuns.Run]
+}
+
+private func spokenProjectSuffix(_ names: [String]) -> String {
+    var seen = Set<String>()
+    let bounded = names.filter { seen.insert($0).inserted }.prefix(3)
+    guard !bounded.isEmpty else { return "" }
+    return " Projects include " + bounded.joined(separator: ", ") + "."
+}
+
+private func countPhrase(_ count: Int, singular: String, plural: String? = nil) -> String? {
+    guard count > 0 else { return nil }
+    return "\(count) \(count == 1 ? singular : (plural ?? singular + "s"))"
+}
+
+func buildInboxSummary(_ items: [CommandemInbox.Item]) -> String {
+    guard !items.isEmpty else { return "Nothing needs review in Commandem." }
+    let approvals = items.filter { $0.kind == "approval" }.count
+    let plans = items.filter { $0.kind == "plan" }.count
+    let reviews = items.filter { $0.kind == "review" }.count
+    let runs = items.filter { ["killed", "failed", "finished", "run"].contains($0.kind) }.count
+    let known = approvals + plans + reviews + runs
+    var parts = [
+        countPhrase(approvals, singular: "tool approval"),
+        countPhrase(plans, singular: "agent plan"),
+        countPhrase(reviews, singular: "code review"),
+        countPhrase(runs, singular: "run follow-up"),
+        countPhrase(items.count - known, singular: "other item"),
+    ].compactMap { $0 }
+    if parts.isEmpty { parts = ["\(items.count) items"] }
+    return "\(items.count) \(items.count == 1 ? "item needs" : "items need") review: "
+        + parts.joined(separator: ", ") + "."
+        + spokenProjectSuffix(items.map(\.project))
+}
+
+func buildQueueSummary(_ runs: [CommandemAgentRuns.Run]) -> String {
+    let relevant = runs.filter { run in
+        AgentPhase.matches(run.phase, AgentPhase.inFlight)
+            || AgentPhase.matches(run.phase, AgentPhase.needsApproval)
+            || run.phase == AgentPhase.queued.rawValue
+            || run.phase == AgentPhase.failed.rawValue
+            || run.phase == AgentPhase.killed.rawValue
+    }
+    guard !relevant.isEmpty else { return "No queued, active, or failed agent runs." }
+    let active = relevant.filter { AgentPhase.matches($0.phase, AgentPhase.inFlight) }.count
+    let waiting = relevant.filter {
+        AgentPhase.matches($0.phase, AgentPhase.needsApproval) || $0.phase == AgentPhase.queued.rawValue
+    }.count
+    let failed = relevant.filter {
+        $0.phase == AgentPhase.failed.rawValue || $0.phase == AgentPhase.killed.rawValue
+    }.count
+    let parts = [
+        countPhrase(active, singular: "active run"),
+        countPhrase(waiting, singular: "waiting run"),
+        countPhrase(failed, singular: "failed or stopped run", plural: "failed or stopped runs"),
+    ].compactMap { $0 }
+    return parts.joined(separator: ", ") + "." + spokenProjectSuffix(relevant.map(\.project))
+}
+
+func decodeInboxSummary(_ data: Data) -> String? {
+    guard let report = try? JSONDecoder().decode(CommandemInbox.Report.self, from: data) else { return nil }
+    return buildInboxSummary(report.items)
+}
+
+func decodeQueueSummary(_ data: Data) -> String? {
+    if let envelope = try? JSONDecoder().decode(IntentQueueEnvelope.self, from: data) {
+        return buildQueueSummary(envelope.runs)
+    }
+    if let runs = try? JSONDecoder().decode([CommandemAgentRuns.Run].self, from: data) {
+        return buildQueueSummary(runs)
+    }
+    return nil
+}
+
+private func runIntentSummary(arguments: [String], unavailable: String,
+                              decode: @escaping (Data) -> String?) async -> String {
+    guard let binary = CommandemExec.commandemBinaryPath() else { return unavailable }
+    let result = await CommandemExec.captureRaw(binary: binary, args: arguments, cwd: nil, timeout: 15)
+    guard result.ok, let data = result.output.data(using: .utf8), let summary = decode(data) else {
+        return unavailable
+    }
+    return summary
+}
+
 // MARK: - Intents
 
 struct AttentionCountIntent: AppIntent {
@@ -163,6 +250,34 @@ struct StatusSummaryIntent: AppIntent {
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         let projects = readCachedProjects()
         let summary = buildStatusSummary(projects)
+        return .result(value: summary)
+    }
+}
+
+struct ReviewInboxSummaryIntent: AppIntent {
+    static var title: LocalizedStringResource = "Commandem Review Inbox"
+    static var description = IntentDescription(
+        "Summarize the items across your projects that need review")
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let summary = await runIntentSummary(
+            arguments: CommandemInbox.arguments(includePRs: true),
+            unavailable: "The Commandem review inbox is unavailable right now.",
+            decode: decodeInboxSummary)
+        return .result(value: summary)
+    }
+}
+
+struct AgentQueueSummaryIntent: AppIntent {
+    static var title: LocalizedStringResource = "Commandem Agent Runs"
+    static var description = IntentDescription(
+        "Summarize active, waiting, and failed agent runs")
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let summary = await runIntentSummary(
+            arguments: ["queue", "--json"],
+            unavailable: "Commandem agent runs are unavailable right now.",
+            decode: decodeQueueSummary)
         return .result(value: summary)
     }
 }
@@ -210,6 +325,22 @@ struct CommandemShortcuts: AppShortcutsProvider {
             ],
             shortTitle: "Project Status",
             systemImageName: "list.bullet")
+        AppShortcut(
+            intent: ReviewInboxSummaryIntent(),
+            phrases: [
+                "What needs review in \(.applicationName)",
+                "Show the \(.applicationName) review inbox",
+            ],
+            shortTitle: "Review Inbox",
+            systemImageName: "tray.full")
+        AppShortcut(
+            intent: AgentQueueSummaryIntent(),
+            phrases: [
+                "What are my agents doing in \(.applicationName)",
+                "Show \(.applicationName) agent runs",
+            ],
+            shortTitle: "Agent Runs",
+            systemImageName: "bolt.horizontal.circle")
         AppShortcut(
             intent: OpenProjectIntent(),
             phrases: [

@@ -202,6 +202,52 @@ final class CommandemIntentsTests: XCTestCase {
         XCTAssertTrue(s.contains("1 idle"), "got: \(s)")
     }
 
+    // MARK: - Go-owned inbox and queue summaries
+
+    func testIntentCLIResolutionUsesDesktopLookupOrder() {
+        var checked: [String] = []
+        let path = CommandemExec.commandemBinaryPath(home: "/Users/fixture") { candidate in
+            checked.append(candidate)
+            return candidate == "/opt/homebrew/bin/commandem"
+        }
+        XCTAssertEqual(path, "/opt/homebrew/bin/commandem")
+        XCTAssertEqual(checked, [
+            "/Users/fixture/go/bin/commandem",
+            "/opt/homebrew/bin/commandem",
+        ])
+    }
+
+    func testInboxSummaryUsesCoreKindsAndBoundsSpokenProjects() throws {
+        let json = #"{"items":[{"kind":"approval","urgency":100,"project":"Alpha","title":"private approval details","ref":"a","action":"approve"},{"kind":"plan","urgency":90,"project":"Beta","title":"private plan","ref":"b","action":"approve"},{"kind":"review","urgency":80,"project":"Gamma","title":"private review","ref":"c","action":"review"},{"kind":"failed","urgency":70,"project":"Delta","title":"private failure","ref":"d","action":"queue --receipts"}],"total":4}"#
+        let summary = try XCTUnwrap(decodeInboxSummary(Data(json.utf8)))
+        XCTAssertTrue(summary.contains("1 tool approval"), summary)
+        XCTAssertTrue(summary.contains("1 agent plan"), summary)
+        XCTAssertTrue(summary.contains("1 code review"), summary)
+        XCTAssertTrue(summary.contains("1 run follow-up"), summary)
+        XCTAssertTrue(summary.contains("Alpha, Beta, Gamma"), summary)
+        XCTAssertFalse(summary.contains("Delta"), summary)
+        XCTAssertFalse(summary.contains("private"), summary)
+    }
+
+    func testQueueSummaryCountsOperationalPhasesAndHidesTasks() throws {
+        let json = #"{"runs":[{"run_id":"1","project":"Alpha","task":"secret task one","phase":"executing"},{"run_id":"2","project":"Beta","task":"secret task two","phase":"waiting_quota"},{"run_id":"3","project":"Gamma","task":"secret task three","phase":"awaiting-approval"},{"run_id":"4","project":"Delta","task":"secret task four","phase":"failed"},{"run_id":"5","project":"Done","task":"old task","phase":"done"}]}"#
+        let summary = try XCTUnwrap(decodeQueueSummary(Data(json.utf8)))
+        XCTAssertTrue(summary.contains("2 active runs"), summary)
+        XCTAssertTrue(summary.contains("1 waiting run"), summary)
+        XCTAssertTrue(summary.contains("1 failed or stopped run"), summary)
+        XCTAssertTrue(summary.contains("Alpha, Beta, Gamma"), summary)
+        XCTAssertFalse(summary.contains("Delta"), summary)
+        XCTAssertFalse(summary.contains("secret"), summary)
+        XCTAssertFalse(summary.contains("Done"), summary)
+    }
+
+    func testIntentSummariesFailClosedOnMalformedWire() {
+        XCTAssertNil(decodeInboxSummary(Data("not json".utf8)))
+        XCTAssertNil(decodeQueueSummary(Data("not json".utf8)))
+        XCTAssertEqual(buildInboxSummary([]), "Nothing needs review in Commandem.")
+        XCTAssertEqual(buildQueueSummary([]), "No queued, active, or failed agent runs.")
+    }
+
     // MARK: - Helpers
 
     private func cached(

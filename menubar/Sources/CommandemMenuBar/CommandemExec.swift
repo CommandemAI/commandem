@@ -9,6 +9,25 @@ import Foundation
 // the Process boilerplate. Still pure transport: it shells out
 // and hands back stdout/stderr/exit; no logic in Swift.
 enum CommandemExec {
+    /// Resolve the CLI without relying on a GUI process's minimal PATH. App
+    /// Intents use the same lookup as the live stream, so Siri queries cannot
+    /// silently point at a different installation than the desktop app.
+    static func commandemBinaryPath(home: String = NSHomeDirectory(),
+                                    isExecutable: (String) -> Bool = {
+                                        FileManager.default.isExecutableFile(atPath: $0)
+                                    }) -> String? {
+        var candidates: [String] = []
+        for name in ["commandem", "polaris"] {
+            candidates += [
+                "\(home)/go/bin/\(name)",
+                "/opt/homebrew/bin/\(name)",
+                "/usr/local/bin/\(name)",
+                "\(home)/.local/bin/\(name)",
+            ]
+        }
+        return candidates.first(where: isExecutable)
+    }
+
     /// Decode subprocess bytes into a string that is NATIVELY Swift-owned, and
     /// trim it without going through Foundation.
     ///
