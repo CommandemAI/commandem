@@ -31,6 +31,7 @@ const (
 	ReasonStalled       Reason = "stalled"
 	ReasonMonitorDown   Reason = "monitor-down"
 	ReasonLinks         Reason = "links"
+	ReasonBudget        Reason = "budget-warn"
 	ReasonAgentPlan     Reason = "agent-plan"
 	ReasonKilled        Reason = "killed"
 	ReasonReview        Reason = "review"
@@ -45,7 +46,7 @@ const (
 // Urgency priority order, custom last), so the doc and the test iterate the
 // same way every run.
 var reasonOrder = []Reason{
-	ReasonApprovals, ReasonStalled, ReasonMonitorDown, ReasonLinks,
+	ReasonApprovals, ReasonStalled, ReasonMonitorDown, ReasonLinks, ReasonBudget,
 	ReasonAgentPlan, ReasonKilled, ReasonReview, ReasonError,
 	ReasonFailingChecks, ReasonFinishedRun, ReasonWorkbench, ReasonCustom,
 }
@@ -73,12 +74,16 @@ func AttentionReason(p project.Project) Reason {
 		return ReasonMonitorDown
 	case linksBroken(p):
 		return ReasonLinks
+	case budgetExceeded(p):
+		return ReasonBudget
 	case phaseIs(p, agents.Planned, agents.AwaitingApproval):
 		return ReasonAgentPlan
 	case phaseIs(p, agents.Killed):
 		return ReasonKilled
 	case reviewRequested(p):
 		return ReasonReview
+	case budgetWarning(p):
+		return ReasonBudget
 	case p.Error != "":
 		return ReasonError
 	case failingChecks(p):

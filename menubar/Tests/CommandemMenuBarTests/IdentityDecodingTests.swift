@@ -20,4 +20,15 @@ final class IdentityDecodingTests: XCTestCase {
         XCTAssertNil(ps[1].iconEmoji, "older-binary project decodes with nil identity")
         XCTAssertNil(ps[1].monogram)
     }
+
+	func testProjectTokenBudgetDecodesAdditively() throws {
+		let json = """
+		[{"name":"Commandem","working_dir":"/p","token_budget":{"limit":2000000,"used":1700000,"percent":85,"window":"7d","scope":"claude transcripts + token-reporting agent runs","partial":true,"unreported_runs":2,"measured_at":"2026-09-26T12:00:00Z"}},
+		 {"name":"Old","working_dir":"/o"}]
+		"""
+		let projects = try JSONDecoder().decode([CommandemProject].self, from: Data(json.utf8))
+		XCTAssertEqual(projects[0].tokenBudget?.percent, 85)
+		XCTAssertEqual(projects[0].tokenBudget?.unreportedRuns, 2)
+		XCTAssertNil(projects[1].tokenBudget)
+	}
 }

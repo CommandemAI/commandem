@@ -11,9 +11,15 @@ package snapshot
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"os/exec"
+	"sort"
 	"strings"
 	"time"
 
@@ -36,6 +42,9 @@ import (
 	"github.com/Scarcrux/commandem/internal/sources/git"
 	registrySrc "github.com/Scarcrux/commandem/internal/sources/registrysrc"
 	"github.com/Scarcrux/commandem/internal/sources/vscode"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/tokens"
 	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
@@ -290,6 +299,12 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// sidebar status line + Activity sort. POST-merge (needs the merged Git).
 	mergeLastAction(snap.Projects)
 
+	// Token budgets are opt-in. The expensive transcript fold runs only when a
+	// project configured a ceiling, and a durable five-minute cache keeps the
+	// stream tick from rescanning archives. The attached scope remains explicit:
+	// Claude transcripts plus token-reporting non-Claude run receipts.
+	mergeTokenBudgets(snap.Projects, configs, time.Now())
+
 	// Warm the cache so subsequent callers within the TTL skip the full
 	// fan-out. Only the merged Projects are stored; the per-source maps
 	// are reconstructible from them (sourceMapsFromProjects). Write
@@ -300,6 +315,124 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 	// workspace so every Fetch consumer inherits the filter from this one seam.
 	snap.Projects = scopeToWorkspace(snap.Projects)
 	return snap, nil
+}
+
+const tokenBudgetCacheTTL = 5 * time.Minute
+
+type tokenBudgetObservation struct {
+	Used           int64 `json:"used"`
+	UnreportedRuns int   `json:"unreported_runs,omitempty"`
+}
+
+type tokenBudgetCache struct {
+	Fingerprint string                            `json:"fingerprint"`
+	MeasuredAt  time.Time                         `json:"measured_at"`
+	Projects    map[string]tokenBudgetObservation `json:"projects"`
+}
+
+func tokenBudgetFingerprint(configs []registry.ProjectConfig) string {
+	rows := make([]string, 0, len(configs))
+	for _, cfg := range configs {
+		if cfg.BudgetTokensWeek > 0 {
+			rows = append(rows, cfg.Name+"\x00"+cfg.WorkingDir+"\x00"+
+				fmt.Sprint(cfg.BudgetTokensWeek))
+		}
+	}
+	sort.Strings(rows)
+	sum := sha256.Sum256([]byte(strings.Join(rows, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+// tokenBudgetObservations joins two non-overlapping sources. Claude receipts
+// are skipped because their session transcripts are already in tokens.Report;
+// counting both would double every unattended Claude run. Other providers
+// contribute only when their receipt reported token counts. Missing reports
+// stay visible instead of being guessed as zero.
+func tokenBudgetObservations(report tokens.Report, receipts []agents.Receipt,
+	since time.Time,
+) map[string]tokenBudgetObservation {
+	out := make(map[string]tokenBudgetObservation, len(report.ByProject))
+	for _, row := range report.ByProject {
+		out[row.Project] = tokenBudgetObservation{Used: row.Usage.Total()}
+	}
+	for _, receipt := range receipts {
+		if receipt.FinishedAt.Before(since) || strings.EqualFold(receipt.Agent, "claude") || receipt.Agent == "" {
+			continue
+		}
+		obs := out[receipt.Project]
+		if reported := receipt.InTokens + receipt.OutTokens; reported > 0 {
+			obs.Used += reported
+		} else {
+			obs.UnreportedRuns++
+		}
+		out[receipt.Project] = obs
+	}
+	return out
+}
+
+func readTokenBudgetCache(fingerprint string, now time.Time) (tokenBudgetCache, bool) {
+	var cached tokenBudgetCache
+	raw, err := os.ReadFile(support.Path("token_budget_week.json"))
+	if err != nil || json.Unmarshal(raw, &cached) != nil || cached.Fingerprint != fingerprint ||
+		cached.MeasuredAt.IsZero() || now.Sub(cached.MeasuredAt) < 0 || now.Sub(cached.MeasuredAt) > tokenBudgetCacheTTL {
+		return tokenBudgetCache{}, false
+	}
+	return cached, true
+}
+
+func measureTokenBudgets(configs []registry.ProjectConfig, fingerprint string,
+	now time.Time,
+) tokenBudgetCache {
+	projects := make([]tokens.Project, 0, len(configs))
+	for _, cfg := range configs {
+		if cfg.BudgetTokensWeek > 0 {
+			projects = append(projects, tokens.Project{Name: cfg.Name, WorkingDir: cfg.WorkingDir})
+		}
+	}
+	since := now.Add(-7 * 24 * time.Hour)
+	report := tokens.Build(projects, since)
+	receipts, _ := agents.RecentReceipts(500)
+	cached := tokenBudgetCache{
+		Fingerprint: fingerprint, MeasuredAt: now.UTC(),
+		Projects: tokenBudgetObservations(report, receipts, since),
+	}
+	if raw, err := json.Marshal(cached); err == nil {
+		_ = store.WriteAtomic(support.Path("token_budget_week.json"), raw, 0o600)
+	}
+	return cached
+}
+
+func mergeTokenBudgets(projects []project.Project, configs []registry.ProjectConfig, now time.Time) {
+	fingerprint := tokenBudgetFingerprint(configs)
+	configured := false
+	limits := make(map[string]int64)
+	for _, cfg := range configs {
+		if cfg.BudgetTokensWeek > 0 {
+			configured = true
+			limits[cfg.Name] = cfg.BudgetTokensWeek
+		}
+	}
+	if !configured {
+		return
+	}
+	cached, ok := readTokenBudgetCache(fingerprint, now)
+	if !ok {
+		cached = measureTokenBudgets(configs, fingerprint, now)
+	}
+	for i := range projects {
+		limit := limits[projects[i].Name]
+		if limit <= 0 {
+			continue
+		}
+		obs := cached.Projects[projects[i].Name]
+		percent := int(math.Round(float64(obs.Used) * 100 / float64(limit)))
+		projects[i].TokenBudget = &project.TokenBudgetStatus{
+			Limit: limit, Used: obs.Used, Percent: percent, Window: "7d",
+			Scope:   "claude transcripts + token-reporting agent runs",
+			Partial: true, UnreportedRuns: obs.UnreportedRuns,
+			MeasuredAt: cached.MeasuredAt,
+		}
+	}
 }
 
 // mergeApprovalCounts sets project.PendingApprovals from the approvals

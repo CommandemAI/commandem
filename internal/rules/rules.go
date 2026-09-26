@@ -366,12 +366,16 @@ func Urgency(p project.Project) int {
 		return 80 // a service is down
 	case linksBroken(p):
 		return 75
+	case budgetExceeded(p):
+		return 72 // configured project ceiling reached; intervene before provider quota
 	case phaseIs(p, agents.Planned, agents.AwaitingApproval):
 		return 70 // an agent plan awaiting your approval
 	case phaseIs(p, agents.Killed):
 		return 65 // a killed run to review
 	case reviewRequested(p):
 		return 60 // a PR requesting your review
+	case budgetWarning(p):
+		return 58 // early warning; lower than an explicit human review request
 	case p.Error != "":
 		return 55
 	case failingChecks(p):
@@ -493,6 +497,14 @@ func linksBroken(p project.Project) bool {
 	return p.Links != nil && !p.Links.OK && !p.Links.Errored
 }
 
+func budgetWarning(p project.Project) bool {
+	return p.TokenBudget != nil && p.TokenBudget.Limit > 0 && p.TokenBudget.Percent >= 80
+}
+
+func budgetExceeded(p project.Project) bool {
+	return p.TokenBudget != nil && p.TokenBudget.Limit > 0 && p.TokenBudget.Percent >= 100
+}
+
 // reviewRequested: a PR awaiting the user's review is actionable.
 func reviewRequested(p project.Project) bool {
 	return p.GH != nil && p.GH.AwaitingMyReview > 0
@@ -511,6 +523,9 @@ func baseBucket(p project.Project) string {
 		return BucketAttention
 	}
 	if linksBroken(p) {
+		return BucketAttention
+	}
+	if budgetWarning(p) {
 		return BucketAttention
 	}
 	// A live chat/agent has a tool GATED on your Allow/Deny: the turn is
@@ -613,6 +628,10 @@ func Suggest(p project.Project) string {
 	if linksBroken(p) {
 		return fmt.Sprintf("broken links found - `commandem links %s`", p.Name)
 	}
+	if budgetExceeded(p) {
+		return fmt.Sprintf("tracked weekly tokens reached %d%% of the project budget - pause or raise budget_tokens_week after review",
+			p.TokenBudget.Percent)
+	}
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
 		return fmt.Sprintf("review the agent plan, then `commandem approve %s`", p.Name)
 	}
@@ -626,6 +645,10 @@ func Suggest(p project.Project) string {
 		}
 		return fmt.Sprintf("review %d %s requesting your review in %s",
 			p.GH.AwaitingMyReview, noun, p.Name)
+	}
+	if budgetWarning(p) {
+		return fmt.Sprintf("tracked weekly tokens reached %d%% of the project budget - review usage before it reaches the ceiling",
+			p.TokenBudget.Percent)
 	}
 	if p.Error != "" {
 		return fmt.Sprintf("debug the error in %s", p.Name)
@@ -728,6 +751,10 @@ func Hash(p project.Project) string {
 	if p.PendingApprovals > 0 {
 		fmt.Fprintf(h, "pending_approvals=%d\n", p.PendingApprovals)
 	}
+	if p.TokenBudget != nil {
+		fmt.Fprintf(h, "token_budget=%d:%d:%d\n", p.TokenBudget.Limit,
+			p.TokenBudget.Used, p.TokenBudget.Percent)
+	}
 	// Stalled folds in as a BOOLEAN (never the elapsed time), so a non-stalled
 	// project's hash stays byte-identical, a stalled ack holds across ticks, and
 	// it auto-invalidates the moment the session un-stalls (you reply / it runs).
@@ -770,5 +797,12 @@ func Tags(p project.Project) string {
 	// this" cue and should precede the source detail tags.
 	// WaitingInputTag follows focus: it's a transient chat-level
 	// signal, more specific than the source-detail tags.
-	return FocusTag(p) + WaitingInputTag(p) + MonitorTag(p) + LinksTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+	return FocusTag(p) + WaitingInputTag(p) + TokenBudgetTag(p) + MonitorTag(p) + LinksTag(p) + GitTag(p) + GhTag(p) + ClaudeTag(p) + AgentTag(p)
+}
+
+func TokenBudgetTag(p project.Project) string {
+	if p.TokenBudget == nil || p.TokenBudget.Limit <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("  [tracked 7d tokens %d%%]", p.TokenBudget.Percent)
 }

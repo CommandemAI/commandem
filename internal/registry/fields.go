@@ -52,6 +52,7 @@ type ManifestFields struct {
 	Tags                 []string                  `json:"tags"`
 	PinnedLinks          []string                  `json:"pinned_links"`
 	MemLimitMB           int                       `json:"mem_limit_mb"`
+	BudgetTokensWeek     int64                     `json:"budget_tokens_week"`
 	Privacy              privacydata.ProjectPolicy `json:"privacy"`
 	Limits               support.LimitsConfig      `json:"limits"`
 }
@@ -87,6 +88,7 @@ func ReadManifestFields(repoPath string) (ManifestFields, error) {
 		Tags:                 tp.Tags,
 		PinnedLinks:          tp.PinnedLinks,
 		MemLimitMB:           tp.MemLimitMB,
+		BudgetTokensWeek:     tp.BudgetTokensWeek,
 		Privacy:              tp.Privacy,
 		Limits:               tp.Limits,
 	}, nil
@@ -132,6 +134,16 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 		}
 		lines = setTopLevelKey(lines, key, strconv.Itoa(want))
 	}
+	int64f := func(key string, want, have int64) {
+		if want == have {
+			return
+		}
+		if want == 0 {
+			lines = removeTopLevelKey(lines, key)
+			return
+		}
+		lines = setTopLevelKey(lines, key, strconv.FormatInt(want, 10))
+	}
 
 	str("icon_emoji", f.IconEmoji, cur.IconEmoji)
 	str("check_command", f.CheckCommand, cur.CheckCommand)
@@ -145,6 +157,7 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	str("health_url", f.HealthURL, cur.HealthURL)
 	str("agent", f.Agent, cur.Agent)
 	intf("mem_limit_mb", f.MemLimitMB, cur.MemLimitMB)
+	int64f("budget_tokens_week", f.BudgetTokensWeek, cur.BudgetTokensWeek)
 	if !equalStrings(f.Tags, cur.Tags) {
 		if len(f.Tags) == 0 {
 			lines = removeTopLevelKey(lines, "tags")
@@ -238,6 +251,9 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 	}
 	if strings.TrimSpace(check.CheckCommand) != "" && strings.TrimSpace(check.ProcessPattern) != "" {
 		return fmt.Errorf("refusing to write: a project is periodic (check_command) OR long-running (process_pattern), not both")
+	}
+	if check.BudgetTokensWeek < 0 {
+		return fmt.Errorf("refusing to write: budget_tokens_week must be zero or positive")
 	}
 	if err := privacydata.ValidateProjectPolicy(check.Privacy); err != nil {
 		return fmt.Errorf("refusing to write: %w", err)

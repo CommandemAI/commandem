@@ -43,13 +43,14 @@ struct ManifestFields: Codable, Equatable {
     var agent = ""
     var tags: [String] = []
     var mem_limit_mb = 0
+    var budget_tokens_week: Int64 = 0
     var privacy = Privacy()
 	var limits = Limits()
 
     enum CodingKeys: String, CodingKey {
         case name, working_dir, icon_emoji, check_command, check_interval_minutes
         case process_pattern, log_glob, completion_marker, run_command, deploy_command
-        case links_check_command, health_url, agent, tags, mem_limit_mb, privacy, limits
+        case links_check_command, health_url, agent, tags, mem_limit_mb, budget_tokens_week, privacy, limits
     }
 
     init() {}
@@ -71,6 +72,7 @@ struct ManifestFields: Codable, Equatable {
         agent = try box.decodeIfPresent(String.self, forKey: .agent) ?? ""
         tags = try box.decodeIfPresent([String].self, forKey: .tags) ?? []
         mem_limit_mb = try box.decodeIfPresent(Int.self, forKey: .mem_limit_mb) ?? 0
+        budget_tokens_week = try box.decodeIfPresent(Int64.self, forKey: .budget_tokens_week) ?? 0
         privacy = try box.decodeIfPresent(Privacy.self, forKey: .privacy) ?? Privacy()
 		limits = try box.decodeIfPresent(Limits.self, forKey: .limits) ?? Limits()
     }
@@ -173,6 +175,10 @@ struct CommandemManifestForm: View {
                             }
                         }
                         intField("Memory limit (MB)", $fields.mem_limit_mb)
+						TextField("Tracked weekly token budget", value: $fields.budget_tokens_week,
+						          format: .number)
+						Text("Alerts at 80% and 100%. Counts Claude transcripts plus token-reporting agent runs; the status bar discloses missing provider telemetry.")
+							.font(.caption).foregroundStyle(.secondary)
 						Picker("When provider quota is exhausted", selection: $fields.limits.on_exhausted) {
 							Text("Inherit").tag("")
 							Text("Wait for reset").tag("wait")

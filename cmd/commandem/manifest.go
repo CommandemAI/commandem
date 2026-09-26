@@ -104,6 +104,9 @@ func cmdManifest(cmd *cobra.Command, args []string) int {
 	if f.MemLimitMB > 0 {
 		row("mem_limit_mb", fmt.Sprintf("%d", f.MemLimitMB))
 	}
+	if f.BudgetTokensWeek > 0 {
+		row("budget_tokens_week", fmt.Sprintf("%d", f.BudgetTokensWeek))
+	}
 	row("privacy", string(f.Privacy.EffectiveClassification()))
 	row("privacy_min", string(f.Privacy.EffectiveMinimumPosture()))
 	if len(f.Privacy.RestrictedPaths) > 0 {

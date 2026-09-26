@@ -679,6 +679,23 @@ final class CommandemModel {
 // CommandemProject mirrors the Go side's project.Project type with
 // matching JSON tags. Decodes directly from snapshot payloads.
 struct CommandemProject: Codable, Identifiable, Hashable {
+    struct TokenBudget: Codable, Hashable {
+        let limit: Int64
+        let used: Int64
+        let percent: Int
+        let window: String
+        let scope: String
+        let partial: Bool
+        let unreportedRuns: Int?
+        let measuredAt: String
+
+        enum CodingKeys: String, CodingKey {
+            case limit, used, percent, window, scope, partial
+            case unreportedRuns = "unreported_runs"
+            case measuredAt = "measured_at"
+        }
+    }
+
     let name: String
     let workingDir: String
     let isPeriodic: Bool?
@@ -778,6 +795,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
     // provider-audit finding-3 remainder, phase 395.1). Mirrored into
     // UserDefaults change-gated by projects.didSet; ~never changes.
     var agentCli: String? = nil
+    var tokenBudget: TokenBudget? = nil
 
     var id: String { name }
 
@@ -800,6 +818,7 @@ struct CommandemProject: Codable, Identifiable, Hashable {
         case lastActionTime = "last_action_time"
         case lastActionSummary = "last_action_summary"
         case agentCli = "agent_cli"
+        case tokenBudget = "token_budget"
     }
 }
 

@@ -66,6 +66,12 @@ type Project struct {
 	// agent per project. (Distinct from Agent below, which is run-state.)
 	AgentCLI string `json:"agent_cli,omitempty"`
 
+	// TokenBudget is the configured rolling seven-day ceiling joined to the
+	// latest tracked usage observation. It is nil when no budget is configured.
+	// Scope/Partial keep the number honest when a provider archive does not
+	// expose token usage.
+	TokenBudget *TokenBudgetStatus `json:"token_budget,omitempty"`
+
 	// Group is the name of the first-class group this project belongs to
 	// (single-parent), materialized from the groups/ registry. "" when
 	// ungrouped. Drives --group scoping and grouped display. Additive:
@@ -127,6 +133,17 @@ type Project struct {
 	// badge. Additive/omitempty (board awareness is not an attention trigger --
 	// a note never blocks work, unlike an approval).
 	BoardUnread int `json:"board_unread,omitempty"`
+}
+
+type TokenBudgetStatus struct {
+	Limit          int64     `json:"limit"`
+	Used           int64     `json:"used"`
+	Percent        int       `json:"percent"`
+	Window         string    `json:"window"`
+	Scope          string    `json:"scope"`
+	Partial        bool      `json:"partial"`
+	UnreportedRuns int       `json:"unreported_runs,omitempty"`
+	MeasuredAt     time.Time `json:"measured_at"`
 }
 
 // AttentionRules is the project-level view of custom attention config

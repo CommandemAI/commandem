@@ -4343,6 +4343,34 @@ struct ProjectDetailView: View {
             }
             .padding()
 
+			if let budget = project.tokenBudget, budget.limit > 0 {
+				VStack(alignment: .leading, spacing: 5) {
+					HStack {
+						Label("Tracked weekly tokens", systemImage: "gauge.medium")
+							.font(.caption.weight(.semibold))
+						Spacer()
+						Text("\(budget.used.formatted(.number.notation(.compactName))) / \(budget.limit.formatted(.number.notation(.compactName))) · \(budget.percent)%")
+							.font(.caption.monospacedDigit())
+							.foregroundStyle(budget.percent >= 100 ? StatusPalette.bad
+								: (budget.percent >= 80 ? StatusPalette.warn : Color.secondary))
+					}
+					ProgressView(value: min(max(Double(budget.percent) / 100, 0), 1))
+						.tint(budget.percent >= 100 ? StatusPalette.bad
+							: (budget.percent >= 80 ? StatusPalette.warn : Color.accentColor))
+					if budget.partial {
+						let missing = budget.unreportedRuns ?? 0
+						Text("Tracked scope: \(budget.scope)." +
+							(missing > 0 ? " \(missing) run\(missing == 1 ? "" : "s") did not report tokens." : ""))
+							.font(.caption2).foregroundStyle(.secondary)
+					}
+				}
+				.padding(10)
+				.background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: Radius.md))
+				.padding(.horizontal).padding(.bottom, Space.sm)
+				.accessibilityElement(children: .combine)
+				.accessibilityIdentifier("project.token-budget")
+			}
+
             // Agent plan awaiting approval: surface the action at the TOP of the
             // detail so clicking the "needs attention" project shows it
             // immediately, instead of being buried in the Actions tab. "Review"

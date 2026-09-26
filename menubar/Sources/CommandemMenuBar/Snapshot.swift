@@ -217,10 +217,16 @@ enum Snapshot {
           {"name":"Data Pipeline","working_dir":"/Users/dev/data-pipeline",
            "is_periodic":false,"last_completion":"etl_daily_2026-05-15.log",
            "bucket":"attention","icon_emoji":"🛰️","smart_groups":["dirty"],
+           "token_budget":{"limit":2000000,"used":1700000,"percent":85,
+             "window":"7d","scope":"claude transcripts + token-reporting agent runs",
+             "partial":true,"unreported_runs":2,"measured_at":"2026-09-26T12:00:00Z"},
            "git":{"branch":"main","dirty":true,"ahead":0,"behind":0}},
           {"name":"API Server","working_dir":"/Users/dev/api-server",
            "is_periodic":true,"check_ok":false,"bucket":"attention",
            "icon_color":"#4f9fd6","monogram":"AS","smart_groups":["dirty","needs-me"],
+           "token_budget":{"limit":2000000,"used":1700000,"percent":85,
+             "window":"7d","scope":"claude transcripts + token-reporting agent runs",
+             "partial":true,"unreported_runs":2,"measured_at":"2026-09-26T12:00:00Z"},
            "check_results":[{"name":"go_test","ok":false},{"name":"go_vet","ok":true}],
            "git":{"branch":"main","dirty":true,"ahead":2,"behind":0}},
           {"name":"Mobile App","working_dir":"/Users/dev/mobile-app",
@@ -465,6 +471,7 @@ enum Snapshot {
         privacyManifest.name = "Customer Intelligence"
         privacyManifest.working_dir = "/Users/dev/customer-intelligence"
         privacyManifest.agent = "codex"
+        privacyManifest.budget_tokens_week = 2_500_000
         privacyManifest.privacy.classification = "confidential"
         privacyManifest.privacy.minimum_posture = "attested_no_training"
         privacyManifest.privacy.restricted_paths = ["private/**", "exports/customers.csv"]
