@@ -379,6 +379,16 @@ var localToolSpecs = []map[string]any{
 	{"type": "function", "function": map[string]any{"name": "shell", "description": "Run a shell command in the project after Commandem permission review.", "parameters": map[string]any{"type": "object", "properties": map[string]any{"command": map[string]string{"type": "string"}, "cwd": map[string]string{"type": "string"}}, "required": []string{"command"}}}},
 }
 
+// ToolSpecifications returns the provider-neutral OpenAI function declarations
+// for Commandem's bounded project tools. Protocol adapters translate these
+// declarations to their native wire shape; execution remains in the agents
+// layer behind the shared permission broker.
+func ToolSpecifications() []map[string]any {
+	out := make([]map[string]any, len(localToolSpecs))
+	copy(out, localToolSpecs)
+	return out
+}
+
 // RunTurn executes one chat turn and encodes its events as JSONL. Unwatched
 // phase-412 callers omit HandleTool and therefore advertise no tools.
 func RunTurn(ctx context.Context, w io.Writer, opts TurnOpts) error {

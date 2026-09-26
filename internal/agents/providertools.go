@@ -9,7 +9,7 @@ import (
 )
 
 // APIProviderToolEnabled is fail-closed. A profile must explicitly advertise
-// tools, use the verified OpenAI-compatible loop, and have a watching client;
+// tools, use a verified protocol loop, and have a watching client;
 // plan and unattended runs remain text-only.
 func APIProviderToolEnabled(agentName string, opts ChatOpts) bool {
 	profileName, ok := provider.AgentProfileName(agentName)
@@ -17,15 +17,19 @@ func APIProviderToolEnabled(agentName string, opts ChatOpts) bool {
 		return false
 	}
 	p, err := provider.Get(profileName)
-	return err == nil && p.Family == "openai-compatible" && p.Capabilities.Tools
+	if err != nil || !p.Capabilities.Tools {
+		return false
+	}
+	switch p.Family {
+	case "openai-compatible", "anthropic", "gemini":
+		return true
+	default:
+		return false
+	}
 }
 
 func runAPIProviderToolTurn(ctx context.Context, agent *apiProviderAgent, opts ChatOpts, prompt string, emit func(ChatEvent)) (string, error) {
 	p, err := provider.Get(agent.profile)
-	if err != nil {
-		return "", err
-	}
-	key, err := provider.Credential(p)
 	if err != nil {
 		return "", err
 	}
@@ -41,6 +45,13 @@ func runAPIProviderToolTurn(ctx context.Context, agent *apiProviderAgent, opts C
 		model = p.DefaultModel
 	}
 	answer := ""
+	if p.Family != "openai-compatible" {
+		return runNativeAPIProviderToolTurn(ctx, agent, toolOpts, p, model, history, prompt, emit)
+	}
+	key, err := provider.Credential(p)
+	if err != nil {
+		return "", err
+	}
 	err = localchat.RunTurnEvents(ctx, localchat.TurnOpts{
 		WorkingDir:      opts.WorkingDir,
 		Project:         opts.Project,
@@ -75,5 +86,41 @@ func runAPIProviderToolTurn(ctx context.Context, agent *apiProviderAgent, opts C
 	if strings.TrimSpace(answer) != "" {
 		agent.recordTurn(prompt, answer)
 	}
+	return "", nil
+}
+
+func runNativeAPIProviderToolTurn(ctx context.Context, agent *apiProviderAgent, opts ChatOpts,
+	p provider.Profile, model string, history []provider.ChatMessage, prompt string,
+	emit func(ChatEvent)) (string, error) {
+	messages := append([]provider.ChatMessage(nil), history...)
+	messages = append(messages, provider.ChatMessage{Role: "user", Content: prompt})
+	result, err := provider.StreamToolChat(ctx, p, model, messages, provider.ToolOptions{
+		Definitions: localchat.ToolSpecifications(),
+		Handle: func(toolCtx context.Context, call provider.ToolCall) provider.ToolResult {
+			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: call.Name, ToolID: call.ID, ToolInput: call.Arguments})
+			resolved := handleLocalTool(toolCtx, opts, localchat.ToolCall{ID: call.ID, Name: call.Name, Arguments: call.Arguments}, emit)
+			emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ID, Text: resolved.Text, ToolError: resolved.IsError})
+			return provider.ToolResult{Text: resolved.Text, IsError: resolved.IsError}
+		},
+	}, func(delta provider.StreamDelta) {
+		if delta.Thinking != "" {
+			emit(ChatEvent{Event: "thinking", Ts: nowRFC(), Text: delta.Thinking})
+		}
+		if delta.Text != "" {
+			emit(ChatEvent{Event: "delta", Ts: nowRFC(), Text: delta.Text})
+		}
+	})
+	if err != nil {
+		return "", err
+	}
+	emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: "assistant", Text: result.Text})
+	resultEvent := ChatEvent{Event: "result", Ts: nowRFC(),
+		PromptTokens: result.PromptTokens, OutputTokens: result.OutputTokens}
+	if result.UsageReported {
+		reported := true
+		resultEvent.UsageReported = &reported
+	}
+	emit(resultEvent)
+	agent.recordTurn(prompt, result.Text)
 	return "", nil
 }
