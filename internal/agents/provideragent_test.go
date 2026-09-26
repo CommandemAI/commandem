@@ -117,6 +117,105 @@ func TestAPIProviderToolLoopUsesSharedApprovalBoundary(t *testing.T) {
 	}
 }
 
+func TestNativeAPIProviderToolLoopsUseSharedApprovalBoundary(t *testing.T) {
+	for _, tc := range []struct {
+		family      string
+		firstStream string
+		finalStream string
+		resultWire  string
+	}{
+		{
+			family: "anthropic",
+			firstStream: `data: {"type":"content_block_start","index":0,"content_block":{"type":"tool_use","id":"edit-1","name":"edit_file","input":{}}}
+
+data: {"type":"content_block_delta","index":0,"delta":{"type":"input_json_delta","partial_json":"{\"path\":\"note.txt\",\"old_text\":\"before\",\"new_text\":\"after\"}"}}
+
+data: {"type":"message_stop"}
+
+`,
+			finalStream: `data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"anthropic edit complete"}}
+
+data: {"type":"message_stop"}
+
+`,
+			resultWire: "tool_result",
+		},
+		{
+			family:      "gemini",
+			firstStream: "data: {\"candidates\":[{\"content\":{\"parts\":[{\"functionCall\":{\"id\":\"edit-1\",\"name\":\"edit_file\",\"args\":{\"path\":\"note.txt\",\"old_text\":\"before\",\"new_text\":\"after\"}},\"thoughtSignature\":\"opaque-signature\"}]}}]}\n\n",
+			finalStream: "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":\"gemini edit complete\"}]}}]}\n\n",
+			resultWire:  "functionResponse",
+		},
+	} {
+		t.Run(tc.family, func(t *testing.T) {
+			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			root := t.TempDir()
+			path := filepath.Join(root, "note.txt")
+			if err := os.WriteFile(path, []byte("before\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			requests := 0
+			var secondBody string
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				requests++
+				body, _ := io.ReadAll(r.Body)
+				if requests == 2 {
+					secondBody = string(body)
+				}
+				w.Header().Set("Content-Type", "text/event-stream")
+				if requests == 1 {
+					_, _ = w.Write([]byte(tc.firstStream))
+				} else {
+					_, _ = w.Write([]byte(tc.finalStream))
+				}
+			}))
+			defer srv.Close()
+			profileName := "native-" + tc.family
+			if err := provider.Save(provider.Profile{Name: profileName, Family: tc.family, BaseURL: srv.URL,
+				DefaultModel: "fixture", Capabilities: provider.Capabilities{Streaming: true, Tools: true}}); err != nil {
+				t.Fatal(err)
+			}
+			decisions := make(chan decisionLine, 1)
+			opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true,
+				approvalConversation: "native-profile-conversation", approvalDecisions: decisions}
+			if !APIProviderToolEnabled("api:"+profileName, opts) {
+				t.Fatal("native API profile tools were not enabled")
+			}
+			a := newAPIProviderAgent(profileName)
+			var events []ChatEvent
+			_, err := runAPIProviderToolTurn(t.Context(), a, opts, "edit the note", func(event ChatEvent) {
+				events = append(events, event)
+				if event.Event == "confirm" {
+					decisions <- decisionLine{ConfirmID: event.ConfirmID, Decision: "allow"}
+				}
+			})
+			if err != nil {
+				t.Fatalf("native tool turn: %v events=%+v", err, events)
+			}
+			content, readErr := os.ReadFile(path)
+			if readErr != nil || string(content) != "after\n" {
+				t.Fatalf("approved native edit = %q, %v", content, readErr)
+			}
+			if requests != 2 || !strings.Contains(secondBody, tc.resultWire) || !strings.Contains(secondBody, "Edited ") {
+				t.Fatalf("native result round trip missing: requests=%d body=%s", requests, secondBody)
+			}
+			if tc.family == "gemini" && !strings.Contains(secondBody, "opaque-signature") {
+				t.Fatalf("Gemini thought signature was not replayed: %s", secondBody)
+			}
+			var confirm, resolved, toolResult, message bool
+			for _, event := range events {
+				confirm = confirm || event.Event == "confirm"
+				resolved = resolved || event.Event == "confirm_resolved"
+				toolResult = toolResult || (event.Event == "tool_result" && !event.ToolError)
+				message = message || (event.Event == "message" && strings.Contains(event.Text, "edit complete"))
+			}
+			if !confirm || !resolved || !toolResult || !message {
+				t.Fatalf("native approval lifecycle incomplete: %+v", events)
+			}
+		})
+	}
+}
+
 func TestAPIProviderAgentDoesNotRetainFailedTurn(t *testing.T) {
 	a := newAPIProviderAgent("team")
 	_ = a.Command(context.Background(), t.TempDir(), "", "failed", "", "", "")
