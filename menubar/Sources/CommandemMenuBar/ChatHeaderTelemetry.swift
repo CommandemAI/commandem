@@ -29,6 +29,15 @@ struct ChatHeaderTelemetry: View {
     var body: some View {
         let _ = RenderWatch.tick("ChatHeaderTelemetry")
         HStack(spacing: 6) {
+            if let continuity = chat.cacheContinuity {
+                Label(continuity.shortLabel, systemImage: "arrow.triangle.2.circlepath")
+                    .font(.caption2)
+                    .foregroundStyle(StatusPalette.warn)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .help(continuity.explanation)
+                    .accessibilityLabel("\(continuity.shortLabel). \(continuity.explanation)")
+            }
             if chat.contextWindow > 0 {
                 let pct = Int((Double(chat.promptTokens) / Double(chat.contextWindow) * 100).rounded())
                 Text("\(fmtTokens(chat.promptTokens))/\(fmtTokens(chat.contextWindow)) · \(pct)%")

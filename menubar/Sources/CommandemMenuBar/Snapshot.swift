@@ -1201,6 +1201,22 @@ enum Snapshot {
                 .padding(16)
         }
 
+        // A confirmed prefix reset sits beside token usage and names its
+        // mechanism without claiming a provider cache miss or dollar effect.
+        trace("21k-chat-cache-continuity")
+        shot("21k-chat-cache-continuity", into: dir,
+             size: CGSize(width: 480, height: 64)) {
+            let previewChat = CommandemChat()
+            previewChat.cacheContinuity = .init(
+                reason: ContinuityReasonVocab.profileSwitch.rawValue,
+                observedAt: Date(timeIntervalSince1970: 1_790_000_000))
+            previewChat.promptTokens = 42_000
+            previewChat.outputTokens = 1_200
+            previewChat.contextWindow = 200_000
+            return ChatHeaderTelemetry(chat: previewChat)
+                .padding(16)
+        }
+
         // Campaign detail now owns the editable definition-of-done field.
         // Render the sheet directly so its editor and the mission document below
         // it are both checked without opening an interactive presentation.
@@ -2509,7 +2525,7 @@ enum Snapshot {
 
         trace("44c-replay")
         shot("44c-replay", into: dir, size: CGSize(width: 1040, height: 680)) {
-            let data = Data(#"{"run":{"run_id":"r1","project":"Commandem","phase":"done"},"events":[{"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run authorized with frozen Profile, privacy posture, limit rule, and Gate revision","ref":{"kind":"run","id":"r1"},"redacted":false},{"id":"e2","seq":2,"ts":"2026-09-23T12:01:00Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"Notification state converges across Home, Notification Center, Dock, and menu bar — passed","ref":{"kind":"contract","id":"sha256:gate"},"hash":"sha256:gate","redacted":false},{"id":"e3","seq":3,"ts":"2026-09-23T12:01:02Z","source":"receipt","kind":"receipt","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"run finished: done","ref":{"kind":"receipt","id":"r1"},"redacted":false}],"limits":[{"code":"policy_window_only","detail":"tool-policy events are correlated to the run window, not joined by tool id"}],"truncated":false,"comparison":{"run_id":"r2","project":"Commandem","grade":"descriptive","rule":"same source, kind, relation, and occurrence index; timestamps are never join keys","differences":[{"field":"model","left":"gpt-6","right":"claude-opus"}],"alignments":[{"key":"agents|phase|structural|1","left_event_id":"e1","right_event_id":"r2e1","kind":"phase","source":"agents","relation":"structural","summary_equal":true}],"only_left":["e2"],"only_right":[],"limits":[{"code":"not_a_measured_effect","detail":"Experiments owns the measured effect."}]}}"#.utf8)
+            let data = Data(#"{"run":{"run_id":"r1","project":"Commandem","phase":"done"},"events":[{"id":"e1","seq":1,"ts":"2026-09-23T12:00:00Z","source":"agents","kind":"phase","actor":"commandem","grade":"observed","relation":"structural","summary":"run authorized with frozen Profile, privacy posture, limit rule, and Gate revision","ref":{"kind":"run","id":"r1"},"redacted":false},{"id":"e2","seq":2,"ts":"2026-09-23T12:00:30Z","source":"context_manifest","kind":"cache_continuity","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"cache prefix reset: the model changed; billing effect was not measured","ref":{"kind":"session","id":"session-1"},"redacted":false},{"id":"e3","seq":3,"ts":"2026-09-23T12:01:00Z","source":"gate","kind":"gate_claim","actor":"verifier","parent":"e1","grade":"reconstructed","relation":"evidence-for","summary":"Notification state converges across Home, Notification Center, Dock, and menu bar — passed","ref":{"kind":"contract","id":"sha256:gate"},"hash":"sha256:gate","redacted":false},{"id":"e4","seq":4,"ts":"2026-09-23T12:01:02Z","source":"receipt","kind":"receipt","actor":"commandem","parent":"e1","grade":"observed","relation":"structural","summary":"run finished: done","ref":{"kind":"receipt","id":"r1"},"redacted":false}],"limits":[{"code":"policy_window_only","detail":"tool-policy events are correlated to the run window, not joined by tool id"}],"truncated":false,"comparison":{"run_id":"r2","project":"Commandem","grade":"descriptive","rule":"same source, kind, relation, and occurrence index; timestamps are never join keys","differences":[{"field":"model","left":"gpt-6","right":"claude-opus"}],"alignments":[{"key":"agents|phase|structural|1","left_event_id":"e1","right_event_id":"r2e1","kind":"phase","source":"agents","relation":"structural","summary_equal":true}],"only_left":["e2","e3"],"only_right":[],"limits":[{"code":"not_a_measured_effect","detail":"Experiments owns the measured effect."}]}}"#.utf8)
             return ReplayView(model: m, runID: "r1", compareRunID: "r2",
                               previewSnapshot: ReplayDoc.decode(data)!)
         }

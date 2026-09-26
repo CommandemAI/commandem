@@ -725,6 +725,7 @@ func parseAgentRunDetail(r io.Reader, projectName, account string,
 	var costUSD float64
 	var mcpServers []string
 	var scanErr error
+	var pendingContinuity []ContinuityObservation
 	defer func() {
 		d.resultText, d.sessionID, d.errMsg, d.costUSD, d.mcpServers, d.scanErr =
 			resultText, sessionID, errMsg, costUSD, mcpServers, scanErr
@@ -743,10 +744,23 @@ func parseAgentRunDetail(r io.Reader, projectName, account string,
 		// telemetry too -- that was the unblocked premise the probe
 		// confirmed.
 		for _, ev := range mapClaudeEventForAccount(line, now, account) {
+			if ev.ContinuityReason != "" && ev.ContinuityReason != ContinuityNone && ev.ContinuityReason.Valid() {
+				observedAt, _ := time.Parse(time.RFC3339Nano, ev.Ts)
+				observation := ContinuityObservation{Reason: ev.ContinuityReason, ObservedAt: observedAt}
+				if sessionID == "" {
+					pendingContinuity = append(pendingContinuity, observation)
+				} else {
+					RecordContinuityObservation(sessionID, observation.Reason, observation.ObservedAt)
+				}
+			}
 			switch ev.Event {
 			case "session":
 				if ev.Session != "" {
 					sessionID = ev.Session
+					for _, observation := range pendingContinuity {
+						RecordContinuityObservation(sessionID, observation.Reason, observation.ObservedAt)
+					}
+					pendingContinuity = nil
 				}
 			case "tool":
 				if rest, ok := strings.CutPrefix(ev.Tool, "mcp__"); ok {

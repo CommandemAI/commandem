@@ -76,11 +76,15 @@ type Receipt struct {
 	// InTokens / OutTokens are the run's token totals summed across turns
 	// from the provider result events. Additive/omitempty; zero when the
 	// provider reported no usage.
-	InTokens  int64  `json:"in_tokens,omitempty"`
-	OutTokens int64  `json:"out_tokens,omitempty"`
-	Branch    string `json:"branch,omitempty"`    // worktree branch, if isolated
-	DiffStat  string `json:"diff_stat,omitempty"` // git --shortstat, if isolated
-	Lifted    string `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
+	InTokens  int64 `json:"in_tokens,omitempty"`
+	OutTokens int64 `json:"out_tokens,omitempty"`
+	// Continuity is bounded, content-free evidence of cache-prefix resets
+	// observed during this session. Absence is UNKNOWN, not proof that the
+	// provider cache stayed warm.
+	Continuity []ContinuityObservation `json:"continuity,omitempty"`
+	Branch     string                  `json:"branch,omitempty"`    // worktree branch, if isolated
+	DiffStat   string                  `json:"diff_stat,omitempty"` // git --shortstat, if isolated
+	Lifted     string                  `json:"lifted,omitempty"`    // --allow escape hatch: denylist entries lifted this run
 	// Join keys (additive): RunID ties a receipt to its queue-visible
 	// AgentRun; SessionID to the claude session transcript on disk. Together
 	// they let the run-level LABEL (reason/cost/turns) join to its per-turn
@@ -141,6 +145,9 @@ func receiptPath() string { return support.Path("receipts.jsonl") }
 func AppendReceipt(r Receipt) error {
 	if r.FinishedAt.IsZero() {
 		r.FinishedAt = time.Now().UTC()
+	}
+	if len(r.Continuity) == 0 && r.SessionID != "" {
+		r.Continuity = TakeContinuityForReceipt(r.SessionID)
 	}
 	b, err := json.Marshal(r)
 	if err != nil {

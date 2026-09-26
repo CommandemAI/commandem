@@ -132,6 +132,41 @@ final class CommandemChatTests: XCTestCase {
                       "hello must flip connected so the UI exits its disconnected state")
     }
 
+    func testHelloSurfacesOnlyObservedCacheContinuityResetAndClearsStaleState() throws {
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"hello","ts":"2026-09-25T20:00:00Z","schema_version":4,
+         "continuity_reason":"profile_switch"}
+        """)
+        let reset = try XCTUnwrap(c.cacheContinuity)
+        XCTAssertEqual(reset.reason, "profile_switch")
+        XCTAssertEqual(reset.shortLabel, "cache reset · Profile")
+        XCTAssertTrue(reset.explanation.contains("did not observe"),
+                      "copy must not upgrade a detected boundary into a cache-miss claim")
+
+        handleJSONHelper(c, #"{"event":"hello","ts":"2026-09-25T20:01:00Z","schema_version":4}"#)
+        XCTAssertNil(c.cacheContinuity,
+                     "a later spawn with no explicit reason must not retain a stale reset badge")
+    }
+
+    func testCompactionMessageUpdatesCacheContinuityWithoutBreakingTheMessage() throws {
+        let c = CommandemChat()
+        handleJSONHelper(c, """
+        {"event":"message","ts":"2026-09-25T20:02:00Z","role":"system",
+         "text":"Conversation compacted.","continuity_reason":"compaction"}
+        """)
+        XCTAssertEqual(try XCTUnwrap(c.cacheContinuity).shortLabel, "cache reset · compacted")
+        XCTAssertEqual(c.messages.last?.text, "Conversation compacted.")
+    }
+
+    func testFutureContinuityReasonDegradesToHonestGenericCopy() throws {
+        let c = CommandemChat()
+        handleJSONHelper(c, #"{"event":"hello","continuity_reason":"provider_epoch_change"}"#)
+        let reset = try XCTUnwrap(c.cacheContinuity)
+        XCTAssertEqual(reset.shortLabel, "cache continuity unknown")
+        XCTAssertTrue(reset.explanation.contains("newer cache-prefix reset reason"))
+    }
+
     func testHandleSessionUpdatesSessionID() {
         let c = CommandemChat()
         handleJSONHelper(c, """
