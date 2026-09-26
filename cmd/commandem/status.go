@@ -76,6 +76,35 @@ type statusChange struct {
 	Summary string    `json:"summary"`
 }
 
+// statusSummaryJSON is the small, Go-owned status contract used by shells that
+// need counts without copying rules.Bucket, acknowledgement, snooze, or decay
+// logic. Names are attention projects only and already urgency-sorted.
+type statusSummaryJSON struct {
+	Attention         int      `json:"attention"`
+	Active            int      `json:"active"`
+	Quiet             int      `json:"quiet"`
+	AttentionProjects []string `json:"attention_projects"`
+	MutedAcked        int      `json:"muted_acked"`
+	MutedSnoozed      int      `json:"muted_snoozed"`
+	StateAvailable    bool     `json:"state_available"`
+}
+
+func buildStatusSummaryJSON(projects []project.Project, state *State, now time.Time,
+	decayHours int, stateAvailable bool,
+) statusSummaryJSON {
+	attention, active, quiet, mutedAcked, mutedSnoozed := bucketWithDecay(
+		projects, state, now, decayHours)
+	names := make([]string, 0, len(attention))
+	for _, p := range attention {
+		names = append(names, p.Name)
+	}
+	return statusSummaryJSON{
+		Attention: len(attention), Active: len(active), Quiet: len(quiet),
+		AttentionProjects: names, MutedAcked: mutedAcked,
+		MutedSnoozed: mutedSnoozed, StateAvailable: stateAvailable,
+	}
+}
+
 // statusSince renders what MOVED in the lookback window -- check transitions
 // (history.jsonl) and finished agent runs (receipts.jsonl) -- as a chronological
 // feed (newest first). It's the cheap, free "what changed since I last looked"
@@ -200,7 +229,10 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 
 	if len(snap.Projects) == 0 {
 		if jsonOut {
-			out, err := wrapSourcesJSON(nil, nil, nil)
+			summary := buildStatusSummaryJSON(
+				nil, &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}},
+				time.Now(), attentionDecayHours(), true)
+			out, err := wrapStatusJSON(nil, nil, nil, nil, summary)
 			if err == nil {
 				fmt.Println(string(out))
 			}
@@ -226,7 +258,16 @@ func cmdStatus(cmd *cobra.Command, args []string) int {
 	fleetAttn := fleetAttention()
 
 	if jsonOut {
-		out, err := wrapSourcesJSONWithFleet(projects, snap.GitData, snap.GHData, fleetAttn)
+		state, stateErr := loadState()
+		stateAvailable := stateErr == nil
+		if stateErr != nil {
+			// The project snapshot is still useful. State-dependent muting is
+			// explicitly marked unavailable instead of making machine status fail.
+			state = &State{Acked: map[string]AckEntry{}, Snoozed: map[string]SnoozeEntry{}}
+		}
+		summary := buildStatusSummaryJSON(
+			projects, state, time.Now(), attentionDecayHours(), stateAvailable)
+		out, err := wrapStatusJSON(projects, snap.GitData, snap.GHData, fleetAttn, summary)
 		if err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 1
@@ -568,6 +609,28 @@ func wrapSourcesJSONWithFleet(
 	ghData map[string]project.GHStatus,
 	fleetAttn []fleetAttnItem,
 ) ([]byte, error) {
+	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, nil)
+}
+
+// wrapStatusJSON adds the Go-owned bucket summary only to `status --json`.
+// Other established consumers of wrapSourcesJSON retain their frozen shape.
+func wrapStatusJSON(
+	projects []project.Project,
+	gitData map[string]project.GitStatus,
+	ghData map[string]project.GHStatus,
+	fleetAttn []fleetAttnItem,
+	summary statusSummaryJSON,
+) ([]byte, error) {
+	return wrapSourcesJSONWithFleetAndSummary(projects, gitData, ghData, fleetAttn, &summary)
+}
+
+func wrapSourcesJSONWithFleetAndSummary(
+	projects []project.Project,
+	gitData map[string]project.GitStatus,
+	ghData map[string]project.GHStatus,
+	fleetAttn []fleetAttnItem,
+	summary *statusSummaryJSON,
+) ([]byte, error) {
 	sources := map[string]any{}
 	if len(projects) > 0 {
 		sources["polaris"] = projects
@@ -579,6 +642,9 @@ func wrapSourcesJSONWithFleet(
 		sources["gh"] = ghData
 	}
 	top := map[string]any{"sources": sources}
+	if summary != nil {
+		top["summary"] = *summary
+	}
 	if len(fleetAttn) > 0 {
 		top["fleet_attention"] = fleetAttn
 	}
@@ -661,6 +727,19 @@ func attentionDecayHours() int {
 // muting) and the locked persist path (persistAttentionDecay), so the two
 // always agree on the decay rules.
 func applyAttentionDecay(state *State, projects []project.Project, now time.Time, decayHours int) bool {
+	// State loaded from disk normally owns all three maps. Keep this shared
+	// display boundary safe for a deliberately empty fallback state too: a
+	// read failure must degrade status output, never turn it into a nil-map
+	// panic while recording the first attention timestamp.
+	if state.Acked == nil {
+		state.Acked = map[string]AckEntry{}
+	}
+	if state.Snoozed == nil {
+		state.Snoozed = map[string]SnoozeEntry{}
+	}
+	if state.AttentionTimestamps == nil {
+		state.AttentionTimestamps = map[string]AttentionEntry{}
+	}
 	changed := false
 	for _, p := range projects {
 		if muted, _ := isMuted(p, state, now); muted {
@@ -721,7 +800,13 @@ func persistAttentionDecay(projects []project.Project, now time.Time) error {
 func bucket(projects []project.Project, state *State, now time.Time) (
 	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
 ) {
-	applyAttentionDecay(state, projects, now, attentionDecayHours())
+	return bucketWithDecay(projects, state, now, attentionDecayHours())
+}
+
+func bucketWithDecay(projects []project.Project, state *State, now time.Time, decayHours int) (
+	attention, active, quiet []project.Project, mutedAcked, mutedSnoozed int,
+) {
+	applyAttentionDecay(state, projects, now, decayHours)
 
 	for _, p := range projects {
 		if muted, reason := isMuted(p, state, now); muted {

@@ -2,143 +2,102 @@ import AppIntents
 import AppKit
 import Foundation
 
-// CommandemIntents provides App Intents (macOS 13+) so Siri and the
-// Shortcuts app can query Commandem state and navigate to a project.
-// The intents read the snapshot-cache.json that the Go CLI writes
-// after every `commandem status` / stream tick, so they work even if
-// the Commandem window is not open (the app is always running as a
-// menubar item). No CommandemModel dependency -- pure file I/O.
+// CommandemIntents provides App Intents so Siri and Shortcuts can query and
+// dispatch through the same Go core as every other shell. The Swift layer owns
+// spoken phrasing only; status bucketing, muting, urgency, and decay stay in Go.
 
-// MARK: - Cache reading
+// MARK: - Go-owned status summary
 
-/// Minimal decodable subset of internal/cache.Entry. Only the
-/// project list is needed; source-level maps (git_data, etc.) are
-/// already merged into each project by the time the cache is written.
-private struct CacheEntry: Decodable {
-    let projects: [CachedProject]
-    let timestamp: String
-}
-
-/// Minimal project shape matching the fields the attention/active
-/// bucketing needs. Mirrors CommandemProject's CodingKeys.
-struct CachedProject: Decodable {
-    let name: String
-    let workingDir: String
-    let isPeriodic: Bool?
-    let checkOK: Bool?
-    let error: String?
-    let runningPID: Int?
-    let lastCompletion: String?
-    let gh: CachedGH?
-    let agent: CachedAgent?
-    let claude: CachedClaude?
-    let vscodeOpen: Bool?
+struct IntentStatusSummary: Codable, Equatable {
+    let attention: Int
+    let active: Int
+    let quiet: Int
+    let attentionProjects: [String]
+    let mutedAcked: Int
+    let mutedSnoozed: Int
+    let stateAvailable: Bool
 
     enum CodingKeys: String, CodingKey {
-        case name, error, gh, agent, claude
-        case workingDir = "working_dir"
-        case isPeriodic = "is_periodic"
-        case checkOK = "check_ok"
-        case runningPID = "running_pid"
-        case lastCompletion = "last_completion"
-        case vscodeOpen = "vscode_open"
+        case attention, active, quiet
+        case attentionProjects = "attention_projects"
+        case mutedAcked = "muted_acked"
+        case mutedSnoozed = "muted_snoozed"
+        case stateAvailable = "state_available"
     }
 }
 
-struct CachedGH: Decodable {
-    let awaitingMyReview: Int?
-    enum CodingKeys: String, CodingKey {
-        case awaitingMyReview = "awaiting_my_review"
+private struct IntentStatusEnvelope: Decodable {
+    let summary: IntentStatusSummary
+}
+
+func decodeStatusSummary(_ data: Data) -> IntentStatusSummary? {
+    try? JSONDecoder().decode(IntentStatusEnvelope.self, from: data).summary
+}
+
+func buildStatusSpokenSummary(_ summary: IntentStatusSummary, cached: Bool = false) -> String {
+    let total = summary.attention + summary.active + summary.quiet
+    let prefix: String
+    if cached {
+        prefix = "Last known Commandem status: "
+    } else if !summary.stateAvailable {
+        prefix = "Partial Commandem status: "
+    } else {
+        prefix = ""
     }
-}
-
-struct CachedAgent: Decodable {
-    let phase: String?
-}
-
-struct CachedClaude: Decodable {
-    let waitingInput: Bool?
-    enum CodingKeys: String, CodingKey {
-        case waitingInput = "waiting_input"
-    }
-}
-
-// MARK: - Bucket logic (mirrors CommandemModel)
-
-/// Returns true if the project needs attention. Mirrors the
-/// CommandemModel.isAttention decision tree so counts stay consistent
-/// with the menubar badge.
-func intentIsAttention(_ p: CachedProject) -> Bool {
-    if let err = p.error, !err.isEmpty { return true }
-    if let gh = p.gh, let r = gh.awaitingMyReview, r > 0 { return true }
-    if AgentPhase.matches(p.agent?.phase, AgentPhase.needsApproval) {
-        return true
-    }
-    if p.isPeriodic == true {
-        if let ok = p.checkOK { return !ok }
-        return false
-    }
-    if p.runningPID != nil { return false }
-    if let last = p.lastCompletion, !last.isEmpty { return true }
-    return false
-}
-
-/// Returns true if the project is active (not attention, but not
-/// idle either). Mirrors CommandemModel.isActive.
-func intentIsActive(_ p: CachedProject) -> Bool {
-    if p.claude?.waitingInput == true { return true }
-    if p.vscodeOpen == true { return true }
-    if p.isPeriodic == true { return false }
-    return p.runningPID != nil
-}
-
-// MARK: - Cache I/O
-
-/// Read and decode the snapshot cache. Returns an empty array if the
-/// file is missing, unreadable, or unparseable (graceful degradation
-/// so the intents never throw on stale/absent data).
-func readCachedProjects() -> [CachedProject] {
-    let home = FileManager.default.homeDirectoryForCurrentUser
-    let path = home
-        .appendingPathComponent("Library/Application Support/commandem/snapshot-cache.json")
-    guard let data = try? Data(contentsOf: path) else { return [] }
-    guard let entry = try? JSONDecoder().decode(CacheEntry.self, from: data) else { return [] }
-    return entry.projects
-}
-
-/// Build a human-readable status summary from the cached projects.
-func buildStatusSummary(_ projects: [CachedProject]) -> String {
-    var attention: [String] = []
-    var activeCount = 0
-    var idleCount = 0
-
-    for p in projects {
-        if intentIsAttention(p) {
-            attention.append(p.name)
-        } else if intentIsActive(p) {
-            activeCount += 1
-        } else {
-            idleCount += 1
-        }
-    }
-
-    if projects.isEmpty {
-        return "No projects registered."
+    if total == 0 {
+        return prefix.isEmpty ? "No projects registered." : prefix + "no projects registered."
     }
 
     var parts: [String] = []
-    if !attention.isEmpty {
-        let names = attention.joined(separator: ", ")
-        let label = attention.count == 1 ? "needs attention" : "need attention"
-        parts.append("\(attention.count) \(label) (\(names))")
+    if summary.attention > 0 {
+        let names = summary.attentionProjects.prefix(3).joined(separator: ", ")
+        let label = summary.attention == 1 ? "needs attention" : "need attention"
+        let suffix = names.isEmpty ? "" : " (\(names))"
+        parts.append("\(summary.attention) \(label)\(suffix)")
     }
-    if activeCount > 0 {
-        parts.append("\(activeCount) active")
+    if summary.active > 0 { parts.append("\(summary.active) active") }
+    if summary.quiet > 0 { parts.append("\(summary.quiet) idle") }
+    let body = parts.joined(separator: ", ")
+    return prefix.isEmpty ? body : prefix + body + "."
+}
+
+enum IntentStatusCache {
+    static func url(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> URL {
+        home.appendingPathComponent("Library/Application Support/commandem/intent-status-summary.json")
     }
-    if idleCount > 0 {
-        parts.append("\(idleCount) idle")
+
+    static func load(home: URL = FileManager.default.homeDirectoryForCurrentUser) -> IntentStatusSummary? {
+        guard let data = try? Data(contentsOf: url(home: home)) else { return nil }
+        return try? JSONDecoder().decode(IntentStatusSummary.self, from: data)
     }
-    return parts.joined(separator: ", ")
+
+    static func save(_ summary: IntentStatusSummary,
+                     home: URL = FileManager.default.homeDirectoryForCurrentUser) {
+        let target = url(home: home)
+        do {
+            try FileManager.default.createDirectory(
+                at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try JSONEncoder().encode(summary).write(to: target, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        } catch {
+            // A cache write must never turn a successful spoken status read
+            // into a failed intent. The live summary is still returned.
+        }
+    }
+}
+
+private func loadIntentStatusSummary() async -> (summary: IntentStatusSummary, cached: Bool)? {
+    if let binary = CommandemExec.commandemBinaryPath() {
+        let result = await CommandemExec.captureRaw(
+            binary: binary, args: ["status", "--json"], cwd: nil, timeout: 15)
+        if result.ok, let data = result.output.data(using: .utf8),
+           let summary = decodeStatusSummary(data) {
+            IntentStatusCache.save(summary)
+            return (summary, false)
+        }
+    }
+    guard let cached = IntentStatusCache.load() else { return nil }
+    return (cached, true)
 }
 
 // MARK: - Go-owned spoken summaries
@@ -302,9 +261,8 @@ struct AttentionCountIntent: AppIntent {
         "Get the number of projects needing attention")
 
     func perform() async throws -> some IntentResult & ReturnsValue<Int> {
-        let projects = readCachedProjects()
-        let count = projects.filter { intentIsAttention($0) }.count
-        return .result(value: count)
+        let resolved = await loadIntentStatusSummary()
+        return .result(value: resolved?.summary.attention ?? 0)
     }
 }
 
@@ -314,9 +272,11 @@ struct StatusSummaryIntent: AppIntent {
         "Get a summary of all project statuses")
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        let projects = readCachedProjects()
-        let summary = buildStatusSummary(projects)
-        return .result(value: summary)
+        guard let resolved = await loadIntentStatusSummary() else {
+            return .result(value: "The Commandem status summary is unavailable right now.")
+        }
+        return .result(value: buildStatusSpokenSummary(
+            resolved.summary, cached: resolved.cached))
     }
 }
 

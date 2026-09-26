@@ -1,205 +1,58 @@
 import XCTest
 @testable import CommandemMenuBar
 
-// Tests for the Shortcuts / App Intents integration: cache reading,
-// attention bucketing, and summary string formatting. The intents
-// read snapshot-cache.json directly (no CommandemModel), so the
-// bucketing logic is duplicated from CommandemModel and must stay in
-// lockstep -- these tests pin the decision tree.
+// Tests for the Shortcuts / App Intents integration. Bucket decisions belong
+// to Go; Swift decodes the small status contract and owns spoken phrasing.
 final class CommandemIntentsTests: XCTestCase {
 
-    // MARK: - intentIsAttention
+    // MARK: - Go-owned status summary
 
-    func testAttentionOnError() {
-        let p = cached("X", error: "kaboom")
-        XCTAssertTrue(intentIsAttention(p))
+    func testStatusSummaryDecodesAndBoundsSpokenProjectNames() throws {
+        let json = #"{"summary":{"attention":4,"active":2,"quiet":3,"attention_projects":["Alpha","Beta","Gamma","PrivateFourth"],"muted_acked":1,"muted_snoozed":2,"state_available":true},"sources":{}}"#
+        let summary = try XCTUnwrap(decodeStatusSummary(Data(json.utf8)))
+        XCTAssertEqual(summary.attention, 4)
+        XCTAssertEqual(summary.mutedAcked, 1)
+        let spoken = buildStatusSpokenSummary(summary)
+        XCTAssertEqual(spoken, "4 need attention (Alpha, Beta, Gamma), 2 active, 3 idle")
+        XCTAssertFalse(spoken.contains("PrivateFourth"))
     }
 
-    func testAttentionOnPRAwaitingReview() {
-        let p = cached("X", awaitingReview: 2)
-        XCTAssertTrue(intentIsAttention(p))
+    func testStatusSummaryHandlesEmptyAndCachedEvidenceHonestly() {
+        let empty = IntentStatusSummary(
+            attention: 0, active: 0, quiet: 0, attentionProjects: [],
+            mutedAcked: 0, mutedSnoozed: 0, stateAvailable: true)
+        XCTAssertEqual(buildStatusSpokenSummary(empty), "No projects registered.")
+        XCTAssertEqual(buildStatusSpokenSummary(empty, cached: true),
+                       "Last known Commandem status: no projects registered.")
+
+        let cached = IntentStatusSummary(
+            attention: 1, active: 0, quiet: 2, attentionProjects: ["API"],
+            mutedAcked: 0, mutedSnoozed: 0, stateAvailable: false)
+        XCTAssertEqual(buildStatusSpokenSummary(cached, cached: true),
+                       "Last known Commandem status: 1 needs attention (API), 2 idle.")
+        XCTAssertEqual(buildStatusSpokenSummary(cached),
+                       "Partial Commandem status: 1 needs attention (API), 2 idle.")
     }
 
-    func testAttentionOnAgentPlanned() {
-        let p = cached("X", agentPhase: "planned")
-        XCTAssertTrue(intentIsAttention(p))
+    func testStatusSummaryRejectsLegacyProjectEnvelope() {
+        XCTAssertNil(decodeStatusSummary(Data(#"{"projects":[{"name":"API","error":"secret"}]}"#.utf8)))
+        XCTAssertNil(decodeStatusSummary(Data("not json".utf8)))
     }
 
-    func testAttentionOnAgentAwaitingApproval() {
-        let p = cached("X", agentPhase: "awaiting-approval")
-        XCTAssertTrue(intentIsAttention(p))
-    }
+    func testLastKnownStatusCacheRoundTripsAtOwnerOnlyPermissions() throws {
+        let home = URL(fileURLWithPath: NSTemporaryDirectory())
+            .appendingPathComponent("commandem-intent-cache-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: home) }
+        let summary = IntentStatusSummary(
+            attention: 2, active: 1, quiet: 3, attentionProjects: ["API", "Web"],
+            mutedAcked: 1, mutedSnoozed: 0, stateAvailable: true)
 
-    func testAttentionOnPeriodicCheckFailing() {
-        let p = cached("X", isPeriodic: true, checkOK: false)
-        XCTAssertTrue(intentIsAttention(p))
-    }
-
-    func testNoAttentionOnPeriodicCheckPassing() {
-        let p = cached("X", isPeriodic: true, checkOK: true)
-        XCTAssertFalse(intentIsAttention(p))
-    }
-
-    func testAttentionOnFinishedLongRun() {
-        let p = cached("X", lastCompletion: "results.log")
-        XCTAssertTrue(intentIsAttention(p))
-    }
-
-    func testNoAttentionOnRunningPID() {
-        let p = cached("X", runningPID: 123)
-        XCTAssertFalse(intentIsAttention(p))
-    }
-
-    func testNoAttentionOnIdleProject() {
-        let p = cached("X")
-        XCTAssertFalse(intentIsAttention(p))
-    }
-
-    // MARK: - intentIsActive
-
-    func testActiveOnWaitingInput() {
-        let p = cached("X", waitingInput: true)
-        XCTAssertTrue(intentIsActive(p))
-    }
-
-    func testActiveOnVSCodeOpen() {
-        let p = cached("X", vscodeOpen: true)
-        XCTAssertTrue(intentIsActive(p))
-    }
-
-    func testActiveOnRunningPID() {
-        let p = cached("X", runningPID: 42)
-        XCTAssertTrue(intentIsActive(p))
-    }
-
-    func testNotActiveOnPeriodicPassing() {
-        let p = cached("X", isPeriodic: true, checkOK: true)
-        XCTAssertFalse(intentIsActive(p))
-    }
-
-    func testNotActiveOnIdle() {
-        let p = cached("X")
-        XCTAssertFalse(intentIsActive(p))
-    }
-
-    // MARK: - buildStatusSummary
-
-    func testSummaryEmpty() {
-        XCTAssertEqual(buildStatusSummary([]), "No projects registered.")
-    }
-
-    func testSummaryAllIdle() {
-        let ps = [cached("A"), cached("B"), cached("C")]
-        XCTAssertEqual(buildStatusSummary(ps), "3 idle")
-    }
-
-    func testSummaryOneAttention() {
-        let ps = [
-            cached("API", error: "down"),
-            cached("Web"),
-            cached("Docs"),
-        ]
-        let s = buildStatusSummary(ps)
-        XCTAssertTrue(s.contains("1 needs attention"), "got: \(s)")
-        XCTAssertTrue(s.contains("API"), "got: \(s)")
-        XCTAssertTrue(s.contains("2 idle"), "got: \(s)")
-    }
-
-    func testSummaryMultipleAttention() {
-        let ps = [
-            cached("API", error: "down"),
-            cached("Auth", isPeriodic: true, checkOK: false),
-            cached("Web"),
-        ]
-        let s = buildStatusSummary(ps)
-        XCTAssertTrue(s.contains("2 need attention"), "got: \(s)")
-        XCTAssertTrue(s.contains("API"), "got: \(s)")
-        XCTAssertTrue(s.contains("Auth"), "got: \(s)")
-        XCTAssertTrue(s.contains("1 idle"), "got: \(s)")
-    }
-
-    func testSummaryMixedBuckets() {
-        let ps = [
-            cached("API", error: "fail"),
-            cached("Web", runningPID: 1),
-            cached("Docs"),
-        ]
-        let s = buildStatusSummary(ps)
-        XCTAssertTrue(s.contains("1 needs attention"), "got: \(s)")
-        XCTAssertTrue(s.contains("1 active"), "got: \(s)")
-        XCTAssertTrue(s.contains("1 idle"), "got: \(s)")
-    }
-
-    func testSummaryAllAttention() {
-        let ps = [
-            cached("A", error: "x"),
-            cached("B", error: "y"),
-        ]
-        let s = buildStatusSummary(ps)
-        XCTAssertTrue(s.contains("2 need attention"), "got: \(s)")
-        XCTAssertFalse(s.contains("active"), "got: \(s)")
-        XCTAssertFalse(s.contains("idle"), "got: \(s)")
-    }
-
-    // MARK: - Cache JSON decoding
-
-    func testDecodeCachedProjectMinimal() {
-        let json = """
-        {"name":"foo","working_dir":"/tmp/foo"}
-        """
-        let p = try! JSONDecoder().decode(
-            CachedProject.self, from: json.data(using: .utf8)!)
-        XCTAssertEqual(p.name, "foo")
-        XCTAssertEqual(p.workingDir, "/tmp/foo")
-        XCTAssertNil(p.isPeriodic)
-        XCTAssertNil(p.checkOK)
-        XCTAssertNil(p.error)
-        XCTAssertNil(p.runningPID)
-        XCTAssertNil(p.lastCompletion)
-        XCTAssertNil(p.gh)
-        XCTAssertNil(p.agent)
-        XCTAssertNil(p.claude)
-        XCTAssertNil(p.vscodeOpen)
-    }
-
-    func testDecodeCachedProjectFull() {
-        let json = """
-        {
-          "name": "api",
-          "working_dir": "/code/api",
-          "is_periodic": true,
-          "check_ok": false,
-          "error": "timeout",
-          "running_pid": 999,
-          "last_completion": "log.txt",
-          "gh": {"awaiting_my_review": 3},
-          "agent": {"phase": "planned"},
-          "claude": {"waiting_input": true},
-          "vscode_open": true
-        }
-        """
-        let p = try! JSONDecoder().decode(
-            CachedProject.self, from: json.data(using: .utf8)!)
-        XCTAssertEqual(p.name, "api")
-        XCTAssertEqual(p.isPeriodic, true)
-        XCTAssertEqual(p.checkOK, false)
-        XCTAssertEqual(p.error, "timeout")
-        XCTAssertEqual(p.runningPID, 999)
-        XCTAssertEqual(p.lastCompletion, "log.txt")
-        XCTAssertEqual(p.gh?.awaitingMyReview, 3)
-        XCTAssertEqual(p.agent?.phase, "planned")
-        XCTAssertEqual(p.claude?.waitingInput, true)
-        XCTAssertEqual(p.vscodeOpen, true)
-    }
-
-    func testDecodeCacheEntryWithProjects() {
-        // CacheEntry is file-private, so we test the array-in-object
-        // structure indirectly: CachedProject decodability is tested
-        // above; here we verify the bucketing on a mixed set.
-        let ps = [cached("a"), cached("b", error: "fail")]
-        let s = buildStatusSummary(ps)
-        XCTAssertTrue(s.contains("1 needs attention"), "got: \(s)")
-        XCTAssertTrue(s.contains("1 idle"), "got: \(s)")
+        IntentStatusCache.save(summary, home: home)
+        XCTAssertEqual(IntentStatusCache.load(home: home), summary)
+        let attributes = try FileManager.default.attributesOfItem(
+            atPath: IntentStatusCache.url(home: home).path)
+        let permissions = try XCTUnwrap(attributes[.posixPermissions] as? NSNumber).intValue
+        XCTAssertEqual(permissions & 0o777, 0o600)
     }
 
     // MARK: - Go-owned inbox and queue summaries
@@ -276,43 +129,4 @@ final class CommandemIntentsTests: XCTestCase {
         XCTAssertFalse(failure.contains("credential"))
     }
 
-    // MARK: - Helpers
-
-    private func cached(
-        _ name: String,
-        isPeriodic: Bool? = nil,
-        checkOK: Bool? = nil,
-        error: String? = nil,
-        runningPID: Int? = nil,
-        lastCompletion: String? = nil,
-        awaitingReview: Int? = nil,
-        agentPhase: String? = nil,
-        waitingInput: Bool? = nil,
-        vscodeOpen: Bool? = nil
-    ) -> CachedProject {
-        var fields = [
-            "\"name\":\"\(name)\"",
-            "\"working_dir\":\"/tmp/\(name)\"",
-        ]
-        if let v = isPeriodic { fields.append("\"is_periodic\":\(v)") }
-        if let v = checkOK { fields.append("\"check_ok\":\(v)") }
-        if let v = error { fields.append("\"error\":\"\(v)\"") }
-        if let v = runningPID { fields.append("\"running_pid\":\(v)") }
-        if let v = lastCompletion {
-            fields.append("\"last_completion\":\"\(v)\"")
-        }
-        if let n = awaitingReview {
-            fields.append(#""gh":{"awaiting_my_review":\#(n)}"#)
-        }
-        if let p = agentPhase {
-            fields.append(#""agent":{"phase":"\#(p)"}"#)
-        }
-        if let w = waitingInput {
-            fields.append(#""claude":{"waiting_input":\#(w)}"#)
-        }
-        if let v = vscodeOpen { fields.append("\"vscode_open\":\(v)") }
-        let json = "{" + fields.joined(separator: ",") + "}"
-        return try! JSONDecoder().decode(
-            CachedProject.self, from: json.data(using: .utf8)!)
-    }
 }

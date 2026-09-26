@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -331,6 +332,85 @@ func TestAttentionSet_AgentPlannedIsAttention(t *testing.T) {
 	got := attentionSet(projects, state, time.Now())
 	if _, ok := got["agent-proj"]; !ok {
 		t.Error("attentionSet should include 'agent-proj' (agent planned -> attention)")
+	}
+}
+
+func TestStatusSummaryUsesCanonicalBucketsAndMuting(t *testing.T) {
+	now := time.Now()
+	acked := project.Project{Name: "acked", Error: "known failure"}
+	state := &State{
+		Acked: map[string]AckEntry{
+			"acked": {TS: now, Hash: rules.Hash(acked)},
+		},
+		Snoozed: map[string]SnoozeEntry{
+			"snoozed": {Until: now.Add(time.Hour)},
+		},
+		AttentionTimestamps: map[string]AttentionEntry{},
+	}
+	projects := []project.Project{
+		{Name: "Zeta", Error: "failed"},
+		{Name: "Alpha", Error: "failed"},
+		acked,
+		{Name: "snoozed", Error: "failed"},
+		{Name: "active", RunningPID: intPtr(42)},
+		{Name: "quiet"},
+	}
+
+	got := buildStatusSummaryJSON(projects, state, now, 0, true)
+	if got.Attention != 2 || got.Active != 1 || got.Quiet != 1 {
+		t.Fatalf("summary counts = %+v, want attention=2 active=1 quiet=1", got)
+	}
+	if want := []string{"Alpha", "Zeta"}; !slices.Equal(got.AttentionProjects, want) {
+		t.Fatalf("attention projects = %v, want %v", got.AttentionProjects, want)
+	}
+	if got.MutedAcked != 1 || got.MutedSnoozed != 1 || !got.StateAvailable {
+		t.Fatalf("summary muting/state = %+v, want one each and available", got)
+	}
+}
+
+func TestStatusJSONCarriesSummaryAdditively(t *testing.T) {
+	summary := statusSummaryJSON{
+		Attention: 2, Active: 1, Quiet: 3,
+		AttentionProjects: []string{"API", "Web"}, StateAvailable: true,
+	}
+	out, err := wrapStatusJSON(nil, nil, nil, nil, summary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Summary statusSummaryJSON `json:"summary"`
+	}
+	if err := json.Unmarshal(out, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Summary.Attention != 2 || !slices.Equal(got.Summary.AttentionProjects, []string{"API", "Web"}) {
+		t.Fatalf("status summary round trip = %+v", got.Summary)
+	}
+
+	legacy, err := wrapSourcesJSONWithFleet(nil, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(legacy, &top); err != nil {
+		t.Fatal(err)
+	}
+	if _, exists := top["summary"]; exists {
+		t.Fatal("shared frozen sources envelope unexpectedly gained status-only summary")
+	}
+}
+
+func TestStatusSummaryInitializesFallbackStateMaps(t *testing.T) {
+	state := &State{}
+	got := buildStatusSummaryJSON(
+		[]project.Project{{Name: "broken", Error: "failed"}},
+		state, time.Now(), 0, false,
+	)
+	if got.Attention != 1 || got.StateAvailable {
+		t.Fatalf("fallback summary = %+v, want one attention and unavailable state", got)
+	}
+	if state.Acked == nil || state.Snoozed == nil || state.AttentionTimestamps == nil {
+		t.Fatal("canonical bucketing left fallback state maps nil")
 	}
 }
 
