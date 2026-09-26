@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
 	"time"
 )
@@ -127,6 +128,8 @@ func TestFetchRunsAndKill(t *testing.T) {
 	// A fake node exposing /api/queue and /api/dispatch, requiring the bearer.
 	const tok = "node-bearer-token-1234567890abcdef"
 	var killedRun, enqProject, enqTask string
+	readiness := Readiness{Status: ReadinessUnknown}
+	enqueuePosts := 0
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("Authorization") != "Bearer "+tok {
 			w.WriteHeader(http.StatusUnauthorized)
@@ -135,6 +138,7 @@ func TestFetchRunsAndKill(t *testing.T) {
 		switch r.URL.Path {
 		case "/api/queue":
 			_ = json.NewEncoder(w).Encode(map[string]any{
+				"readiness": readiness,
 				"runs": []map[string]any{
 					{"run_id": "1700000000-aaa", "project": "api", "task": "fix retry",
 						"phase": "executing", "kind": "autopilot", "out_tokens": 1200,
@@ -160,6 +164,7 @@ func TestFetchRunsAndKill(t *testing.T) {
 				killedRun = body.Flags["run"]
 				w.WriteHeader(http.StatusOK)
 			case "enqueue":
+				enqueuePosts++
 				enqProject, enqTask = body.Project, body.Flags["task"]
 				w.WriteHeader(http.StatusOK)
 			default:
@@ -225,6 +230,18 @@ func TestFetchRunsAndKill(t *testing.T) {
 	if enqProject != "api" || enqTask != "add a health check" {
 		t.Errorf("node received enqueue (project=%q task=%q), want (api, add a health check)", enqProject, enqTask)
 	}
+
+	// A reachable node with evidence of dead provider auth refuses the task
+	// before dispatch. Repair is cleared by node-side success evidence.
+	readiness = Readiness{Status: ReadinessBlocked, Provider: "claude", Reason: "latest provider run could not authenticate"}
+	postsBefore := enqueuePosts
+	if err := EnqueueRemote(context.Background(), node, "api", "must not stage"); err == nil || !strings.Contains(err.Error(), "not runnable") {
+		t.Fatalf("blocked EnqueueRemote error = %v, want readiness refusal", err)
+	}
+	if enqueuePosts != postsBefore {
+		t.Fatalf("blocked EnqueueRemote posted dispatch: posts %d -> %d", postsBefore, enqueuePosts)
+	}
+	readiness = Readiness{Status: ReadinessReady, Provider: "claude"}
 
 	// A wrong token is rejected, not silently accepted.
 	if err := EnqueueRemote(context.Background(), Node{Name: "box", BaseURL: srv.URL, Token: "wrong"}, "api", "x"); err == nil {
