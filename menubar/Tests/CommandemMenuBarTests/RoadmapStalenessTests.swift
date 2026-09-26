@@ -15,6 +15,33 @@ import XCTest
 /// changed generation must change every document key.
 final class RoadmapStalenessTests: XCTestCase {
 
+    /// The companion keeps one view identity while selection changes. A late
+    /// Project7 subprocess result must therefore be rejected after Project2 is
+    /// activated, even if the subprocess itself ignored task cancellation.
+    func testProjectSwitchRejectsPreviousProjectsResult() {
+        var fence = RoadmapLoadFence()
+        let project7 = fence.activate("Project7")
+        let project2 = fence.activate("Project2")
+
+        XCTAssertFalse(fence.accepts(project7),
+                       "a previous project's roadmap must never enter the active view")
+        XCTAssertTrue(fence.accepts(project2))
+        XCTAssertNil(fence.request(for: "Project7"),
+                     "late mutation work from the old view must not start another load")
+    }
+
+    func testNewerReloadAndCancellationInvalidateOlderResults() {
+        var fence = RoadmapLoadFence()
+        _ = fence.activate("Project2")
+        let first = fence.request(for: "Project2")!
+        let second = fence.request(for: "Project2")!
+
+        XCTAssertFalse(fence.accepts(first), "the latest reload owns the visible state")
+        XCTAssertTrue(fence.accepts(second))
+        XCTAssertFalse(fence.accepts(second, cancelled: true),
+                       "a cancelled task cannot publish even when its generation is current")
+    }
+
     func testGenerationChangesEveryDocumentKey() {
         // Campaigns (site 1), done tail (site 3), open editor (editorKey).
         XCTAssertNotEqual(RoadmapView.genKey(1, 1, 0), RoadmapView.genKey(2, 1, 0),
