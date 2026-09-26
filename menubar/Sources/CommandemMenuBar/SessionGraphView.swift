@@ -48,6 +48,8 @@ struct SessionGraphEdge: Decodable, Sendable {
     let child: String
     let kind: String?
     let weight: Double?
+    var baseline_weight: Double? = nil
+    var score_source: String? = nil
 }
 
 struct SessionEvidenceEdge: Decodable {

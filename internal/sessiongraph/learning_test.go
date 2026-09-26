@@ -128,6 +128,37 @@ func TestTrainingCorpusRejectsCardemAndMissingProvenance(t *testing.T) {
 	}
 }
 
+func TestBuildLabelQueueIsDeterministicDiverseAndExcludesCardem(t *testing.T) {
+	g := Graph{Nodes: []Node{
+		{ID: "a1", Project: "Alpha", Source: "claude", Title: "alpha one"},
+		{ID: "a2", Project: "Alpha", Source: "codex", Title: "alpha two"},
+		{ID: "b1", Project: "Beta", Source: "gemini", Title: "beta"},
+		{ID: "c1", Project: "Cardem", Source: "claude", Title: "reserved"},
+	}, Edges: []Edge{
+		{Parent: "a1", Child: "a2", Kind: "similar", Weight: .51},
+		{Parent: "a1", Child: "b1", Kind: "similar", Weight: .9},
+		{Parent: "a2", Child: "b1", Kind: "similar", Weight: .4},
+		{Parent: "a1", Child: "c1", Kind: "similar", Weight: .5},
+	}}
+	feedback := []LinkFeedback{{From: "b1", To: "a2", FromProject: "Beta", ToProject: "Alpha"}}
+	first := BuildLabelQueue(g, feedback, 10)
+	second := BuildLabelQueue(g, feedback, 10)
+	if len(first) != 2 || fmt.Sprint(first) != fmt.Sprint(second) {
+		t.Fatalf("queue not stable or filtered: first=%+v second=%+v", first, second)
+	}
+	for _, item := range first {
+		if item.FromProject == "Cardem" || item.ToProject == "Cardem" || (item.From == "a2" && item.To == "b1") {
+			t.Fatalf("excluded pair returned: %+v", item)
+		}
+		if len(item.Reasons) == 0 {
+			t.Fatalf("candidate has no sampling reason: %+v", item)
+		}
+	}
+	if first[0].From != "a1" || first[0].To != "a2" || !first[0].Features.CrossProvider {
+		t.Fatalf("uncertain cross-provider pair should rank first: %+v", first)
+	}
+}
+
 func trainingFeedback(n int) []LinkFeedback {
 	providers := []string{"claude", "codex", "gemini"}
 	items := make([]LinkFeedback, 0, n)

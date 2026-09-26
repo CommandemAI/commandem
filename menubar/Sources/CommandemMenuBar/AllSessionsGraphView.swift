@@ -25,6 +25,8 @@ struct AllSessionsGraphView: View {
     @State private var analyzing = false
     @State private var showAnalysis = false
     @State private var learningMessage: String?
+    @State private var labelingQueue: MatrixLabelQueueResponse?
+    @State private var showLabelingQueue = false
 
     init(commandemPath: String?, preview: SessionGraphData? = nil,
          onSelectProject: @escaping (String) -> Void,
@@ -64,6 +66,9 @@ struct AllSessionsGraphView: View {
                 .accessibilityLabel(showAnalysis ? "Back to \(ProductWorkspace.matrix.title)" : "Analyze \(ProductWorkspace.matrix.title)")
                 .disabled(analyzing || loading)
                 Menu {
+                    Button("Label training pairs…") {
+                        Task { await openLabelingQueue() }
+                    }
                     Button("Train from feedback") {
                         Task { await updateLearning(["--train-links"]) }
                     }
@@ -89,6 +94,11 @@ struct AllSessionsGraphView: View {
                minHeight: 640, idealHeight: 840, maxHeight: .infinity)
         .task {
             if preview == nil { await load() }
+        }
+        .sheet(isPresented: $showLabelingQueue) {
+            if let labelingQueue {
+                MatrixLabelingSheet(commandemPath: commandemPath, initial: labelingQueue)
+            }
         }
     }
 
@@ -261,7 +271,7 @@ struct AllSessionsGraphView: View {
     private func recordFeedback(_ c: GraphConn, related: Bool) async {
         let result = await CommandemExec.capture(commandemPath: commandemPath,
             ["sessions", "--graph", "--label", related ? "related" : "unrelated",
-             "--from", c.ida, "--to", c.idb, "--score", String(c.w)]
+             "--from", c.ida, "--to", c.idb, "--score", String(c.feedbackWeight)]
             + (c.sharedFile ? ["--shared-file"] : [])
             + (c.sharedMission ? ["--shared-mission"] : [])
             + (c.sameModel ? ["--same-model"] : [])
@@ -277,12 +287,25 @@ struct AllSessionsGraphView: View {
         if result.ok { await load(force: true) }
     }
 
+    private func openLabelingQueue() async {
+        let result = await CommandemExec.capture(commandemPath: commandemPath,
+                                                  ["sessions", "--graph", "--all", "--label-queue", "-n", "40", "--json"])
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let response = try? JSONDecoder().decode(MatrixLabelQueueResponse.self, from: data) else {
+            learningMessage = "Couldn't load the Matrix labeling queue"
+            return
+        }
+        labelingQueue = response
+        showLabelingQueue = true
+    }
+
     // A cross-project "similar" connection, de-duped + strongest-first.
     struct GraphConn: Identifiable {
         // Stable content-derived id (a fresh UUID() would change every eval).
         var id: String { pa + "\u{1}" + ta + "\u{1}" + pb + "\u{1}" + tb }
         let ida, pa, ta, idb, pb, tb: String
         let w: Double
+        let feedbackWeight: Double
         let sharedFile, sharedMission, sameModel, crossProvider: Bool
     }
 
@@ -294,7 +317,7 @@ struct AllSessionsGraphView: View {
     }
 
     // Pure derivation, run once per data load (off the render path).
-    private static func derive(_ data: SessionGraphData) -> GraphDerived {
+    static func derive(_ data: SessionGraphData) -> GraphDerived {
         let title = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.title ?? "(untitled)") })
         let project = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0.project ?? "") })
         let node = Dictionary(uniqueKeysWithValues: data.nodes.map { ($0.id, $0) })
@@ -321,8 +344,13 @@ struct AllSessionsGraphView: View {
             let ta = title[e.parent] ?? "", tb = title[e.child] ?? ""
             if ta.prefix(32).lowercased() == tb.prefix(32).lowercased() { continue }
             let a = node[e.parent], b = node[e.child]
+            let shownWeight = e.weight ?? 0
+            let feedbackWeight = e.score_source == nil
+                ? shownWeight
+                : (e.baseline_weight ?? shownWeight)
             conns.append(GraphConn(ida: e.parent, pa: pa, ta: ta,
-                                   idb: e.child, pb: pb, tb: tb, w: e.weight ?? 0,
+                                   idb: e.child, pb: pb, tb: tb, w: shownWeight,
+                                   feedbackWeight: feedbackWeight,
                                    sharedFile: shares("file", e.parent, e.child),
                                    sharedMission: shares("mission", e.parent, e.child),
                                    sameModel: a?.model?.isEmpty == false && a?.model == b?.model,
@@ -363,5 +391,218 @@ struct AllSessionsGraphView: View {
         } else if data == nil {
             loadError = "Couldn't parse the \(ProductWorkspace.matrix.title)."
         }
+    }
+}
+
+struct MatrixLearningCorpus: Decodable {
+    var labels: Int
+    let minimumLabels: Int
+    var projects: Int
+    let minimumProjects: Int
+    var providers: Int
+    let minimumProviders: Int
+    var crossProviderLabels: Int
+    let minimumCrossProviderLabels: Int
+    var related: Int
+    var unrelated: Int
+    let evaluation: String
+    var ready: Bool
+    var blockedReason: String?
+
+    enum CodingKeys: String, CodingKey {
+        case labels, projects, providers, related, unrelated, evaluation, ready
+        case minimumLabels = "minimum_labels"
+        case minimumProjects = "minimum_projects"
+        case minimumProviders = "minimum_providers"
+        case crossProviderLabels = "cross_provider_labels"
+        case minimumCrossProviderLabels = "minimum_cross_provider_labels"
+        case blockedReason = "blocked_reason"
+    }
+}
+
+struct MatrixLinkFeatures: Decodable {
+    let similarity: Double
+    let sharedFile: Bool
+    let sharedMission: Bool
+    let sameModel: Bool
+    let crossProvider: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case similarity
+        case sharedFile = "shared_file"
+        case sharedMission = "shared_mission"
+        case sameModel = "same_model"
+        case crossProvider = "cross_provider"
+    }
+}
+
+struct MatrixLabelCandidate: Decodable, Identifiable {
+    let from: String
+    let to: String
+    let fromProject: String
+    let toProject: String
+    let fromProvider: String
+    let toProvider: String
+    let fromTitle: String?
+    let toTitle: String?
+    let features: MatrixLinkFeatures
+    let reasons: [String]
+
+    var id: String { from + "\u{1}" + to }
+
+    enum CodingKeys: String, CodingKey {
+        case from, to, features, reasons
+        case fromProject = "from_project"
+        case toProject = "to_project"
+        case fromProvider = "from_provider"
+        case toProvider = "to_provider"
+        case fromTitle = "from_title"
+        case toTitle = "to_title"
+    }
+}
+
+struct MatrixLabelQueueResponse: Decodable {
+    var corpus: MatrixLearningCorpus
+    var candidates: [MatrixLabelCandidate]
+}
+
+struct MatrixLabelRecordResponse: Decodable {
+    let recorded: Bool
+    let corpus: MatrixLearningCorpus
+}
+
+struct MatrixLabelingSheet: View {
+    var commandemPath: String?
+    @State private var corpus: MatrixLearningCorpus
+    @State private var candidates: [MatrixLabelCandidate]
+    @State private var saving = false
+    @State private var message: String?
+    @Environment(\.dismiss) private var dismiss
+
+    init(commandemPath: String?, initial: MatrixLabelQueueResponse) {
+        self.commandemPath = commandemPath
+        _corpus = State(initialValue: initial.corpus)
+        _candidates = State(initialValue: initial.candidates)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.lg) {
+            HStack {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Train Matrix relationships").font(.title3.bold())
+                    Text("Cardem stays excluded for the unseen transfer test.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+
+            progress
+
+            if let candidate = candidates.first {
+                candidateCard(candidate)
+                if let message {
+                    Text(message).font(.caption).foregroundStyle(.red)
+                }
+                HStack {
+                    Button("Skip") { candidates.removeFirst(); message = nil }
+                        .disabled(saving)
+                    Spacer()
+                    Button("Unrelated") { Task { await submit(candidate, related: false) } }
+                        .buttonStyle(.bordered).disabled(saving)
+                    Button("Related") { Task { await submit(candidate, related: true) } }
+                        .buttonStyle(.bordered).disabled(saving)
+                }
+            } else {
+                ContentUnavailableView("Queue reviewed", systemImage: "checkmark.circle",
+                                       description: Text("Reopen this sheet to sample the next diverse batch."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .padding(Space.lg)
+        .frame(minWidth: 660, idealWidth: 720, minHeight: 440, idealHeight: 500)
+    }
+
+    private var progress: some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            ProgressView(value: Double(corpus.labels), total: Double(corpus.minimumLabels))
+            HStack(spacing: Space.lg) {
+                metric("Labels", corpus.labels, corpus.minimumLabels)
+                metric("Projects", corpus.projects, corpus.minimumProjects)
+                metric("Providers", corpus.providers, corpus.minimumProviders)
+                metric("Cross-provider", corpus.crossProviderLabels, corpus.minimumCrossProviderLabels)
+                Spacer()
+                Text("related \(corpus.related) · unrelated \(corpus.unrelated)")
+                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func metric(_ name: String, _ value: Int, _ target: Int) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).font(.caption2).foregroundStyle(.secondary)
+            Text("\(value)/\(target)").font(.caption.monospacedDigit().bold())
+        }
+    }
+
+    private func candidateCard(_ candidate: MatrixLabelCandidate) -> some View {
+        VStack(alignment: .leading, spacing: Space.md) {
+            session(candidate.fromProject, candidate.fromProvider, candidate.fromTitle)
+            HStack(spacing: Space.sm) {
+                Rectangle().fill(.quaternary).frame(height: 1)
+                Text(String(format: "baseline %.2f", candidate.features.similarity))
+                    .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
+                Rectangle().fill(.quaternary).frame(height: 1)
+            }
+            session(candidate.toProject, candidate.toProvider, candidate.toTitle)
+            HStack(spacing: Space.xs) {
+                ForEach(candidate.reasons, id: \.self) { reason in
+                    Text(reason).font(.caption2)
+                        .padding(.horizontal, Space.sm).padding(.vertical, 3)
+                        .background(Color.accentColor.opacity(0.12), in: Capsule())
+                }
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Choose whether these conversations represent related work.")
+                    .font(.callout).foregroundStyle(.secondary)
+                Text("Related: the same task or a directly useful continuation. Unrelated: topical overlap or independent work.")
+                    .font(.caption).foregroundStyle(.tertiary)
+            }
+        }
+        .padding(Space.lg)
+        .themedSurface(.elevated, fallback: Color.secondary.opacity(0.06),
+                       in: RoundedRectangle(cornerRadius: Radius.md))
+    }
+
+    private func session(_ project: String, _ provider: String, _ title: String?) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text("\(project) · \(ChatAgentPrefs.label(provider))")
+                .font(.caption.bold()).foregroundStyle(.secondary)
+            Text(title?.isEmpty == false ? title! : "Untitled conversation")
+                .font(.body).lineLimit(3)
+        }
+    }
+
+    private func submit(_ candidate: MatrixLabelCandidate, related: Bool) async {
+        saving = true
+        message = nil
+        var args = ["sessions", "--graph", "--label", related ? "related" : "unrelated",
+                    "--from", candidate.from, "--to", candidate.to,
+                    "--score", String(candidate.features.similarity), "--json"]
+        if candidate.features.sharedFile { args.append("--shared-file") }
+        if candidate.features.sharedMission { args.append("--shared-mission") }
+        if candidate.features.sameModel { args.append("--same-model") }
+        if candidate.features.crossProvider { args.append("--cross-provider") }
+        let result = await CommandemExec.capture(commandemPath: commandemPath, args)
+        saving = false
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let response = try? JSONDecoder().decode(MatrixLabelRecordResponse.self, from: data),
+              response.recorded else {
+            message = result.combined.isEmpty ? "Couldn't save this judgment." :
+                result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            return
+        }
+        corpus = response.corpus
+        candidates.removeAll { $0.id == candidate.id }
     }
 }
