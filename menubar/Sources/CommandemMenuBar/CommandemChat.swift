@@ -539,6 +539,17 @@ final class CommandemChat {
     private var pendingTierResend = false
     private var pendingTierWire: String?
     private(set) var tierRoutingPending = false
+    /// Sends that arrived while a tier-routing decision was in flight, in
+    /// order. Routing is async (a `roles --json` round-trip), and the old
+    /// guard simply RETURNED -- silently discarding, e.g., the 2nd..nth
+    /// item of a restored-unsent auto-resend (2026-09-26, reproduced by
+    /// CodexModelSwitchIntegrationTests' harness). Drained in
+    /// finishTierRouting(); never dropped.
+    @ObservationIgnored private var tierRouteQueue: [TierQueuedSend] = []
+    struct TierQueuedSend {
+        let text: String; let images: [String]; let wire: String?
+        let roadmapRef: String?; let force: Bool
+    }
     private var tierSuperSession = false
     private var tierSessions: [String: String] = [:]
     @ObservationIgnored private var tierEstimateDraft = ""
@@ -1855,7 +1866,18 @@ final class CommandemChat {
     // cannot be restarted by a stale estimate.
     private func routeTierTurn(_ text: String, images: [String], wire: String?,
                                roadmapRef: String?, force: Bool) {
-        guard !tierRoutingPending, let args = lastStartArgs, let path = args.commandemPath else { return }
+        guard let args = lastStartArgs, let path = args.commandemPath else {
+            // No routing context: deliver on the current provider rather
+            // than discarding the message (was a bare `return`).
+            send(text, images: images, wire: wire, roadmapRef: roadmapRef,
+                 force: force, tierRouted: true)
+            return
+        }
+        guard !tierRoutingPending else {
+            tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
+                                                 roadmapRef: roadmapRef, force: force))
+            return
+        }
         // A private session cannot hop to another provider/session behind the
         // user's back. Strict routing is decided by the Data Use Gate; ordinary
         // Incognito stays in the one verified adapter it started with.
@@ -1868,9 +1890,12 @@ final class CommandemChat {
         let gen = generation
         Task { @MainActor [weak self] in
             guard let self else { return }
-            defer { self.tierRoutingPending = false }
+            defer { self.finishTierRouting() }
             let settings = await CommandemExec.capture(commandemPath: path, ["roles", "--json", args.project])
-            guard self.generation == gen else { return }
+            guard self.generation == gen else {
+                self.carryAcrossRestart(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                return
+            }
             guard settings.ok, let data = settings.output.data(using: .utf8),
                   let roles = try? JSONDecoder().decode(RolesSettingsPayload.self, from: data),
                   let superRow = roles.roles.first(where: { $0.role == "super" }),
@@ -1893,7 +1918,10 @@ final class CommandemChat {
                 tier = estimate.tier
             } else if self.tierSuperSession && floor != "off" {
                 let estimate = await CommandemExec.capture(commandemPath: path, ["complexity", "--json", "--", draft])
-                guard self.generation == gen else { return }
+                guard self.generation == gen else {
+                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                    return
+                }
                 if estimate.ok, let bytes = estimate.output.data(using: .utf8),
                    let parsed = try? JSONDecoder().decode(ComplexityEstimate.self, from: bytes) { tier = parsed.tier }
             }
@@ -1905,12 +1933,18 @@ final class CommandemChat {
             }
             if text == "Summon super", targetRole == "super" {
                 _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "escalate", args.project])
-                guard self.generation == gen else { return }
+                guard self.generation == gen else {
+                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                    return
+                }
             }
             let target = targetRole == "super" ? superRow : worker
             if targetRole == "worker" {
                 _ = await CommandemExec.capture(commandemPath: path, ["roles", "record-routing", "demote", args.project])
-                guard self.generation == gen else { return }
+                guard self.generation == gen else {
+                    self.carryAcrossRestart(draft, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
+                    return
+                }
                 self.tierDemotionText = "sent to worker (\(tier)); tap to insist on super"
                 self.tierDemotionDraft = draft
             } else {
@@ -1977,6 +2011,37 @@ final class CommandemChat {
     // marker already uses. The Commander summon uses it: the bubble shows what
     // the human typed ("@Commander do X"), the wire carries the subagent
     // delegation prompt (CommanderSummon.delegationPrompt).
+    /// Ends one routing decision and delivers queued sends in order. Each
+    /// send may start a NEW routing decision (which re-arms
+    /// tierRoutingPending synchronously), so the loop stops there and that
+    /// decision's own finish continues the drain.
+    private func finishTierRouting() {
+        tierRoutingPending = false
+        while !tierRoutingPending, !tierRouteQueue.isEmpty {
+            let next = tierRouteQueue.removeFirst()
+            send(next.text, images: next.images, wire: next.wire, roadmapRef: next.roadmapRef, force: next.force)
+        }
+    }
+
+    /// The chat restarted (generation changed) while a routing decision was
+    /// awaiting the CLI. The message was never delivered, so hand it to the
+    /// new session's `ready` drain -- the same slot a model switch uses --
+    /// instead of discarding it (the old `guard ... else { return }`).
+    private func carryAcrossRestart(_ text: String, images: [String], wire: String?,
+                                    roadmapRef: String?, force: Bool) {
+        ChatTrace.note("TIER-ROUTE-CARRIED \(traceProject) (restart during routing; delivered on ready)")
+        guard pendingResend == nil else {
+            tierRouteQueue.append(TierQueuedSend(text: text, images: images, wire: wire,
+                                                 roadmapRef: roadmapRef, force: force))
+            return
+        }
+        pendingResend = text
+        pendingResendRoadmapRef = roadmapRef
+        pendingTierResend = true
+        pendingTierWire = wire
+        pendingImages = images
+    }
+
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false) {
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
