@@ -154,6 +154,7 @@ protocol WebProcessHandle: AnyObject {
     func terminate()
 }
 
+@MainActor
 protocol WebProcessLauncher {
     /// Launch `commandem web --token-file <f> --allow-dispatch`. `onExit` is
     /// invoked (on the main actor) with the exit code when the process ends.
