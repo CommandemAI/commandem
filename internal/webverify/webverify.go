@@ -13,12 +13,17 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/webshot"
@@ -31,6 +36,7 @@ const (
 	maxDiagnostics    = 8
 	maxScreenshotSize = 12 << 20
 	maxProtocolFrame  = 20 << 20
+	maxEvidenceFiles  = 50
 )
 
 // Options controls one verification. Zero values choose bounded defaults.
@@ -41,6 +47,10 @@ type Options struct {
 	EvidencePrefix string
 	Width          int
 	Height         int
+	// AllowRemote permits an operator-authored non-loopback URL. It is off by
+	// default because the verified page is agent-authored and may itself make
+	// network requests outside the unattended worker's egress floor.
+	AllowRemote bool
 }
 
 // Diagnostic is a browser-side failure observed through the Runtime domain.
@@ -59,11 +69,21 @@ type Result struct {
 	Screenshot         string       `json:"screenshot,omitempty"`
 	Diagnostics        []Diagnostic `json:"diagnostics,omitempty"`
 	DiagnosticsOmitted int          `json:"diagnostics_omitted,omitempty"`
+	MeaningfulContent  bool         `json:"meaningful_content"`
+	NetworkScope       string       `json:"network_scope"`
+	Passed             bool         `json:"passed"`
 }
 
-// ValidateURL rejects anything other than an absolute HTTP(S) URL before an
-// unattended run starts.
+// ValidateURL applies the safe default: only a literal loopback address or
+// localhost may be verified. Use ValidateURLWithPolicy for an explicit remote
+// opt-in.
 func ValidateURL(raw string) error {
+	return ValidateURLWithPolicy(raw, false)
+}
+
+// ValidateURLWithPolicy rejects anything other than an absolute HTTP(S) URL
+// and keeps remote network access opt-in.
+func ValidateURLWithPolicy(raw string, allowRemote bool) error {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u == nil || u.Scheme == "" || u.Host == "" {
 		return errors.New("--verify-url requires an absolute http:// or https:// URL")
@@ -74,7 +94,19 @@ func ValidateURL(raw string) error {
 	if u.User != nil {
 		return errors.New("--verify-url refuses credentials embedded in the URL")
 	}
+	if !allowRemote && !isLoopbackHost(u.Hostname()) {
+		return errors.New("--verify-url defaults to loopback; use --allow-remote-verify-url to verify a remote host")
+	}
 	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if host == "localhost" {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 // DisplayURL removes query and fragment values before a verifier URL reaches
@@ -102,7 +134,11 @@ func Verify(ctx context.Context, raw string, opts Options) (Result, error) {
 	var result Result
 	raw = strings.TrimSpace(raw)
 	result.RequestedURL = DisplayURL(raw)
-	if err := ValidateURL(raw); err != nil {
+	result.NetworkScope = "loopback"
+	if opts.AllowRemote {
+		result.NetworkScope = "remote"
+	}
+	if err := ValidateURLWithPolicy(raw, opts.AllowRemote); err != nil {
 		return result, err
 	}
 	timeout := opts.Timeout
@@ -117,7 +153,12 @@ func Verify(ctx context.Context, raw string, opts Options) (Result, error) {
 		return result, fmt.Errorf("browser verify: build liveness request: %w", err)
 	}
 	req.Header.Set("User-Agent", "commandem-browser-verify/1")
-	resp, err := (&http.Client{}).Do(req)
+	// A redirect is a new navigation authority. Refuse it rather than letting
+	// an apparently local verification silently become remote.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}}
+	resp, err := client.Do(req)
 	if err != nil {
 		message := strings.ReplaceAll(err.Error(), raw, DisplayURL(raw))
 		return result, fmt.Errorf("browser verify: liveness request for %s: %s", DisplayURL(raw), clip(message, 1000))
@@ -138,9 +179,10 @@ func Verify(ctx context.Context, raw string, opts Options) (Result, error) {
 	if err != nil {
 		return result, err
 	}
-	diagnostics, omitted, err := inspectChrome(ctx, chrome, navigationURL, shot, opts)
+	diagnostics, omitted, meaningful, err := inspectChrome(ctx, chrome, navigationURL, shot, opts)
 	result.Diagnostics = diagnostics
 	result.DiagnosticsOmitted = omitted
+	result.MeaningfulContent = meaningful
 	if info, statErr := os.Stat(shot); statErr == nil && info.Size() > 0 {
 		result.Screenshot = shot
 	} else {
@@ -152,6 +194,10 @@ func Verify(ctx context.Context, raw string, opts Options) (Result, error) {
 	if len(diagnostics) > 0 || omitted > 0 {
 		return result, fmt.Errorf("browser verify: page emitted %d JavaScript error(s)", len(diagnostics)+omitted)
 	}
+	if !meaningful {
+		return result, errors.New("browser verify: page rendered no meaningful content")
+	}
+	result.Passed = true
 	return result, nil
 }
 
@@ -163,6 +209,7 @@ func evidencePath(opts Options) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", fmt.Errorf("browser verify: create evidence directory: %w", err)
 	}
+	pruneEvidence(dir, maxEvidenceFiles-1)
 	prefix := safePrefix(opts.EvidencePrefix)
 	if prefix == "" {
 		prefix = "page"
@@ -176,6 +223,37 @@ func evidencePath(opts Options) (string, error) {
 		return "", fmt.Errorf("browser verify: close evidence path: %w", err)
 	}
 	return path, nil
+}
+
+func pruneEvidence(dir string, keep int) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	type artifact struct {
+		path string
+		when time.Time
+	}
+	var artifacts []artifact
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(strings.ToLower(entry.Name()), ".png") {
+			continue
+		}
+		info, err := entry.Info()
+		if err == nil {
+			artifacts = append(artifacts, artifact{path: filepath.Join(dir, entry.Name()), when: info.ModTime()})
+		}
+	}
+	sort.Slice(artifacts, func(i, j int) bool { return artifacts[i].when.After(artifacts[j].when) })
+	if keep < 0 {
+		keep = 0
+	}
+	if len(artifacts) <= keep {
+		return
+	}
+	for _, artifact := range artifacts[keep:] {
+		_ = os.Remove(artifact.path)
+	}
 }
 
 func safePrefix(s string) string {
@@ -261,47 +339,47 @@ func (c *protocolClient) call(sessionID, method string, params any, dst any) err
 	}
 }
 
-func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) ([]Diagnostic, int, error) {
+func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) ([]Diagnostic, int, bool, error) {
 	profile, err := os.MkdirTemp("", "commandem-browser-verify-")
 	if err != nil {
-		return nil, 0, fmt.Errorf("browser verify: temp profile: %w", err)
+		return nil, 0, false, fmt.Errorf("browser verify: temp profile: %w", err)
 	}
 	defer os.RemoveAll(profile)
 
 	toChildR, toChildW, err := os.Pipe()
 	if err != nil {
-		return nil, 0, fmt.Errorf("browser verify: open DevTools input: %w", err)
+		return nil, 0, false, fmt.Errorf("browser verify: open DevTools input: %w", err)
 	}
 	fromChildR, fromChildW, err := os.Pipe()
 	if err != nil {
 		_ = toChildR.Close()
 		_ = toChildW.Close()
-		return nil, 0, fmt.Errorf("browser verify: open DevTools output: %w", err)
+		return nil, 0, false, fmt.Errorf("browser verify: open DevTools output: %w", err)
 	}
 	defer toChildW.Close()
 	defer fromChildR.Close()
 
-	cmd := exec.CommandContext(ctx, chrome,
-		"--headless=new", "--disable-gpu", "--no-sandbox", "--disable-dev-shm-usage",
-		"--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
-		"--disable-background-networking", "--disable-component-update", "--disable-sync",
-		"--metrics-recording-only", "--user-data-dir="+profile, "--remote-debugging-pipe", "about:blank")
+	args := chromeArguments(profile, opts)
+	cmd := exec.CommandContext(ctx, chrome, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.ExtraFiles = []*os.File{toChildR, fromChildW} // child fd 3 reads, fd 4 writes
 	stderr := &boundedBuffer{limit: 4 << 10}
 	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
-		return nil, 0, fmt.Errorf("browser verify: start Chrome: %w", err)
+		return nil, 0, false, fmt.Errorf("browser verify: start Chrome: %w", err)
 	}
 	_ = toChildR.Close()
 	_ = fromChildW.Close()
 	defer func() {
-		_ = cmd.Process.Kill()
+		// Chrome fans out helper processes. Kill the process group so a timeout
+		// cannot leave an untracked renderer or network process behind.
+		_ = syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 		_ = cmd.Wait()
 	}()
 
 	messages := make(chan protocolMessage, 32)
 	readErrors := make(chan error, 1)
-	go readProtocol(fromChildR, messages, readErrors)
+	go readProtocol(ctx, fromChildR, messages, readErrors)
 
 	var diagnostics []Diagnostic
 	omitted := 0
@@ -333,21 +411,21 @@ func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) 
 		TargetID string `json:"targetId"`
 	}
 	if err := client.call("", "Target.createTarget", map[string]any{"url": "about:blank"}, &created); err != nil {
-		return nil, 0, withChromeLog(err, stderr.String())
+		return nil, 0, false, withChromeLog(err, stderr.String())
 	}
 	var attached struct {
 		SessionID string `json:"sessionId"`
 	}
 	if err := client.call("", "Target.attachToTarget", map[string]any{"targetId": created.TargetID, "flatten": true}, &attached); err != nil {
-		return nil, 0, withChromeLog(err, stderr.String())
+		return nil, 0, false, withChromeLog(err, stderr.String())
 	}
 	for _, method := range []string{"Runtime.enable", "Page.enable"} {
 		if err := client.call(attached.SessionID, method, nil, nil); err != nil {
-			return nil, 0, withChromeLog(err, stderr.String())
+			return nil, 0, false, withChromeLog(err, stderr.String())
 		}
 	}
 	if err := client.call(attached.SessionID, "Page.setLifecycleEventsEnabled", map[string]any{"enabled": true}, nil); err != nil {
-		return nil, 0, withChromeLog(err, stderr.String())
+		return nil, 0, false, withChromeLog(err, stderr.String())
 	}
 	w, h := opts.Width, opts.Height
 	if w <= 0 {
@@ -359,7 +437,7 @@ func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) 
 	if err := client.call(attached.SessionID, "Emulation.setDeviceMetricsOverride", map[string]any{
 		"width": w, "height": h, "deviceScaleFactor": 1, "mobile": false,
 	}, nil); err != nil {
-		return nil, 0, withChromeLog(err, stderr.String())
+		return nil, 0, false, withChromeLog(err, stderr.String())
 	}
 	collect = true
 	var navigation struct {
@@ -367,43 +445,75 @@ func inspectChrome(ctx context.Context, chrome, raw, shot string, opts Options) 
 		LoaderID  string `json:"loaderId"`
 	}
 	if err := client.call(attached.SessionID, "Page.navigate", map[string]any{"url": raw}, &navigation); err != nil {
-		return diagnostics, omitted, withChromeLog(err, stderr.String())
+		return diagnostics, omitted, false, withChromeLog(err, stderr.String())
 	}
 	if navigation.ErrorText != "" {
-		return diagnostics, omitted, fmt.Errorf("browser verify: Chrome navigation failed: %s", clip(navigation.ErrorText, maxDiagnosticLen))
+		return diagnostics, omitted, false, fmt.Errorf("browser verify: Chrome navigation failed: %s", clip(navigation.ErrorText, maxDiagnosticLen))
 	}
 	if navigation.LoaderID == "" {
-		return diagnostics, omitted, errors.New("browser verify: Chrome navigation returned no document loader")
+		return diagnostics, omitted, false, errors.New("browser verify: Chrome navigation returned no document loader")
 	}
 	if err := waitForLoad(client, navigation.LoaderID, loaded); err != nil {
-		return diagnostics, omitted, withChromeLog(err, stderr.String())
+		return diagnostics, omitted, false, withChromeLog(err, stderr.String())
 	}
 	settle := opts.Settle
 	if settle <= 0 {
 		settle = defaultSettle
 	}
 	if err := collectFor(client, settle); err != nil {
-		return diagnostics, omitted, withChromeLog(err, stderr.String())
+		return diagnostics, omitted, false, withChromeLog(err, stderr.String())
 	}
+	var content struct {
+		Result struct {
+			Value bool `json:"value"`
+		} `json:"result"`
+	}
+	const meaningfulExpression = `(() => { const b = document.body; if (!b) return false; if ((b.innerText || '').trim().length > 0) return true; return !!b.querySelector('img,svg,canvas,video,audio,input,button,select,textarea'); })()`
+	if err := client.call(attached.SessionID, "Runtime.evaluate", map[string]any{
+		"expression": meaningfulExpression, "returnByValue": true,
+	}, &content); err != nil {
+		return diagnostics, omitted, false, withChromeLog(err, stderr.String())
+	}
+	meaningful := content.Result.Value
 	var capture struct {
 		Data string `json:"data"`
 	}
 	if err := client.call(attached.SessionID, "Page.captureScreenshot", map[string]any{
 		"format": "png", "fromSurface": true, "captureBeyondViewport": false,
 	}, &capture); err != nil {
-		return diagnostics, omitted, withChromeLog(err, stderr.String())
+		return diagnostics, omitted, meaningful, withChromeLog(err, stderr.String())
 	}
 	data, err := base64.StdEncoding.DecodeString(capture.Data)
 	if err != nil {
-		return diagnostics, omitted, fmt.Errorf("browser verify: decode screenshot: %w", err)
+		return diagnostics, omitted, meaningful, fmt.Errorf("browser verify: decode screenshot: %w", err)
 	}
 	if len(data) == 0 || len(data) > maxScreenshotSize || !bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")) {
-		return diagnostics, omitted, fmt.Errorf("browser verify: invalid screenshot payload (%d bytes)", len(data))
+		return diagnostics, omitted, meaningful, fmt.Errorf("browser verify: invalid screenshot payload (%d bytes)", len(data))
 	}
 	if err := os.WriteFile(shot, data, 0o600); err != nil {
-		return diagnostics, omitted, fmt.Errorf("browser verify: write screenshot: %w", err)
+		return diagnostics, omitted, meaningful, fmt.Errorf("browser verify: write screenshot: %w", err)
 	}
-	return diagnostics, omitted, nil
+	return diagnostics, omitted, meaningful, nil
+}
+
+func chromeArguments(profile string, opts Options) []string {
+	args := []string{
+		"--headless=new", "--disable-gpu", "--disable-dev-shm-usage",
+		"--hide-scrollbars", "--no-first-run", "--no-default-browser-check",
+		"--disable-background-networking", "--disable-component-update", "--disable-sync",
+		"--metrics-recording-only", "--user-data-dir=" + profile, "--remote-debugging-pipe",
+	}
+	if !opts.AllowRemote {
+		args = append(args, "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost, EXCLUDE 127.0.0.1, EXCLUDE ::1")
+	}
+	// Chrome's process sandbox works normally on macOS. Some Linux CI/root
+	// environments still require the legacy escape hatch; never weaken the
+	// production platform for their sake.
+	if runtime.GOOS != "darwin" {
+		args = append(args, "--no-sandbox")
+	}
+	args = append(args, "about:blank")
+	return args
 }
 
 func waitForLoad(client *protocolClient, loaderID string, loaded map[string]bool) error {
@@ -437,20 +547,30 @@ func collectFor(client *protocolClient, duration time.Duration) error {
 	}
 }
 
-func readProtocol(r io.Reader, out chan<- protocolMessage, errs chan<- error) {
+func readProtocol(ctx context.Context, r io.Reader, out chan<- protocolMessage, errs chan<- error) {
 	reader := bufio.NewReader(r)
 	for {
 		frame, err := readFrame(reader, maxProtocolFrame)
 		if err != nil {
-			errs <- err
+			select {
+			case errs <- err:
+			case <-ctx.Done():
+			}
 			return
 		}
 		var msg protocolMessage
 		if err := json.Unmarshal(frame, &msg); err != nil {
-			errs <- fmt.Errorf("malformed DevTools message: %w", err)
+			select {
+			case errs <- fmt.Errorf("malformed DevTools message: %w", err):
+			case <-ctx.Done():
+			}
 			return
 		}
-		out <- msg
+		select {
+		case out <- msg:
+		case <-ctx.Done():
+			return
+		}
 	}
 }
 
@@ -548,6 +668,9 @@ func FormatResult(result Result, verifyErr error) string {
 	}
 	if result.StatusCode != 0 {
 		fmt.Fprintf(&b, "\nHTTP status: %d", result.StatusCode)
+	}
+	if result.NetworkScope != "" {
+		fmt.Fprintf(&b, "\nnetwork scope: %s", result.NetworkScope)
 	}
 	if result.Screenshot != "" {
 		fmt.Fprintf(&b, "\nscreenshot: %s", result.Screenshot)

@@ -68,6 +68,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	readOnly, _ := cmd.Flags().GetBool("read-only")
 	verifyCmd, _ := cmd.Flags().GetString("verify")
 	verifyURL, _ := cmd.Flags().GetString("verify-url")
+	allowRemoteVerifyURL, _ := cmd.Flags().GetBool("allow-remote-verify-url")
 	pristineTests, _ := cmd.Flags().GetBool("pristine-tests")
 	verifyGuardOn, _ := cmd.Flags().GetBool("verify-guard")
 	reviewerPrompt, _ := cmd.Flags().GetString("reviewer-prompt")
@@ -192,11 +193,22 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	if verifyURL != "" {
-		if err := webverify.ValidateURL(verifyURL); err != nil {
+		if useSandbox {
+			fmt.Fprintln(os.Stderr, "commandem: --verify-url cannot run with --sandbox: browser verification runs outside the worker sandbox; use a shell verifier inside the sandbox instead.")
+			return 2
+		}
+		if err := webverify.ValidateURLWithPolicy(verifyURL, allowRemoteVerifyURL); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 			return 2
 		}
-		fmt.Fprintf(os.Stderr, "commandem: browser verification -> %s; requires HTTP 2xx, no JavaScript exceptions/console.error, and records a fresh-profile screenshot.\n", webverify.DisplayURL(verifyURL))
+		scope := "loopback-only"
+		if allowRemoteVerifyURL {
+			scope = "REMOTE NETWORK OPT-IN"
+		}
+		fmt.Fprintf(os.Stderr, "commandem: browser verification -> %s (%s); requires HTTP 2xx, meaningful rendered content, no redirects, no JavaScript exceptions/console.error, and records a fresh-profile screenshot.\n", webverify.DisplayURL(verifyURL), scope)
+	} else if allowRemoteVerifyURL {
+		fmt.Fprintln(os.Stderr, "commandem: --allow-remote-verify-url requires --verify-url.")
+		return 2
 	}
 	if readOnly && autoMerge {
 		fmt.Fprintln(os.Stderr, "commandem: --read-only and --auto-merge conflict: an inspection-only run never merges a branch.")
@@ -266,7 +278,11 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			gates = append(gates, "shell:"+verifyCmd)
 		}
 		if verifyURL != "" {
-			gates = append(gates, "browser:"+webverify.DisplayURL(verifyURL))
+			scope := "loopback"
+			if allowRemoteVerifyURL {
+				scope = "remote"
+			}
+			gates = append(gates, "browser:"+webverify.DisplayURL(verifyURL)+" ["+scope+"]")
 		}
 		done = "AUTOPILOT_DONE+verify(" + strings.Join(gates, "; ") + ")"
 	}
@@ -509,63 +525,65 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	// --worktree it verifies the isolated branch.
 	if verifyCmd != "" || verifyURL != "" {
 		hooks.Verify = func() (bool, string) {
-			var evidence []string
-			recordGate := func(ok bool, detail string) (bool, string) {
-				result := "failed"
-				if ok {
-					result = "passed"
-				}
-				lastGateEvidence = fmt.Sprintf("result: %s\n%s", result, strings.Join(evidence, "\n\n"))
-				return ok, detail
-			}
+			var gates []func() completionGateResult
 			if verifyCmd != "" {
-				// Score the code, not the scorer: revert any test the run edited
-				// before the check runs (no-op unless --pristine-tests).
-				restorePristineTests()
-				c := gateCommand(ctx, runDir, verifyCmd)
-				out, err := c.CombinedOutput()
-				shellDetail := fmt.Sprintf("shell command: %s\noutput:\n%s", verifyCmd, string(out))
-				evidence = append(evidence, shellDetail)
-				if err != nil {
-					return recordGate(false, shellDetail)
-				}
-				// The shell command passed, but a worker that controls the artifact
-				// may have gamed the scorer. Keep the existing guard unchanged.
-				if verifyGuardOn {
-					findings := verifyGuardFindings(ctx, runDir)
-					for _, f := range findings {
-						if f.Kind == verifyguard.KindNaNReturn || f.Kind == verifyguard.KindTestAdded {
-							fmt.Fprintf(os.Stderr, "commandem: verify note: %s in %s (advisory)\n", f.Kind, f.File)
+				gates = append(gates, func() completionGateResult {
+					// Score the code, not the scorer: revert any test the run edited
+					// before the check runs (no-op unless --pristine-tests).
+					restorePristineTests()
+					c := gateCommand(ctx, runDir, verifyCmd)
+					out, err := c.CombinedOutput()
+					shellDetail := fmt.Sprintf("shell command: %s\noutput:\n%s", verifyCmd, string(out))
+					if err != nil {
+						return completionGateResult{Evidence: shellDetail, Feedback: shellDetail}
+					}
+					// The shell command passed, but a worker that controls the artifact
+					// may have gamed the scorer. Keep the existing guard unchanged.
+					if verifyGuardOn {
+						findings := verifyGuardFindings(ctx, runDir)
+						for _, f := range findings {
+							if f.Kind == verifyguard.KindNaNReturn || f.Kind == verifyguard.KindTestAdded {
+								fmt.Fprintf(os.Stderr, "commandem: verify note: %s in %s (advisory)\n", f.Kind, f.File)
+							}
+						}
+						if severe := verifyguard.Severe(findings); len(severe) > 0 {
+							var b strings.Builder
+							b.WriteString("verification PASSED but the verifier was SUBVERTED -- this is not an acceptable solution:\n")
+							for _, f := range severe {
+								fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
+							}
+							b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
+							detail := shellDetail + "\n\n" + b.String()
+							return completionGateResult{Evidence: detail, Feedback: b.String()}
 						}
 					}
-					if severe := verifyguard.Severe(findings); len(severe) > 0 {
-						var b strings.Builder
-						b.WriteString("verification PASSED but the verifier was SUBVERTED -- this is not an acceptable solution:\n")
-						for _, f := range severe {
-							fmt.Fprintf(&b, "  - [%s] %s: %s\n", f.Kind, f.File, f.Detail)
-						}
-						b.WriteString("Fix the real code so the tests pass legitimately; do not game the verifier.")
-						evidence = append(evidence, b.String())
-						return recordGate(false, b.String())
-					}
-				}
+					return completionGateResult{Passed: true, Evidence: shellDetail}
+				})
 			}
 			if verifyURL != "" {
-				browserResult, browserErr := webverify.Verify(ctx, verifyURL, webverify.Options{
-					EvidenceDir: support.Path("browser-verify"), EvidencePrefix: cfg.Name,
+				gates = append(gates, func() completionGateResult {
+					browserResult, browserErr := webverify.Verify(ctx, verifyURL, webverify.Options{
+						EvidenceDir: support.Path("browser-verify"), EvidencePrefix: cfg.Name,
+						AllowRemote: allowRemoteVerifyURL,
+					})
+					browserDetail := webverify.FormatResult(browserResult, browserErr)
+					lastBrowserVerification = &agents.BrowserVerificationReceipt{
+						URL: browserResult.FinalURL, StatusCode: browserResult.StatusCode,
+						Screenshot:   browserResult.Screenshot,
+						Errors:       len(browserResult.Diagnostics) + browserResult.DiagnosticsOmitted,
+						Passed:       browserErr == nil,
+						NetworkScope: browserResult.NetworkScope,
+					}
+					return completionGateResult{Passed: browserErr == nil, Evidence: browserDetail, Feedback: browserDetail}
 				})
-				browserDetail := webverify.FormatResult(browserResult, browserErr)
-				evidence = append(evidence, browserDetail)
-				lastBrowserVerification = &agents.BrowserVerificationReceipt{
-					URL: browserResult.FinalURL, StatusCode: browserResult.StatusCode,
-					Screenshot: browserResult.Screenshot,
-					Errors:     len(browserResult.Diagnostics) + browserResult.DiagnosticsOmitted,
-				}
-				if browserErr != nil {
-					return recordGate(false, browserDetail)
-				}
 			}
-			return recordGate(true, strings.Join(evidence, "\n\n"))
+			result := composeCompletionGates(gates...)
+			status := "failed"
+			if result.Passed {
+				status = "passed"
+			}
+			lastGateEvidence = fmt.Sprintf("result: %s\n%s", status, result.Evidence)
+			return result.Passed, result.Feedback
 		}
 	}
 	// --reviewer-prompt: an LLM agent reviews the model's final output and may
