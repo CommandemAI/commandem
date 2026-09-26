@@ -13,9 +13,9 @@ uses OpenAI-compatible profiles for bounded eval/review/suggest calls.
 
 The original gap was observable in the storage contract: profiles were absent
 from interactive chat, Settings, per-project routing, streaming, and the shared
-tool-permission layer. Credentials, Settings, streaming chat, and routing plus
-portable bundles now ship. The remaining product gaps are shared tool
-permissions and protocol-specific Anthropic/Gemini transports.
+tool-permission layer. Credentials, Settings, streaming chat, routing,
+portable bundles, and protocol-specific Anthropic/Gemini transports now ship.
+The remaining product gap is the shared tool-permission boundary.
 
 ## Product boundary
 
@@ -74,9 +74,12 @@ durable session identifier.
   or environment variables without rejecting the imported profile.
 - Slice 4 remains closed: API tool calls are surfaced as unsupported and never
   executed outside Commandem's permission broker.
-- Slice 6 remains closed for Anthropic and Gemini. Their profiles can be stored
-  and moved, but selection fails explicitly until their fixtures and transports
-  exist.
+- Slice 6 is complete. Anthropic Messages and Gemini GenerateContent profiles
+  translate system/history roles, stream text and thinking, report usage, use
+  their native auth headers, discover models, and support the Settings
+  connection probe. Protocol error bodies are never surfaced. Native tool-use
+  and function-call events are detected and refused at the same closed shared-
+  permission boundary as OpenAI-compatible profiles.
 
 ## Verification and claim boundary
 

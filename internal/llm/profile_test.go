@@ -84,8 +84,8 @@ func TestProfileConfiguredResolution(t *testing.T) {
 	if err := provider.Save(p); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Resolve("profile:Fixture"); err == nil {
-		t.Fatal("unsupported family accepted")
+	if selected, err := Resolve("profile:Fixture"); err != nil || selected.Name() != "profile:Fixture" {
+		t.Fatalf("Anthropic profile resolution = %v, %v", selected, err)
 	}
 }
 

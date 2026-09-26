@@ -215,9 +215,6 @@ func request(ctx context.Context, p Profile, method, suffix string, body []byte)
 	if err := p.Validate(); err != nil {
 		return nil, err
 	}
-	if p.Family != "openai-compatible" {
-		return nil, errors.New("this operation currently supports only openai-compatible profiles")
-	}
 	key, err := Credential(p)
 	if err != nil {
 		return nil, err
@@ -226,13 +223,8 @@ func request(ctx context.Context, p Profile, method, suffix string, body []byte)
 	if err != nil {
 		return nil, errors.New("cannot construct provider request")
 	}
-	for k, v := range p.Headers {
-		req.Header.Set(k, v)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	if key != "" {
-		req.Header.Set("Authorization", "Bearer "+key)
-	}
+	applyProfileRequestHeaders(req, p, key)
+	req.Header.Set("Accept", "application/json")
 	client := &http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -260,20 +252,38 @@ func Discover(p Profile) (Profile, error) {
 	if err != nil {
 		return p, err
 	}
-	var r struct {
-		Data []struct {
-			ID string `json:"id"`
-		} `json:"data"`
-	}
-	if json.Unmarshal(b, &r) != nil || r.Data == nil {
-		return p, errors.New("invalid provider models response")
+	var ids []string
+	if p.Family == "gemini" {
+		var r struct {
+			Models []struct {
+				Name string `json:"name"`
+			} `json:"models"`
+		}
+		if json.Unmarshal(b, &r) != nil || r.Models == nil {
+			return p, errors.New("invalid Gemini models response")
+		}
+		for _, model := range r.Models {
+			ids = append(ids, strings.TrimPrefix(model.Name, "models/"))
+		}
+	} else {
+		var r struct {
+			Data []struct {
+				ID string `json:"id"`
+			} `json:"data"`
+		}
+		if json.Unmarshal(b, &r) != nil || r.Data == nil {
+			return p, errors.New("invalid provider models response")
+		}
+		for _, model := range r.Data {
+			ids = append(ids, model.ID)
+		}
 	}
 	p.Models = []string{}
 	seen := map[string]bool{}
-	for _, m := range r.Data {
-		if m.ID != "" && !seen[m.ID] {
-			p.Models = append(p.Models, m.ID)
-			seen[m.ID] = true
+	for _, id := range ids {
+		if id != "" && !seen[id] {
+			p.Models = append(p.Models, id)
+			seen[id] = true
 		}
 	}
 	sort.Strings(p.Models)
@@ -287,6 +297,14 @@ func Discover(p Profile) (Profile, error) {
 func Complete(ctx context.Context, p Profile, prompt string, maxTokens int) (string, error) {
 	if p.DefaultModel == "" {
 		return "", errors.New("profile has no default_model; run provider discover or set --default-model")
+	}
+	if p.Family != "openai-compatible" {
+		result, err := streamChat(ctx, p, p.DefaultModel,
+			[]ChatMessage{{Role: "user", Content: prompt}}, maxTokens, nil)
+		if err != nil {
+			return "", err
+		}
+		return result.Text, nil
 	}
 	body, _ := json.Marshal(map[string]any{"model": p.DefaultModel, "max_tokens": maxTokens, "messages": []map[string]string{{"role": "user", "content": prompt}}})
 	b, err := request(ctx, p, http.MethodPost, "/chat/completions", body)

@@ -2,7 +2,6 @@ package llm
 
 import (
 	"context"
-	"fmt"
 	"os"
 
 	"github.com/Scarcrux/commandem/internal/provider"
@@ -21,9 +20,6 @@ func resolveProfile(name string) (Provider, error) {
 	p, err := provider.Get(name)
 	if err != nil {
 		return nil, err
-	}
-	if p.Family != "openai-compatible" {
-		return nil, fmt.Errorf("profile %q: only openai-compatible is supported by the local adapter", name)
 	}
 	return profileProvider{p}, nil
 }
