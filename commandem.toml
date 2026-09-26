@@ -8778,4 +8778,36 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Verify one signed release candidate on real Windows hardware or a dedicated native host"
+
+[[mission]]
+  id = "m-bcbdd7de"
+  title = "WSL2 validation pass for the launch plan"
+  status = "later"
+  note = "Trigger: the launch plan targets macOS + Linux/Unix power users, deferring Windows -- but Windows power devs running agent CLIs largely already work inside WSL2, which IS Linux under the hood. Evidence: GOOS=linux go build ./... already succeeds and the OS-split logic (internal/actions, notify, launchd->systemd) is unit-tested, but nothing has verified running INSIDE WSL2 specifically, where systemd availability, notify-send, xdg-open, and clipboard interop behave differently from a bare Linux box. Plan: run add/status/health/doctor/search/autopilot/queue end to end inside a real WSL2 Ubuntu instance; fix or explicitly document the smallest set of gaps found (wslview for browser open, systemd user-unit availability, clipboard). If this passes cleanly it converts the funding ask from 'port to Windows' (expensive: file locks, Job Objects, signals, AppContainer, a new GUI since the shell is SwiftUI) to 'polish native Windows' -- a materially smaller, more fundable claim, and complementary to mission 586's separate native-shell prototype."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+[[mission]]
+  id = "m-f97a1b20"
+  title = "Linux sandbox parity for autopilot --sandbox"
+  status = "later"
+  note = "Trigger: the trust/sovereignty pitch depends on the kernel-enforced sandbox (autopilot --sandbox), which is macOS-only today (sandbox-exec seatbelt); the launch plan makes Linux a first-class target, so this safety claim needs to hold there too, not be silently absent. Evidence: internal/sandbox/sandbox.go's two profiles (LoopbackOnlyProfile for network, WriteConfinedProfile for filesystem) are both macOS-only by construction; on Linux a plugin's network=false today only fails closed via a logged POLARIS_NO_SANDBOX override, not a real sandbox (known-limitations.md). Plan: bubblewrap (bwrap) is the pragmatic MVP, shelled the same way sandbox-exec already is (Flatpak's own sandbox foundation) -- covers filesystem write confinement (--ro-bind / / --bind <allow> <allow>) and full network isolation (--unshare-net) in one tool. A full netns has no loopback by default, so the egress proxy needs a Linux-specific transport: configure lo inside the new netns, or switch to a Unix domain socket the confined process reaches via a bind-mounted path -- cleaner, avoids the loopback question entirely. Landlock (kernel-native, no external binary) is the principled long-term answer but has newer/uneven distro support and no Go stdlib bindings; scope it as a stated follow-up, not this pass."
+  campaign = "Make unattended execution provably safe"
+  issue = 0
+
+[[mission]]
+  id = "m-9d70d143"
+  title = "Make the test suite green on Linux, unblocking per-push CI"
+  status = "later"
+  note = "Trigger: ci.yml's own comment defers the push: trigger 'after the Linux test portability gap is closed' -- several tests are macOS-only and red on ubuntu-latest regardless of the change under test, which is noise, not signal, on a solo trunk-based repo. Evidence: sandbox_behavior_test.go already has the RIGHT pattern (t.Skip(\"sandbox-exec is macOS-only\") gated on runtime.GOOS), but it is not yet known how many OTHER tests instead fail outright on Linux rather than skip cleanly -- that inventory has never been run. Plan: run go test ./... on a real Linux host, inventory every failure (skip-worthy vs a real gap), gate the skip-worthy ones behind the same GOOS-checked t.Skip convention, get a fully green ubuntu-latest run, then re-add push: to ci.yml -- closing the exact precondition the workflow's own comment names."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+[[mission]]
+  id = "m-b742584a"
+  title = "Refresh the platform-support matrix for the launch"
+  status = "later"
+  note = "Trigger: the launch plan is macOS + Linux/Unix power users first; the README's Platform support section (accurate as far as it goes) predates autopilot --sandbox, Touch ID CapBroker, and the cross-agent guardrail-parity nuance already stated in known-limitations.md, so a power dev evaluating the trust story on Linux can't tell from the README alone which SAFETY properties hold there vs macOS. Evidence: README.md's Platform support section covers only the dispatch/notify/launchd verb-level Mac-vs-Linux split; it is silent on sandboxed autopilot, plugin network confinement, and Touch ID -- all real, all macOS-only today, all already documented elsewhere in the repo but not surfaced where a prospective user looks first. Plan: fold known-limitations.md's platform-relevant facts into README's own matrix as one section (not two sources of truth that can drift), add an explicit safety-properties-per-platform row, and add the WSL2 line once that validation pass completes. Depends informally on the WSL2 and Linux-sandbox missions for full accuracy, not blocked by them (the merge-and-clarify work can start now)."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
 # <<< commandem roadmap <<<
