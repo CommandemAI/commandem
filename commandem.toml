@@ -9205,6 +9205,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Instrument provider-neutral chat turn latency and retry/hold outcomes after Mission 571 owner review"
+    done = true
 
   [[mission.task]]
     title = "Reuse Mission 600 suggestion events; add notification, voice, and release-attributed responsiveness lifecycles"
@@ -9230,4 +9231,12 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 (Claude, 571 lane): Task 3's chat-family emit calls landed as b924b2d6 -- eleven observation-only seams in CommandemChat.swift per the design's hook map, driven by ChatInteractionEvidenceTests (6) against a temp journal: eligible->held with one stable turn id; a held retry keeps the id at attempt 2 through the ready drain and re-queue; history stages carry counts only; incognito writes nothing; space-bearing project names tokenized. Attribution: provider from hello, model from the session event (resolved), requested model/effort from the start args -- no resolved-effort signal reaches the app. Live evidence pending the owner's next app relaunch (the running build predates b924b2d6); commandem metrics reports chat as no_data until then."
     at = "2026-09-27T19:03:17Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 provider-neutral approval evidence landed as 003a9993. Trigger/evidence: approval timing and source disappeared when pending cards resolved, so earlier physical-device tests could not distinguish an actual phone tap from a timeout race. Mechanism/change: every Claude, Codex, Gemini, local, and API approval now emits content-free requested, presented, resolved, timeout, policy, and standing-grant-reuse events into the shared 0600 capped journal; macOS surfaces, CLI, web API, and paired iOS carry categorical decision sources. Profile identity uses a cross-process HMAC pseudonym with create-once salt; Incognito emits nothing; queue and write loss surface as capture_error instead of silently improving rates. Effect: commandem metrics reports request-to-resolution latency, timeout rate, same-action recurrence, source, scope reuse, and dropped evidence; Replay joins only exact session/run identity. Verification: independent reviewer verdict LAND; go test ./..., go vet ./..., go build ./..., race/concurrency stress, iOS 56/56, focused privacy/source tests, and the full 1,774-test Swift gate passed. Confidence: high for provider-neutral approval instrumentation and privacy. Task 2 stays open because paired-device mobile lifecycle evidence is still required."
+    at = "2026-09-27T20:09:55Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 3 live closure evidence after relaunch: commandem metrics --family chat --json reports chat observed with 209 unique events across 141 lifecycles, stages eligible, held, history, and provider_ready, producer macos_app, with 0 duplicate and 0 invalid rows. This proves the installed producer is writing the shared journal and the Go reader projects it. It does not yet claim submitted-to-first-output or completion latency coverage because those stages have not appeared in the sampled live corpus; the coverage report exposes that absence rather than inferring it."
+    at = "2026-09-27T20:10:21Z"
 # <<< commandem roadmap <<<
