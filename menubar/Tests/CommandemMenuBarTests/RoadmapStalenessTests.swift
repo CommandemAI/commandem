@@ -83,4 +83,27 @@ final class RoadmapStalenessTests: XCTestCase {
                        + "exactly what made Reload look broken")
         XCTAssertEqual(builds, 2)
     }
+
+    /// Field reproduction, 2026-09-27: after Pathem had populated the global
+    /// campaigns memo, a freshly mounted Projecty roadmap reached the same local
+    /// generation. Its missions were Projecty's, but its campaign document was
+    /// the cached Pathem document. Equal generations in different views are
+    /// normal, so project identity belongs in the memo site.
+    func testEqualGenerationsDoNotShareDocumentsAcrossProjects() {
+        DocMemo.resetForTesting()
+        let key = RoadmapView.genKey(2, 1, 0)
+        let pathem = RoadmapView.memoSite(project: "Pathem", document: "campaigns")
+        let projecty = RoadmapView.memoSite(project: "Projecty", document: "campaigns")
+
+        _ = DocMemo.doc(pathem, key: key) {
+            NSAttributedString(string: "A power-user Finder replacement")
+        }
+        let visible = DocMemo.doc(projecty, key: key) {
+            NSAttributedString(string: "A private mission captured, hands-off")
+        }
+
+        XCTAssertNotEqual(pathem, projecty)
+        XCTAssertEqual(visible.string, "A private mission captured, hands-off",
+                       "Projecty must not render Pathem's equal-generation campaign document")
+    }
 }
