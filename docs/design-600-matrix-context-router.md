@@ -88,6 +88,68 @@ provider ownership or retrieval eligibility. The Go proxy validates the plan
 again at the request boundary. Old clients degrade to native resume or Start
 clean rather than sending undisclosed context.
 
+### TransitionPlan v1 contract (Task 3, 2026-09-27)
+
+`internal/transitionplan.Resolve(Request, Snapshot)` is pure: it reads no
+filesystem, clock, provider, registry, transcript, or global state. The CLI
+wrapper owns those reads, supplies an exact snapshot, and exposes the contract
+as `commandem transition plan --json` (flags or one versioned request object
+from `--request FILE|-`). Malformed/schema-invalid input exits 2; a valid
+blocked plan exits 0 so the UI can explain and repair it; snapshot/internal
+failure exits 1.
+
+Identity is never a display label alone. Each source/destination carries the
+canonical project, provider, Profile, workspace kind/id, requested and resolved
+model/effort truth states, pane/loadout, Matrix node id, and native provider
+session id. Matrix node ids are join/display identities only. The provider
+resume argument always comes from `native_session_id`, after an indexed session
+record proves the exact project + provider + Profile + workspace + Matrix id +
+native id tuple. Workbench-canonical graph membership is not resume proof, and
+a historical node model is not a resolved destination model.
+
+The wrapper replaces an omitted workbench agent with the unique registered
+route and rejects a conflicting or ambiguous route. Privacy is also snapshot
+evidence: caller JSON cannot assert allow or acknowledgement. A
+`require_ack` result advances only when the wrapper runs the shared privacy
+gate's explicit acknowledgement path, records its receipt, and binds that fact
+into the content-free preflight digest (`--acknowledge-privacy`).
+
+The plan is schema-versioned and contains a stable transition id, canonical
+plan revision, ready/needs-review/blocked status, selected policy, categorical
+decision basis/reasons/confidence, native-resume target, bounded bridge
+delivery, Matrix revision/state/scorer/fallback, structured content-free
+errors, and exact revisions that must still match at apply time. Explicit
+invalid policies block; only `auto` may choose a disclosed safe fallback. Plan
+and candidate JSON contain no transcript text, raw CWD/Profile roots, tool
+traces, credentials, approval payloads, or provider instructions.
+
+Policy resolution is deterministic:
+
+- explicit Start clean is fresh with zero candidates;
+- explicit Matrix bridge requires Continue intent, a source session, a
+  bridge-capable destination, and review;
+- explicit editable handoff requires a versioned capsule and remains
+  needs-review until the user reviews it;
+- native resume requires the exact indexed destination record and provider
+  capability; provider/account changes never native-resume;
+- same-owner model/effort/loadout changes and recovery may resume only when
+  source and destination ownership/session tuples match exactly;
+- project Browse may restore the destination project's own proven session but
+  never carries the source project; project Continue always starts a fresh
+  destination bridge;
+- ordinary agent/account changes start clean unless the user explicitly asks
+  to Continue;
+- incognito/strict transitions are fresh and require a provider with verified
+  ephemeral retention (currently Claude); native resume is forbidden.
+
+Bridge budgets may be lowered but never exceed 8 items, 12,000 UTF-8 bytes,
+3,000 estimated tokens, or 4,096 bytes per item. Task 3 freezes the empty
+candidate seam and deterministic ordering (state, observed-before-inferred,
+score, activity, exact identity). Task 4 fills candidates and preview content,
+redacts before rune-safe truncation, counts framing in the total, records every
+considered item as delivered/excluded in the context manifest, and revalidates
+the source plus Matrix/plan revisions before delivery.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may

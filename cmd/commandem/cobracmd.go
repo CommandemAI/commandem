@@ -32,6 +32,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/i18n"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/transitionplan"
 )
 
 // exitErr carries a non-zero exit code out of a RunE callback so
@@ -184,7 +185,7 @@ var verbGroupID = map[string]string{
 	"deploy":  "dispatch",
 	"approve": "dispatch", "chat": "dispatch", "pull": "dispatch", "rewind": "dispatch",
 	// Agent runtime
-	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
+	"enqueue": "agent", "retry": "agent", "saturate": "agent", "handoff": "agent", "transition": "agent", "assist": "agent", "audit": "agent", "queue": "agent", "runner": "agent", "kill": "agent", "fleet": "agent", "a2a": "agent", "cap": "agent",
 	"autopilot": "agent", "orchestrate": "agent", "conduct": "agent", "evidence": "agent", "nudge": "agent",
 	"agents": "agent", "skills": "agent", "approvals": "agent", "approve-tool": "agent",
 	"review": "agent", "auto-triage": "agent", "brief-me": "agent",
@@ -547,6 +548,39 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
+		leafCobra("transition [plan] [flags]", "Resolve a provider-neutral chat transition before mutating pane or provider state.",
+			func(fs *pflag.FlagSet) {
+				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
+				fs.String("from-project", "", "Source project identity.")
+				fs.String("from-provider", "", "Source provider identity.")
+				fs.String("from-account", "", "Source provider Profile (empty = default).")
+				fs.String("from-model", "", "Source model, when observed.")
+				fs.String("from-effort", "", "Source requested effort, when known.")
+				fs.String("from-session", "", "Source provider-owned native session id.")
+				fs.String("from-node", "", "Source Matrix node id (never used as a provider resume id).")
+				fs.String("from-pane", "", "Source pane identity.")
+				fs.String("from-workbench", "", "Source workbench identity.")
+				fs.String("to-project", "", "Destination project identity (required).")
+				fs.String("to-provider", "", "Destination provider identity (required).")
+				fs.String("to-account", "", "Destination provider Profile (empty = default).")
+				fs.String("to-model", "", "Requested destination model.")
+				fs.String("to-effort", "", "Requested destination effort.")
+				fs.String("to-session", "", "Exact destination native session candidate.")
+				fs.String("to-node", "", "Exact destination Matrix node id for validation.")
+				fs.String("to-pane", "", "Destination pane identity.")
+				fs.String("to-workbench", "", "Destination workbench identity.")
+				fs.String("reason", "", "model_change|effort_change|agent_change|account_change|project_change|loadout_change|explicit_handoff|recovery|fresh_chat.")
+				fs.String("intent", "browse", "browse|continue; only explicit continue may carry source context.")
+				fs.String("policy", "auto", "auto|native_resume|matrix_bridge|editable_handoff|start_clean.")
+				fs.String("privacy", "standard", "standard|incognito|strict.")
+				fs.Bool("acknowledge-privacy", false, "Record explicit acknowledgement when the authoritative privacy preflight requires it.")
+				fs.String("fresh-policy", "offer", "Saved owner-change behavior: offer|matrix_bridge|start_clean.")
+				fs.Int("max-items", transitionplan.DefaultMaxItems, "Strict bridge item budget (may lower the ceiling).")
+				fs.Int("max-bytes", transitionplan.DefaultMaxBytes, "Strict bridge byte budget.")
+				fs.Int("max-tokens", transitionplan.DefaultMaxTokens, "Strict bridge token budget.")
+				fs.Int("max-item-bytes", transitionplan.DefaultMaxItemBytes, "Strict per-item bridge byte budget.")
+				fs.Bool("json", false, "Emit the versioned TransitionPlan JSON contract.")
+			}, cmdTransition),
 		withProjectCompletion(leafCobra("design [flags] <pattern> <design-ref>", "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
 			func(fs *pflag.FlagSet) {
 				fs.String("goal", "", "Extra goal/constraints appended to the design task.")
