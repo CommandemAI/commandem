@@ -5121,6 +5121,10 @@ unit_kind = "task"
     text = "MOBILE DECISION FEEDBACK HARDENED 2026-09-26 (9db32335). A physical Deny tap from the older installed build reached the Mac as Allow. Exact endpoint and provider-source traces excluded timeout, registry, and Codex transport; the remaining installed-phone ambiguity had no causal UI feedback. The current app now separates the two button hit regions and shows the server-confirmed accepted decision, while rejecting a contradictory receipt. The 54 logic tests and full simulator scheme pass, including a rendered Deny hit-target/receipt test. Pair-once acceptance stays open for a signed current-build Deny retest plus the retained cancellation and real run-diff checks."
     at = "2026-09-27T00:40:11Z"
 
+  [[mission.comment]]
+    text = "VALID PHYSICAL ALLOW GATE PASSED 2026-09-26 via Mission 349 and session 01a0e053-6929-7933-b4f1-521cc1177a8d. The web API accepted allow from the paired iPhone, the live Codex stream attributed it to web approval API, confirm_resolved cleared the shared card, the exact harmless command returned HTTP/2 200, and the provider completed normally. This replaces the retracted timeout-based claim with source-attributed evidence. Mission 435 remains open for the rebuilt-app Deny regression and its retained physical cancellation and real run-diff checks."
+    at = "2026-09-27T00:47:34Z"
+
 [[mission]]
   id = "m-c1187f84"
   title = "Cross-vendor false-completion fingerprint study (preregistered)"
