@@ -121,6 +121,9 @@ builds and installs the current app, and opens the physical phone directly on
 Review. If more than one signing team exists, pass `IOS_DEVELOPMENT_TEAM`.
 The command prepares the live check; the Mission closes only after the owner
 sees and answers a real pending approval from that screen.
+Project generation preserves the Team selected in the local generated project;
+the Team identifier remains inside the gitignored `.xcodeproj` and is never
+written to `project.yml` or another committed artifact.
 The phone must be awake and unlocked for install, launch, screenshots, and UI
 tests. If Wi-Fi discovery fails, reconnect USB once, open Xcode's Device Hub,
 and verify the device remains paired; the commands themselves do not require a

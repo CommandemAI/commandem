@@ -154,7 +154,7 @@ ios-test:
 	cd ios && /usr/bin/xcrun --toolchain XcodeDefault swift test
 IOS_SIM ?= platform=iOS Simulator,name=iPhone 16,OS=18.2
 ios-test-sim:
-	cd ios && xcodegen generate
+	./scripts/ios_device.py generate
 	cd ios && xcodebuild test -project Commandem.xcodeproj -scheme Commandem \
 		-destination '$(IOS_SIM)' -derivedDataPath build \
 		CODE_SIGNING_ALLOWED=NO -quiet

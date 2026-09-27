@@ -26,6 +26,7 @@ DERIVED = IOS_DIR / "build-device"
 BUNDLE_ID = "com.scarcrux.commandem"
 TEAM_ID = re.compile(r"\(([A-Z0-9]{10})\)")
 PROJECT_TEAM_ID = re.compile(r"DEVELOPMENT_TEAM\s*=\s*([A-Z0-9]{10})\s*;")
+EMPTY_PROJECT_TEAM = re.compile(r"DEVELOPMENT_TEAM\s*=\s*\"\"\s*;")
 SIGNING_IDENTITY = re.compile(r"Apple Development:[^\n\"]+")
 EMAIL_ADDRESS = re.compile(r"\b[^\s@]+@[^\s@]+\.[^\s@]+\b")
 
@@ -177,6 +178,33 @@ def project_signing_teams(project: Path = PROJECT) -> list[str]:
     return sorted(set(PROJECT_TEAM_ID.findall(settings.read_text(errors="replace"))))
 
 
+def apply_project_signing_team(team: str, project: Path = PROJECT) -> None:
+    """Restore a local Team after XcodeGen rewrites the generated project."""
+    if not re.fullmatch(r"[A-Z0-9]{10}", team):
+        raise DeviceError("invalid iOS development Team identifier")
+    settings = project / "project.pbxproj"
+    if not settings.exists():
+        raise DeviceError("generated Xcode project has no project.pbxproj")
+    original = settings.read_text(errors="replace")
+    updated, count = EMPTY_PROJECT_TEAM.subn(f"DEVELOPMENT_TEAM = {team};", original)
+    if count == 0:
+        raise DeviceError("generated Xcode project has no Team settings to restore")
+    settings.write_text(updated)
+
+
+def generate_project(team: str = "") -> None:
+    """Regenerate while retaining an uncommitted, locally selected Team."""
+    if not team:
+        selected = project_signing_teams()
+        if len(selected) > 1:
+            raise DeviceError("multiple Teams are selected in Xcode; set IOS_DEVELOPMENT_TEAM")
+        team = selected[0] if selected else ""
+    run(["xcodegen", "generate", "--spec", str(IOS_DIR / "project.yml")])
+    require_project()
+    if team:
+        apply_project_signing_team(team)
+
+
 def signing_team() -> str:
     explicit = os.environ.get("IOS_DEVELOPMENT_TEAM", "").strip()
     if explicit:
@@ -219,8 +247,7 @@ def xcode(action: str, device: dict[str, Any]) -> None:
     # project. This lets the first physical build register a new device even
     # when Keychain still contains an older account's development certificate.
     team = signing_team()
-    run(["xcodegen", "generate", "--spec", str(IOS_DIR / "project.yml")])
-    require_project()
+    generate_project(team)
     run_xcodebuild(
         [
             "xcodebuild", action,
@@ -271,13 +298,16 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "action",
-        choices=("status", "id", "build", "test", "install", "launch", "approval-check", "screenshot"),
+        choices=("generate", "status", "id", "build", "test", "install", "launch", "approval-check", "screenshot"),
         nargs="?",
         default="status",
     )
     parser.add_argument("output", nargs="?", help="PNG path for screenshot")
     args = parser.parse_args(argv)
     try:
+        if args.action == "generate":
+            generate_project(os.environ.get("IOS_DEVELOPMENT_TEAM", "").strip())
+            return 0
         device = discover(os.environ.get("IOS_DEVICE", "").strip())
         if args.action == "status":
             report(device)

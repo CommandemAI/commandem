@@ -106,6 +106,23 @@ class DeviceSelectionTests(unittest.TestCase):
             (project / "project.pbxproj").write_text("DEVELOPMENT_TEAM = \"\";\n")
             self.assertEqual(ios_device.project_signing_teams(project), [])
 
+    def test_restores_local_team_to_every_generated_target(self):
+        with tempfile.TemporaryDirectory() as root:
+            project = Path(root) / "Commandem.xcodeproj"
+            project.mkdir()
+            settings = project / "project.pbxproj"
+            settings.write_text(
+                "DEVELOPMENT_TEAM = \"\";\n"
+                "DEVELOPMENT_TEAM = \"\";\n"
+                "DEVELOPMENT_TEAM = \"\";\n"
+            )
+            ios_device.apply_project_signing_team("A1B2C3D4E5", project)
+            self.assertEqual(
+                settings.read_text().count("DEVELOPMENT_TEAM = A1B2C3D4E5;"),
+                3,
+            )
+            self.assertEqual(ios_device.project_signing_teams(project), ["A1B2C3D4E5"])
+
     def test_failed_xcode_output_redacts_local_signing_and_device_identity(self):
         device = {
             "udid": "00001234-DEVICE-ID",

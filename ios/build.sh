@@ -15,7 +15,7 @@ if ! command -v xcodegen >/dev/null 2>&1; then
 fi
 
 echo "Generating Commandem.xcodeproj from project.yml…"
-xcodegen generate
+../scripts/ios_device.py generate
 
 if [ "${1:-}" = "build" ]; then
   # Compile-only against the simulator SDK (no signing, no device runtime
@@ -26,5 +26,5 @@ if [ "${1:-}" = "build" ]; then
     CODE_SIGNING_ALLOWED=NO build
 fi
 
-echo "Done. Open Commandem.xcodeproj in Xcode, set your Team (the \$99 membership),"
-echo "pick a simulator or your iPhone, and Run."
+echo "Done. Open Commandem.xcodeproj in Xcode, select a Team once if needed,"
+echo "pick a simulator or your iPhone, and Run. Future regeneration preserves that local Team."
