@@ -9161,4 +9161,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 suggestion audit: the app already exposes history starter chips, generated prompts, smart replies, model/effort nudges, prompt-quality scaffolds, and Matrix candidates, but only starter-chip taps enter suggest_feedback.jsonl. That record has project/text/time only; it lacks actual impressions, family/source/rank, provider/model, latency/cost, edits, send-through, abandonment, and usefulness. Smart-reply taps are unmeasured, and starter history remains Claude-centric. The Mission 600 design now defines a provider-neutral SuggestionEnvelope and a content-free local event funnel; relationship labels, bridge ratings, and suggestion outcomes remain separate so a tap cannot masquerade as success."
     at = "2026-09-27T18:17:40Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 chat-lifecycle boundary agreed with the Mission 571 owner: announce before Slice 4 and review TransitionPlan first. Switch-time context must use the existing pendingResend/ready drain, not a new restart path, while preserving discardLateHistoricalReplay, RESPawn-on-send, heldSends persistence, once-per-transcript disclosure dedupe, and ChatLifecyclePrefs.sendAtReset."
+    at = "2026-09-27T18:18:40Z"
 # <<< commandem roadmap <<<

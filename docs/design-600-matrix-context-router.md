@@ -239,7 +239,13 @@ Cold rebuild time is reported, not hidden behind the warm target.
    add the preview/remove/open/Start-clean surface.
 4. **Apply at request boundary.** Wire the reviewed plan into new-session
    startup and record the transition edge. This slice must coordinate with the
-   owner of `CommandemChat.swift` restart/transcript work.
+   owner of `CommandemChat.swift` restart/transcript work. Announce before the
+   slice begins and obtain review of the `TransitionPlan` contract first.
+   Switch-time context must ride the existing `pendingResend` / `ready` drain,
+   not introduce another restart path. It must preserve late historical-replay
+   discard, respawn-on-send when no proxy is live, held-send persistence,
+   once-per-transcript session-start disclosures, and the persisted
+   Wait-then-send quota default.
 5. **Feedback loop.** Make Mission 592's labeling queue easy to reach, collect
    separate bridge outcome feedback, unify provider-neutral chat suggestions,
    instrument the suggestion funnel, and display corpus/model status.
