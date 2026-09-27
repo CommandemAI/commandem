@@ -98,3 +98,20 @@ func TestSessionChainNarrowsOnly(t *testing.T) {
 		t.Fatal("a resequenced chain was accepted")
 	}
 }
+
+// Owner decision 2026-09-27: queuing across 5-hour windows is ON by default.
+func TestBuiltInDefaultWaitsForTheReset(t *testing.T) {
+	r, err := Resolve(support.LimitsConfig{}, support.LimitsConfig{}, Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.OnExhausted != Wait || r.Sources["on_exhausted"] != "built-in" {
+		t.Fatalf("built-in on_exhausted = %s/%s, want wait/built-in", r.OnExhausted, r.Sources["on_exhausted"])
+	}
+	if r.WaitMax != "6h" || r.Then != Stop {
+		t.Fatalf("built-in wait_max/then = %s/%s", r.WaitMax, r.Then)
+	}
+	if got, _ := r.ActionFor(FiveHour); got != Wait {
+		t.Fatalf("5h default = %s, want wait", got)
+	}
+}
