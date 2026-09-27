@@ -46,6 +46,7 @@ type Anchor struct {
 	Project          string    `json:"project"`
 	Session          string    `json:"session"`
 	Source           string    `json:"source,omitempty"`
+	Account          string    `json:"account,omitempty"`
 	MissionRef       string    `json:"mission_ref"`
 	LegacyMissionRef string    `json:"phase_ref,omitempty"` // deprecated read alias
 	CreatedAt        time.Time `json:"created_at"`
@@ -191,19 +192,27 @@ func LoadAnchors() ([]Anchor, error) {
 
 // Node is one session in the branch graph.
 type Node struct {
-	ID      string `json:"id"`
-	Project string `json:"project"`
-	Title   string `json:"title,omitempty"`
-	Source  string `json:"source,omitempty"`  // "claude" | "codex" | "gemini"
-	Account string `json:"account,omitempty"` // provider profile that owns the transcript
-	Model   string `json:"model,omitempty"`   // recorded historical model; absent means unknown
-	Runtime string `json:"runtime,omitempty"` // provider runtime that owns the session
-	Root    bool   `json:"root"`              // appears only as a parent (no recorded parent of its own)
+	ID        string `json:"id"`
+	SessionID string `json:"session_id,omitempty"` // provider-owned id when ID is Matrix-scoped
+	Project   string `json:"project"`
+	Title     string `json:"title,omitempty"`
+	Source    string `json:"source,omitempty"`  // "claude" | "codex" | "gemini"
+	Account   string `json:"account,omitempty"` // provider profile that owns the transcript
+	Model     string `json:"model,omitempty"`   // recorded historical model; absent means unknown
+	Runtime   string `json:"runtime,omitempty"` // provider runtime that owns the session
+	Root      bool   `json:"root"`              // appears only as a parent (no recorded parent of its own)
 	// Classic graph-algorithm insights (deterministic, computed by Annotate).
 	Degree      int      `json:"degree"`        // undirected edge count (in+out); centrality
 	Hub         bool     `json:"hub,omitempty"` // true for the highest-degree node(s); ties all true
 	Community   int      `json:"community"`     // 0-based weakly-connected component id (first-appearance order)
 	MissionRefs []string `json:"roadmap_refs,omitempty"`
+}
+
+func (n Node) ProviderSessionID() string {
+	if n.SessionID != "" {
+		return n.SessionID
+	}
+	return n.ID
 }
 
 // Edge connects two sessions. Kind is "branch" (a rewind/fork: directed
@@ -263,6 +272,17 @@ type BuildStats struct {
 	EmbeddingMisses      int                 `json:"embedding_cache_misses"`
 	FeatureHits          int                 `json:"feature_cache_hits"`
 	FeatureMisses        int                 `json:"feature_cache_misses"`
+	IndexHits            int                 `json:"index_hits"`
+	IndexMisses          int                 `json:"index_misses"`
+	IndexEntries         int                 `json:"index_entries"`
+	IndexDeletes         int                 `json:"index_deletes"`
+	IndexTombstones      int                 `json:"index_tombstones"`
+	IndexState           string              `json:"index_state"` // fresh | cached | stale
+	IndexReason          string              `json:"index_reason,omitempty"`
+	IndexUpdatedAt       time.Time           `json:"index_updated_at,omitempty"`
+	IndexLoadUS          int64               `json:"index_load_us"`
+	IndexSaveUS          int64               `json:"index_save_us"`
+	TranscriptParses     int                 `json:"transcript_parses"`
 }
 
 // InventoryMetrics is collected at the provider reader boundary. FeatureUS
@@ -291,22 +311,35 @@ func AttachRoadmapRefs(g *Graph, anchors []Anchor) {
 	if g == nil {
 		return
 	}
-	for i := range g.Nodes {
-		n := &g.Nodes[i]
-		seen := map[string]bool{}
-		for _, ref := range n.MissionRefs {
-			seen[ref] = true
-		}
-		for _, a := range anchors {
-			if a.Project != n.Project || a.Session != n.ID ||
-				(a.Source != "" && n.Source != "" && a.Source != n.Source) {
+	for _, a := range anchors {
+		match := -1
+		for i := range g.Nodes {
+			n := &g.Nodes[i]
+			if a.Project != n.Project || a.Session != n.ProviderSessionID() ||
+				(a.Source != "" && a.Source != n.Source) ||
+				(a.Account != "" && a.Account != n.Account) {
 				continue
 			}
-			ref, ok := NormalizeMissionRef(a.Project, a.MissionRef)
-			if ok && !seen[ref] {
-				n.MissionRefs = append(n.MissionRefs, ref)
-				seen[ref] = true
+			if match >= 0 {
+				match = -1 // legacy account-less identity is ambiguous; attach nowhere
+				break
 			}
+			match = i
+		}
+		if match < 0 {
+			continue
+		}
+		ref, ok := NormalizeMissionRef(a.Project, a.MissionRef)
+		if !ok {
+			continue
+		}
+		n := &g.Nodes[match]
+		seen := false
+		for _, existing := range n.MissionRefs {
+			seen = seen || existing == ref
+		}
+		if !seen {
+			n.MissionRefs = append(n.MissionRefs, ref)
 		}
 	}
 }

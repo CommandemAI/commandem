@@ -2,6 +2,8 @@ package sessiongraph
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"math"
 	"os"
@@ -9,6 +11,13 @@ import (
 	"strings"
 	"time"
 )
+
+// MatrixNodeID scopes a provider-owned session id by provider and Profile so
+// two accounts can expose the same native id without collapsing graph nodes.
+func MatrixNodeID(provider, account, sessionID string) string {
+	sum := sha256.Sum256([]byte(provider + "\x00" + account + "\x00" + sessionID))
+	return "matrix-" + hex.EncodeToString(sum[:12])
+}
 
 // SessionData is the feature vector extracted from one session transcript: the
 // ordered message UUIDs + timestamps (for LINEAGE), and a short summary (for
@@ -162,12 +171,21 @@ func MeaningfulPrompt(s string) string {
 // recorded (authoritative lineage from Record) is merged in and de-duplicated.
 func Generate(project string, data []SessionData, recorded []Branch, embed func(string) ([]float32, error)) Graph {
 	var g Graph
-	for _, sd := range data {
+	nodeKeys := make([]string, len(data))
+	for i, sd := range data {
 		p := sd.Project // per-session project wins (cross-project graph); else the arg
 		if p == "" {
 			p = project
 		}
-		g.Nodes = append(g.Nodes, Node{ID: sd.ID, Project: p, Title: sd.Title, Source: sd.Source, Account: sd.Account, Model: sd.Model, Runtime: sd.Runtime})
+		id := sd.ID
+		sessionID := ""
+		if project == "" && (sd.Source != "" || sd.Account != "") {
+			id = MatrixNodeID(sd.Source, sd.Account, sd.ID)
+			sessionID = sd.ID
+		}
+		nodeKeys[i] = id
+		g.Nodes = append(g.Nodes, Node{ID: id, SessionID: sessionID, Project: p, Title: sd.Title,
+			Source: sd.Source, Account: sd.Account, Model: sd.Model, Runtime: sd.Runtime})
 	}
 	hasParent := map[string]bool{}
 	seenBranch := map[string]bool{}
@@ -190,9 +208,22 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 	}
 
 	// 1. Authoritative recorded lineage.
+	resolveRecorded := func(sessionID, source string) string {
+		match := ""
+		for i, sd := range data {
+			if sd.ID != sessionID || (source != "" && sd.Source != "" && source != sd.Source) {
+				continue
+			}
+			if match != "" {
+				return "" // provider/account identity is ambiguous; do not fabricate lineage
+			}
+			match = nodeKeys[i]
+		}
+		return match
+	}
 	for _, b := range recorded {
 		if project == "" || b.Project == project {
-			addBranch(b.Parent, b.Child, b.BranchPoint, b.Kind)
+			addBranch(resolveRecorded(b.Parent, b.ParentSource), resolveRecorded(b.Child, b.ChildSource), b.BranchPoint, b.Kind)
 		}
 	}
 
@@ -200,15 +231,18 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 	for i := 0; i < len(data); i++ {
 		for j := i + 1; j < len(data); j++ {
 			a, b := data[i], data[j]
+			if a.Source != b.Source || a.Account != b.Account {
+				continue
+			}
 			k := sharedPrefix(a.UUIDs, b.UUIDs)
 			// k<2: unrelated. k==len(either): one is a pure continuation, not a
 			// branch (no divergence) -- skip; it's the same conversation extended.
 			if k < 2 || k == len(a.UUIDs) || k == len(b.UUIDs) {
 				continue
 			}
-			parent, child := a.ID, b.ID
+			parent, child := nodeKeys[i], nodeKeys[j]
 			if k < len(a.Times) && k < len(b.Times) && b.Times[k].Before(a.Times[k]) {
-				parent, child = b.ID, a.ID
+				parent, child = nodeKeys[j], nodeKeys[i]
 			}
 			addBranch(parent, child, k, "branch")
 		}
@@ -270,7 +304,7 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 					continue
 				}
 			}
-			g.Edges = append(g.Edges, Edge{Parent: data[i].ID, Child: data[j].ID, Kind: "similar", Weight: round2(w)})
+			g.Edges = append(g.Edges, Edge{Parent: nodeKeys[i], Child: nodeKeys[j], Kind: "similar", Weight: round2(w)})
 		}
 	}
 

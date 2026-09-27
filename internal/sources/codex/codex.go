@@ -175,6 +175,20 @@ func SessionsAtWithMetrics(home, workingDir string, metrics *sessiongraph.Invent
 	return out, nil
 }
 
+// MatrixSessionsRoot and MatrixParseFile expose the provider-owned inventory
+// boundary to the combined Matrix index. Other session consumers keep their
+// existing project-scoped behavior.
+func MatrixSessionsRoot(home string) (string, bool) { return sessionsRootAt(home) }
+
+// MatrixWorkingDir reads only the leading session metadata. The combined
+// Matrix inventory uses it to reject unregistered projects before hashing or
+// parsing prompt-derived transcript data.
+func MatrixWorkingDir(path string) string { return readCwd(path) }
+
+func MatrixParseFile(path string) (sessiongraph.SessionData, string, bool) {
+	return parseFile(path)
+}
+
 // parseFile extracts the session's cwd + SessionData from one rollout jsonl.
 func parseFile(path string) (sessiongraph.SessionData, string, bool) {
 	f, err := os.Open(path)
