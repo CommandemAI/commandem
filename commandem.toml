@@ -3827,7 +3827,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-8eea0317"
   title = "Mobile converse close-out: one real device round-trip"
-  status = "now"
+  status = "done"
   note = "The Go layer is tested (TestWebChatLiveTurn, fake claude); what has never been recorded is a REAL phone sending a message and receiving a streamed reply + an ApprovalSheet decision through /api/chat + /api/chat/decision against live claude. 30-minute verification task, not a build: run commandem web with dispatch on, connect the iOS app over Tailscale/LAN, drive one turn incl. a hard-floor tool to force the confirm -> Allow flow, record the result as a phase comment with the session id. Closes the mobile read+converse milestone item honestly. VERIFY: phase comment records device, date, session id, and the approval round-trip."
   campaign = "Mobile remote access"
   issue = 0
@@ -3859,6 +3859,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "PROVIDER-NEUTRAL MOBILE APPROVAL BRIDGE LANDED 2026-09-26 (60196ded). Trigger: a real Codex tool confirmation rendered in its desktop chat but commandem approvals stayed empty, so Review on the paired iPhone could never see or answer it. Evidence: Claude's hook gate wrote the shared registry; Codex, Gemini, local, and API-profile adapters stopped at their process-local decision channels. Mechanism: ChatViaAgent had no authenticated cross-process rendezvous for its shared confirm events. Change: every interactive resume-per-turn adapter now mirrors confirm and confirm_resolved through a per-turn nonce-authenticated socket and best-effort registry worker, while the existing in-memory channel remains authoritative and registry failure cannot gate provider progress. Effect: an end-to-end fake Codex app-server test proves mobile-style Deny reaches Codex and clears the desktop card, desktop Allow removes the mobile card, and a bad nonce is refused. Full Go, vet, and focused race checks pass. Confidence: implementation complete across Codex, Gemini, local, and API profiles; Mission 349 remains OPEN only for one owner tap on the physical iPhone and observed provider resolution."
     at = "2026-09-26T23:31:34Z"
+
+  [[mission.comment]]
+    text = "PHYSICAL APPROVAL ROUNDTRIP PASS 2026-09-26. Trigger: Mission 349 remained open for one owner decision from the signed paired iPhone. Evidence: a live Codex gpt-6-luna session (01a0e028-9272-73c1-a66f-36476af50dac) requested escalated network access for curl -I https://example.com; the request appeared in the phone Review inbox and the owner tapped Deny. The shared inbox went from one item to zero, the still-running provider stream emitted confirm_resolved and an error tool_result, and Codex stated it stopped without running the command. Mechanism proven: iPhone decision -> authenticated approvals API -> shared registry bridge -> existing process-local Codex decision channel, with confirm_resolved converging all surfaces. Effect: physical status, Codex and Claude streamed replies, approval presentation, owner decision, and provider resolution are now recorded on signed hardware. Confidence: high for LAN physical-device read/converse/approval acceptance; cancellation and run-diff remain scoped to Mission 435."
+    at = "2026-09-27T00:01:49Z"
 
 [[mission]]
   id = "m-b188cdda"
@@ -5084,6 +5088,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "SHARED PROVIDER APPROVALS 2026-09-26 (60196ded). Pair-once remote control now sees and answers native tool gates from Codex, Gemini, local models, and API profiles, not only Claude. The bridge is additive by construction: registry publication/removal is queued best effort beside the existing in-memory confirm channel, and mobile decisions re-enter that same channel through a nonce-authenticated per-turn socket. confirm_resolved converges both directions, so a phone action clears desktop and a desktop action clears Review. Full Go tests, vet, and race coverage pass. The remaining dependable-mobile claim is the physical owner-tap acceptance check in Mission 349."
     at = "2026-09-26T23:31:41Z"
+
+  [[mission.comment]]
+    text = "PHYSICAL APPROVAL GATE PASSED 2026-09-26 via Mission 349. A signed paired iPhone denied a live Codex escalated-network request; Review cleared, confirm_resolved reached the active provider, and the command did not run. This closes the approval portion of pair-once acceptance. Mission 435 remains open only for its explicitly retained physical cancellation and real run-diff checks; those were not inferred from the approval pass."
+    at = "2026-09-27T00:01:50Z"
 
 [[mission]]
   id = "m-c1187f84"
