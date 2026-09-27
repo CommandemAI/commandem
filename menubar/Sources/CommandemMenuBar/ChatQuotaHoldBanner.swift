@@ -10,6 +10,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
     let hold: CommandemChat.QuotaHold
     let heldCount: Int
     let currentAgent: String
+    let window: String?
     let now: Date
     let combineCount: Int?
     let onSendAtReset: (Bool) -> Void
@@ -20,13 +21,26 @@ struct ChatQuotaHoldBanner: View, Equatable {
 
     static func == (a: Self, b: Self) -> Bool {
         a.hold == b.hold && a.heldCount == b.heldCount && a.currentAgent == b.currentAgent
+            && a.window == b.window
             && a.combineCount == b.combineCount
             && Int(a.now.timeIntervalSince1970 / 60) == Int(b.now.timeIntervalSince1970 / 60)
     }
 
-    static func headline(hold: CommandemChat.QuotaHold, heldCount: Int, now: Date) -> String {
+    static func headline(hold: CommandemChat.QuotaHold, heldCount: Int, currentAgent: String,
+                         window: String?, now: Date) -> String {
         var parts: [String] = []
-        parts.append(hold.kind == .credits ? "Provider out of credits" : "Session limit")
+        let provider = ChatAgentPrefs.label(currentAgent)
+        if hold.kind == .credits {
+            parts.append("\(provider) · out of credits")
+        } else if let window, !window.isEmpty {
+            parts.append("\(provider) · \(humanRateWindow(window))")
+        } else {
+            // A generic provider refusal does not identify a reset window.
+            // Calling it a "Session limit" falsely implies a five-hour cap
+            // and, without the provider, can attribute another pane's limit
+            // to the agent the owner is currently watching.
+            parts.append("\(provider) · usage limit")
+        }
         if heldCount > 0 { parts.append("\(heldCount) held") }
         if let at = hold.resetsAt {
             let f = DateFormatter(); f.timeStyle = .short; f.dateStyle = .none
@@ -47,7 +61,8 @@ struct ChatQuotaHoldBanner: View, Equatable {
         HStack(spacing: Space.sm) {
             Image(systemName: hold.kind == .credits ? "creditcard.trianglebadge.exclamationmark" : "hourglass")
                 .accessibilityHidden(true)
-            Text(Self.headline(hold: hold, heldCount: heldCount, now: now))
+            Text(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent,
+                               window: window, now: now))
                 .font(.caption)
                 .lineLimit(1)
                 .help(hold.reason)
@@ -93,7 +108,7 @@ struct ChatQuotaHoldBanner: View, Equatable {
         }
         .foregroundStyle(.orange)
         .padding(.horizontal, Space.sm)
-        .accessibilityLabel("Quota hold: \(Self.headline(hold: hold, heldCount: heldCount, now: now))")
+        .accessibilityLabel("Quota hold: \(Self.headline(hold: hold, heldCount: heldCount, currentAgent: currentAgent, window: window, now: now))")
     }
 }
 

@@ -313,10 +313,22 @@ final class ChatQuotaHoldTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_700_000_000)
         let hold = CommandemChat.QuotaHold(kind: .limit, reason: "x", resetsAt: now.addingTimeInterval(2 * 3600 + 13 * 60),
                                            hits: 3, startedAt: now, sendAtReset: false)
-        let h = ChatQuotaHoldBanner.headline(hold: hold, heldCount: 2, now: now)
-        XCTAssertTrue(h.hasPrefix("Session limit · 2 held · resets "))
+        let h = ChatQuotaHoldBanner.headline(hold: hold, heldCount: 2, currentAgent: "claude",
+                                             window: "five_hour", now: now)
+        XCTAssertTrue(h.hasPrefix("Claude · 5-hour limit · 2 held · resets "))
         XCTAssertTrue(h.contains("(in 2h 13m)"))
         XCTAssertTrue(h.hasSuffix("hit 3x"))
+    }
+
+    func testHeadlineDoesNotInventAWindowForGenericCodexLimit() {
+        let now = Date(timeIntervalSince1970: 1_700_000_000)
+        let hold = CommandemChat.QuotaHold(kind: .limit, reason: "usage limit", resetsAt: nil,
+                                           hits: 1, startedAt: now, sendAtReset: false)
+        let h = ChatQuotaHoldBanner.headline(hold: hold, heldCount: 0, currentAgent: "codex",
+                                             window: nil, now: now)
+        XCTAssertEqual(h, "Codex · usage limit")
+        XCTAssertFalse(h.localizedCaseInsensitiveContains("session"))
+        XCTAssertFalse(h.contains("5-hour"))
     }
 
     @MainActor
