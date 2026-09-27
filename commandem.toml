@@ -5125,6 +5125,10 @@ unit_kind = "task"
     text = "VALID PHYSICAL ALLOW GATE PASSED 2026-09-26 via Mission 349 and session 01a0e053-6929-7933-b4f1-521cc1177a8d. The web API accepted allow from the paired iPhone, the live Codex stream attributed it to web approval API, confirm_resolved cleared the shared card, the exact harmless command returned HTTP/2 200, and the provider completed normally. This replaces the retracted timeout-based claim with source-attributed evidence. Mission 435 remains open for the rebuilt-app Deny regression and its retained physical cancellation and real run-diff checks."
     at = "2026-09-27T00:47:34Z"
 
+  [[mission.comment]]
+    text = "LOCAL TEAM REGENERATION FIX 2026-09-26 (82ac8939). Trigger: the owner had to reselect the Personal Team after simulator verification. Evidence: make ios-test-sim and ios/build.sh invoked xcodegen directly, while ios/project.yml intentionally contains blank DEVELOPMENT_TEAM values to avoid committing a personal Team identifier. Mechanism: every generation replaced the gitignored project file where Xcode stores the manual Team choice. Change: all generation paths now capture the one locally selected Team, regenerate, and restore it only inside the ignored project; physical builds use the same boundary. Effect: ten helper tests pass, two consecutive generations retained all six target/config Team settings, the full iPhone 16 simulator scheme passed, and the primary generated project reports one preserved local Team without printing or committing its identifier. Confidence: regeneration persistence is proven. Device installation remains blocked only because CoreDevice currently reports the paired phone as disconnected with no developer tunnel."
+    at = "2026-09-27T00:53:18Z"
+
 [[mission]]
   id = "m-c1187f84"
   title = "Cross-vendor false-completion fingerprint study (preregistered)"
