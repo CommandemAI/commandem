@@ -3880,6 +3880,10 @@ unit_kind = "task"
     text = "PHYSICAL ALLOW ROUNDTRIP PASS 2026-09-26. Trigger: the prior apparent Deny was invalidated by timeout, and a later Deny tap from the older phone build reached the web API as Allow. Evidence: a fresh launchd-held Codex gpt-6-luna session 01a0e053-6929-7933-b4f1-521cc1177a8d published approval codex-3d2a4d39dc86126aa6a4c5b457edf6c0 at 00:46:02Z; the owner tapped Allow on the paired physical iPhone; the web endpoint logged decision=allow at 00:46:20Z; Codex emitted Codex approval allowed from web approval API, confirm_resolved for the same ID, an HTTP/2 200 tool result, and a normal final result at 00:46:22Z. Mechanism proven: physical phone -> authenticated web approval endpoint -> shared nonce-authenticated bridge -> live Codex decision channel -> provider tool execution and surface convergence. Effect: the approval queue ended empty and the harmless exact command completed. Confidence: high; exact decision source, request ID, session ID, tool effect, and provider completion agree, with no timeout inference. This satisfies Mission 349 physical read/converse/approval closure. The rebuilt-app Deny regression plus physical cancellation and real run-diff remain in Mission 435."
     at = "2026-09-27T00:46:57Z"
 
+  [[mission.comment]]
+    text = "OWNER CORRECTION 2026-09-26: the earlier PHYSICAL DENY MISMATCH comment is INVALID. The owner reports they tapped Allow, so the server decision=allow and resulting provider execution were expected. No Deny-to-Allow inversion was reproduced. Commit 9db32335 remains useful as preventive UI hardening—separate hit regions and a server-confirmed decision receipt—but must not be cited as repairing an observed inverted control. Mission 349 stays done because the physical Allow path is source-attributed end to end; no Deny result is claimed."
+    at = "2026-09-27T00:55:13Z"
+
 [[mission]]
   id = "m-b188cdda"
   title = "Chat content escape hatches: clickable file links + system share"
@@ -5128,6 +5132,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "LOCAL TEAM REGENERATION FIX 2026-09-26 (82ac8939). Trigger: the owner had to reselect the Personal Team after simulator verification. Evidence: make ios-test-sim and ios/build.sh invoked xcodegen directly, while ios/project.yml intentionally contains blank DEVELOPMENT_TEAM values to avoid committing a personal Team identifier. Mechanism: every generation replaced the gitignored project file where Xcode stores the manual Team choice. Change: all generation paths now capture the one locally selected Team, regenerate, and restore it only inside the ignored project; physical builds use the same boundary. Effect: ten helper tests pass, two consecutive generations retained all six target/config Team settings, the full iPhone 16 simulator scheme passed, and the primary generated project reports one preserved local Team without printing or committing its identifier. Confidence: regeneration persistence is proven. Device installation remains blocked only because CoreDevice currently reports the paired phone as disconnected with no developer tunnel."
     at = "2026-09-27T00:53:18Z"
+
+  [[mission.comment]]
+    text = "OWNER CORRECTION 2026-09-26: prior comments describing a physical Deny tap reaching the Mac as Allow are superseded. The owner tapped Allow; the observed allow was correct. There is no proven Deny regression and the updated iOS controls are preventive hardening. Remove rebuilt-app Deny regression from the closure rationale. Mission 435 remains open only for its retained physical cancellation and real run-diff checks; a future Deny check would add branch coverage, not verify a known defect."
+    at = "2026-09-27T00:55:13Z"
 
 [[mission]]
   id = "m-c1187f84"
