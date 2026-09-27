@@ -650,7 +650,8 @@ struct ChatPaneView: View {
             if let hold = chat.quotaHold {
                 let merge = chat.heldBurstMerge
                 ChatQuotaHoldBanner(
-                    hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent, now: Date(),
+                    hold: hold, heldCount: chat.heldCount, currentAgent: chatAgent,
+                    window: chat.rateLimit?.type, now: Date(),
                     combineCount: chat.pendingImages.isEmpty
                         && merge?.fingerprint != heldBurstSuppressedFingerprint ? merge?.count : nil,
                     onSendAtReset: { chat.armSendAtReset($0) },
