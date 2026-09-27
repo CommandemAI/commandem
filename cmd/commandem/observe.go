@@ -354,6 +354,15 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 		} else if run.FailoverFrom != "" {
 			severity = "warning"
 			evidence = "quota failover " + run.FailoverFrom + " -> " + run.Account
+			if len(run.FailoverHistory) > 0 {
+				latest := run.FailoverHistory[len(run.FailoverHistory)-1]
+				if latest.ContextState == "not_transferred" {
+					evidence += "; source session context was not transferred"
+					if latest.HandbackAfter != "" {
+						evidence += "; handback eligible after " + latest.HandbackAfter
+					}
+				}
+			}
 			if run.QuotaResetAt != "" {
 				evidence += "; exhausted window reset " + run.QuotaResetAt
 			}

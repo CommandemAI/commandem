@@ -576,10 +576,11 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		return agents.ExecuteTurnWithAccount(ctx, runDir, task, run.Mode, active.Model,
 			activeEffort, resolveMemLimit(cfg), active.Account, active.accountHome)
 	}
-	persistFailover := func(from, fallback roleRow, resetAt string) error {
+	persistFailover := func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 		run.Account = fallback.Account
 		run.FailoverFrom = from.Account
 		run.QuotaResetAt = resetAt
+		run.FailoverHistory = append(run.FailoverHistory, transition)
 		return store.PutRun(run)
 	}
 	// Persist the resolved provider/Profile before its first process starts.
@@ -683,6 +684,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	} else {
 		out, _, _, perr = planTurn(ctx, run.Task, "")
 	}
+	run.FailoverHistory = finalizeFailoverHistory(run.FailoverHistory, planFailover.History)
 	if planFailover.FailoverFrom != "" {
 		for _, candidate := range append([]roleRow{binding}, orderedFallbacks...) {
 			if candidate.Agent == planFailover.Agent && candidate.Account == planFailover.Account && candidate.Model == planFailover.Model {
@@ -858,6 +860,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		FirstTask: execTask, FirstPrompt: execTask, Sequence: &contextSeq,
 	})
 	xout, sessionID, execCost, xerr := executeTurn(ctx, execTask, execResume)
+	run.FailoverHistory = finalizeFailoverHistory(run.FailoverHistory, executeFailover.History)
 	if sessionID != "" {
 		run.SessionID = sessionID
 	}
