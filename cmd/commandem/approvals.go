@@ -102,7 +102,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 		}
 		timeout = 90 * time.Second
 	}
-	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern, timeout); err != nil {
+	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern, "CLI approval command", timeout); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: deliver decision: %v\n", err)
 		return 1
 	}
@@ -117,7 +117,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 // deliverDecision dials the proxy's permission socket and writes one
 // decision message. It reads (and discards) the proxy's ack so the
 // write is flushed before the connection closes.
-func deliverDecision(sock, id, decision, reason, nonce, scope, pattern string, timeout time.Duration) error {
+func deliverDecision(sock, id, decision, reason, nonce, scope, pattern, source string, timeout time.Duration) error {
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
@@ -132,6 +132,9 @@ func deliverDecision(sock, id, decision, reason, nonce, scope, pattern string, t
 	msg := map[string]string{"type": "decision", "id": id, "decision": decision, "nonce": nonce}
 	if reason != "" {
 		msg["reason"] = reason
+	}
+	if source != "" {
+		msg["source"] = source
 	}
 	// A standing always-allow (scope + pattern) rides the same authenticated
 	// message; the proxy records it via alwaysAllow before resolving.
