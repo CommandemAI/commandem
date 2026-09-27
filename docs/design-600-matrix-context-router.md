@@ -147,8 +147,43 @@ Bridge budgets may be lowered but never exceed 8 items, 12,000 UTF-8 bytes,
 candidate seam and deterministic ordering (state, observed-before-inferred,
 score, activity, exact identity). Task 4 fills candidates and preview content,
 redacts before rune-safe truncation, counts framing in the total, records every
-considered item as delivered/excluded in the context manifest, and revalidates
-the source plus Matrix/plan revisions before delivery.
+considered item as selected/excluded in a prospective manifest, and revalidates
+the source plus Matrix/plan revisions. Task 5 records delivery only after the
+exact reviewed payload crosses the request boundary.
+
+### BridgePreview and BridgeReview contract (Task 4)
+
+`TransitionPlan.Bridge.Candidates` remains content-free. A separate local-only
+`BridgePreview` carries bounded display text and binds its schema, transition,
+plan, Matrix, exact source, destination, scorer, fallback, privacy, and preview
+revisions. It is never logged or journaled. A `BridgeReview` carries only those
+revisions plus selected candidate ids, or Start clean; it cannot replace text
+or choose a render order.
+
+`RenderReviewedBridge(plan, preview, review, currentEvidence)` is pure and
+fail-closed. It accepts only a needs-review Matrix bridge to a fresh session,
+revalidates every revision and source-to-destination privacy proof, rejects
+unknown/duplicate selections, renders canonical candidate order, and counts
+JSON framing in both item and total byte/token budgets. Candidate content is
+mandatory-redacted with `secrets.Redact` before UTF-8-safe truncation; JSON
+encoding prevents content from closing the untrusted-reference envelope.
+
+The Task 4 manifest is prospective: selected and considered are recorded, but
+never delivered. It binds transition/plan/preview/payload/Matrix revisions,
+scorer identity, every bounded considered candidate, source bytes, prospective
+payload bytes, rank, source revision, and categorical exclusions. Task 5 alone
+may promote selected entries to delivered after it appends the exact reviewed
+payload at the request boundary and fills the real provider session/turn.
+
+Provider extraction remains a separate Task 4 slice. It must resolve the exact
+indexed provider/Profile/workspace/native/Matrix/digest tuple, require a
+projection matching the inventory revision, reread and verify only shortlisted
+transcripts, extract visible user/assistant text only, and run the shared
+privacy gate for each origin project against the exact destination Profile.
+System/developer instructions, thinking, tools/results, approvals, compact
+summaries, and hidden metadata are ineligible. The first implementation is
+bounded to the exact source plus direct typed neighbors; anything beyond that
+prefilter is outside the considered set rather than silently omitted.
 
 ## Matrix bridge contract
 

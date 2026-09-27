@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -29,11 +30,12 @@ const (
 )
 
 type Retrieval struct {
-	Query      string  `json:"query,omitempty"`
-	Ranker     string  `json:"ranker,omitempty"`
-	Score      float64 `json:"score,omitempty"`
-	Rank       int     `json:"rank,omitempty"`
-	Candidates int     `json:"candidates,omitempty"`
+	Query       string  `json:"query,omitempty"`
+	Ranker      string  `json:"ranker,omitempty"`
+	Score       float64 `json:"score,omitempty"`
+	ScoreSource string  `json:"score_source,omitempty"`
+	Rank        int     `json:"rank,omitempty"`
+	Candidates  int     `json:"candidates,omitempty"`
 }
 
 type Ref struct {
@@ -43,23 +45,45 @@ type Ref struct {
 }
 
 type Entry struct {
-	ID            string     `json:"id"`
-	State         string     `json:"state"`
-	Kind          string     `json:"kind"`
-	Identity      string     `json:"identity"`
-	Project       string     `json:"project,omitempty"`
-	Account       string     `json:"account,omitempty"`
-	Revision      string     `json:"revision,omitempty"`
-	Bytes         int        `json:"bytes,omitempty"`
-	TokenEstimate int        `json:"token_estimate,omitempty"`
-	Content       string     `json:"content,omitempty"`
-	Truncated     bool       `json:"truncated,omitempty"`
-	Redacted      bool       `json:"redacted,omitempty"`
-	Permission    string     `json:"permission"`
-	Retrieval     *Retrieval `json:"retrieval,omitempty"`
-	Precedence    string     `json:"precedence,omitempty"`
-	Exclusion     string     `json:"exclusion,omitempty"`
-	Ref           *Ref       `json:"ref,omitempty"`
+	ID                   string     `json:"id"`
+	State                string     `json:"state"`
+	Kind                 string     `json:"kind"`
+	Identity             string     `json:"identity"`
+	Project              string     `json:"project,omitempty"`
+	Provider             string     `json:"provider,omitempty"`
+	Account              string     `json:"account,omitempty"`
+	WorkspaceKind        string     `json:"workspace_kind,omitempty"`
+	WorkspaceID          string     `json:"workspace_id,omitempty"`
+	MatrixNodeID         string     `json:"matrix_node_id,omitempty"`
+	NativeSessionID      string     `json:"native_session_id,omitempty"`
+	Revision             string     `json:"revision,omitempty"`
+	Bytes                int        `json:"bytes,omitempty"`
+	SourceBytes          int        `json:"source_bytes,omitempty"`
+	PayloadBytes         int        `json:"payload_bytes,omitempty"`
+	TokenEstimate        int        `json:"token_estimate,omitempty"`
+	SourceTokenEstimate  int        `json:"source_token_estimate,omitempty"`
+	PayloadTokenEstimate int        `json:"payload_token_estimate,omitempty"`
+	Content              string     `json:"content,omitempty"`
+	Truncated            bool       `json:"truncated,omitempty"`
+	Redacted             bool       `json:"redacted,omitempty"`
+	Permission           string     `json:"permission"`
+	Retrieval            *Retrieval `json:"retrieval,omitempty"`
+	Precedence           string     `json:"precedence,omitempty"`
+	Exclusion            string     `json:"exclusion,omitempty"`
+	Confidence           string     `json:"confidence,omitempty"`
+	ReasonCodes          []string   `json:"reason_codes,omitempty"`
+	Ref                  *Ref       `json:"ref,omitempty"`
+}
+
+type TransitionRef struct {
+	TransitionID    string `json:"transition_id"`
+	PlanRevision    string `json:"plan_revision"`
+	PreviewRevision string `json:"preview_revision"`
+	PayloadRevision string `json:"payload_revision,omitempty"`
+	MatrixRevision  string `json:"matrix_revision"`
+	ScorerKind      string `json:"scorer_kind,omitempty"`
+	ScorerVersion   string `json:"scorer_version,omitempty"`
+	FallbackVersion string `json:"fallback_version,omitempty"`
 }
 
 type Limit struct {
@@ -92,6 +116,7 @@ type Manifest struct {
 	Unknown       []string             `json:"unknown"`
 	Limits        []Limit              `json:"limits,omitempty"`
 	Continuity    []ContinuityEvidence `json:"continuity,omitempty"`
+	Transition    *TransitionRef       `json:"transition,omitempty"`
 }
 
 type Failure struct {
@@ -126,29 +151,56 @@ func New(runID, sessionID string, turnSeq int, agent, model, effort, project, ac
 	}
 }
 
+// NewDraft creates prospective context evidence before a request exists. It
+// deliberately carries no capture time, run/session identity, or turn number;
+// the request boundary must stamp those facts before Write can accept it.
+func NewDraft(agent, model, effort, project, account string) Manifest {
+	return Manifest{SchemaVersion: SchemaVersion, Agent: agent, Model: model,
+		Effort: effort, Project: project, Account: account, Entries: []Entry{},
+		Unknown: []string{"provider_system_prompt", "provider_file_reads", "compaction_summary"}}
+}
+
 // TextEntry retains only bounded, redacted text Commandem itself assembled.
 func TextEntry(state, kind, identity, content, project, account, precedence string, ref *Ref) Entry {
 	original := []byte(content)
 	revision := digest(original)
-	truncated := false
-	if len(original) > MaxTextSize {
-		original = original[:MaxTextSize]
-		truncated = true
-	}
-	masked, masks := secrets.Redact(string(original))
+	// Redact before truncation so a secret spanning the byte boundary cannot be
+	// split into a fragment the detector no longer recognizes. The byte cap is
+	// then applied at a UTF-8 boundary.
+	masked, masks := secrets.Redact(content)
+	bounded, truncated := truncateUTF8Bytes(masked, MaxTextSize)
 	e := Entry{State: state, Kind: kind, Identity: identity, Project: project,
-		Account: account, Revision: revision, Bytes: len([]byte(content)),
-		TokenEstimate: tokens(len([]byte(content))), Content: masked,
+		Account: account, Revision: revision, Bytes: len([]byte(content)), SourceBytes: len([]byte(content)),
+		TokenEstimate: tokens(len([]byte(content))), SourceTokenEstimate: tokens(len([]byte(content))), Content: bounded,
 		Truncated: truncated, Redacted: masks > 0, Permission: "allowed",
 		Precedence: precedence, Ref: ref}
 	e.ID = entryID(e.Kind, e.Identity, e.Revision)
+	if state == "delivered" {
+		e.PayloadBytes = len([]byte(bounded))
+		e.PayloadTokenEstimate = tokens(e.PayloadBytes)
+	}
 	return e
+}
+
+func truncateUTF8Bytes(value string, max int) (string, bool) {
+	if max < 0 || len(value) <= max {
+		return value, false
+	}
+	end := max
+	for end > 0 && !utf8.ValidString(value[:end]) {
+		end--
+	}
+	bounded := value[:end]
+	if marker := strings.LastIndex(bounded, "[redacted"); marker >= 0 && !strings.Contains(bounded[marker:], "]") {
+		bounded = bounded[:marker]
+	}
+	return bounded, true
 }
 
 // IdentityEntry records a candidate or source without copying its content.
 func IdentityEntry(state, kind, identity, revision, project, account, permission, precedence, exclusion string, bytes int, retrieval *Retrieval, ref *Ref) Entry {
 	e := Entry{State: state, Kind: kind, Identity: identity, Project: project,
-		Account: account, Revision: revision, Bytes: bytes, TokenEstimate: tokens(bytes),
+		Account: account, Revision: revision, Bytes: bytes, SourceBytes: bytes, TokenEstimate: tokens(bytes), SourceTokenEstimate: tokens(bytes),
 		Permission: permission, Precedence: precedence, Exclusion: exclusion,
 		Retrieval: retrieval, Ref: ref}
 	if e.Permission == "" {
