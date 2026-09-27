@@ -655,7 +655,16 @@ final class CommandemChat {
         var fingerprint: String { ids.map(\.uuidString).joined(separator: ":") }
         var combinedText: String { CommandemChat.numberedCombination(texts) }
     }
-    private(set) var heldSends: [HeldSend] = []
+    // Persisted on EVERY change, not only at quit (owner 2026-09-27, "does
+    // the continuation system survive relaunches?"): held messages were
+    // written to ChatUnsentPrefs by pauseForQuit alone, so a crash, a kill
+    // -9 or a panic lost them. A hold is a rare event with a handful of
+    // items, so this is a few small defaults writes per episode, never a
+    // per-keystroke path. persistUnsentForQuit is idempotent and clears the
+    // slot when the queue empties (a dispatch or a discard).
+    private(set) var heldSends: [HeldSend] = [] {
+        didSet { if heldSends != oldValue { persistUnsentForQuit() } }
+    }
     var heldCount: Int { heldSends.count }
     /// True when a Send would do something even though no proxy is live:
     /// a quota hold keeps it, or send() respawns this pane's session and
