@@ -63,56 +63,156 @@ struct CommandemApp: App {
     }
 }
 
+enum MobileRootTab: String, CaseIterable, Identifiable {
+    case status, chat, fleet, roadmap, approvals
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .status: "Status"
+        case .chat: "Chat"
+        case .fleet: "Fleet"
+        case .roadmap: "Roadmap"
+        case .approvals: "Review"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .status: "list.bullet.rectangle"
+        case .chat: "bubble.left.and.bubble.right"
+        case .fleet: "point.3.connected.trianglepath.dotted"
+        case .roadmap: "map"
+        case .approvals: "tray.full"
+        }
+    }
+}
+
 struct RootView: View {
     @EnvironmentObject var api: CommandemAPI
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @StateObject private var reachability = ReachabilityModel()
     @StateObject private var reviews = MobileReviewModel()
-    @State private var selectedTab: RootTab
-
-    enum RootTab: String { case status, chat, fleet, roadmap, approvals }
+    @State private var selectedTab: MobileRootTab
 
     init() {
         // Debug-only visual harness seam: simulator screenshots can choose a
         // tab without UI automation or changing a user's persisted choice.
         #if DEBUG
         let requested = ProcessInfo.processInfo.environment["COMMANDEM_IOS_TAB"]
-        _selectedTab = State(initialValue: RootTab(rawValue: requested ?? "") ?? .status)
+        _selectedTab = State(initialValue: MobileRootTab(rawValue: requested ?? "") ?? .status)
         #else
         _selectedTab = State(initialValue: .status)
         #endif
     }
 
+    private var navigationMode: MobileNavigationMode {
+        return MobileLayoutPolicy.navigationMode(hasRegularHorizontalSizeClass: horizontalSizeClass == .regular)
+    }
+
     var body: some View {
         if api.configured {
-            TabView(selection: $selectedTab) {
-                StatusView()
-                    .tabItem { Label("Status", systemImage: "list.bullet.rectangle") }
-                    .tag(RootTab.status)
-                ChatView()
-                    .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
-                    .tag(RootTab.chat)
-                NavigationStack { FleetView() }
-                    .tabItem { Label("Fleet", systemImage: "point.3.connected.trianglepath.dotted") }
-                    .tag(RootTab.fleet)
-                RoadmapView()
-                    .tabItem { Label("Roadmap", systemImage: "map") }
-                    .tag(RootTab.roadmap)
-                ApprovalsView()
-                    .tabItem { Label("Review", systemImage: "tray.full") }
-                    .tag(RootTab.approvals)
-                    .badge(reviews.pendingCount)
-            }
-            .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
-            .environmentObject(reachability)
-            .environmentObject(reviews)
-            .task(id: api.activeProfileID) { reachability.start(api) }
-            .task(id: "\(api.activeProfileID ?? "unprofiled"):\(api.demo)") {
-                reviews.reset()
-                await reviews.poll(api)
-            }
-            .onDisappear { reachability.stop() }
+            configuredContent
         } else {
             SetupView()
+        }
+    }
+
+    private var configuredContent: some View {
+        Group {
+            switch navigationMode {
+            case .tabs:
+                compactTabs
+            case .sidebar:
+                regularSidebar
+            }
+        }
+        .id(api.activeProfileID ?? (api.demo ? "demo" : "unprofiled"))
+        .environmentObject(reachability)
+        .environmentObject(reviews)
+        .task(id: api.activeProfileID) { reachability.start(api) }
+        .task(id: "\(api.activeProfileID ?? "unprofiled"):\(api.demo)") {
+            reviews.reset()
+            await reviews.poll(api)
+        }
+        .onDisappear { reachability.stop() }
+    }
+
+    private var compactTabs: some View {
+        TabView(selection: $selectedTab) {
+            StatusView()
+                .tabItem { Label("Status", systemImage: "list.bullet.rectangle") }
+                .tag(MobileRootTab.status)
+            ChatView()
+                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right") }
+                .tag(MobileRootTab.chat)
+            NavigationStack { FleetView() }
+                .tabItem { Label("Fleet", systemImage: "point.3.connected.trianglepath.dotted") }
+                .tag(MobileRootTab.fleet)
+            RoadmapView()
+                .tabItem { Label("Roadmap", systemImage: "map") }
+                .tag(MobileRootTab.roadmap)
+            ApprovalsView()
+                .tabItem { Label("Review", systemImage: "tray.full") }
+                .tag(MobileRootTab.approvals)
+                .badge(reviews.pendingCount)
+        }
+        .accessibilityIdentifier("root.tabs")
+    }
+
+    private var regularSidebar: some View {
+        NavigationSplitView {
+            List {
+                Section("Commandem") {
+                    ForEach(MobileRootTab.allCases) { tab in
+                        Button {
+                            selectedTab = tab
+                        } label: {
+                            HStack {
+                                Label(tab.label, systemImage: tab.symbol)
+                                Spacer()
+                                if tab == .approvals && reviews.pendingCount > 0 {
+                                    Text(reviews.pendingCount, format: .number)
+                                        .font(.caption.weight(.semibold))
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 7)
+                                        .padding(.vertical, 2)
+                                        .background(.red, in: Capsule())
+                                }
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .listRowBackground(
+                            selectedTab == tab ? Color.accentColor.opacity(0.14) : Color.clear
+                        )
+                        .accessibilityIdentifier("root.sidebar.\(tab.rawValue)")
+                        .accessibilityAddTraits(selectedTab == tab ? .isSelected : [])
+                    }
+                }
+            }
+            .navigationTitle("Commandem")
+            .accessibilityIdentifier("root.sidebar")
+        } detail: {
+            destination(for: selectedTab)
+        }
+        .navigationSplitViewStyle(.balanced)
+    }
+
+    @ViewBuilder
+    private func destination(for tab: MobileRootTab) -> some View {
+        switch tab {
+        case .status:
+            StatusView()
+        case .chat:
+            ChatView()
+        case .fleet:
+            NavigationStack { FleetView() }
+        case .roadmap:
+            RoadmapView()
+        case .approvals:
+            ApprovalsView()
         }
     }
 }

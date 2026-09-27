@@ -368,7 +368,7 @@ struct ChatSessionView: View {
             ApprovalSheet(approval: a,
                           onAllow: { scope in decide(a, "allow", scope: scope) },
                           onDeny: { decide(a, "deny") })
-                .presentationDetents([.height(360)])
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -728,41 +728,43 @@ struct ApprovalSheet: View {
     @State private var duration = ApprovalDuration.once
 
     var body: some View {
-        VStack(spacing: 16) {
-            Image(systemName: "hand.raised.fill")
-                .font(.largeTitle).foregroundStyle(.orange)
-            Text("Allow this tool?").font(.headline)
-            Text(approval.tool).font(.system(.body, design: .monospaced)).bold()
-            if !approval.input.isEmpty {
-                Text(approval.input)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary).lineLimit(5)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(8)
-                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-            }
-            if !approval.pattern.isEmpty {
-                HStack {
-                    Text("Allow for").foregroundStyle(.secondary)
-                    Spacer()
-                    Picker("Permission duration", selection: $duration) {
-                        ForEach(ApprovalDuration.allCases) { duration in
-                            Text(duration.label).tag(duration)
+        ScrollView {
+            VStack(spacing: 16) {
+                Image(systemName: "hand.raised.fill")
+                    .font(.largeTitle).foregroundStyle(.orange)
+                Text("Allow this tool?").font(.headline)
+                Text(approval.tool).font(.system(.body, design: .monospaced)).bold()
+                if !approval.input.isEmpty {
+                    Text(approval.input)
+                        .font(.system(.caption, design: .monospaced))
+                        .foregroundStyle(.secondary).lineLimit(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(8)
+                        .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                }
+                if !approval.pattern.isEmpty {
+                    HStack {
+                        Text("Allow for").foregroundStyle(.secondary)
+                        Spacer()
+                        Picker("Permission duration", selection: $duration) {
+                            ForEach(ApprovalDuration.allCases) { duration in
+                                Text(duration.label).tag(duration)
+                            }
                         }
+                        .labelsHidden().pickerStyle(.menu).fixedSize()
                     }
-                    .labelsHidden().pickerStyle(.menu).fixedSize()
+                }
+                HStack(spacing: 12) {
+                    Button(role: .destructive, action: onDeny) {
+                        Text("Deny").frame(maxWidth: .infinity)
+                    }.buttonStyle(.bordered)
+                    Button { onAllow(duration.rawValue) } label: {
+                        Text("Allow").frame(maxWidth: .infinity)
+                    }.buttonStyle(.borderedProminent)
                 }
             }
-            HStack(spacing: 12) {
-                Button(role: .destructive, action: onDeny) {
-                    Text("Deny").frame(maxWidth: .infinity)
-                }.buttonStyle(.bordered)
-                Button { onAllow(duration.rawValue) } label: {
-                    Text("Allow").frame(maxWidth: .infinity)
-                }.buttonStyle(.borderedProminent)
-            }
+            .padding()
         }
-        .padding()
         .interactiveDismissDisabled()  // a decision is required; no swipe-away
     }
 }

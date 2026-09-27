@@ -13,6 +13,7 @@ final class CommandemUITests: XCTestCase {
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
         app.launch()
 
+        XCTAssertTrue(app.descendants(matching: .any)["root.tabs"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
 
         app.tabBars.buttons["Chat"].tap()
@@ -26,6 +27,21 @@ final class CommandemUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["review.sync.status"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["approval.demo-approval"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["review.plan:local:demo-plan"].exists)
+    }
+
+    func testRegularWidthUsesSidebarAndPreservesDestinationSwitching() throws {
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "status"
+        app.launch()
+
+        let sidebar = app.descendants(matching: .any)["root.sidebar"]
+        guard sidebar.waitForExistence(timeout: 2) else {
+            throw XCTSkip("Rendered sidebar check requires a regular-width destination")
+        }
+        XCTAssertFalse(app.tabBars.firstMatch.exists)
+        let chat = app.buttons["root.sidebar.chat"]
+        XCTAssertTrue(chat.waitForExistence(timeout: 2))
+        chat.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["chat.project.list"].waitForExistence(timeout: 5))
     }
 
     func testReviewDenyHasAnIndependentHitTargetAndReceipt() {
