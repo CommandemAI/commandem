@@ -261,12 +261,12 @@ if [ "$swift_changed" = 1 ]; then
     if command -v launchctl >/dev/null 2>&1 && \
        launchctl submit -l "$label" -o /dev/null -e /dev/null -- /bin/sh "$worker" \
          "$root" "$lockdir" "$pending" "$log" "$hookstate/last-installed-swift-sha" \
-         "$failed" "$buildtree" "$appfailed" "$HOME"; then
+         "$failed" "$buildtree" "$appfailed" "$HOME" "$label"; then
         :
     else
         echo "post-commit: WARNING launchd submit failed; falling back to nohup (the harness may reap it)." >&2
         nohup /bin/sh "$worker" "$root" "$lockdir" "$pending" "$log" \
-          "$hookstate/last-installed-swift-sha" "$failed" "$buildtree" "$appfailed" "$HOME" \
+          "$hookstate/last-installed-swift-sha" "$failed" "$buildtree" "$appfailed" "$HOME" "$label" \
           >/dev/null 2>&1 &
     fi
 fi

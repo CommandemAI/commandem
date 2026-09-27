@@ -4,9 +4,10 @@
 # from an agent harness that reaps its own process group.
 set -u
 
-[ "$#" -eq 9 ] || exit 2
+[ "$#" -eq 10 ] || exit 2
 root="$1"; lockdir="$2"; pending="$3"; log="$4"; shafile="$5"
 failed="$6"; buildtree="$7"; appfailed="$8"; home_dir="$9"
+label="${10}"
 
 export HOME="$home_dir"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:${PATH:-}"
@@ -66,9 +67,7 @@ while [ -e "$pending" ]; do
     fi
 done
 
-if [ "$rc" = 0 ]; then
-    osascript -e "display notification \"Commandem.app rebuilt + installed ($(echo "$sha" | cut -c1-8))\" with title \"commandem post-commit\"" >/dev/null 2>&1
-else
+if [ "$rc" != 0 ]; then
     {
         echo "sha=$sha"; echo "at=$(date -u +%FT%TZ)"; echo "reason=$reason"; echo "log=$log"
         echo "---"; tail -20 "$log" 2>/dev/null
@@ -77,3 +76,9 @@ else
     echo "$sha" > "$pending"
     osascript -e "display notification \"menubar build FAILED at $(echo "$sha" | cut -c1-8) — see commandem doctor\" with title \"commandem post-commit\"" >/dev/null 2>&1
 fi
+
+# `launchctl submit` creates an inferred KeepAlive job on current macOS.
+# Without explicitly removing it, launchd restarts this already-drained worker
+# every few seconds. Removing the submitted job makes this a true one-shot.
+# The nohup fallback has no loaded job, so this is a harmless no-op there.
+launchctl remove "$label" >/dev/null 2>&1 || true

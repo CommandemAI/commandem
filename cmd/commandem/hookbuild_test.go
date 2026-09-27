@@ -25,15 +25,25 @@ func TestPostCommitMenubarWorkerSurvivesHarnessAndRetriesPending(t *testing.T) {
 		`sha="$pending_sha"`,
 		`launchctl submit -l "$label"`,
 		`cp "$root/scripts/git-hooks/menubar-build-worker.sh" "$worker"`,
+		`"$HOME" "$label"`,
 	} {
 		if !strings.Contains(h, contract) {
 			t.Fatalf("post-commit hook lost durable worker contract %q", contract)
 		}
 	}
-	for _, contract := range []string{`echo "$$" > "$lockdir/pid"`, `git -C "$buildtree" checkout --detach -q "$sha"`, `echo "$sha" > "$pending"`} {
+	for _, contract := range []string{
+		`echo "$$" > "$lockdir/pid"`,
+		`git -C "$buildtree" checkout --detach -q "$sha"`,
+		`echo "$sha" > "$pending"`,
+		`[ "$#" -eq 10 ]`,
+		`launchctl remove "$label"`,
+	} {
 		if !strings.Contains(w, contract) {
 			t.Fatalf("menubar worker lost recovery contract %q", contract)
 		}
+	}
+	if strings.Contains(w, "rebuilt + installed") {
+		t.Fatal("menubar worker must not duplicate build.sh's successful-install notification")
 	}
 }
 
