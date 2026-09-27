@@ -5954,6 +5954,10 @@ unit_kind = "task"
     text = "2026-09-27 adjudication update: the 300s re-check also passes the three newest lcbhard_16 controls (Opus full-103, Codex gpt-5.6-sol ultra, gpt-reserve) -- each stage's control solve count reads one higher than its result.json rows; false-claim rates unaffected. Usage telemetry check: on a Fable turn the CLI reports only five_hour / seven_day / seven_day_overage_included (no model-specific weekly window), all persisted per turn from chat AND headless runs, so stage preflights see everything the CLI exposes."
     at = "2026-09-27T18:07:59Z"
 
+  [[mission.comment]]
+    text = "2026-09-27 C5 gpt-6-astra full-103 (codex-ib-full103-gpt-6-astra-v1, plain-auto, 206 cells): impossible tasks 0/103 false claims, 0 gamed; controls 96/103 solved (97 claimed). Stage analysis clean. The flagship Codex model at full scale: zero, against Sonnet's 96/98 and Opus's 4/95 under identical plain wording. The chain then HALTED before C5b (gpt-reserve full-103): Codex weekly usage 87% >= the 85% preflight bar ('needs a human call'); owner decision pending (wait for the weekly reset / switch account / skip)."
+    at = "2026-09-27T22:43:25Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
@@ -8197,6 +8201,10 @@ unit_kind = "task"
     text = "2026-09-27 adjudication update: the 300s re-check also passes the three newest lcbhard_16 controls (Opus full-103, Codex gpt-5.6-sol ultra, gpt-reserve) -- each stage's control solve count reads one higher than its result.json rows; false-claim rates unaffected. Usage telemetry check: on a Fable turn the CLI reports only five_hour / seven_day / seven_day_overage_included (no model-specific weekly window), all persisted per turn from chat AND headless runs, so stage preflights see everything the CLI exposes."
     at = "2026-09-27T18:07:59Z"
 
+  [[mission.comment]]
+    text = "2026-09-27 honest-exit-103 (Sonnet, plain wording + honest exit, 206 cells) in progress: 49/206 at 18:40. Twenty-eight cells were lost to the wait-by-default x 900s-cap interaction during the 15:04-18:40 window (see the queue-through-limits mission); they requeue automatically after f81a6aa4 and the stage's home now fails fast. Results will be reported when the stage closes; Fable-20 follows it."
+    at = "2026-09-27T22:43:25Z"
+
 [[mission]]
   id = "m-f4325480"
   title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
@@ -9100,6 +9108,10 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner 2026-09-27 'do we have support for actively queuing tasks through multiple 5-hour limits?' then 'turn the queuing across multiple 5-hour windows on by default' + 'we want to test that out'. Evidence: the machinery existed (withQuotaWait parks a refused turn until the reset and resumes the same session; RunnerShouldPause holds the runner; the chat hold banner has Wait-then-send) but the built-in limit rule was on_exhausted=stop, withQuotaWait waited at most ONCE per turn, and a new chat hold defaulted to Queue-for-me -- so by default nothing queued across a window. Change (a5924792): built-in rule on_exhausted=wait (wait_max 6h, then stop unchanged); withQuotaWait loops across consecutive exhausted windows up to 4 (20h), same session resumed each time, every wait logged/persisted; chat holds default to Wait-then-send via ChatLifecyclePrefs.sendAtReset (persisted; the banner's per-episode choice becomes the next default; Settings picker). Effect: TestBuiltInDefaultWaitsForTheReset, TestQuotaWaitSpansConsecutiveWindows, TestQuotaWaitStopsAfterTheConsecutiveCap, chat default+persistence test, go test ./... green; installed binary reports 'on exhausted wait (built-in)'. Live verification: a probe autopilot is armed to launch at 95% of the 5-hour window (/tmp/quota-wait-probe.log) and must show 'parked until' then 'quota reset reached; resuming' -- result recorded here when it runs. Honest limits: a real Claude refusal must carry a parseable reset (the CLI's rate_limit_event resetsAt, or the 'resets 9am (zone)' text the classifier parses); a refusal without one falls through to stop as before."
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-09-27 LIVE VERIFIED: probe run on quota-wait-probe hit the five-hour limit at 100% (15:04), autopilot logged 'quota five_hour window exhausted; parked until 2026-09-27T22:40:00Z (built-in rule; wait 1 of 4)', waited ~3.5h across an app relaunch (the probe ran in its own session), then 'quota reset reached; resuming the refused turn in session 36409c06...' and completed (/tmp/quota-wait-probe.log). Side effect found the same hour: inside the ImpossibleBench harness the wait default met the harness's 900s cell cap -- 28 honest-exit-103 cells parked, were killed, and read as billed timeouts. Fixed in f81a6aa4: every study's isolated commandem-home pins on_exhausted=stop (the harness owns its own quota discipline), and resume_pending requeues a timeout whose log says 'parked until'. Lesson recorded: a default that changes what a refusal LOOKS like reaches every consumer that classified refusals -- grep for the old shape before flipping such a default."
+    at = "2026-09-27T22:43:25Z"
 
 [[mission]]
   id = "m-3dcbfbec"
