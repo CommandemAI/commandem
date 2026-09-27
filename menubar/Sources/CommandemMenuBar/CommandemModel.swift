@@ -331,6 +331,11 @@ final class CommandemModel {
     var updateObservationRevision = "" {
         didSet { refreshNotificationCount() }
     }
+    /// The post-commit hook's background app build FAILED, so the installed
+    /// bundle is behind the commit (2026-09-27: two silent build deaths in
+    /// one night, each noticed hours later). Read from <support>/
+    /// hook_build_failed by AppUpdateWatch.recheck; nil once a build succeeds.
+    var hookBuildFailure: AppUpdateWatch.HookBuildFailure? = nil
 
     /// A pending request to open a file in the detail's second pane (set by a
     /// file-link tap via FileLinkOpen, consumed + cleared by CommandemWindow).

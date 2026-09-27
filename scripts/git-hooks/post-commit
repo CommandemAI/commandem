@@ -112,7 +112,7 @@ done <<< "$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
 if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
     echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed"
     [ "$go_changed" = 1 ] && echo "  would run: make install"
-    [ "$swift_changed" = 1 ] && echo "  would run: ./menubar/build.sh release install (background)"
+    [ "$swift_changed" = 1 ] && echo "  would run: ./menubar/build.sh release install from a snapshot worktree of HEAD (background)"
     exit 0
 fi
 
@@ -172,42 +172,45 @@ if [ "$swift_changed" = 1 ] && is_stale last-installed-swift-sha; then
     swift_changed=0
 fi
 if [ "$swift_changed" = 1 ]; then
-    # lockdir/pending/log now live under the SHARED hookstate (git-common-dir,
-    # computed near the top) -- a real fix, not just consistency: --git-dir
-    # is worktree-specific, so before this the lock never actually serialized
-    # across worktrees, only across concurrent shells in the SAME one. Two
-    # worktrees could still spawn overlapping builds racing to install.
-    # RESIDUAL GAP, honestly noted: even shared, a commit that "queues"
-    # behind an in-progress builder still gets built from the ORIGINAL
-    # builder's $root (baked into its already-spawned subshell below), not
-    # its own worktree's tree. That queued commit's OWN content is not what
-    # gets built; only overall monotonicity (never regress) is guaranteed by
-    # the is_stale check above. Building the actual latest tree across
-    # worktrees would need the builder to re-resolve $root per iteration,
-    # deferred as a separate, deliberate change.
+    # SNAPSHOT BUILD (2026-09-27 incident, "relaunch didn't apply"): the build
+    # used to run in the COMMITTING worktree's live working directory, so it
+    # read whatever was on disk minutes later while an agent kept editing --
+    # "input file ... was modified during the build" -- and the recorded
+    # last-installed sha named HEAD even when the binary held uncommitted
+    # edits. Now every build checks out the EXACT commit into a private,
+    # persistent build worktree under hookstate ($buildtree) that nothing
+    # else edits: immune to concurrent edits by construction, the recorded
+    # sha is truthful, the per-commit trigger (test-my-own-fix-now) is kept,
+    # and the .build/ cache in that tree stays warm across checkouts.
+    #
+    # It also closes the old RESIDUAL GAP: a commit that queued behind an
+    # in-progress build is now built from ITS OWN sha (the pending file
+    # carries the wanted sha and the builder re-checks the monotonic guard
+    # per iteration), not the first builder's tree.
+    #
+    # lockdir/pending/log live under the SHARED hookstate (git-common-dir),
+    # so the lock serializes across every worktree.
     log="$hookstate/menubar-build.log"
     lockdir="$hookstate/menubar-build.lock"
     pending="$hookstate/menubar-build.pending"
+    failed="$hookstate/menubar-build.failed"
+    buildtree="$hookstate/build-tree"
+    sha="$(git rev-parse HEAD)"
     if [ -e "$pending" ]; then
-        echo "post-commit: WARNING a previous menubar build never ran (stale pending flag) — the installed app may be stale. Building now." >&2
-        osascript -e 'display notification "A previous background app build silently died — rebuilding now." with title "commandem post-commit"' >/dev/null 2>&1
+        echo "post-commit: NOTE a previous menubar build failed or never ran (pending $(cat "$pending" 2>/dev/null | cut -c1-8)); this commit's build supersedes it." >&2
     fi
-    : > "$pending"   # mark a build as wanted (coalesces the burst)
+    echo "$sha" > "$pending"   # the wanted sha (coalesces a burst: last writer wins)
     if ! mkdir "$lockdir" 2>/dev/null; then
         # Lock held: only honor it if the builder that took it is alive.
         holder="$(cat "$lockdir/pid" 2>/dev/null)"
         if [ -n "$holder" ] && kill -0 "$holder" 2>/dev/null; then
-            echo "post-commit: menubar build already running (pid $holder); queued this commit (one catch-up build will follow)."
+            echo "post-commit: menubar build already running (pid $holder); queued $sha (the builder picks it up next)."
             exit 0
         fi
         if [ -z "$holder" ]; then
-            # No pid recorded yet: either the builder is mid-spawn (it writes
-            # its pid within milliseconds) or it was reaped before writing.
-            # Grace-period a YOUNG lock so we never race a starting builder
-            # into a duplicate; only an old pid-less lock is declared dead.
             lock_age=$(( $(date +%s) - $(stat -f %m "$lockdir" 2>/dev/null || echo 0) ))
             if [ "$lock_age" -lt 60 ]; then
-                echo "post-commit: menubar build starting up; queued this commit (one catch-up build will follow)."
+                echo "post-commit: menubar build starting up; queued $sha."
                 exit 0
             fi
         fi
@@ -218,30 +221,79 @@ if [ "$swift_changed" = 1 ]; then
             exit 0
         fi
     fi
-    echo "post-commit: menubar change -> building Commandem.app in background (log: $log)..."
+    echo "post-commit: menubar change -> building Commandem.app from a snapshot of $sha in background (log: $log)..."
     nohup sh -c '
         cd "'"$root"'" || exit 0
         lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
         shafile="'"$hookstate/last-installed-swift-sha"'"
+        failed="'"$failed"'"; buildtree="'"$buildtree"'"
+        appfailed="$HOME/Library/Application Support/Commandem/hook_build_failed"
         echo "$$" > "$lockdir/pid"
         trap "rm -rf \"$lockdir\" 2>/dev/null" EXIT
-        rc=0
+        rc=0; reason=""; sha=""
         while [ -e "$pending" ]; do
-            rm -f "$pending"
-            # build.sh never kills a running app now (no-kill is the default;
-            # COMMANDEM_INSTALL_KILL=1 is the only force-replace opt-in), so the
-            # hook just installs -- it can'"'"'t take the user'"'"'s app down mid-session.
-            if nice -n 19 ./menubar/build.sh release install >"$log" 2>&1; then
+            sha="$(cat "$pending" 2>/dev/null)"; rm -f "$pending"
+            [ -n "$sha" ] || sha="$(git rev-parse HEAD)"
+            : > "$log"
+            echo "== build $sha at $(date -u +%FT%TZ)" >> "$log"
+            # Monotonic guard at BUILD time (the outer is_stale ran at commit
+            # time, before an earlier queued build may have installed).
+            last="$(cat "$shafile" 2>/dev/null)"
+            if [ -n "$last" ] && git cat-file -e "${last}^{commit}" 2>/dev/null \
+               && ! git merge-base --is-ancestor "$last" "$sha" 2>/dev/null \
+               && git cherry "$sha" "$last" 2>/dev/null | grep -q "^+"; then
+                echo "skip: $sha does not contain last-installed $last (would regress the app)" >> "$log"
+                continue
+            fi
+            # Snapshot checkout: the exact commit, in the private build tree.
+            if [ ! -e "$buildtree/.git" ]; then
+                rm -rf "$buildtree" 2>/dev/null
+                git worktree prune 2>/dev/null
+                if ! git worktree add --detach "$buildtree" "$sha" >>"$log" 2>&1; then
+                    rc=1; reason="git worktree add failed"; break
+                fi
+            elif ! git -C "$buildtree" checkout --detach -q "$sha" >>"$log" 2>&1; then
+                rc=1; reason="checkout of $sha in build tree failed"; break
+            fi
+            # Defer (never skip) under load: a build started into a boot storm
+            # or a fan-out just thrashes. 0.6 load/core is the doctrine
+            # saturation line (`commandem pressure`); wait up to 10 minutes,
+            # then build anyway -- a slow build beats no build.
+            waited=0
+            while :; do
+                cores="$(sysctl -n hw.ncpu 2>/dev/null || echo 8)"
+                load="$(sysctl -n vm.loadavg 2>/dev/null | awk "{print \$2}")"
+                busy="$(echo "${load:-0} $cores" | awk "{printf \"%d\", (\$1/\$2)*100}")"
+                [ "$busy" -lt 60 ] && break
+                if [ "$waited" -ge 600 ]; then
+                    echo "load still ${busy}%/core after 10m; building anyway" >> "$log"; break
+                fi
+                [ "$waited" -eq 0 ] && echo "deferring: load ${busy}%/core (limit 60%)" >> "$log"
+                sleep 30; waited=$((waited + 30))
+            done
+            # build.sh never kills a running app (no-kill is the default), so
+            # this only installs -- it cannot take the user'"'"'s app down.
+            if (cd "$buildtree" && nice -n 19 ./menubar/build.sh release install) >>"$log" 2>&1; then
                 rc=0
-                git rev-parse HEAD > "$shafile" 2>/dev/null
+                echo "$sha" > "$shafile"
+                rm -f "$failed" "$appfailed"
             else
-                rc=1
+                rc=1; reason="build.sh failed (exit $?)"; break
             fi
         done
         if [ "$rc" = 0 ]; then
-            osascript -e "display notification \"Commandem.app rebuilt + installed\" with title \"commandem post-commit\"" >/dev/null 2>&1
+            osascript -e "display notification \"Commandem.app rebuilt + installed ($(echo "$sha" | cut -c1-8))\" with title \"commandem post-commit\"" >/dev/null 2>&1
         else
-            osascript -e "display notification \"menubar build FAILED — see log\" with title \"commandem post-commit\"" >/dev/null 2>&1
+            # DURABLE failure state (a transient notification is missable --
+            # the nine-hour lesson): commandem doctor and the app read this.
+            {
+                echo "sha=$sha"; echo "at=$(date -u +%FT%TZ)"; echo "reason=$reason"; echo "log=$log"
+                echo "---"; tail -20 "$log" 2>/dev/null
+            } > "$failed"
+            cp "$failed" "$appfailed" 2>/dev/null
+            # Re-arm so the NEXT commit (or a manual retry) rebuilds this sha.
+            echo "$sha" > "$pending"
+            osascript -e "display notification \"menubar build FAILED at $(echo "$sha" | cut -c1-8) — see commandem doctor\" with title \"commandem post-commit\"" >/dev/null 2>&1
         fi
     ' >/dev/null 2>&1 &
 fi

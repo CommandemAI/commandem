@@ -683,6 +683,10 @@ struct CommandemApp: App {
                         model.updateAvailable = true
                         model.flash("\u{2191} New build installed. Relaunch to update.")
                     }
+                    // A background build that FAILED is the other way to be
+                    // running stale code; surface it at launch, not only on
+                    // the next activation.
+                    AppUpdateWatch.recheckHookBuild(model)
                     // App-wide progress watcher (phase 322): completion
                     // follow-up + a periodic FREE status ping on the
                     // AutoContinue cadence, independent of any open pane.

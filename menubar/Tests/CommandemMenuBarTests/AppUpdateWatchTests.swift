@@ -34,3 +34,21 @@ final class AppUpdateWatchTests: XCTestCase {
         XCTAssertFalse(AppUpdateWatch.isStale(installed: nil, launched: launched))
     }
 }
+
+
+// 2026-09-27: the hook's durable build-failure record, surfaced in the app.
+final class HookBuildFailureParseTests: XCTestCase {
+    func testParsesHeaderAndStopsAtSeparator() {
+        let f = AppUpdateWatch.parseHookBuildFailure(
+            "sha=c823d83d65ab\nat=2026-09-27T07:31:00Z\nreason=build.sh failed (exit 1)\nlog=/x/build.log\n---\nsha=NOT-THIS\n")
+        XCTAssertEqual(f?.shortSHA, "c823d83d")
+        XCTAssertEqual(f?.reason, "build.sh failed (exit 1)")
+        XCTAssertEqual(f?.log, "/x/build.log")
+        XCTAssertEqual(f?.at, "2026-09-27T07:31:00Z")
+    }
+
+    func testNoSHAMeansNoFailure() {
+        XCTAssertNil(AppUpdateWatch.parseHookBuildFailure(""))
+        XCTAssertNil(AppUpdateWatch.parseHookBuildFailure("reason=x\n"))
+    }
+}

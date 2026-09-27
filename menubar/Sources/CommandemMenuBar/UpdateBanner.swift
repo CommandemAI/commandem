@@ -60,6 +60,30 @@ struct UpdateBanner: View {
             .overlay(alignment: .bottom) { Divider() }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("A new build is installed. Relaunch to update.")
+        } else if let f = model.hookBuildFailure {
+            // The other stale-code case: the hook's background build DIED,
+            // so nothing newer than the running app was installed at all.
+            // Persistent until a later build succeeds (the hook clears the
+            // marker) or the user dismisses it for this process.
+            HStack(spacing: Space.sm) {
+                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                Text("App build failed at \(f.shortSHA): \(f.reason). Installed app is behind.")
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Button("Open Log") {
+                    NSWorkspace.shared.open(URL(fileURLWithPath: f.log))
+                }
+                .controlSize(bannerControlSize).fixedSize()
+                .disabled(f.log.isEmpty)
+                Button("Dismiss") { model.hookBuildFailure = nil }
+                    .controlSize(bannerControlSize).fixedSize()
+            }
+            .padding(EdgeInsets(top: 5, leading: Space.md, bottom: 5, trailing: Space.md))
+            .frame(maxWidth: .infinity)
+            .background(.thinMaterial)
+            .overlay(alignment: .bottom) { Divider() }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("The background app build failed. The installed app is behind the commit.")
         }
     }
 
