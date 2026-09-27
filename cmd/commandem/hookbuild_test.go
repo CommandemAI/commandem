@@ -3,10 +3,39 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/registry"
 )
+
+func TestPostCommitMenubarWorkerSurvivesHarnessAndRetriesPending(t *testing.T) {
+	hook, err := os.ReadFile(filepath.Join("..", "..", "scripts", "git-hooks", "post-commit"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	worker, err := os.ReadFile(filepath.Join("..", "..", "scripts", "git-hooks", "menubar-build-worker.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(hook)
+	w := string(worker)
+	for _, contract := range []string{
+		`pending_retry=1`,
+		`sha="$pending_sha"`,
+		`launchctl submit -l "$label"`,
+		`cp "$root/scripts/git-hooks/menubar-build-worker.sh" "$worker"`,
+	} {
+		if !strings.Contains(h, contract) {
+			t.Fatalf("post-commit hook lost durable worker contract %q", contract)
+		}
+	}
+	for _, contract := range []string{`echo "$$" > "$lockdir/pid"`, `git -C "$buildtree" checkout --detach -q "$sha"`, `echo "$sha" > "$pending"`} {
+		if !strings.Contains(w, contract) {
+			t.Fatalf("menubar worker lost recovery contract %q", contract)
+		}
+	}
+}
 
 func TestParseHookBuildFailure(t *testing.T) {
 	data := "sha=c823d83d65ab\nat=2026-09-27T07:31:00Z\nreason=build.sh failed (exit 1)\nlog=/x/menubar-build.log\n---\nerror: input file was modified\nsha=NOT-THIS\n"

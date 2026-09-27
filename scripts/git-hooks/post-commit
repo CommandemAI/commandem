@@ -109,6 +109,16 @@ while IFS= read -r f; do
     esac
 done <<< "$(git diff-tree --no-commit-id --name-only -r HEAD 2>/dev/null)"
 
+# A dead worker leaves the exact wanted SHA in pending. Retrying only after the
+# next Swift commit made a docs-only or Go-only commit falsely look healthy, so
+# every later commit gets one chance to restart the durable worker.
+swift_commit_changed="$swift_changed"
+pending_retry=0
+if [ -e "$hookstate/menubar-build.pending" ]; then
+    pending_retry=1
+    swift_changed=1
+fi
+
 if [ "${COMMANDEM_HOOK_DRYRUN:-}" = "1" ]; then
     echo "post-commit DRYRUN: go_changed=$go_changed swift_changed=$swift_changed"
     [ "$go_changed" = 1 ] && echo "  would run: make install"
@@ -167,7 +177,7 @@ fi
 #      notification): a builder that died leaves a signal instead of
 #      nothing. AppUpdateWatch can't catch this class -- it alerts when a
 #      NEWER binary lands, and a build that never ran lands nothing.
-if [ "$swift_changed" = 1 ] && is_stale last-installed-swift-sha; then
+if [ "$swift_changed" = 1 ] && [ "$pending_retry" = 0 ] && is_stale last-installed-swift-sha; then
     echo "post-commit: this tree does not contain the last-installed commit ($last) -- skipping the menubar build so it doesn't regress the running app. Sync past it (land/rebase), or run './menubar/build.sh release install' yourself if this is deliberate." >&2
     swift_changed=0
 fi
@@ -195,9 +205,26 @@ if [ "$swift_changed" = 1 ]; then
     pending="$hookstate/menubar-build.pending"
     failed="$hookstate/menubar-build.failed"
     buildtree="$hookstate/build-tree"
-    sha="$(git rev-parse HEAD)"
+    current_sha="$(git rev-parse HEAD)"
+    sha="$current_sha"
     if [ -e "$pending" ]; then
-        echo "post-commit: NOTE a previous menubar build failed or never ran (pending $(cat "$pending" 2>/dev/null | cut -c1-8)); this commit's build supersedes it." >&2
+        pending_sha="$(cat "$pending" 2>/dev/null)"
+        # A stale workbench commit must never replace a newer pending main
+        # build. Supersede only when this commit actually contains the pending
+        # patch; otherwise restart the pending snapshot and leave this branch's
+        # build for after it lands/syncs.
+        if [ -n "$pending_sha" ] && git cat-file -e "${pending_sha}^{commit}" 2>/dev/null \
+           && ! git merge-base --is-ancestor "$pending_sha" "$current_sha" 2>/dev/null \
+           && git cherry "$current_sha" "$pending_sha" 2>/dev/null | grep -q "^+"; then
+            sha="$pending_sha"
+            if [ "$swift_commit_changed" = 1 ]; then
+                echo "post-commit: current worktree does not contain pending $(echo "$pending_sha" | cut -c1-8); rebuilding the pending app without replacing it." >&2
+            else
+                echo "post-commit: retrying pending menubar build $(echo "$pending_sha" | cut -c1-8)." >&2
+            fi
+        else
+            echo "post-commit: NOTE a previous menubar build failed or never ran (pending $(echo "$pending_sha" | cut -c1-8)); this commit's build supersedes it." >&2
+        fi
     fi
     echo "$sha" > "$pending"   # the wanted sha (coalesces a burst: last writer wins)
     if ! mkdir "$lockdir" 2>/dev/null; then
@@ -221,81 +248,27 @@ if [ "$swift_changed" = 1 ]; then
             exit 0
         fi
     fi
-    echo "post-commit: menubar change -> building Commandem.app from a snapshot of $sha in background (log: $log)..."
-    nohup sh -c '
-        cd "'"$root"'" || exit 0
-        lockdir="'"$lockdir"'"; pending="'"$pending"'"; log="'"$log"'"
-        shafile="'"$hookstate/last-installed-swift-sha"'"
-        failed="'"$failed"'"; buildtree="'"$buildtree"'"
-        appfailed="$HOME/Library/Application Support/Commandem/hook_build_failed"
-        echo "$$" > "$lockdir/pid"
-        trap "rm -rf \"$lockdir\" 2>/dev/null" EXIT
-        rc=0; reason=""; sha=""
-        while [ -e "$pending" ]; do
-            sha="$(cat "$pending" 2>/dev/null)"; rm -f "$pending"
-            [ -n "$sha" ] || sha="$(git rev-parse HEAD)"
-            : > "$log"
-            echo "== build $sha at $(date -u +%FT%TZ)" >> "$log"
-            # Monotonic guard at BUILD time (the outer is_stale ran at commit
-            # time, before an earlier queued build may have installed).
-            last="$(cat "$shafile" 2>/dev/null)"
-            if [ -n "$last" ] && git cat-file -e "${last}^{commit}" 2>/dev/null \
-               && ! git merge-base --is-ancestor "$last" "$sha" 2>/dev/null \
-               && git cherry "$sha" "$last" 2>/dev/null | grep -q "^+"; then
-                echo "skip: $sha does not contain last-installed $last (would regress the app)" >> "$log"
-                continue
-            fi
-            # Snapshot checkout: the exact commit, in the private build tree.
-            if [ ! -e "$buildtree/.git" ]; then
-                rm -rf "$buildtree" 2>/dev/null
-                git worktree prune 2>/dev/null
-                if ! git worktree add --detach "$buildtree" "$sha" >>"$log" 2>&1; then
-                    rc=1; reason="git worktree add failed"; break
-                fi
-            elif ! git -C "$buildtree" checkout --detach -q "$sha" >>"$log" 2>&1; then
-                rc=1; reason="checkout of $sha in build tree failed"; break
-            fi
-            # Defer (never skip) under load: a build started into a boot storm
-            # or a fan-out just thrashes. 0.6 load/core is the doctrine
-            # saturation line (`commandem pressure`); wait up to 10 minutes,
-            # then build anyway -- a slow build beats no build.
-            waited=0
-            while :; do
-                cores="$(sysctl -n hw.ncpu 2>/dev/null || echo 8)"
-                load="$(sysctl -n vm.loadavg 2>/dev/null | awk "{print \$2}")"
-                busy="$(echo "${load:-0} $cores" | awk "{printf \"%d\", (\$1/\$2)*100}")"
-                [ "$busy" -lt 60 ] && break
-                if [ "$waited" -ge 600 ]; then
-                    echo "load still ${busy}%/core after 10m; building anyway" >> "$log"; break
-                fi
-                [ "$waited" -eq 0 ] && echo "deferring: load ${busy}%/core (limit 60%)" >> "$log"
-                sleep 30; waited=$((waited + 30))
-            done
-            # build.sh never kills a running app (no-kill is the default), so
-            # this only installs -- it cannot take the user'"'"'s app down.
-            if (cd "$buildtree" && nice -n 19 ./menubar/build.sh release install) >>"$log" 2>&1; then
-                rc=0
-                echo "$sha" > "$shafile"
-                rm -f "$failed" "$appfailed"
-            else
-                rc=1; reason="build.sh failed (exit $?)"; break
-            fi
-        done
-        if [ "$rc" = 0 ]; then
-            osascript -e "display notification \"Commandem.app rebuilt + installed ($(echo "$sha" | cut -c1-8))\" with title \"commandem post-commit\"" >/dev/null 2>&1
-        else
-            # DURABLE failure state (a transient notification is missable --
-            # the nine-hour lesson): commandem doctor and the app read this.
-            {
-                echo "sha=$sha"; echo "at=$(date -u +%FT%TZ)"; echo "reason=$reason"; echo "log=$log"
-                echo "---"; tail -20 "$log" 2>/dev/null
-            } > "$failed"
-            cp "$failed" "$appfailed" 2>/dev/null
-            # Re-arm so the NEXT commit (or a manual retry) rebuilds this sha.
-            echo "$sha" > "$pending"
-            osascript -e "display notification \"menubar build FAILED at $(echo "$sha" | cut -c1-8) — see commandem doctor\" with title \"commandem post-commit\"" >/dev/null 2>&1
-        fi
-    ' >/dev/null 2>&1 &
+    worker="$hookstate/menubar-build-worker.sh"
+    cp "$root/scripts/git-hooks/menubar-build-worker.sh" "$worker"
+    chmod 700 "$worker"
+    appfailed="$HOME/Library/Application Support/Commandem/hook_build_failed"
+    label="com.commandem.menubar-build"
+    echo "post-commit: menubar change -> building Commandem.app from a snapshot of $sha through launchd (log: $log)..."
+    # nohup is still in the same process group and Codex/CI harnesses reap it
+    # when the commit command exits. launchd reparents the worker before the
+    # hook returns; the live probe in the causal commit proves it survives.
+    launchctl remove "$label" >/dev/null 2>&1 || true
+    if command -v launchctl >/dev/null 2>&1 && \
+       launchctl submit -l "$label" -o /dev/null -e /dev/null -- /bin/sh "$worker" \
+         "$root" "$lockdir" "$pending" "$log" "$hookstate/last-installed-swift-sha" \
+         "$failed" "$buildtree" "$appfailed" "$HOME"; then
+        :
+    else
+        echo "post-commit: WARNING launchd submit failed; falling back to nohup (the harness may reap it)." >&2
+        nohup /bin/sh "$worker" "$root" "$lockdir" "$pending" "$log" \
+          "$hookstate/last-installed-swift-sha" "$failed" "$buildtree" "$appfailed" "$HOME" \
+          >/dev/null 2>&1 &
+    fi
 fi
 
 exit 0
