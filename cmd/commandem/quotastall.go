@@ -21,8 +21,14 @@ import (
 // while that window reads >= 99% with a future reset is treated as the
 // exhaustion it almost certainly is; a stall at ordinary usage stays a
 // stall. Pure; unit-tested.
-func quotaFromStall(err error, account string, usage map[string]agents.RateWindowUsage, now time.Time) error {
+func quotaFromStall(err error, account string, usage map[string]agents.RateWindowUsage, capturedAt, now time.Time) error {
 	if err == nil || !isStallKill(err) {
+		return err
+	}
+	// The usage file is only as fresh as the last turn that reported a
+	// window. A reading older than maxUsageAge cannot vouch for the window
+	// this stall happened in; keep the stall a stall.
+	if capturedAt.IsZero() || now.Sub(capturedAt) > maxUsageAge {
 		return err
 	}
 	w, ok := usage["five_hour"]
@@ -34,6 +40,9 @@ func quotaFromStall(err error, account string, usage map[string]agents.RateWindo
 		"%v; session limit: the five_hour window is %d%% used; resets at %s",
 		err, w.UsedPercentage, reset))
 }
+
+// maxUsageAge bounds how old a usage reading may be to reclassify a stall.
+const maxUsageAge = 2 * time.Hour
 
 func isStallKill(err error) bool {
 	msg := err.Error()

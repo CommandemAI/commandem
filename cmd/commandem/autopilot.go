@@ -457,8 +457,8 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			// A turn that hung at an exhausted window is an exhaustion the
 			// CLI failed to report (see quotaFromStall); let the wait path
 			// park it instead of failing the run.
-			if usage, _, ok := agents.LoadRealUsage(binding.Account); ok {
-				err = quotaFromStall(err, binding.Account, usage, time.Now())
+			if usage, capturedAt, ok := agents.LoadRealUsage(binding.Account); ok {
+				err = quotaFromStall(err, binding.Account, usage, capturedAt, time.Now())
 			}
 		}
 		return result, session, cost, err
