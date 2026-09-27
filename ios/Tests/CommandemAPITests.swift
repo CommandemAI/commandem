@@ -220,7 +220,7 @@ final class CommandemAPITests: XCTestCase {
         XCTAssertEqual(captured.request.value(forHTTPHeaderField: "Authorization"),
                        "Bearer test-token-test-token-test-token-xx")
         let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
-        XCTAssertEqual(body, ["id": "approval-1", "decision": "allow", "scope": "project"])
+        XCTAssertEqual(body, ["id": "approval-1", "decision": "allow", "scope": "project", "source": "mobile"])
     }
 
     func testApprovalDecisionRejectsAContradictoryServerReceipt() async {
@@ -258,7 +258,7 @@ final class CommandemAPITests: XCTestCase {
                                    scope: "global", pattern: "go test")
         let body = try JSONSerialization.jsonObject(with: StubURLProtocol.captured[0].body) as! [String: String]
         XCTAssertEqual(body, ["key": "turn", "confirm_id": "confirm", "decision": "allow",
-                              "scope": "global", "pattern": "go test"])
+                              "scope": "global", "pattern": "go test", "source": "mobile"])
     }
 
     func testRunDiffUsesEncodedAuthenticatedQuery() async throws {

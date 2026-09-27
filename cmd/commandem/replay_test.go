@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -15,7 +16,11 @@ import (
 )
 
 func TestBuildReplayProjectsInteractionEventsByStableIdentity(t *testing.T) {
-	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	if err := os.WriteFile(filepath.Join(home, "interaction_event_salt"), []byte{0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31}, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	now := time.Date(2026, 9, 27, 18, 0, 0, 0, time.UTC)
 	store, err := agents.LoadStore()
 	if err != nil {
@@ -27,7 +32,7 @@ func TestBuildReplayProjectsInteractionEventsByStableIdentity(t *testing.T) {
 	}
 	path := interactionJournalPaths()[1]
 	journal := interactionevents.Journal{Path: path, MaxLines: 20}
-	matching := interactionevents.Event{ID: "evt-1", Family: "chat", Stage: "first_output", Producer: "macos_app", Redaction: "content-free", ObservedAt: now.Add(1500 * time.Millisecond), ElapsedMS: 420, Attempt: 1, ProjectID: "P", SessionID: "session-1", TurnID: "turn-1", Provider: "codex", AccountID: "profile-a", RequestedModel: "gpt-6-sol", RequestedEffort: "high"}
+	matching := interactionevents.Event{ID: "evt-1", Family: "chat", Stage: "first_output", Producer: "macos_app", Redaction: "content-free", ObservedAt: now.Add(1500 * time.Millisecond), ElapsedMS: 420, Attempt: 1, ProjectID: "P", SessionID: "session-1", TurnID: "turn-1", Provider: "codex", AccountID: "acct-e07f7458c6162389e363d9d4", AccountIDKind: "hmac-sha256-v1", RequestedModel: "gpt-6-sol", RequestedEffort: "high"}
 	for i := 0; i < 2; i++ {
 		if _, err := journal.Append(matching, false); err != nil {
 			t.Fatal(err)

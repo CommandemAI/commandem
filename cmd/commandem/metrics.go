@@ -63,5 +63,11 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("  %-14s %s\n", coverage.Family, detail)
 	}
+	if report.Approvals != nil {
+		a := report.Approvals
+		fmt.Printf("Approval decisions: %d · p50 %d ms · p95 %d ms · timeouts %.1f%% · same-class recurrence %.1f%% · capture loss %d\n",
+			a.Decisions, a.DecisionLatencyP50MS, a.DecisionLatencyP95MS,
+			a.TimeoutRate*100, a.ActionClassRecurrenceRate*100, a.DroppedEvents)
+	}
 	return 0
 }

@@ -545,7 +545,10 @@ func projectInteractionEvents(out *replaySnapshot, paths []string, capturedAt ti
 				continue
 			}
 			if event.AccountID != "" && out.Run.Account != "" && event.AccountID != out.Run.Account {
-				continue
+				accountID, err := interactionevents.PseudonymizeAccount(out.Run.Account)
+				if err != nil || event.AccountID != accountID {
+					continue
+				}
 			}
 			detail := interactionReplayDetail(event)
 			summary := event.Family + " " + event.Stage

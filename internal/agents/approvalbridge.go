@@ -169,7 +169,7 @@ func (b *providerApprovalBridge) handleDecision(conn net.Conn) {
 	}
 	if ok {
 		decision := decisionLine{ConfirmID: request.ID, Decision: request.Decision,
-			Reason: request.Reason, Scope: request.Scope, Pattern: request.Pattern, source: request.Source}
+			Reason: request.Reason, Scope: request.Scope, Pattern: request.Pattern, Source: request.Source}
 		select {
 		case b.decisions <- decision:
 		default:

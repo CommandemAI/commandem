@@ -99,13 +99,13 @@ struct CommandPaletteView: View {
             out.append(Item(title: "Allow \(a.tool) in \(a.project): \(short)",
                             hint: "approval") {
                 CommandemDispatch.approveTool(commandemPath: model.commandemPath,
-                                              id: a.id, allow: true)
+                                              id: a.id, allow: true, source: "command_palette")
                 model.flash("Allowed \(a.tool) in \(a.project)")
             })
             out.append(Item(title: "Deny \(a.tool) in \(a.project): \(short)",
                             hint: "approval") {
                 CommandemDispatch.approveTool(commandemPath: model.commandemPath,
-                                              id: a.id, allow: false)
+                                              id: a.id, allow: false, source: "command_palette")
                 model.flash("Denied \(a.tool) in \(a.project)")
             })
         }

@@ -39,8 +39,8 @@ enum CommandemDispatch {
     static func snoozeArgs(project: String, duration: String, clear: Bool) -> [String] {
         clear ? ["snooze", project, "--clear"] : ["snooze", "--for", duration, project]
     }
-    static func approveToolArgs(id: String, allow: Bool) -> [String] {
-        ["approve-tool", allow ? "--allow" : "--deny", id]
+    static func approveToolArgs(id: String, allow: Bool, source: String = "macos_app") -> [String] {
+        ["approve-tool", allow ? "--allow" : "--deny", "--source", source, id]
     }
     static func approveRunArgs(runID: String) -> [String] {
         ["approve", "--run", runID]
@@ -48,8 +48,9 @@ enum CommandemDispatch {
     // Standing always-allow from the inbox (no dead ends): scope session|
     // project|global. Empty pattern lets the CLI default to the approval's
     // own gate-authored pattern.
-    static func approveToolAlwaysArgs(id: String, scope: String, pattern: String) -> [String] {
-        var a = ["approve-tool", "--allow", "--scope", scope]
+    static func approveToolAlwaysArgs(id: String, scope: String, pattern: String,
+                                      source: String = "macos_app") -> [String] {
+        var a = ["approve-tool", "--allow", "--scope", scope, "--source", source]
         if !pattern.isEmpty { a += ["--pattern", pattern] }
         a.append(id)
         return a
@@ -78,14 +79,16 @@ enum CommandemDispatch {
     // inbox. The decision flag precedes the id (stdlib `flag` quirk); the
     // proxy reflects the result back through the stream's `approvals`
     // event, so no stdout capture is needed.
-    static func approveTool(commandemPath: String?, id: String, allow: Bool) {
-        run(commandemPath, approveToolArgs(id: id, allow: allow))
+    static func approveTool(commandemPath: String?, id: String, allow: Bool,
+                            source: String = "macos_app") {
+        run(commandemPath, approveToolArgs(id: id, allow: allow, source: source))
     }
 
     // approveToolAlways records a standing always-allow (scope session|project|
     // global) for a pending approval, straight from the inbox.
-    static func approveToolAlways(commandemPath: String?, id: String, scope: String, pattern: String) {
-        run(commandemPath, approveToolAlwaysArgs(id: id, scope: scope, pattern: pattern))
+    static func approveToolAlways(commandemPath: String?, id: String, scope: String, pattern: String,
+                                  source: String = "macos_app") {
+        run(commandemPath, approveToolAlwaysArgs(id: id, scope: scope, pattern: pattern, source: source))
     }
 
     // Group membership edits from the sidebar. The stream re-materializes

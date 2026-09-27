@@ -19,6 +19,7 @@ final class InteractionEventJournalTests: XCTestCase {
     }
 
     func testContentFreeSchemaAndIdempotence() throws {
+        try Data(0..<32).write(to: dir.appendingPathComponent("interaction_event_salt"))
         let event = InteractionEventRecord(eventID: "turn-1", stage: "submitted",
             runID: "run-1",
             provider: "codex", accountID: "profile-a", requestedModel: "gpt-6-sol",
@@ -31,11 +32,26 @@ final class InteractionEventJournalTests: XCTestCase {
         XCTAssertTrue(text.contains(#""event_id":"turn-1""#))
         XCTAssertTrue(text.contains(#""run_id":"run-1""#))
         XCTAssertTrue(text.contains(#""requested_effort":"high""#))
+        XCTAssertTrue(text.contains(#""account_id":"acct-e07f7458c6162389e363d9d4""#))
+        XCTAssertTrue(text.contains(#""account_id_kind":"hmac-sha256-v1""#))
+        XCTAssertFalse(text.contains("profile-a"))
         for forbidden in ["prompt", "transcript", "arguments", "diff", "audio"] {
             XCTAssertFalse(text.contains("\"\(forbidden)\""))
         }
         let attrs = try FileManager.default.attributesOfItem(atPath: InteractionEventJournal.url.path)
         XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    }
+
+    func testAccountPrefixCannotBypassPseudonymization() throws {
+        try Data(0..<32).write(to: dir.appendingPathComponent("interaction_event_salt"))
+        InteractionEventJournal.append(
+            InteractionEventRecord(eventID: "turn-prefix", stage: "submitted",
+                                   provider: "codex", accountID: "acct-personal"),
+            incognito: false)
+        InteractionEventJournal.flushForTesting()
+        let text = try String(contentsOf: InteractionEventJournal.url, encoding: .utf8)
+        XCTAssertTrue(text.contains(#""account_id":"acct-a59798cb6736b5a7d0738ad1""#))
+        XCTAssertFalse(text.contains(#""account_id":"acct-personal""#))
     }
 
     func testIncognitoAndFreeFormCategoryWriteNothing() {
