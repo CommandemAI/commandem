@@ -3827,7 +3827,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-8eea0317"
   title = "Mobile converse close-out: one real device round-trip"
-  status = "now"
+  status = "done"
   note = "The Go layer is tested (TestWebChatLiveTurn, fake claude); what has never been recorded is a REAL phone sending a message and receiving a streamed reply + an ApprovalSheet decision through /api/chat + /api/chat/decision against live claude. 30-minute verification task, not a build: run commandem web with dispatch on, connect the iOS app over Tailscale/LAN, drive one turn incl. a hard-floor tool to force the confirm -> Allow flow, record the result as a phase comment with the session id. Closes the mobile read+converse milestone item honestly. VERIFY: phase comment records device, date, session id, and the approval round-trip."
   campaign = "Mobile remote access"
   issue = 0
@@ -3875,6 +3875,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "PHYSICAL DENY MISMATCH + SELF-VERIFYING FIX 2026-09-26 (9db32335). Trigger: the owner explicitly tapped Deny on the signed iPhone. Evidence: the authenticated web endpoint logged decision=allow and the live Codex provider reported Allow from the web approval API, proving the request arrived before any timeout and excluding the registry bridge and provider transport. Mechanism is narrowed to the installed phone control/request path; the current source mapping itself is correct, so the older signed build cannot provide causal feedback about what the Mac accepted. Change: Deny and Allow now have separate full-width hit regions, the API returns the server-accepted decision, contradictory receipts fail visibly, and Review shows a server-confirmed Denied from this phone or Allowed from this phone banner. Effect: 54 iOS logic tests and the full iPhone 16 simulator scheme pass; the new UI test verifies nonoverlapping hittable controls, taps Deny, receives the Denied receipt, and removes the card. Confidence: current code and simulator contract proven. Mission remains OPEN until a newly signed build is installed and the owner-tapped Deny is observed as deny in the server trace and provider resolution."
     at = "2026-09-27T00:40:11Z"
+
+  [[mission.comment]]
+    text = "PHYSICAL ALLOW ROUNDTRIP PASS 2026-09-26. Trigger: the prior apparent Deny was invalidated by timeout, and a later Deny tap from the older phone build reached the web API as Allow. Evidence: a fresh launchd-held Codex gpt-6-luna session 01a0e053-6929-7933-b4f1-521cc1177a8d published approval codex-3d2a4d39dc86126aa6a4c5b457edf6c0 at 00:46:02Z; the owner tapped Allow on the paired physical iPhone; the web endpoint logged decision=allow at 00:46:20Z; Codex emitted Codex approval allowed from web approval API, confirm_resolved for the same ID, an HTTP/2 200 tool result, and a normal final result at 00:46:22Z. Mechanism proven: physical phone -> authenticated web approval endpoint -> shared nonce-authenticated bridge -> live Codex decision channel -> provider tool execution and surface convergence. Effect: the approval queue ended empty and the harmless exact command completed. Confidence: high; exact decision source, request ID, session ID, tool effect, and provider completion agree, with no timeout inference. This satisfies Mission 349 physical read/converse/approval closure. The rebuilt-app Deny regression plus physical cancellation and real run-diff remain in Mission 435."
+    at = "2026-09-27T00:46:57Z"
 
 [[mission]]
   id = "m-b188cdda"
