@@ -49,10 +49,11 @@ type codexApprovalItem struct {
 	Summary          []string          `json:"summary"`
 }
 type codexPendingApproval struct {
-	actions []policy.GrantAction
-	rpcID   json.RawMessage
-	card    ChatEvent
-	expires time.Time
+	actions           []policy.GrantAction
+	rpcID             json.RawMessage
+	card              ChatEvent
+	expires           time.Time
+	elicitationPaused bool
 }
 type codexStderr struct{ data []byte }
 
@@ -162,7 +163,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			}
 		}
 	}
-	if _, err = rpc("initialize", map[string]any{"clientInfo": map[string]string{"name": "commandem", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": false}}); err != nil {
+	if _, err = rpc("initialize", map[string]any{"clientInfo": map[string]string{"name": "commandem", "version": "1"}, "capabilities": map[string]bool{"experimentalApi": true}}); err != nil {
 		return sid, err
 	}
 	if err = enc.Encode(map[string]any{"method": "initialized"}); err != nil {
@@ -250,10 +251,43 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	reply := func(id json.RawMessage, decision string) error {
 		return enc.Encode(map[string]any{"id": id, "result": map[string]string{"decision": decision}})
 	}
+	setElicitationPaused := func(paused bool) (bool, error) {
+		method := "thread/increment_elicitation"
+		if !paused {
+			method = "thread/decrement_elicitation"
+		}
+		result, err := rpc(method, map[string]string{"threadId": sid})
+		if err != nil {
+			return false, err
+		}
+		var state struct {
+			Paused bool `json:"paused"`
+		}
+		if err := json.Unmarshal(result, &state); err != nil {
+			return false, fmt.Errorf("Codex %s returned invalid state: %w", method, err)
+		}
+		return state.Paused, nil
+	}
 	resolve := func(index int, decision string) error {
 		p := pending[index]
 		if err := reply(p.rpcID, decision); err != nil {
 			return err
+		}
+		if p.elicitationPaused {
+			stillPaused := false
+			for i, other := range pending {
+				if i != index && other.elicitationPaused {
+					stillPaused = true
+					break
+				}
+			}
+			paused, err := setElicitationPaused(false)
+			if err != nil {
+				return fmt.Errorf("resume Codex timeout accounting: %w", err)
+			}
+			if paused != stillPaused {
+				return fmt.Errorf("Codex timeout accounting state did not match pending approvals")
+			}
 		}
 		emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
 		pending = append(pending[:index], pending[index+1:]...)
@@ -305,6 +339,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					}
 				} else if d.Decision != "deny" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported approval decision was denied."})
+				}
+				source := "the chat"
+				if d.shared {
+					source = "the shared approval inbox"
+				}
+				if d.Decision == "allow" && decision == "accept" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval allowed from " + source + "."})
+				} else if d.Decision == "deny" {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval denied from " + source + "."})
 				}
 				if err := resolve(0, decision); err != nil {
 					return sid, err
@@ -454,7 +497,15 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				return sid, err
 			}
 			card.ConfirmID = "codex-" + hex.EncodeToString(nonce[:])
-			pending = append(pending, codexPendingApproval{actions: actions, rpcID: msg.ID, card: card, expires: time.Now().Add(approvalTimeout)})
+			paused, pauseErr := setElicitationPaused(true)
+			if pauseErr != nil || !paused {
+				if pauseErr != nil {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex could not pause its provider deadline while waiting for approval: " + pauseErr.Error()})
+				} else {
+					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex did not pause its provider deadline while waiting for approval."})
+				}
+			}
+			pending = append(pending, codexPendingApproval{actions: actions, rpcID: msg.ID, card: card, expires: time.Now().Add(approvalTimeout), elicitationPaused: paused})
 			if len(pending) == 1 {
 				emit(card)
 			}
