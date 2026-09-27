@@ -293,7 +293,8 @@ extension ChatPaneView {
 
     var composerBox: some View {
         let canSend = !((draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                         && chat.pendingImages.isEmpty) || !chat.connected
+                         && chat.pendingImages.isEmpty)
+                        || !(chat.connected || chat.canSendWhileDisconnected)
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
             ChatProviderPicker(agent: $chatAgent, model: $chatModel,

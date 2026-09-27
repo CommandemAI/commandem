@@ -151,9 +151,50 @@ final class CommandemChat {
     /// them is itself multi-line. `burst` is expected oldest-first, the
     /// shape `mergeableQueuedBurst` returns.
     nonisolated static func combinedBurstText(_ burst: [ChatMessage]) -> String {
-        burst.enumerated()
-            .map { i, m in "\(i + 1). \(m.text)" }
+        numberedCombination(burst.map(\.text))
+    }
+
+    /// One numbered list from several sends. A send that OPENS with its own
+    /// top-level numbered list contributes each of its items rather than
+    /// being wrapped as one item -- owner report 2026-09-27: combining
+    /// "1. a\n\n2. b" with "c" produced "1. 1. a / 2. b / 2. c" (a doubled
+    /// marker and a repeated 2). Everything is renumbered 1..n.
+    nonisolated static func numberedCombination(_ texts: [String]) -> String {
+        var items: [String] = []
+        for text in texts {
+            let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lines = t.components(separatedBy: "\n")
+            guard let first = lines.first, listItemBody(first) != nil else {
+                items.append(t)
+                continue
+            }
+            var current: [String] = []
+            func flush() {
+                let item = current.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+                if !item.isEmpty { items.append(item) }
+            }
+            for line in lines {
+                if let body = listItemBody(line) {
+                    flush()
+                    current = [body]
+                } else {
+                    current.append(line)
+                }
+            }
+            flush()
+        }
+        return items.enumerated()
+            .map { i, item in "\(i + 1). \(item)" }
             .joined(separator: "\n\n")
+    }
+
+    /// The text after a column-0 "N. " / "N) " list marker, else nil.
+    /// Indented markers are nested items and stay inside their parent.
+    nonisolated static func listItemBody(_ line: String) -> String? {
+        guard let r = line.range(of: #"^[0-9]{1,3}[.)][ \t]+"#, options: .regularExpression) else {
+            return nil
+        }
+        return String(line[r.upperBound...])
     }
 
     /// 1-based ordinal of each user message, by id (for "edit & rewind to
@@ -602,14 +643,17 @@ final class CommandemChat {
 
         var count: Int { ids.count }
         var fingerprint: String { ids.map(\.uuidString).joined(separator: ":") }
-        var combinedText: String {
-            texts.enumerated()
-                .map { i, text in "\(i + 1). \(text)" }
-                .joined(separator: "\n\n")
-        }
+        var combinedText: String { CommandemChat.numberedCombination(texts) }
     }
     private(set) var heldSends: [HeldSend] = []
     var heldCount: Int { heldSends.count }
+    /// True when a Send would do something even though no proxy is live:
+    /// a quota hold keeps it, or send() respawns this pane's session and
+    /// delivers it on ready. The composer's Send button reads this so it
+    /// does not grey out after a hold or EOF while Return still works.
+    var canSendWhileDisconnected: Bool {
+        quotaHold != nil || lastStartArgs?.commandemPath != nil
+    }
 
     /// Only locally-held, plain-text sends can be replaced safely. Live busy
     /// follow-ups have already crossed the provider boundary (Claude accepts
@@ -2110,6 +2154,32 @@ final class CommandemChat {
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef))
             messages.append(message)
+            return
+        }
+        // DISCONNECTED: the proxy is gone (a quota hold tore it down and the
+        // user chose "Queue for me", it hit EOF, ...) but this pane still
+        // knows its session. Owner report 2026-09-27: after a limit reset the
+        // Send button stayed grey while typing, and a send here fell through
+        // to `guard let stdin else { return }` -- the draft was cleared and
+        // the message vanished. Queue it with any already-held messages and
+        // respawn the session; the `ready` drain delivers them in order (the
+        // same path releaseQuotaHold(dispatch:) uses).
+        if !auto, process?.isRunning != true, let args = lastStartArgs, args.commandemPath != nil {
+            let message = ChatMessage(role: "user", text: images.isEmpty ? trimmed
+                                      : "\(trimmed)  🖼 \(images.count)", queued: true)
+            heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
+                                      roadmapRef: roadmapRef))
+            messages.append(message)
+            ChatTrace.note("RESPAWN-ON-SEND \(traceProject) held=\(heldSends.count)")
+            // No process is running (we are in that branch), so no spawn is
+            // in flight: a spawned-but-not-ready proxy already counts as
+            // running and takes the normal stdin path below.
+            pendingHeldDispatch = true
+            start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                  resume: sessionID, model: args.model, effort: args.effort,
+                  agent: args.agent, account: args.account,
+                  workbench: args.workbench, noSeed: args.noSeed,
+                  privacyMode: args.privacyMode)
             return
         }
         guard let stdin else { return }
