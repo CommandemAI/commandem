@@ -317,6 +317,13 @@ func TestReconcileStaleRuns(t *testing.T) {
 	mk("legacy-noproc", Executing, 4246, "")          // pid alive but empty ProcStarted -> failed (legacy)
 	mk("queued-nopid", Queued, 0, "")                 // not in-flight -> untouched
 	mk("done-stale", Done, 4247, fakeLstart)          // terminal -> untouched
+	// Parked for a known reset, worker gone -> re-QUEUED (not failed), keeping
+	// the reset so the runner does not start it early (owner 2026-09-27).
+	_ = s.PutRun(&AgentRun{RunID: "dead-waiting", Project: "P", Task: "t", Phase: WaitingQuota,
+		PID: 4248, ProcStarted: fakeLstart, EnqueuedAt: now,
+		WaitingUntil: "2026-09-27T20:00:00Z", QuotaResetAt: "2026-09-27T20:00:00Z"})
+	_ = s.PutRun(&AgentRun{RunID: "live-waiting", Project: "P", Task: "t", Phase: WaitingQuota,
+		PID: 4244, ProcStarted: fakeLstart, EnqueuedAt: now, WaitingUntil: "2026-09-27T20:00:00Z"})
 
 	alive := func(pid int) bool {
 		return pid == 4244 || pid == 4245 || pid == 4246
@@ -338,7 +345,9 @@ func TestReconcileStaleRuns(t *testing.T) {
 		"reused-pid":     Failed,    // pid alive but lstart mismatch
 		"legacy-noproc":  Failed,    // pid alive but empty ProcStarted
 		"queued-nopid":   Queued,    // not in-flight
-		"done-stale":     Done,      // terminal phase
+		"dead-waiting":   Queued,    // parked, worker gone -> requeued
+		"live-waiting":   WaitingQuota,
+		"done-stale":     Done, // terminal phase
 	}
 	for id, wph := range want {
 		if got := re.GetRun(id).Phase; got != wph {
@@ -350,6 +359,10 @@ func TestReconcileStaleRuns(t *testing.T) {
 	}
 	if r := re.GetRun("reused-pid"); !strings.Contains(r.Err, "reuse") {
 		t.Errorf("reused-pid Err should mention reuse: %q", r.Err)
+	}
+	if r := re.runs["dead-waiting"]; r == nil || r.PID != 0 || r.ProcStarted != "" ||
+		r.WaitingUntil != "2026-09-27T20:00:00Z" || r.Err != "" || r.Requeued == "" {
+		t.Fatalf("requeued run = %+v", r)
 	}
 }
 
@@ -524,5 +537,29 @@ func TestPruneTerminalRunsOlderThan(t *testing.T) {
 	}
 	if !ids["recent"] || !ids["live"] {
 		t.Error("recent terminal + live runs must survive")
+	}
+}
+
+// A run reconcileStale re-queued while parked keeps its reset time; the
+// runner must not claim it before then (owner 2026-09-27).
+func TestClaimQueuedBatchWaitsForARequeuedRunsReset(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	now := time.Now().UTC()
+	future := now.Add(2 * time.Hour).Format(time.RFC3339)
+	past := now.Add(-2 * time.Hour).Format(time.RFC3339)
+	_ = s.PutRun(&AgentRun{RunID: "parked", Project: "A", Task: "t", Phase: Queued, EnqueuedAt: now.Add(-time.Hour), WaitingUntil: future})
+	_ = s.PutRun(&AgentRun{RunID: "reset-passed", Project: "B", Task: "t", Phase: Queued, EnqueuedAt: now, WaitingUntil: past})
+	_ = s.PutRun(&AgentRun{RunID: "plain", Project: "C", Task: "t", Phase: Queued, EnqueuedAt: now})
+	claimed, err := s.ClaimQueuedBatch(5, 1, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]bool{}
+	for _, r := range claimed {
+		got[r.RunID] = true
+	}
+	if got["parked"] || !got["reset-passed"] || !got["plain"] {
+		t.Fatalf("claimed = %v; the parked run must wait for its reset", got)
 	}
 }

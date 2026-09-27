@@ -44,6 +44,29 @@ final class ChatGracefulPauseResumeTests: XCTestCase {
         return c
     }
 
+    // Owner 2026-09-27: a hold must survive a CRASH, not only a graceful
+    // quit -- held messages are persisted the moment they are held.
+    @MainActor
+    func testHeldMessagesArePersistedWhenHeldNotOnlyAtQuit() throws {
+        let chat = makeChat(pane: "crash-hold")
+        let key = try XCTUnwrap(chat.unsentStorageKey)
+        chat.handle(Data(#"{"event":"error","message":"You've hit your session limit · resets 1am (America/New_York)"}"#.utf8))
+        XCTAssertNotNil(chat.quotaHold)
+        chat.send("first while held")
+        chat.send("second while held")
+        // No persistUnsentForQuit() call: the record must already be on disk.
+        let snap = try XCTUnwrap(ChatUnsentPrefs.load(for: key))
+        XCTAssertEqual(snap.held.map(\.text), ["first while held", "second while held"])
+        // Delivering (or discarding) the queue clears the record, so a later
+        // relaunch cannot resend what already went out.
+        chat.releaseQuotaHold(dispatch: false)
+        XCTAssertEqual(chat.heldCount, 2, "release without dispatch keeps them held")
+        XCTAssertNotNil(ChatUnsentPrefs.load(for: key))
+        _ = chat.consumeHeldBurst(try XCTUnwrap(chat.heldBurstMerge))
+        XCTAssertEqual(chat.heldCount, 0)
+        XCTAssertNil(ChatUnsentPrefs.load(for: key), "an emptied queue clears the persisted record")
+    }
+
     override func tearDown() {
         // Unsent state is persisted under a key DERIVED from the pane +
         // agent, not the bare project name, so clear via the same
