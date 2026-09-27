@@ -224,6 +224,14 @@ owner's earlier 2.95s measurement environment, so these timings are not a
 comparable regression result. P1 should use a stable corpus before judging
 latency improvement.
 
+Owner-environment verification after review used the same script for three warm
+runs: wall p50/p95 2.689/2.703s; inventory 521.943/537.741ms; feature work
+2.096/2.110s; graph 45.295/46.334ms; evidence 5.200/5.813ms; serialization
+0.440/0.653ms. The final run visited 268 roots and 130,396 candidates for 274
+unique sessions, with 1,007 feature hits and zero misses. The live graph changed
+between samples, so the stage attribution is valid while exact graph-output
+stability still requires a frozen corpus in P1.
+
 ### P1 — persistent incremental inventory
 
 Build a local `MatrixIndex` keyed by provider-owned session identity and source

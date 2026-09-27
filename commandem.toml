@@ -9136,6 +9136,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Instrument Matrix inventory, evidence, graph, learning, and serialization stages"
+    done = true
 
   [[mission.task]]
     title = "Build a provider-account Matrix index with canonical project and workbench deduplication"
@@ -9169,6 +9170,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 development started under isolated run 1790533226-b608c7edd61b using Codex Profile reg-at-scarcrux-com (15% weekly at dispatch versus 68% default), gpt-6-sol/high. First increment is P0 attribution only: additive Matrix stage timings and scan/dedup counters, focused tests, and a repeatable warm-build measurement. The run targets durable workbench agent/codex-matrix through an isolated execution worktree and cannot land to main without review."
     at = "2026-09-27T18:21:04Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Slice 1 P0 landed in the durable Matrix workbench after review. Trigger/evidence: the alternate-account worker completed run 1790533226-b608c7edd61b, but its pristine-test guard restored the focused test it attempted, so the implementation initially had measurement output without a regression test. Change: retained additive per-stage/per-profile counters, added independent tests proving identity census does not mutate graph input, duplicates are counted by provider/account/session, profile timings aggregate, and rounded subspans cannot produce negative inventory; added the repeatable warm script. Effect: owner-environment three-run p50/p95 was 2.689/2.703s; p50 attribution was 2.096s feature work, 522ms inventory, 45ms graph, 5ms evidence, and 0.44ms serialization. The final run scanned 268 roots and 130396 candidates for 274 unique sessions, 1007 feature hits, 0 misses. go test ./..., go vet ./..., and go build ./... pass. Confidence: high that repeated provider/profile enumeration and feature lookup dominate current warm latency; exact graph stability remains unproven because the live corpus changed between samples, so P1 must freeze a corpus before optimizing."
+    at = "2026-09-27T18:37:55Z"
 
 [[mission]]
   id = "m-87a3f2a2"
