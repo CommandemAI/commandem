@@ -15,6 +15,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var elapsed_ms: Int64?
     var attempt: Int
     var parent_event_id: String?
+    var run_id: String?
     var project_id: String?
     var session_id: String?
     var turn_id: String?
@@ -44,7 +45,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          observedAt: Date = Date(), outcome: String? = nil,
          failureClass: String? = nil, reason: String? = nil,
          elapsedMS: Int64? = nil, parentEventID: String? = nil,
-         projectID: String? = nil, sessionID: String? = nil,
+         runID: String? = nil, projectID: String? = nil, sessionID: String? = nil,
          turnID: String? = nil, transitionID: String? = nil,
          provider: String? = nil, accountID: String? = nil,
          model: String? = nil, requestedModel: String? = nil,
@@ -62,6 +63,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.reason = reason
         self.elapsed_ms = elapsedMS
         self.parent_event_id = parentEventID
+        self.run_id = runID
         self.project_id = projectID
         self.session_id = sessionID
         self.turn_id = turnID
@@ -96,7 +98,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
               attempt >= 0, !event_id.isEmpty, !stage.isEmpty,
               elapsed_ms.map({ $0 >= 0 }) ?? true else { return false }
         let tokens = [event_id, family, stage, outcome, failure_class, reason,
-                      parent_event_id, project_id, session_id, turn_id,
+                      parent_event_id, run_id, project_id, session_id, turn_id,
                       transition_id, provider, account_id, model,
                       requested_model, requested_effort, surface, source,
                       producer, size_bucket, output_bucket].compactMap { $0 }
