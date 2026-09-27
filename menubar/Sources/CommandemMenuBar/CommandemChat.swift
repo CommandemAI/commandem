@@ -899,6 +899,7 @@ final class CommandemChat {
         readTask?.cancel()
         fallbackTask?.cancel()
         try? stdin?.close()
+        if let pid = process?.processIdentifier { ChatProcessLedger.remove(pid: pid) }
         process?.terminate()
         if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
     }
@@ -1308,6 +1309,10 @@ final class CommandemChat {
             return
         }
         timingLogger?("commandem-chat spawned (pid \(p.processIdentifier))")
+        // Durable record for ChatProcessLedger.reconcileOrphansFromPreviousLaunch:
+        // a CRASH (unlike stop()) never reaches the removal below, so the next
+        // launch can find and clean up this pid if it's still alive then.
+        ChatProcessLedger.record(pid: p.processIdentifier, project: project, agent: agent)
         process = p
         stdin = inPipe.fileHandleForWriting
         let readHandle = outPipe.fileHandleForReading
@@ -2508,6 +2513,7 @@ final class CommandemChat {
         fallbackTask = nil
         try? stdin?.close()
         stdin = nil
+        if let pid = process?.processIdentifier { ChatProcessLedger.remove(pid: pid) }
         process?.terminate()
         process = nil
         connected = false

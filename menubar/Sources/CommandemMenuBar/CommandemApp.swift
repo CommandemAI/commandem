@@ -468,6 +468,15 @@ struct CommandemApp: App {
         // hygiene against an accidental double-launch; the 15-min focus-steal
         // itself was the snapshot harness activating, fixed separately.)
         InstanceGuard.quitIfDuplicate()
+        // Before anything else can possibly spawn a chat proxy (a restored
+        // pane's own .task/.onAppear could auto-connect one as soon as the
+        // first scene renders): clean up any chat process a CRASHED previous
+        // instance left running. Must run here, synchronously, not later --
+        // any chat THIS instance spawns first would itself be recorded in
+        // the same ledger, and a reconciler running after that could not
+        // tell "a leftover orphan" from "a chat I just started" apart.
+        // See ChatProcessLedger's own doc comment for the full mechanism.
+        ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
         LiveSoak.prepareHomeWidgets()
 
         // Carry saved prefs across the Commandem->Commandem key rename BEFORE any
