@@ -666,6 +666,165 @@ final class CommandemChat {
         didSet { if heldSends != oldValue { persistUnsentForQuit() } }
     }
     var heldCount: Int { heldSends.count }
+
+    // MARK: - Interaction evidence (mission 602, chat family)
+    //
+    // Content-free lifecycle stages per user turn, written through
+    // InteractionEventJournal (async, best-effort, idempotent by
+    // event_id + stage + attempt). The hook map lives in
+    // docs/design-602-interactive-product-evidence.md; every call below is
+    // an OBSERVATION at an existing seam -- none changes chat behavior. One
+    // stable id per turn survives queueing, holds and retries; `attempt`
+    // counts re-submissions. Attribution is the actual route where the app
+    // knows it (provider from hello, model from the session event) and the
+    // REQUESTED model/effort otherwise -- no resolved-effort signal reaches
+    // the app, and codex reports no model in-app.
+    private struct TurnEvidence {
+        let id: String
+        var attempt: Int
+        var source: String
+        var submittedAt: TimeInterval?   // monotonic (systemUptime), set at the stdin write
+        var firstOutputSeen = false
+        var eligibleEmitted = false
+    }
+    @ObservationIgnored private var turnEvidence: [UUID: TurnEvidence] = [:]
+    @ObservationIgnored private var turnEvidenceCarry: TurnEvidence?
+    @ObservationIgnored private var activeEvidenceBubble: UUID?
+    @ObservationIgnored private var sessionEvidenceID = UUID().uuidString
+    /// Set by a caller that knows where the next send came from
+    /// ("restored" after a relaunch); consumed by the next eligible turn.
+    @ObservationIgnored var pendingEvidenceSource: String?
+    /// Why the next stop() cancels an in-flight turn ("quit", "restart");
+    /// defaults back to "user_stop" after each stop.
+    @ObservationIgnored var evidenceStopReason = "user_stop"
+
+    private static func evidenceToken(_ s: String) -> String? {
+        let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return nil }
+        return String(t.map { $0.isWhitespace ? Character("_") : $0 })
+    }
+    static func evidenceSizeBucket(_ n: Int) -> String {
+        switch n {
+        case ..<256: return "xs"
+        case ..<2048: return "s"
+        case ..<16384: return "m"
+        case ..<131072: return "l"
+        default: return "xl"
+        }
+    }
+    private func emitEvidence(_ stage: String, eventID: String, attempt: Int = 1, outcome: String? = nil,
+                              failureClass: String? = nil, reason: String? = nil, elapsedMS: Int64? = nil,
+                              parentEventID: String? = nil, turnID: String? = nil, transition: Bool = false,
+                              source: String? = nil, outputBucket: String? = nil, resetsAt: Date? = nil,
+                              turns: Int? = nil, counts: (preload: Int, replay: Int, kept: Int)? = nil) {
+        let args = lastStartArgs
+        InteractionEventJournal.append(InteractionEventRecord(
+            eventID: eventID, stage: stage, attempt: attempt, outcome: outcome, failureClass: failureClass,
+            reason: reason, elapsedMS: elapsedMS, parentEventID: parentEventID,
+            projectID: Self.evidenceToken(registryProject.isEmpty ? startedProject : registryProject),
+            sessionID: Self.evidenceToken(sessionID ?? ""), turnID: turnID,
+            transitionID: transition ? "g\(generation)" : nil,
+            provider: Self.evidenceToken(capabilityProvider ?? args?.agent ?? ""),
+            accountID: Self.evidenceToken(args?.account ?? ""),
+            model: Self.evidenceToken(sessionModel ?? ""),
+            requestedModel: Self.evidenceToken(args?.model ?? ""),
+            requestedEffort: Self.evidenceToken(args?.effort ?? ""),
+            surface: "chat", source: source, outputBucket: outputBucket, resetsAt: resetsAt, turns: turns,
+            preloadCount: counts?.preload, replayCount: counts?.replay, keptCount: counts?.kept),
+            incognito: incognitoActive)
+    }
+    /// send() entry (not the tier-routed re-entry): mint or keep the carry
+    /// and emit `eligible` once per turn.
+    private func beginTurnEvidence(auto: Bool) {
+        if turnEvidenceCarry == nil {
+            let source = auto ? "auto_continue" : (pendingEvidenceSource ?? "composer")
+            pendingEvidenceSource = nil
+            turnEvidenceCarry = TurnEvidence(id: UUID().uuidString, attempt: 1, source: source)
+        }
+        guard var ev = turnEvidenceCarry, !ev.eligibleEmitted else { return }
+        ev.eligibleEmitted = true
+        turnEvidenceCarry = ev
+        emitEvidence("eligible", eventID: ev.id, attempt: ev.attempt, turnID: ev.id, source: ev.source)
+    }
+    /// The bubble a send() branch created takes over the carried evidence.
+    @discardableResult
+    private func adoptTurnEvidence(_ bubble: UUID) -> TurnEvidence? {
+        guard let ev = turnEvidenceCarry else { return nil }
+        turnEvidenceCarry = nil
+        turnEvidence[bubble] = ev
+        return ev
+    }
+    private func noteTurnQueued(_ ev: TurnEvidence?, outcome: String, transition: Bool = false) {
+        guard let ev else { return }
+        emitEvidence("queued", eventID: ev.id, attempt: ev.attempt, outcome: outcome, turnID: ev.id,
+                     transition: transition, source: ev.source)
+    }
+    private func markSubmitted(_ bubble: UUID, active: Bool) {
+        guard var ev = turnEvidence[bubble] else { return }
+        ev.submittedAt = ProcessInfo.processInfo.systemUptime
+        ev.firstOutputSeen = false
+        turnEvidence[bubble] = ev
+        if active { activeEvidenceBubble = bubble }
+        emitEvidence("submitted", eventID: ev.id, attempt: ev.attempt, turnID: ev.id, source: ev.source)
+    }
+    private func elapsedSinceSubmit(_ ev: TurnEvidence) -> Int64? {
+        guard let t = ev.submittedAt else { return nil }
+        return Int64(max(0, (ProcessInfo.processInfo.systemUptime - t) * 1000))
+    }
+    private func noteFirstOutput() {
+        guard let b = activeEvidenceBubble, var ev = turnEvidence[b], !ev.firstOutputSeen else { return }
+        ev.firstOutputSeen = true
+        turnEvidence[b] = ev
+        emitEvidence("first_output", eventID: ev.id, attempt: ev.attempt, elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id)
+    }
+    private func noteTurnCompleted(outputChars: Int) {
+        guard let b = activeEvidenceBubble, let ev = turnEvidence[b] else { return }
+        emitEvidence("completed", eventID: ev.id, attempt: ev.attempt, outcome: "ok",
+                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id,
+                     outputBucket: Self.evidenceSizeBucket(outputChars), turns: 1)
+        turnEvidence[b] = nil
+        activeEvidenceBubble = nil
+    }
+    private func noteTurnFailed(failureClass: String) {
+        guard let b = activeEvidenceBubble, let ev = turnEvidence[b] else { return }
+        emitEvidence("failed", eventID: ev.id, attempt: ev.attempt, failureClass: failureClass,
+                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id)
+        turnEvidence[b] = nil
+        activeEvidenceBubble = nil
+    }
+    /// An `error` event: a capacity refusal is the hold path's business
+    /// (it lands as `held`); anything else fails the in-flight turn by class.
+    private func noteTurnErrored(_ text: String) {
+        guard activeEvidenceBubble != nil, ChatCapacityError.kind(text) == nil else { return }
+        let lower = text.lowercased()
+        let cls: String
+        if lower.contains("no output") || lower.contains("killed after") { cls = "stall" }
+        else if lower.contains("auth") || lower.contains("login") || lower.contains("401") { cls = "auth" }
+        else { cls = "other" }
+        noteTurnFailed(failureClass: cls)
+    }
+    private func noteTurnCancelled(reason: String) {
+        guard let b = activeEvidenceBubble, let ev = turnEvidence[b] else { return }
+        emitEvidence("cancelled", eventID: ev.id, attempt: ev.attempt, outcome: reason,
+                     elapsedMS: elapsedSinceSubmit(ev), turnID: ev.id)
+        turnEvidence[b] = nil
+        activeEvidenceBubble = nil
+    }
+    private func noteHeld(_ bubble: UUID) {
+        guard let ev = turnEvidence[bubble], let hold = quotaHold else { return }
+        emitEvidence("held", eventID: ev.id, attempt: ev.attempt,
+                     outcome: hold.kind == .credits ? "credits" : "limit", turnID: ev.id, resetsAt: hold.resetsAt)
+        if activeEvidenceBubble == bubble { activeEvidenceBubble = nil }
+    }
+    /// A held bubble is about to be re-sent: same turn id, next attempt.
+    private func carryTurnEvidenceForRetry(from bubble: UUID) {
+        guard var ev = turnEvidence.removeValue(forKey: bubble) else { return }
+        ev.attempt += 1
+        ev.submittedAt = nil
+        ev.firstOutputSeen = false
+        emitEvidence("retried", eventID: ev.id, attempt: ev.attempt, parentEventID: ev.id, turnID: ev.id, source: ev.source)
+        turnEvidenceCarry = ev
+    }
     /// True when a Send would do something even though no proxy is live:
     /// a quota hold keeps it, or send() respawns this pane's session and
     /// delivers it on ready. The composer's Send button reads this so it
@@ -1490,6 +1649,7 @@ final class CommandemChat {
             }
             await MainActor.run { [weak self] in
                 guard let self, self.generation == gen else { return }
+                if self.busy { self.noteTurnFailed(failureClass: "transport_eof") }
                 self.connected = false
                 self.busy = false
                 self.loading = false
@@ -2093,6 +2253,8 @@ final class CommandemChat {
             self.pendingTierResend = true
             self.pendingTierWire = wire
             self.pendingImages = images
+            self.noteTurnQueued(self.turnEvidenceCarry, outcome: "tier_route", transition: true)
+            self.evidenceStopReason = "restart"
             self.stop()
             let restartGeneration = self.generation
             try? await Task.sleep(nanoseconds: 300_000_000)
@@ -2143,6 +2305,7 @@ final class CommandemChat {
 
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false) {
+        if !tierRouted { beginTurnEvidence(auto: auto) }  // evidence only
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
             routeTierTurn(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
             return
@@ -2173,6 +2336,8 @@ final class CommandemChat {
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef))
             messages.append(message)
+            adoptTurnEvidence(message.id)
+            noteHeld(message.id)
             return
         }
         // DISCONNECTED: the proxy is gone (a quota hold tore it down and the
@@ -2189,6 +2354,7 @@ final class CommandemChat {
             heldSends.append(HeldSend(id: message.id, text: text, images: images, wire: wire,
                                       roadmapRef: roadmapRef))
             messages.append(message)
+            noteTurnQueued(adoptTurnEvidence(message.id), outcome: "respawn")
             ChatTrace.note("RESPAWN-ON-SEND \(traceProject) held=\(heldSends.count)")
             // No process is running (we are in that branch), so no spawn is
             // in flight: a spawned-but-not-ready proxy already counts as
@@ -2236,7 +2402,9 @@ final class CommandemChat {
         // (it serializes turns, releasing one per completion). Mark it
         // queued so the bubble shows it as held, not active.
         let wasBusy = busy
-        messages.append(ChatMessage(role: "user", text: label, queued: wasBusy))
+        let bubble = ChatMessage(role: "user", text: label, queued: wasBusy)
+        messages.append(bubble)
+        if wasBusy { noteTurnQueued(adoptTurnEvidence(bubble.id), outcome: "busy") } else { adoptTurnEvidence(bubble.id) }
         busy = true
         pendingPlan = nil // sending a turn supersedes any pending plan card
         flaggedTurn = nil // ...and clears a prior flag banner
@@ -2254,6 +2422,7 @@ final class CommandemChat {
             return
         }
         data.append(0x0A)  // newline-delimited
+        markSubmitted(bubble.id, active: !wasBusy)
         // Off the main actor (see stdinQueue): the write can block on a
         // multi-MB turn or a stalled proxy, which must never freeze the UI.
         let fh = stdin  // strong capture keeps the handle alive for the write
@@ -2591,6 +2760,8 @@ final class CommandemChat {
     }
 
     func stop() {
+        noteTurnCancelled(reason: evidenceStopReason)
+        evidenceStopReason = "user_stop"
         autoContinueQuotaResumeItem?.cancel()
         autoContinueQuotaResumeItem = nil
         autoContinueQuotaResetAt = nil
@@ -2707,6 +2878,7 @@ final class CommandemChat {
         guard pendingResend == nil, heldSends.isEmpty else { return }
         guard let snap = ChatUnsentPrefs.load(for: key) else { return }
         ChatUnsentPrefs.clear(for: key)
+        pendingEvidenceSource = "restored"
         var items = snap.held
         if let r = snap.pendingResend { items.insert(r, at: 0) }
         guard !items.isEmpty else { return }
@@ -2840,7 +3012,9 @@ final class CommandemChat {
 
     private func freezeQueuedIntoHold() {
         commitLive()
+        if let active = activeEvidenceBubble { noteHeld(active) }
         let queued = messages.filter { $0.role == "user" && $0.queued && !$0.steering }
+        for q in queued { noteHeld(q.id) }
         heldSends = queued.map { HeldSend(id: $0.id, text: $0.text, images: [], wire: nil, roadmapRef: nil) } + heldSends
         // Tear the proxy down so its stdin queue dies with it; the session
         // itself persists on disk and resumes by id at release.
@@ -2990,6 +3164,7 @@ final class CommandemChat {
             }
         }
         for h in batch {
+            carryTurnEvidenceForRetry(from: h.id)
             send(h.text, images: h.images, wire: h.wire, roadmapRef: h.roadmapRef, force: true)
         }
     }
@@ -2999,6 +3174,7 @@ final class CommandemChat {
         if let i = messages.firstIndex(where: { $0.queued }) {
             messages[i].queued = false
             busy = true  // its turn is now in flight
+            activeEvidenceBubble = messages[i].id  // evidence: its stdin write already counted as submitted
         }
     }
 
@@ -3244,6 +3420,8 @@ final class CommandemChat {
             timingLogger?("received session id")
         case "ready":
             loading = false  // initial load done (deterministic boundary)
+            emitEvidence("provider_ready", eventID: sessionEvidenceID,
+                         turnID: pendingResend != nil ? turnEvidenceCarry?.id : nil, transition: true)
             timingLogger?("received ready (\(historyBuffer.count) historical messages buffered)")
             reconcileHistory()  // one batch, one scroll (honors a cache preload)
             // Report the OUTCOME, not the fact that we called it. The old
@@ -3301,12 +3479,13 @@ final class CommandemChat {
                                               timestamp: parseEventTS(ev.ts),
                                               historical: true))
                 }
-            } else if let t = ev.text { appendThinking(t); scheduleRender() }
+            } else if let t = ev.text { appendThinking(t); scheduleRender(); noteFirstOutput() }
         case "delta":
             if loading { loading = false }
             flushHistory()
             commitThinking()
             if let t = ev.text { streamingBuf += t; scheduleRender() }
+            noteFirstOutput()
         case "message":
             if let continuity = Self.cacheContinuity(reason: ev.continuityReason, ts: ev.ts) {
                 cacheContinuity = continuity
@@ -3430,6 +3609,7 @@ final class CommandemChat {
                 flushHistory()
                 commitThinking()  // reasoning that preceded this tool call
                 liveBuf.append(m)
+                noteFirstOutput()
                 scheduleRender()  // coalesced: commits on the render tick
             }
         case "tool_result":
@@ -3476,6 +3656,7 @@ final class CommandemChat {
             promptTokens = ev.promptTokens ?? 0
             outputTokens = ev.outputTokens ?? 0
         case "result":
+            noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
             if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
             // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
             //
@@ -3568,6 +3749,7 @@ final class CommandemChat {
             // Leaving lastError set too would show the raw API text under it.
             lastError = nil
         case "error":
+            noteTurnErrored(ev.message ?? "")
             // A refusal already routed to the banner above; don't also show
             // the generic notice as a red error row.
             if flaggedTurn?.diagnosticPath != nil,
@@ -3765,6 +3947,7 @@ final class CommandemChat {
         sessionID = nil
         preloadedSID = nil
         discardLateHistoricalReplay = false // fresh restart earns a fresh replay
+        sessionEvidenceID = UUID().uuidString
         if keepAcrossRestart {
             // Arm the preload with the most truthful id for the INCOMING
             // replay: the explicit resume target, else the prior session id (an
@@ -3841,12 +4024,16 @@ final class CommandemChat {
                     NSLog("commandem-chat: empty replay for %@ -- keeping %d preloaded messages",
                           traceProject, messages.count)
                     ChatTrace.note("EMPTY-REPLAY \(traceProject) kept=\(messages.count)")
+                    emitEvidence("history", eventID: sessionEvidenceID, outcome: "empty_replay",
+                                 counts: (messages.count, 0, messages.count))
                 }
                 // Do NOT re-cache: nothing was learned this pass, and writing
                 // here is what poisoned the cache before.
                 return
             }
             if messagesMatch(messages, historyBuffer) {
+                emitEvidence("history", eventID: sessionEvidenceID, outcome: "kept",
+                             counts: (messages.count, historyBuffer.count, messages.count))
                 historyBuffer.removeAll() // identical -> keep the instant preload
             } else if let merged = Self.tailMergedTranscript(preload: messages, replay: historyBuffer) {
                 // The replay is this transcript's TAIL (a long or compacted
@@ -3856,6 +4043,8 @@ final class CommandemChat {
                 // 226-row preload into a 6-row replay, and the pane showed a
                 // handful of messages mid-conversation.
                 ChatTrace.note("MERGED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count) kept=\(merged.count) via=\(lastStartCaller)")
+                emitEvidence("history", eventID: sessionEvidenceID, outcome: "merged",
+                             counts: (messages.count, historyBuffer.count, merged.count))
                 historyBuffer.removeAll()
                 var m = merged
                 if m.count > Self.maxRetainedHistory {
@@ -3869,6 +4058,8 @@ final class CommandemChat {
                 // the on-screen transcript is authoritative. Keep it; do not
                 // cache the short replay.
                 ChatTrace.note("KEPT-ON-CONTINUE \(traceProject) shown=\(messages.count) replay=\(historyBuffer.count) sameSession=\(sessionID == sid) via=\(lastStartCaller)")
+                emitEvidence("history", eventID: sessionEvidenceID, outcome: "kept_continue",
+                             counts: (messages.count, historyBuffer.count, messages.count))
                 historyBuffer.removeAll()
                 continuingLiveSession = false
                 discardLateHistoricalReplay = true // any further "historical" rows this generation are stale duplicates
@@ -3877,6 +4068,8 @@ final class CommandemChat {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
                       traceProject, messages.count, historyBuffer.count)
                 ChatTrace.note("REPLACED \(traceProject) preload=\(messages.count) replay=\(historyBuffer.count) sameSession=\(sessionID == sid) via=\(lastStartCaller)")
+                emitEvidence("history", eventID: sessionEvidenceID, outcome: "replaced",
+                             counts: (messages.count, historyBuffer.count, historyBuffer.count))
                 // ATOMIC swap. removeAll() followed by a refill leaves
                 // `messages` EMPTY in between, and under @Observable that
                 // intermediate state is publishable -- so the transcript can
@@ -4584,6 +4777,7 @@ final class ChatRegistry: ObservableObject {
         guard !live.isEmpty else { completion(); return }
         var remaining = live.count
         for c in live {
+            c.evidenceStopReason = "quit"
             c.pauseForQuit(policy: policy) {
                 remaining -= 1
                 if remaining == 0 { completion() }
