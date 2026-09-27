@@ -203,13 +203,21 @@ type AgentRun struct {
 // boundary. It covers account, model, and provider links without collapsing
 // them into the legacy account-only FailoverFrom field.
 type FailoverTransition struct {
-	FromAgent   string `json:"from_agent,omitempty"`
-	FromAccount string `json:"from_account,omitempty"`
-	FromModel   string `json:"from_model,omitempty"`
-	ToAgent     string `json:"to_agent,omitempty"`
-	ToAccount   string `json:"to_account,omitempty"`
-	ToModel     string `json:"to_model,omitempty"`
-	Reason      string `json:"reason"`
+	FromAgent            string `json:"from_agent,omitempty"`
+	FromAccount          string `json:"from_account,omitempty"`
+	FromModel            string `json:"from_model,omitempty"`
+	ToAgent              string `json:"to_agent,omitempty"`
+	ToAccount            string `json:"to_account,omitempty"`
+	ToModel              string `json:"to_model,omitempty"`
+	Reason               string `json:"reason"`
+	RelayID              string `json:"relay_id,omitempty"`
+	SourceSessionID      string `json:"source_session_id,omitempty"`
+	DestinationSessionID string `json:"destination_session_id,omitempty"`
+	ContextPolicy        string `json:"context_policy,omitempty"`
+	ContextState         string `json:"context_state,omitempty"`
+	ContextReason        string `json:"context_reason,omitempty"`
+	HandbackAfter        string `json:"handback_after,omitempty"`
+	HandbackState        string `json:"handback_state,omitempty"`
 }
 
 // NewRunID is a sortable, collision-resistant id: unix seconds (so a
