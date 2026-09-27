@@ -28,6 +28,30 @@ final class CommandemUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["review.plan:local:demo-plan"].exists)
     }
 
+    func testReviewDenyHasAnIndependentHitTargetAndReceipt() {
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "approvals"
+        app.launch()
+
+        let approval = app.descendants(matching: .any)["approval.demo-approval"]
+        XCTAssertTrue(approval.waitForExistence(timeout: 5))
+        let deny = app.buttons.matching(NSPredicate(format: "label == %@", "Deny")).firstMatch
+        let allow = app.buttons.matching(NSPredicate(format: "label == %@", "Allow")).firstMatch
+        for _ in 0..<3 where !deny.exists || !allow.exists { app.swipeUp() }
+        XCTAssertTrue(deny.waitForExistence(timeout: 2))
+        XCTAssertTrue(allow.waitForExistence(timeout: 2))
+        for _ in 0..<3 where !deny.isHittable || !allow.isHittable { app.swipeUp() }
+        XCTAssertTrue(deny.isHittable)
+        XCTAssertTrue(allow.isHittable)
+        XCTAssertLessThan(deny.frame.maxX, allow.frame.minX)
+
+        deny.tap()
+
+        let receipt = app.staticTexts["review.decision.receipt"]
+        XCTAssertTrue(receipt.waitForExistence(timeout: 2))
+        XCTAssertTrue(receipt.label.contains("Denied from this phone"))
+        XCTAssertFalse(app.descendants(matching: .any)["approval.demo-approval"].exists)
+    }
+
     func testRichTranscriptSurvivesAccessibilityTextSize() {
         app.launchEnvironment["COMMANDEM_IOS_TAB"] = "chat"
         app.launchEnvironment["COMMANDEM_IOS_CHAT_TRANSCRIPT"] = "1"
