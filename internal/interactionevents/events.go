@@ -47,6 +47,7 @@ type Event struct {
 	ElapsedMS       int64      `json:"elapsed_ms,omitempty"`
 	Attempt         int        `json:"attempt,omitempty"`
 	ParentID        string     `json:"parent_event_id,omitempty"`
+	RunID           string     `json:"run_id,omitempty"`
 	ProjectID       string     `json:"project_id,omitempty"`
 	SessionID       string     `json:"session_id,omitempty"`
 	TurnID          string     `json:"turn_id,omitempty"`
@@ -119,7 +120,7 @@ func (e Event) Validate() error {
 	}
 	for name, value := range map[string]string{
 		"event_id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass, "reason": e.Reason,
-		"parent_event_id": e.ParentID, "project_id": e.ProjectID, "session_id": e.SessionID,
+		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
 		"turn_id": e.TurnID, "transition_id": e.TransitionID, "approval_id": e.ApprovalID,
 		"device_id": e.DeviceID, "notification_id": e.NotificationID, "mission_ref": e.MissionRef,
 		"provider": e.Provider, "account_id": e.AccountID, "model": e.Model, "requested_model": e.RequestedModel, "requested_effort": e.RequestedEffort,
