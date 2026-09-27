@@ -9128,7 +9128,7 @@ unit_kind = "task"
   id = "m-e1b3c0b9"
   design = "docs/design-600-matrix-context-router.md"
   title = "Make Matrix the seamless context router for agent, model, and project switches"
-  status = "next"
+  status = "now"
   note = "Plan the measured path from today’s deterministic/trainable session graph to seamless provider-neutral switching. Trigger: Matrix learning is 0/120 labels, while a warm 274-node rebuild takes 2.95s even though graph generation takes only 46ms; switching currently preserves native sessions or requires an explicit handoff capsule, but does not use Matrix retrieval. Deliver an indexed graph, a canonical transition contract, visible bounded context previews, manifest-backed delivery, and cross-provider/project verification without claiming a GNN until the promotion gate passes."
   issue = 0
   priority = 2
@@ -9165,4 +9165,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 chat-lifecycle boundary agreed with the Mission 571 owner: announce before Slice 4 and review TransitionPlan first. Switch-time context must use the existing pendingResend/ready drain, not a new restart path, while preserving discardLateHistoricalReplay, RESPawn-on-send, heldSends persistence, once-per-transcript disclosure dedupe, and ChatLifecyclePrefs.sendAtReset."
     at = "2026-09-27T18:18:40Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 development started under isolated run 1790533226-b608c7edd61b using Codex Profile reg-at-scarcrux-com (15% weekly at dispatch versus 68% default), gpt-6-sol/high. First increment is P0 attribution only: additive Matrix stage timings and scan/dedup counters, focused tests, and a repeatable warm-build measurement. The run targets durable workbench agent/codex-matrix through an isolated execution worktree and cannot land to main without review."
+    at = "2026-09-27T18:21:04Z"
 # <<< commandem roadmap <<<
