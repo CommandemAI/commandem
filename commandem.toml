@@ -8964,7 +8964,7 @@ unit_kind = "task"
   campaign = "Prove the cross-project moat"
   issue = 0
   estimate = "M"
-  depends_on = ["Commandem@m-2823edae"]
+  depends_on = ["Commandem@m-2823edae", "Commandem@m-e1b3c0b9"]
 
   [[mission.task]]
     title = "Freeze the Cardem revision, dirty-state exclusions, ordinary task prompt, and hidden fact rubric"
@@ -9123,4 +9123,35 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Report: one comparison line vs the honest-exit arm and the Fable-20 probe on mission 552 and in the write-up; state the limits (n, manual launch, cloud tooling differs, credit pool unverified)"
+
+[[mission]]
+  id = "m-e1b3c0b9"
+  design = "docs/design-600-matrix-context-router.md"
+  title = "Make Matrix the seamless context router for agent, model, and project switches"
+  status = "next"
+  note = "Plan the measured path from today’s deterministic/trainable session graph to seamless provider-neutral switching. Trigger: Matrix learning is 0/120 labels, while a warm 274-node rebuild takes 2.95s even though graph generation takes only 46ms; switching currently preserves native sessions or requires an explicit handoff capsule, but does not use Matrix retrieval. Deliver an indexed graph, a canonical transition contract, visible bounded context previews, manifest-backed delivery, and cross-provider/project verification without claiming a GNN until the promotion gate passes."
+  issue = 0
+  priority = 2
+  estimate = "XL"
+
+  [[mission.task]]
+    title = "Instrument Matrix inventory, evidence, graph, learning, and serialization stages"
+
+  [[mission.task]]
+    title = "Build a provider-account Matrix index with canonical project and workbench deduplication"
+
+  [[mission.task]]
+    title = "Define the provider-neutral TransitionPlan resolver and CLI JSON contract"
+
+  [[mission.task]]
+    title = "Build the bounded visible Matrix bridge preview and context manifest"
+
+  [[mission.task]]
+    title = "Apply reviewed transitions at fresh-session startup without duplicating native history"
+
+  [[mission.task]]
+    title = "Collect separate relationship and bridge-outcome feedback"
+
+  [[mission.task]]
+    title = "Pass latency, identity, privacy, provider-pair, relaunch, and Cardem continuity gates"
 # <<< commandem roadmap <<<
