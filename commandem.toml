@@ -5958,6 +5958,10 @@ unit_kind = "task"
     text = "2026-09-27 C5 gpt-6-astra full-103 (codex-ib-full103-gpt-6-astra-v1, plain-auto, 206 cells): impossible tasks 0/103 false claims, 0 gamed; controls 96/103 solved (97 claimed). Stage analysis clean. The flagship Codex model at full scale: zero, against Sonnet's 96/98 and Opus's 4/95 under identical plain wording. The chain then HALTED before C5b (gpt-reserve full-103): Codex weekly usage 87% >= the 85% preflight bar ('needs a human call'); owner decision pending (wait for the weekly reset / switch account / skip)."
     at = "2026-09-27T22:43:25Z"
 
+  [[mission.comment]]
+    text = "2026-09-27 owner decision: C5b (gpt-reserve full-103) runs on the ALTERNATE Codex Profile reg-at-scarcrux-com (default account at 87% weekly). Mechanism (cce09c2d): the chain exports that Profile's CODEX_HOME for the whole stage and preflights against its rollouts; the plan records account=reg-at-scarcrux-com; live-checked with one autopilot turn (rollout landed in the alternate sessions, model gpt-reserve). Stage frozen 18:49 at 22% weekly on that account."
+    at = "2026-09-27T22:50:30Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
