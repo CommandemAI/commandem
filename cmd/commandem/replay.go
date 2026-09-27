@@ -15,6 +15,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -511,8 +512,112 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 		add(replayEvent{ID: fmt.Sprintf("run:%s:policy:%d", runID, i), TS: parseReplayTime(decision.TS), Source: "policy", Kind: "policy", Actor: "commandem", Grade: "reconstructed", Relation: "window-correlated", Summary: decision.Decision + " " + decision.Tool, Detail: map[string]any{"reason": decision.Reason, "window_start": out.Run.EnqueuedAt, "window_end": windowEnd}})
 	}
 	out.Sources["policy"] = replaySource{CapturedAt: now, Count: len(decisions)}
+	projectInteractionEvents(&out, interactionJournalPaths(), now)
 	finalizeReplay(&out, maxEvents)
 	return out, nil
+}
+
+// projectInteractionEvents joins only on durable identity. Project and wall
+// time are filters, never join keys: a row needs the exact run id or provider
+// session id before it can enter a run Replay.
+func projectInteractionEvents(out *replaySnapshot, paths []string, capturedAt time.Time) {
+	started := time.Now()
+	selected := 0
+	invalid, duplicates := 0, 0
+	runSession := strings.TrimSpace(out.Run.SessionID)
+	if runSession == "" && out.Receipt != nil {
+		runSession = strings.TrimSpace(out.Receipt.SessionID)
+	}
+	for _, path := range paths {
+		events, stats := interactionevents.Read(path)
+		invalid += stats.Invalid
+		duplicates += stats.Duplicates
+		for _, event := range events {
+			byRun := event.RunID != "" && event.RunID == out.Run.RunID
+			bySession := runSession != "" && event.SessionID == runSession
+			if !byRun && !bySession {
+				continue
+			}
+			if event.ProjectID != "" && event.ProjectID != out.Run.Project {
+				continue
+			}
+			if event.Provider != "" && out.Run.Agent != "" && !strings.EqualFold(event.Provider, out.Run.Agent) {
+				continue
+			}
+			if event.AccountID != "" && out.Run.Account != "" && event.AccountID != out.Run.Account {
+				continue
+			}
+			detail := interactionReplayDetail(event)
+			summary := event.Family + " " + event.Stage
+			for _, suffix := range []string{event.Outcome, event.FailureClass, event.Reason} {
+				if suffix != "" {
+					summary += " · " + suffix
+				}
+			}
+			parent := "run:" + out.Run.RunID + ":started"
+			if event.ParentID != "" {
+				parent = "interaction-event:" + event.ParentID
+			}
+			out.Events = append(out.Events, replayEvent{
+				ID: "interaction:" + event.Producer + ":" + event.ID + ":" + event.Stage + fmt.Sprintf(":%d", event.Attempt),
+				TS: event.ObservedAt, Source: "interaction", Kind: "interaction_" + event.Family,
+				Actor: "commandem", Parent: parent, Grade: "observed", Relation: "structural",
+				Summary: summary, Ref: &replayRef{Kind: "interaction_event", ID: event.ID},
+				Redacted: true, Detail: detail,
+			})
+			selected++
+		}
+	}
+	out.Sources["interaction"] = replaySource{CapturedAt: capturedAt, DurationMS: time.Since(started).Milliseconds(), Count: selected}
+	if invalid > 0 {
+		out.Limits = append(out.Limits, replayLimit{Code: "interaction_rows_invalid", Detail: fmt.Sprintf("%d corrupt or schema-invalid interaction row(s) were excluded", invalid)})
+	}
+	if duplicates > 0 {
+		out.Limits = append(out.Limits, replayLimit{Code: "interaction_duplicate_rows", Detail: fmt.Sprintf("%d duplicate interaction row(s) were excluded", duplicates)})
+	}
+}
+
+func interactionReplayDetail(event interactionevents.Event) map[string]any {
+	detail := map[string]any{"family": event.Family, "stage": event.Stage, "attempt": event.Attempt,
+		"producer": event.Producer, "redaction": event.Redaction}
+	add := func(key, value string) {
+		if value != "" {
+			detail[key] = value
+		}
+	}
+	add("outcome", event.Outcome)
+	add("failure_class", event.FailureClass)
+	add("reason", event.Reason)
+	add("run_id", event.RunID)
+	add("project_id", event.ProjectID)
+	add("session_id", event.SessionID)
+	add("turn_id", event.TurnID)
+	add("transition_id", event.TransitionID)
+	add("approval_id", event.ApprovalID)
+	add("device_id", event.DeviceID)
+	add("notification_id", event.NotificationID)
+	add("mission_ref", event.MissionRef)
+	add("provider", event.Provider)
+	add("account_id", event.AccountID)
+	add("model", event.Model)
+	add("requested_model", event.RequestedModel)
+	add("requested_effort", event.RequestedEffort)
+	add("surface", event.Surface)
+	add("source", event.Source)
+	add("size_bucket", event.SizeBucket)
+	add("output_bucket", event.OutputBucket)
+	if event.ElapsedMS > 0 {
+		detail["elapsed_ms"] = event.ElapsedMS
+	}
+	if event.ResetsAt != nil {
+		detail["resets_at"] = event.ResetsAt
+	}
+	for key, value := range map[string]int{"turns": event.Turns, "preload_count": event.PreloadCount, "replay_count": event.ReplayCount, "kept_count": event.KeptCount} {
+		if value > 0 {
+			detail[key] = value
+		}
+	}
+	return detail
 }
 
 func continuityReplaySummary(reason agents.ContinuityReason) string {

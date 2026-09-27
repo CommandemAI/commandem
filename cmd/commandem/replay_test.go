@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -9,8 +10,70 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 )
+
+func TestBuildReplayProjectsInteractionEventsByStableIdentity(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 27, 18, 0, 0, 0, time.UTC)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "run-interaction", SessionID: "session-1", Project: "P", Agent: "codex", Account: "profile-a", Task: "ship", Phase: agents.Done, EnqueuedAt: now, StartedAt: now.Add(time.Second), EndedAt: now.Add(2 * time.Second)}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	path := interactionJournalPaths()[1]
+	journal := interactionevents.Journal{Path: path, MaxLines: 20}
+	matching := interactionevents.Event{ID: "evt-1", Family: "chat", Stage: "first_output", Producer: "macos_app", Redaction: "content-free", ObservedAt: now.Add(1500 * time.Millisecond), ElapsedMS: 420, Attempt: 1, ProjectID: "P", SessionID: "session-1", TurnID: "turn-1", Provider: "codex", AccountID: "profile-a", RequestedModel: "gpt-6-sol", RequestedEffort: "high"}
+	for i := 0; i < 2; i++ {
+		if _, err := journal.Append(matching, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	wrong := matching
+	wrong.ID = "evt-wrong"
+	wrong.ProjectID = "other"
+	if _, err := journal.Append(wrong, false); err != nil {
+		t.Fatal(err)
+	}
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = f.WriteString("{broken\n")
+	_ = f.Close()
+
+	got, err := buildReplay(nil, run.RunID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var projected []replayEvent
+	for _, event := range got.Events {
+		if event.Source == "interaction" {
+			projected = append(projected, event)
+		}
+	}
+	if len(projected) != 1 || got.Sources["interaction"].Count != 1 {
+		t.Fatalf("interaction projection = %+v source=%+v", projected, got.Sources["interaction"])
+	}
+	event := projected[0]
+	if event.Kind != "interaction_chat" || event.Summary != "chat first_output" || !event.Redacted || event.Detail["elapsed_ms"] != int64(420) || event.Detail["requested_effort"] != "high" {
+		t.Fatalf("projected interaction = %+v", event)
+	}
+	if _, exists := event.Detail["text"]; exists {
+		t.Fatalf("content field escaped into Replay: %+v", event.Detail)
+	}
+	limits := map[string]bool{}
+	for _, limit := range got.Limits {
+		limits[limit.Code] = true
+	}
+	if !limits["interaction_rows_invalid"] || !limits["interaction_duplicate_rows"] {
+		t.Fatalf("interaction exclusions are not visible: %+v", got.Limits)
+	}
+}
 
 func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())

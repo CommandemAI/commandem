@@ -20,6 +20,7 @@ final class InteractionEventJournalTests: XCTestCase {
 
     func testContentFreeSchemaAndIdempotence() throws {
         let event = InteractionEventRecord(eventID: "turn-1", stage: "submitted",
+            runID: "run-1",
             provider: "codex", accountID: "profile-a", requestedModel: "gpt-6-sol",
             requestedEffort: "high", source: "composer")
         InteractionEventJournal.append(event, incognito: false)
@@ -28,6 +29,7 @@ final class InteractionEventJournalTests: XCTestCase {
         let text = try String(contentsOf: InteractionEventJournal.url, encoding: .utf8)
         XCTAssertEqual(text.split(separator: "\n").count, 1)
         XCTAssertTrue(text.contains(#""event_id":"turn-1""#))
+        XCTAssertTrue(text.contains(#""run_id":"run-1""#))
         XCTAssertTrue(text.contains(#""requested_effort":"high""#))
         for forbidden in ["prompt", "transcript", "arguments", "diff", "audio"] {
             XCTAssertFalse(text.contains("\"\(forbidden)\""))

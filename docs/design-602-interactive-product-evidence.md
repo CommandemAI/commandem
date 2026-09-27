@@ -53,6 +53,8 @@ Use a versioned `InteractionEvent` envelope for the uncovered paths:
 - event family, stage, outcome, failure class, and observed time;
 - stable project, session, turn, transition, approval, device, notification, or
   Mission references when known;
+- stable run identity when the interaction belongs to an unattended or queued
+  run; interactive chat normally joins through its provider session identity;
 - provider, account-profile ID, model, effort, surface, and source when relevant;
 - wall-clock time for joins and monotonic elapsed milliseconds for latency;
 - parent event ID and attempt number for exact lifecycle reconstruction;
@@ -63,6 +65,13 @@ Producer-local journals may use separate files when multiple processes would
 otherwise append unsafely. Replay normalizes them by schema and identity. Do not
 force Swift, Go, and iOS into an unsafe multi-writer file merely to claim there is
 one store.
+
+Replay joins an interaction row only when its exact `run_id` matches the replayed
+run or its exact `session_id` matches that run's provider session. Project,
+provider, and Profile are additional conflict filters. Project plus wall-clock
+time is never a join key: temporal proximity cannot prove that an interaction
+belongs to a run. Invalid and duplicate journal rows are excluded and exposed as
+explicit Replay limits rather than disappearing or breaking the projection.
 
 ## Event families
 

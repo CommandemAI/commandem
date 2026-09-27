@@ -11,7 +11,7 @@ import (
 )
 
 func TestMacOSChatEnvelopeRoundTrips(t *testing.T) {
-	const line = `{"schema_version":1,"event_id":"evt-1","family":"chat","stage":"retried","reason":"quota_resume","observed_at":"2026-09-27T18:00:00.000Z","elapsed_ms":42,"attempt":2,"parent_event_id":"evt-0","project_id":"commandem","session_id":"session-1","turn_id":"turn-1","transition_id":"generation-2","provider":"codex","account_id":"profile-a","model":"gpt-6-sol","requested_model":"gpt-6-sol","requested_effort":"high","surface":"chat","source":"restored","producer":"macos_app","output_bucket":"medium","turns":3,"preload_count":10,"replay_count":2,"kept_count":10,"redaction":"content-free"}`
+	const line = `{"schema_version":1,"event_id":"evt-1","family":"chat","stage":"retried","reason":"quota_resume","observed_at":"2026-09-27T18:00:00.000Z","elapsed_ms":42,"attempt":2,"parent_event_id":"evt-0","run_id":"run-1","project_id":"commandem","session_id":"session-1","turn_id":"turn-1","transition_id":"generation-2","provider":"codex","account_id":"profile-a","model":"gpt-6-sol","requested_model":"gpt-6-sol","requested_effort":"high","surface":"chat","source":"restored","producer":"macos_app","output_bucket":"medium","turns":3,"preload_count":10,"replay_count":2,"kept_count":10,"redaction":"content-free"}`
 	var event Event
 	if err := json.Unmarshal([]byte(line), &event); err != nil {
 		t.Fatal(err)
@@ -19,7 +19,7 @@ func TestMacOSChatEnvelopeRoundTrips(t *testing.T) {
 	if err := event.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	if event.ID != "evt-1" || event.ParentID != "evt-0" || event.RequestedEffort != "high" || event.PreloadCount != 10 {
+	if event.ID != "evt-1" || event.ParentID != "evt-0" || event.RunID != "run-1" || event.RequestedEffort != "high" || event.PreloadCount != 10 {
 		t.Fatalf("macOS envelope lost fields: %+v", event)
 	}
 	encoded, err := json.Marshal(event)
