@@ -185,6 +185,14 @@ summaries, and hidden metadata are ineligible. The first implementation is
 bounded to the exact source plus direct typed neighbors; anything beyond that
 prefilter is outside the considered set rather than silently omitted.
 
+The local CLI review seam consumes the exact saved preview, an explicit set of
+candidate ids (or Start clean), and no caller-supplied replacement content. It
+re-hashes each exact transcript file, recomputes origin and destination privacy
+proofs, and calls the same pure renderer against the current Matrix revision.
+Its JSON result carries the plan/preview/review/current-evidence tuple, the
+canonical payload, and the prospective manifest needed by Task 5. It performs
+no provider launch and cannot mark any entry delivered.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may

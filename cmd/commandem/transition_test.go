@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -158,9 +160,65 @@ func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
 	if result.Plan.Matrix.ScorerKind != "deterministic" || result.Plan.Matrix.ScorerVersion == "" || result.Preview.PreviewRevision == "" {
 		t.Fatalf("scorer/revisions missing: plan=%+v preview=%+v", result.Plan.Matrix, result.Preview)
 	}
+	previewPath := filepath.Join(t.TempDir(), "preview.json")
+	previewJSON, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(previewPath, previewJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	tampered := result
+	tampered.Preview.Items = append([]transitionplan.BridgePreviewItem(nil), result.Preview.Items...)
+	tampered.Preview.Items[0].DisplayText = "caller-supplied replacement content"
+	tampered.Preview.PreviewRevision = ""
+	tamperedBytes, _ := json.Marshal(tampered.Preview)
+	tamperedSum := sha256.Sum256(tamperedBytes)
+	tampered.Preview.PreviewRevision = "sha256:" + hex.EncodeToString(tamperedSum[:])
+	tamperedPath := filepath.Join(t.TempDir(), "tampered-preview.json")
+	tamperedJSON, err := json.Marshal(tampered)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(tamperedPath, tamperedJSON, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", tamperedPath,
+		"--select", tampered.Preview.Items[0].CandidateID)
+	if code != 1 || !strings.Contains(output, "review_revalidation_failed") || strings.Contains(output, "caller-supplied replacement content") {
+		t.Fatalf("forged preview code=%d output=%s", code, output)
+	}
+	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath,
+		"--select", result.Preview.Items[0].CandidateID)
+	if code != 0 {
+		t.Fatalf("review code=%d output=%s", code, output)
+	}
+	var reviewed transitionReviewResult
+	if err := json.Unmarshal([]byte(output), &reviewed); err != nil {
+		t.Fatalf("decode review: %v output=%s", err, output)
+	}
+	if reviewed.Reviewed.Status != "ready" || reviewed.Reviewed.Payload == "" ||
+		reviewed.Reviewed.ManifestDraft == nil || !reviewed.Reviewed.ManifestDraft.CapturedAt.IsZero() ||
+		reviewed.Reviewed.ManifestDraft.RunID != "" || reviewed.Reviewed.ManifestDraft.SessionID != "" ||
+		reviewed.Evidence.Review.SelectedIDs[0] != result.Preview.Items[0].CandidateID {
+		t.Fatalf("reviewed bridge = %+v", reviewed)
+	}
+	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath, "--start-clean")
+	if code != 0 {
+		t.Fatalf("start clean review code=%d output=%s", code, output)
+	}
+	var clean transitionReviewResult
+	if err := json.Unmarshal([]byte(output), &clean); err != nil || clean.Reviewed.Status != "ready" || clean.Reviewed.Payload != "" || !clean.Evidence.Review.StartClean {
+		t.Fatalf("start clean review = %+v err=%v output=%s", clean, err, output)
+	}
 
 	if err := os.WriteFile(path, append([]byte(transcript), []byte("tampered\n")...), 0o600); err != nil {
 		t.Fatal(err)
+	}
+	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath,
+		"--select", result.Preview.Items[0].CandidateID)
+	if code != 1 || !strings.Contains(output, "source_identity_changed") {
+		t.Fatalf("stale review code=%d output=%s", code, output)
 	}
 	code, output = execVerb(t, "transition", "preview", "--json",
 		"--from-project", "P", "--from-provider", "codex", "--from-session", "s1", "--from-node", node,

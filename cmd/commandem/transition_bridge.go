@@ -6,8 +6,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"os"
+	"reflect"
 	"sort"
 	"strings"
+
+	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -24,6 +29,184 @@ type transitionPreviewResult struct {
 	SchemaVersion int                          `json:"schema_version"`
 	Plan          transitionplan.Plan          `json:"plan"`
 	Preview       transitionplan.BridgePreview `json:"preview"`
+}
+
+type transitionReviewEvidence struct {
+	Plan    transitionplan.Plan                  `json:"plan"`
+	Preview transitionplan.BridgePreview         `json:"preview"`
+	Review  transitionplan.BridgeReview          `json:"review"`
+	Current transitionplan.CurrentBridgeEvidence `json:"current"`
+}
+
+type transitionReviewResult struct {
+	SchemaVersion int                           `json:"schema_version"`
+	Evidence      transitionReviewEvidence      `json:"evidence"`
+	Reviewed      transitionplan.ReviewedBridge `json:"reviewed"`
+}
+
+func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
+	path, _ := cmd.Flags().GetString("preview-file")
+	selected, _ := cmd.Flags().GetStringSlice("select")
+	startClean, _ := cmd.Flags().GetBool("start-clean")
+	if strings.TrimSpace(path) == "" {
+		return transitionReviewInputError(jsonOut, "preview_file_required")
+	}
+	if startClean && len(selected) > 0 {
+		return transitionReviewInputError(jsonOut, "start_clean_with_selection")
+	}
+	if !startClean && len(selected) == 0 {
+		return transitionReviewInputError(jsonOut, "selection_required")
+	}
+	preview, err := readTransitionPreview(path)
+	if err != nil {
+		return transitionReviewInputError(jsonOut, "preview_invalid")
+	}
+	current, err := currentBridgeEvidence(preview.Plan, preview.Preview, acknowledged)
+	if err != nil {
+		if jsonOut {
+			_ = emitJSON(map[string]any{"schema_version": transitionplan.BridgeSchemaVersion,
+				"error": map[string]any{"code": "review_revalidation_failed", "message": "current Matrix or privacy evidence could not be revalidated"}})
+		} else {
+			fmt.Fprintln(os.Stderr, "commandem: transition review:", err)
+		}
+		return 1
+	}
+	review := transitionplan.BridgeReview{SchemaVersion: transitionplan.BridgeSchemaVersion,
+		TransitionID: preview.Plan.TransitionID, PlanRevision: preview.Plan.PlanRevision,
+		PreviewRevision: preview.Preview.PreviewRevision, SelectedIDs: append([]string(nil), selected...),
+		StartClean: startClean}
+	reviewed := transitionplan.RenderReviewedBridge(preview.Plan, preview.Preview, review, current)
+	result := transitionReviewResult{SchemaVersion: transitionplan.BridgeSchemaVersion,
+		Evidence: transitionReviewEvidence{Plan: preview.Plan, Preview: preview.Preview, Review: review, Current: current},
+		Reviewed: reviewed}
+	if jsonOut {
+		_ = emitJSON(result)
+	} else if reviewed.Status == "ready" {
+		if startClean {
+			fmt.Printf("Transition %s reviewed · Start clean (no Matrix payload)\n", preview.Plan.TransitionID)
+		} else {
+			fmt.Printf("Transition %s reviewed · %d bytes · ~%d tokens · %s\n",
+				preview.Plan.TransitionID, reviewed.PayloadBytes, reviewed.TokenEstimate, reviewed.PayloadRevision)
+		}
+	} else if reviewed.Error != nil {
+		fmt.Fprintf(os.Stderr, "commandem: transition review: %s\n", reviewed.Error.Code)
+	}
+	if reviewed.Status != "ready" {
+		return 1
+	}
+	return 0
+}
+
+func transitionReviewInputError(jsonOut bool, code string) int {
+	if jsonOut {
+		_ = emitJSON(map[string]any{"schema_version": transitionplan.BridgeSchemaVersion,
+			"error": map[string]any{"code": code, "message": "transition review input is incomplete or invalid"}})
+	} else {
+		fmt.Fprintln(os.Stderr, "commandem: transition review: input is incomplete or invalid ("+code+")")
+	}
+	return 2
+}
+
+func readTransitionPreview(path string) (transitionPreviewResult, error) {
+	var reader io.Reader
+	if path == "-" {
+		reader = os.Stdin
+	} else {
+		file, err := os.Open(path)
+		if err != nil {
+			return transitionPreviewResult{}, err
+		}
+		defer file.Close()
+		reader = file
+	}
+	decoder := json.NewDecoder(io.LimitReader(reader, 4<<20))
+	var preview transitionPreviewResult
+	if err := decoder.Decode(&preview); err != nil {
+		return transitionPreviewResult{}, err
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return transitionPreviewResult{}, errors.New("preview must contain exactly one JSON object")
+	}
+	if preview.SchemaVersion != transitionplan.BridgeSchemaVersion || preview.Plan.TransitionID == "" ||
+		preview.Preview.TransitionID != preview.Plan.TransitionID {
+		return transitionPreviewResult{}, errors.New("preview schema or transition identity is invalid")
+	}
+	return preview, nil
+}
+
+func currentBridgeEvidence(plan transitionplan.Plan, preview transitionplan.BridgePreview, acknowledged bool) (transitionplan.CurrentBridgeEvidence, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return transitionplan.CurrentBridgeEvidence{}, err
+	}
+	idx := loadMatrixIndex(matrixIndexPath())
+	current := transitionplan.CurrentBridgeEvidence{MatrixRevision: matrixIndexRevision(idx),
+		Candidates: map[string]transitionplan.Candidate{}, PrivacyProofs: map[string]transitionplan.BridgePrivacyProof{}}
+	request := transitionplan.Request{SchemaVersion: transitionplan.SchemaVersion, Destination: plan.Destination,
+		Privacy: transitionplan.Privacy{Mode: plan.Privacy.Mode}}
+	current.DestinationPrivacy, err = transitionPrivacyProof(request, configs, acknowledged)
+	if err != nil {
+		return transitionplan.CurrentBridgeEvidence{}, err
+	}
+	items := make(map[string]transitionplan.BridgePreviewItem, len(preview.Items))
+	for _, item := range preview.Items {
+		items[item.CandidateID] = item
+	}
+	entries := bridgeEntriesByNode(idx, configs)
+	sources := make([]transitionplan.BridgeSource, 0, len(plan.Bridge.Candidates))
+	for _, candidate := range plan.Bridge.Candidates {
+		item, itemExists := items[candidate.ID]
+		if !itemExists {
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		if candidate.State == "excluded" || candidate.ExclusionReason != "" {
+			current.Candidates[candidate.ID] = candidate
+			current.PrivacyProofs[candidate.ID] = item.Privacy
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		entry, unique := exactBridgeEntry(entries[candidate.Source.Session.MatrixNodeID], candidate.Source, "", configs)
+		if !unique {
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		digest, digestErr := matrixDigest(entry.Path)
+		if digestErr != nil {
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		observed := candidate
+		observed.Revision = digest
+		if info, statErr := os.Stat(entry.Path); statErr == nil {
+			if size := info.Size(); int64(int(size)) == size {
+				observed.Bytes = int(size)
+			}
+		}
+		current.Candidates[candidate.ID] = observed
+		text, textErr := bridgeVisibleText(entry)
+		if textErr != nil {
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		proof, proofErr := bridgePrivacyProof(plan, candidate.Source, entry.CWD, text, acknowledged)
+		if proofErr != nil {
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		current.PrivacyProofs[candidate.ID] = proof
+		sources = append(sources, transitionplan.BridgeSource{Candidate: candidate,
+			Title: entry.Data.Title, VisibleText: text, Privacy: proof})
+	}
+	rebuilt, rebuildErr := transitionplan.BuildBridgePreview(plan, sources)
+	if rebuildErr != nil {
+		return transitionplan.CurrentBridgeEvidence{}, rebuildErr
+	}
+	if !reflect.DeepEqual(rebuilt, preview) {
+		return transitionplan.CurrentBridgeEvidence{}, errors.New("saved preview no longer matches exact local source evidence")
+	}
+	return current, nil
 }
 
 func buildTransitionPreview(plan transitionplan.Plan, acknowledged bool) (transitionplan.Plan, transitionplan.BridgePreview, error) {
