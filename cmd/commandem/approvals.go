@@ -65,6 +65,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	// a scope. Empty scope = a plain one-off allow, unchanged.
 	scope, _ := cmd.Flags().GetString("scope")
 	pattern, _ := cmd.Flags().GetString("pattern")
+	source, _ := cmd.Flags().GetString("source")
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem approve-tool <id> --allow | --deny [--scope session|project|global] [--reason \"...\"]")
 		return 2
@@ -75,6 +76,13 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	}
 	if scope != "" && scope != "session" && scope != "project" && scope != "global" {
 		fmt.Fprintln(os.Stderr, "commandem: --scope takes session, project, or global.")
+		return 2
+	}
+	if source == "" {
+		source = "cli"
+	}
+	if !validApprovalSource(source) {
+		fmt.Fprintln(os.Stderr, "commandem: --source is an internal categorical surface label.")
 		return 2
 	}
 	id := args[0]
@@ -102,7 +110,7 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 		}
 		timeout = 90 * time.Second
 	}
-	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern, "CLI approval command", timeout); err != nil {
+	if err := deliverDecision(e.Socket, id, decision, reason, e.Nonce, scope, pattern, source, timeout); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: deliver decision: %v\n", err)
 		return 1
 	}
@@ -112,6 +120,15 @@ func cmdApproveTool(cmd *cobra.Command, args []string) int {
 	}
 	fmt.Printf("%s %s in %s.\n", verb, e.Tool, e.Project)
 	return 0
+}
+
+func validApprovalSource(source string) bool {
+	switch source {
+	case "cli", "macos_app", "notification", "home", "inbox", "approval_inbox", "app_menu", "command_palette":
+		return true
+	default:
+		return false
+	}
 }
 
 // deliverDecision dials the proxy's permission socket and writes one

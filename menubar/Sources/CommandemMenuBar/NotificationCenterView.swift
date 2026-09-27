@@ -740,14 +740,16 @@ struct NotificationCenterView: View {
     // MARK: - Actions (all thin dispatchers; the Go side owns the effect)
 
     private func allow(_ it: NotifItem) {
-        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true)
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true,
+                                      source: "notification")
         model.pendingApprovals.removeAll { $0.id == it.ref }
         model.flash("Allowed \(it.title) in \(it.project)")
         reindex()
     }
 
     private func deny(_ it: NotifItem) {
-        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false)
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false,
+                                      source: "notification")
         model.pendingApprovals.removeAll { $0.id == it.ref }
         model.flash("Denied \(it.title) in \(it.project)")
         reindex()
@@ -755,7 +757,8 @@ struct NotificationCenterView: View {
 
     private func always(_ it: NotifItem, _ scope: String, _ pattern: String) {
         CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
-                                            id: it.ref, scope: scope, pattern: pattern)
+                                            id: it.ref, scope: scope, pattern: pattern,
+                                            source: "notification")
         model.pendingApprovals.removeAll { $0.id == it.ref }
         let where_ = scope == "session" ? "this session"
             : (scope == "project" ? it.project : "all projects")

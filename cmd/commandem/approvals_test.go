@@ -70,7 +70,7 @@ func TestCmdApproveToolDeliversDecision(t *testing.T) {
 	select {
 	case m := <-got:
 		if m["type"] != "decision" || m["id"] != "tu9" || m["decision"] != "allow" ||
-			m["source"] != "CLI approval command" {
+			m["source"] != "cli" {
 			t.Errorf("delivered message wrong: %+v", m)
 		}
 	case <-time.After(2 * time.Second):
