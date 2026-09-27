@@ -75,7 +75,7 @@ func TestSessionHandoffRecorderWritesOnceAfterDestinationExists(t *testing.T) {
 
 func TestSessionRoadmapRecorderPairsSuccessfulTurnsInOrder(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
-	r := newSessionRoadmapRecorder("P", "claude")
+	r := newSessionRoadmapRecorder("P", "claude", "work")
 	r.enqueue("P#1")
 	r.enqueue("P#2")
 	r.complete("failed-session", false)
@@ -85,7 +85,7 @@ func TestSessionRoadmapRecorderPairsSuccessfulTurnsInOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Session != "successful-session" || got[0].MissionRef != "P#2" {
+	if len(got) != 1 || got[0].Session != "successful-session" || got[0].MissionRef != "P#2" || got[0].Account != "work" {
 		t.Fatalf("roadmap turn pairing = %+v", got)
 	}
 }

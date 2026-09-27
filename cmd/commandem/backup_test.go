@@ -32,6 +32,10 @@ func TestCreateBackupProducesValidTarGz(t *testing.T) {
 		[]byte(`{}`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(srcDir, "matrix_index_v2.json"),
+		[]byte(`{"sentinel":"private transcript inventory"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	// And a lock file.
 	if err := os.WriteFile(filepath.Join(srcDir, "agents.lock"),
 		[]byte(""), 0o644); err != nil {
@@ -80,6 +84,9 @@ func TestCreateBackupProducesValidTarGz(t *testing.T) {
 	// Excluded files absent.
 	if found["snapshot-cache.json"] {
 		t.Error("snapshot-cache.json should be excluded from backup")
+	}
+	if found["matrix_index_v2.json"] {
+		t.Error("matrix_index_v2.json should be excluded from backup")
 	}
 	if found["agents.lock"] {
 		t.Error("*.lock files should be excluded from backup")

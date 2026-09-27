@@ -37,11 +37,12 @@ type sessionRoadmapRecorder struct {
 	mu      sync.Mutex
 	project string
 	source  string
+	account string
 	pending []string
 }
 
-func newSessionRoadmapRecorder(project, source string) *sessionRoadmapRecorder {
-	return &sessionRoadmapRecorder{project: strings.TrimSpace(project), source: strings.TrimSpace(source)}
+func newSessionRoadmapRecorder(project, source, account string) *sessionRoadmapRecorder {
+	return &sessionRoadmapRecorder{project: strings.TrimSpace(project), source: strings.TrimSpace(source), account: strings.TrimSpace(account)}
 }
 
 // enqueue preserves one FIFO slot for every accepted turn, including turns
@@ -71,18 +72,18 @@ func (r *sessionRoadmapRecorder) complete(session string, succeeded bool) {
 	r.mu.Unlock()
 	if succeeded && ref != "" && strings.TrimSpace(session) != "" {
 		_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
-			Project: r.project, Session: session, Source: r.source, MissionRef: ref,
+			Project: r.project, Session: session, Source: r.source, Account: r.account, MissionRef: ref,
 		})
 	}
 }
 
-func recordSessionRoadmap(project, session, source, raw string) {
+func recordSessionRoadmap(project, session, source, account, raw string) {
 	ref, ok := sessiongraph.NormalizeMissionRef(project, raw)
 	if !ok || strings.TrimSpace(session) == "" {
 		return
 	}
 	_ = sessiongraph.RecordAnchor(sessiongraph.Anchor{
-		Project: project, Session: session, Source: source, MissionRef: ref,
+		Project: project, Session: session, Source: source, Account: account, MissionRef: ref,
 	})
 }
 
@@ -420,7 +421,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			} else if result.terminal != nil {
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
-					recordSessionRoadmap(opts.Project, result.sid, agent.Name(), result.roadmapRef)
+					recordSessionRoadmap(opts.Project, result.sid, agent.Name(), opts.Account, result.roadmapRef)
 				}
 				emit(*result.terminal)
 			}

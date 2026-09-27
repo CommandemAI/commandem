@@ -96,6 +96,16 @@ func sessionDirAt(configDir, workingDir string) (string, bool) {
 	return dir, true
 }
 
+func MatrixProjectsRoot(configDir string) (string, error) { return projectsRootAt(configDir) }
+
+// MatrixWorkingDir reads the provider-recorded cwd from the transcript. The
+// directory name cannot prove identity because Claude's EncodePath is lossy.
+func MatrixWorkingDir(path string) string { return readCWD(path) }
+
+// MatrixSummaryFresh bypasses the legacy mtime/size sidecar after the Matrix
+// content digest detects an in-place rewrite with unchanged file metadata.
+func MatrixSummaryFresh(path string) Session { return summarize(path) }
+
 // Discovered is a project found in claude's history: its REAL working_dir (read
 // from a session's `cwd` field -- robust against the lossy dir-name encoding,
 // which can't be reversed) and how many sessions it has.
