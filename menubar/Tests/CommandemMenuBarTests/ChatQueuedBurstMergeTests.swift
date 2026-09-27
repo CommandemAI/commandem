@@ -145,3 +145,47 @@ final class ChatDisconnectedSendTests: XCTestCase {
         XCTAssertFalse(chat.canSendWhileDisconnected)
     }
 }
+
+// 2026-09-27 owner: "why do I get this message so often? it seems way too
+// excessive" -- the large-session warning and the re-seed ledger line are
+// emitted by the proxy on every spawn, and the pane respawns on every model/
+// effort/tier/account switch and relaunch. Each kind shows once per transcript.
+@MainActor
+final class SessionStartDisclosureDedupeTests: XCTestCase {
+    private func feed(_ chat: CommandemChat, _ text: String) {
+        let line = #"{"event":"message","ts":"2026-09-27T12:00:00Z","role":"system","text":"\#(text)"}"#
+        chat.handle(line.data(using: .utf8)!)
+    }
+    private let large64 = "Resuming a large session (64 MB). claude can take a while to reload it, and every turn works against that full context. To speed things up, start a fresh session from the session menu."
+    private let large65 = "Resuming a large session (65 MB). claude can take a while to reload it, and every turn works against that full context. To speed things up, start a fresh session from the session menu."
+    private let ledger18 = "Restored 18 fact(s) from this session's re-seed ledger (resumed after an earlier compaction)."
+    private let ledger19 = "Restored 19 fact(s) from this session's re-seed ledger (resumed after an earlier compaction)."
+
+    func testEachDisclosureKindShowsOncePerTranscript() {
+        let chat = CommandemChat()
+        feed(chat, large64)
+        feed(chat, ledger18)
+        feed(chat, "Engine mismatch: something else")  // defeats the last-system-line dedupe
+        feed(chat, large65)   // a respawn: the size drifted, the kind did not
+        feed(chat, ledger19)
+        let sys = chat.messages.filter { $0.role == "system" }.map(\.text)
+        XCTAssertEqual(sys.filter { $0.hasPrefix("Resuming a large session") }.count, 1, "\(sys)")
+        XCTAssertEqual(sys.filter { $0.hasPrefix("Restored ") }.count, 1, "\(sys)")
+        XCTAssertEqual(sys.count, 3)
+    }
+
+    func testOtherSystemLinesStillRepeat() {
+        let chat = CommandemChat()
+        feed(chat, "Limit reset -- resuming the reply that was cut off.")
+        feed(chat, "Engine mismatch: something else")
+        feed(chat, "Limit reset -- resuming the reply that was cut off.")
+        XCTAssertEqual(chat.messages.filter { $0.role == "system" }.count, 3, "a genuinely repeated event is not a disclosure")
+    }
+
+    func testDisclosureKeyIsByKind() {
+        XCTAssertEqual(CommandemChat.sessionStartDisclosureKey(large64), CommandemChat.sessionStartDisclosureKey(large65))
+        XCTAssertEqual(CommandemChat.sessionStartDisclosureKey(ledger18), "reseed-ledger")
+        XCTAssertNil(CommandemChat.sessionStartDisclosureKey("Restored the window"))
+        XCTAssertNil(CommandemChat.sessionStartDisclosureKey("Limit reset -- resuming."))
+    }
+}

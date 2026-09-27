@@ -150,6 +150,16 @@ final class CommandemChat {
     /// asks stay visually distinguishable on the far side even when one of
     /// them is itself multi-line. `burst` is expected oldest-first, the
     /// shape `mergeableQueuedBurst` returns.
+    /// The kind of a per-spawn session-start disclosure, or nil for any other
+    /// system line. Keyed by KIND, not exact text: the large-session line
+    /// carries a size that drifts ("64 MB" -> "65 MB"), the ledger line a
+    /// fact count. Pure; unit-tested.
+    nonisolated static func sessionStartDisclosureKey(_ text: String) -> String? {
+        if text.hasPrefix("Resuming a large session") { return "large-session" }
+        if text.hasPrefix("Restored ") && text.contains("re-seed ledger") { return "reseed-ledger" }
+        return nil
+    }
+
     nonisolated static func combinedBurstText(_ burst: [ChatMessage]) -> String {
         numberedCombination(burst.map(\.text))
     }
@@ -3313,6 +3323,21 @@ final class CommandemChat {
                 if role == "system",
                    (liveBuf.last(where: { $0.role == "system" })
                        ?? messages.last(where: { $0.role == "system" }))?.text == text {
+                    break
+                }
+                // SESSION-START disclosures -- the large-session warning and the
+                // re-seed ledger line -- are emitted by the proxy on EVERY spawn,
+                // and this pane respawns far more often than a user would guess:
+                // a model/effort switch, a tier-routing hop, an account switch, a
+                // relaunch each re-resume the same transcript. The last-system-
+                // line dedupe above misses them (other lines land in between),
+                // so a 64 MB session showed the warning on nearly every turn
+                // (owner 2026-09-27: "way too excessive"). Show each kind ONCE
+                // per transcript: a kept-across-restart transcript still holds
+                // the earlier copy, a cleared one starts fresh and shows it again.
+                if role == "system", let key = Self.sessionStartDisclosureKey(text),
+                   messages.contains(where: { $0.role == "system" && Self.sessionStartDisclosureKey($0.text) == key })
+                   || liveBuf.contains(where: { $0.role == "system" && Self.sessionStartDisclosureKey($0.text) == key }) {
                     break
                 }
                 // A provider limit line is the hold's business, not a bubble
