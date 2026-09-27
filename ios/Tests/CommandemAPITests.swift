@@ -209,7 +209,10 @@ final class CommandemAPITests: XCTestCase {
 
     func testApprovalDecisionCarriesAuthenticatedDurationScope() async throws {
         let api = freshAPI()
-        try await api.approvalDecision(id: "approval-1", decision: "allow", scope: "project")
+        StubURLProtocol.reset(body: #"{"ok":true,"decision":"allow"}"#)
+        let accepted = try await api.approvalDecision(
+            id: "approval-1", decision: "allow", scope: "project")
+        XCTAssertEqual(accepted, "allow")
         XCTAssertEqual(StubURLProtocol.captured.count, 1)
         let captured = StubURLProtocol.captured[0]
         XCTAssertEqual(captured.request.url?.path, "/api/approvals/decision")
@@ -218,6 +221,17 @@ final class CommandemAPITests: XCTestCase {
                        "Bearer test-token-test-token-test-token-xx")
         let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
         XCTAssertEqual(body, ["id": "approval-1", "decision": "allow", "scope": "project"])
+    }
+
+    func testApprovalDecisionRejectsAContradictoryServerReceipt() async {
+        StubURLProtocol.reset(body: #"{"ok":true,"decision":"allow"}"#)
+        let api = freshAPI()
+        do {
+            _ = try await api.approvalDecision(id: "approval-1", decision: "deny")
+            XCTFail("expected mismatched decision receipt to fail")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("different approval decision"))
+        }
     }
 
     func testInboxReadAndPlanDecisionUseTypedAuthenticatedEndpoints() async throws {
@@ -314,7 +328,7 @@ final class CommandemAPITests: XCTestCase {
         StubURLProtocol.reset(status: 404, body: #"{"error":"approval already answered or expired"}"#)
         let api = freshAPI()
         do {
-            try await api.approvalDecision(id: "stale", decision: "deny")
+            _ = try await api.approvalDecision(id: "stale", decision: "deny")
             XCTFail("expected an error")
         } catch {
             XCTAssertEqual(error.localizedDescription, "approval already answered or expired")
@@ -336,7 +350,7 @@ final class CommandemAPITests: XCTestCase {
         let plan = try await api.conductPlan(goal: "g")
         try await api.conductExecute(goal: "g", assigns: plan)
         let approvals = try await api.approvals()
-        try await api.approvalDecision(id: "demo-approval", decision: "allow")
+        _ = try await api.approvalDecision(id: "demo-approval", decision: "allow")
         let inbox = try await api.inbox()
         try await api.inboxDecision(ref: "demo-plan", decision: "approve")
         try await api.chatDecision(key: "demo-key", confirmID: "demo-confirm", decision: "allow")

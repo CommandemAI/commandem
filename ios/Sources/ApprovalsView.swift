@@ -8,6 +8,7 @@ struct ApprovalsView: View {
     @EnvironmentObject var reach: ReachabilityModel
     @EnvironmentObject var reviews: MobileReviewModel
     @State private var decisionError: String?
+    @State private var decisionReceipt: String?
     @State private var resolving: Set<String> = []
     @State private var resolvedDemo: Set<String> = []
 
@@ -73,6 +74,16 @@ struct ApprovalsView: View {
                             title: "Decision wasn't sent", message: decisionError,
                             onRetry: { self.decisionError = nil; Task { await load() } })
                     }
+                    if let decisionReceipt {
+                        Label(decisionReceipt, systemImage: "checkmark.shield")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(.ultraThinMaterial)
+                            .accessibilityIdentifier("review.decision.receipt")
+                    }
                     ReviewSyncStatus(message: reviews.statusMessage,
                                      failed: reviews.errorMessage != nil,
                                      loading: reviews.loading)
@@ -94,13 +105,18 @@ struct ApprovalsView: View {
     private func decide(_ approval: RemoteApproval, _ decision: String, scope: String = "") {
         guard !resolving.contains(approval.id) else { return }
         decisionError = nil
+        decisionReceipt = nil
         resolving.insert(approval.id)
         Task {
             defer { resolving.remove(approval.id) }
             do {
-                try await api.approvalDecision(id: approval.id, decision: decision, scope: scope)
+                let accepted = try await api.approvalDecision(
+                    id: approval.id, decision: decision, scope: scope)
                 if api.demo { resolvedDemo.insert(approval.id) }
                 else { reviews.removeApproval(id: approval.id) }
+                decisionReceipt = accepted == "deny"
+                    ? "Denied from this phone."
+                    : "Allowed from this phone."
                 decisionError = nil
             } catch {
                 decisionError = error.localizedDescription
@@ -268,14 +284,22 @@ private struct ApprovalInboxRow: View {
                     .foregroundStyle(.secondary)
             }
             HStack(spacing: 12) {
-                Button("Deny", role: .destructive) { onDecision("deny", "") }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity)
-                Button(approval.kind == "cap" ? "Touch ID on Mac…" : "Allow") {
-                    onDecision("allow", approval.kind == "cap" ? "" : duration.rawValue)
+                Button(role: .destructive) { onDecision("deny", "") } label: {
+                    Text("Deny")
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
                 }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
+                .buttonStyle(.bordered)
+                .accessibilityIdentifier("approval.\(approval.id).deny")
+                Button {
+                    onDecision("allow", approval.kind == "cap" ? "" : duration.rawValue)
+                } label: {
+                    Text(approval.kind == "cap" ? "Touch ID on Mac…" : "Allow")
+                        .frame(maxWidth: .infinity)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.borderedProminent)
+                .accessibilityIdentifier("approval.\(approval.id).allow")
             }
             .disabled(resolving)
         }

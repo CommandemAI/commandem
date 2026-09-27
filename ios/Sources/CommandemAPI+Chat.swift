@@ -213,8 +213,8 @@ extension CommandemAPI {
         }
     }
 
-    func approvalDecision(id: String, decision: String, scope: String = "") async throws {
-        if demo { return }
+    func approvalDecision(id: String, decision: String, scope: String = "") async throws -> String {
+        if demo { return decision }
         guard let url = URL(string: base + "/api/approvals/decision") else {
             throw APIError.badURL
         }
@@ -236,7 +236,14 @@ extension CommandemAPI {
             }
             throw APIError.status(http.statusCode)
         }
+        let accepted = (try? JSONDecoder().decode(ApprovalDecisionReceipt.self, from: data).decision) ?? decision
+        guard accepted == decision else {
+            throw APIError.message("The Mac accepted a different approval decision. Refresh and try again.")
+        }
+        return accepted
     }
+
+    private struct ApprovalDecisionReceipt: Decodable { let decision: String? }
 
     // chatStream resumes `resume` (empty = fresh) with one message and yields
     // ChatEvents as the Mac produces them (NDJSON, one JSON object per line).
