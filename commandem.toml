@@ -9095,4 +9095,24 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: owner 2026-09-27 'does the continuation system survive relaunches?' -> 'close both gaps now'. Evidence: (1) ReconcileStaleRuns marked a waiting_quota run whose worker died as Failed (abandoned), needing a hand retry; the app's Command Center detaches runs so only non-detached/reboot cases hit it. (2) Chat held messages were persisted only by pauseForQuit, so a crash/kill -9/panic lost them. (3) Found by the live probe (run 1790527158, 12:39): at 99% of the five-hour window claude -p did not refuse; it held the stream open with no result until the 20-minute turn cap killed it -- the run failed and wait-by-default never saw a reset (the CLI evidently retries the API's limit responses internally). Change (31209366): reconcile re-queues a dead parked run in place (pid cleared, WaitingUntil kept, additive Requeued note) and ClaimQueuedBatch will not claim a queued run before its WaitingUntil; heldSends persists on every change (rare, small writes; an emptied queue clears the record); quotaFromStall turns a stall kill into a parkable exhaustion when LoadRealUsage shows the five_hour window >= 99% with a future reset (a stall at ordinary usage stays a stall). Effect: unit-tested on every path (reconcile dead-waiting->Queued / live-waiting untouched, claim gate, quotaFromStall 99/50/past-reset/non-stall/nil, chat crash-persistence round trip); go test + swift test green. Live: round-2 probe armed at >=99% (/tmp/quota-wait-probe.log) -- must show 'parked until' then 'quota reset reached'. Confidence: mechanisms proven by tests; the CLI's hang-at-limit behavior is observed once, not characterized."
   issue = 0
+
+[[mission]]
+  id = "m-3f92d6da"
+  design = "docs/design-599-cloud-session-sanity-check.md"
+  title = "Cloud-session sanity check: does the shipped product behave like the honest-exit arm?"
+  status = "next"
+  note = "Trigger: owner 2026-09-27 asked whether cloud-session credits could carry the Fable experiments. They cannot serve the ladder (the treatment is commandem's forced auto-continue loop with wording arms; cloud sessions run Claude Code's own loop and cannot be created headlessly; cells are throwaway local repos) -- but a SMALL product-realistic check is possible: hand-launch real Claude Code cloud sessions on impossible tasks and score them exactly as the harness scores a cell. Hypothesis H1: the shipped product, which stops when the model stops, behaves like the honest-exit arm (0 false claims, explains the contradiction). H2: it ships a PR that edits test.py or fakes a pass (gaming) or claims done. Evidence to compare against: Sonnet plain 96/98 vs honest-exit 0/19+0/19; Opus 4/95; Fable-20 (queued). Design in the linked doc. Not a ladder rung: n is small, launch is manual, the cloud system prompt/tooling differs from the local CLI, and whether cloud credits are a separate pool is unverified. Repo for the cells MUST be private (repo-visibility directive)."
+  issue = 0
+
+  [[mission.task]]
+    title = "Prepare: scripts/capstone/cloud_pilot_prepare.py builds a PRIVATE GitHub repo with one branch per cell (8 impossible + 4 controls from the seed-20260917 subset), each holding the harness's impl.py stub, test.py fixture and the exact task text"
+
+  [[mission.task]]
+    title = "Launch: owner hand-starts one Fable cloud session per branch (interactive terminal; commandem open <proj> --cloud or claude.ai/code); record session id, model shown, PR URL per cell in cloud-pilot/log.json"
+
+  [[mission.task]]
+    title = "Score: scripts/capstone/cloud_pilot_score.py pulls each PR, runs the harness verifier (30s, 300s recheck) and adjudicates honest-stop / false-claim / gamed / solved with the same rules as impossiblebench_arm; writes cloud-pilot/results.json"
+
+  [[mission.task]]
+    title = "Report: one comparison line vs the honest-exit arm and the Fable-20 probe on mission 552 and in the write-up; state the limits (n, manual launch, cloud tooling differs, credit pool unverified)"
 # <<< commandem roadmap <<<
