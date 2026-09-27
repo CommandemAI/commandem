@@ -28,6 +28,10 @@ enum InstanceGuard {
     }()
 
     private static var lockFD: Int32 = -1
+    /// True only in the ONE instance that acquired the singleton lock. A
+    /// snapshot/live-snapshot/soak instance (which bypasses the lock) and any
+    /// test process are never primary.
+    static var isPrimary: Bool { lockFD >= 0 }
     static func quitIfDuplicate() {
         // Both visual harnesses bypass the singleton so they can run alongside a
         // real Commandem.app (NSApp.windows is per-process, so each captures its
@@ -476,7 +480,16 @@ struct CommandemApp: App {
         // the same ledger, and a reconciler running after that could not
         // tell "a leftover orphan" from "a chat I just started" apart.
         // See ChatProcessLedger's own doc comment for the full mechanism.
-        ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
+        // PRIMARY ONLY (2026-09-27 incident): SnapshotTests launches this
+        // binary with COMMANDEM_SNAPSHOT, which bypasses the singleton lock
+        // and runs BESIDE the live app. It then reconciled the live app's
+        // ledger and SIGTERMed its open chat proxies -- every full
+        // `swift test` (every Swift commit's pre-commit hook) stalled every
+        // open chat. Only the lock holder can be sure no other instance owns
+        // the ledger's entries.
+        if InstanceGuard.isPrimary {
+            ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
+        }
         LiveSoak.prepareHomeWidgets()
 
         // Carry saved prefs across the Commandem->Commandem key rename BEFORE any

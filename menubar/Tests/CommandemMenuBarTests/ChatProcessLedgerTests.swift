@@ -46,6 +46,38 @@ final class ChatProcessLedgerTests: XCTestCase {
         XCTAssertEqual(toKill, [orphan])
     }
 
+    // 2026-09-27 incident: a proxy whose owning app is STILL RUNNING is a live
+    // chat, never an orphan -- this is what stopped `swift test` killing
+    // every open chat in the running app.
+    func testAliveProxyWithALiveOwnerIsNeverKilled() {
+        let e = Entry(pid: 4246, lstart: fakeLstart, project: "P", agent: "claude",
+                      ownerPid: 77, ownerLstart: "Sat May 24 09:00:00 2026")
+        let toKill = ChatProcessLedger.reconcilePlan(entries: [e]) { pid in
+            pid == 4246 ? self.fakeLstart : (pid == 77 ? "Sat May 24 09:00:00 2026" : "")
+        }
+        XCTAssertTrue(toKill.isEmpty, "a live app's own chat proxy must never be reconciled")
+    }
+
+    func testAliveProxyWhoseOwnerDiedIsAnOrphan() {
+        let e = Entry(pid: 4247, lstart: fakeLstart, project: "P", agent: "codex",
+                      ownerPid: 78, ownerLstart: "Sat May 24 09:00:00 2026")
+        let toKill = ChatProcessLedger.reconcilePlan(entries: [e]) { pid in
+            pid == 4247 ? self.fakeLstart : ""  // owner gone
+        }
+        XCTAssertEqual(toKill, [e])
+    }
+
+    func testTestsNeverTouchTheRealSupportDirLedger() {
+        // Under XCTest the ledger must be a private temp file; the real
+        // support-dir file belongs to the running app.
+        let realBefore = try? Data(contentsOf: ThemeStore.supportDir.appendingPathComponent("chat_processes.json"))
+        ChatProcessLedger.record(pid: ProcessInfo.processInfo.processIdentifier,
+                                 project: "isolation-check", agent: "claude")
+        ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
+        let realAfter = try? Data(contentsOf: ThemeStore.supportDir.appendingPathComponent("chat_processes.json"))
+        XCTAssertEqual(realBefore, realAfter, "a test run must not read or write the live app's ledger")
+    }
+
     func testEmptyLedgerKillsNothing() {
         XCTAssertTrue(ChatProcessLedger.reconcilePlan(entries: []) { _ in fakeLstart }.isEmpty)
     }
@@ -76,7 +108,12 @@ extension ChatProcessLedgerTests {
         let pid = p.processIdentifier
         addTeardownBlock { if p.isRunning { p.terminate() } }
 
-        ChatProcessLedger.record(pid: pid, project: "e2e-orphan-\(UUID().uuidString.prefix(8))", agent: "claude")
+        // The previous launch that owned it is DEAD: a pid that has exited,
+        // with a start time nothing currently has.
+        ChatProcessLedger.append(ChatProcessLedger.Entry(
+            pid: pid, lstart: ChatProcessLedger.realLstart(pid),
+            project: "e2e-orphan-\(UUID().uuidString.prefix(8))", agent: "claude",
+            ownerPid: 999_999, ownerLstart: "Fri May 23 10:00:00 2026"))
 
         ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
 
