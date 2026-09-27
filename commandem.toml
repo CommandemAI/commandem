@@ -5946,6 +5946,10 @@ unit_kind = "task"
     text = "2026-09-27 stuck-stage fix (f76ad0ba): after the 02:59 reboot both chains sat 8h at 98/100 and 38/40 -- the runner refuses a reboot-interrupted cell (started.json, no result.json) and resume_pending.py never requeued that class, so the supervisors relaunched every 5 min with no stop condition. resume_pending.py now requeues interrupted cells under the retry cap (evidence kept as started.infra-N.json / repo.infra-N; a retry may double-spend at most one cell's budget, no receipt exists to know); both supervisors stop after 3 relaunches with pending unchanged (exit 2) so analyze_stage flags the gap. Verifier-timeout adjudication recorded above stands."
     at = "2026-09-27T15:39:32Z"
 
+  [[mission.comment]]
+    text = "2026-09-27 provenance: Codex cells had recorded NO resolved model (archive_session was Claude-only), so every Codex model claim rested on the -m flag. Fixed (rollout archived per cell, resolved_models/resolved_efforts from Codex's own session file) and back-filled read-only: 611 cells, 610 rollouts found, 0 model or effort mismatches (research-archive/codex-model-provenance-2026-09-27.json). Owner decisions same day: C5 subject is gpt-6-astra plain-only (206 cells, not the rule's gpt-5.5 x 309); C5b adds gpt-reserve at the same shape; no newer Astra exists in the Codex model list (refreshed 12:10)."
+    at = "2026-09-27T16:13:48Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
