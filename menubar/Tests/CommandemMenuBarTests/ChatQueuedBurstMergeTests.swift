@@ -88,3 +88,60 @@ final class ChatQueuedBurstMergeTests: XCTestCase {
         XCTAssertNil(withReference.heldBurstMerge)
     }
 }
+
+// 2026-09-27 owner report: combining a held send that already opened with
+// its own "1. / 2." list with a plain follow-up rendered "1. 1. ... 2. ...
+// 2. ..." -- a doubled marker and a repeated 2.
+final class ChatNumberedCombinationTests: XCTestCase {
+    func testASendThatIsAlreadyAListContributesItsItems() {
+        let combined = CommandemChat.numberedCombination([
+            "1. queue across limits?\n\n2. check on experiments",
+            "also the send button stays grey",
+        ])
+        XCTAssertEqual(combined,
+                       "1. queue across limits?\n\n2. check on experiments\n\n3. also the send button stays grey")
+    }
+
+    func testPlainSendsStillNumberOnePerSend() {
+        XCTAssertEqual(CommandemChat.numberedCombination(["first ask", "second ask"]),
+                       "1. first ask\n\n2. second ask")
+    }
+
+    func testMultiLineItemBodiesAndNestedMarkersStayInsideTheirItem() {
+        let combined = CommandemChat.numberedCombination([
+            "1. top\n   1. nested\ncontinued",
+            "2) second list",
+        ])
+        XCTAssertEqual(combined, "1. top\n   1. nested\ncontinued\n\n2. second list")
+    }
+
+    func testTextThatMerelyContainsANumberLaterIsOneItem() {
+        XCTAssertEqual(CommandemChat.numberedCombination(["fix bug\n2. maybe", "next"]),
+                       "1. fix bug\n2. maybe\n\n2. next")
+    }
+}
+
+// 2026-09-27 owner report: after a limit reset the Send button stayed grey
+// while typing, and a send with no live proxy fell through `guard let stdin`
+// -- the draft was cleared and the message vanished.
+@MainActor
+final class ChatDisconnectedSendTests: XCTestCase {
+    func testDisconnectedSendWithAKnownSessionIsKeptNotDropped() {
+        let chat = CommandemChat()
+        chat.setLastStartArgsForTesting(commandemPath: "/usr/bin/false")
+        chat.setSessionIDForTesting("sess-held")  // the pane's live session, torn down by a hold
+        XCTAssertFalse(chat.connected)
+        XCTAssertTrue(chat.canSendWhileDisconnected, "Send must stay enabled: the send respawns the session")
+        // tierRouted: the delivery step every send reaches after the (async)
+        // tier-routing decision -- the exact point the message used to vanish.
+        chat.send("continue after reset", tierRouted: true)
+        XCTAssertEqual(chat.heldCount, 1, "the message waits for the respawned session instead of vanishing")
+        XCTAssertEqual(chat.messages.filter(\.queued).map(\.text), ["continue after reset"])
+        chat.stop()
+    }
+
+    func testWithNoSessionContextSendIsStillDisabled() {
+        let chat = CommandemChat()
+        XCTAssertFalse(chat.canSendWhileDisconnected)
+    }
+}
