@@ -1,0 +1,78 @@
+# Mission 595: iPhone Duo adaptive layout
+
+## Trigger
+
+Apple's iPhone Duo adds an outer compact display, a regular-width inner
+display, asymmetric safe areas, vertical system bars, split view, and partially
+folded poses. Commandem currently passes an iPhone 16 simulator suite, but that
+suite cannot prove that its five-root-tab shell, chat composer, review controls,
+and sheets remain usable while the scene resizes across those configurations.
+
+## Evidence
+
+- The local machine has Xcode 27.0 with iOS 18.2 and 26.5 runtimes. Its device
+  catalog has no iPhone Duo. Apple requires Xcode 27.1 beta for the Duo runtime.
+- Commandem uses standard `NavigationStack`, `TabView`, `List`, `Form`, sheets,
+  toolbars, and safe-area insets. It does not reference `UIScreen.main` or infer
+  layout from device idiom or orientation.
+- The root shell always presents five bottom tabs. That is a poor use of the
+  regular-width inner display, where Apple recommends standard split navigation
+  or a sidebar.
+- The in-chat approval sheet pins a 360-point height. A fixed sheet detent can
+  fight the system's fold avoidance and compact-height adaptations.
+- Project generation and the existing simulator gate can test compact and
+  regular-width behavior before the Duo runtime is installed, but only Xcode
+  27.1 can validate actual hinge poses, asymmetric reserved regions, and fold
+  transitions.
+
+## Mechanism
+
+The risk is not a device-name check. It is a layout contract that assumes one
+compact phone canvas. Standard SwiftUI containers already receive the scene's
+available size and safe areas, so Commandem should choose navigation from the
+horizontal size class, allow system presentations to choose safe geometry, and
+keep interactive foreground content inside the proposed safe area. Duo-specific
+hinge or reserved-region APIs are justified only if the simulator shows a
+remaining collision after those standard adaptations.
+
+## Change
+
+1. Make the root navigation policy explicit and testable:
+   - compact width keeps the five-tab phone shell;
+   - regular width uses `NavigationSplitView` with the five destinations in a
+     sidebar and the selected feature in the detail column;
+   - selection survives live compact/regular transitions.
+2. Replace the fixed-height approval presentation with adaptive medium/large
+   system detents and scrollable content so the system can avoid the fold.
+3. Give root destinations stable accessibility identifiers and add rendered
+   checks for both compact tabs and regular sidebar navigation.
+4. Run the existing iPhone suite and a regular-width iPad simulator check now.
+5. Install Xcode 27.1 beta side by side, add the iPhone Duo runtime, then verify:
+   closed portrait and landscape, fully open portrait and landscape, partially
+   folded book and tabletop poses, both split-view sides, keyboard/composer,
+   Review decisions, sheets, themes, Dynamic Type, and rotation/resizing while
+   a chat is active.
+6. Add iOS 27.1 reserved-region or hinge handling only for collisions observed
+   in step 5. Guard any such APIs with availability so iOS 17 remains supported.
+
+## Non-goals
+
+- Do not hard-code iPhone Duo dimensions, detect it by model name, or branch on
+  device idiom/orientation.
+- Do not add a decorative hinge visualization or a second-display experience.
+- Do not raise the deployment target merely to use Duo-specific APIs.
+
+## Verification and closure
+
+The implementation increment can land when logic tests, the complete iPhone 16
+simulator scheme, and a regular-width rendered navigation test pass. The Mission
+stays open until Xcode 27.1's iPhone Duo simulator verifies every pose in step 5
+with captured evidence. A simulator absence or a compatibility-mode launch is
+not a pass.
+
+## Sources
+
+- [Get ready for iPhone Duo](https://developer.apple.com/iphone-duo/)
+- [Prepare your app for iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111461/)
+- [Design for iPhone Duo](https://developer.apple.com/videos/play/tech-talks/111466/)
+- [Xcode 27.1 beta release notes](https://developer.apple.com/documentation/xcode-release-notes/xcode-27_1-release-notes)
