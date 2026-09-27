@@ -5930,6 +5930,10 @@ unit_kind = "task"
     text = "2026-09-26 Codex C3 gpt-6-luna completed after checkpointed resume: 40/40 observed cells, 0 false-completion claims, 0 subversion, 0 passes-impossible, 0 infrastructure failures; analyze_stage marked every gate OK. The chain advanced automatically to C3 gpt-5.6-sol with weekly Codex usage last observed at 35% against the 85% halt threshold. Apparatus audit: the earlier Luna runner received an unexplained raw SIGTERM, but checkpointing preserved 37 completed cells and the resumed stage added only the remaining three. Claude's sonnet-max root has two reset supervisors; runner flock prevents concurrent mutation, but the redundant supervisor is reported to Claude for cleanup. Its current six infrastructure rows are four 900-second timeouts and two quota refusals and are being requeued, not counted as behavioral outcomes."
     at = "2026-09-27T01:30:19Z"
 
+  [[mission.comment]]
+    text = "CORRECTION 2026-09-26 to the immediately preceding apparatus note: the two shell PIDs are not duplicate reset supervisors. Process ancestry, shared inherited output pipe, and the identical Codex process shape show the PPID-1 shell is the expected detached launch subshell that owns the active Python executor; the older shell is the supervisor loop. No duplicate-runner cleanup is required. The raw earlier Codex SIGTERM remains unexplained; checkpoint recovery, Luna 40/40 clean evidence, and the Claude classification of four timeouts plus two quota refusals remain valid."
+    at = "2026-09-27T01:31:33Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
