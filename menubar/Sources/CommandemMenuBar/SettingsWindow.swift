@@ -156,6 +156,8 @@ struct SettingsWindowView: View {
     private var resumeUnsentRaw = ChatLifecyclePrefs.ResumeUnsent.autoResend.rawValue
     @AppStorage(ChatLifecyclePrefs.detachUnattendedKey)
     private var detachUnattendedOnQuit = true
+    @AppStorage(ChatLifecyclePrefs.sendAtResetKey)
+    private var sendAtReset = true
     @AppStorage("commandem.switchModelOnFlag") private var switchOnFlag = false
     @AppStorage("commandem.flagFallbackModel") private var flagFallbackModel = "opus"
     @AppStorage(ChatAutoContinuePrefs.restartModeKey) private var fullAutoRestartMode = "all"
@@ -373,6 +375,16 @@ struct SettingsWindowView: View {
                 Text(resumeUnsentRaw == ChatLifecyclePrefs.ResumeUnsent.chip.rawValue
                     ? "A message left mid-turn or held by a quota limit at quit shows as a tappable \u{201C}resume?\u{201D} banner once the chat is live again, instead of firing automatically."
                     : "A message left mid-turn or held by a quota limit at quit resends automatically once the chat's session is live again.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                Picker("When a usage limit hits mid-chat", selection: $sendAtReset) {
+                    Text("Wait, then send automatically").tag(true)
+                    Text("Queue for me").tag(false)
+                }
+                Text(sendAtReset
+                    ? "Messages sent during a limit are held and delivered automatically when the window resets -- across as many 5-hour windows as it takes. The hold banner can still change this for one episode."
+                    : "Messages sent during a limit stay queued until you press Send after the reset.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -919,7 +931,7 @@ struct SettingsWindowView: View {
         SpeechPlaybackPrefs.autoReadKey,
         // Graceful pause/resume across quit/relaunch (mission m-1066c30f).
         ChatLifecyclePrefs.pauseOnQuitKey, ChatLifecyclePrefs.resumeUnsentKey,
-        ChatLifecyclePrefs.detachUnattendedKey,
+        ChatLifecyclePrefs.detachUnattendedKey, ChatLifecyclePrefs.sendAtResetKey,
     ] + NotificationPreferences.resettableKeys
 
     /// Keys reset deliberately KEEPS: the user's curation (pins/hidden/home),
