@@ -93,6 +93,45 @@ type ReviewedBridge struct {
 	ManifestDraft   *contextmanifest.Manifest `json:"manifest_draft,omitempty"`
 }
 
+// AttachBridgeCandidates fills the content-free Task 4 seam and issues a new
+// plan revision. Candidate content remains separate in BridgePreview.
+func AttachBridgeCandidates(plan Plan, candidates []Candidate) (Plan, error) {
+	if plan.Policy != PolicyMatrixBridge || plan.Status != "needs_review" || plan.Destination.Session.Kind != "fresh" {
+		return Plan{}, invalid("bridge_unavailable", "/policy", "plan is not a reviewable fresh-session Matrix bridge")
+	}
+	if finish(plan).PlanRevision != plan.PlanRevision {
+		return Plan{}, invalid("plan_revision_changed", "/plan_revision", "plan content no longer matches its revision")
+	}
+	if len(candidates) == 0 || len(candidates) > MaxBridgeConsidered {
+		return Plan{}, invalid("candidate_set_invalid", "/candidates", "candidate set is empty or exceeds the considered cap")
+	}
+	seen, current := map[string]bool{}, 0
+	for _, candidate := range candidates {
+		if candidate.ID == "" || seen[candidate.ID] || candidate.Revision == "" || candidate.Source.Session.MatrixNodeID == "" || candidate.Source.Session.NativeSessionID == "" {
+			return Plan{}, invalid("candidate_identity_invalid", "/candidates", "candidate identity is incomplete or duplicated")
+		}
+		seen[candidate.ID] = true
+		if candidate.CurrentSource {
+			current++
+			if plan.Source == nil || candidate.Source.ProjectID != plan.Source.ProjectID ||
+				candidate.Source.Provider != plan.Source.Provider || candidate.Source.Account != plan.Source.Account ||
+				candidate.Source.Workspace != plan.Source.Workspace || candidate.Source.Session != plan.Source.Session {
+				return Plan{}, invalid("source_identity_changed", "/candidates", "current candidate does not match the exact plan source")
+			}
+		}
+	}
+	if current != 1 {
+		return Plan{}, invalid("candidate_identity_invalid", "/candidates", "candidate set must contain exactly one current source")
+	}
+	plan.Bridge.Candidates = append([]Candidate{}, candidates...)
+	SortCandidates(plan.Bridge.Candidates)
+	plan.Validation.SourceRevisions = plan.Validation.SourceRevisions[:0]
+	for _, candidate := range plan.Bridge.Candidates {
+		plan.Validation.SourceRevisions = append(plan.Validation.SourceRevisions, candidate.Revision)
+	}
+	return finish(plan), nil
+}
+
 func BuildBridgePreview(plan Plan, sources []BridgeSource) (BridgePreview, error) {
 	if plan.Policy != PolicyMatrixBridge || plan.Status != "needs_review" || plan.Destination.Session.Kind != "fresh" {
 		return BridgePreview{}, invalid("bridge_unavailable", "/policy", "plan is not a reviewable fresh-session Matrix bridge")

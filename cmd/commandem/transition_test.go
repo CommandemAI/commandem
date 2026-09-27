@@ -75,6 +75,101 @@ func TestTransitionCLIUsesNativeSessionNotMatrixNode(t *testing.T) {
 	}
 }
 
+func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
+	project, node := transitionFixture(t)
+	path := filepath.Join(t.TempDir(), "rollout.jsonl")
+	transcript := fmt.Sprintf(`{"timestamp":"2026-09-27T10:00:00Z","type":"session_meta","payload":{"id":"s1","cwd":%q}}
+{"timestamp":"2026-09-27T10:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"continue the Matrix router"}}
+{"timestamp":"2026-09-27T10:00:02Z","type":"event_msg","payload":{"type":"agent_message","message":"the reviewed bridge is ready"}}
+{"timestamp":"2026-09-27T10:00:03Z","type":"event_msg","payload":{"type":"tool_call","message":"hidden tool payload"}}
+`, project)
+	if err := os.WriteFile(path, []byte(transcript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	digest, err := matrixDigest(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idx := loadMatrixIndex(matrixIndexPath())
+	var entry matrixIndexEntry
+	for _, existing := range idx.Entries {
+		entry = existing
+	}
+	entry.Path, entry.Digest, entry.Size = path, digest, int64(len(transcript))
+	entry.Data.Title = "Matrix router"
+	neighborPath := filepath.Join(t.TempDir(), "neighbor.jsonl")
+	neighborTranscript := fmt.Sprintf(`{"timestamp":"2026-09-27T09:00:00Z","type":"session_meta","payload":{"id":"s2","cwd":%q}}
+{"timestamp":"2026-09-27T09:00:01Z","type":"event_msg","payload":{"type":"user_message","message":"neighbor evidence"}}
+`, project)
+	if err := os.WriteFile(neighborPath, []byte(neighborTranscript), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	neighborDigest, err := matrixDigest(neighborPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	neighbor := entry
+	neighbor.Path, neighbor.Digest, neighbor.Size, neighbor.Data.ID = neighborPath, neighborDigest, int64(len(neighborTranscript)), "s2"
+	neighbor.SourceKey, neighbor.Data.Title = "source-2", "Direct neighbor"
+	idx.Entries = map[string]matrixIndexEntry{matrixEntryKey(entry): entry, matrixEntryKey(neighbor): neighbor}
+	neighborNode := sessiongraph.MatrixNodeID("codex", "default", "s2")
+	twoHopNode := sessiongraph.MatrixNodeID("codex", "default", "s3")
+	idx.Projection = &matrixGraphProjection{IndexUpdatedAt: idx.UpdatedAt,
+		Graph: sessiongraph.Graph{Nodes: []sessiongraph.Node{
+			{ID: node, SessionID: "s1", Project: "P", Source: "codex", Account: "default"},
+			{ID: neighborNode, SessionID: "s2", Project: "P", Source: "codex", Account: "default"},
+			{ID: twoHopNode, SessionID: "s3", Project: "P", Source: "codex", Account: "default"},
+		}, Edges: []sessiongraph.Edge{
+			{Parent: node, Child: neighborNode, Kind: "similar", Weight: .9, ScoreSource: "deterministic"},
+			{Parent: neighborNode, Child: twoHopNode, Kind: "similar", Weight: .8, ScoreSource: "deterministic"},
+		}},
+		ProjectsWithSession: 1}
+	if err := saveMatrixIndex(matrixIndexPath(), idx); err != nil {
+		t.Fatal(err)
+	}
+
+	code, output := execVerb(t, "transition", "preview", "--json",
+		"--from-project", "P", "--from-provider", "codex", "--from-session", "s1", "--from-node", node,
+		"--to-project", "P", "--to-provider", "claude", "--reason", "agent_change", "--intent", "continue", "--policy", "matrix_bridge")
+	if code != 0 {
+		t.Fatalf("code=%d output=%s", code, output)
+	}
+	var result transitionPreviewResult
+	if err := json.Unmarshal([]byte(output), &result); err != nil {
+		t.Fatalf("decode preview: %v output=%s", err, output)
+	}
+	if len(result.Plan.Bridge.Candidates) != 2 || len(result.Preview.Items) != 2 {
+		t.Fatalf("preview result = %+v", result)
+	}
+	item := result.Preview.Items[0]
+	if !strings.Contains(item.DisplayText, "continue the Matrix router") ||
+		!strings.Contains(item.DisplayText, "the reviewed bridge is ready") ||
+		strings.Contains(item.DisplayText, "hidden tool payload") || item.SourceRevision != digest {
+		t.Fatalf("visible preview = %+v", item)
+	}
+	if !strings.Contains(result.Preview.Items[1].DisplayText, "neighbor evidence") {
+		t.Fatalf("direct neighbor missing: %+v", result.Preview.Items)
+	}
+	for _, candidate := range result.Plan.Bridge.Candidates {
+		if candidate.Source.Session.MatrixNodeID == twoHopNode {
+			t.Fatalf("two-hop candidate escaped the disclosed prefilter: %+v", candidate)
+		}
+	}
+	if result.Plan.Matrix.ScorerKind != "deterministic" || result.Plan.Matrix.ScorerVersion == "" || result.Preview.PreviewRevision == "" {
+		t.Fatalf("scorer/revisions missing: plan=%+v preview=%+v", result.Plan.Matrix, result.Preview)
+	}
+
+	if err := os.WriteFile(path, append([]byte(transcript), []byte("tampered\n")...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, output = execVerb(t, "transition", "preview", "--json",
+		"--from-project", "P", "--from-provider", "codex", "--from-session", "s1", "--from-node", node,
+		"--to-project", "P", "--to-provider", "claude", "--reason", "agent_change", "--intent", "continue", "--policy", "matrix_bridge")
+	if code != 1 || !strings.Contains(output, "source changed after Matrix indexing") {
+		t.Fatalf("tampered source code=%d output=%s", code, output)
+	}
+}
+
 func TestTransitionCLIBlockedPlanIsValidExitZero(t *testing.T) {
 	transitionFixture(t)
 	code, output := execVerb(t, "transition", "plan", "--json",

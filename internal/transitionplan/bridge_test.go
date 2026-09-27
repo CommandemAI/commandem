@@ -85,6 +85,31 @@ func TestBridgePreviewRequiresExactCanonicalCandidateSet(t *testing.T) {
 	})
 }
 
+func TestAttachBridgeCandidatesRevisionsAndCurrentSourceAreBound(t *testing.T) {
+	plan, _, _, _ := bridgeFixture(t)
+	original := append([]Candidate{}, plan.Bridge.Candidates...)
+	plan.Bridge.Candidates = []Candidate{}
+	plan = finish(plan)
+	attached, err := AttachBridgeCandidates(plan, original)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if attached.PlanRevision == plan.PlanRevision || len(attached.Validation.SourceRevisions) != 2 ||
+		attached.Validation.SourceRevisions[0] != "sha256:a" {
+		t.Fatalf("attached plan = %+v", attached)
+	}
+	bad := append([]Candidate{}, original...)
+	bad[0].Source.Account = "other"
+	if _, err := AttachBridgeCandidates(plan, bad); err == nil {
+		t.Fatal("accepted a current source that did not match the plan")
+	}
+	bad = append([]Candidate{}, original...)
+	bad[0].CurrentSource = false
+	if _, err := AttachBridgeCandidates(plan, bad); err == nil {
+		t.Fatal("accepted candidates without exactly one current source")
+	}
+}
+
 func TestBridgePreviewExcludesCrossOriginPrivacyProof(t *testing.T) {
 	plan, _, sources, _ := bridgeFixture(t)
 	sources[0].Privacy.OriginProject = "Other"
