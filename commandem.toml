@@ -9257,4 +9257,34 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Task 3 live closure evidence after relaunch: commandem metrics --family chat --json reports chat observed with 209 unique events across 141 lifecycles, stages eligible, held, history, and provider_ready, producer macos_app, with 0 duplicate and 0 invalid rows. This proves the installed producer is writing the shared journal and the Go reader projects it. It does not yet claim submitted-to-first-output or completion latency coverage because those stages have not appeared in the sampled live corpus; the coverage report exposes that absence rather than inferring it."
     at = "2026-09-27T20:10:21Z"
+
+[[mission]]
+  id = "m-3049b987"
+  design = "docs/design-603-quota-context-relay.md"
+  title = "Preserve context across quota failover and offer reversible handback"
+  status = "next"
+  note = "Trigger: the owner wants a Claude or Codex run nearing/exhausting quota to continue through a declared alternate provider/Profile and later return, without losing the work another agent already did. Evidence: ordered failover is real and receipted, but a mid-run switch starts the fallback from the original task text; the only disclosure of lost provider-session context is a transient log, and no handback contract exists. Mechanism: provider-native session ids are not portable, while the failover seam predates the reviewed Matrix bridge. Change: make the loss explicit in durable evidence, pause or use an exact pre-reviewed bounded Matrix/A2A relay, bind source/destination identities and privacy, and offer a fresh reviewed return bridge after reset rather than pretending the original session contains fallback work. Effect target: declared quota routing continues with reconstructable context provenance, zero silent identity/context switches, and reversible handback verified across provider and same-provider/Profile pairs."
+  campaign = "Prove the cross-project moat"
+  issue = 0
+  priority = 2
+  estimate = "L"
+  depends_on = ["Commandem@m-e1b3c0b9", "Commandem@m-bfbfcd7e"]
+
+  [[mission.task]]
+    title = "Define a provider-neutral quota relay and handback contract with exact identity, reset, review, privacy, and context-loss states"
+
+  [[mission.task]]
+    title = "Stamp task-only context loss and handback eligibility durably on runs, receipts, Replay, and Monitor"
+
+  [[mission.task]]
+    title = "Pause for an exact reviewed Matrix bridge when a declared fallback cannot resume the source session"
+
+  [[mission.task]]
+    title = "Deliver the reviewed relay at the fallback request boundary and record the prospective manifest as delivered only after send"
+
+  [[mission.task]]
+    title = "After reset, offer a fresh reviewed handback bridge carrying only fallback work the original provider has not seen"
+
+  [[mission.task]]
+    title = "Verify same-provider Profile, Claude-to-Codex, Codex-to-Codex, privacy refusal, stale source, relaunch, and no-silent-transfer cases"
 # <<< commandem roadmap <<<
