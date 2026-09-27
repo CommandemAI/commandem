@@ -398,6 +398,14 @@ func parseConvFile(path string) (sessiongraph.ConvSession, string, bool) {
 	return parseConvReader(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
 }
 
+// ReadConversation reads one exact indexed rollout instead of scanning an
+// account. Matrix bridge extraction uses it only after the caller has bound
+// and re-hashed the source path from the local index.
+func ReadConversation(path string) (sessiongraph.ConvSession, bool) {
+	cs, _, ok := parseConvFile(path)
+	return cs, ok
+}
+
 // parseConvReader folds a codex rollout JSONL into a ConvSession carrying
 // every turn (vs parseReader, which keeps only the first prompt for the
 // graph). Total: malformed lines are skipped, never fatal.

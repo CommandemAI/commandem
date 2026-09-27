@@ -311,6 +311,29 @@ func TestShortenSnippetStripsHarnessTags(t *testing.T) {
 	}
 }
 
+func TestVisibleTranscriptOmitsProtocolThinkingAndToolBlocks(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "visible.jsonl")
+	body := `{"type":"user","timestamp":"2026-09-27T10:00:00Z","message":{"role":"user","content":[{"type":"text","text":"<system-reminder>hidden protocol</system-reminder>keep this request"},{"type":"tool_result","content":"hidden result"}]}}
+{"type":"assistant","timestamp":"2026-09-27T10:00:01Z","message":{"role":"assistant","content":[{"type":"thinking","thinking":"hidden thought"},{"type":"tool_use","name":"Read","input":{"path":"secret"}},{"type":"text","text":"keep this answer"},{"type":"image","source":"hidden image"}]}}
+`
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	turns, err := VisibleTranscript(path, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(turns) != 2 || turns[0].Text != "keep this request" || turns[1].Text != "keep this answer" {
+		t.Fatalf("visible turns = %+v", turns)
+	}
+	joined := turns[0].Text + turns[1].Text
+	for _, hidden := range []string{"hidden protocol", "hidden result", "hidden thought", "secret", "hidden image"} {
+		if strings.Contains(joined, hidden) {
+			t.Fatalf("ineligible block %q reached visible transcript: %q", hidden, joined)
+		}
+	}
+}
+
 // TestAggregateRangesFrom pins the phase-3 multi-range membership in
 // one pass: index alignment, BOTH-ends-inclusive bounds, overlapping
 // ranges double-counting independently, an open-ended (zero Until)

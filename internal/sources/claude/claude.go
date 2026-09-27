@@ -691,6 +691,71 @@ func Transcript(path string, n int) ([]Turn, error) {
 	return parseTurns(f, n)
 }
 
+// VisibleTranscript returns only user/assistant text blocks from one exact
+// transcript. Unlike Transcript it omits tool, thinking, image, and protocol
+// blocks entirely, which makes it suitable for a reviewed Matrix bridge.
+func VisibleTranscript(path string, n int) ([]Turn, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
+	var turns []Turn
+	for sc.Scan() {
+		var tl transcriptLine
+		if json.Unmarshal(sc.Bytes(), &tl) != nil || (tl.Type != "user" && tl.Type != "assistant") {
+			continue
+		}
+		var env struct {
+			Role    string          `json:"role"`
+			Content json.RawMessage `json:"content"`
+			Model   string          `json:"model"`
+		}
+		if json.Unmarshal(tl.Message, &env) != nil || (env.Role != "user" && env.Role != "assistant") {
+			continue
+		}
+		text := visibleMessageText(env.Content)
+		if env.Role == "user" {
+			text = StripHarnessTags(text)
+		}
+		if strings.TrimSpace(text) == "" {
+			continue
+		}
+		ts, _ := time.Parse(time.RFC3339Nano, tl.Timestamp)
+		turns = append(turns, Turn{Role: env.Role, Text: text, TS: ts, Model: env.Model})
+	}
+	if err := sc.Err(); err != nil {
+		return nil, err
+	}
+	if n > 0 && len(turns) > n {
+		turns = turns[len(turns)-n:]
+	}
+	return turns, nil
+}
+
+func visibleMessageText(raw json.RawMessage) string {
+	var text string
+	if json.Unmarshal(raw, &text) == nil {
+		return strings.TrimSpace(text)
+	}
+	var blocks []struct {
+		Type string `json:"type"`
+		Text string `json:"text"`
+	}
+	if json.Unmarshal(raw, &blocks) != nil {
+		return ""
+	}
+	var out []string
+	for _, block := range blocks {
+		if block.Type == "text" && strings.TrimSpace(block.Text) != "" {
+			out = append(out, strings.TrimSpace(block.Text))
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // parseTurns is the shared scan loop behind Transcript and
 // TranscriptTail: parse user/assistant turns from r, oldest-first,
 // capped to the last n.

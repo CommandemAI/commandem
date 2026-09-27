@@ -345,6 +345,13 @@ func parseConvFile(path string) (sessiongraph.ConvSession, bool) {
 	return parseConvReader(f, strings.TrimSuffix(filepath.Base(path), ".jsonl"))
 }
 
+// ReadConversation reads one exact indexed chat instead of scanning a
+// Profile. Matrix bridge extraction calls it only after validating the index
+// identity and source digest.
+func ReadConversation(path string) (sessiongraph.ConvSession, bool) {
+	return parseConvFile(path)
+}
+
 // parseConvReader folds gemini's event-sourced JSONL into a ConvSession
 // carrying every turn from the newest snapshot (vs parseReader, which keeps
 // only the first prompt for the graph). Total: malformed lines skipped.

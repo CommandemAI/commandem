@@ -1,0 +1,317 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+
+	"github.com/Scarcrux/commandem/internal/privacygate"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/Scarcrux/commandem/internal/transitionplan"
+)
+
+const bridgeVisibleTurns = 24
+
+type transitionPreviewResult struct {
+	SchemaVersion int                          `json:"schema_version"`
+	Plan          transitionplan.Plan          `json:"plan"`
+	Preview       transitionplan.BridgePreview `json:"preview"`
+}
+
+func buildTransitionPreview(plan transitionplan.Plan, acknowledged bool) (transitionplan.Plan, transitionplan.BridgePreview, error) {
+	configs, err := registry.Load()
+	if err != nil {
+		return plan, transitionplan.BridgePreview{}, err
+	}
+	idx := loadMatrixIndex(matrixIndexPath())
+	if !idx.present || matrixIndexRevision(idx) != plan.Matrix.Revision {
+		return plan, transitionplan.BridgePreview{}, errors.New("Matrix inventory changed; refresh and rebuild the transition plan")
+	}
+	if idx.Projection == nil || !idx.Projection.IndexUpdatedAt.Equal(idx.UpdatedAt) {
+		return plan, transitionplan.BridgePreview{}, errors.New("Matrix projection does not match the current inventory; refresh Matrix")
+	}
+	candidates, entries, err := bridgeCandidates(plan, idx, configs)
+	if err != nil {
+		return plan, transitionplan.BridgePreview{}, err
+	}
+	plan, err = transitionplan.AttachBridgeCandidates(plan, candidates)
+	if err != nil {
+		return plan, transitionplan.BridgePreview{}, err
+	}
+	sources := make([]transitionplan.BridgeSource, 0, len(plan.Bridge.Candidates))
+	for _, candidate := range plan.Bridge.Candidates {
+		entry, ok := entries[candidate.ID]
+		if !ok || candidate.State == "excluded" {
+			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
+			continue
+		}
+		digest, digestErr := matrixDigest(entry.Path)
+		if digestErr != nil || digest != entry.Digest || digest != candidate.Revision {
+			return plan, transitionplan.BridgePreview{}, fmt.Errorf("source changed after Matrix indexing: %s", candidate.Source.Session.MatrixNodeID)
+		}
+		text, textErr := bridgeVisibleText(entry)
+		if textErr != nil {
+			return plan, transitionplan.BridgePreview{}, errors.New("indexed Matrix source could not be parsed as a visible conversation")
+		}
+		proof, proofErr := bridgePrivacyProof(plan, candidate.Source, entry.CWD, text, acknowledged)
+		if proofErr != nil {
+			return plan, transitionplan.BridgePreview{}, proofErr
+		}
+		sources = append(sources, transitionplan.BridgeSource{Candidate: candidate,
+			Title: entry.Data.Title, VisibleText: text, Privacy: proof})
+	}
+	preview, err := transitionplan.BuildBridgePreview(plan, sources)
+	return plan, preview, err
+}
+
+func bridgeCandidates(plan transitionplan.Plan, idx MatrixIndex, configs []registry.ProjectConfig) ([]transitionplan.Candidate, map[string]matrixIndexEntry, error) {
+	if plan.Source == nil {
+		return nil, nil, errors.New("Matrix bridge source is missing")
+	}
+	graph := idx.Projection.Graph
+	nodes := map[string]sessiongraph.Node{}
+	for _, node := range graph.Nodes {
+		nodes[node.ID] = node
+	}
+	sourceNode := plan.Source.Session.MatrixNodeID
+	if _, ok := nodes[sourceNode]; !ok {
+		return nil, nil, errors.New("exact source is absent from the matching Matrix projection")
+	}
+	byNode := bridgeEntriesByNode(idx, configs)
+	sourceEntries := byNode[sourceNode]
+	wantRevision := ""
+	if len(plan.Validation.SourceRevisions) == 1 {
+		wantRevision = plan.Validation.SourceRevisions[0]
+	}
+	sourceEntry, ok := exactBridgeEntry(sourceEntries, *plan.Source, wantRevision, configs)
+	if !ok {
+		return nil, nil, errors.New("exact source index tuple is missing or ambiguous")
+	}
+	entries := map[string]matrixIndexEntry{}
+	current := bridgeCandidate(*plan.Source, sourceEntry, "session", true, nil, "", []string{"current_source"})
+	entries[current.ID] = sourceEntry
+	candidates := []transitionplan.Candidate{current}
+
+	best := map[string]sessiongraph.Edge{}
+	for _, edge := range graph.Edges {
+		neighbor := ""
+		if edge.Parent == sourceNode {
+			neighbor = edge.Child
+		} else if edge.Child == sourceNode {
+			neighbor = edge.Parent
+		}
+		if neighbor == "" || neighbor == sourceNode {
+			continue
+		}
+		if previous, exists := best[neighbor]; !exists || bridgeEdgeBetter(edge, previous) {
+			best[neighbor] = edge
+		}
+	}
+	neighborIDs := make([]string, 0, len(best))
+	for id := range best {
+		neighborIDs = append(neighborIDs, id)
+	}
+	sort.Strings(neighborIDs)
+	for _, nodeID := range neighborIDs {
+		node, exists := nodes[nodeID]
+		if !exists {
+			continue
+		}
+		identity := bridgeNodeIdentity(node, byNode[nodeID], configs)
+		edge := best[nodeID]
+		kind := edge.Kind
+		if kind == "" {
+			kind = "branch"
+		}
+		reasons := []string{"direct_neighbor", "edge_" + kind}
+		if entry, unique := exactBridgeEntry(byNode[nodeID], identity, "", configs); unique {
+			candidate := bridgeCandidate(identity, entry, kind, false, &edge.Weight, edge.ScoreSource, reasons)
+			entries[candidate.ID] = entry
+			candidates = append(candidates, candidate)
+		} else {
+			candidate := unresolvedBridgeCandidate(identity, kind, reasons)
+			candidates = append(candidates, candidate)
+		}
+	}
+	transitionplan.SortCandidates(candidates)
+	if len(candidates) > transitionplan.MaxBridgeConsidered {
+		candidates = candidates[:transitionplan.MaxBridgeConsidered]
+	}
+	return candidates, entries, nil
+}
+
+func bridgeEntriesByNode(idx MatrixIndex, configs []registry.ProjectConfig) map[string][]matrixIndexEntry {
+	out := map[string][]matrixIndexEntry{}
+	for _, entry := range idx.Entries {
+		if !entry.Valid {
+			continue
+		}
+		if _, _, ok := transitionWorkspace(entry.CWD, configs); !ok {
+			continue
+		}
+		id := sessiongraph.MatrixNodeID(entry.Provider, entry.Account, entry.Data.ID)
+		out[id] = append(out[id], entry)
+	}
+	return out
+}
+
+func exactBridgeEntry(entries []matrixIndexEntry, identity transitionplan.Identity, revision string, configs []registry.ProjectConfig) (matrixIndexEntry, bool) {
+	var matches []matrixIndexEntry
+	for _, entry := range entries {
+		if entry.Provider != identity.Provider || entry.Account != identity.Account ||
+			entry.Data.ID != identity.Session.NativeSessionID || (revision != "" && entry.Digest != revision) {
+			continue
+		}
+		project, workspace, ok := transitionWorkspace(entry.CWD, configs)
+		if !ok || project != identity.ProjectID || workspace != identity.Workspace {
+			continue
+		}
+		matches = append(matches, entry)
+	}
+	if len(matches) != 1 {
+		return matrixIndexEntry{}, false
+	}
+	return matches[0], true
+}
+
+func bridgeNodeIdentity(node sessiongraph.Node, entries []matrixIndexEntry, configs []registry.ProjectConfig) transitionplan.Identity {
+	identity := transitionplan.Identity{ProjectID: node.Project, Provider: node.Source, Account: node.Account,
+		ModelResolution: "unknown", EffortResolution: "unknown",
+		Session: transitionplan.SessionIdentity{Kind: "native", MatrixNodeID: node.ID, NativeSessionID: node.ProviderSessionID()}}
+	if len(entries) == 1 {
+		if project, workspace, ok := transitionWorkspace(entries[0].CWD, configs); ok {
+			identity.ProjectID, identity.Workspace = project, workspace
+		}
+	}
+	return identity
+}
+
+func bridgeCandidate(identity transitionplan.Identity, entry matrixIndexEntry, kind string, current bool, score *float64, scoreSource string, reasons []string) transitionplan.Candidate {
+	id := bridgeCandidateID(identity)
+	confidence := "inferred"
+	if current || kind == "branch" || kind == "handoff" {
+		confidence = "observed"
+	}
+	if scoreSource == "" {
+		scoreSource = "deterministic"
+	}
+	bytes := int(entry.Size)
+	if int64(bytes) != entry.Size {
+		bytes = int(^uint(0) >> 1)
+	}
+	return transitionplan.Candidate{ID: id, Kind: kind, Source: identity, Revision: entry.Digest,
+		State: "eligible", CurrentSource: current, Score: score, ScoreSource: scoreSource,
+		Confidence: confidence, LastActivity: entry.Activity, Bytes: bytes, TokenEstimate: (bytes + 3) / 4,
+		ReasonCodes: reasons}
+}
+
+func unresolvedBridgeCandidate(identity transitionplan.Identity, kind string, reasons []string) transitionplan.Candidate {
+	reasons = append(append([]string{}, reasons...), "source_identity_ambiguous")
+	return transitionplan.Candidate{ID: bridgeCandidateID(identity), Kind: kind, Source: identity,
+		Revision: "unresolved:" + bridgeHash(identity.Session.MatrixNodeID), State: "excluded",
+		Confidence: "unknown", ReasonCodes: reasons, ExclusionReason: "source_identity_ambiguous"}
+}
+
+func bridgeCandidateID(identity transitionplan.Identity) string {
+	b, _ := json.Marshal(identity)
+	return "candidate:" + bridgeHash(string(b))
+}
+
+func bridgeHash(value string) string {
+	sum := sha256.Sum256([]byte(value))
+	return hex.EncodeToString(sum[:])
+}
+
+func bridgeEdgeBetter(a, b sessiongraph.Edge) bool {
+	observed := func(kind string) bool { return kind == "" || kind == "branch" || kind == "handoff" }
+	if observed(a.Kind) != observed(b.Kind) {
+		return observed(a.Kind)
+	}
+	if a.Weight != b.Weight {
+		return a.Weight > b.Weight
+	}
+	return strings.Join([]string{a.Kind, a.Parent, a.Child}, "\x00") < strings.Join([]string{b.Kind, b.Parent, b.Child}, "\x00")
+}
+
+func bridgeVisibleText(entry matrixIndexEntry) (string, error) {
+	var turns []sessiongraph.ConvTurn
+	switch entry.Provider {
+	case "claude":
+		values, err := claude.VisibleTranscript(entry.Path, bridgeVisibleTurns)
+		if err != nil {
+			return "", err
+		}
+		for _, turn := range values {
+			turns = append(turns, sessiongraph.ConvTurn{Role: turn.Role, Text: turn.Text, TS: turn.TS, Model: turn.Model})
+		}
+	case "codex":
+		conversation, ok := codex.ReadConversation(entry.Path)
+		if !ok {
+			return "", errors.New("Codex transcript has no visible conversation")
+		}
+		turns = conversation.Turns
+	case "gemini":
+		conversation, ok := gemini.ReadConversation(entry.Path)
+		if !ok {
+			return "", errors.New("Gemini transcript has no visible conversation")
+		}
+		turns = conversation.Turns
+	default:
+		return "", errors.New("unsupported Matrix transcript provider")
+	}
+	if len(turns) > bridgeVisibleTurns {
+		turns = turns[len(turns)-bridgeVisibleTurns:]
+	}
+	var lines []string
+	for _, turn := range turns {
+		if turn.Role != "user" && turn.Role != "assistant" {
+			continue
+		}
+		text := strings.TrimSpace(turn.Text)
+		if text == "" {
+			continue
+		}
+		lines = append(lines, turn.Role+": "+text)
+	}
+	return strings.Join(lines, "\n"), nil
+}
+
+func bridgePrivacyProof(plan transitionplan.Plan, source transitionplan.Identity, workingDir, prompt string, acknowledged bool) (transitionplan.BridgePrivacyProof, error) {
+	req := privacygate.Request{Project: source.ProjectID, WorkingDir: workingDir,
+		Provider: plan.Destination.Provider, Account: plan.Destination.Account, Prompt: prompt,
+		PrivacyMode: plan.Privacy.Mode, OpaqueWorkspace: true}
+	result, err := privacygate.Decide(req)
+	if err != nil {
+		return transitionplan.BridgePrivacyProof{}, fmt.Errorf("source privacy preflight failed for project %s", source.ProjectID)
+	}
+	acked := false
+	if acknowledged && string(result.Decision.Decision) == "require_ack" {
+		req.Acknowledged = true
+		checked, checkErr := privacygate.Check(req)
+		if checkErr != nil {
+			return transitionplan.BridgePrivacyProof{}, fmt.Errorf("source privacy acknowledgement failed for project %s", source.ProjectID)
+		}
+		result, acked = checked, true
+	}
+	b, err := json.Marshal(struct {
+		Origin       transitionplan.Identity `json:"origin"`
+		Destination  transitionplan.Identity `json:"destination"`
+		Result       any                     `json:"result"`
+		Acknowledged bool                    `json:"acknowledged"`
+	}{Origin: source, Destination: plan.Destination, Result: result, Acknowledged: acked})
+	if err != nil {
+		return transitionplan.BridgePrivacyProof{}, err
+	}
+	return transitionplan.BridgePrivacyProof{OriginProject: source.ProjectID, OriginWorkspace: source.Workspace,
+		DestinationProvider: plan.Destination.Provider, DestinationAccount: plan.Destination.Account,
+		Mode: plan.Privacy.Mode, PreflightRef: "sha256:" + bridgeHash(string(b)),
+		Decision: string(result.Decision.Decision), Acknowledged: acked}, nil
+}

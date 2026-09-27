@@ -25,9 +25,13 @@ import (
 )
 
 func cmdTransition(cmd *cobra.Command, args []string) int {
-	if len(args) > 1 || len(args) == 1 && args[0] != "plan" {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem transition [plan] [flags]")
+	if len(args) > 1 || len(args) == 1 && args[0] != "plan" && args[0] != "preview" {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem transition [plan|preview] [flags]")
 		return 2
+	}
+	action := "plan"
+	if len(args) == 1 {
+		action = args[0]
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	privacyAcknowledged, _ := cmd.Flags().GetBool("acknowledge-privacy")
@@ -74,6 +78,42 @@ func cmdTransition(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: transition:", err)
 		}
 		return 1
+	}
+	if action == "preview" {
+		if plan.Status != "needs_review" || plan.Policy != transitionplan.PolicyMatrixBridge {
+			if jsonOut {
+				return emitJSON(transitionPreviewResult{SchemaVersion: transitionplan.BridgeSchemaVersion, Plan: plan})
+			}
+			fmt.Printf("Transition %s · %s\n", plan.TransitionID, plan.Status)
+			fmt.Printf("  No Matrix bridge preview: %s\n", strings.Join(plan.Decision.ReasonCodes, ", "))
+			return 0
+		}
+		plan, preview, previewErr := buildTransitionPreview(plan, privacyAcknowledged)
+		if previewErr != nil {
+			if jsonOut {
+				_ = emitJSON(map[string]any{"schema_version": transitionplan.BridgeSchemaVersion,
+					"error": map[string]any{"code": "preview_failed", "message": previewErr.Error()}, "plan": plan})
+			} else {
+				fmt.Fprintln(os.Stderr, "commandem: transition preview:", previewErr)
+			}
+			return 1
+		}
+		if jsonOut {
+			return emitJSON(transitionPreviewResult{SchemaVersion: transitionplan.BridgeSchemaVersion, Plan: plan, Preview: preview})
+		}
+		fmt.Printf("Transition %s · review %d Matrix sources\n", plan.TransitionID, len(preview.Items))
+		for _, item := range preview.Items {
+			state := item.State
+			if item.Exclusion != "" {
+				state += ": " + item.Exclusion
+			}
+			fmt.Printf("  %d. %s · %s/%s · %s\n", item.Rank, item.Title, item.Source.Provider, item.Source.Account, state)
+			if item.DisplayText != "" {
+				fmt.Printf("     %s\n", strings.ReplaceAll(item.DisplayText, "\n", "\n     "))
+			}
+		}
+		fmt.Println("  Review required before any context is delivered; Start clean remains available.")
+		return 0
 	}
 	if jsonOut {
 		return emitJSON(plan)
@@ -182,8 +222,7 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	}
 	revision := ""
 	if state != "unavailable" {
-		sum := sha256.Sum256([]byte(index.Registry + "\x00" + index.UpdatedAt.UTC().Format(time.RFC3339Nano)))
-		revision = "sha256:" + hex.EncodeToString(sum[:])
+		revision = matrixIndexRevision(index)
 	}
 	snapshot := transitionplan.Snapshot{Now: time.Now().UTC(), MatrixRevision: revision,
 		MatrixState: state, MatrixReason: reason, MatrixUpdatedAt: index.UpdatedAt,
@@ -196,6 +235,9 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 	}
 	if state == "unavailable" {
 		return snapshot, nil
+	}
+	if index.Projection != nil && index.Projection.IndexUpdatedAt.Equal(index.UpdatedAt) {
+		snapshot.ScorerKind, snapshot.ScorerVersion, snapshot.DeterministicFallback = transitionScorer(index.Projection.Graph)
 	}
 	entries := make([]matrixIndexEntry, 0, len(index.Entries))
 	for _, entry := range index.Entries {
@@ -221,6 +263,24 @@ func transitionSnapshot(request transitionplan.Request, privacyAcknowledged bool
 		})
 	}
 	return snapshot, nil
+}
+
+func matrixIndexRevision(index MatrixIndex) string {
+	if !index.present {
+		return ""
+	}
+	sum := sha256.Sum256([]byte(index.Registry + "\x00" + index.UpdatedAt.UTC().Format(time.RFC3339Nano)))
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+func transitionScorer(graph sessiongraph.Graph) (kind, version, fallback string) {
+	kind, version, fallback = "deterministic", "matrix-deterministic-v1", "matrix-deterministic-v1"
+	for _, edge := range graph.Edges {
+		if strings.HasPrefix(edge.ScoreSource, "learned:") {
+			return "learned", strings.TrimPrefix(edge.ScoreSource, "learned:"), fallback
+		}
+	}
+	return kind, version, fallback
 }
 
 func transitionProfiles(profiles map[string][]agentaccount.Profile, apiProfiles []providercfg.Profile) []transitionplan.ProviderProfile {

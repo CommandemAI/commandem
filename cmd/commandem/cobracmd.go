@@ -548,7 +548,7 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
-		leafCobra("transition [plan] [flags]", "Resolve a provider-neutral chat transition before mutating pane or provider state.",
+		leafCobra("transition [plan|preview] [flags]", "Resolve a provider-neutral chat transition or build its bounded local Matrix preview before mutating pane state.",
 			func(fs *pflag.FlagSet) {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
@@ -579,7 +579,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-bytes", transitionplan.DefaultMaxBytes, "Strict bridge byte budget.")
 				fs.Int("max-tokens", transitionplan.DefaultMaxTokens, "Strict bridge token budget.")
 				fs.Int("max-item-bytes", transitionplan.DefaultMaxItemBytes, "Strict per-item bridge byte budget.")
-				fs.Bool("json", false, "Emit the versioned TransitionPlan JSON contract.")
+				fs.Bool("json", false, "Emit the versioned TransitionPlan or local BridgePreview JSON contract.")
 			}, cmdTransition),
 		withProjectCompletion(leafCobra("design [flags] <pattern> <design-ref>", "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
 			func(fs *pflag.FlagSet) {
