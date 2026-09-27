@@ -147,6 +147,17 @@ func cmdRunner(cmd *cobra.Command, _ []string) int {
 		return 0
 	}
 
+	// Background the whole loop if asked, so it outlives this terminal / the
+	// menubar app (mission m-1066c30f: an app-started, non-detached unattended
+	// run previously died with the app on quit/relaunch). The parent has
+	// already handled --install/--uninstall above; the re-exec'd child
+	// (COMMANDEM_DETACHED=1) runs the loop with output to a log. Meaningless
+	// after --install, which already returned above (a launchd job survives
+	// independently of this process).
+	if handled, code := maybeDetach(cmd, "runner"); handled {
+		return code
+	}
+
 	// Stop-sentinel handling differs by how we were started (see
 	// runnerStartDecision, which is the testable seam for this kill-switch
 	// safety property).

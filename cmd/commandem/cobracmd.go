@@ -787,6 +787,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("install", false, "Install + load the launchd agent so the runner survives logout.")
 				fs.Bool("uninstall", false, "Unload + remove the launchd agent, then exit.")
 				fs.Bool("from-launchd", false, "Honor a commandem kill stop sentinel by exiting (used by launchd).")
+				fs.Bool("detach", false, "Run in the background, decoupled from this terminal / the menubar app (survives an app quit+relaunch). Output goes to a log; requires --yes. Monitor with `commandem queue --watch`, stop with `commandem kill`. Meaningless with --install (a launchd job already survives independently).")
+				fs.Bool("yes", false, "Required alongside --detach (a backgrounded run can't show a confirmation prompt).")
 			}, cmdRunner),
 		withProjectCompletion(leafCobra("sessions [flags] <pattern>", "List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.",
 			func(fs *pflag.FlagSet) {
