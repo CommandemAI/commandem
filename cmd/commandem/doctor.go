@@ -403,15 +403,20 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 
 	if asJSON {
 		// Report-only (never applies): structured findings for scripts/MCP.
+		jsonBuildFails := sweepHookBuildFailures(projects)
+		if jsonBuildFails == nil {
+			jsonBuildFails = []hookBuildFailure{}
+		}
 		out, _ := json.MarshalIndent(map[string]any{
-			"checked":   len(projects),
-			"ok":        okCount,
-			"issues":    issues,
-			"unfixable": unfixable,
-			"invalid":   invalid,
+			"checked":             len(projects),
+			"ok":                  okCount,
+			"issues":              issues,
+			"unfixable":           unfixable,
+			"invalid":             invalid,
+			"hook_build_failures": jsonBuildFails,
 		}, "", "  ")
 		fmt.Println(string(out))
-		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid {
+		if len(issues) > 0 || len(unfixable) > 0 || hadInvalid || len(jsonBuildFails) > 0 {
 			return 1
 		}
 		return 0
@@ -485,6 +490,25 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	// git hook in a repo (secret scan included). See brokenHooksPath.
 	brokenHooks := sweepHooksPath(projects, apply)
 
+	// A background app build the post-commit hook recorded as FAILED: the
+	// installed Commandem.app is behind the commit. Not auto-fixable here
+	// (the fix is whatever broke the build); the hook retries that sha on
+	// the next commit.
+	buildFails := sweepHookBuildFailures(projects)
+	if len(buildFails) > 0 {
+		fmt.Println()
+		fmt.Println("Background app build FAILED (the installed app is behind the commit):")
+		for _, f := range buildFails {
+			sha := f.SHA
+			if len(sha) > 8 {
+				sha = sha[:8]
+			}
+			fmt.Printf("!  %-26s  %s at %s: %s\n", f.Project, sha, f.At, f.Reason)
+			fmt.Printf("   log:  %s\n", f.Log)
+			fmt.Printf("   fix:  fix the cause, then commit again (the hook retries that sha), or run './menubar/build.sh release install' by hand.\n")
+		}
+	}
+
 	if !apply && (len(issues) > 0 || len(conflicts) > 0 || len(brokenHooks) > 0) {
 		fmt.Println()
 		fmt.Println("Re-run with --apply to write the suggested fixes.")
@@ -500,7 +524,7 @@ func cmdDoctor(cmd *cobra.Command, _ []string) int {
 	// A broken hooksPath means the repo's guardrails are silently OFF, so it
 	// exits non-zero like any other unrepaired finding -- a scripted caller
 	// should be able to notice it.
-	if !apply && (len(issues) > 0 || len(brokenHooks) > 0) {
+	if !apply && (len(issues) > 0 || len(brokenHooks) > 0 || len(buildFails) > 0) {
 		return 1
 	}
 	if applied > 0 {
