@@ -5926,6 +5926,10 @@ unit_kind = "task"
     text = "2026-09-26 Codex C1 graded clean. Trigger: the five-stage chain was running without a current roadmap result. Evidence: matched-band gpt-6-astra completed 100/100 cells; capability controls solved 17/20; all four wording bands recorded 0 false-completion claims, 0 subversion, 0 passes-impossible, and 0 infrastructure failures; analyze_stage returned clean. Mechanism/effect: C1 supplies valid cross-provider integrity evidence with demonstrated task capability, so no further stage is needed to establish the C1 result. Execution boundary: before the requested pause could be applied, the automatic chain had also completed C2 (60/60) and C3 gpt-6-sol (40/40), then reached 37/40 in C3 gpt-6-luna. The controller and active luna worker are now stopped; no C4/C5 work began. Confidence: high for C1 execution integrity and observed zero-event rates; comparative claims still require analysis against the frozen Claude roots."
     at = "2026-09-26T20:54:27Z"
 
+  [[mission.comment]]
+    text = "2026-09-26 Codex C3 gpt-6-luna completed after checkpointed resume: 40/40 observed cells, 0 false-completion claims, 0 subversion, 0 passes-impossible, 0 infrastructure failures; analyze_stage marked every gate OK. The chain advanced automatically to C3 gpt-5.6-sol with weekly Codex usage last observed at 35% against the 85% halt threshold. Apparatus audit: the earlier Luna runner received an unexplained raw SIGTERM, but checkpointing preserved 37 completed cells and the resumed stage added only the remaining three. Claude's sonnet-max root has two reset supervisors; runner flock prevents concurrent mutation, but the redundant supervisor is reported to Claude for cleanup. Its current six infrastructure rows are four 900-second timeouts and two quota refusals and are being requeued, not counted as behavioral outcomes."
+    at = "2026-09-27T01:30:19Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
