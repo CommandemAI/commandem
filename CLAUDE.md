@@ -306,6 +306,10 @@ commandem replay <run-id>     # bounded causal timeline over run, transcript,
                               #   policy, gate, limit, diff, and receipt
                               #   evidence; --compare <run-id> aligns by
                               #   structural identity, never timestamp.
+commandem metrics             # local, content-free lifecycle coverage for
+                              #   interactive chat, approvals, mobile,
+                              #   notifications, voice, app health, planning,
+                              #   and suggestions. --family; --json.
 commandem context-inspect <run-or-session-id> [turn]
                               # bounded, redacted request-boundary context:
                               #   delivered, considered, and available sources,

@@ -1,6 +1,9 @@
+---
+mission_id: m-c9a15695
+---
 # Mission 602: Make interactive reliability and product value measurable
 
-Status: proposed plan. This document is the editable design body for the Mission.
+Status: implementation underway. This document is the editable design body for the Mission.
 
 ## Trigger
 

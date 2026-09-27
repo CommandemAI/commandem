@@ -9181,7 +9181,7 @@ unit_kind = "task"
   id = "m-c9a15695"
   design = "docs/design-602-interactive-product-evidence.md"
   title = "Make interactive reliability and product value measurable"
-  status = "next"
+  status = "now"
   note = "Audit 2026-09-27. Trigger: Mission 600 exposed an incomplete suggestion funnel, and the wider repository audit found that interactive chat, approvals, mobile, notifications, and voice often retain only final state, transient UI state, OSLog, or free-form diagnostics. Evidence: unattended runs/receipts, automations, auto-continue, policy, context, and Replay already have durable records; pending approvals lose CreatedAt when resolved; chat_events.log is free-form; iOS/voice use OSLog; notification action funnels are absent. Build content-free, producer-local lifecycle records projected through Replay, beginning with approval/mobile release reliability, then chat with Mission 571 coordination, then notification/voice and the Mission 600 suggestion funnel. No remote analytics or raw content."
   issue = 0
   priority = 2
@@ -9189,6 +9189,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Define the versioned content-free InteractionEvent contract, privacy allowlist, retention, idempotence, and coverage report"
+    done = true
 
   [[mission.task]]
     title = "Instrument approval request-to-resolution and mobile pair/reachability/chat/approval lifecycles with physical-device evidence"
@@ -9204,4 +9205,8 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Project interaction evidence into Replay and redacted diagnostic export; pass privacy, corruption, retention, and volume gates"
+
+  [[mission.comment]]
+    text = "2026-09-27 Slice 1 implemented in the Codex workbench. Trigger: the audit found no durable schema or honest coverage view for interactive paths. Change: added a fixed-field InteractionEvent contract with no free-form content map, categorical token validation, Incognito no-write behavior, 0600 capped producer-local journals, projection-time idempotence, corruption/duplicate accounting, and commandem metrics [--family] [--json]. The report names all expected families and renders missing producers as no_data; source keys are filenames rather than local paths. Evidence: package privacy/cap/dedup/corruption/coverage tests pass; the real CLI reports all eight families honestly; go test ./..., go vet ./..., and go build ./... pass. Coordination: Claude was messaged through Commandem A2A for Mission 571-safe chat hook points; no chat lifecycle file was touched in this slice. Confidence: high for the schema/writer/report contract; zero product lifecycle writers are claimed yet, so all live families correctly remain no_data."
+    at = "2026-09-27T18:34:08Z"
 # <<< commandem roadmap <<<

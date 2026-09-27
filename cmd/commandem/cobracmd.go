@@ -171,7 +171,7 @@ func verbGroups() []*cobra.Group {
 var verbGroupID = map[string]string{
 	// Status & observation
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
-	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status",
+	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status", "metrics": "status",
 	"complexity": "status",
 	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
@@ -1216,6 +1216,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("apply", false, "Save preflight evidence into the contract (default: no writes).")
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
 			}, cmdGate),
+		leafCobra("metrics",
+			"Report local, content-free lifecycle coverage for interactive product paths.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit the versioned interaction-evidence report.")
+				fs.String("family", "", "Limit coverage to approval, app, chat, mobile, notification, planning, suggestion, or voice.")
+			}, cmdMetrics),
 		leafCobra("replay <run-id>",
 			"Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.",
 			func(fs *pflag.FlagSet) {
