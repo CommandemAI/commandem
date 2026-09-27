@@ -21,6 +21,17 @@ func TestCodexAppServerFixture(t *testing.T) {
 	}
 	enc := json.NewEncoder(os.Stdout)
 	dec := json.NewDecoder(os.Stdin)
+	elicitationCount := 0
+	pendingDecision := ""
+	requireElicitation := false
+	complete := func() {
+		if pendingDecision == "" {
+			return
+		}
+		_ = enc.Encode(map[string]any{"method": "item/completed", "params": map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "agentMessage", "id": "answer", "text": "decision=" + pendingDecision}}})
+		_ = enc.Encode(map[string]any{"method": "turn/completed", "params": map[string]any{"threadId": "owned-thread", "turn": map[string]string{"id": "turn", "status": "completed"}}})
+		pendingDecision = ""
+	}
 	for {
 		var m struct {
 			ID     json.RawMessage
@@ -40,6 +51,15 @@ func TestCodexAppServerFixture(t *testing.T) {
 		note := func(method string, p any) { send(map[string]any{"method": method, "params": p}) }
 		switch m.Method {
 		case "initialize":
+			var p struct {
+				Capabilities struct {
+					ExperimentalAPI bool `json:"experimentalApi"`
+				}
+			}
+			_ = json.Unmarshal(m.Params, &p)
+			if !p.Capabilities.ExperimentalAPI {
+				os.Exit(13)
+			}
 			response(map[string]any{"userAgent": "fixture"})
 		case "initialized":
 		case "thread/start", "thread/resume":
@@ -67,6 +87,7 @@ func TestCodexAppServerFixture(t *testing.T) {
 			if want := os.Getenv("COMMANDEM_TEST_EXPECT_EFFORT"); want != "" && p.Effort != want {
 				os.Exit(9)
 			}
+			requireElicitation = p.Input[0].Text == "require-elicitation"
 			response(map[string]any{"turn": map[string]string{"id": "turn"}})
 			if p.Input[0].Text == "disconnect" {
 				os.Exit(0)
@@ -94,6 +115,23 @@ func TestCodexAppServerFixture(t *testing.T) {
 				params["command"] = "go test ./..."
 			}
 			send(map[string]any{"id": 17, "method": method, "params": params})
+		case "thread/increment_elicitation":
+			var p struct{ ThreadID string }
+			_ = json.Unmarshal(m.Params, &p)
+			if p.ThreadID != "owned-thread" {
+				os.Exit(10)
+			}
+			elicitationCount++
+			response(map[string]any{"count": elicitationCount, "paused": true})
+		case "thread/decrement_elicitation":
+			var p struct{ ThreadID string }
+			_ = json.Unmarshal(m.Params, &p)
+			if p.ThreadID != "owned-thread" || elicitationCount == 0 {
+				os.Exit(11)
+			}
+			elicitationCount--
+			response(map[string]any{"count": elicitationCount, "paused": elicitationCount > 0})
+			complete()
 		case "":
 			if string(m.ID) != "17" {
 				os.Exit(5)
@@ -101,8 +139,13 @@ func TestCodexAppServerFixture(t *testing.T) {
 			if m.Result.Decision != "accept" && m.Result.Decision != "decline" {
 				os.Exit(6)
 			}
-			note("item/completed", map[string]any{"threadId": "owned-thread", "turnId": "turn", "item": map[string]any{"type": "agentMessage", "id": "answer", "text": "decision=" + m.Result.Decision}})
-			note("turn/completed", map[string]any{"threadId": "owned-thread", "turn": map[string]string{"id": "turn", "status": "completed"}})
+			if requireElicitation && elicitationCount == 0 {
+				os.Exit(12)
+			}
+			pendingDecision = m.Result.Decision
+			if elicitationCount == 0 {
+				complete()
+			}
 		default:
 			os.Exit(7)
 		}
@@ -164,10 +207,36 @@ func TestCodexApprovalAllowDenyFileAndStaleReply(t *testing.T) {
 			if kind == "deny" {
 				want = "decision=decline"
 			}
-			if !strings.Contains(joined, want) || !strings.Contains(joined, "did not match") || !strings.Contains(joined, "confirm_resolved") || thinking != 1 || !strings.Contains(joined, "fixture reasoning summary") {
+			operatorNotice := "Codex approval allowed from the chat."
+			if kind == "deny" {
+				operatorNotice = "Codex approval denied from the chat."
+			}
+			if !strings.Contains(joined, want) || !strings.Contains(joined, "did not match") || !strings.Contains(joined, "confirm_resolved") || !strings.Contains(joined, operatorNotice) || thinking != 1 || !strings.Contains(joined, "fixture reasoning summary") {
 				t.Fatal(joined)
 			}
 		})
+	}
+}
+
+func TestCodexApprovalPausesProviderTimeoutForExternalDecision(t *testing.T) {
+	codexApprovalFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	decisions := make(chan decisionLine, 1)
+	var answer string
+	_, err := runCodexApprovalTurn(ctx, ChatOpts{
+		WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true,
+		approvalDecisions: decisions,
+	}, "owned-thread", "require-elicitation", func(e ChatEvent) {
+		if e.Event == "confirm" {
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", shared: true}
+		}
+		if e.Event == "message" {
+			answer = e.Text
+		}
+	})
+	if err != nil || answer != "decision=decline" {
+		t.Fatalf("external approval did not survive elicitation pause: answer=%q err=%v", answer, err)
 	}
 }
 
@@ -262,7 +331,7 @@ func TestCodexApprovalSharedRegistryDecisionResolvesEverySurface(t *testing.T) {
 	}()
 	dec := json.NewDecoder(outputR)
 	var confirmID string
-	var sawResolved, sawDecline, sawResult bool
+	var sawResolved, sawDecline, sawSharedSource, sawResult bool
 	for !sawResult {
 		var event ChatEvent
 		if err := dec.Decode(&event); err != nil {
@@ -284,6 +353,8 @@ func TestCodexApprovalSharedRegistryDecisionResolvesEverySurface(t *testing.T) {
 			sawResolved = event.ConfirmID == confirmID
 		case "message":
 			sawDecline = strings.Contains(event.Text, "decision=decline")
+		case "notice":
+			sawSharedSource = strings.Contains(event.Text, "denied from the shared approval inbox")
 		case "result":
 			sawResult = true
 		}
@@ -292,8 +363,8 @@ func TestCodexApprovalSharedRegistryDecisionResolvesEverySurface(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitForApprovalRemoval(t, confirmID)
-	if confirmID == "" || !sawResolved || !sawDecline {
-		t.Fatalf("mobile decision lifecycle: id=%q resolved=%v declined=%v", confirmID, sawResolved, sawDecline)
+	if confirmID == "" || !sawResolved || !sawDecline || !sawSharedSource {
+		t.Fatalf("mobile decision lifecycle: id=%q resolved=%v declined=%v shared_source=%v", confirmID, sawResolved, sawDecline, sawSharedSource)
 	}
 
 	// The reverse direction uses the existing in-pane channel. Its resulting
