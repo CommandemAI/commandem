@@ -452,7 +452,16 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 	runIDSlot := ""
 	steerRunID := func() string { return runIDSlot }
 	turn := func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
-		return agents.RunTurnWithAccount(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList, binding.Account, binding.accountHome)
+		result, session, cost, err := agents.RunTurnWithAccount(ctx, runDir, task, "bypassPermissions", model, effort, resumeID, memLimit, allowWeb, allowList, binding.Account, binding.accountHome)
+		if err != nil {
+			// A turn that hung at an exhausted window is an exhaustion the
+			// CLI failed to report (see quotaFromStall); let the wait path
+			// park it instead of failing the run.
+			if usage, _, ok := agents.LoadRealUsage(binding.Account); ok {
+				err = quotaFromStall(err, binding.Account, usage, time.Now())
+			}
+		}
+		return result, session, cost, err
 	}
 	if turnAgent != nil {
 		turn = func(ctx context.Context, task, resumeID string) (string, string, float64, error) {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -47,6 +48,25 @@ func ClaudeRealUsagePath(account string) string {
 	// a path traversal.
 	account = filepath.Base(account)
 	return support.Path("agent-accounts", "claude", account, "usage.json")
+}
+
+// LoadRealUsage reads one Claude profile's last observed windows (the file
+// PersistRealUsageForAccount / `commandem statusline` write). ok=false when
+// absent or unreadable; usage telemetry never fails a caller.
+func LoadRealUsage(account string) (windows map[string]RateWindowUsage, capturedAt time.Time, ok bool) {
+	data, err := os.ReadFile(ClaudeRealUsagePath(account))
+	if err != nil {
+		return nil, time.Time{}, false
+	}
+	var payload struct {
+		CapturedAt string                     `json:"captured_at"`
+		RateLimits map[string]RateWindowUsage `json:"rate_limits"`
+	}
+	if err := json.Unmarshal(data, &payload); err != nil || len(payload.RateLimits) == 0 {
+		return nil, time.Time{}, false
+	}
+	capturedAt, _ = time.Parse(time.RFC3339, payload.CapturedAt)
+	return payload.RateLimits, capturedAt, true
 }
 
 // PersistRealUsage writes the harvested per-window utilization to

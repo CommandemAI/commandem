@@ -60,14 +60,49 @@ func reconcileStale(s *Store, alive func(int) bool, lstart func(int) string, now
 					stale = true
 				}
 			}
-			if stale {
-				r.Phase = Failed
-				r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill/reuse)", r.PID)
-				r.EndedAt = now
+			if !stale {
+				continue
 			}
+			if r.Phase == WaitingQuota {
+				// A run parked for a KNOWN provider reset whose worker died
+				// (app relaunch of a non-detached run, reboot, kill) was
+				// marked Failed and needed a hand `retry` (owner 2026-09-27,
+				// "does the continuation system survive relaunches?"). The
+				// record already holds everything a retry stages -- task,
+				// dispatch settings, the reset time -- so re-queue it in
+				// place: the runner picks it up (not before WaitingUntil,
+				// see oldestQueued) and withQuotaWait parks it again if the
+				// limit still holds. The in-flight session context is what
+				// dies with the worker; the task itself does not.
+				r.Requeued = fmt.Sprintf("worker pid %d died while parked until %s; requeued %s",
+					r.PID, r.WaitingUntil, now.UTC().Format(time.RFC3339))
+				r.Phase = Queued
+				r.PID, r.ProcStarted = 0, ""
+				r.Err = ""
+				continue
+			}
+			r.Phase = Failed
+			r.Err = fmt.Sprintf("abandoned: worker pid %d gone (crash/kill/reuse)", r.PID)
+			r.EndedAt = now
 		}
 		return nil
 	})
+}
+
+// queuedReady reports whether a Queued run may be claimed now: a run that
+// reconcileStale re-queued while parked keeps its WaitingUntil, and the
+// runner must not start it into a window known to be exhausted. An empty
+// or unparseable WaitingUntil never blocks (it is only ever set by the
+// wait path itself).
+func queuedReady(run *AgentRun, now time.Time) bool {
+	if run.WaitingUntil == "" {
+		return true
+	}
+	until, err := time.Parse(time.RFC3339, run.WaitingUntil)
+	if err != nil {
+		return true
+	}
+	return !until.After(now)
 }
 
 // AgentRun is the durable per-task record for the phase-15b agent
@@ -99,16 +134,19 @@ type AgentRun struct {
 	// FallbackAccount is the only alternate identity this run is authorized to
 	// use. FailoverFrom is set before that alternate process starts, making an
 	// identity switch visible even if the process crashes mid-turn.
-	FallbackAccount      string                     `json:"fallback_account,omitempty"`
-	FailoverFrom         string                     `json:"failover_from,omitempty"`
-	LimitFailover        []string                   `json:"limit_failover,omitempty"`
-	FailoverHistory      []FailoverTransition       `json:"failover_history,omitempty"`
-	QuotaResetAt         string                     `json:"quota_reset_at,omitempty"`
-	QuotaWindow          string                     `json:"quota_window,omitempty"`
-	LimitAction          string                     `json:"limit_action,omitempty"`
-	LimitRuleSource      string                     `json:"limit_rule_source,omitempty"`
-	LimitRuleRevision    string                     `json:"limit_rule_revision,omitempty"`
-	WaitingUntil         string                     `json:"waiting_until,omitempty"`
+	FallbackAccount   string               `json:"fallback_account,omitempty"`
+	FailoverFrom      string               `json:"failover_from,omitempty"`
+	LimitFailover     []string             `json:"limit_failover,omitempty"`
+	FailoverHistory   []FailoverTransition `json:"failover_history,omitempty"`
+	QuotaResetAt      string               `json:"quota_reset_at,omitempty"`
+	QuotaWindow       string               `json:"quota_window,omitempty"`
+	LimitAction       string               `json:"limit_action,omitempty"`
+	LimitRuleSource   string               `json:"limit_rule_source,omitempty"`
+	LimitRuleRevision string               `json:"limit_rule_revision,omitempty"`
+	WaitingUntil      string               `json:"waiting_until,omitempty"`
+	// Requeued records why a run went BACK to Queued after its worker died
+	// while parked for a provider reset (reconcileStale). Additive.
+	Requeued             string                     `json:"requeued,omitempty"`
 	GateContractID       string                     `json:"gate_contract_id,omitempty"`
 	GateContractRevision string                     `json:"gate_contract_revision,omitempty"`
 	GateContract         *gatecontract.GateContract `json:"gate_contract,omitempty"`
@@ -324,6 +362,9 @@ func (s *Store) ClaimQueuedBatch(limit, pid int, procStarted string) ([]*AgentRu
 		for _, run := range queued {
 			if _, seen := seenProjects[run.Project]; seen {
 				continue
+			}
+			if !queuedReady(run, startedAt) {
+				continue // parked for a known reset (reconcileStale requeue)
 			}
 			run.Phase = Planning
 			run.PID = pid
