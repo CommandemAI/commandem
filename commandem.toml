@@ -9007,16 +9007,23 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Ship compact-tab and regular-sidebar root navigation with persistent selection"
+    done = true
 
   [[mission.task]]
     title = "Make approval presentation adapt to compact height and fold avoidance"
+    done = true
 
   [[mission.task]]
     title = "Pin compact and regular rendered navigation plus logic tests"
+    done = true
 
   [[mission.task]]
     title = "Install Xcode 27.1 beta and capture every iPhone Duo pose"
 
   [[mission.task]]
     title = "Add reserved-region or hinge handling only for observed collisions"
+
+  [[mission.comment]]
+    text = "2026-09-26 implementation evidence: 8c32c2f8 makes root navigation size-class driven (compact tabs, regular sidebar/detail) while preserving selection across pose changes, and replaces the fixed 360-point approval sheet with scrollable medium/large system detents. Proven: 56/56 SwiftPM logic tests passed; the complete iPhone 16 iOS 18.2 simulator suite passed (regular-only case skipped); the dedicated iPad Pro 13-inch iOS 26.5 rendered test passed after catching and removing an accessibility-identifier override; manual screenshot inspection showed Chat selected with the project list and Review badge visible. Remaining uncertainty: this machine has Xcode 27.0, which contains no iPhone Duo runtime. Tasks 4-5 remain open until Xcode 27.1 and real closed/open/rotated/folded evidence; hinge APIs are still evidence-gated."
+    at = "2026-09-27T01:09:57Z"
 # <<< commandem roadmap <<<
