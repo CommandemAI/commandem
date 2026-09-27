@@ -9169,4 +9169,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 development started under isolated run 1790533226-b608c7edd61b using Codex Profile reg-at-scarcrux-com (15% weekly at dispatch versus 68% default), gpt-6-sol/high. First increment is P0 attribution only: additive Matrix stage timings and scan/dedup counters, focused tests, and a repeatable warm-build measurement. The run targets durable workbench agent/codex-matrix through an isolated execution worktree and cannot land to main without review."
     at = "2026-09-27T18:21:04Z"
+[[mission]]
+  id = "m-87a3f2a2"
+  title = "Prevent cross-project roadmap document cache collisions"
+  status = "done"
+  note = "Done 2026-09-27. Trigger: the Claimem screenshot showed Pathem campaign cards while both pane headers and Claimem missions were correct. Evidence: Claimem and Pathem CLI payloads were distinct, and a deterministic regression reproduced the wrong document when two projects used equal local generations. Mechanism: RoadmapView used process-global DocMemo sites with per-view dataGen counters that each start at zero; project identity was absent, so a new view could hit another project's attributed-document cache. Change: namespace campaign, glance, open-editor, and done-tail memo sites by project. Effect: the Pathem-to-Claimem equal-generation regression passes; 15 focused roadmap/memo tests pass (1 intentional probe skip); the complete Swift suite passes 1,764 tests with 32 intentional skips and zero failures, including snapshot generation. Installed-app field verification follows the build/relaunch."
+  issue = 0
 # <<< commandem roadmap <<<

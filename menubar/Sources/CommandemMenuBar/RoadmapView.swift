@@ -1015,7 +1015,8 @@ struct RoadmapGlanceView: View {
                     // Memoized on the maintained generation, like the full
                     // pane: the glance is mounted beside every chat, so a
                     // rebuild here is paid on every publish in the app.
-                    text: DocMemo.doc("roadmap.glance",
+                    text: DocMemo.doc(RoadmapView.memoSite(project: project,
+                                                          document: "glance"),
                                       key: RoadmapView.genKey(dataGen, 4, shown.count)) {
                         RoadmapView.glanceDoc(missions: missions, campaigns: campaigns,
                                               order: shown,
@@ -1637,7 +1638,8 @@ struct RoadmapView: View {
                 // ONE document instead of N cards (see campaignsDoc). The
                 // add-field below stays a view because you type into it.
                 DecoratedDocInlineView(
-                    text: DocMemo.doc("roadmap.campaigns",
+                    text: DocMemo.doc(Self.memoSite(project: project,
+                                                   document: "campaigns"),
                                       key: Self.genKey(dataGen, 1, 0)) {
                         Self.campaignsDoc(campaigns: campaigns,
                                            display: campaignDisplay,
@@ -1794,6 +1796,18 @@ struct RoadmapView: View {
         var h = Hasher()
         h.combine(generation); h.combine(site); h.combine(variant)
         return h.finalize()
+    }
+
+    /// A process-global DocMemo entry must also carry the project identity.
+    ///
+    /// Each RoadmapView owns a local `dataGen` that starts at zero. Without a
+    /// project namespace, a newly mounted Claimem view can reach generation 2
+    /// and hit the document cached by an earlier Pathem view at generation 2.
+    /// The arrays are then correct while the rendered campaigns belong to the
+    /// other project. Length-prefix the name so arbitrary project/document
+    /// strings cannot produce the same site by separator ambiguity.
+    static func memoSite(project: String, document: String) -> String {
+        "roadmap.\(project.utf8.count):\(project).\(document)"
     }
 
     /// A content key for the document memos.
@@ -2633,10 +2647,11 @@ struct RoadmapView: View {
                     let fullyExpanded = alwaysExpandDone || showAllDone
                     let cap = fullyExpanded ? Self.doneDocCap : Self.doneRecentCap
                     // Memoized; the cap is part of the key so expanding rebuilds.
-                    let docPair = DocMemo.pair("roadmap.done",
-                                               key: Self.genKey(
-                                                dataGen, 3,
-                                                Self.genKey(cap, 4, focusedDone ?? -1))) {
+                    let docPair = DocMemo.pair(
+                        Self.memoSite(project: project, document: "done"),
+                        key: Self.genKey(
+                            dataGen, 3,
+                            Self.genKey(cap, 4, focusedDone ?? -1))) {
                         Self.doneDocText(missions, order: documentOrder, cap: cap)
                     }
                     HStack(spacing: Space.sm) {
@@ -2710,10 +2725,11 @@ struct RoadmapView: View {
     /// drift on what a click does.
     private func editorDocSegment(_ order: [Int], slot: Self.EditorSlot) -> some View {
         DecoratedDocInlineView(
-            text: DocMemo.doc(Self.editorSite(slot: slot),
-                              key: Self.editorKey(generation: dataGen,
-                                                  selected: selectedOpen, slot: slot,
-                                                  count: order.count)) {
+            text: DocMemo.doc(
+                Self.memoSite(project: project, document: Self.editorSite(slot: slot)),
+                key: Self.editorKey(generation: dataGen,
+                                    selected: selectedOpen, slot: slot,
+                                    count: order.count)) {
                 Self.editorDoc(missions: missions, order: order, selected: selectedOpen)
             },
             onLink: { url in
