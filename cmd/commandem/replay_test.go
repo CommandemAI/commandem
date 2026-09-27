@@ -151,6 +151,51 @@ func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	}
 }
 
+func TestBuildReplayProjectsQuotaRelayAndHandbackEvidence(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	now := time.Date(2026, 9, 27, 18, 0, 0, 0, time.UTC)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "run-relay", Project: "P", Task: "continue after quota",
+		Agent: "codex", Account: "personal", Phase: agents.Done, EnqueuedAt: now, StartedAt: now.Add(time.Second),
+		EndedAt: now.Add(2 * time.Second), FailoverFrom: "work", FailoverHistory: []agents.FailoverTransition{{
+			FromAgent: "codex", FromAccount: "work", ToAgent: "codex", ToAccount: "personal",
+			Reason: "quota_exhausted", RelayID: "relay:fixture", SourceSessionID: "source-session",
+			DestinationSessionID: "destination-session", ContextPolicy: "task_only",
+			ContextState: "not_transferred", ContextReason: "provider_session_not_portable",
+			HandbackAfter: "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
+		}},
+	}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	got, err := buildReplay(nil, run.RunID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var relay replayEvent
+	for _, event := range got.Events {
+		if event.Kind == "quota_relay" {
+			relay = event
+			break
+		}
+	}
+	if relay.ID == "" || relay.Grade != "observed" ||
+		!strings.Contains(relay.Summary, "source session context not transferred") ||
+		relay.Detail["relay_id"] != "relay:fixture" || relay.Detail["context_policy"] != "task_only" ||
+		relay.Detail["handback_after"] != "2026-09-28T01:00:00Z" ||
+		relay.Detail["handback_state"] != "eligible_after_reset" {
+		t.Fatalf("quota relay replay event = %+v", relay)
+	}
+	for _, limit := range got.Limits {
+		if limit.Code == "failover_context_unknown" {
+			t.Fatalf("observed relay was mislabeled unknown: %+v", got.Limits)
+		}
+	}
+}
+
 func TestBuildReplayExposesPermissionAndRedactedPrivacyBoundaries(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", home)

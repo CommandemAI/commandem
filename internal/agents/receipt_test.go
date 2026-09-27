@@ -63,6 +63,31 @@ func TestReceiptJoinKeysRoundTrip(t *testing.T) {
 	}
 }
 
+func TestReceiptQuotaRelayRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	transition := FailoverTransition{
+		FromAgent: "codex", FromAccount: "work", ToAgent: "codex", ToAccount: "personal",
+		Reason: "quota_exhausted", RelayID: "relay:fixture", SourceSessionID: "source-session",
+		DestinationSessionID: "destination-session", ContextPolicy: "task_only",
+		ContextState: "not_transferred", ContextReason: "provider_session_not_portable",
+		HandbackAfter: "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
+	}
+	if err := AppendReceipt(Receipt{Project: "p", RunID: "run-relay", Reason: "verified",
+		FailoverHistory: []FailoverTransition{transition}}); err != nil {
+		t.Fatal(err)
+	}
+	got, err := RecentReceipts(1)
+	if err != nil || len(got) != 1 || len(got[0].FailoverHistory) != 1 {
+		t.Fatalf("quota relay receipt = %+v err=%v", got, err)
+	}
+	relay := got[0].FailoverHistory[0]
+	if relay.RelayID != transition.RelayID || relay.ContextState != "not_transferred" ||
+		relay.SourceSessionID != "source-session" || relay.DestinationSessionID != "destination-session" ||
+		relay.HandbackAfter != "2026-09-28T01:00:00Z" || relay.HandbackState != "eligible_after_reset" {
+		t.Fatalf("quota relay evidence did not round-trip: %+v", relay)
+	}
+}
+
 func TestReceiptClaimsObservedContinuityWithoutInventingWarmState(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	session := "receipt-continuity-session"

@@ -308,7 +308,12 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 		{RunID: "exhausted", Project: "P", Task: "first", Agent: "codex", Account: "work",
 			Phase: agents.Failed, Reason: "quota_exhausted", QuotaWindow: "five_hour", QuotaResetAt: "2026-09-23T14:30:00Z", EnqueuedAt: now},
 		{RunID: "failed-over", Project: "P", Task: "second", Agent: "codex", Account: "personal",
-			FallbackAccount: "personal", FailoverFrom: "work", Phase: agents.Done, Reason: "verified", EnqueuedAt: now},
+			FallbackAccount: "personal", FailoverFrom: "work", Phase: agents.Done, Reason: "verified", EnqueuedAt: now,
+			FailoverHistory: []agents.FailoverTransition{{FromAgent: "codex", FromAccount: "work",
+				ToAgent: "codex", ToAccount: "personal", Reason: "quota_exhausted",
+				ContextPolicy: "task_only", ContextState: "not_transferred",
+				ContextReason: "provider_session_not_portable", HandbackAfter: "2026-09-23T14:30:00Z",
+				HandbackState: "eligible_after_reset"}}},
 	} {
 		if err := store.PutRun(run); err != nil {
 			t.Fatal(err)
@@ -327,7 +332,9 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 		t.Fatalf("exhausted signal = %+v", got)
 	}
 	if got := byID["run:failed-over"]; got.Severity != "warning" ||
-		!strings.Contains(got.Evidence, "work -> personal") {
+		!strings.Contains(got.Evidence, "work -> personal") ||
+		!strings.Contains(got.Evidence, "source session context was not transferred") ||
+		!strings.Contains(got.Evidence, "handback eligible after 2026-09-23T14:30:00Z") {
 		t.Fatalf("failover signal = %+v", got)
 	}
 }

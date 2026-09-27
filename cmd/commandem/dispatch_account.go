@@ -11,6 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/roles"
@@ -336,6 +337,52 @@ func failoverTransition(from, to roleRow, reason string) agents.FailoverTransiti
 	}
 }
 
+func stampTaskOnlyRelay(transition *agents.FailoverTransition, sourceSession, resetAt string) {
+	if transition == nil || transition.Reason != "quota_exhausted" {
+		return
+	}
+	transition.RelayID = "relay:" + agents.NewRunID()
+	transition.SourceSessionID = sourceSession
+	transition.ContextPolicy = continuationrelay.PolicyTaskOnly
+	if sourceSession == "" {
+		transition.ContextState = continuationrelay.StateNotNeeded
+		transition.ContextReason = "source_session_unavailable"
+		transition.HandbackState = "ineligible"
+		return
+	}
+	transition.ContextState = continuationrelay.StateNotTransferred
+	transition.ContextReason = "provider_session_not_portable"
+	if resetAt == "" {
+		transition.HandbackState = "reset_unknown"
+		return
+	}
+	transition.HandbackAfter = resetAt
+	transition.HandbackState = "eligible_after_reset"
+}
+
+// finalizeFailoverHistory replaces the pre-spawn transition written by the
+// persistence callback with the same relay's post-spawn evidence (notably the
+// destination session id). It also preserves transitions from an earlier plan
+// or execution stage instead of treating one wrapper's local history as the
+// entire run history.
+func finalizeFailoverHistory(existing, finalized []agents.FailoverTransition) []agents.FailoverTransition {
+	out := append([]agents.FailoverTransition(nil), existing...)
+	for _, transition := range finalized {
+		replaced := false
+		for i := range out {
+			if transition.RelayID != "" && out[i].RelayID == transition.RelayID {
+				out[i] = transition
+				replaced = true
+				break
+			}
+		}
+		if !replaced {
+			out = append(out, transition)
+		}
+	}
+	return out
+}
+
 // resolveLimitFallbacks turns the frozen, declarative limit rule into runtime
 // identities before the first provider starts. No link is inferred. Account
 // homes are resolved here but remain runtime-only and never enter a receipt.
@@ -410,8 +457,13 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 		state.QuotaResetAt = resetAt
 		transitionReason := "quota_exhausted"
 		terminalQuotaErr := err
+		sourceSession := session
+		if sourceSession == "" {
+			sourceSession = resumeID
+		}
 		for _, next := range fallbacks {
 			transition := failoverTransition(activeRow, next, transitionReason)
+			stampTaskOnlyRelay(&transition, sourceSession, resetAt)
 			if onSwitch != nil {
 				if persistErr := onSwitch(activeRow, next, resetAt, transition); persistErr != nil {
 					return result, session, totalCost, fmt.Errorf("record declared failover: %w", persistErr)
@@ -428,6 +480,9 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 			}
 			activeRow, activeTurn = next, makeTurn(next)
 			result, session, cost, nextErr := activeTurn(ctx, task, "")
+			if session != "" {
+				state.History[len(state.History)-1].DestinationSessionID = session
+			}
 			totalCost += cost
 			if nextErr == nil {
 				return result, session, totalCost, nil
@@ -442,6 +497,9 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 				} else {
 					transitionReason = "quota_exhausted"
 					terminalQuotaErr = nextErr
+					if session != "" {
+						sourceSession = session
+					}
 				}
 				continue
 			}
@@ -471,7 +529,7 @@ func noteMidRunFailover(resumeID string, logf func(string)) {
 // the identity transition before the fallback process starts; a failed write
 // fails closed rather than creating an invisible switch.
 func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc,
-	onSwitch func(from roleRow, to roleRow, resetAt string) error, logf func(string),
+	onSwitch func(from roleRow, to roleRow, resetAt string, transition agents.FailoverTransition) error, logf func(string),
 ) (autopilot.TurnFunc, *dispatchFailover) {
 	state := &dispatchFailover{Agent: row.Agent, Account: row.Account, Model: row.Model, FallbackAccount: row.FallbackAccount}
 	active := makeTurn(row)
@@ -488,19 +546,29 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 		fallback.accountHome = row.fallbackHome
 		fallback.FallbackAccount = ""
 		fallback.fallbackHome = ""
+		sourceSession := session
+		if sourceSession == "" {
+			sourceSession = resumeID
+		}
+		transition := failoverTransition(row, fallback, "quota_exhausted")
+		stampTaskOnlyRelay(&transition, sourceSession, resetAt)
 		if onSwitch != nil {
-			if persistErr := onSwitch(row, fallback, resetAt); persistErr != nil {
+			if persistErr := onSwitch(row, fallback, resetAt, transition); persistErr != nil {
 				return result, session, cost, fmt.Errorf("record declared Profile failover: %w", persistErr)
 			}
 		}
 		state.Account = fallback.Account
 		state.FailoverFrom = row.Account
 		state.QuotaResetAt = resetAt
+		state.History = append(state.History, transition)
 		if logf != nil {
 			logf(fmt.Sprintf("quota exhausted for Profile %s; retrying once with declared fallback %s", row.Account, fallback.Account))
 		}
 		active = makeTurn(fallback)
 		fallbackResult, fallbackSession, fallbackCost, fallbackErr := active(ctx, task, "")
+		if fallbackSession != "" {
+			state.History[len(state.History)-1].DestinationSessionID = fallbackSession
+		}
 		if _, _, fallbackReset, fallbackExhausted := agents.QuotaDetails(fallbackErr); fallbackExhausted && fallbackReset != "" {
 			state.QuotaResetAt = fallbackReset
 		}

@@ -12,6 +12,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
@@ -280,7 +281,9 @@ printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens
 		t.Fatalf("receipts = %+v, err = %v", receipts, err)
 	}
 	if receipt := receipts[0]; receipt.Account != "personal" || receipt.FallbackAccount != "personal" ||
-		receipt.FailoverFrom != "work" || receipt.QuotaResetAt != "2026-09-23T14:30:00Z" || receipt.Reason != "sentinel" {
+		receipt.FailoverFrom != "work" || receipt.QuotaResetAt != "2026-09-23T14:30:00Z" || receipt.Reason != "sentinel" ||
+		len(receipt.FailoverHistory) != 1 || receipt.FailoverHistory[0].ContextState != continuationrelay.StateNotNeeded ||
+		receipt.FailoverHistory[0].DestinationSessionID != "fallback-session" {
 		t.Fatalf("failover receipt = %+v", receipt)
 	}
 }
@@ -335,6 +338,11 @@ printf '%s\n' '{"type":"turn.completed","usage":{"input_tokens":1,"output_tokens
 	}
 	if receipt.FailoverHistory[0].ToModel != "smaller" || receipt.FailoverHistory[1].ToAccount != "personal" {
 		t.Fatalf("ordered transitions = %+v", receipt.FailoverHistory)
+	}
+	if receipt.FailoverHistory[1].ContextPolicy != continuationrelay.PolicyTaskOnly ||
+		receipt.FailoverHistory[1].ContextState != continuationrelay.StateNotNeeded ||
+		receipt.FailoverHistory[1].DestinationSessionID != "chain-session" {
+		t.Fatalf("ordered relay evidence = %+v", receipt.FailoverHistory)
 	}
 }
 
@@ -406,10 +414,13 @@ func TestDeclaredFailoverRetriesOnceAndPersistsBeforeSpawn(t *testing.T) {
 		}
 	}
 	turn, state := withDeclaredFailover(row, makeTurn,
-		func(from, to roleRow, reset string) error {
+		func(from, to roleRow, reset string, transition agents.FailoverTransition) error {
 			persisted = true
 			if from.Account != "work" || to.Account != "personal" || reset != "2026-09-23T14:30:00Z" {
 				t.Fatalf("switch = %q -> %q reset %q", from.Account, to.Account, reset)
+			}
+			if transition.ContextPolicy != continuationrelay.PolicyTaskOnly || transition.ContextState != continuationrelay.StateNotNeeded {
+				t.Fatalf("turn-one relay = %+v", transition)
 			}
 			return nil
 		}, nil)
@@ -496,10 +507,13 @@ func TestFailoverMidRun(t *testing.T) {
 	}
 	switched := 0
 	turn, state := withDeclaredFailover(row, makeTurn,
-		func(from, to roleRow, _ string) error {
+		func(from, to roleRow, _ string, transition agents.FailoverTransition) error {
 			switched++
 			if from.Account != "work" || to.Account != "personal" {
 				t.Fatalf("switch = %q -> %q", from.Account, to.Account)
+			}
+			if transition.ContextState != continuationrelay.StateNotTransferred || transition.SourceSessionID != "turn-11-session" || transition.HandbackAfter == "" {
+				t.Fatalf("mid-run relay = %+v", transition)
 			}
 			return nil
 		}, func(msg string) { logs = append(logs, msg) })
@@ -511,6 +525,9 @@ func TestFailoverMidRun(t *testing.T) {
 	}
 	if switched != 1 || state.FailoverFrom != "work" || state.Account != "personal" {
 		t.Fatalf("switch not recorded: switched=%d state=%+v", switched, state)
+	}
+	if len(state.History) != 1 || state.History[0].DestinationSessionID != "fresh-session" {
+		t.Fatalf("destination session not finalized: %+v", state.History)
 	}
 	if got := strings.Join(calls, ","); got != "work,personal" {
 		t.Fatalf("calls = %s", got)

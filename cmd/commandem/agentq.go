@@ -191,10 +191,11 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 						active.Model, r.Effort, task, resume, active.Account, active.accountHome)
 				}
 			},
-			func(from, fallback roleRow, resetAt string) error {
+			func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 				r.Account = fallback.Account
 				r.FailoverFrom = from.Account
 				r.QuotaResetAt = resetAt
+				r.FailoverHistory = append(r.FailoverHistory, transition)
 				return store.PutRun(r)
 			},
 			func(message string) { fmt.Fprintf(os.Stderr, "commandem: run %s: %s\n", r.RunID, message) })
@@ -202,6 +203,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		r.Account = failover.Account
 		r.FailoverFrom = failover.FailoverFrom
 		r.QuotaResetAt = firstNonEmpty(r.QuotaResetAt, failover.QuotaResetAt)
+		r.FailoverHistory = finalizeFailoverHistory(r.FailoverHistory, failover.History)
 	}
 	var gateResult *gatecontract.GateResult
 	gateFailureReason := ""
@@ -241,7 +243,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		_ = store.PutRun(r) // best-effort; execute error returned below
 		_ = agents.AppendReceipt(agents.Receipt{
 			Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
-			FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
+			FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 			Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 			Agent: r.Agent, Effort: r.Effort,
 			Reason: r.Reason, CostUSD: cost, RunID: r.RunID, SessionID: sessionID,
@@ -258,7 +260,7 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	}
 	return agents.AppendReceipt(agents.Receipt{
 		Role: r.Role, Account: r.Account, FallbackAccount: r.FallbackAccount,
-		FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
+		FailoverFrom: r.FailoverFrom, FailoverHistory: r.FailoverHistory, QuotaResetAt: r.QuotaResetAt,
 		Project: cfg.Name, Task: r.Task, Kind: "runner", Model: r.Model,
 		Agent: r.Agent, Effort: r.Effort,
 		Reason: "done", CostUSD: cost, RunID: r.RunID, SessionID: sessionID,

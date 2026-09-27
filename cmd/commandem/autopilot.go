@@ -719,7 +719,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 			}, logFailover)
 	} else {
 		turn, failover = withDeclaredFailover(turnBinding, makeRoleTurn,
-			func(_, fallback roleRow, resetAt string) error {
+			func(_, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 				if rec == nil || agentStore == nil {
 					return fmt.Errorf("queue record unavailable")
 				}
@@ -727,6 +727,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 				rec.FallbackAccount = binding.FallbackAccount
 				rec.FailoverFrom = binding.Account
 				rec.QuotaResetAt = resetAt
+				rec.FailoverHistory = append(rec.FailoverHistory, transition)
 				return agentStore.PutRun(rec)
 			}, logFailover)
 	}

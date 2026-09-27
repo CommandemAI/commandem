@@ -429,8 +429,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 				}, logFailover)
 		} else {
 			turn, failover = withDeclaredFailover(turnBinding, makeTurn,
-				func(_, fallback roleRow, resetAt string) error {
+				func(_, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 					rec.Account, rec.FailoverFrom, rec.QuotaResetAt = fallback.Account, binding.Account, resetAt
+					rec.FailoverHistory = append(rec.FailoverHistory, transition)
 					return runStore.PutRun(rec)
 				}, logFailover)
 		}
@@ -471,6 +472,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		out := autopilot.Run(ctx, autopilot.Config{
 			Goal: workerGoal, MaxTurns: maxTurns, MaxBudgetUSD: maxBudget,
 		}, turn, hooks)
+		if rec != nil {
+			rec.FailoverHistory = finalizeFailoverHistory(rec.FailoverHistory, failover.History)
+		}
 		applyLimitOutcome(rec, out.Err, limitRule)
 		var readOnlyDivergence []string
 		if readOnly {
@@ -1081,10 +1085,11 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 					}, logFailover)
 			} else {
 				turn, failover = withDeclaredFailover(turnBinding, makeTurn,
-					func(_, fallback roleRow, resetAt string) error {
+					func(_, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
 						rec.Account = fallback.Account
 						rec.FailoverFrom = binding.Account
 						rec.QuotaResetAt = resetAt
+						rec.FailoverHistory = append(rec.FailoverHistory, transition)
 						return runStore.PutRun(rec)
 					}, logFailover)
 			}
@@ -1153,6 +1158,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			out := autopilot.Run(ctx, autopilot.Config{
 				Goal: workerGoal, MaxTurns: o.maxTurns, MaxBudgetUSD: o.maxBudget,
 			}, turn, hooks)
+			if rec != nil {
+				rec.FailoverHistory = finalizeFailoverHistory(rec.FailoverHistory, failover.History)
+			}
 			applyLimitOutcome(rec, out.Err, limitRule)
 			var readOnlyDivergence []string
 			if o.readOnly {

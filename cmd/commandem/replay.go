@@ -255,6 +255,26 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	if out.Run.LimitAction != "" {
 		add(replayEvent{ID: "run:" + runID + ":limit", TS: out.Run.StartedAt, Source: "agents", Kind: "limit", Actor: "commandem", Parent: "run:" + runID + ":started", Grade: "observed", Relation: "authorized-effect", Summary: "quota action " + out.Run.LimitAction + " from " + out.Run.LimitRuleSource, Detail: map[string]any{"window": out.Run.QuotaWindow, "reset_at": out.Run.QuotaResetAt, "rule_revision": out.Run.LimitRuleRevision}})
 	}
+	for i, transition := range out.Run.FailoverHistory {
+		detail := map[string]any{"from_agent": transition.FromAgent, "from_account": transition.FromAccount,
+			"from_model": transition.FromModel, "to_agent": transition.ToAgent, "to_account": transition.ToAccount,
+			"to_model": transition.ToModel, "reason": transition.Reason, "relay_id": transition.RelayID,
+			"source_session_id": transition.SourceSessionID, "destination_session_id": transition.DestinationSessionID,
+			"context_policy": transition.ContextPolicy, "context_state": transition.ContextState,
+			"context_reason": transition.ContextReason, "handback_after": transition.HandbackAfter,
+			"handback_state": transition.HandbackState}
+		summary := "identity failover " + transition.FromAgent + "/" + transition.FromAccount + " -> " + transition.ToAgent + "/" + transition.ToAccount
+		if transition.ContextState == "not_transferred" {
+			summary += "; source session context not transferred"
+		}
+		add(replayEvent{ID: fmt.Sprintf("run:%s:quota-relay:%d", runID, i+1), Source: "agents",
+			Kind: "quota_relay", Actor: "commandem", Parent: "run:" + runID + ":started",
+			Grade: "observed", Relation: "structural", Summary: summary, Detail: detail})
+		if transition.ContextState == "" {
+			out.Limits = append(out.Limits, replayLimit{Code: "failover_context_unknown",
+				Detail: "this failover predates durable quota-relay context evidence"})
+		}
+	}
 
 	receipts, receiptErr := agents.RecentReceipts(500)
 	receiptStart := time.Now()
