@@ -1,0 +1,220 @@
+# Mission 602: Make interactive reliability and product value measurable
+
+Status: proposed plan. This document is the editable design body for the Mission.
+
+## Trigger
+
+The Matrix routing plan exposed one narrow measurement gap: suggestion surfaces
+have no complete eligible-to-sent funnel. A wider audit found the same pattern in
+several interactive subsystems. Commandem records unattended execution, receipts,
+policy, context manifests, automations, auto-continue outcomes, and experiments
+well, while many user-facing paths are represented only by transient view state,
+free-form diagnostic logs, or the final result.
+
+This matters for release decisions. A pairing attempt that ends in “pairing
+failed,” an approval that disappears, or a chat that eventually recovers can look
+successful in final state even when the interaction was slow or confusing. We
+need enough local evidence to reproduce those failures and measure whether fixes
+help, without collecting prompt content or inventing a remote analytics service.
+
+## Evidence audit
+
+| Surface | Evidence today | Missing decision evidence | Priority |
+| --- | --- | --- | --- |
+| Unattended runs and receipts | Run state, receipt, policy, context, cost, gate, and Replay records | No new generic store needed | Covered |
+| Automations | Revisioned evaluation/effect history with outcome and error | Later: evaluator latency and duplicate/missed firing checks, only if field evidence asks for them | Covered |
+| Auto-continue | Bounded `autocontinue_outcomes.jsonl` with source, decision, result, tool use, and duration | No duplicate instrumentation | Covered |
+| Matrix transitions and suggestions | Mission 600 defines stage timings, transition manifests, and a suggestion funnel | Implement Mission 600 contract; do not redefine it here | In progress |
+| Interactive chat turns | Free-form `chat_events.log`, optional switch timing, provider transcripts | Stable turn identity; queued/sent/ready/first-output/final timing; held/retried/dropped outcome; provider/account/model attribution; reconnect and history-reconciliation outcome | P0 |
+| Approvals | Pending registry stores request metadata; resolved cards are removed; policy logs cover some automatic decisions | Request-to-decision latency, decision source, allow/deny/timeout, selected duration/scope, grant reuse, repeated-prompt rate | P0 |
+| Mobile | Server endpoints and on-device OSLog; manual physical-device test notes | Pair attempt outcome/reason, reachability/reconnect, refresh latency, message send/result, approval visible-to-decision timing, client-perceived timeout | P0 |
+| Notifications and board attention | Shared current-state store and read/dismiss mutations | Delivered/opened/actioned/dismissed/expired funnel, time to action, stale/duplicate notification rate, originating evidence identity | P1 |
+| Voice | OSLog for authorization/start/transcript/error | Start-to-final latency, no-speech/error/fallback, wake phrase match, preview-to-confirm/cancel, execution outcome, TTS completion/cancel | P1 |
+| App responsiveness | Strong incident diagnostics (`render_storms.log`, pane breadcrumbs, switch timing) | Release/build attribution, launch-to-usable, pane-load latency, sustained CPU/memory pressure, termination/crash/recovery outcome | P1 |
+| Plan, Week, and roadmap | Durable mutations, run links, and rollback behavior | Commitment carryover, planned-to-started-to-done transitions, estimate/elapsed calibration, block duration, reprioritization churn | P2, validate first |
+
+The audit is based on repository contracts and source inspection, not production
+population statistics. It proves that fields are absent or non-durable; it does
+not estimate how often users encounter each problem.
+
+## Boundary: extend Replay, do not build another analytics product
+
+Mission 527 already defines an additive causal projection over source records.
+This Mission adds the missing interactive source records and a small inspection
+surface; Replay remains the normalized read model. Existing stores stay
+canonical for run receipts, policy, automations, quota, context, and Matrix.
+
+Use a versioned `InteractionEvent` envelope for the uncovered paths:
+
+- stable event ID and schema version;
+- event family, stage, outcome, failure class, and observed time;
+- stable project, session, turn, transition, approval, device, notification, or
+  Mission references when known;
+- provider, account-profile ID, model, effort, surface, and source when relevant;
+- wall-clock time for joins and monotonic elapsed milliseconds for latency;
+- parent event ID and attempt number for exact lifecycle reconstruction;
+- content-free sizes or coarse buckets where magnitude matters; and
+- producer, privacy mode, redaction state, and capture error.
+
+Producer-local journals may use separate files when multiple processes would
+otherwise append unsafely. Replay normalizes them by schema and identity. Do not
+force Swift, Go, and iOS into an unsafe multi-writer file merely to claim there is
+one store.
+
+## Event families
+
+### Chat turn lifecycle
+
+Record `eligible`, `queued`, `submitted`, `provider_ready`, `first_output`,
+`completed`, `held`, `retried`, `cancelled`, and `failed` with one stable turn ID.
+Capture queue wait, first-output latency, total duration, retry count, and the
+reason for a hold or failure. Attribute provider/account/model/effort from the
+actual route, not the picker label. A history reconciliation event records counts
+and outcome only; it never copies transcript text.
+
+Chat lifecycle hooks overlap the lane owned by Mission 571. Design and reader
+work may proceed independently, but writers in `CommandemChat.swift` or restart,
+transcript, session inventory, and pending-send code require an ownership
+announcement and review before implementation.
+
+### Approval lifecycle
+
+Record request, presentation, resolution, expiry, and grant reuse under the same
+confirmation ID. Resolution includes allow/deny/timeout, authenticated decision
+source (desktop chat, notification, mobile, policy, or provider), selected scope,
+and elapsed time. It does not persist tool arguments, diffs, reasons, or policy
+patterns; those remain in their existing protected sources. A registry removal
+must not erase the lifecycle measurement.
+
+Useful release metrics are median/p95 decision latency, timeout rate, repeated
+requests for the same content-free action class, and reuse rate by scope. They do
+not determine whether a user’s security choice was “correct.”
+
+### Mobile reliability
+
+Measure two perspectives because the server cannot infer the phone’s perceived
+outcome from a successful HTTP write:
+
+- Mac/server: pair preflight, pair exchange, authentication, endpoint duration,
+  response class, stream close, and approval delivery; and
+- iOS: scan/manual entry, pair result, reachability transition, refresh/send
+  result, response latency, approval presentation, tap, and confirmed receipt.
+
+The iOS journal stays on the device. A diagnostic export or paired-device sync of
+content-free rows is explicit and visible; failures before pairing must remain
+inspectable without a Mac connection. Device identity is a random local install
+ID, never an Apple ID, device name, network address, or hardware serial.
+
+### Notifications and voice
+
+Notifications record lifecycle and action, joined to the originating stable
+evidence ID. Clearing a row is an outcome distinct from opening or acting. Voice
+records authorization state, recognition timing/result class, wake-phrase match,
+preview decision, command execution result, and playback result. Never record raw
+audio, transcript text, spoken command text, or notification body.
+
+### App responsiveness
+
+Keep the existing freeze instruments as the detailed incident source. Add a small
+release-attributed lifecycle for launch, first usable project, pane load/switch,
+resource-pressure episode, graceful termination, and recovery after abnormal
+termination. This lets us distinguish “eventually rendered” from a slow or
+crashing path and compare a fix across builds. Prefer MetricKit/signposts and
+existing bounded logs where they provide the field; do not poll CPU or memory on
+every frame.
+
+### Planning outcomes
+
+Do not instrument every edit. Start with a small opt-in research projection from
+already-durable roadmap transitions: committed, started, blocked, carried over,
+and done. Measure system usefulness at aggregate level, not individual worker
+productivity. Add mutation events only after a named product decision cannot be
+answered from the durable roadmap history.
+
+## Privacy and integrity contract
+
+- Local only by default. No vendor telemetry endpoint and no silent upload.
+- Incognito persists no interaction events. The UI and CLI disclose that gap.
+- Never store prompt, response, transcript, tool arguments, diff, file path,
+  notification body, audio, contact/account address, device name, or IP address.
+- Store stable random IDs or keyed digests where joins are necessary. Avoid a
+  digest of low-entropy sensitive text that can be guessed offline.
+- Files are mode 0600, corruption-tolerant, capped by lines and age, and expose
+  dropped/corrupt counts. Default proposal: 30 days and 20,000 rows per producer;
+  validate volume before freezing it.
+- Every event append is best-effort and must never block chat, approval, pairing,
+  notification, or voice behavior.
+- Lifecycle stages are idempotent by `(event_id, stage, attempt)` so retries do
+  not inflate denominators.
+- Eligibility and presentation denominators are required. Click-only metrics are
+  not evidence of adoption or value.
+
+## Metrics and claims
+
+The first local report should answer operational questions, not rank people or
+models:
+
+- Which interactive paths fail or time out, by release and failure class?
+- Where does latency accumulate: queue, provider readiness, first output,
+  decision, refresh, or reconnect?
+- Are approvals repeatedly asked after a broader grant should have applied?
+- Do mobile clients observe the same outcome the Mac recorded?
+- Are notifications opened, acted on, cleared, or merely left stale?
+- Do voice previews reach confirmed execution, and where do they fall out?
+- Which builds regress launch, pane readiness, resource pressure, or abnormal termination?
+- For Mission 600, are suggestions actually presented, inserted, edited, sent,
+  and rated, with cost and latency attached?
+
+Allowed claims describe observed transitions and latency. “A model is better,”
+“a suggestion caused task success,” or “a user is productive” requires a frozen
+experiment with a task outcome and control; these events alone cannot support it.
+
+## Delivery slices
+
+1. **Contract and inspector.** Define the envelope, privacy allowlist, retention,
+   idempotent writer fixtures, and a read-only `commandem metrics --json` report
+   that exposes coverage and missing producers. Project it into Replay by stable
+   identity. Do not instrument a surface yet.
+2. **Release reliability.** Add approval and mobile lifecycles first, because
+   their current final states erase timing and source ambiguity. Verify with a
+   physical iPhone as well as deterministic fixtures.
+3. **Interactive turns.** Add provider-neutral chat lifecycle writers after the
+   Mission 571 owner reviews the hook points. Validate send-to-first-output,
+   held/retry, reconnect, and model/account attribution across Claude and Codex.
+4. **Product interaction.** Reuse Mission 600’s suggestion funnel, then add
+   notification, voice, and release-attributed responsiveness summaries. Do not
+   duplicate its event definitions or the existing freeze breadcrumb logs.
+5. **Planning study.** Derive the minimal Plan/Week report from roadmap history;
+   add new writes only for an unanswered decision.
+6. **Workspace integration.** Let Replay and Experiments filter these events,
+   compare release cohorts locally, and export a redacted diagnostic bundle.
+
+## Acceptance evidence
+
+- A deterministic fixture reconstructs each measured lifecycle from eligibility
+  or request through terminal outcome with no timestamp-only joins.
+- Incognito produces zero persistent rows; content canaries never appear in any
+  journal, report, Replay projection, or diagnostic export.
+- Duplicate callbacks and retries do not inflate attempts or completions.
+- Corrupt/truncated rows degrade to explicit missing-evidence counts and never
+  break the interaction being measured.
+- Approval evidence distinguishes a physical mobile tap, desktop decision,
+  policy decision, and timeout, and preserves request-to-decision latency after
+  the pending card is removed.
+- A physical iPhone check joins phone-observed send/approval outcomes to the Mac
+  server outcome and visibly reports disagreement.
+- Claude and Codex turns report the actual provider/account/model/effort and
+  send-to-first-output latency without reading transcript content.
+- Suggestion reporting includes eligible, presented, inserted, edited bucket,
+  sent, dismissed/abandoned, and rated denominators as defined by Mission 600.
+- Retention and file-mode tests pass; a volume soak demonstrates bounded disk and
+  negligible interaction latency overhead.
+
+## Explicit non-goals
+
+- Remote product analytics, advertising attribution, or employee surveillance.
+- A second general event store for runs already covered by Replay and receipts.
+- Raw interaction content or inferred sentiment.
+- Model/provider leaderboards without controlled task outcomes.
+- Instrumentation changes inside Claude’s active chat lifecycle lane without
+  coordination.
