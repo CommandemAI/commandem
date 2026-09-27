@@ -3868,6 +3868,10 @@ unit_kind = "task"
     text = "ACCEPTANCE CORRECTION 2026-09-26. The immediately preceding physical-approval comment is INVALID and must not be cited as an owner tap. Trigger: the owner asked which item to select after the card had already disappeared. Evidence: the fresh Codex request was emitted at 23:59:14Z and confirm_resolved arrived at 23:59:36Z without an observed phone action; internal/agents/codexapproval.go imposes a hard 20-second RPC timer. Mechanism: the native Codex app-server turn timed out and failed closed, which produces the same registry removal, error tool_result, and provider denial wording as an explicit Deny. Effect: Mission 349 is reopened; no physical decision is claimed. Next: make interactive approval wait use an explicit longer decision deadline without weakening noninteractive RPC failure bounds, then repeat with an observed owner tap and auditable decision-source evidence."
     at = "2026-09-27T00:04:02Z"
 
+  [[mission.comment]]
+    text = "CODEX PHONE-DEADLINE FIX LANDED 2026-09-26 (13a84642). Trigger: the first apparent phone Deny resolved before the owner found the card. Evidence: Codex requestApproval cleared after about 22 seconds while Commandem's own human deadline was five minutes; generated app-server 0.157.0 schemas expose thread/increment_elicitation and thread/decrement_elicitation specifically to pause timeout accounting during external approval. Mechanism: Commandem initialized experimentalApi=false and never bracketed its out-of-band shared-inbox wait, so Codex's provider deadline won first. Change: advertise the supported capability, increment before publishing a human card, decrement after its decision, preserve nested pending counts, and label decisions as chat versus authenticated shared inbox. Effect: a live gpt-6-luna request remained pending after 26 seconds and resolved through the shared inbox after 2m24s; full Go, vet, and focused race pass. The received decision was Allow and the harmless HEAD request returned HTTP 200. Confidence: deadline and decision-source mechanism proven. Mission stays OPEN until the owner confirms which phone control produced that Allow or completes an explicitly observed Deny."
+    at = "2026-09-27T00:16:00Z"
+
 [[mission]]
   id = "m-b188cdda"
   title = "Chat content escape hatches: clickable file links + system share"
@@ -5100,6 +5104,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "CORRECTION 2026-09-26: the preceding claimed physical approval pass was a 20-second Codex app-server timeout, not an owner Deny. Mission 349 has been reopened and the approval portion of pair-once acceptance remains unproven. The implementation bridge tests remain valid; only the physical acceptance claim is retracted."
     at = "2026-09-27T00:04:02Z"
+
+  [[mission.comment]]
+    text = "CODEX EXTERNAL-APPROVAL DEADLINE FIX 2026-09-26 (13a84642). Mobile Review cards now pause Codex app-server timeout accounting with the current protocol's elicitation counter and resume it after resolution. A live card survived beyond the prior 20-second failure point and later resolved from the shared inbox. Mission 435 remains open for physical cancellation, run-diff, and an unambiguous owner-button acceptance record."
+    at = "2026-09-27T00:16:00Z"
 
 [[mission]]
   id = "m-c1187f84"
