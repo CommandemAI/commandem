@@ -77,8 +77,54 @@ enum AppUpdateWatch {
     /// installs. Calling this when the window activates makes the answer
     /// cheap and repeatable: one stat, and the user finds out the next time
     /// they look at the app rather than never.
+    /// The durable failure record the post-commit hook copies to
+    /// <support>/hook_build_failed when a background app build dies (and
+    /// removes on the next success). The key=value header up to "---";
+    /// the build-log tail below it is for humans.
+    struct HookBuildFailure: Equatable {
+        var sha = ""
+        var at = ""
+        var reason = ""
+        var log = ""
+        var shortSHA: String { String(sha.prefix(8)) }
+    }
+
+    static var hookBuildFailurePath: String {
+        ThemeStore.supportDir.appendingPathComponent("hook_build_failed").path
+    }
+
+    /// Pure; unit-tested. nil for an empty/unparseable file (no sha).
+    static func parseHookBuildFailure(_ text: String) -> HookBuildFailure? {
+        var f = HookBuildFailure()
+        for line in text.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.trimmingCharacters(in: .whitespaces) == "---" { break }
+            guard let eq = line.firstIndex(of: "=") else { continue }
+            let k = line[..<eq].trimmingCharacters(in: .whitespaces)
+            let v = line[line.index(after: eq)...].trimmingCharacters(in: .whitespaces)
+            switch k {
+            case "sha": f.sha = v
+            case "at": f.at = v
+            case "reason": f.reason = v
+            case "log": f.log = v
+            default: break
+            }
+        }
+        return f.sha.isEmpty ? nil : f
+    }
+
+    /// One small read, off any render path (called on activate + at start).
+    @MainActor
+    static func recheckHookBuild(_ model: CommandemModel) {
+        let current = (try? String(contentsOfFile: hookBuildFailurePath, encoding: .utf8))
+            .flatMap(parseHookBuildFailure)
+        guard current != model.hookBuildFailure else { return }
+        if let current { note("hook build FAILED at \(current.shortSHA): \(current.reason)") }
+        model.hookBuildFailure = current
+    }
+
     @MainActor
     static func recheck(_ model: CommandemModel) {
+        recheckHookBuild(model)
         let launched = ProcessInfo.processInfo.systemUptime
         _ = launched  // (uptime unused; kept for future logging)
         guard let installed = AppRelaunch.installedBuildDate(),
