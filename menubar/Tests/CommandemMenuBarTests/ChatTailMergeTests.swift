@@ -93,3 +93,54 @@ final class ChatContinueRestartTests: XCTestCase {
         XCTAssertEqual(c.messages.map(\.text), ["rew0", "rew1", "rew2"])
     }
 }
+
+// 2026-09-27 field report ("strange chat jumps"): chat_events.log showed
+// KEPT-ON-CONTINUE settle at shown=88, then the very next open logged
+// shown=147 for the SAME generation with only replay=19 visible at reconcile
+// time -- ~59 more "historical" rows kept trickling in from the resumed
+// CLI's replay stream AFTER `ready` had already declared the on-screen
+// transcript authoritative, and the next live event's flushHistory() blind-
+// appended that stale tail onto the settled transcript. A KEPT-ON-CONTINUE
+// preview is by definition the full transcript for that restart, so any
+// "historical" row arriving after that decision can only be a duplicate.
+@MainActor
+final class ChatLateHistoricalReplayTests: XCTestCase {
+    typealias M = CommandemChat.ChatMessage
+    private func rows(_ n: Int, _ p: String) -> [M] {
+        (0..<n).map { M(role: $0 % 2 == 0 ? "user" : "assistant", text: "\(p)\($0)") }
+    }
+
+    func testLateHistoricalRowsAfterKeptOnContinueAreDropped() {
+        let c = CommandemChat()
+        c.testSetMessages(rows(88, "live"))
+        c.setSessionIDForTesting("sess-live")
+        c.testPrepareForStart(resume: "sess-live", fork: false)  // arms continuingLiveSession
+        c.setSessionIDForTesting("sess-reported-new")
+        c.setHistoryBufferForTesting(rows(19, "tail"))           // short, non-overlapping replay
+        c.reconcileHistoryForTesting()                            // -> KEPT-ON-CONTINUE branch
+        XCTAssertEqual(c.messages.count, 88, "settle keeps exactly the preview, no more")
+
+        // The resumed CLI keeps streaming "historical: true" rows past ready --
+        // exactly what the field trace showed. Each must be dropped outright,
+        // never buffered for a later flushHistory() to smuggle onto messages.
+        for i in 0..<59 { c.testAppendHistorical(M(role: "user", text: "late-dup-\(i)")) }
+        XCTAssertEqual(c.testHistoryBufferCount, 0, "late historical rows must never reach the buffer")
+        XCTAssertEqual(c.messages.count, 88, "the settled transcript must never grow from stale replay")
+    }
+
+    func testANewRestartStillReplaysNormallyAfterAPriorKeptOnContinue() {
+        // discardLateHistoricalReplay must not leak into the NEXT generation:
+        // a fresh restart earns a fresh replay.
+        let c = CommandemChat()
+        c.testSetMessages(rows(10, "live"))
+        c.setSessionIDForTesting("sess-live")
+        c.testPrepareForStart(resume: "sess-live", fork: false)
+        c.setSessionIDForTesting("sess-reported-new")
+        c.setHistoryBufferForTesting(rows(2, "tail"))
+        c.reconcileHistoryForTesting()  // settles into KEPT-ON-CONTINUE once
+
+        c.testPrepareForStart(resume: nil, fork: false, project: "other-proj") // a genuinely fresh start
+        c.testAppendHistorical(M(role: "user", text: "fresh-replay-row"))
+        XCTAssertEqual(c.testHistoryBufferCount, 1, "a new generation must buffer replay normally")
+    }
+}

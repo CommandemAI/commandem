@@ -821,6 +821,27 @@ final class CommandemChat {
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
     private var historyBuffer: [ChatMessage] = []
+    // Field report 2026-09-27 ("strange chat jumps"): a KEPT-ON-CONTINUE
+    // restart (routeTierTurn's model/mode-switch restart of the SAME live
+    // session) declares the on-screen transcript authoritative the moment
+    // `ready` arrives and discards historyBuffer -- but the resumed CLI's
+    // replay stream is not guaranteed to have fully landed by then (`ready`
+    // is a proxy-side signal, not a hard barrier on the replay). chat_events
+    // .log showed shown=147 against the msgs=88 recorded a moment earlier at
+    // restart, with only replay=19 visible at reconcile time: ~59 more
+    // "historical" rows kept trickling in AFTER reconcileHistory had already
+    // decided to keep the preview, and the very next live event's
+    // flushHistory() blind-appended that late tail onto the settled
+    // transcript -- a burst of already-shown history reappearing as if new,
+    // exactly what read as a "jump". Since a KEPT-ON-CONTINUE preview is BY
+    // DEFINITION the full authoritative transcript for this session, any
+    // "historical" row that arrives after that decision can only be a
+    // duplicate of something already on screen, never new content -- so it
+    // is dropped rather than buffered. Scoped to this one proven path (not
+    // MERGED/REPLACED, which have no such evidence): reset false on every
+    // restart in prepareTranscriptForStart, set true only in reconcile
+    // History's continuingLiveSession branch.
+    private var discardLateHistoricalReplay = false
     // BOUNDED REPLAY. A resumed session's ENTIRE transcript is replayed by
     // `claude --resume` (we can't ask it for fewer events), and holding all of
     // it -- a real 128MB / 193MB session is thousands of rows -- is what made a
@@ -867,7 +888,11 @@ final class CommandemChat {
     private var preloadedSID: String?
 
     // appendHistory buffers a replayed message under the retention bound.
+    // Dropped outright once a KEPT-ON-CONTINUE reconcile has already run (see
+    // discardLateHistoricalReplay): a late-arriving "historical" row past
+    // that point can only be a duplicate of the already-authoritative preview.
     private func appendHistory(_ m: ChatMessage) {
+        guard !discardLateHistoricalReplay else { return }
         historyBuffer.append(Self.boundHistorical(m))
         if historyBuffer.count > Self.maxRetainedHistory + Self.historyTrimSlack {
             historyBuffer.removeFirst(historyBuffer.count - Self.maxRetainedHistory)
@@ -3632,6 +3657,7 @@ final class CommandemChat {
         liveBuf.removeAll()
         sessionID = nil
         preloadedSID = nil
+        discardLateHistoricalReplay = false // fresh restart earns a fresh replay
         if keepAcrossRestart {
             // Arm the preload with the most truthful id for the INCOMING
             // replay: the explicit resume target, else the prior session id (an
@@ -3738,6 +3764,7 @@ final class CommandemChat {
                 ChatTrace.note("KEPT-ON-CONTINUE \(traceProject) shown=\(messages.count) replay=\(historyBuffer.count) sameSession=\(sessionID == sid) via=\(lastStartCaller)")
                 historyBuffer.removeAll()
                 continuingLiveSession = false
+                discardLateHistoricalReplay = true // any further "historical" rows this generation are stale duplicates
                 return
             } else {
                 NSLog("commandem-chat: transcript replaced for %@ (replay mismatch: preload %d msgs vs replay %d)",
@@ -3859,6 +3886,10 @@ final class CommandemChat {
             messages[i].toolImages = images
             return
         }
+        // A historical orphan result with no home this late is the same
+        // stale-duplicate case appendHistory guards against; drop it rather
+        // than start a new historyBuffer row after the transcript settled.
+        if historical, discardLateHistoricalReplay { return }
         let orphan = ChatMessage(
             role: "tool", text: "", historical: historical,
             toolID: id, toolName: "result",
@@ -4479,6 +4510,11 @@ extension CommandemChat {
     /// pause-for-quit persistence tests need a held queue without driving a
     /// real quota-hold episode end to end.
     func testSetHeldSends(_ items: [HeldSend]) { heldSends = items }
+    /// Drives the exact call a "historical: true" stream event makes --
+    /// the seam for pinning discardLateHistoricalReplay without needing a
+    /// real stream-json event decoded off a fake process.
+    func testAppendHistorical(_ m: ChatMessage) { appendHistory(m) }
+    var testHistoryBufferCount: Int { historyBuffer.count }
     /// Observes every `messages` assignment, so a test can prove the array
     /// never transits through empty during a replacement.
     func testObserveMessages(_ cb: @escaping ([ChatMessage]) -> Void) {
