@@ -477,11 +477,12 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		}
 		timeout = 90 * time.Second
 	}
-	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, timeout); err != nil {
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, "web approval API", timeout); err != nil {
 		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
 		return
 	}
-	writeJSON(w, map[string]any{"ok": true, "id": e.ID})
+	fmt.Fprintf(os.Stderr, "commandem: web approval decision delivered decision=%s\n", d.Decision)
+	writeJSON(w, map[string]any{"ok": true, "id": e.ID, "decision": d.Decision})
 }
 
 // readTranscriptMessages parses a Claude session .jsonl into user/assistant

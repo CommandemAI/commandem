@@ -340,9 +340,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				} else if d.Decision != "deny" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported approval decision was denied."})
 				}
-				source := "the chat"
-				if d.shared {
-					source = "the shared approval inbox"
+				source := "chat"
+				if d.source != "" {
+					source = d.source
 				}
 				if d.Decision == "allow" && decision == "accept" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval allowed from " + source + "."})

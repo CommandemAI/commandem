@@ -392,6 +392,11 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				if turnCtx.Err() != nil {
 					err = fmt.Errorf("%s: turn interrupted; the conversation is retained", agent.Name())
 				}
+				// Registry teardown is part of turn completion. Close before the
+				// buffered completion becomes visible, otherwise the owner can
+				// return (and tests can remove their support dir) while the bridge
+				// is still unlinking its approval entry.
+				bridge.close()
 				done <- completion{sid: next, err: err, terminal: terminal, roadmapRef: roadmapRef}
 			}(msg.RoadmapRef, msg.Text, seq, approvalBridge)
 		}

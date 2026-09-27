@@ -207,9 +207,9 @@ func TestCodexApprovalAllowDenyFileAndStaleReply(t *testing.T) {
 			if kind == "deny" {
 				want = "decision=decline"
 			}
-			operatorNotice := "Codex approval allowed from the chat."
+			operatorNotice := "Codex approval allowed from chat."
 			if kind == "deny" {
-				operatorNotice = "Codex approval denied from the chat."
+				operatorNotice = "Codex approval denied from chat."
 			}
 			if !strings.Contains(joined, want) || !strings.Contains(joined, "did not match") || !strings.Contains(joined, "confirm_resolved") || !strings.Contains(joined, operatorNotice) || thinking != 1 || !strings.Contains(joined, "fixture reasoning summary") {
 				t.Fatal(joined)
@@ -229,7 +229,7 @@ func TestCodexApprovalPausesProviderTimeoutForExternalDecision(t *testing.T) {
 		approvalDecisions: decisions,
 	}, "owned-thread", "require-elicitation", func(e ChatEvent) {
 		if e.Event == "confirm" {
-			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", shared: true}
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", source: "web approval API"}
 		}
 		if e.Event == "message" {
 			answer = e.Text
@@ -354,7 +354,7 @@ func TestCodexApprovalSharedRegistryDecisionResolvesEverySurface(t *testing.T) {
 		case "message":
 			sawDecline = strings.Contains(event.Text, "decision=decline")
 		case "notice":
-			sawSharedSource = strings.Contains(event.Text, "denied from the shared approval inbox")
+			sawSharedSource = strings.Contains(event.Text, "denied from web approval API")
 		case "result":
 			sawResult = true
 		}
@@ -473,6 +473,7 @@ func attemptProviderDecision(t *testing.T, entry approvals.Entry, decision, nonc
 	_ = conn.SetDeadline(time.Now().Add(time.Second))
 	request := map[string]string{
 		"type": "decision", "id": entry.ID, "decision": decision, "nonce": nonce,
+		"source": "web approval API",
 	}
 	if err := json.NewEncoder(conn).Encode(request); err != nil {
 		t.Fatal(err)

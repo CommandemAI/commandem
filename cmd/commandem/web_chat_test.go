@@ -859,11 +859,14 @@ func TestWebApprovalsInboxAndStaleDecision(t *testing.T) {
 	if w.Code != http.StatusOK {
 		t.Fatalf("approval decision = %d: %s", w.Code, w.Body.String())
 	}
+	if body := w.Body.String(); !strings.Contains(body, `"decision":"allow"`) {
+		t.Fatalf("approval response did not echo accepted decision: %s", body)
+	}
 	select {
 	case msg := <-received:
 		if msg["id"] != "mobile-a1" || msg["decision"] != "allow" ||
 			msg["nonce"] != "server-only-nonce" || msg["scope"] != "global" ||
-			msg["pattern"] != "go test" {
+			msg["pattern"] != "go test" || msg["source"] != "web approval API" {
 			t.Fatalf("delivered decision = %#v", msg)
 		}
 	case <-time.After(2 * time.Second):

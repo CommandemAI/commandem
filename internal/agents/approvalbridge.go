@@ -155,7 +155,7 @@ func (b *providerApprovalBridge) handleDecision(conn net.Conn) {
 		return
 	}
 	var request struct {
-		Type, ID, Decision, Reason, Nonce, Scope, Pattern string
+		Type, ID, Decision, Reason, Nonce, Scope, Pattern, Source string
 	}
 	ok := json.Unmarshal(line, &request) == nil && request.Type == "decision" &&
 		(request.Decision == "allow" || request.Decision == "deny")
@@ -169,7 +169,7 @@ func (b *providerApprovalBridge) handleDecision(conn net.Conn) {
 	}
 	if ok {
 		decision := decisionLine{ConfirmID: request.ID, Decision: request.Decision,
-			Reason: request.Reason, Scope: request.Scope, Pattern: request.Pattern, shared: true}
+			Reason: request.Reason, Scope: request.Scope, Pattern: request.Pattern, source: request.Source}
 		select {
 		case b.decisions <- decision:
 		default:
