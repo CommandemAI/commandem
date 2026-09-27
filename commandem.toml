@@ -3872,6 +3872,10 @@ unit_kind = "task"
     text = "CODEX PHONE-DEADLINE FIX LANDED 2026-09-26 (13a84642). Trigger: the first apparent phone Deny resolved before the owner found the card. Evidence: Codex requestApproval cleared after about 22 seconds while Commandem's own human deadline was five minutes; generated app-server 0.157.0 schemas expose thread/increment_elicitation and thread/decrement_elicitation specifically to pause timeout accounting during external approval. Mechanism: Commandem initialized experimentalApi=false and never bracketed its out-of-band shared-inbox wait, so Codex's provider deadline won first. Change: advertise the supported capability, increment before publishing a human card, decrement after its decision, preserve nested pending counts, and label decisions as chat versus authenticated shared inbox. Effect: a live gpt-6-luna request remained pending after 26 seconds and resolved through the shared inbox after 2m24s; full Go, vet, and focused race pass. The received decision was Allow and the harmless HEAD request returned HTTP 200. Confidence: deadline and decision-source mechanism proven. Mission stays OPEN until the owner confirms which phone control produced that Allow or completes an explicitly observed Deny."
     at = "2026-09-27T00:16:00Z"
 
+  [[mission.comment]]
+    text = "PHYSICAL DENY MISMATCH + SELF-VERIFYING FIX 2026-09-26 (9db32335). Trigger: the owner explicitly tapped Deny on the signed iPhone. Evidence: the authenticated web endpoint logged decision=allow and the live Codex provider reported Allow from the web approval API, proving the request arrived before any timeout and excluding the registry bridge and provider transport. Mechanism is narrowed to the installed phone control/request path; the current source mapping itself is correct, so the older signed build cannot provide causal feedback about what the Mac accepted. Change: Deny and Allow now have separate full-width hit regions, the API returns the server-accepted decision, contradictory receipts fail visibly, and Review shows a server-confirmed Denied from this phone or Allowed from this phone banner. Effect: 54 iOS logic tests and the full iPhone 16 simulator scheme pass; the new UI test verifies nonoverlapping hittable controls, taps Deny, receives the Denied receipt, and removes the card. Confidence: current code and simulator contract proven. Mission remains OPEN until a newly signed build is installed and the owner-tapped Deny is observed as deny in the server trace and provider resolution."
+    at = "2026-09-27T00:40:11Z"
+
 [[mission]]
   id = "m-b188cdda"
   title = "Chat content escape hatches: clickable file links + system share"
@@ -5108,6 +5112,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "CODEX EXTERNAL-APPROVAL DEADLINE FIX 2026-09-26 (13a84642). Mobile Review cards now pause Codex app-server timeout accounting with the current protocol's elicitation counter and resume it after resolution. A live card survived beyond the prior 20-second failure point and later resolved from the shared inbox. Mission 435 remains open for physical cancellation, run-diff, and an unambiguous owner-button acceptance record."
     at = "2026-09-27T00:16:00Z"
+
+  [[mission.comment]]
+    text = "MOBILE DECISION FEEDBACK HARDENED 2026-09-26 (9db32335). A physical Deny tap from the older installed build reached the Mac as Allow. Exact endpoint and provider-source traces excluded timeout, registry, and Codex transport; the remaining installed-phone ambiguity had no causal UI feedback. The current app now separates the two button hit regions and shows the server-confirmed accepted decision, while rejecting a contradictory receipt. The 54 logic tests and full simulator scheme pass, including a rendered Deny hit-target/receipt test. Pair-once acceptance stays open for a signed current-build Deny retest plus the retained cancellation and real run-diff checks."
+    at = "2026-09-27T00:40:11Z"
 
 [[mission]]
   id = "m-c1187f84"
