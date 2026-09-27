@@ -118,6 +118,7 @@ commandem account --agent claude add work # isolated CLAUDE_CONFIG_DIR; Gemini p
 commandem account --agent gemini login work # native sign-in inside that profile's isolated GEMINI_CLI_HOME
 commandem chat <pat> --agent codex --account work # account selection also applies to Claude and Gemini chat/history
 commandem chat <pat> [--resume <id>]  # continue a prior session (History->Chat)
+commandem transition plan --json # resolve exact native resume vs reviewed Matrix bridge/handoff vs clean start before a pane/provider switch
 commandem chat <pat> --incognito # fresh Claude chat; no provider session persistence; Commandem artifacts purged on exit
 commandem sessions <pat>        # list Claude sessions; --view [--session ID] tails one
 commandem config <pat>          # list/--show a project's Claude config files
