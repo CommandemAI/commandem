@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/project"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 // nonAlnum matches every character Claude Code rewrites to '-' when it
@@ -309,9 +310,16 @@ type Session struct {
 func Sessions(workingDir string) ([]Session, error) { return SessionsAt("", workingDir) }
 
 func SessionsAt(configDir, workingDir string) ([]Session, error) {
+	return SessionsAtWithMetrics(configDir, workingDir, nil)
+}
+
+func SessionsAtWithMetrics(configDir, workingDir string, metrics *sessiongraph.InventoryMetrics) ([]Session, error) {
 	dir, ok := sessionDirAt(configDir, workingDir)
 	if !ok {
 		return nil, nil
+	}
+	if metrics != nil {
+		metrics.RootsScanned++
 	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -322,6 +330,9 @@ func SessionsAt(configDir, workingDir string) ([]Session, error) {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
+		if metrics != nil {
+			metrics.FilesScanned++
+		}
 		p := filepath.Join(dir, e.Name())
 		// Sidecar-cached: only a transcript whose (mtime, size) changed since
 		// the last invocation is actually re-parsed (see diskcache.go) -- the
@@ -330,7 +341,11 @@ func SessionsAt(configDir, workingDir string) ([]Session, error) {
 		if ierr != nil {
 			continue
 		}
+		featureStarted := time.Now()
 		s := summarizeCached(p, info.ModTime(), info.Size())
+		if metrics != nil {
+			metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+		}
 		// Skip abandoned transcripts: a chat proxy spawn that never
 		// received a user turn still leaves a <id>.jsonl with only a
 		// system/init line. It has no content to resume and pollutes

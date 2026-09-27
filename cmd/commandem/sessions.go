@@ -32,8 +32,11 @@ import (
 
 const maxGraphNodes = 500
 
-func buildSessionGraph(project string, data []sessiongraph.SessionData, branches []sessiongraph.Branch, featureHits, featureMisses int) sessiongraph.Graph {
+func buildSessionGraph(project string, data []sessiongraph.SessionData, branches []sessiongraph.Branch, stats *sessiongraph.BuildStats, featureHits, featureMisses int) sessiongraph.Graph {
 	started := time.Now()
+	if stats == nil {
+		stats = &sessiongraph.BuildStats{}
+	}
 	var embedFn func(string) ([]float32, error)
 	var cache *sessiongraph.EmbeddingCache
 	if memory.EmbedAvailable() {
@@ -45,16 +48,58 @@ func buildSessionGraph(project string, data []sessiongraph.SessionData, branches
 			})
 		}
 	}
+	graphStarted := time.Now()
 	g := sessiongraph.Generate(project, data, branches, embedFn)
+	stats.GraphUS = time.Since(graphStarted).Microseconds()
 	if cache != nil {
 		_ = cache.Save()
 	}
-	g.Stats = &sessiongraph.BuildStats{GenerationMS: time.Since(started).Milliseconds(), FeatureHits: featureHits, FeatureMisses: featureMisses}
+	g.Stats = stats
+	stats.GenerationMS = time.Since(started).Milliseconds()
+	stats.FeatureHits = featureHits
+	stats.FeatureMisses = featureMisses
 	if cache != nil {
 		g.Stats.EmbeddingHits = cache.Hits
 		g.Stats.EmbeddingMisses = cache.Misses
 	}
 	return g
+}
+
+// Session identity is provider/account/id. This census intentionally does not
+// remove duplicates: the instrumentation must leave current graph contents
+// unchanged while exposing repeated discovery through workbench aliases.
+func recordSessionIdentity(stats *sessiongraph.BuildStats, data []sessiongraph.SessionData) {
+	started := time.Now()
+	seen := make(map[string]struct{}, len(data))
+	for _, sd := range data {
+		seen[sd.Source+"\x00"+sd.Account+"\x00"+sd.ID] = struct{}{}
+	}
+	stats.SessionsFound = len(data)
+	stats.UniqueSessions = len(seen)
+	stats.DuplicateDiscoveries = len(data) - len(seen)
+	stats.DedupUS += time.Since(started).Microseconds()
+}
+
+// JSON cannot contain the elapsed time of its own encoding in one pass. Time
+// an identically shaped encoding, then write the final encoding with that
+// measured probe. The field is intentionally a probe, not stdout write time.
+func emitMatrixJSON(payload map[string]any, stats *sessiongraph.BuildStats) int {
+	started := time.Now()
+	if _, err := json.MarshalIndent(payload, "", "  "); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	stats.SerializationUS = time.Since(started).Microseconds()
+	b, err := json.MarshalIndent(payload, "", "  ")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if _, err := os.Stdout.Write(append(b, '\n')); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	return 0
 }
 
 // sessionProfiles returns every distinct configured state root for a provider.
@@ -85,22 +130,36 @@ func sessionProfiles(agent string) []agentaccount.Profile {
 // (claude + codex + gemini), tagged with Source and Project, with probe/canary
 // and one-shot fragments filtered. Returns the data and the skipped count.
 func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, int, int, int) {
+	return gatherSessionDataMeasured(cfg, nil)
+}
+
+func gatherSessionDataMeasured(cfg registry.ProjectConfig, stats *sessiongraph.BuildStats) ([]sessiongraph.SessionData, int, int, int) {
 	var data []sessiongraph.SessionData
 	skipped := 0
 	featureHits, featureMisses := 0, 0
+	cacheStarted := time.Now()
 	claudeCache := sessiongraph.LoadFeatureCache(support.Path("session_graph_claude_features.json"))
+	if stats != nil {
+		stats.FeaturesUS += time.Since(cacheStarted).Microseconds()
+	}
 	for _, profile := range sessionProfiles("claude") {
-		cs, _ := claude.SessionsAt(profile.Home, cfg.WorkingDir)
+		metrics := &sessiongraph.InventoryMetrics{}
+		started := time.Now()
+		cs, _ := claude.SessionsAtWithMetrics(profile.Home, cfg.WorkingDir, metrics)
+		found := 0
 		for _, s := range cs {
+			featureStarted := time.Now()
 			sd, _, cached := claudeCache.Get(s.Path, "claude-v2")
 			if !cached {
 				var perr error
 				sd, perr = sessiongraph.ParseSession(s.Path, s.ID)
 				if perr != nil {
+					metrics.FeatureUS += time.Since(featureStarted).Microseconds()
 					continue
 				}
 				claudeCache.Put(s.Path, "claude-v2", "", sd)
 			}
+			metrics.FeatureUS += time.Since(featureStarted).Microseconds()
 			if cached {
 				featureHits++
 			} else {
@@ -114,10 +173,15 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 			sd.Account = profile.Name
 			sd.Project = cfg.Name
 			data = append(data, sd)
+			found++
 		}
+		recordProfileStats(stats, "claude", profile.Name, time.Since(started), *metrics, found)
 	}
 	for _, profile := range sessionProfiles("codex") {
-		more, _ := codex.SessionsAt(profile.Home, cfg.WorkingDir)
+		metrics := &sessiongraph.InventoryMetrics{}
+		started := time.Now()
+		more, _ := codex.SessionsAtWithMetrics(profile.Home, cfg.WorkingDir, metrics)
+		found := 0
 		for _, sd := range more {
 			if sessiongraph.IsProbe(sd.Title) {
 				skipped++
@@ -131,10 +195,15 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 				featureMisses++
 			}
 			data = append(data, sd)
+			found++
 		}
+		recordProfileStats(stats, "codex", profile.Name, time.Since(started), *metrics, found)
 	}
 	for _, profile := range sessionProfiles("gemini") {
-		more, _ := gemini.SessionsAt(profile.Home, cfg.WorkingDir)
+		metrics := &sessiongraph.InventoryMetrics{}
+		started := time.Now()
+		more, _ := gemini.SessionsAtWithMetrics(profile.Home, cfg.WorkingDir, metrics)
+		found := 0
 		for _, sd := range more {
 			if sessiongraph.IsProbe(sd.Title) {
 				skipped++
@@ -148,10 +217,50 @@ func gatherSessionData(cfg registry.ProjectConfig) ([]sessiongraph.SessionData, 
 				featureMisses++
 			}
 			data = append(data, sd)
+			found++
+		}
+		recordProfileStats(stats, "gemini", profile.Name, time.Since(started), *metrics, found)
+	}
+	cacheStarted = time.Now()
+	_ = claudeCache.Save()
+	if stats != nil {
+		stats.FeaturesUS += time.Since(cacheStarted).Microseconds()
+	}
+	return data, skipped, featureHits, featureMisses
+}
+
+func recordProfileStats(stats *sessiongraph.BuildStats, provider, account string, elapsed time.Duration, metrics sessiongraph.InventoryMetrics, found int) {
+	if stats == nil {
+		return
+	}
+	featureUS := metrics.FeatureUS
+	wallUS := elapsed.Microseconds()
+	if featureUS > wallUS {
+		featureUS = wallUS // independently rounded subspans can exceed a tiny call
+	}
+	profile := sessiongraph.ProfileBuildStats{Provider: provider, Account: account,
+		InventoryUS: wallUS - featureUS, FeaturesUS: featureUS,
+		RootsScanned: metrics.RootsScanned, FilesScanned: metrics.FilesScanned, SessionsFound: found}
+	merged := false
+	for i := range stats.Profiles {
+		p := &stats.Profiles[i]
+		if p.Provider == provider && p.Account == account {
+			p.InventoryUS += profile.InventoryUS
+			p.FeaturesUS += profile.FeaturesUS
+			p.RootsScanned += profile.RootsScanned
+			p.FilesScanned += profile.FilesScanned
+			p.SessionsFound += profile.SessionsFound
+			merged = true
+			break
 		}
 	}
-	_ = claudeCache.Save()
-	return data, skipped, featureHits, featureMisses
+	if !merged {
+		stats.Profiles = append(stats.Profiles, profile)
+	}
+	stats.InventoryUS += profile.InventoryUS
+	stats.FeaturesUS += profile.FeaturesUS
+	stats.RootsScanned += profile.RootsScanned
+	stats.FilesScanned += profile.FilesScanned
 }
 
 // attachSessionEvidence joins the session inventory to Commandem-owned causal
@@ -303,7 +412,10 @@ func canonicalMatrixProjects(configs []registry.ProjectConfig) map[string]string
 
 func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	pipelineStarted := time.Now()
+	stats := &sessiongraph.BuildStats{}
+	registryStarted := time.Now()
 	configs, err := registry.Load()
+	stats.RegistryUS = time.Since(registryStarted).Microseconds()
 	if err != nil {
 		return sessiongraph.Graph{}, 0, false, err
 	}
@@ -312,7 +424,9 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	}
 
 	var data []sessiongraph.SessionData
+	dedupStarted := time.Now()
 	canonicalProjects := canonicalMatrixProjects(configs)
+	stats.DedupUS = time.Since(dedupStarted).Microseconds()
 	projectsWithSessions := map[string]bool{}
 	truncated := false
 	featureHits, featureMisses := 0, 0
@@ -323,7 +437,7 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 		}
 		config := configs[i]
 		config.Name = canonical
-		d, _, hits, misses := gatherSessionData(config)
+		d, _, hits, misses := gatherSessionDataMeasured(config, stats)
 		featureHits += hits
 		featureMisses += misses
 		if len(d) > 0 {
@@ -337,12 +451,17 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 		}
 	}
 
+	recordSessionIdentity(stats, data)
 	branches, _ := sessiongraph.Load()
-	g := buildSessionGraph("", data, branches, featureHits, featureMisses) // "" -> per-node project
+	g := buildSessionGraph("", data, branches, stats, featureHits, featureMisses) // "" -> per-node project
+	evidenceStarted := time.Now()
 	anchors, _ := sessiongraph.LoadAnchors()
 	sessiongraph.AttachRoadmapRefs(&g, anchors)
 	attachSessionEvidence(&g)
+	g.Stats.EvidenceUS = time.Since(evidenceStarted).Microseconds()
+	learningStarted := time.Now()
 	sessiongraph.ApplyActiveModel(&g)
+	g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
 	return g, len(projectsWithSessions), truncated, nil
 }
@@ -360,7 +479,7 @@ func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
 
 	switch {
 	case jsonOut:
-		return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats, "truncated": truncated})
+		return emitMatrixJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats, "truncated": truncated}, g.Stats)
 	case dot:
 		fmt.Print(sessiongraph.DOT(g))
 		return 0
@@ -601,7 +720,9 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	}
 	pattern := args[0]
 
+	registryStarted := time.Now()
 	configs, err := registry.Load()
+	registryUS := time.Since(registryStarted).Microseconds()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -668,17 +789,23 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	// edges (cosine over session summaries when an embed model is configured,
 	// else keyword overlap). text | dot | json.
 	if graph {
-		data, skipped, featureHits, featureMisses := gatherSessionData(*cfg)
+		stats := &sessiongraph.BuildStats{RegistryUS: registryUS}
+		data, skipped, featureHits, featureMisses := gatherSessionDataMeasured(*cfg, stats)
+		recordSessionIdentity(stats, data)
 		branches, _ := sessiongraph.Load()
-		g := buildSessionGraph(cfg.Name, data, branches, featureHits, featureMisses)
+		g := buildSessionGraph(cfg.Name, data, branches, stats, featureHits, featureMisses)
+		evidenceStarted := time.Now()
 		anchors, _ := sessiongraph.LoadAnchors()
 		sessiongraph.AttachRoadmapRefs(&g, anchors)
 		attachSessionEvidence(&g)
+		g.Stats.EvidenceUS = time.Since(evidenceStarted).Microseconds()
+		learningStarted := time.Now()
 		sessiongraph.ApplyActiveModel(&g)
+		g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 		g.Stats.DurationMS = time.Since(commandStarted).Milliseconds()
 		switch {
 		case jsonOut:
-			return emitJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats})
+			return emitMatrixJSON(map[string]any{"nodes": g.Nodes, "edges": g.Edges, "evidence_edges": g.Evidence, "build_stats": g.Stats}, g.Stats)
 		case dot:
 			fmt.Print(sessiongraph.DOT(g))
 		default:

@@ -125,16 +125,31 @@ func Sessions(workingDir string) ([]sessiongraph.SessionData, error) {
 }
 
 func SessionsAt(home, workingDir string) ([]sessiongraph.SessionData, error) {
+	return SessionsAtWithMetrics(home, workingDir, nil)
+}
+
+func SessionsAtWithMetrics(home, workingDir string, metrics *sessiongraph.InventoryMetrics) ([]sessiongraph.SessionData, error) {
 	root, ok := sessionsRootAt(home)
 	if !ok {
 		return nil, nil
 	}
+	if metrics != nil {
+		metrics.RootsScanned++
+	}
 	var out []sessiongraph.SessionData
+	featureStarted := time.Now()
 	cache := sessiongraph.LoadFeatureCache(support.Path("session_graph_codex_features.json"))
+	if metrics != nil {
+		metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+	}
 	_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
 			return nil
 		}
+		if metrics != nil {
+			metrics.FilesScanned++
+		}
+		featureStarted := time.Now()
 		sd, cwd, cached := cache.Get(path, "codex-v2")
 		ok := cached
 		if !cached {
@@ -143,13 +158,20 @@ func SessionsAt(home, workingDir string) ([]sessiongraph.SessionData, error) {
 				cache.Put(path, "codex-v2", cwd, sd)
 			}
 		}
+		if metrics != nil {
+			metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+		}
 		if ok && sameWorkingDir(cwd, workingDir) {
 			sd.CacheHit = cached
 			out = append(out, sd)
 		}
 		return nil
 	})
+	featureStarted = time.Now()
 	_ = cache.Save()
+	if metrics != nil {
+		metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+	}
 	return out, nil
 }
 

@@ -129,9 +129,16 @@ func Sessions(workingDir string) ([]sessiongraph.SessionData, error) {
 
 // SessionsAt reads graph-ready sessions from one explicit account root.
 func SessionsAt(profileHome, workingDir string) ([]sessiongraph.SessionData, error) {
+	return SessionsAtWithMetrics(profileHome, workingDir, nil)
+}
+
+func SessionsAtWithMetrics(profileHome, workingDir string, metrics *sessiongraph.InventoryMetrics) ([]sessiongraph.SessionData, error) {
 	root, ok := geminiHomeAt(profileHome)
 	if !ok {
 		return nil, nil
+	}
+	if metrics != nil {
+		metrics.RootsScanned++
 	}
 	proj := projectDir(root, workingDir)
 	if proj == "" {
@@ -143,12 +150,20 @@ func SessionsAt(profileHome, workingDir string) ([]sessiongraph.SessionData, err
 		return nil, nil
 	}
 	var out []sessiongraph.SessionData
+	featureStarted := time.Now()
 	cache := sessiongraph.LoadFeatureCache(support.Path("session_graph_gemini_features.json"))
+	if metrics != nil {
+		metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+	}
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasPrefix(e.Name(), "session-") || !strings.HasSuffix(e.Name(), ".jsonl") {
 			continue
 		}
+		if metrics != nil {
+			metrics.FilesScanned++
+		}
 		path := filepath.Join(chats, e.Name())
+		featureStarted := time.Now()
 		sd, _, cached := cache.Get(path, "gemini-v2")
 		ok := cached
 		if !cached {
@@ -157,12 +172,19 @@ func SessionsAt(profileHome, workingDir string) ([]sessiongraph.SessionData, err
 				cache.Put(path, "gemini-v2", "", sd)
 			}
 		}
+		if metrics != nil {
+			metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+		}
 		if ok {
 			sd.CacheHit = cached
 			out = append(out, sd)
 		}
 	}
+	featureStarted = time.Now()
 	_ = cache.Save()
+	if metrics != nil {
+		metrics.FeatureUS += time.Since(featureStarted).Microseconds()
+	}
 	return out, nil
 }
 

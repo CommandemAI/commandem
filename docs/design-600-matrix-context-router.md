@@ -197,6 +197,33 @@ learning application, and serialization. Report scanned roots/files and unique
 sessions so duplicate discovery is visible. Do not optimize a stage until the
 instrument attributes its cost.
 
+P0 instrumentation (2026-09-27): `scripts/measure-matrix-warm.sh 10` builds
+once, primes the feature caches, then prints warm wall and stage p50/p95 plus
+scan counts. JSON stage times are microseconds; `inventory_us` is provider
+reader wall time minus measured feature lookup/parse/cache I/O, while
+`features_us` includes that work for every project/profile visit. Profile
+entries aggregate repeated visits by provider and account. `roots_scanned`
+counts provider root visits and `files_scanned` counts transcript candidates,
+including repeated visits. `unique_sessions` is the distinct
+provider/account/session identity among graph inputs after the 500-node cap;
+`dedup_us` covers canonical project mapping and the identity census.
+`duplicate_discoveries` is a census only and does not alter the graph.
+`serialization_us` times an identically shaped JSON encoding immediately
+before the final emitted encoding, since an encoding cannot contain its own
+elapsed time in one pass. `duration_ms` keeps its pre-serialization meaning.
+
+Three warm samples in this sandbox gave wall p50/p95 11.445/12.123s for 274
+nodes, 218 edges, and 93 evidence edges. Stage p50 was 4.348ms registry,
+681.878ms inventory, 10.709s features, 46.473ms graph, 5.312ms evidence,
+0.007ms learning, and 0.462ms serialization probe. The last sample visited
+268 roots and 128421 transcript candidates for 274 unique graph sessions,
+with 1003 feature-cache hits and 4 misses. Repeated per-project traversal and
+cached feature lookup account for the observed cost; graph generation remains
+small. The live corpus changed between samples, and this sandbox is not the
+owner's earlier 2.95s measurement environment, so these timings are not a
+comparable regression result. P1 should use a stable corpus before judging
+latency improvement.
+
 ### P1 — persistent incremental inventory
 
 Build a local `MatrixIndex` keyed by provider-owned session identity and source
