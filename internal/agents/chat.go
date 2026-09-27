@@ -596,7 +596,7 @@ type decisionLine struct {
 	ConfirmID string `json:"confirm_id"`
 	Decision  string `json:"decision"` // "allow" | "deny"
 	Reason    string `json:"reason,omitempty"`
-	shared    bool   // delivered through the authenticated cross-process bridge
+	source    string // authenticated cross-process route; never accepted from chat JSON
 	// Always-allow (the no-dead-ends prompt): scope "session" | "project"
 	// | "global" with the pattern to allow. Session scope lives in the
 	// gate's memory; project/global write through `commandem policy add`
