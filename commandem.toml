@@ -9144,6 +9144,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Build a provider-account Matrix index with canonical project and workbench deduplication"
+    done = true
 
   [[mission.task]]
     title = "Define the provider-neutral TransitionPlan resolver and CLI JSON contract"
@@ -9178,6 +9179,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Slice 1 P0 landed in the durable Matrix workbench after review. Trigger/evidence: the alternate-account worker completed run 1790533226-b608c7edd61b, but its pristine-test guard restored the focused test it attempted, so the implementation initially had measurement output without a regression test. Change: retained additive per-stage/per-profile counters, added independent tests proving identity census does not mutate graph input, duplicates are counted by provider/account/session, profile timings aggregate, and rounded subspans cannot produce negative inventory; added the repeatable warm script. Effect: owner-environment three-run p50/p95 was 2.689/2.703s; p50 attribution was 2.096s feature work, 522ms inventory, 45ms graph, 5ms evidence, and 0.44ms serialization. The final run scanned 268 roots and 130396 candidates for 274 unique sessions, 1007 feature hits, 0 misses. go test ./..., go vet ./..., and go build ./... pass. Confidence: high that repeated provider/profile enumeration and feature lookup dominate current warm latency; exact graph stability remains unproven because the live corpus changed between samples, so P1 must freeze a corpus before optimizing."
     at = "2026-09-27T18:37:55Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 2 landed as 6fcef163. Trigger/evidence: the original warm Matrix path repeatedly traversed provider histories, exposed blank/stale risk during refresh, and could not safely distinguish identical native session IDs across provider Profiles. Mechanism/change: added an atomic 0600 provider/Profile-aware index and exact graph projection; validates recorded transcript CWDs against the registry, hashes deletion tombstones without paths/content, scopes lineage and evidence joins by provider/Profile, serves the exact cached projection before refreshing, and reports stale/refreshing causes instead of rendering an empty graph. Effect: on the owner corpus (231 safely attributable sessions), 10/10 no-change runs parsed zero transcripts; cached p95 was 19.0ms and warm no-change p95 was 417.9ms, within the <100ms and <750ms gates. Verification: full Go tests, vet, build, Linux CGO-disabled build, race suite, focused supported Swift tests, the full pre-commit Swift suite, and an independent reviewer LAND verdict all passed. Confidence/limit: high for indexed identity, privacy, and warm behavior; older Claude transcripts with no safely recorded CWD are deliberately excluded, and cold rebuild cost remains visible rather than claimed away."
+    at = "2026-09-27T20:51:29Z"
 
 [[mission]]
   id = "m-87a3f2a2"
