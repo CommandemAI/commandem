@@ -25,7 +25,8 @@ import (
 // backupExcludes lists filenames/patterns excluded from backups.
 // These are regenerated at runtime and would bloat the archive.
 var backupExcludes = map[string]bool{
-	"snapshot-cache.json": true,
+	"snapshot-cache.json":  true,
+	"matrix_index_v2.json": true,
 }
 
 func cmdBackup(cmd *cobra.Command, _ []string) int {

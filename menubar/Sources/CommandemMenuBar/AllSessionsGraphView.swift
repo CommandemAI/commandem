@@ -1,5 +1,12 @@
 import SwiftUI
 
+struct MatrixIndexStatusPresentation: Equatable {
+    let title: String
+    let systemImage: String
+    let warning: Bool
+    let help: String
+}
+
 // AllSessionsGraphView is the GLOBAL session graph: the combined map across
 // every project AND every agent (claude/codex/gemini), from
 // `commandem sessions --graph --all --json`. Its payoff is the cross-PROJECT
@@ -7,6 +14,11 @@ import SwiftUI
 // per-project graph can't show. Pure renderer (shells the CLI, draws the
 // result); clicking a connection jumps the main window to that project.
 struct AllSessionsGraphView: View {
+    static let cachedLoadArguments = ["sessions", "--graph", "--all", "--cached", "--json"]
+    static let refreshLoadArguments = ["sessions", "--graph", "--all", "--json"]
+    static func loadArguments(force: Bool) -> [[String]] {
+        force ? [refreshLoadArguments] : [cachedLoadArguments, refreshLoadArguments]
+    }
     var commandemPath: String?
     var onSelectProject: (String) -> Void
     var onOpenSession: (SessionGraphNode) -> Void
@@ -169,6 +181,13 @@ struct AllSessionsGraphView: View {
                                 (stats.feature_cache_hits ?? 0) + stats.embedding_cache_hits))
                         .font(.caption2.monospacedDigit()).foregroundStyle(.tertiary)
                         .help("End-to-end Matrix build duration and reused local session features/embeddings")
+                    if let state = stats.index_state, state != "fresh" {
+                        let presentation = Self.indexStatusPresentation(stats)
+                        Label(presentation.title, systemImage: presentation.systemImage)
+                            .font(.caption2)
+                            .foregroundStyle(presentation.warning ? .orange : .secondary)
+                            .help(presentation.help)
+                    }
                 }
                 if let learningMessage {
                     Text(learningMessage).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
@@ -362,19 +381,21 @@ struct AllSessionsGraphView: View {
 
     private func load(force: Bool = false) async {
         loadError = nil
-        // Instant from cache on a repeat open; a fresh-window hit skips the
-        // subprocess AND keeps the (still-valid) analysis. Only a real re-fetch
-        // invalidates the analysis.
-        if let hit = SessionGraphCache.cached("") {
-            data = hit.data
-            derived = Self.derive(hit.data)
-            loading = false
-            if hit.fresh && !force { return }
-        } else {
-            loading = true
+        // The global Matrix always crosses the CLI's exact registry/Profile
+        // compatibility boundary. A process-only cache cannot prove that a
+        // project or Profile was not removed since the last open.
+        loading = data == nil
+        let commands = Self.loadArguments(force: force)
+        if commands.count > 1 {
+            let cached = await CommandemExec.capture(commandemPath: commandemPath, commands[0])
+            if cached.ok, let json = cached.output.data(using: .utf8),
+               let restored = try? JSONDecoder().decode(SessionGraphData.self, from: json) {
+                data = restored
+                derived = Self.derive(restored)
+                loading = false
+            }
         }
-        let res = await CommandemExec.capture(commandemPath: commandemPath,
-                                            ["sessions", "--graph", "--all", "--json"])
+        let res = await CommandemExec.capture(commandemPath: commandemPath, commands.last!)
         loading = false
         guard res.ok, let json = res.output.data(using: .utf8) else {
             if data == nil {
@@ -386,11 +407,27 @@ struct AllSessionsGraphView: View {
         if let fresh = try? JSONDecoder().decode(SessionGraphData.self, from: json) {
             data = fresh
             derived = Self.derive(fresh)
-            SessionGraphCache.set("", fresh)
             analysis = nil   // re-fetched -> the LLM analysis may be stale
         } else if data == nil {
             loadError = "Couldn't parse the \(ProductWorkspace.matrix.title)."
         }
+    }
+
+    static func indexStatusHelp(_ stats: SessionGraphBuildStats) -> String {
+        let reason = (stats.index_reason ?? "unknown").replacingOccurrences(of: "_", with: " ")
+        if stats.index_state == "stale" {
+            return "Showing the last valid Matrix because the latest refresh failed: \(reason)."
+        }
+        return "Showing the last valid Matrix while a provider inventory refresh is already running."
+    }
+
+    static func indexStatusPresentation(_ stats: SessionGraphBuildStats) -> MatrixIndexStatusPresentation {
+        let stale = stats.index_state == "stale"
+        return MatrixIndexStatusPresentation(
+            title: stale ? "Stale" : "Updating",
+            systemImage: stale ? "exclamationmark.triangle" : "arrow.triangle.2.circlepath",
+            warning: stale,
+            help: indexStatusHelp(stats))
     }
 }
 

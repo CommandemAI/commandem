@@ -188,6 +188,10 @@ func SessionsAtWithMetrics(profileHome, workingDir string, metrics *sessiongraph
 	return out, nil
 }
 
+func MatrixRoot(home string) (string, bool) { return geminiHomeAt(home) }
+
+func MatrixParseFile(path string) (sessiongraph.SessionData, bool) { return parseFile(path) }
+
 // geminiMessage is one entry in a $set.messages snapshot.
 type geminiMessage struct {
 	Timestamp string `json:"timestamp"`

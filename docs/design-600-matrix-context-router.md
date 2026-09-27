@@ -246,6 +246,42 @@ The app renders the last valid index immediately and refreshes it in the
 background. A refresh failure preserves the last valid graph and states why it
 is stale; it never turns a read error into an empty Matrix.
 
+P1 implementation contract (2026-09-27): the atomic index is schema-versioned
+and `0600`; entry and tombstone schemas advance independently. Provider-owned
+session ids are scoped by provider and Profile before they become graph node
+ids, while `session_id` retains the exact native resume target. Recorded
+lineage is omitted when an old provider id is ambiguous across Profiles rather
+than attached to a guessed node. Roadmap anchors now record Profile identity;
+legacy anchors and context manifests without it attach nowhere when a native id
+is ambiguous. Codex reads only `session_meta.cwd` before a full parse, and
+Claude reads the transcript `cwd` rather than trusting its lossy encoded folder
+name. Both persist an entry only after the final parsed CWD maps to a registered
+project. Unregistered transcripts never enter the index or backup.
+
+Every completed scan atomically reconciles one content-free tombstone per
+source slot, capped at 4,096. A tombstone stores provider, Profile, a hashed
+source slot, a hashed deleted fingerprint, categorical reason, and deletion
+time; it stores no transcript path, id, title, summary, or content. A failed or
+partial scan writes neither entries nor tombstones. Tombstones survive entry
+schema rebuilds and clear when that source slot returns.
+
+`build_stats.index_state` is `fresh`, `cached`, or `stale`, with a categorical
+`index_reason` and the last successful `index_updated_at`. Lock contention
+returns the compatible cached graph as `cached/refresh_in_progress`; provider
+or save failure returns it as stale. With no compatible index, the original
+error remains an error. Compatibility includes the registered project set and
+every provider Profile/root, so removing a Profile cannot leave its graph in a
+cached fallback. `sessions --graph --all --cached --json` never scans a
+provider. The macOS Matrix view uses that path after relaunch, renders it, then
+starts the normal refresh and shows an Updating or Stale cause instead of a
+blank graph.
+
+The index also carries the last complete graph projection, tied to the exact
+inventory `updated_at` that produced it. This avoids repeating the full edge and
+evidence pass on the relaunch display path. A projection write loses to a newer
+inventory rather than attaching old nodes to new entries; the normal refresh
+publishes the next matching projection.
+
 ### P2 — incremental evidence and edges
 
 Cache evidence joins by the revisions of sessions, runs, receipts, manifests,

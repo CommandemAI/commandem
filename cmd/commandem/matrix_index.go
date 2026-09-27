@@ -1,0 +1,789 @@
+package main
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/Scarcrux/commandem/internal/store"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+const (
+	matrixIndexSchema     = 3
+	matrixTombstoneSchema = 1
+	matrixTombstoneCap    = 4096
+)
+
+// MatrixIndex is a disposable, local inventory. Entries are keyed by the
+// provider-owned identity, account, and source fingerprint. The source path is
+// retained because the same provider ID can occur in two exported files.
+type MatrixIndex struct {
+	Schema          int                         `json:"schema"`
+	TombstoneSchema int                         `json:"tombstone_schema"`
+	Registry        string                      `json:"registry_identity"`
+	UpdatedAt       time.Time                   `json:"updated_at"`
+	Entries         map[string]matrixIndexEntry `json:"entries"`
+	Tombstones      map[string]matrixTombstone  `json:"tombstones,omitempty"`
+	Projection      *matrixGraphProjection      `json:"projection,omitempty"`
+	present         bool
+}
+
+// matrixGraphProjection is the last complete read model. Keeping it beside the
+// inventory lets the app render after relaunch without re-running the O(n^2)
+// edge pass merely to show stale-while-revalidate content. IndexUpdatedAt ties
+// it to the exact inventory that produced it, so the brief inventory->graph
+// publication window cannot serve mismatched nodes.
+type matrixGraphProjection struct {
+	IndexUpdatedAt      time.Time          `json:"index_updated_at"`
+	Graph               sessiongraph.Graph `json:"graph"`
+	ProjectsWithSession int                `json:"projects_with_sessions"`
+	Truncated           bool               `json:"truncated"`
+}
+
+type matrixIndexEntry struct {
+	Provider  string                   `json:"provider"`
+	Account   string                   `json:"account"`
+	Root      string                   `json:"account_root"`
+	Path      string                   `json:"source_path"`
+	SourceKey string                   `json:"source_key"`
+	CWD       string                   `json:"working_dir"`
+	Parser    string                   `json:"parser_revision"`
+	Size      int64                    `json:"size"`
+	ModNS     int64                    `json:"mod_ns"`
+	ChangeNS  int64                    `json:"change_ns"`
+	Digest    string                   `json:"sha256"`
+	Valid     bool                     `json:"valid"`
+	Messages  int                      `json:"messages,omitempty"`
+	Activity  time.Time                `json:"last_activity,omitempty"`
+	Data      sessiongraph.SessionData `json:"data"`
+}
+
+// matrixTombstone is deliberately content-free. SourceKey is a digest of the
+// provider/account/path tuple; deleted transcript paths, titles, and content
+// are not retained merely to prove that an indexed source disappeared.
+type matrixTombstone struct {
+	Provider    string    `json:"provider"`
+	Account     string    `json:"account"`
+	SourceKey   string    `json:"source_key"`
+	Fingerprint string    `json:"deleted_fingerprint"`
+	Reason      string    `json:"reason"`
+	DeletedAt   time.Time `json:"deleted_at"`
+}
+
+func matrixEntryKey(e matrixIndexEntry) string {
+	return strings.Join([]string{e.Provider, e.Account, e.Data.ID, e.SourceKey, e.Digest}, "\x00")
+}
+
+func matrixSourcePathKey(provider, account, path string) string {
+	sum := sha256.Sum256([]byte(provider + "\x00" + account + "\x00" + path))
+	return hex.EncodeToString(sum[:])
+}
+
+func matrixSourceKey(provider, account, path, digest string) string {
+	sum := sha256.Sum256([]byte(matrixSourcePathKey(provider, account, path) + "\x00" + digest))
+	return hex.EncodeToString(sum[:])
+}
+
+func capMatrixTombstones(tombstones map[string]matrixTombstone) {
+	if len(tombstones) <= matrixTombstoneCap {
+		return
+	}
+	type datedKey struct {
+		key string
+		at  time.Time
+	}
+	ordered := make([]datedKey, 0, len(tombstones))
+	for key, tombstone := range tombstones {
+		ordered = append(ordered, datedKey{key: key, at: tombstone.DeletedAt})
+	}
+	sort.Slice(ordered, func(i, j int) bool {
+		if ordered[i].at.Equal(ordered[j].at) {
+			return ordered[i].key < ordered[j].key
+		}
+		return ordered[i].at.Before(ordered[j].at)
+	})
+	for _, item := range ordered[:len(ordered)-matrixTombstoneCap] {
+		delete(tombstones, item.key)
+	}
+}
+
+func loadMatrixIndex(path string) MatrixIndex {
+	idx := MatrixIndex{Schema: matrixIndexSchema, TombstoneSchema: matrixTombstoneSchema,
+		Entries: map[string]matrixIndexEntry{}, Tombstones: map[string]matrixTombstone{}}
+	if path == "" {
+		return idx
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return idx
+	}
+	var loaded MatrixIndex
+	if json.Unmarshal(b, &loaded) != nil {
+		return idx
+	}
+	// Tombstones have an independent schema so an entry/parser schema rebuild
+	// does not erase deletion evidence.
+	if loaded.TombstoneSchema == matrixTombstoneSchema && loaded.Tombstones != nil {
+		idx.Registry = loaded.Registry
+		idx.Tombstones = loaded.Tombstones
+	}
+	if loaded.Schema != matrixIndexSchema || loaded.Entries == nil {
+		return idx
+	}
+	// Entry and deletion-evidence schemas are independent. A valid entry
+	// inventory must not smuggle tombstones from an incompatible schema back
+	// through the early compatibility path above.
+	loaded.TombstoneSchema = matrixTombstoneSchema
+	loaded.Tombstones = idx.Tombstones
+	loaded.present = true
+	return loaded
+}
+
+func saveMatrixIndex(path string, idx MatrixIndex) error {
+	if path == "" {
+		return nil
+	}
+	b, err := json.Marshal(idx)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(filepath.Dir(path), ".matrix-index-*")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(f.Name())
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(append(b, '\n')); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(f.Name(), path); err != nil {
+		return err
+	}
+	if dir, err := os.Open(filepath.Dir(path)); err == nil {
+		_ = dir.Sync()
+		_ = dir.Close()
+	}
+	return nil
+}
+
+// saveMatrixProjection publishes only when the on-disk inventory is still the
+// one used to build graph. A concurrent newer refresh wins; its own caller will
+// publish the matching projection. Failure is intentionally best-effort because
+// the inventory remains usable and a projection write must not fail a refresh.
+func saveMatrixProjection(path, registryID string, indexUpdatedAt time.Time, graph sessiongraph.Graph, projects int, truncated bool) error {
+	if path == "" {
+		return nil
+	}
+	release, ok, err := store.TryLock(path)
+	if err != nil || !ok {
+		return err
+	}
+	defer release()
+	idx := loadMatrixIndex(path)
+	if !idx.present || idx.Registry != registryID || !idx.UpdatedAt.Equal(indexUpdatedAt) {
+		return nil
+	}
+	idx.Projection = &matrixGraphProjection{IndexUpdatedAt: indexUpdatedAt, Graph: graph,
+		ProjectsWithSession: projects, Truncated: truncated}
+	return saveMatrixIndex(path, idx)
+}
+
+func cachedMatrixProjection(idx MatrixIndex) (sessiongraph.Graph, int, bool, bool) {
+	if idx.Projection == nil || !idx.Projection.IndexUpdatedAt.Equal(idx.UpdatedAt) {
+		return sessiongraph.Graph{}, 0, false, false
+	}
+	g := idx.Projection.Graph
+	stats := sessiongraph.BuildStats{IndexState: "cached", IndexReason: "cached_only",
+		IndexEntries: len(idx.Entries), IndexTombstones: len(idx.Tombstones), IndexUpdatedAt: idx.UpdatedAt,
+		FeatureHits: len(g.Nodes), UniqueSessions: len(g.Nodes), SessionsFound: len(g.Nodes)}
+	g.Stats = &stats
+	return g, idx.Projection.ProjectsWithSession, idx.Projection.Truncated, true
+}
+
+func matrixCanonicalPath(path string) string {
+	path = filepath.Clean(path)
+	if real, err := filepath.EvalSymlinks(path); err == nil {
+		return filepath.Clean(real)
+	}
+	return path
+}
+
+type matrixProject struct {
+	name string
+	path string
+	info os.FileInfo
+}
+
+func matrixProjects(configs []registry.ProjectConfig) ([]matrixProject, string) {
+	canonical := canonicalMatrixProjects(configs)
+	projects := make([]matrixProject, 0, len(configs))
+	var identity []string
+	for _, cfg := range configs {
+		name := canonical[cfg.Name]
+		if name == "" {
+			continue
+		}
+		path := matrixCanonicalPath(cfg.WorkingDir)
+		info, _ := os.Stat(path)
+		projects = append(projects, matrixProject{name: name, path: path, info: info})
+		identity = append(identity, cfg.Name+"\x00"+name+"\x00"+path)
+	}
+	sort.Strings(identity)
+	sum := sha256.Sum256([]byte(strings.Join(identity, "\n")))
+	return projects, hex.EncodeToString(sum[:])
+}
+
+func matrixClaudeCandidateDirs(configs []registry.ProjectConfig) map[string]bool {
+	candidates := map[string]bool{}
+	for _, cfg := range configs {
+		if cfg.WorkingDir == "" {
+			continue
+		}
+		candidates[claude.EncodePath(cfg.WorkingDir)] = true
+		candidates[claude.EncodePath(matrixCanonicalPath(cfg.WorkingDir))] = true
+	}
+	return candidates
+}
+
+func matrixInventoryIdentity(projectIdentity string, profiles map[string][]agentaccount.Profile) string {
+	parts := []string{projectIdentity}
+	for provider, providerProfiles := range profiles {
+		for _, profile := range providerProfiles {
+			parts = append(parts, provider+"\x00"+profile.Name+"\x00"+matrixCanonicalPath(profile.Home))
+		}
+	}
+	sort.Strings(parts[1:])
+	sum := sha256.Sum256([]byte(strings.Join(parts, "\n")))
+	return hex.EncodeToString(sum[:])
+}
+
+func matrixProjectFor(cwd string, projects []matrixProject) string {
+	if cwd == "" {
+		return ""
+	}
+	path := matrixCanonicalPath(cwd)
+	var info os.FileInfo
+	for _, p := range projects {
+		if path == p.path {
+			return p.name
+		}
+		if p.info == nil {
+			continue
+		}
+		if info == nil {
+			info, _ = os.Stat(path)
+		}
+		if info != nil && os.SameFile(info, p.info) {
+			return p.name
+		}
+	}
+	return ""
+}
+
+func matrixDigest(path string) (string, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// Content changes update ctime even when a writer restores mtime and size.
+// If a platform cannot expose it, callers hash on every visit instead.
+func matrixChangeNS(info os.FileInfo) int64 {
+	v := reflect.ValueOf(info.Sys())
+	if !v.IsValid() {
+		return 0
+	}
+	if v.Kind() == reflect.Pointer {
+		v = v.Elem()
+	}
+	if v.Kind() != reflect.Struct {
+		return 0
+	}
+	for _, field := range []string{"Ctimespec", "Ctim", "Ctimetimespec"} {
+		t := v.FieldByName(field)
+		if !t.IsValid() {
+			continue
+		}
+		sec, nsec := t.FieldByName("Sec"), t.FieldByName("Nsec")
+		if sec.IsValid() && nsec.IsValid() {
+			return sec.Int()*int64(time.Second) + nsec.Int()
+		}
+	}
+	return 0
+}
+
+type matrixParser func(string, os.FileInfo) (sessiongraph.SessionData, string, int, time.Time, bool)
+
+func projectMatrixIndex(idx MatrixIndex, configs []registry.ProjectConfig, profiles map[string][]agentaccount.Profile,
+	hitByPath map[string]bool, stats *sessiongraph.BuildStats) ([]sessiongraph.SessionData, int, int, int) {
+	stats.IndexEntries = len(idx.Entries)
+	stats.IndexTombstones = len(idx.Tombstones)
+	stats.IndexUpdatedAt = idx.UpdatedAt
+	projects, _ := matrixProjects(configs)
+	var entries []matrixIndexEntry
+	for _, e := range idx.Entries {
+		if !e.Valid || matrixProjectFor(e.CWD, projects) == "" {
+			continue
+		}
+		entries = append(entries, e)
+	}
+	order := map[string]int{}
+	canonical := canonicalMatrixProjects(configs)
+	for i, cfg := range configs {
+		if _, ok := order[canonical[cfg.Name]]; !ok {
+			order[canonical[cfg.Name]] = i
+		}
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		a, b := entries[i], entries[j]
+		pa, pb := matrixProjectFor(a.CWD, projects), matrixProjectFor(b.CWD, projects)
+		if order[pa] != order[pb] {
+			return order[pa] < order[pb]
+		}
+		if a.Provider != b.Provider {
+			return providerOrder(a.Provider) < providerOrder(b.Provider)
+		}
+		if a.Account != b.Account {
+			return profileOrder(profiles[a.Provider], a.Account) < profileOrder(profiles[b.Provider], b.Account)
+		}
+		if a.Provider == "claude" && !a.Activity.Equal(b.Activity) {
+			return a.Activity.After(b.Activity)
+		}
+		return a.Path < b.Path
+	})
+	var data []sessiongraph.SessionData
+	seenSessions := map[string]bool{}
+	skipped, featureHits, featureMisses := 0, 0, 0
+	for _, e := range entries {
+		if (e.Provider == "claude" && e.Messages < sessiongraph.MinGraphMessages) || sessiongraph.IsProbe(e.Data.Title) {
+			skipped++
+			continue
+		}
+		identity := e.Provider + "\x00" + e.Account + "\x00" + e.Data.ID
+		if seenSessions[identity] {
+			stats.DuplicateDiscoveries++
+			continue
+		}
+		seenSessions[identity] = true
+		sd := e.Data
+		sd.Source, sd.Account, sd.Project = e.Provider, e.Account, matrixProjectFor(e.CWD, projects)
+		cacheKey := e.Provider + "\x00" + e.Account + "\x00" + e.SourceKey
+		sd.CacheHit = stats.IndexState != "fresh" || hitByPath[cacheKey]
+		if sd.CacheHit {
+			featureHits++
+		} else {
+			featureMisses++
+		}
+		data = append(data, sd)
+		foundProfile := false
+		for i := range stats.Profiles {
+			if stats.Profiles[i].Provider == e.Provider && stats.Profiles[i].Account == e.Account {
+				stats.Profiles[i].SessionsFound++
+				foundProfile = true
+				break
+			}
+		}
+		if !foundProfile {
+			stats.Profiles = append(stats.Profiles, sessiongraph.ProfileBuildStats{
+				Provider: e.Provider, Account: e.Account, SessionsFound: 1,
+			})
+		}
+	}
+	return data, skipped, featureHits, featureMisses
+}
+
+// refreshMatrixIndex scans each physical provider/account root once. A ctime
+// change triggers digest verification even if size and mtime were restored;
+// platforms without ctime hash every file. Parse work happens only when the
+// digest, source metadata, parser, account root, or registry identity changes.
+// A failed traversal never replaces the last valid index on disk.
+func refreshMatrixIndex(path string, configs []registry.ProjectConfig, profiles map[string][]agentaccount.Profile, stats *sessiongraph.BuildStats) ([]sessiongraph.SessionData, int, int, int, error) {
+	projects, projectIdentity := matrixProjects(configs)
+	registryID := matrixInventoryIdentity(projectIdentity, profiles)
+	claudeCandidates := matrixClaudeCandidateDirs(configs)
+	indexStarted := time.Now()
+	previous := loadMatrixIndex(path)
+	stats.IndexLoadUS = time.Since(indexStarted).Microseconds()
+	staleResult := func(reason string, cause error) ([]sessiongraph.SessionData, int, int, int, error) {
+		if previous.present && previous.Registry == registryID {
+			stats.IndexState = "stale"
+			if reason == "refresh_in_progress" {
+				stats.IndexState = "cached"
+			}
+			stats.IndexReason = reason
+			for i := range stats.Profiles {
+				stats.Profiles[i].SessionsFound = 0
+			}
+			data, skipped, hits, misses := projectMatrixIndex(previous, configs, profiles, nil, stats)
+			return data, skipped, hits, misses, nil
+		}
+		return nil, 0, 0, 0, cause
+	}
+	if path != "" {
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return staleResult("lock_unavailable", err)
+		}
+		release, ok, err := store.TryLock(path)
+		if err != nil {
+			return staleResult("lock_unavailable", err)
+		}
+		if !ok {
+			return staleResult("refresh_in_progress", errors.New("Matrix refresh is already in progress and no compatible cache is available"))
+		}
+		defer release()
+		// Another process may have published a newer atomic index between our
+		// optimistic read and lock acquisition. Refresh from that version.
+		indexStarted = time.Now()
+		previous = loadMatrixIndex(path)
+		stats.IndexLoadUS += time.Since(indexStarted).Microseconds()
+	}
+	oldByPath := map[string]matrixIndexEntry{}
+	// Registry/Profile identity controls whether a stale projection may be
+	// served, not whether unchanged individual sources may be reused during a
+	// successful refresh. Each entry still validates its own root, parser,
+	// metadata, digest, and final registered CWD below.
+	for _, e := range previous.Entries {
+		oldByPath[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] = e
+	}
+	next := MatrixIndex{Schema: matrixIndexSchema, TombstoneSchema: matrixTombstoneSchema,
+		Registry: registryID,
+		Entries:  map[string]matrixIndexEntry{}, Tombstones: map[string]matrixTombstone{}}
+	for key, tombstone := range previous.Tombstones {
+		next.Tombstones[key] = tombstone
+	}
+	seenRoots := map[string]bool{}
+	activeAccounts := map[string]bool{}
+	availableAccounts := map[string]bool{}
+	for provider, providerProfiles := range profiles {
+		for _, profile := range providerProfiles {
+			activeAccounts[provider+"\x00"+profile.Name] = true
+		}
+	}
+	hitByPath := map[string]bool{}
+	var featureHits, featureMisses int
+	visit := func(provider, account, root, parser, source, cwd string, parse matrixParser) error {
+		info, err := os.Stat(source)
+		if err != nil {
+			return err
+		}
+		if !info.Mode().IsRegular() {
+			return nil
+		}
+		stats.FilesScanned++
+		sourcePathKey := matrixSourcePathKey(provider, account, source)
+		key := provider + "\x00" + account + "\x00" + sourcePathKey
+		e, cached := oldByPath[key]
+		metadataMatch := cached && e.Root == root && e.Parser == parser && e.Size == info.Size() && e.ModNS == info.ModTime().UnixNano()
+		changeNS := matrixChangeNS(info)
+		digest := e.Digest
+		if !metadataMatch || changeNS == 0 || e.ChangeNS != changeNS || digest == "" {
+			started := time.Now()
+			digest, err = matrixDigest(source)
+			if err != nil {
+				return err
+			}
+			stats.FeaturesUS += time.Since(started).Microseconds()
+		}
+		hit := metadataMatch && e.Digest == digest
+		hitByPath[key] = hit
+		if hit {
+			e.ChangeNS = changeNS
+			stats.IndexHits++
+		} else {
+			started := time.Now()
+			data, parsedCWD, messages, activity, ok := parse(source, info)
+			stats.FeaturesUS += time.Since(started).Microseconds()
+			stats.IndexMisses++
+			stats.TranscriptParses++
+			if provider == "claude" {
+				stats.TranscriptParses++ // summary and feature parser each read the transcript
+			}
+			if parsedCWD != "" {
+				cwd = parsedCWD
+			}
+			e = matrixIndexEntry{Provider: provider, Account: account, Root: root, Path: source, SourceKey: sourcePathKey,
+				CWD: cwd, Parser: parser, Size: info.Size(), ModNS: info.ModTime().UnixNano(), ChangeNS: changeNS, Digest: digest,
+				Valid: ok, Messages: messages, Activity: activity, Data: data}
+		}
+		// Persist registered-project sessions only. This post-parse check is
+		// the privacy boundary even when a provider's cheap prefilter raced a
+		// transcript rewrite.
+		if matrixProjectFor(e.CWD, projects) == "" {
+			return nil
+		}
+		delete(next.Tombstones, sourcePathKey)
+		next.Entries[matrixEntryKey(e)] = e
+		return nil
+	}
+	for _, provider := range []string{"claude", "codex", "gemini"} {
+		for _, profile := range profiles[provider] {
+			var root string
+			var ok bool
+			switch provider {
+			case "claude":
+				root, _ = claude.MatrixProjectsRoot(profile.Home)
+				_, err := os.Stat(root)
+				ok = err == nil
+			case "codex":
+				root, ok = codex.MatrixSessionsRoot(profile.Home)
+			case "gemini":
+				root, ok = gemini.MatrixRoot(profile.Home)
+			}
+			if !ok {
+				expected := matrixExpectedRoot(provider, profile.Home)
+				if info, err := os.Stat(expected); errors.Is(err, fs.ErrNotExist) {
+					continue // deleted account root: old entries are tombstoned below
+				} else if err != nil || !info.IsDir() {
+					return staleResult(provider+"_root_inaccessible", fmt.Errorf("Matrix %s account %s root inaccessible: %s", provider, profile.Name, expected))
+				}
+				return staleResult(provider+"_root_unavailable", fmt.Errorf("Matrix %s account %s root could not be opened: %s", provider, profile.Name, expected))
+			}
+			availableAccounts[provider+"\x00"+profile.Name] = true
+			root = matrixCanonicalPath(root)
+			rootKey := provider + "\x00" + root
+			if seenRoots[rootKey] {
+				continue
+			}
+			seenRoots[rootKey] = true
+			stats.RootsScanned++
+			profileStarted := time.Now()
+			filesBefore, featuresBefore := stats.FilesScanned, stats.FeaturesUS
+			var scanErr error
+			switch provider {
+			case "claude":
+				var dirs []os.DirEntry
+				dirs, scanErr = os.ReadDir(root)
+				if scanErr == nil {
+					for _, dir := range dirs {
+						// Candidate selection keeps the hot path bounded; the lossy
+						// folder name is never trusted for identity. Every file still
+						// has its provider-recorded cwd validated below.
+						if !dir.IsDir() || !claudeCandidates[dir.Name()] {
+							continue
+						}
+						var files []os.DirEntry
+						files, scanErr = os.ReadDir(filepath.Join(root, dir.Name()))
+						if scanErr != nil {
+							break
+						}
+						for _, file := range files {
+							if file.IsDir() || !strings.HasSuffix(file.Name(), ".jsonl") {
+								continue
+							}
+							source := filepath.Join(root, dir.Name(), file.Name())
+							cwd := claude.MatrixWorkingDir(source)
+							if matrixProjectFor(cwd, projects) == "" {
+								continue
+							}
+							scanErr = visit(provider, profile.Name, root, "claude-v2", source, cwd, func(path string, info os.FileInfo) (sessiongraph.SessionData, string, int, time.Time, bool) {
+								s := claude.MatrixSummaryFresh(path)
+								if s.Messages == 0 {
+									return sessiongraph.SessionData{}, cwd, 0, time.Time{}, false
+								}
+								id := strings.TrimSuffix(filepath.Base(path), ".jsonl")
+								sd, err := sessiongraph.ParseSession(path, id)
+								return sd, claude.MatrixWorkingDir(path), s.Messages, s.LastActivity, err == nil
+							})
+							if scanErr != nil {
+								break
+							}
+						}
+						if scanErr != nil {
+							break
+						}
+					}
+				}
+			case "codex":
+				scanErr = filepath.WalkDir(root, func(source string, d fs.DirEntry, err error) error {
+					if err != nil {
+						return err
+					}
+					if d.IsDir() || !strings.HasSuffix(d.Name(), ".jsonl") {
+						return nil
+					}
+					cwd := codex.MatrixWorkingDir(source)
+					if matrixProjectFor(cwd, projects) == "" {
+						return nil
+					}
+					return visit(provider, profile.Name, root, "codex-v2", source, cwd, func(path string, _ os.FileInfo) (sessiongraph.SessionData, string, int, time.Time, bool) {
+						sd, cwd, ok := codex.MatrixParseFile(path)
+						return sd, cwd, 0, time.Time{}, ok
+					})
+				})
+			case "gemini":
+				scanErr = scanMatrixGemini(root, projects, func(source, cwd string) error {
+					return visit(provider, profile.Name, root, "gemini-v2", source, cwd, func(path string, _ os.FileInfo) (sessiongraph.SessionData, string, int, time.Time, bool) {
+						sd, ok := gemini.MatrixParseFile(path)
+						return sd, cwd, 0, time.Time{}, ok
+					})
+				})
+			}
+			if scanErr != nil {
+				return staleResult(provider+"_inventory_failed", fmt.Errorf("Matrix %s account %s inventory: %w", provider, profile.Name, scanErr))
+			}
+			elapsed := time.Since(profileStarted).Microseconds()
+			features := stats.FeaturesUS - featuresBefore
+			if features > elapsed {
+				features = elapsed
+			}
+			stats.InventoryUS += elapsed - features
+			stats.Profiles = append(stats.Profiles, sessiongraph.ProfileBuildStats{Provider: provider, Account: profile.Name,
+				InventoryUS: elapsed - features, FeaturesUS: features, RootsScanned: 1, FilesScanned: stats.FilesScanned - filesBefore})
+		}
+	}
+	nextPaths := map[string]bool{}
+	for _, e := range next.Entries {
+		nextPaths[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] = true
+	}
+	for _, e := range previous.Entries {
+		if !nextPaths[e.Provider+"\x00"+e.Account+"\x00"+e.SourceKey] {
+			stats.IndexDeletes++
+			reason := "source_removed"
+			accountKey := e.Provider + "\x00" + e.Account
+			if !activeAccounts[accountKey] {
+				reason = "account_removed"
+			} else if !availableAccounts[accountKey] {
+				reason = "root_removed"
+			}
+			next.Tombstones[e.SourceKey] = matrixTombstone{
+				Provider: e.Provider, Account: e.Account, SourceKey: e.SourceKey,
+				Fingerprint: matrixSourceKey(e.Provider, e.Account, e.Path, e.Digest),
+				Reason:      reason, DeletedAt: time.Now().UTC(),
+			}
+		}
+	}
+	capMatrixTombstones(next.Tombstones)
+	next.UpdatedAt = time.Now().UTC()
+	indexStarted = time.Now()
+	if err := saveMatrixIndex(path, next); err != nil {
+		return staleResult("save_failed", fmt.Errorf("save Matrix inventory: %w", err))
+	}
+	stats.IndexSaveUS = time.Since(indexStarted).Microseconds()
+	stats.IndexState = "fresh"
+	data, skipped, featureHits, featureMisses := projectMatrixIndex(next, configs, profiles, hitByPath, stats)
+	return data, skipped, featureHits, featureMisses, nil
+}
+
+func providerOrder(provider string) int {
+	switch provider {
+	case "claude":
+		return 0
+	case "codex":
+		return 1
+	default:
+		return 2
+	}
+}
+
+func profileOrder(profiles []agentaccount.Profile, name string) int {
+	for i, p := range profiles {
+		if p.Name == name {
+			return i
+		}
+	}
+	return len(profiles)
+}
+
+func matrixExpectedRoot(provider, home string) string {
+	switch provider {
+	case "claude":
+		return filepath.Join(home, "projects")
+	case "codex":
+		return filepath.Join(home, "sessions")
+	default:
+		return filepath.Join(home, ".gemini")
+	}
+}
+
+func scanMatrixGemini(root string, projects []matrixProject, visit func(string, string) error) error {
+	// Match Gemini's history-before-tmp .project_root precedence.
+	var projectRoots []struct{ name, cwd string }
+	chosen := map[string]bool{}
+	for _, base := range []string{"history", "tmp"} {
+		dirs, err := os.ReadDir(filepath.Join(root, base))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, d := range dirs {
+			if !d.IsDir() {
+				continue
+			}
+			b, err := os.ReadFile(filepath.Join(root, base, d.Name(), ".project_root"))
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			}
+			if err != nil {
+				return err
+			}
+			cwd := strings.TrimSpace(string(b))
+			canonical := matrixCanonicalPath(cwd)
+			if chosen[canonical] || matrixProjectFor(cwd, projects) == "" {
+				continue
+			}
+			chosen[canonical] = true
+			projectRoots = append(projectRoots, struct{ name, cwd string }{d.Name(), cwd})
+		}
+	}
+	for _, project := range projectRoots {
+		chats := filepath.Join(root, "tmp", project.name, "chats")
+		files, err := os.ReadDir(chats)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		for _, f := range files {
+			if f.IsDir() || !strings.HasPrefix(f.Name(), "session-") || !strings.HasSuffix(f.Name(), ".jsonl") {
+				continue
+			}
+			if err := visit(filepath.Join(chats, f.Name()), project.cwd); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func matrixIndexPath() string { return support.Path("matrix_index_v2.json") }

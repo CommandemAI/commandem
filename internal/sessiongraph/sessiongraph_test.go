@@ -74,6 +74,20 @@ func TestRoadmapAnchorRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRoadmapAnchorsRefuseAmbiguousProfiles(t *testing.T) {
+	g := Graph{Nodes: []Node{
+		{ID: "matrix-a", SessionID: "same", Project: "P", Source: "codex", Account: "personal"},
+		{ID: "matrix-b", SessionID: "same", Project: "P", Source: "codex", Account: "work"},
+	}}
+	AttachRoadmapRefs(&g, []Anchor{
+		{Project: "P", Session: "same", Source: "codex", MissionRef: "P#1"},
+		{Project: "P", Session: "same", Source: "codex", Account: "work", MissionRef: "P#2"},
+	})
+	if len(g.Nodes[0].MissionRefs) != 0 || fmt.Sprint(g.Nodes[1].MissionRefs) != "[P#2]" {
+		t.Fatalf("ambiguous/profile-aware anchors crossed accounts: %+v", g.Nodes)
+	}
+}
+
 func TestLegacyPhaseAnchorReadsButCanonicalWriteUsesMissionRef(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	if err := os.MkdirAll(filepath.Dir(anchorPath()), 0o755); err != nil {
@@ -210,7 +224,12 @@ func TestGeneratePreservesCrossProviderHandoff(t *testing.T) {
 		if len(g.Edges) != 1 || g.Edges[0].Kind != "handoff" {
 			t.Fatalf("Generate(%q) edges = %+v, want one handoff", project, g.Edges)
 		}
-		if g.Edges[0].Parent != "claude-parent" || g.Edges[0].Child != "codex-child" {
+		wantParent, wantChild := "claude-parent", "codex-child"
+		if project == "" {
+			wantParent = MatrixNodeID("claude", "", "claude-parent")
+			wantChild = MatrixNodeID("codex", "", "codex-child")
+		}
+		if g.Edges[0].Parent != wantParent || g.Edges[0].Child != wantChild {
 			t.Fatalf("Generate(%q) handoff endpoints = %+v", project, g.Edges[0])
 		}
 	}

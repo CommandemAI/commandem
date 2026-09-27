@@ -13,6 +13,7 @@ import SwiftUI
 
 struct SessionGraphNode: Decodable, Identifiable, Sendable {
     let id: String
+    var session_id: String? = nil // provider-owned id when id is Matrix-scoped
     let title: String?
     let root: Bool
     let source: String?  // "claude" | "codex" | "gemini"
@@ -38,7 +39,7 @@ struct SessionResumeTarget: Equatable {
 extension SessionGraphNode {
     var resumeTarget: SessionResumeTarget? {
         guard let project, !project.isEmpty else { return nil }
-        return SessionResumeTarget(project: project, session: id,
+        return SessionResumeTarget(project: project, session: session_id ?? id,
                                    provider: source ?? "claude", account: account ?? "default")
     }
 }
@@ -67,6 +68,9 @@ struct SessionGraphBuildStats: Decodable {
     let embedding_cache_misses: Int
     let feature_cache_hits: Int?
     let feature_cache_misses: Int?
+    let index_state: String?
+    let index_reason: String?
+    let index_updated_at: String?
 }
 
 struct SessionGraphData: Decodable {

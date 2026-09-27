@@ -6,8 +6,10 @@ import (
 	"path/filepath"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
@@ -25,6 +27,68 @@ func writeCodexAccountSession(t *testing.T, home, workingDir, id string) {
 	path := filepath.Join(dir, "rollout-test-"+id+".jsonl")
 	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestSessionEvidenceRefusesAmbiguousProfileManifest(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	g := sessiongraph.Graph{Nodes: []sessiongraph.Node{
+		{ID: "matrix-a", SessionID: "same", Project: "P", Source: "codex", Account: "personal"},
+		{ID: "matrix-b", SessionID: "same", Project: "P", Source: "codex", Account: "work"},
+	}}
+	work := contextmanifest.New("", "same", 1, "codex", "", "", "P", "work", 0)
+	if _, err := contextmanifest.Write(work); err != nil {
+		t.Fatal(err)
+	}
+	legacy := contextmanifest.New("", "same", 2, "codex", "", "", "P", "", 0)
+	if _, err := contextmanifest.Write(legacy); err != nil {
+		t.Fatal(err)
+	}
+	attachSessionEvidence(&g)
+	if len(g.Evidence) != 1 || g.Evidence[0].Session != "matrix-b" || g.Evidence[0].ID != "same/1" {
+		t.Fatalf("ambiguous manifest crossed Profiles: %+v", g.Evidence)
+	}
+}
+
+func TestCombinedMatrixCachedPathUsesProjectionWithoutProviderScan(t *testing.T) {
+	home := t.TempDir()
+	supportDir := filepath.Join(home, "support")
+	t.Setenv("HOME", home)
+	t.Setenv("COMMANDEM_HOME", supportDir)
+	project := filepath.Join(home, "repo")
+	if err := os.MkdirAll(project, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	registryDir := filepath.Join(supportDir, "projects")
+	if err := os.MkdirAll(registryDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf("name = %q\nworking_dir = %q\n", "P", project)
+	if err := os.WriteFile(filepath.Join(registryDir, "P.toml"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	configs := []registry.ProjectConfig{{Name: "P", WorkingDir: project}}
+	profiles := map[string][]agentaccount.Profile{}
+	for _, provider := range []string{"claude", "codex", "gemini"} {
+		profiles[provider] = sessionProfiles(provider)
+	}
+	_, projectIdentity := matrixProjects(configs)
+	now := time.Now().UTC()
+	graph := sessiongraph.Graph{Nodes: []sessiongraph.Node{{ID: "matrix-cached", SessionID: "native", Project: "P", Source: "codex", Account: "default"}}}
+	idx := MatrixIndex{Schema: matrixIndexSchema, TombstoneSchema: matrixTombstoneSchema,
+		Registry: matrixInventoryIdentity(projectIdentity, profiles), UpdatedAt: now,
+		Entries: map[string]matrixIndexEntry{}, Tombstones: map[string]matrixTombstone{},
+		Projection: &matrixGraphProjection{IndexUpdatedAt: now, Graph: graph, ProjectsWithSession: 1}}
+	if err := saveMatrixIndex(matrixIndexPath(), idx); err != nil {
+		t.Fatal(err)
+	}
+	got, projects, truncated, err := loadCombinedSessionGraph(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if projects != 1 || truncated || len(got.Nodes) != 1 || got.Nodes[0].ID != "matrix-cached" ||
+		got.Stats.IndexState != "cached" || got.Stats.RootsScanned != 0 || got.Stats.FilesScanned != 0 || got.Stats.TranscriptParses != 0 {
+		t.Fatalf("cached CLI path rebuilt providers: projects=%d truncated=%v graph=%+v stats=%+v", projects, truncated, got, got.Stats)
 	}
 }
 

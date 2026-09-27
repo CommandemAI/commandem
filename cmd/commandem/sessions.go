@@ -76,7 +76,7 @@ func recordSessionIdentity(stats *sessiongraph.BuildStats, data []sessiongraph.S
 	}
 	stats.SessionsFound = len(data)
 	stats.UniqueSessions = len(seen)
-	stats.DuplicateDiscoveries = len(data) - len(seen)
+	stats.DuplicateDiscoveries += len(data) - len(seen)
 	stats.DedupUS += time.Since(started).Microseconds()
 }
 
@@ -286,20 +286,39 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 			files[e.ID] = append(files[e.ID], e.Session)
 		}
 	}
-	nodeBySession := map[string]*sessiongraph.Node{}
+	nodesBySession := map[string][]*sessiongraph.Node{}
 	for i := range g.Nodes {
 		n := &g.Nodes[i]
-		nodeBySession[n.ID] = n
+		nodesBySession[n.ProviderSessionID()] = append(nodesBySession[n.ProviderSessionID()], n)
 		for _, ref := range n.MissionRefs {
 			add(sessiongraph.EvidenceEdge{Session: n.ID, Kind: "mission", ID: ref,
 				Label: ref, Confidence: "observed"})
 		}
 	}
+	findNode := func(sessionID, provider, account, project string) *sessiongraph.Node {
+		var match *sessiongraph.Node
+		for _, node := range nodesBySession[sessionID] {
+			if provider != "" && provider != node.Source {
+				continue
+			}
+			if account != "" && account != node.Account {
+				continue
+			}
+			if project != "" && project != node.Project {
+				continue
+			}
+			if match != nil {
+				return nil
+			}
+			match = node
+		}
+		return match
+	}
 
 	runIDs := map[string][]string{}
 	if st, err := agents.LoadStore(); err == nil {
 		for _, run := range st.ListRuns() {
-			if node := nodeBySession[run.SessionID]; node != nil {
+			if node := findNode(run.SessionID, run.Agent, run.Account, run.Project); node != nil {
 				add(sessiongraph.EvidenceEdge{Session: node.ID, Kind: "run", ID: run.RunID,
 					Label: string(run.Phase), ObservedAt: run.EndedAt, Confidence: "observed"})
 				runIDs[node.ID] = append(runIDs[node.ID], run.RunID)
@@ -314,7 +333,7 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 	}
 	if receipts, err := agents.RecentReceipts(500); err == nil {
 		for i, receipt := range receipts {
-			if node := nodeBySession[receipt.SessionID]; node != nil {
+			if node := findNode(receipt.SessionID, receipt.Agent, receipt.Account, receipt.Project); node != nil {
 				id := receipt.RunID
 				if id == "" {
 					id = fmt.Sprintf("receipt-%d-%d", receipt.FinishedAt.Unix(), i)
@@ -332,13 +351,31 @@ func attachSessionEvidence(g *sessiongraph.Graph) {
 	}
 
 	for _, node := range g.Nodes {
-		owners := append([]string{node.ID}, runIDs[node.ID]...)
+		owners := append([]string{node.ProviderSessionID()}, runIDs[node.ID]...)
 		for _, owner := range owners {
 			manifests, err := contextmanifest.List(owner)
 			if err != nil {
 				continue
 			}
 			for _, manifest := range manifests {
+				if manifest.Project != "" && manifest.Project != node.Project ||
+					manifest.Agent != "" && manifest.Agent != node.Source ||
+					manifest.Account != "" && manifest.Account != node.Account {
+					continue
+				}
+				// A run owner was already joined to this exact node above. A
+				// provider-session owner still needs unique Profile resolution;
+				// legacy manifests without account identity attach nowhere when
+				// the same native id exists in more than one Profile.
+				if owner == node.ProviderSessionID() {
+					sessionID := manifest.SessionID
+					if sessionID == "" {
+						sessionID = node.ProviderSessionID()
+					}
+					if target := findNode(sessionID, manifest.Agent, manifest.Account, manifest.Project); target == nil || target.ID != node.ID {
+						continue
+					}
+				}
 				id := fmt.Sprintf("%s/%d", owner, manifest.TurnSeq)
 				add(sessiongraph.EvidenceEdge{Session: node.ID, Kind: "context", ID: id,
 					Label:      fmt.Sprintf("turn %d · %d entries", manifest.TurnSeq, len(manifest.Entries)),
@@ -410,7 +447,7 @@ func canonicalMatrixProjects(configs []registry.ProjectConfig) map[string]string
 	return canonical
 }
 
-func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
+func loadCombinedSessionGraph(cachedOnly bool) (sessiongraph.Graph, int, bool, error) {
 	pipelineStarted := time.Now()
 	stats := &sessiongraph.BuildStats{}
 	registryStarted := time.Now()
@@ -423,32 +460,48 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 		return sessiongraph.Graph{}, 0, false, errors.New("no projects in the registry (run `commandem scan` or `commandem import`)")
 	}
 
-	var data []sessiongraph.SessionData
 	dedupStarted := time.Now()
-	canonicalProjects := canonicalMatrixProjects(configs)
+	_ = canonicalMatrixProjects(configs)
 	stats.DedupUS = time.Since(dedupStarted).Microseconds()
+	profiles := map[string][]agentaccount.Profile{}
+	for _, provider := range []string{"claude", "codex", "gemini"} {
+		profiles[provider] = sessionProfiles(provider)
+	}
+	_, projectIdentity := matrixProjects(configs)
+	registryID := matrixInventoryIdentity(projectIdentity, profiles)
+	if cachedOnly {
+		idx := loadMatrixIndex(matrixIndexPath())
+		if !idx.present || idx.Registry != registryID {
+			return sessiongraph.Graph{}, 0, false, errors.New("no compatible cached Matrix index; refresh the Matrix once")
+		}
+		if g, projects, truncated, ok := cachedMatrixProjection(idx); ok {
+			g.Stats.RegistryUS = stats.RegistryUS
+			g.Stats.DedupUS = stats.DedupUS
+			g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
+			return g, projects, truncated, nil
+		}
+	}
 	projectsWithSessions := map[string]bool{}
 	truncated := false
-	featureHits, featureMisses := 0, 0
-	for i := range configs {
-		canonical := canonicalProjects[configs[i].Name]
-		if canonical == "" {
-			continue
+	var data []sessiongraph.SessionData
+	var featureHits, featureMisses int
+	if cachedOnly {
+		idx := loadMatrixIndex(matrixIndexPath())
+		stats.IndexState = "cached"
+		stats.IndexReason = "cached_only"
+		data, _, featureHits, featureMisses = projectMatrixIndex(idx, configs, profiles, nil, stats)
+	} else {
+		data, _, featureHits, featureMisses, err = refreshMatrixIndex(matrixIndexPath(), configs, profiles, stats)
+		if err != nil {
+			return sessiongraph.Graph{}, 0, false, err
 		}
-		config := configs[i]
-		config.Name = canonical
-		d, _, hits, misses := gatherSessionDataMeasured(config, stats)
-		featureHits += hits
-		featureMisses += misses
-		if len(d) > 0 {
-			projectsWithSessions[canonical] = true
-		}
-		data = append(data, d...)
-		if len(data) >= maxGraphNodes {
-			data = data[:maxGraphNodes]
-			truncated = true
-			break
-		}
+	}
+	if len(data) >= maxGraphNodes {
+		data = data[:maxGraphNodes]
+		truncated = true
+	}
+	for _, sd := range data {
+		projectsWithSessions[sd.Project] = true
 	}
 
 	recordSessionIdentity(stats, data)
@@ -463,11 +516,15 @@ func loadCombinedSessionGraph() (sessiongraph.Graph, int, bool, error) {
 	sessiongraph.ApplyActiveModel(&g)
 	g.Stats.LearningUS = time.Since(learningStarted).Microseconds()
 	g.Stats.DurationMS = time.Since(pipelineStarted).Milliseconds()
+	if !cachedOnly && g.Stats.IndexState == "fresh" {
+		_ = saveMatrixProjection(matrixIndexPath(), registryID, g.Stats.IndexUpdatedAt, g,
+			len(projectsWithSessions), truncated)
+	}
 	return g, len(projectsWithSessions), truncated, nil
 }
 
-func cmdSessionsGraphAll(jsonOut, dot, analyze bool, model string) int {
-	g, withSessions, truncated, err := loadCombinedSessionGraph()
+func cmdSessionsGraphAll(jsonOut, dot, analyze, cachedOnly bool, model string) int {
+	g, withSessions, truncated, err := loadCombinedSessionGraph(cachedOnly)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
@@ -648,6 +705,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	graph, _ := cmd.Flags().GetBool("graph")
 	dot, _ := cmd.Flags().GetBool("dot")
 	all, _ := cmd.Flags().GetBool("all")
+	cachedOnly, _ := cmd.Flags().GetBool("cached")
 	analyze, _ := cmd.Flags().GetBool("analyze")
 	model, _ := cmd.Flags().GetString("model")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
@@ -657,6 +715,10 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	learningStatus, _ := cmd.Flags().GetBool("learning-status")
 	rollbackLearning, _ := cmd.Flags().GetBool("rollback-learning")
 	exportLinks, _ := cmd.Flags().GetString("export-links")
+	if cachedOnly && (!graph || !all) {
+		fmt.Fprintln(os.Stderr, "commandem: --cached requires --graph --all")
+		return 2
+	}
 	if label != "" || labelQueue || trainLinks || learningStatus || rollbackLearning || exportLinks != "" {
 		return cmdMatrixLearning(cmd, label, labelQueue, trainLinks, learningStatus, rollbackLearning, jsonOut)
 	}
@@ -710,7 +772,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	// --graph --all: one combined graph across EVERY registered project's
 	// sessions (all agents) -- no pattern needed.
 	if graph && all {
-		return cmdSessionsGraphAll(jsonOut, dot, analyze, model)
+		return cmdSessionsGraphAll(jsonOut, dot, analyze, cachedOnly, model)
 	}
 
 	if len(args) != 1 {
@@ -923,7 +985,7 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 			fmt.Fprintf(os.Stderr, "commandem: invalid --n %q\n", nStr)
 			return 2
 		}
-		g, _, _, graphErr := loadCombinedSessionGraph()
+		g, _, _, graphErr := loadCombinedSessionGraph(false)
 		if graphErr != nil {
 			fmt.Fprintln(os.Stderr, "commandem:", graphErr)
 			return 1

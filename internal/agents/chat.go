@@ -2108,7 +2108,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 
 	var roadmap *sessionRoadmapRecorder
 	if !opts.Incognito {
-		roadmap = newSessionRoadmapRecorder(opts.Project, "claude")
+		roadmap = newSessionRoadmapRecorder(opts.Project, "claude", opts.Account)
 	}
 	go classifyInput(ctx, in, gate, emit, &pending, turns, agentStore, opts, senderDone, stdin, &stdinMu, tail, sidecar, rs, rec, roadmap)
 
