@@ -2811,10 +2811,12 @@ enum Snapshot {
                 kind: .credits, reason: "Credit balance is too low",
                 resetsAt: nil, hits: 1, startedAt: now, sendAtReset: false)
             return VStack(alignment: .leading, spacing: 14) {
-                ChatQuotaHoldBanner(hold: hold, heldCount: 2, currentAgent: "claude", now: now,
+                ChatQuotaHoldBanner(hold: hold, heldCount: 2, currentAgent: "claude",
+                                    window: "five_hour", now: now,
                                     combineCount: 2, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
                                     onSwitchAgent: { _ in }, onDismiss: {})
-                ChatQuotaHoldBanner(hold: credits, heldCount: 0, currentAgent: "codex", now: now,
+                ChatQuotaHoldBanner(hold: credits, heldCount: 0, currentAgent: "codex",
+                                    window: nil, now: now,
                                     combineCount: nil, onSendAtReset: { _ in }, onCombine: {}, onSendNow: {},
                                     onSwitchAgent: { _ in }, onDismiss: {})
             }
