@@ -58,8 +58,13 @@ type Resolved struct {
 }
 
 func Resolve(global, project support.LimitsConfig, session Session) (Resolved, error) {
+	// Built-in default (owner decision 2026-09-27, "turn the queuing across
+	// multiple 5-hour limits on by default"): an unattended run that hits a
+	// provider limit WAITS for the window to reset and resumes its own
+	// session, rather than stopping. WaitMax 6h covers any single 5-hour
+	// reset; a longer wait (a 7-day limit) falls through to Then.
 	r := Resolved{
-		OnExhausted: Stop, WaitMax: "6h", Then: Stop, Notify: true,
+		OnExhausted: Wait, WaitMax: "6h", Then: Stop, Notify: true,
 		Failover: []string{}, Windows: map[string]Action{}, Sources: map[string]string{
 			"on_exhausted": "built-in", "wait_max": "built-in", "failover": "built-in",
 			"then": "built-in", "notify": "built-in",

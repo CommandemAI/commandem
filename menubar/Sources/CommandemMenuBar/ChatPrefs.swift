@@ -512,6 +512,17 @@ enum ChatLifecyclePrefs {
     static var detachUnattended: Bool {
         UserDefaults.standard.object(forKey: detachUnattendedKey) as? Bool ?? true
     }
+
+    // What a NEW quota hold does by default: wait for the reset and send the
+    // held messages automatically ("Wait, then send"), or keep them queued
+    // for an explicit Send ("Queue for me"). Owner decision 2026-09-27
+    // ("turn the queuing across multiple 5-hour windows on by default"):
+    // default WAIT. The hold banner's menu still flips it per episode, and
+    // that choice is persisted here so it sticks for the next hold too.
+    static let sendAtResetKey = "commandem.chatSendAtReset"
+    static var sendAtReset: Bool {
+        UserDefaults.standard.object(forKey: sendAtResetKey) as? Bool ?? true
+    }
 }
 
 // ChatUnsentPrefs persists a chat's UNSENT text (CommandemChat.pendingResend,

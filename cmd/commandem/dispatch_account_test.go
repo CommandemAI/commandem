@@ -550,3 +550,71 @@ func TestOrderedFailoverMidRun(t *testing.T) {
 		t.Fatalf("state = %+v calls = %v", state, calls)
 	}
 }
+
+// Owner 2026-09-27: one turn queues through SEVERAL 5-hour windows -- a
+// resumed turn that exhausts the next window waits again, resuming the
+// same session each time; a limit that never clears stops after the cap.
+func TestQuotaWaitSpansConsecutiveWindows(t *testing.T) {
+	base := time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC)
+	rule, err := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{}, limitpolicy.Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rule.OnExhausted != limitpolicy.Wait {
+		t.Fatalf("built-in default should wait, got %s", rule.OnExhausted)
+	}
+	now := base
+	calls := 0
+	var resumes []string
+	turn := func(_ context.Context, _ string, resume string) (string, string, float64, error) {
+		calls++
+		resumes = append(resumes, resume)
+		switch calls {
+		case 1:
+			return "", "s1", .1, agents.ClassifyQuotaError("claude", "default", errors.New("5-hour usage limit; resets at 2026-09-27T15:00:00Z"))
+		case 2:
+			return "", "s1", .1, agents.ClassifyQuotaError("claude", "default", errors.New("5-hour usage limit; resets at 2026-09-27T20:00:00Z"))
+		}
+		return "done", "s1", .2, nil
+	}
+	waits := 0
+	wrapped := withQuotaWait(turn, rule, quotaWaitHooks{
+		Now:  func() time.Time { return now },
+		Wait: func(_ context.Context, d time.Duration) bool { waits++; now = now.Add(d); return true },
+	})
+	result, session, cost, err := wrapped(context.Background(), "task", "")
+	if err != nil || result != "done" || session != "s1" {
+		t.Fatalf("result=%q session=%q err=%v", result, session, err)
+	}
+	if waits != 2 || calls != 3 {
+		t.Fatalf("waits=%d calls=%d, want 2 waits across 3 attempts", waits, calls)
+	}
+	if resumes[1] != "s1" || resumes[2] != "s1" {
+		t.Fatalf("resumes = %v, want the refused session both times", resumes)
+	}
+	if cost < .39 || cost > .41 {
+		t.Fatalf("cost = %v, want every attempt billed", cost)
+	}
+}
+
+func TestQuotaWaitStopsAfterTheConsecutiveCap(t *testing.T) {
+	rule, _ := limitpolicy.Resolve(support.LimitsConfig{}, support.LimitsConfig{}, limitpolicy.Session{})
+	now := time.Date(2026, 9, 27, 10, 0, 0, 0, time.UTC)
+	calls := 0
+	turn := func(context.Context, string, string) (string, string, float64, error) {
+		calls++
+		reset := now.Add(time.Hour).Format(time.RFC3339)
+		return "", "s", 0, agents.ClassifyQuotaError("claude", "default", errors.New("5-hour usage limit; resets at "+reset))
+	}
+	wrapped := withQuotaWait(turn, rule, quotaWaitHooks{
+		Now:  func() time.Time { return now },
+		Wait: func(_ context.Context, d time.Duration) bool { now = now.Add(d); return true },
+	})
+	_, _, _, err := wrapped(context.Background(), "task", "")
+	if _, _, _, exhausted := agents.QuotaDetails(err); !exhausted {
+		t.Fatalf("a limit that never clears must surface as exhausted, got %v", err)
+	}
+	if calls != maxConsecutiveQuotaWaits+1 {
+		t.Fatalf("calls = %d, want the first attempt plus %d bounded retries", calls, maxConsecutiveQuotaWaits)
+	}
+}

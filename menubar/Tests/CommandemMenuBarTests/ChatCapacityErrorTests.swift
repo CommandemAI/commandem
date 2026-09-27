@@ -223,13 +223,26 @@ final class ChatQuotaHoldTests: XCTestCase {
         XCTAssertEqual(chat.messages.last?.queued, true)
     }
 
+    // Owner decision 2026-09-27: a new hold WAITS and sends at the reset by
+    // default (queuing across 5-hour windows on by default); the banner's
+    // choice persists as the next hold's default.
     @MainActor
-    func testArmSendAtResetIsRecordedOnTheHold() {
+    func testNewHoldDefaultsToWaitThenSendAndTheChoicePersists() {
+        let key = ChatLifecyclePrefs.sendAtResetKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
+        UserDefaults.standard.removeObject(forKey: key)
         let chat = CommandemChat()
         chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.sendAtReset, true, "default: wait, then send")
+        chat.armSendAtReset(false)
         XCTAssertEqual(chat.quotaHold?.sendAtReset, false)
-        chat.armSendAtReset(true)
-        XCTAssertEqual(chat.quotaHold?.sendAtReset, true)
+        XCTAssertEqual(ChatLifecyclePrefs.sendAtReset, false, "the banner choice becomes the next default")
+        let next = CommandemChat()
+        next.handle(limitError())
+        XCTAssertEqual(next.quotaHold?.sendAtReset, false, "a later hold honors the persisted choice")
+        next.armSendAtReset(true)
+        XCTAssertEqual(ChatLifecyclePrefs.sendAtReset, true)
     }
 
     @MainActor

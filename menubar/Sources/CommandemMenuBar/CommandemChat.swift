@@ -2807,7 +2807,8 @@ final class CommandemChat {
             quotaHold = h
         } else {
             quotaHold = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
-                                  startedAt: now, sendAtReset: false, midTurn: midTurn)
+                                  startedAt: now, sendAtReset: ChatLifecyclePrefs.sendAtReset,
+                                  midTurn: midTurn)
             freezeQueuedIntoHold()
         }
         lastError = nil   // the hold banner is the one surface for this
@@ -2903,6 +2904,8 @@ final class CommandemChat {
 
     func armSendAtReset(_ on: Bool) {
         quotaHold?.sendAtReset = on
+        // The banner choice is also the default for the next hold.
+        UserDefaults.standard.set(on, forKey: ChatLifecyclePrefs.sendAtResetKey)
     }
 
     // End the hold. With dispatch, deliver every held message in order --

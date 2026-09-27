@@ -85,59 +85,78 @@ func withQuotaWait(base autopilot.TurnFunc, rule limitpolicy.Resolved, hooks quo
 	}
 	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
 		result, session, cost, err := base(ctx, task, resumeID)
-		_, _, resetAt, exhausted := agents.QuotaDetails(err)
-		if !exhausted {
-			return result, session, cost, err
-		}
-		window := agents.QuotaWindowOf(err)
-		action, source := rule.ActionFor(limitpolicy.Window(window))
-		if action != limitpolicy.Wait || resetAt == "" {
-			return result, session, cost, err
-		}
-		reset, parseErr := time.Parse(time.RFC3339, resetAt)
-		remaining := reset.Sub(hooks.Now())
-		if parseErr != nil || remaining <= 0 || remaining > rule.WaitDuration() {
-			return result, session, cost, err
-		}
-		if hooks.OnWait != nil {
-			if persistErr := hooks.OnWait(resetAt, window, source); persistErr != nil {
-				return result, session, cost, persistErr
+		// One turn may span SEVERAL windows (owner 2026-09-27: "queuing
+		// tasks through multiple 5-hour limits"): a turn resumed at one
+		// reset can exhaust the next window too. Wait again, bounded by
+		// maxConsecutiveQuotaWaits so a limit that never clears cannot
+		// park a run forever; each wait is logged and persisted.
+		for waits := 0; waits < maxConsecutiveQuotaWaits; waits++ {
+			_, _, resetAt, exhausted := agents.QuotaDetails(err)
+			if !exhausted {
+				return result, session, cost, err
+			}
+			window := agents.QuotaWindowOf(err)
+			action, source := rule.ActionFor(limitpolicy.Window(window))
+			if action != limitpolicy.Wait || resetAt == "" {
+				return result, session, cost, err
+			}
+			reset, parseErr := time.Parse(time.RFC3339, resetAt)
+			remaining := reset.Sub(hooks.Now())
+			if parseErr != nil || remaining <= 0 || remaining > rule.WaitDuration() {
+				return result, session, cost, err
+			}
+			if hooks.OnWait != nil {
+				if persistErr := hooks.OnWait(resetAt, window, source); persistErr != nil {
+					return result, session, cost, persistErr
+				}
+			}
+			if hooks.Log != nil {
+				hooks.Log(fmt.Sprintf("quota %s window exhausted; parked until %s (%s rule; wait %d of %d)",
+					window, resetAt, source, waits+1, maxConsecutiveQuotaWaits))
+			}
+			if !hooks.Wait(ctx, remaining) {
+				return result, session, cost, err
+			}
+			if hooks.OnResume != nil {
+				if persistErr := hooks.OnResume(); persistErr != nil {
+					return result, session, cost, persistErr
+				}
+			}
+			// Resume the REFUSED turn's own session when the provider reported
+			// one. The limit can land mid-turn, after the agent already ran
+			// tools and built context; retrying with the pre-turn resumeID
+			// (empty on turn 1) re-sent the task into a brand-new session and
+			// discarded that work (2026-09-24: session 8f375191 refused at
+			// 18:40 after ~90s of tool use, and the 19:10 retry opened 296e41bb
+			// from scratch). The task is already in that session's history, so
+			// the retry sends a continuation rather than the task a second time.
+			retryTask, retryResume := task, resumeID
+			if session != "" {
+				retryTask, retryResume = quotaResumePrompt, session
+			}
+			if hooks.Log != nil {
+				if retryResume != "" {
+					hooks.Log(fmt.Sprintf("quota reset reached; resuming the refused turn in session %s", retryResume))
+				} else {
+					hooks.Log("quota reset reached; retrying the refused turn (no session to resume)")
+				}
+			}
+			var retryCost float64
+			var retrySession string
+			result, retrySession, retryCost, err = base(ctx, retryTask, retryResume)
+			cost += retryCost
+			if retrySession != "" {
+				session = retrySession
 			}
 		}
-		if hooks.Log != nil {
-			hooks.Log(fmt.Sprintf("quota %s window exhausted; parked until %s (%s rule)", window, resetAt, source))
-		}
-		if !hooks.Wait(ctx, remaining) {
-			return result, session, cost, err
-		}
-		if hooks.OnResume != nil {
-			if persistErr := hooks.OnResume(); persistErr != nil {
-				return result, session, cost, persistErr
-			}
-		}
-		// Resume the REFUSED turn's own session when the provider reported
-		// one. The limit can land mid-turn, after the agent already ran tools
-		// and built context; retrying with the pre-turn resumeID (empty on
-		// turn 1) re-sent the task into a brand-new session and discarded
-		// that work (2026-09-24: session 8f375191 refused at 18:40 after
-		// ~90s of tool use, and the 19:10 retry opened 296e41bb from
-		// scratch). The task is already in that session's history, so the
-		// retry sends a continuation rather than the task a second time.
-		retryTask, retryResume := task, resumeID
-		if session != "" {
-			retryTask, retryResume = quotaResumePrompt, session
-		}
-		if hooks.Log != nil {
-			if retryResume != "" {
-				hooks.Log(fmt.Sprintf("quota reset reached; resuming the refused turn in session %s", retryResume))
-			} else {
-				hooks.Log("quota reset reached; retrying the refused turn (no session to resume)")
-			}
-		}
-		retryResult, retrySession, retryCost, retryErr := base(ctx, retryTask, retryResume)
-		return retryResult, retrySession, cost + retryCost, retryErr
+		return result, session, cost, err
 	}
 }
+
+// maxConsecutiveQuotaWaits bounds how many back-to-back windows one turn may
+// wait through (4 x a 5-hour window = 20h) -- enough for an overnight queue,
+// finite for a limit that never clears.
+const maxConsecutiveQuotaWaits = 4
 
 // quotaResumePrompt continues a turn a provider usage limit cut off. The
 // session already holds the task and any work done before the refusal.
