@@ -9272,6 +9272,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Define a provider-neutral quota relay and handback contract with exact identity, reset, review, privacy, and context-loss states"
+    done = true
 
   [[mission.task]]
     title = "Stamp task-only context loss and handback eligibility durably on runs, receipts, Replay, and Monitor"
@@ -9287,4 +9288,8 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Verify same-provider Profile, Claude-to-Codex, Codex-to-Codex, privacy refusal, stale source, relaunch, and no-silent-transfer cases"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 1 landed as 853ef1d1. Trigger/evidence: ordered quota failover already changes declared provider/Profile identity, but mid-run fallback sends only the original task and the context-loss disclosure existed only in the live log; no return state existed. Change: added a pure continuationrelay contract and editable design that bind the typed quota/reset/rule plus exact source and fresh destination identities, distinguish task_only loss, Start clean, missing review, exact reviewed Matrix payload, stale/privacy-changed evidence, and a fresh reviewed handback target after reset. The resolver reuses Mission 600 BridgePreview/Review/manifest evidence rather than adding a summarizer or gate; provider spawn, durable stamping, and delivery remain later tasks. Effect: quota continuity can now be represented honestly before lifecycle mutation. Verification: tests prove undeclared/cross-workspace/native-id refusal, durable task-only loss, unknown-reset handback refusal, reviewed payload revision binding, stale evidence pause, and Start clean; full Go/e2e, vet, native/Linux builds, race tests, and commit gates pass. Confidence: high for the pure contract; zero claim of live relay or delivery yet."
+    at = "2026-09-27T22:27:59Z"
 # <<< commandem roadmap <<<
