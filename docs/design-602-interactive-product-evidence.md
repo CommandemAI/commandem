@@ -80,6 +80,46 @@ work may proceed independently, but writers in `CommandemChat.swift` or restart,
 transcript, session inventory, and pending-send code require an ownership
 announcement and review before implementation.
 
+### Agreed macOS chat hook map (Mission 571 owner, 2026-09-27)
+
+Claude owns the `CommandemChat.swift` emit calls; Mission 602 owns the envelope,
+Swift journal, Go reader, and Replay projection. These are read-only observation
+points and must not introduce a restart path or change pending resend, readiness,
+or transcript behavior.
+
+- `eligible`: `send()` entry for a non-auto, non-mention turn. `turn_id` is the
+  user `ChatMessage.id`, attempt 1; source is `composer`, `auto_continue`,
+  `restored`, or `announce`.
+- `queued`: `send()` while busy (`busy`), RESPAWN-ON-SEND (`respawn`), or the
+  `routeTierTurn` restart (`tier_route`, with generation as `transition_id`).
+- `held`: every queued bubble moved by `enterQuotaHold` or
+  `freezeQueuedIntoHold`, plus `send()` under quota hold. Reason is the hold
+  kind; `resets_at` is the known reset.
+- `submitted`: the stdin write after every guard. Capture requested model,
+  requested effort, and account from `lastStartArgs`.
+- `provider_ready`: `case ready`; a turn drained by `pendingResend`/`ready`
+  uses that readiness event.
+- `first_output`: the first delta, thinking, or tool event while busy for the
+  active turn. `elapsed_ms` uses uptime since submitted.
+- `completed`: `case result`, with duration, turn count, output-token bucket,
+  and categorical reason.
+- `retried`: `dispatchHeldSends`, `applyRestoredUnsentIfAny`, or quota resume;
+  increment attempt and point `parent_event_id` to the held/failed event.
+- `cancelled`: `stop()` while busy; reason is `user_stop`, `quit`, or `restart`.
+- `failed`: `case error`; class is only `capacity`, `transport_eof`, `stall`,
+  `auth`, or `other`, never error text.
+- `history_reconciled`: KEPT, MERGED, REPLACED, or EMPTY-REPLAY branches with
+  preload, replay, and kept counts only.
+
+Attribution uses the actual observable route: provider from `capabilityProvider`
+after hello, resolved model from `sessionModel`, account from `lastStartArgs`,
+and requested effort in `requested_effort` because no resolved-effort signal
+reaches the app. `observed_at` is wall time; `elapsed_ms` is a
+`ProcessInfo.systemUptime` delta. `incognitoActive` emits nothing. The macOS app
+is the only chat-family producer and writes
+`<support>/interaction_events.jsonl`, mode 0600, bounded and idempotent by
+`(event_id, stage, attempt)`.
+
 ### Approval lifecycle
 
 Record request, presentation, resolution, expiry, and grant reuse under the same

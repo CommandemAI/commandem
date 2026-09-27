@@ -16,7 +16,7 @@ import (
 func interactionJournalPaths() []string {
 	return []string{
 		support.Path("interaction_go.jsonl"),
-		support.Path("interaction_macos.jsonl"),
+		support.Path("interaction_events.jsonl"),
 		support.Path("interaction_ios_import.jsonl"),
 	}
 }

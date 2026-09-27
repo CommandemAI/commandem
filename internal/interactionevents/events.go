@@ -36,33 +36,41 @@ var familySet = func() map[string]bool {
 // Event deliberately has no free-form text or attribute map. Identifiers join
 // to protected canonical sources; interaction content stays in those sources.
 type Event struct {
-	SchemaVersion  int       `json:"schema_version"`
-	ID             string    `json:"id"`
-	Family         string    `json:"family"`
-	Stage          string    `json:"stage"`
-	Outcome        string    `json:"outcome,omitempty"`
-	FailureClass   string    `json:"failure_class,omitempty"`
-	ObservedAt     time.Time `json:"observed_at"`
-	ElapsedMS      int64     `json:"elapsed_ms,omitempty"`
-	Attempt        int       `json:"attempt,omitempty"`
-	ParentID       string    `json:"parent_id,omitempty"`
-	ProjectID      string    `json:"project_id,omitempty"`
-	SessionID      string    `json:"session_id,omitempty"`
-	TurnID         string    `json:"turn_id,omitempty"`
-	TransitionID   string    `json:"transition_id,omitempty"`
-	ApprovalID     string    `json:"approval_id,omitempty"`
-	DeviceID       string    `json:"device_id,omitempty"`
-	NotificationID string    `json:"notification_id,omitempty"`
-	MissionRef     string    `json:"mission_ref,omitempty"`
-	Provider       string    `json:"provider,omitempty"`
-	AccountID      string    `json:"account_id,omitempty"`
-	Model          string    `json:"model,omitempty"`
-	Effort         string    `json:"effort,omitempty"`
-	Surface        string    `json:"surface,omitempty"`
-	Source         string    `json:"source,omitempty"`
-	Producer       string    `json:"producer"`
-	SizeBucket     string    `json:"size_bucket,omitempty"`
-	Redaction      string    `json:"redaction"`
+	SchemaVersion   int        `json:"schema_version"`
+	ID              string     `json:"event_id"`
+	Family          string     `json:"family"`
+	Stage           string     `json:"stage"`
+	Outcome         string     `json:"outcome,omitempty"`
+	FailureClass    string     `json:"failure_class,omitempty"`
+	Reason          string     `json:"reason,omitempty"`
+	ObservedAt      time.Time  `json:"observed_at"`
+	ElapsedMS       int64      `json:"elapsed_ms,omitempty"`
+	Attempt         int        `json:"attempt,omitempty"`
+	ParentID        string     `json:"parent_event_id,omitempty"`
+	ProjectID       string     `json:"project_id,omitempty"`
+	SessionID       string     `json:"session_id,omitempty"`
+	TurnID          string     `json:"turn_id,omitempty"`
+	TransitionID    string     `json:"transition_id,omitempty"`
+	ApprovalID      string     `json:"approval_id,omitempty"`
+	DeviceID        string     `json:"device_id,omitempty"`
+	NotificationID  string     `json:"notification_id,omitempty"`
+	MissionRef      string     `json:"mission_ref,omitempty"`
+	Provider        string     `json:"provider,omitempty"`
+	AccountID       string     `json:"account_id,omitempty"`
+	Model           string     `json:"model,omitempty"`
+	RequestedModel  string     `json:"requested_model,omitempty"`
+	RequestedEffort string     `json:"requested_effort,omitempty"`
+	Surface         string     `json:"surface,omitempty"`
+	Source          string     `json:"source,omitempty"`
+	Producer        string     `json:"producer"`
+	SizeBucket      string     `json:"size_bucket,omitempty"`
+	OutputBucket    string     `json:"output_bucket,omitempty"`
+	ResetsAt        *time.Time `json:"resets_at,omitempty"`
+	Turns           int        `json:"turns,omitempty"`
+	PreloadCount    int        `json:"preload_count,omitempty"`
+	ReplayCount     int        `json:"replay_count,omitempty"`
+	KeptCount       int        `json:"kept_count,omitempty"`
+	Redaction       string     `json:"redaction"`
 }
 
 func NewID() string {
@@ -95,7 +103,7 @@ func (e Event) Validate() error {
 		return fmt.Errorf("unsupported schema_version %d", e.SchemaVersion)
 	}
 	if e.ID == "" || e.Family == "" || e.Stage == "" || e.Producer == "" {
-		return errors.New("id, family, stage, and producer are required")
+		return errors.New("event_id, family, stage, and producer are required")
 	}
 	if !familySet[e.Family] {
 		return fmt.Errorf("unknown family %q", e.Family)
@@ -103,19 +111,19 @@ func (e Event) Validate() error {
 	if e.ObservedAt.IsZero() {
 		return errors.New("observed_at is required")
 	}
-	if e.ElapsedMS < 0 || e.Attempt < 0 {
-		return errors.New("elapsed_ms and attempt cannot be negative")
+	if e.ElapsedMS < 0 || e.Attempt < 0 || e.Turns < 0 || e.PreloadCount < 0 || e.ReplayCount < 0 || e.KeptCount < 0 {
+		return errors.New("numeric lifecycle fields cannot be negative")
 	}
 	if e.Redaction != "content-free" {
 		return errors.New("redaction must be content-free")
 	}
 	for name, value := range map[string]string{
-		"id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass,
-		"parent_id": e.ParentID, "project_id": e.ProjectID, "session_id": e.SessionID,
+		"event_id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass, "reason": e.Reason,
+		"parent_event_id": e.ParentID, "project_id": e.ProjectID, "session_id": e.SessionID,
 		"turn_id": e.TurnID, "transition_id": e.TransitionID, "approval_id": e.ApprovalID,
 		"device_id": e.DeviceID, "notification_id": e.NotificationID, "mission_ref": e.MissionRef,
-		"provider": e.Provider, "account_id": e.AccountID, "model": e.Model, "effort": e.Effort,
-		"surface": e.Surface, "source": e.Source, "producer": e.Producer, "size_bucket": e.SizeBucket,
+		"provider": e.Provider, "account_id": e.AccountID, "model": e.Model, "requested_model": e.RequestedModel, "requested_effort": e.RequestedEffort,
+		"surface": e.Surface, "source": e.Source, "producer": e.Producer, "size_bucket": e.SizeBucket, "output_bucket": e.OutputBucket,
 	} {
 		if len(value) > 256 {
 			return fmt.Errorf("%s exceeds 256 bytes", name)
