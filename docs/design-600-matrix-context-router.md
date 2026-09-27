@@ -114,6 +114,79 @@ Relationship labels and retrieval outcomes remain separate:
   session relatedness.
 - Dismissal alone is not a negative label.
 
+## Chat suggestions and measurement
+
+Matrix should improve the choices offered around a transition, not only the
+context block delivered after one. Commandem already has several suggestion
+families: retrieved starter prompts, generated next prompts, reactive smart
+replies, model/effort nudges, prompt-quality scaffolds, and Matrix relationship
+candidates. They currently use different data paths and cannot be evaluated as
+one product system.
+
+The present feedback signal is insufficient. A starter-chip tap appends project,
+text, normalized text, and time, then boosts matching phrases globally. It does
+not record whether the chip was actually visible, its source/rank/reason, the
+provider/model that produced it, generation latency or cost, whether the user
+edited or sent it, or whether it helped. Smart-reply taps are not recorded.
+History retrieval also begins from Claude transcripts rather than the
+provider-neutral Matrix inventory.
+
+Introduce a shared, local `SuggestionEnvelope` for every chat suggestion:
+
+- stable suggestion and impression ids;
+- family: starter, generated prompt, smart reply, model/effort, prompt quality,
+  Matrix context, or transition;
+- source type and source session/evidence ids;
+- project, provider, account, model, rank, reason, scorer/version, and optional
+  transition id;
+- generation path, cache state, latency, token/cost data when known, and
+  privacy mode;
+- bounded display text passed separately from content-free metrics.
+
+Record an append-only event funnel rather than one ambiguous "accept":
+
+1. **eligible** — the system had enough context to produce suggestions;
+2. **generated** — candidates returned, including latency/failure and count;
+3. **impressed** — a candidate was actually rendered long enough to be seen;
+4. **inserted** — the user tapped it into the composer;
+5. **edited** — record only a normalized edit-distance bucket, never the new
+   private draft in the metrics ledger;
+6. **sent** — the resulting draft was submitted;
+7. **dismissed / abandoned** — explicitly dismissed or replaced without send;
+8. **rated** — optional useful, distracting, or stale judgment after the turn.
+
+An insertion is not a successful suggestion. Primary product metrics are
+impression-to-send rate, insertion-to-send rate, abandonment, edit-distance
+distribution, explicit usefulness, p50/p95 generation latency, cache hit rate,
+and known token/cost per sent suggestion. Report them by family and generation
+path. Do not compare families without the eligibility denominator: smart
+replies appear after assistant turns, while starter prompts appear only in an
+empty composer.
+
+Outcome telemetry such as tool use, verified completion, or another user turn
+may be shown as descriptive correlation, but it is not a training label. A
+suggested message can be valuable even when the task is difficult, and a bad
+suggestion can precede a successful agent recovery. Relationship judgments,
+bridge ratings, and suggestion-funnel events remain separate ledgers.
+
+The ledger is local, bounded, schema-versioned, and mode-aware. Content-free
+metrics use stable ids and buckets; raw suggestion or draft text stays in the
+existing local transcript/feedback surface and is excluded from aggregate
+exports unless the user explicitly includes it. Incognito sessions emit no
+persistent suggestion events.
+
+Provider-neutral retrieval uses the indexed Matrix inventory rather than only
+Claude prompt history. Normal starter prompts stay scoped to the current
+project. Cross-project prompts or context choices appear only after an explicit
+Continue-this-task transition. Agent/model suggestions resolve through the
+same `TransitionPlan`, so their preview states session impact, account, cost,
+and context policy before the user applies them.
+
+Use seeded exploration or a stable holdout to evaluate ranking changes. Never
+train and evaluate on the same acceptance events without a frozen split. The
+existing 1.2–2.5s smart-reply cost is the first decision case: measure request,
+latency, impression, and send-through before considering any default change.
+
 ## Performance architecture
 
 ### P0 — measure the slow stages
@@ -168,7 +241,8 @@ Cold rebuild time is reported, not hidden behind the warm target.
    startup and record the transition edge. This slice must coordinate with the
    owner of `CommandemChat.swift` restart/transcript work.
 5. **Feedback loop.** Make Mission 592's labeling queue easy to reach, collect
-   separate bridge outcome feedback, and display corpus/model status.
+   separate bridge outcome feedback, unify provider-neutral chat suggestions,
+   instrument the suggestion funnel, and display corpus/model status.
 6. **Evaluation.** Run transition-matrix tests, latency gates, then Mission
    591's frozen Cardem A/B with the selected scorer or deterministic fallback.
 
@@ -189,6 +263,11 @@ Automated transition cases cover:
 - no duplicated native history, no cross-account resume, no message loss, no
   stale source after a second switch, and no bridge delivered after Start
   clean.
+
+Suggestion verification covers stable impression identity, exactly-once funnel
+events, tap-edit-send attribution, cancellation/stale-result exclusion, cache
+and latency reporting, no persistent events in incognito mode, and separate
+ledgers for relationship labels, bridge ratings, and suggestion outcomes.
 
 Performance verification compares indexed and clean rebuild JSON after
 canonical sorting. Security tests prove excluded material cannot enter the
