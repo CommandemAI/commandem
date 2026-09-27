@@ -1,3 +1,6 @@
+---
+mission_id: m-d6bee83a
+---
 # Mission 595: iPhone Duo adaptive layout
 
 ## Trigger
