@@ -116,10 +116,20 @@ struct RunnerPanelView: View {
         if autoExecute { args.append("--auto-execute") }
         if let n = Int(budgetRuns), n > 0 { args += ["--budget-runs", "\(n)"] }
         if !maxBudget.isEmpty { args += ["--max-budget-usd", maxBudget] }
+        // This spawns the loop as a plain child of the app -- without
+        // --detach, CommandemExec.capture (which waits for exit) would not
+        // return until the runner itself stops, and quitting the app would
+        // take the loop down with it (mission m-1066c30f's third
+        // preference: an app-started unattended run should survive a
+        // quit/relaunch by default). --detach requires --yes (a
+        // backgrounded run can't show a confirmation prompt); this dialog's
+        // own Start button already IS that confirmation.
+        let detached = ChatLifecyclePrefs.detachUnattended
+        if detached { args += ["--detach", "--yes"] }
         let r = await CommandemExec.capture(
             commandemPath: model.commandemPath, args)
         lastOutput = r.combined
-        if r.ok { model.flash("Runner started") }
+        if r.ok { model.flash(detached ? "Runner started (survives app quit)" : "Runner started") }
         loading = false
     }
 
