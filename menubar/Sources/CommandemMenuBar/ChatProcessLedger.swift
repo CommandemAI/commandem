@@ -36,9 +36,29 @@ enum ChatProcessLedger {
         let lstart: String
         let project: String
         let agent: String
+        // The app instance that spawned this proxy (pid + start time). An
+        // entry is an orphan only when its OWNER is gone. Optional so a
+        // ledger written by an older build still decodes; such entries fall
+        // back to the launch-time-only assumption below.
+        var ownerPid: Int32? = nil
+        var ownerLstart: String? = nil
     }
 
-    private static let path: URL = ThemeStore.supportDir.appendingPathComponent("chat_processes.json")
+    // 2026-09-27 incident: this was the REAL support dir under XCTest too, so
+    // every `swift test` run (every menubar commit's pre-commit hook) read the
+    // RUNNING app's ledger, found its live chat proxies alive with matching
+    // start times, and SIGTERMed them -- every open chat "stalled" whenever
+    // any agent committed Swift. Tests now get a private per-process file,
+    // and reconcilePlan additionally refuses to touch a proxy whose owner is
+    // still alive.
+    private static var path: URL {
+        if NSClassFromString("XCTestCase") != nil
+            || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil {
+            return FileManager.default.temporaryDirectory
+                .appendingPathComponent("commandem-test-\(getpid())-chat_processes.json")
+        }
+        return ThemeStore.supportDir.appendingPathComponent("chat_processes.json")
+    }
     private static let lock = NSLock()
 
     private static func load() -> [Entry] {
@@ -75,10 +95,18 @@ enum ChatProcessLedger {
     static func record(pid: Int32, project: String, agent: String) {
         let start = realLstart(pid)
         guard !start.isEmpty else { return } // pid already gone; nothing to track
+        let me = getpid()
+        append(Entry(pid: pid, lstart: start, project: project, agent: agent,
+                     ownerPid: me, ownerLstart: realLstart(me)))
+    }
+
+    /// Writes one entry (replacing any stale entry for the same pid). The
+    /// seam record() uses; tests call it to plant a dead-owner orphan.
+    static func append(_ entry: Entry) {
         lock.lock(); defer { lock.unlock() }
         var entries = load()
-        entries.removeAll { $0.pid == pid } // a recycled pid replacing a stale entry
-        entries.append(Entry(pid: pid, lstart: start, project: project, agent: agent))
+        entries.removeAll { $0.pid == entry.pid } // a recycled pid replacing a stale entry
+        entries.append(entry)
         save(entries)
     }
 
@@ -102,10 +130,18 @@ enum ChatProcessLedger {
     /// either way it is not ours to touch, only to prune from the ledger.
     /// Injectable lookup (mirrors internal/agents.reconcileStale's alive/
     /// lstart parameters) so this is unit-tested without spawning processes.
+    /// An entry whose recorded OWNER (the app that spawned it) is still alive
+    /// with the same start time is not an orphan -- it belongs to a running
+    /// instance and is never killed, whoever calls this.
     static func reconcilePlan(entries: [Entry], lstartLookup: (Int32) -> String) -> [Entry] {
         entries.filter { entry in
             let current = lstartLookup(entry.pid)
-            return !current.isEmpty && current == entry.lstart
+            guard !current.isEmpty, current == entry.lstart else { return false }
+            if let owner = entry.ownerPid, let ownerStart = entry.ownerLstart, !ownerStart.isEmpty,
+               lstartLookup(owner) == ownerStart {
+                return false  // owner still running: a live chat, not an orphan
+            }
+            return true
         }
     }
 
