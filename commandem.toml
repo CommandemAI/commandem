@@ -9148,6 +9148,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Define the provider-neutral TransitionPlan resolver and CLI JSON contract"
+    done = true
 
   [[mission.task]]
     title = "Build the bounded visible Matrix bridge preview and context manifest"
@@ -9183,6 +9184,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Task 2 landed as 6fcef163. Trigger/evidence: the original warm Matrix path repeatedly traversed provider histories, exposed blank/stale risk during refresh, and could not safely distinguish identical native session IDs across provider Profiles. Mechanism/change: added an atomic 0600 provider/Profile-aware index and exact graph projection; validates recorded transcript CWDs against the registry, hashes deletion tombstones without paths/content, scopes lineage and evidence joins by provider/Profile, serves the exact cached projection before refreshing, and reports stale/refreshing causes instead of rendering an empty graph. Effect: on the owner corpus (231 safely attributable sessions), 10/10 no-change runs parsed zero transcripts; cached p95 was 19.0ms and warm no-change p95 was 417.9ms, within the <100ms and <750ms gates. Verification: full Go tests, vet, build, Linux CGO-disabled build, race suite, focused supported Swift tests, the full pre-commit Swift suite, and an independent reviewer LAND verdict all passed. Confidence/limit: high for indexed identity, privacy, and warm behavior; older Claude transcripts with no safely recorded CWD are deliberately excluded, and cold rebuild cost remains visible rather than claimed away."
     at = "2026-09-27T20:51:29Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 3 landed as d71f636d. Trigger: switching providers, Profiles, models, efforts, projects, or workbenches had no single pre-mutation contract, so UI labels could outrun actual native-session ownership and Matrix context could not be reviewed safely. Mechanism/change: added a pure provider-neutral TransitionPlan resolver and commandem transition plan JSON seam with exact project/provider/Profile/workspace/native-session identity, canonical registered workbench routes, configured API Profiles only, fresh per-invocation IDs, requested-versus-resolved truth states, explicit native-resume/Matrix-bridge/handoff/start-clean policies, bounded bridge budgets, and authoritative privacy preflight plus receipt-backed acknowledgement. Structured failures are categorical and do not echo caller values or paths; Matrix node IDs never become provider resume IDs. Effect: switches now resolve to ready, needs_review, or blocked before pane/provider mutation, with deterministic safe fallback for auto policy and no new chat restart path. Evidence: full Go suite, vet/build, CGO-disabled Linux build, focused race tests, live workbench/no-echo probes, privacy require_ack round trip, and independent reviewer LAND all passed. Confidence: high for resolver/CLI contract; candidate retrieval and fresh-session delivery remain Tasks 4-5."
+    at = "2026-09-27T21:35:08Z"
 
 [[mission]]
   id = "m-87a3f2a2"
