@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestWriteRedactsBoundsAndUsesPrivatePermissions(t *testing.T) {
@@ -31,6 +32,18 @@ func TestWriteRedactsBoundsAndUsesPrivatePermissions(t *testing.T) {
 	}
 	if len(b) > MaxManifestSize {
 		t.Fatalf("manifest is %d bytes", len(b))
+	}
+}
+
+func TestTextEntryRedactsBeforeRuneSafeByteTruncation(t *testing.T) {
+	secret := "AKIA" + strings.Repeat("7", 16)
+	content := strings.Repeat("é", (MaxTextSize-8)/2) + secret
+	entry := TextEntry("delivered", "search_result", "boundary", content, "P", "work", "mission", nil)
+	if strings.Contains(entry.Content, "AKIA") || strings.Contains(entry.Content, strings.Repeat("7", 4)) {
+		t.Fatalf("boundary secret leaked after truncation: %q", entry.Content[len(entry.Content)-32:])
+	}
+	if !utf8.ValidString(entry.Content) || len(entry.Content) > MaxTextSize {
+		t.Fatalf("bounded content bytes=%d valid=%v", len(entry.Content), utf8.ValidString(entry.Content))
 	}
 }
 
