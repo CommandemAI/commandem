@@ -9,8 +9,6 @@ package agents
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -22,6 +20,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/egressproxy"
 	"github.com/Scarcrux/commandem/internal/geminibin"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/sandbox"
 )
@@ -173,11 +172,13 @@ type geminiACPPermission struct {
 }
 
 type geminiACPPending struct {
-	actions []policy.GrantAction
-	request geminiACPRPC
-	card    ChatEvent
-	options geminiACPPermission
-	expires time.Time
+	actions   []policy.GrantAction
+	request   geminiACPRPC
+	card      ChatEvent
+	options   geminiACPPermission
+	expires   time.Time
+	evidence  *interactionevents.ApprovalLifecycle
+	presented bool
 }
 
 func geminiACPOption(p geminiACPPermission, kinds ...string) string {
@@ -449,6 +450,7 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 	var pending []geminiACPPending
 	defer func() {
 		for _, p := range pending {
+			recordApproval(p.evidence, "resolved", "cancelled", "session_end", "", "provider")
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
 		}
 	}()
@@ -459,15 +461,25 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 		}
 		return enc.Encode(map[string]any{"jsonrpc": "2.0", "id": p.request.ID, "result": map[string]any{"outcome": outcome}})
 	}
-	resolve := func(index int, optionID string, cancelled bool) error {
+	var present func(int)
+	present = func(index int) {
+		if index < 0 || index >= len(pending) || pending[index].presented {
+			return
+		}
+		recordApproval(pending[index].evidence, "presented", "", "provider", "", "chat")
+		pending[index].presented = true
+		emit(pending[index].card)
+	}
+	resolve := func(index int, optionID string, cancelled bool, stage, outcome, source, scope string) error {
 		p := pending[index]
 		if err := replyPermission(p, optionID, cancelled); err != nil {
 			return err
 		}
+		recordApproval(p.evidence, stage, outcome, source, scope, "shared_registry")
 		emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
 		pending = append(pending[:index], pending[index+1:]...)
 		if index == 0 && len(pending) > 0 {
-			emit(pending[0].card)
+			present(0)
 		}
 		return nil
 	}
@@ -490,7 +502,7 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 			case <-ctx.Done():
 				_ = enc.Encode(map[string]any{"jsonrpc": "2.0", "method": "session/cancel", "params": map[string]string{"sessionId": sid}})
 				for len(pending) > 0 {
-					_ = resolve(0, "", true)
+					_ = resolve(0, "", true, "resolved", "cancelled", "session_end", "")
 				}
 				return sid, ctx.Err()
 			case d := <-opts.approvalDecisions:
@@ -528,7 +540,11 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 				} else if d.Decision != "deny" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported Gemini approval decision was denied."})
 				}
-				if err := resolve(0, optionID, cancelled); err != nil {
+				outcome := "deny"
+				if approved {
+					outcome = "allow"
+				}
+				if err := resolve(0, optionID, cancelled, "resolved", outcome, d.Source, d.Scope); err != nil {
 					return sid, err
 				}
 				if !approved {
@@ -539,7 +555,7 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 				if len(pending) > 0 && time.Now().After(pending[0].expires) {
 					p := pending[0]
 					optionID := geminiACPOption(p.options, "reject_once", "reject_always")
-					if err := resolve(0, optionID, optionID == ""); err != nil {
+					if err := resolve(0, optionID, optionID == "", "expired", "timeout", "timeout", ""); err != nil {
 						return sid, err
 					}
 					emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: p.card.ToolID, Text: "Permission timed out", ToolError: true})
@@ -569,18 +585,23 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 			card := ChatEvent{Event: "confirm", Ts: nowRFC(), Tool: geminiACPToolLabel(call), ToolID: call.ToolCallID, ToolInput: cappedToolText(preview), Diff: cappedToolText(diff)}
 			emit(ChatEvent{Event: "tool", Ts: nowRFC(), Tool: card.Tool, ToolID: card.ToolID, ToolInput: card.ToolInput})
 			actions := geminiACPActions(opts.WorkingDir, call)
+			approvalID := "gemini-" + interactionevents.NewID()
+			evidence := newApprovalEvidence(approvalID, opts.Project, sid, "gemini", opts.Account, card.Tool, opts.Incognito)
+			recordApproval(evidence, "requested", "", "provider", "", "provider")
 			if len(actions) > 0 && sharedDenied(opts.WorkingDir, actions) {
 				optionID := geminiACPOption(permission, "reject_once", "reject_always")
 				p := geminiACPPending{request: msg, options: permission}
 				if err := replyPermission(p, optionID, optionID == ""); err != nil {
 					return sid, err
 				}
+				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Gemini request denied by an explicit project/global policy rule."})
 				emit(ChatEvent{Event: "tool_result", Ts: nowRFC(), ToolID: call.ToolCallID, Text: "Permission denied by project policy", ToolError: true})
 				continue
 			}
 			allowed, grantErr := policy.GrantsAllow(opts.Project, opts.approvalConversation, actions, grantsRestricted(actions))
 			if grantErr != nil {
+				recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 				return sid, fmt.Errorf("shared permissions: %w", grantErr)
 			}
 			if allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) || codexGuardedAllows(opts, card.Tool, call.Title, actions, false) {
@@ -592,18 +613,19 @@ func runGeminiApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt st
 				if err := replyPermission(p, optionID, false); err != nil {
 					return sid, err
 				}
+				if allowed || legacySharedCommandAllowed(opts.WorkingDir, actions) {
+					recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
+				} else {
+					recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
+				}
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(actions)})
 				continue
 			}
-			var nonce [16]byte
-			if _, err := rand.Read(nonce[:]); err != nil {
-				return sid, err
-			}
-			card.ConfirmID = "gemini-" + hex.EncodeToString(nonce[:])
+			card.ConfirmID = approvalID
 			card.Pattern = suggestAllowPattern(card.Tool, call.Title)
-			pending = append(pending, geminiACPPending{actions: actions, request: msg, card: card, options: permission, expires: time.Now().Add(approvalTimeout)})
+			pending = append(pending, geminiACPPending{actions: actions, request: msg, card: card, options: permission, expires: time.Now().Add(approvalTimeout), evidence: evidence})
 			if len(pending) == 1 {
-				emit(card)
+				present(0)
 			}
 			continue
 		}

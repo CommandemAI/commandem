@@ -3,8 +3,6 @@ package agents
 import (
 	"bufio"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -12,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/codexbin"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/policy"
 )
 
@@ -54,6 +53,8 @@ type codexPendingApproval struct {
 	card              ChatEvent
 	expires           time.Time
 	elicitationPaused bool
+	evidence          *interactionevents.ApprovalLifecycle
+	presented         bool
 }
 type codexStderr struct{ data []byte }
 
@@ -223,6 +224,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 	var pending []codexPendingApproval
 	defer func() {
 		for _, p := range pending {
+			recordApproval(p.evidence, "resolved", "cancelled", "session_end", "", "provider")
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
 		}
 	}()
@@ -268,7 +270,16 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 		}
 		return state.Paused, nil
 	}
-	resolve := func(index int, decision string) error {
+	var present func(int)
+	present = func(index int) {
+		if index < 0 || index >= len(pending) || pending[index].presented {
+			return
+		}
+		recordApproval(pending[index].evidence, "presented", "", "provider", "", "chat")
+		pending[index].presented = true
+		emit(pending[index].card)
+	}
+	resolve := func(index int, decision, stage, outcome, source, scope string) error {
 		p := pending[index]
 		if err := reply(p.rpcID, decision); err != nil {
 			return err
@@ -289,10 +300,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				return fmt.Errorf("Codex timeout accounting state did not match pending approvals")
 			}
 		}
+		recordApproval(p.evidence, stage, outcome, source, scope, "shared_registry")
 		emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: p.card.ConfirmID})
 		pending = append(pending[:index], pending[index+1:]...)
 		if index == 0 && len(pending) > 0 {
-			emit(pending[0].card)
+			present(0)
 		}
 		return nil
 	}
@@ -341,21 +353,25 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Unsupported approval decision was denied."})
 				}
 				source := "chat"
-				if d.source != "" {
-					source = d.source
+				if d.Source != "" {
+					source = d.Source
 				}
 				if d.Decision == "allow" && decision == "accept" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval allowed from " + source + "."})
 				} else if d.Decision == "deny" {
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval denied from " + source + "."})
 				}
-				if err := resolve(0, decision); err != nil {
+				outcome := "deny"
+				if decision == "accept" {
+					outcome = "allow"
+				}
+				if err := resolve(0, decision, "resolved", outcome, d.Source, d.Scope); err != nil {
 					return sid, err
 				}
 				continue
 			case <-ticker.C:
 				if len(pending) > 0 && time.Now().After(pending[0].expires) {
-					if err := resolve(0, "decline"); err != nil {
+					if err := resolve(0, "decline", "expired", "timeout", "timeout", ""); err != nil {
 						return sid, err
 					}
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex approval timed out and was denied."})
@@ -463,10 +479,14 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				}
 				actions, _ = policy.GrantFiles(opts.WorkingDir, paths)
 			}
+			evidenceID := "codex-" + interactionevents.NewID()
+			evidence := newApprovalEvidence(evidenceID, opts.Project, sid, "codex", opts.Account, card.Tool, opts.Incognito)
+			recordApproval(evidence, "requested", "", "provider", "", "provider")
 			if sharedDenied(opts.WorkingDir, append(actions, policy.GrantAction{Kind: "command", Resource: p.Command})) {
 				if err := reply(msg.ID, "decline"); err != nil {
 					return sid, err
 				}
+				recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Request denied by an explicit project/global policy rule."})
 				continue
 			}
@@ -478,6 +498,7 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
+				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(actions)})
 				continue
 			}
@@ -489,14 +510,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 				if err := reply(msg.ID, "accept"); err != nil {
 					return sid, err
 				}
+				recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed this request by Guarded auto: " + sharedPattern(actions)})
 				continue
 			}
-			var nonce [16]byte
-			if _, err := rand.Read(nonce[:]); err != nil {
-				return sid, err
-			}
-			card.ConfirmID = "codex-" + hex.EncodeToString(nonce[:])
+			card.ConfirmID = evidenceID
 			paused, pauseErr := setElicitationPaused(true)
 			if pauseErr != nil || !paused {
 				if pauseErr != nil {
@@ -505,9 +523,9 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex did not pause its provider deadline while waiting for approval."})
 				}
 			}
-			pending = append(pending, codexPendingApproval{actions: actions, rpcID: msg.ID, card: card, expires: time.Now().Add(approvalTimeout), elicitationPaused: paused})
+			pending = append(pending, codexPendingApproval{actions: actions, rpcID: msg.ID, card: card, expires: time.Now().Add(approvalTimeout), elicitationPaused: paused, evidence: evidence})
 			if len(pending) == 1 {
-				emit(card)
+				present(0)
 			}
 			continue
 		}
@@ -520,10 +538,11 @@ func runCodexApprovalTurn(ctx context.Context, opts ChatOpts, resume, prompt str
 			if resolved.ThreadID == sid {
 				for i, old := range pending {
 					if string(old.rpcID) == string(resolved.RequestID) {
+						recordApproval(old.evidence, "resolved", "unknown", "provider", "", "provider")
 						emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: old.card.ConfirmID})
 						pending = append(pending[:i], pending[i+1:]...)
 						if i == 0 && len(pending) > 0 {
-							emit(pending[0].card)
+							present(0)
 						}
 						break
 					}

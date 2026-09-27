@@ -1,4 +1,6 @@
 import Foundation
+import CryptoKit
+import Darwin
 
 /// Content-free lifecycle evidence shared with internal/interactionevents.Event.
 /// Fixed fields are deliberate: there is no text/details dictionary where a
@@ -26,11 +28,14 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var mission_ref: String?
     var provider: String?
     var account_id: String?
+    var account_id_kind: String? = nil
     var model: String?
     var requested_model: String?
     var requested_effort: String?
     var surface: String?
     var source: String?
+    var scope: String?
+    var action_class: String?
     var producer: String = "macos_app"
     var size_bucket: String?
     var output_bucket: String?
@@ -50,7 +55,8 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          provider: String? = nil, accountID: String? = nil,
          model: String? = nil, requestedModel: String? = nil,
          requestedEffort: String? = nil, surface: String? = nil,
-         source: String? = nil, outputBucket: String? = nil,
+         source: String? = nil, scope: String? = nil,
+         actionClass: String? = nil, outputBucket: String? = nil,
          resetsAt: Date? = nil, turns: Int? = nil,
          preloadCount: Int? = nil, replayCount: Int? = nil,
          keptCount: Int? = nil) {
@@ -75,6 +81,8 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.requested_effort = requestedEffort
         self.surface = surface
         self.source = source
+        self.scope = scope
+        self.action_class = actionClass
         self.output_bucket = outputBucket
         self.resets_at = resetsAt.map(Self.stamp)
         self.turns = turns
@@ -99,8 +107,9 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
               elapsed_ms.map({ $0 >= 0 }) ?? true else { return false }
         let tokens = [event_id, family, stage, outcome, failure_class, reason,
                       parent_event_id, run_id, project_id, session_id, turn_id,
-                      transition_id, provider, account_id, model,
+                      transition_id, provider, account_id, account_id_kind, model,
                       requested_model, requested_effort, surface, source,
+                      scope, action_class,
                       producer, size_bucket, output_bucket].compactMap { $0 }
         return tokens.allSatisfy { !$0.isEmpty && $0.utf8.count <= 256 &&
             $0.rangeOfCharacter(from: .whitespacesAndNewlines) == nil }
@@ -120,19 +129,84 @@ enum InteractionEventJournal {
     nonisolated(unsafe) static var pathOverride: URL?
     private static let queue = DispatchQueue(label: "commandem.interaction-events", qos: .utility)
     nonisolated(unsafe) private static var seenByPath: [String: Set<String>] = [:]
+    nonisolated(unsafe) private static var saltByPath: [String: Data] = [:]
 
     static var url: URL {
         pathOverride ?? ThemeStore.supportDir.appendingPathComponent("interaction_events.jsonl")
     }
 
     static func append(_ event: InteractionEventRecord, incognito: Bool) {
-        guard !incognito, let line = event.line() else { return }
+        guard !incognito else { return }
         let target = url
-        queue.async { write(line: line, key: event.idempotenceKey, target: target) }
+        queue.async {
+            var safe = event
+            safe.account_id = pseudonym(account: event.account_id, target: target)
+            safe.account_id_kind = safe.account_id == nil ? nil : "hmac-sha256-v1"
+            guard let line = safe.line() else { return }
+            write(line: line, key: safe.idempotenceKey, target: target)
+        }
     }
 
     static func flushForTesting() { queue.sync {} }
-    static func resetForTesting() { queue.sync { seenByPath = [:] } }
+    static func resetForTesting() { queue.sync { seenByPath = [:]; saltByPath = [:] } }
+
+    private static func pseudonym(account: String?, target: URL) -> String? {
+        guard let account, !account.isEmpty else { return nil }
+        let saltURL = target.deletingLastPathComponent()
+            .appendingPathComponent("interaction_event_salt")
+        let path = saltURL.path
+        var salt = saltByPath[path] ?? (try? Data(contentsOf: saltURL))
+        if salt?.count != 32 {
+            salt = createSaltOnce(at: saltURL)
+        }
+        guard let salt, salt.count == 32 else { return nil }
+        saltByPath[path] = salt
+        let code = HMAC<SHA256>.authenticationCode(for: Data(account.utf8),
+                                                    using: SymmetricKey(data: salt))
+        return "acct-" + code.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private static func createSaltOnce(at saltURL: URL) -> Data? {
+        let fm = FileManager.default
+        do {
+            try fm.createDirectory(at: saltURL.deletingLastPathComponent(),
+                                   withIntermediateDirectories: true)
+        } catch {
+            return nil
+        }
+        let created = Data((0..<32).map { _ in UInt8.random(in: 0...255) })
+        let fd = Darwin.open(saltURL.path, O_WRONLY | O_CREAT | O_EXCL, S_IRUSR | S_IWUSR)
+        if fd >= 0 {
+            var wroteAll = false
+            defer {
+                Darwin.close(fd)
+                if !wroteAll { try? fm.removeItem(at: saltURL) }
+            }
+            let written = created.withUnsafeBytes { raw -> Int in
+                guard let base = raw.baseAddress else { return -1 }
+                var offset = 0
+                while offset < raw.count {
+                    let count = Darwin.write(fd, base.advanced(by: offset), raw.count - offset)
+                    if count <= 0 { return -1 }
+                    offset += count
+                }
+                return offset
+            }
+            guard written == created.count, Darwin.fsync(fd) == 0 else { return nil }
+            wroteAll = true
+            return created
+        }
+        guard errno == EEXIST else { return nil }
+        // Another producer created the inode and may still be finishing its
+        // 32-byte write. Never generate/cache a second salt in that window.
+        for _ in 0..<100 {
+            if let winner = try? Data(contentsOf: saltURL), winner.count == 32 {
+                return winner
+            }
+            Thread.sleep(forTimeInterval: 0.002)
+        }
+        return nil
+    }
 
     private static func write(line: String, key: String, target: URL) {
         let fm = FileManager.default
@@ -140,10 +214,25 @@ enum InteractionEventJournal {
         if seenByPath[target.path] == nil {
             let existing = (try? String(contentsOf: target, encoding: .utf8)) ?? ""
             var keys = Set<String>()
+            var rewritten: [String] = []
+            var scrubbed = false
             for raw in existing.split(separator: "\n") {
-                if let row = try? JSONDecoder().decode(InteractionEventRecord.self, from: Data(raw.utf8)) {
+                if var row = try? JSONDecoder().decode(InteractionEventRecord.self, from: Data(raw.utf8)) {
+                    let prior = row.account_id
+                    if row.account_id_kind != "hmac-sha256-v1" {
+                        row.account_id = pseudonym(account: prior, target: target)
+                        row.account_id_kind = row.account_id == nil ? nil : "hmac-sha256-v1"
+                    }
+                    scrubbed = scrubbed || prior != row.account_id
                     keys.insert(row.idempotenceKey)
+                    rewritten.append(row.line() ?? String(raw))
+                } else {
+                    rewritten.append(String(raw))
                 }
+            }
+            if scrubbed, let data = (rewritten.joined(separator: "\n") + "\n").data(using: .utf8) {
+                try? data.write(to: target, options: .atomic)
+                try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
             }
             seenByPath[target.path] = keys
         }

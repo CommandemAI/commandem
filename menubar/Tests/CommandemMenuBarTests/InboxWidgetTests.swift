@@ -15,8 +15,10 @@ final class InboxWidgetTests: XCTestCase {
             HomeWidgetLink.url("inbox", 0, "act"), HomeWidgetLink.url("inbox", 0, "deny"),
             HomeWidgetLink.url("inbox", 1, "act")
         ])
-        XCTAssertEqual(InboxWidgetDocument.arguments(rows[0]), ["approve-tool", "--allow", "approval-1"])
-        XCTAssertEqual(InboxWidgetDocument.arguments(rows[0], deny: true), ["approve-tool", "--deny", "approval-1"])
+        XCTAssertEqual(InboxWidgetDocument.arguments(rows[0]),
+                       ["approve-tool", "--allow", "--source", "macos_app", "approval-1"])
+        XCTAssertEqual(InboxWidgetDocument.arguments(rows[0], deny: true),
+                       ["approve-tool", "--deny", "--source", "macos_app", "approval-1"])
         XCTAssertEqual(InboxWidgetDocument.arguments(rows[1]), ["approve", "--run", "run-1"])
         XCTAssertLessThan(try XCTUnwrap(text.range(of: rows[0].title)?.lowerBound),
                           try XCTUnwrap(text.range(of: rows[1].title)?.lowerBound))

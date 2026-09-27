@@ -95,9 +95,9 @@ final class CommandemMonitorTests: XCTestCase {
         let approvalPlans = CommandemMonitor.actionPlans(for: approval, snoozeDuration: "24h")
         XCTAssertEqual(approvalPlans.map(\.action), [.approve, .deny])
         XCTAssertEqual(approvalPlans.first?.effect,
-                       .command(["approve-tool", "--allow", "a1"]))
+                       .command(["approve-tool", "--allow", "--source", "macos_app", "a1"]))
         XCTAssertEqual(approvalPlans.last?.effect,
-                       .command(["approve-tool", "--deny", "a1"]))
+                       .command(["approve-tool", "--deny", "--source", "macos_app", "a1"]))
 
         let failed = try XCTUnwrap(snapshot.signals.first { $0.id == "run:failed" })
         XCTAssertEqual(CommandemMonitor.actionPlans(for: failed, snoozeDuration: "24h").first?.effect,

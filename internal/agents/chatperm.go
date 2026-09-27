@@ -81,6 +81,8 @@ type hookPayload struct {
 type permDecision struct {
 	Decision string `json:"decision"` // "allow" | "deny"
 	Reason   string `json:"reason,omitempty"`
+	source   string
+	scope    string
 }
 
 // permGate is the proxy-side permission rendezvous.
@@ -98,6 +100,7 @@ type permGate struct {
 	// anything". Presence counts means the INTERESTING calls reach you,
 	// not that everything stops.
 	autoApproveDefault bool
+	approvalTimeout    time.Duration // test seam; zero uses permTimeout
 	// nonces authenticate socket decisions per pending id (audit H1).
 	nonces map[string]string
 	// sessionAllows: friendly patterns the user "always allowed" for THIS
@@ -119,6 +122,9 @@ type permGate struct {
 	dir                string // 0700 temp dir holding the socket
 	sock               string // absolute unix socket path
 	project            string // owning project (for the cross-project approvals registry)
+	provider           string // actual provider when observable at gate construction
+	account            string // non-secret account Profile identifier
+	session            string // provider session identifier when already known
 	// incognito suppresses tool ARGUMENTS in the durable ledgers. The audit
 	// and approvals records must still exist (a retention mode is not an
 	// excuse to lose the decision history), so the tool name, kind, decision
@@ -224,7 +230,11 @@ func (g *permGate) serve(ctx context.Context) {
 // confirm event, wait for the routed-in decision, reply. Fail-closed.
 func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	defer conn.Close()
-	conn.SetDeadline(time.Now().Add(permTimeout + 30*time.Second))
+	timeout := g.approvalTimeout
+	if timeout <= 0 {
+		timeout = permTimeout
+	}
+	conn.SetDeadline(time.Now().Add(timeout + 30*time.Second))
 
 	r := bufio.NewReader(conn)
 	line, err := r.ReadBytes('\n')
@@ -250,6 +260,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// stdin decide. Empty for a plain one-off allow/deny.
 		Scope   string `json:"scope"`
 		Pattern string `json:"pattern"`
+		Source  string `json:"source"`
 	}
 	if json.Unmarshal(line, &dec) == nil && dec.Type == "decision" {
 		// CapBroker phase 0: log the decision's origin. The socket is
@@ -280,7 +291,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 				dec.Decision = "deny"
 			}
 		}
-		g.resolve(dec.ID, dec.Decision, dec.Reason)
+		g.resolve(dec.ID, dec.Decision, dec.Reason, dec.Source, dec.Scope)
 		writeDecision(conn, permDecision{Decision: "ok"}) // ack to the caller
 		return
 	}
@@ -295,10 +306,16 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	if id == "" {
 		id = fmt.Sprintf("c_%d", time.Now().UnixNano())
 	}
+	g.mu.Lock()
+	project, session, provider, account := g.project, g.session, g.provider, g.account
+	g.mu.Unlock()
+	evidence := newApprovalEvidence(id, project, session, provider, account, p.ToolName, g.incognito)
+	recordApproval(evidence, "requested", "", "provider", "", "provider")
 
 	actions := sharedActions(g.workingDir, p)
 	if g.workingDir != "" {
 		if sharedDenied(g.workingDir, append(actions, policy.GrantAction{Kind: "command", Resource: bashCommand(p.ToolName, p.ToolInput)})) {
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "deny", Reason: "Explicit project/global deny rule"})
 			return
 		}
@@ -312,6 +329,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			return
 		}
 		if allowed {
+			recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 			writeDecision(conn, permDecision{Decision: "allow", Reason: "Matching shared permission"})
 			return
 		}
@@ -337,6 +355,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		sessionAllowMatch(g.sessionAllows, p.ToolName, bashCommand(p.ToolName, p.ToolInput))
 	g.mu.Unlock()
 	if sessAllowed {
+		recordApproval(evidence, "grant_reused", "allow", "policy", "session", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 			Project: g.project, Tool: p.ToolName,
@@ -358,6 +377,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		cmd := bashCommand(p.ToolName, p.ToolInput)
 		if _, isAllow := policyAllowMatch(g.policy, p.ToolName, cmd); isAllow {
 			if _, isFlr := MatchFloorTool(p.ToolName, cmd); !isFlr {
+				recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 				writeDecision(conn, permDecision{Decision: "allow"})
 				return
 			}
@@ -371,6 +391,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 	// --disallowedTools), so the classifier never has to defend against it here.
 	if !isPolicyAsk && g.tier.isBypassTier() &&
 		!g.tier.ShouldPrompt(p.ToolName, bashCommand(p.ToolName, p.ToolInput)) {
+		recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 		writeDecision(conn, permDecision{Decision: "allow"})
 		return
 	}
@@ -403,6 +424,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 					Project: g.project, Tool: p.ToolName, Preview: cmd,
 					Kind: kind, Decision: "allow"})
 			}
+			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
@@ -447,6 +469,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			bashCommand(p.ToolName, p.ToolInput))
 		g.mu.Unlock()
 		if floorSessAllowed {
+			recordApproval(evidence, "grant_reused", "allow", "policy", "session", "policy")
 			writeDecision(conn, permDecision{Decision: "allow"})
 			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName,
@@ -477,6 +500,7 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 			// cost a full session. An allow is audited (above); a deny is the
 			// half you actually need when something is mysteriously blocked.
 			reason := floorDenyReason(g.policy)
+			recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 			g.audit(auditEntry{TS: time.Now().UTC().Format(time.RFC3339),
 				Project: g.project, Tool: p.ToolName,
 				Preview: bashCommand(p.ToolName, p.ToolInput),
@@ -545,8 +569,10 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		PolicyAskNote: askNote,
 		Pattern:       allowPattern,
 	})
+	recordApproval(evidence, "presented", "", "provider", "", "chat")
 	select {
 	case d := <-ch:
+		recordApproval(evidence, "resolved", d.Decision, d.source, d.scope, "shared_registry")
 		// Retire the card EVERYWHERE a decision can come from. The in-chat
 		// card clears itself on click, but this same channel also receives
 		// answers from the inbox / notification center / iPhone via
@@ -578,17 +604,19 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// deny a SAFE call because the chat ended before a (never-needed) human
 		// answer. Floor/elevated/ask still fail closed.
 		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
+			recordApproval(evidence, "resolved", "allow", "session_end", "", "provider")
 			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
 				Reason: "auto (bypass tier; chat ended, safe call)"})
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
+		recordApproval(evidence, "resolved", "deny", "session_end", "", "provider")
 		g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 			Preview: preview, Kind: auditKind, Decision: "deny", Reason: "chat ended"})
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: chat ended before you decided"})
-	case <-time.After(permTimeout):
+	case <-time.After(timeout):
 		// In a full-auto (bypass) tier a SAFE call (not floor/elevated/ask)
 		// must not be DENIED just because no live pane answered: a
 		// backgrounded/torn-down chat would otherwise fail safe work closed
@@ -596,12 +624,14 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		// Fail toward the tier's intent -- allow. Floor/elevated/ask still fail
 		// closed; those need a real human decision by design.
 		if g.tier.isBypassTier() && !isFloor && !isElevated && !isPolicyAsk {
+			recordApproval(evidence, "expired", "allow", "timeout", "", "provider")
 			g.audit(auditEntry{Project: g.project, Tool: p.ToolName,
 				Preview: preview, Kind: auditKind, Decision: "allow",
 				Reason: "auto (bypass tier; timed out, safe call)"})
 			writeDecision(conn, permDecision{Decision: "allow"})
 			return
 		}
+		recordApproval(evidence, "expired", "timeout", "timeout", "", "provider")
 		g.emit(ChatEvent{
 			Event: "message", Role: "system",
 			Ts:   time.Now().UTC().Format(time.RFC3339),
@@ -612,6 +642,15 @@ func (g *permGate) handle(ctx context.Context, conn net.Conn) {
 		writeDecision(conn, permDecision{Decision: "deny",
 			Reason: "commandem: approval timed out"})
 	}
+}
+
+func (g *permGate) setSession(session string) {
+	if g == nil || session == "" {
+		return
+	}
+	g.mu.Lock()
+	g.session = session
+	g.mu.Unlock()
 }
 
 // resolve routes a window decision (arrived on the proxy stdin) to the
@@ -759,7 +798,7 @@ func (g *permGate) alwaysAllow(pattern, scope, project string, emit func(ChatEve
 		Ts: time.Now().UTC().Format(time.RFC3339), Text: note})
 }
 
-func (g *permGate) resolve(id, decision, reason string) {
+func (g *permGate) resolve(id, decision, reason, source, scope string) {
 	if decision != "allow" {
 		decision = "deny" // fail-closed: anything not an explicit allow
 	}
@@ -770,7 +809,7 @@ func (g *permGate) resolve(id, decision, reason string) {
 		return
 	}
 	select {
-	case ch <- permDecision{Decision: decision, Reason: reason}:
+	case ch <- permDecision{Decision: decision, Reason: reason, source: source, scope: scope}:
 	default:
 	}
 }

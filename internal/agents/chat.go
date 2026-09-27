@@ -413,6 +413,7 @@ type ChatOpts struct {
 	InteractiveApproval bool
 	approvalDecisions   <-chan decisionLine
 	approvalTimeout     time.Duration
+	approvalSession     func() string
 	// AllowElevated opts this session into ELEVATED approval: the liftable
 	// RiskyToolDenylist entries (git push / gh / curl / wget / WebFetch) are
 	// dropped from --disallowedTools so they reach the interactive gate for a
@@ -596,7 +597,10 @@ type decisionLine struct {
 	ConfirmID string `json:"confirm_id"`
 	Decision  string `json:"decision"` // "allow" | "deny"
 	Reason    string `json:"reason,omitempty"`
-	source    string // authenticated cross-process route; never accepted from chat JSON
+	// Source is a categorical decision surface. Paired HTTP clients set it to
+	// mobile; the desktop leaves it empty and is classified as desktop_chat.
+	// It changes telemetry attribution only and grants no authority.
+	Source string `json:"source,omitempty"`
 	// Always-allow (the no-dead-ends prompt): scope "session" | "project"
 	// | "global" with the pattern to allow. Session scope lives in the
 	// gate's memory; project/global write through `commandem policy add`
@@ -1782,6 +1786,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			gate = g
 			g.workingDir = opts.WorkingDir
 			g.conversation = opts.approvalConversation
+			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			g.policy = eff
@@ -1823,6 +1828,7 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 			gate = g
 			g.workingDir = opts.WorkingDir
 			g.conversation = opts.approvalConversation
+			g.provider, g.account, g.session = "claude", opts.Account, opts.ResumeID
 			g.autoApproveDefault = opts.Mode == "acceptEdits" ||
 				opts.Mode == "bypassPermissions" || powerMode
 			settingsJSON = g.settingsJSON(exe, false)
@@ -2112,7 +2118,16 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 	if !opts.Incognito {
 		handoff = newSessionHandoffRecorder(opts, "claude")
 	}
-	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, emit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
+	approvalAwareEmit := emit
+	if gate != nil {
+		approvalAwareEmit = func(event ChatEvent) {
+			if event.Event == "session" && event.Session != "" {
+				gate.setSession(event.Session)
+			}
+			emit(event)
+		}
+	}
+	liveSessionID, scanErr := pumpOutput(stdoutReader, opts.WorkingDir, opts.Project, opts.Account, approvalAwareEmit, &pending, agentStore, tail, rs, rec, handoff, roadmap)
 
 	// Drain any in-flight sidecar so a late sidecar_result/error isn't
 	// written to a torn-down stdout after the main loop returns.
@@ -2207,7 +2222,7 @@ func classifyInput(ctx context.Context, in io.Reader, gate *permGate, emit func(
 						d.Decision = "deny"
 					}
 				}
-				gate.resolve(d.ConfirmID, d.Decision, d.Reason)
+				gate.resolve(d.ConfirmID, d.Decision, d.Reason, d.Source, d.Scope)
 			}
 			continue
 		}

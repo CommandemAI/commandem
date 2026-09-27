@@ -58,11 +58,15 @@ type Event struct {
 	MissionRef      string     `json:"mission_ref,omitempty"`
 	Provider        string     `json:"provider,omitempty"`
 	AccountID       string     `json:"account_id,omitempty"`
+	AccountIDKind   string     `json:"account_id_kind,omitempty"`
 	Model           string     `json:"model,omitempty"`
 	RequestedModel  string     `json:"requested_model,omitempty"`
 	RequestedEffort string     `json:"requested_effort,omitempty"`
 	Surface         string     `json:"surface,omitempty"`
 	Source          string     `json:"source,omitempty"`
+	Scope           string     `json:"scope,omitempty"`
+	ActionClass     string     `json:"action_class,omitempty"`
+	DroppedCount    int        `json:"dropped_count,omitempty"`
 	Producer        string     `json:"producer"`
 	SizeBucket      string     `json:"size_bucket,omitempty"`
 	OutputBucket    string     `json:"output_bucket,omitempty"`
@@ -112,7 +116,7 @@ func (e Event) Validate() error {
 	if e.ObservedAt.IsZero() {
 		return errors.New("observed_at is required")
 	}
-	if e.ElapsedMS < 0 || e.Attempt < 0 || e.Turns < 0 || e.PreloadCount < 0 || e.ReplayCount < 0 || e.KeptCount < 0 {
+	if e.ElapsedMS < 0 || e.Attempt < 0 || e.Turns < 0 || e.PreloadCount < 0 || e.ReplayCount < 0 || e.KeptCount < 0 || e.DroppedCount < 0 {
 		return errors.New("numeric lifecycle fields cannot be negative")
 	}
 	if e.Redaction != "content-free" {
@@ -123,8 +127,9 @@ func (e Event) Validate() error {
 		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
 		"turn_id": e.TurnID, "transition_id": e.TransitionID, "approval_id": e.ApprovalID,
 		"device_id": e.DeviceID, "notification_id": e.NotificationID, "mission_ref": e.MissionRef,
-		"provider": e.Provider, "account_id": e.AccountID, "model": e.Model, "requested_model": e.RequestedModel, "requested_effort": e.RequestedEffort,
-		"surface": e.Surface, "source": e.Source, "producer": e.Producer, "size_bucket": e.SizeBucket, "output_bucket": e.OutputBucket,
+		"provider": e.Provider, "account_id": e.AccountID, "account_id_kind": e.AccountIDKind, "model": e.Model, "requested_model": e.RequestedModel, "requested_effort": e.RequestedEffort,
+		"surface": e.Surface, "source": e.Source, "scope": e.Scope, "action_class": e.ActionClass,
+		"producer": e.Producer, "size_bucket": e.SizeBucket, "output_bucket": e.OutputBucket,
 	} {
 		if len(value) > 256 {
 			return fmt.Errorf("%s exceeds 256 bytes", name)
@@ -224,6 +229,21 @@ type FamilyCoverage struct {
 	Latest     *time.Time `json:"latest,omitempty"`
 }
 
+type ApprovalMetrics struct {
+	Requests                  int            `json:"requests"`
+	Presented                 int            `json:"presented"`
+	Decisions                 int            `json:"decisions"`
+	Timeouts                  int            `json:"timeouts"`
+	TimeoutRate               float64        `json:"timeout_rate"`
+	DecisionLatencyP50MS      int64          `json:"decision_latency_p50_ms"`
+	DecisionLatencyP95MS      int64          `json:"decision_latency_p95_ms"`
+	ActionClassRecurrences    int            `json:"action_class_recurrences"`
+	ActionClassRecurrenceRate float64        `json:"action_class_recurrence_rate"`
+	DroppedEvents             int            `json:"dropped_events"`
+	DecisionSources           map[string]int `json:"decision_sources"`
+	GrantReuseByScope         map[string]int `json:"grant_reuse_by_scope"`
+}
+
 type Report struct {
 	SchemaVersion int                  `json:"schema_version"`
 	GeneratedAt   time.Time            `json:"generated_at"`
@@ -234,6 +254,7 @@ type Report struct {
 	UniqueEvents  int                  `json:"unique_events"`
 	DuplicateRows int                  `json:"duplicate_rows"`
 	InvalidRows   int                  `json:"invalid_rows"`
+	Approvals     *ApprovalMetrics     `json:"approvals,omitempty"`
 }
 
 func BuildReport(paths []string, now time.Time, familyFilter string) Report {
@@ -281,5 +302,78 @@ func BuildReport(paths []string, now time.Time, familyFilter string) Report {
 		sort.Strings(c.Producers)
 		report.Coverage = append(report.Coverage, c)
 	}
+	if familyFilter == "" || familyFilter == "approval" {
+		report.Approvals = buildApprovalMetrics(byFamily["approval"])
+	}
 	return report
+}
+
+func buildApprovalMetrics(events []Event) *ApprovalMetrics {
+	if len(events) == 0 {
+		return nil
+	}
+	metrics := &ApprovalMetrics{DecisionSources: map[string]int{}, GrantReuseByScope: map[string]int{}}
+	requested, presented, decided := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	actionRequests := map[string]int{}
+	var latencies []int64
+	for _, event := range events {
+		id := event.ApprovalID
+		if id == "" {
+			id = event.ID
+		}
+		switch event.Stage {
+		case "requested":
+			if !requested[id] {
+				requested[id] = true
+				metrics.Requests++
+				key := event.ProjectID + "\x00" + event.Provider + "\x00" + event.ActionClass
+				actionRequests[key]++
+			}
+		case "presented":
+			if !presented[id] {
+				presented[id] = true
+				metrics.Presented++
+			}
+		case "resolved", "expired":
+			if !decided[id] {
+				decided[id] = true
+				metrics.Decisions++
+				latencies = append(latencies, event.ElapsedMS)
+				metrics.DecisionSources[event.Source]++
+				if event.Stage == "expired" || event.Outcome == "timeout" {
+					metrics.Timeouts++
+				}
+			}
+		case "grant_reused":
+			metrics.GrantReuseByScope[event.Scope]++
+		case "capture_error":
+			metrics.DroppedEvents += event.DroppedCount
+		}
+	}
+	for _, count := range actionRequests {
+		if count > 1 {
+			metrics.ActionClassRecurrences += count - 1
+		}
+	}
+	if metrics.Decisions > 0 {
+		metrics.TimeoutRate = float64(metrics.Timeouts) / float64(metrics.Decisions)
+	}
+	if metrics.Requests > 0 {
+		metrics.ActionClassRecurrenceRate = float64(metrics.ActionClassRecurrences) / float64(metrics.Requests)
+	}
+	sort.Slice(latencies, func(i, j int) bool { return latencies[i] < latencies[j] })
+	metrics.DecisionLatencyP50MS = percentile(latencies, 50)
+	metrics.DecisionLatencyP95MS = percentile(latencies, 95)
+	return metrics
+}
+
+func percentile(values []int64, percent int) int64 {
+	if len(values) == 0 {
+		return 0
+	}
+	index := (percent*len(values) + 99) / 100
+	if index < 1 {
+		index = 1
+	}
+	return values[index-1]
 }

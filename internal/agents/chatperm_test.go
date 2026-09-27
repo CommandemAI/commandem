@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 )
 
 // dialHook opens a fake "hook" connection and sends a tool request,
@@ -61,7 +63,8 @@ func waitConfirm(t *testing.T, ev <-chan ChatEvent) ChatEvent {
 
 func TestPermGateAllowAndDeny(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
-	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	state := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state) // sandbox approval registry and lifecycle journal
 	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
@@ -79,7 +82,7 @@ func TestPermGateAllowAndDeny(t *testing.T) {
 	if e.Event != "confirm" || e.ConfirmID != "tu1" || e.Tool != "Bash" || e.ToolInput != "echo hi" {
 		t.Fatalf("bad confirm event: %+v", e)
 	}
-	g.resolve("tu1", "allow", "")
+	g.resolve("tu1", "allow", "", "", "")
 	if d := readDecision(t, c); d.Decision != "allow" {
 		t.Errorf("decision = %q want allow", d.Decision)
 	}
@@ -92,11 +95,53 @@ func TestPermGateAllowAndDeny(t *testing.T) {
 	if e2.Tool != "Write" || e2.ToolInput != "/x" {
 		t.Fatalf("bad confirm event: %+v", e2)
 	}
-	g.resolve("tu2", "garbage-not-allow", "nope")
+	g.resolve("tu2", "garbage-not-allow", "nope", "", "")
 	if d := readDecision(t, c2); d.Decision != "deny" {
 		t.Errorf("non-allow decision = %q want deny (fail-closed)", d.Decision)
 	}
 	c2.Close()
+
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(state, "interaction_go.jsonl"))
+	if stats.Unique != 6 {
+		t.Fatalf("approval lifecycle stats=%+v events=%+v", stats, evidence)
+	}
+	resolved := map[string]interactionevents.Event{}
+	for _, event := range evidence {
+		if event.Stage == "resolved" {
+			resolved[event.ApprovalID] = event
+		}
+	}
+	if resolved["tu1"].Outcome != "allow" || resolved["tu1"].Source != "desktop_chat" || resolved["tu1"].Scope != "once" {
+		t.Fatalf("allow evidence=%+v", resolved["tu1"])
+	}
+	if resolved["tu2"].Outcome != "deny" || resolved["tu2"].ActionClass != "file_change" {
+		t.Fatalf("deny evidence=%+v", resolved["tu2"])
+	}
+}
+
+func TestPermGateTimeoutEvidence(t *testing.T) {
+	state := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", state)
+	g, err := newPermGate(func(ChatEvent) {}, "testproj", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.approvalTimeout = time.Millisecond
+	defer g.close()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go g.serve(ctx)
+	conn := dialHook(t, g, `{"tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_use_id":"timeout-1"}`)
+	if decision := readDecision(t, conn); decision.Decision != "deny" {
+		t.Fatalf("timeout decision=%+v", decision)
+	}
+	_ = conn.Close()
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(state, "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[2].Stage != "expired" || evidence[2].Outcome != "timeout" || evidence[2].Source != "timeout" {
+		t.Fatalf("Claude timeout evidence=%+v stats=%+v", evidence, stats)
+	}
 }
 
 func TestDiffForTool(t *testing.T) {

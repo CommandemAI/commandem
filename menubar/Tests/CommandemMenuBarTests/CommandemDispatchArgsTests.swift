@@ -23,9 +23,9 @@ final class CommandemDispatchArgsTests: XCTestCase {
 
     func testApproveToolArgs() {
         XCTAssertEqual(CommandemDispatch.approveToolArgs(id: "tu1", allow: true),
-                       ["approve-tool", "--allow", "tu1"])
+                       ["approve-tool", "--allow", "--source", "macos_app", "tu1"])
         XCTAssertEqual(CommandemDispatch.approveToolArgs(id: "tu1", allow: false),
-                       ["approve-tool", "--deny", "tu1"])
+                       ["approve-tool", "--deny", "--source", "macos_app", "tu1"])
     }
 
     func testApproveRunArgs() {

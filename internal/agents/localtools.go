@@ -9,8 +9,6 @@ package agents
 import (
 	"bytes"
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,9 +16,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -41,6 +41,13 @@ type localOperation struct {
 
 func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string, emit func(ChatEvent)) (string, error) {
 	sid := resume
+	var sessionMu sync.RWMutex
+	toolOpts := opts
+	toolOpts.approvalSession = func() string {
+		sessionMu.RLock()
+		defer sessionMu.RUnlock()
+		return sid
+	}
 	err := localchat.RunTurnEvents(ctx, localchat.TurnOpts{
 		WorkingDir: opts.WorkingDir,
 		Project:    opts.Project,
@@ -48,7 +55,7 @@ func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string,
 		Model:      opts.Model,
 		Prompt:     prompt,
 		HandleTool: func(toolCtx context.Context, call localchat.ToolCall) localchat.ToolResult {
-			return handleLocalTool(toolCtx, opts, call, emit)
+			return handleLocalTool(toolCtx, toolOpts, call, emit)
 		},
 	}, func(e localchat.Event) {
 		mapped := ChatEvent{
@@ -57,7 +64,9 @@ func runLocalToolTurn(ctx context.Context, opts ChatOpts, resume, prompt string,
 			UsageReported: e.UsageReported, PromptTokens: e.PromptTokens, OutputTokens: e.OutputTokens,
 		}
 		if e.Session != "" {
+			sessionMu.Lock()
 			sid = e.Session
+			sessionMu.Unlock()
 		}
 		emit(mapped)
 	})
@@ -79,15 +88,29 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	if op.readOnly {
 		return op.execute(ctx)
 	}
+	sessionID := ""
+	if opts.approvalSession != nil {
+		sessionID = opts.approvalSession()
+	}
+	accountID := opts.Account
+	if accountID == "" && strings.HasPrefix(strings.ToLower(providerName), "api:") {
+		accountID = providerName
+	}
+	approvalID := "local-" + interactionevents.NewID()
+	evidence := newApprovalEvidence(approvalID, opts.Project, sessionID, providerName, accountID, op.card.Tool, opts.Incognito)
+	recordApproval(evidence, "requested", "", "provider", "", "provider")
 	if sharedDenied(opts.WorkingDir, op.actions) {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local tool request denied by an explicit project/global policy rule."})
 		return localchat.ToolResult{Text: "Permission denied by project policy.", IsError: true}
 	}
 	allowed, err := policy.GrantsAllow(opts.Project, opts.approvalConversation, op.actions, grantsRestricted(op.actions))
 	if err != nil {
+		recordApproval(evidence, "resolved", "other", "provider", "", "provider")
 		return localToolError("Shared permission store unreadable: ", err)
 	}
 	if allowed || legacySharedCommandAllowed(opts.WorkingDir, op.actions) {
+		recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 		emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Allowed by shared permission: " + sharedPattern(op.actions)})
 		return op.execute(ctx)
 	}
@@ -98,35 +121,36 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	elevNote, isElevated := MatchElevatedTool(op.card.Tool, op.command)
 	fullAuto := opts.Mode == "bypassPermissions" && opts.Autonomy == AutonomyFull
 	if isFloor && !fullAuto && !opts.AllowOverride {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		return localchat.ToolResult{Text: "Permission denied: this command is on Commandem's hard guardrail. Arm one-time overrides to ask for it.", IsError: true}
 	}
 	if isElevated && !fullAuto && !opts.AllowElevated && !opts.Autonomy.isBypassTier() {
+		recordApproval(evidence, "resolved", "deny", "policy", "", "policy")
 		return localchat.ToolResult{Text: "Permission denied: this outward-capable command is disabled for this chat. Enable elevated approvals to ask for it.", IsError: true}
 	}
 	if !isAsk {
 		if _, configured := policyAllowMatch(eff, op.card.Tool, op.command); configured && !isFloor {
+			recordApproval(evidence, "grant_reused", "allow", "policy", "unknown", "policy")
 			return op.execute(ctx)
 		}
 		if op.card.Tool == "Edit" && (opts.Mode == "acceptEdits" || opts.Mode == "bypassPermissions") {
+			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			return op.execute(ctx)
 		}
 		if fullAuto {
+			recordApproval(evidence, "resolved", "allow", "policy", "", "policy")
 			return op.execute(ctx)
 		}
-	}
-
-	var nonce [16]byte
-	if _, err := rand.Read(nonce[:]); err != nil {
-		return localToolError("Could not create approval request: ", err)
 	}
 	card := op.card
 	card.Event = "confirm"
 	card.Ts = nowRFC()
-	card.ConfirmID = "local-" + hex.EncodeToString(nonce[:])
+	card.ConfirmID = approvalID
 	card.PolicyAsk, card.PolicyAskNote = isAsk, askNote
 	card.Floor, card.FloorNote = isFloor, "hard guardrail"
 	card.Elevated, card.ElevatedNote = isElevated, elevNote
 	emit(card)
+	recordApproval(evidence, "presented", "", "provider", "", "chat")
 	timeout := permTimeout
 	if opts.approvalTimeout > 0 {
 		timeout = opts.approvalTimeout
@@ -136,9 +160,11 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 	for {
 		select {
 		case <-ctx.Done():
+			recordApproval(evidence, "resolved", "cancelled", "session_end", "", "provider")
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
 			return localchat.ToolResult{Text: "Permission cancelled because the turn stopped.", IsError: true}
 		case <-timer.C:
+			recordApproval(evidence, "expired", "timeout", "timeout", "", "provider")
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
 			return localchat.ToolResult{Text: "Permission timed out and was denied.", IsError: true}
 		case d := <-opts.approvalDecisions:
@@ -148,23 +174,28 @@ func handleLocalTool(ctx context.Context, opts ChatOpts, call localchat.ToolCall
 			}
 			emit(ChatEvent{Event: "confirm_resolved", Ts: nowRFC(), ConfirmID: card.ConfirmID})
 			if d.Decision != "allow" {
+				recordApproval(evidence, "resolved", "deny", d.Source, d.Scope, "shared_registry")
 				return localchat.ToolResult{Text: "Permission denied by the user.", IsError: true}
 			}
 			if d.Scope != "" {
 				if len(op.actions) == 0 {
+					recordApproval(evidence, "resolved", "deny", d.Source, d.Scope, "shared_registry")
 					return localchat.ToolResult{Text: "This request has no precise reusable permission shape; retry with Allow once.", IsError: true}
 				}
 				if grantsRestricted(op.actions) && d.Scope != "session" {
+					recordApproval(evidence, "resolved", "deny", d.Source, d.Scope, "shared_registry")
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "A standing allowance of a guardrail command is a disclosed policy lift, not a grant. Request denied; retry with Allow once."})
 					return localchat.ToolResult{Text: "Standing guardrail permission was not saved; retry with Allow once.", IsError: true}
 				}
 				actions := generalizeCommandActions(op.actions, d.Pattern)
 				if err := policy.AddGrant(opts.Project, opts.approvalConversation, providerName, d.Scope, actions); err != nil {
+					recordApproval(evidence, "resolved", "deny", d.Source, d.Scope, "shared_registry")
 					emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission was not saved: " + err.Error() + ". Request denied; retry with Allow once."})
 					return localchat.ToolResult{Text: "Permission could not be saved; retry with Allow once.", IsError: true}
 				}
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Permission saved (" + d.Scope + "): " + sharedPattern(actions)})
 			}
+			recordApproval(evidence, "resolved", "allow", d.Source, d.Scope, "shared_registry")
 			return op.execute(ctx)
 		}
 	}

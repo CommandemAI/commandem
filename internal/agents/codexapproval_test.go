@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 )
 
 // The test executable is the vendor: no network, model, or user credentials.
@@ -157,6 +158,7 @@ func codexApprovalFixture(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "state"))
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
@@ -229,7 +231,7 @@ func TestCodexApprovalPausesProviderTimeoutForExternalDecision(t *testing.T) {
 		approvalDecisions: decisions,
 	}, "owned-thread", "require-elicitation", func(e ChatEvent) {
 		if e.Event == "confirm" {
-			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", source: "web approval API"}
+			decisions <- decisionLine{ConfirmID: e.ConfirmID, Decision: "deny", Source: "web_api"}
 		}
 		if e.Event == "message" {
 			answer = e.Text
@@ -237,6 +239,14 @@ func TestCodexApprovalPausesProviderTimeoutForExternalDecision(t *testing.T) {
 	})
 	if err != nil || answer != "decision=decline" {
 		t.Fatalf("external approval did not survive elicitation pause: answer=%q err=%v", answer, err)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 {
+		t.Fatalf("Codex approval lifecycle stats=%+v events=%+v", stats, evidence)
+	}
+	if got := evidence[2]; got.Stage != "resolved" || got.Outcome != "deny" || got.Source != "web_api" || got.Scope != "once" || got.Provider != "codex" || got.SessionID != "owned-thread" {
+		t.Fatalf("Codex web resolution evidence=%+v", got)
 	}
 }
 
@@ -354,7 +364,7 @@ func TestCodexApprovalSharedRegistryDecisionResolvesEverySurface(t *testing.T) {
 		case "message":
 			sawDecline = strings.Contains(event.Text, "decision=decline")
 		case "notice":
-			sawSharedSource = strings.Contains(event.Text, "denied from web approval API")
+			sawSharedSource = strings.Contains(event.Text, "denied from web_api")
 		case "result":
 			sawResult = true
 		}
@@ -473,7 +483,7 @@ func attemptProviderDecision(t *testing.T, entry approvals.Entry, decision, nonc
 	_ = conn.SetDeadline(time.Now().Add(time.Second))
 	request := map[string]string{
 		"type": "decision", "id": entry.ID, "decision": decision, "nonce": nonce,
-		"source": "web approval API",
+		"source": "web_api",
 	}
 	if err := json.NewEncoder(conn).Encode(request); err != nil {
 		t.Fatal(err)
@@ -515,5 +525,10 @@ func TestCodexApprovalTimeoutDenies(t *testing.T) {
 	})
 	if err != nil || answer != "decision=decline" {
 		t.Fatalf("timeout result %q %v", answer, err)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[2].Stage != "expired" || evidence[2].Outcome != "timeout" || evidence[2].Source != "timeout" {
+		t.Fatalf("Codex timeout evidence=%+v stats=%+v", evidence, stats)
 	}
 }

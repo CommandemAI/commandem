@@ -221,13 +221,15 @@ struct InboxView: View {
     }
 
     private func allow(_ it: CommandemInbox.Item) {
-        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true)
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true,
+                                      source: "inbox")
         model.flash("Allowed \(it.title) in \(it.project)")
         removeAndReindex(it)
     }
 
     private func deny(_ it: CommandemInbox.Item) {
-        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false)
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false,
+                                      source: "inbox")
         model.flash("Denied \(it.title) in \(it.project)")
         removeAndReindex(it)
     }

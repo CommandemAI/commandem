@@ -450,6 +450,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				if decisions != nil {
 					var d decisionLine
 					if json.Unmarshal(line, &d) == nil {
+						d.Source = approvalDecisionSource(d.Source)
 						select {
 						case decisions <- d:
 						default:

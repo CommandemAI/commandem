@@ -142,6 +142,37 @@ Useful release metrics are median/p95 decision latency, timeout rate, repeated
 requests for the same content-free action class, and reuse rate by scope. They do
 not determine whether a user’s security choice was “correct.”
 
+#### Implemented approval contract (2026-09-27)
+
+The Go proxy is the lifecycle producer for Claude, Codex, Gemini, local models,
+and custom API profiles. Each provider adapter records the final decision only
+after its own decision seam accepts it; the shared registry bridge publishes
+cards but does not guess outcomes. Automatic policy denies/allows and reused
+grants use the same lifecycle as human decisions. macOS decision surfaces pass
+fixed categories (`notification`, `home`, `inbox`, `approval_inbox`,
+`command_palette`, `app_menu`, or `macos_app`); paired iOS requests pass
+`mobile`; generic authenticated HTTP clients remain `web_api`.
+
+Account Profile identifiers are HMAC-pseudonymized with a per-install 0600 salt
+before persistence, and custom API provider labels collapse to the `api` family.
+Swift and Go share the same `interaction_event_salt`, algorithm, and identity
+version. Its first creation is cross-process create-once (`O_EXCL`); losing
+producers reread the winner so a fresh-install race cannot fork join identities.
+The asynchronous Go writer has a bounded queue; saturation produces a later
+content-free `capture_error/queue_full` row with the exact dropped count rather
+than blocking a decision. The report exposes request/presentation/decision
+counts, p50/p95 latency, timeout rate, decision source, grant reuse by scope,
+same-action-class recurrence, and dropped capture rows. “Same action class” is
+deliberately named as a coarse recurrence signal; it is not evidence that two
+commands or file changes were identical.
+
+Deterministic coverage now proves manual and automatic outcomes for all five
+provider families, source propagation from macOS and iOS transports, incognito
+zero-write behavior, pseudonymization, queue-loss projection, and content-free
+schema validation. The mobile half of this delivery slice remains open until an
+on-device journal and a physical iPhone join prove the phone-observed timing and
+server receipt agree.
+
 ### Mobile reliability
 
 Measure two perspectives because the server cannot infer the phone’s perceived

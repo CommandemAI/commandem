@@ -222,7 +222,7 @@ extension CommandemAPI {
         request.httpMethod = "POST"
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body = ["id": id, "decision": decision]
+        var body = ["id": id, "decision": decision, "source": "mobile"]
         if !scope.isEmpty { body["scope"] = scope }
         request.httpBody = try JSONSerialization.data(withJSONObject: body)
         let (data, response) = try await URLSession.shared.data(for: request)
@@ -333,7 +333,7 @@ extension CommandemAPI {
         req.httpMethod = "POST"
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body = ["key": key, "confirm_id": confirmID, "decision": decision]
+        var body = ["key": key, "confirm_id": confirmID, "decision": decision, "source": "mobile"]
         if !scope.isEmpty {
             body["scope"] = scope
             body["pattern"] = pattern

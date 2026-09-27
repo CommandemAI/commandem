@@ -1,0 +1,106 @@
+package agents
+
+import (
+	"strings"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/interactionevents"
+)
+
+func newApprovalEvidence(id, project, session, provider, account, actionClass string, incognito bool) *interactionevents.ApprovalLifecycle {
+	return interactionevents.NewApprovalLifecycle(interactionevents.ApprovalContext{
+		ID: id, ProjectID: contentFreeToken(project), SessionID: contentFreeToken(session),
+		Provider: approvalProvider(provider), AccountID: account,
+		ActionClass: approvalActionClass(actionClass), Incognito: incognito,
+		StartedAt: time.Now(),
+	})
+}
+
+func approvalProvider(provider string) string {
+	switch strings.ToLower(strings.TrimSpace(provider)) {
+	case "claude", "codex", "gemini", "local", "apple", "antigravity":
+		return strings.ToLower(strings.TrimSpace(provider))
+	}
+	if strings.HasPrefix(strings.ToLower(strings.TrimSpace(provider)), "api:") {
+		return "api"
+	}
+	return "other"
+}
+
+func recordApproval(evidence *interactionevents.ApprovalLifecycle, stage, outcome, source, scope, surface string) {
+	normalizedSource := approvalDecisionSource(source)
+	normalizedScope := approvalScope(scope)
+	if normalizedScope == "" && stage == "resolved" && (outcome == "allow" || outcome == "deny") &&
+		normalizedSource != "policy" && normalizedSource != "provider" && normalizedSource != "timeout" && normalizedSource != "session_end" {
+		normalizedScope = "once"
+	}
+	_ = evidence.Record(stage, outcome, normalizedSource, normalizedScope, surface)
+}
+
+func approvalActionClass(tool string) string {
+	switch strings.ToLower(strings.TrimSpace(tool)) {
+	case "bash", "command", "commandexecution":
+		return "command"
+	case "edit", "write", "multiedit", "notebookedit", "filechange":
+		return "file_change"
+	case "webfetch", "websearch", "network":
+		return "network"
+	case "capbroker", "cap":
+		return "capability"
+	default:
+		return "other"
+	}
+}
+
+// approvalDecisionSource collapses authenticated transport labels to a stable,
+// content-free vocabulary. The original source remains available to the live
+// notice; the journal never persists an arbitrary string supplied by a client.
+func approvalDecisionSource(source string) string {
+	s := strings.ToLower(strings.TrimSpace(source))
+	switch {
+	case s == "":
+		return "desktop_chat"
+	case s == "mobile":
+		return "mobile"
+	case s == "web_api":
+		return "web_api"
+	case s == "notification":
+		return "notification"
+	case s == "home", s == "inbox", s == "approval_inbox", s == "app_menu", s == "command_palette", s == "macos_app":
+		return s
+	case s == "cli":
+		return "cli"
+	case strings.Contains(s, "policy") || strings.Contains(s, "grant"):
+		return "policy"
+	case strings.Contains(s, "timeout"):
+		return "timeout"
+	case strings.Contains(s, "provider"):
+		return "provider"
+	case strings.Contains(s, "session") || strings.Contains(s, "chat ended"):
+		return "session_end"
+	default:
+		return "other"
+	}
+}
+
+func approvalScope(scope string) string {
+	switch strings.ToLower(strings.TrimSpace(scope)) {
+	case "session", "project", "global", "once", "unknown":
+		return strings.ToLower(strings.TrimSpace(scope))
+	case "":
+		return ""
+	default:
+		return "other"
+	}
+}
+
+// contentFreeToken keeps optional identity fields valid without ever copying a
+// free-form display label into the metrics journal. Empty means attribution was
+// not actually observable at this seam.
+func contentFreeToken(value string) string {
+	value = strings.TrimSpace(value)
+	if value == "" || len(value) > 256 || strings.ContainsAny(value, " \t\r\n") {
+		return ""
+	}
+	return value
+}

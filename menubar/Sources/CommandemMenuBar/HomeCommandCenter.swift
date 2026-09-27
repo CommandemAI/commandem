@@ -1226,7 +1226,8 @@ struct HomeFleetFeed: View {
     private func decideFocused(allow: Bool) {
         let target = approvals.first(where: { $0.id == focusedApprovalID }) ?? approvals.first
         guard let a = target else { return }
-        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow,
+                                      source: "home")
         answeredApprovals.insert(a.id)
         focusedApprovalID = nil
         model.flash("\(allow ? "Allowed" : "Denied") \(a.tool) in \(a.project)")
@@ -1246,7 +1247,8 @@ struct HomeFleetFeed: View {
             }
             ForEach(approvals.prefix(10)) { a in
                 MissionApprovalRow(approval: a, onDecide: { allow in
-                    CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
+                    CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow,
+                                                  source: "home")
                     // Optimistic hide (approvals is now stream-derived + not
                     // directly mutable); the stream drops it within a tick and
                     // pollFast prunes the id.
@@ -1262,7 +1264,7 @@ struct HomeFleetFeed: View {
                                       success: "Always allowing \"\(pattern)\"",
                                       failure: "Policy write failed")
                     CommandemDispatch.approveTool(commandemPath: model.commandemPath,
-                                                  id: a.id, allow: true)
+                                                  id: a.id, allow: true, source: "home")
                     answeredApprovals.insert(a.id)
                 }, focused: a.id == focusedApprovalID, density: effectiveDensity).equatable()
             }

@@ -12,6 +12,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 )
 
 // cmdChat is the thin CLI wrapper around agents.Chat — the live,
@@ -25,6 +26,10 @@ import (
 // tool/result, error on failure). Schema-versioned in the hello event,
 // the same discipline as `commandem stream`.
 func cmdChat(cmd *cobra.Command, args []string) int {
+	// Lifecycle evidence is queued off the interaction path. Drain it only as
+	// this proxy process exits, after the chat has already reached a terminal
+	// event, so the final approval outcome and any queue-loss marker survive.
+	defer interactionevents.FlushApprovalJournal()
 	resume, _ := cmd.Flags().GetString("resume")
 	fork, _ := cmd.Flags().GetBool("fork")
 	model, _ := cmd.Flags().GetString("model")

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/policy"
 )
 
@@ -107,6 +108,7 @@ func geminiACPFixture(t *testing.T) string {
 	t.Setenv("HOME", home)
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	t.Setenv("GEMINI_API_KEY", "")
 	t.Setenv("GOOGLE_AI_STUDIO_API_KEY", "")
 	exe, err := os.Executable()
@@ -162,6 +164,13 @@ func TestGeminiACPApprovalAndResume(t *testing.T) {
 	if err != nil || len(doc.Grants) != 1 || doc.Grants[0].Provider != "gemini" || doc.Grants[0].Actions[0].Resource != "go test" {
 		t.Fatalf("shared grant not saved: %+v %v", doc, err)
 	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[0].Stage != "requested" || evidence[1].Stage != "presented" ||
+		evidence[2].Stage != "resolved" || evidence[2].Outcome != "allow" || evidence[2].Source != "desktop_chat" ||
+		evidence[2].Scope != "session" || evidence[2].Provider != "gemini" || evidence[2].SessionID != "gemini-owned" {
+		t.Fatalf("Gemini approval evidence=%+v stats=%+v", evidence, stats)
+	}
 }
 
 func TestGeminiACPSharedGrantAutoAllows(t *testing.T) {
@@ -190,6 +199,11 @@ func TestGeminiACPSharedGrantAutoAllows(t *testing.T) {
 	if strings.Contains(joined, "confirm:") || !strings.Contains(joined, "Allowed by shared permission") || !strings.Contains(joined, "decision=proceed_once") {
 		t.Fatal(joined)
 	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 2 || evidence[1].Stage != "grant_reused" || evidence[1].Provider != "gemini" {
+		t.Fatalf("Gemini grant-reuse evidence=%+v stats=%+v", evidence, stats)
+	}
 }
 
 func TestGeminiACPDenyFailsClosed(t *testing.T) {
@@ -217,6 +231,22 @@ func TestGeminiACPDenyFailsClosed(t *testing.T) {
 	}
 	if !denied {
 		t.Fatalf("denial was not surfaced: %+v", events)
+	}
+}
+
+func TestGeminiACPTimeoutEvidence(t *testing.T) {
+	geminiACPFixture(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	opts := ChatOpts{Project: "fixture", WorkingDir: t.TempDir(), Mode: "default", InteractiveApproval: true,
+		approvalConversation: "timeout-conversation", approvalDecisions: make(chan decisionLine), approvalTimeout: time.Millisecond}
+	if _, err := runGeminiApprovalTurn(ctx, opts, "", "timeout", func(ChatEvent) {}); err != nil {
+		t.Fatal(err)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[2].Stage != "expired" || evidence[2].Outcome != "timeout" || evidence[2].Source != "timeout" {
+		t.Fatalf("Gemini timeout evidence=%+v stats=%+v", evidence, stats)
 	}
 }
 

@@ -439,6 +439,7 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		Decision string `json:"decision"`
 		Reason   string `json:"reason,omitempty"`
 		Scope    string `json:"scope,omitempty"`
+		Source   string `json:"source,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
@@ -477,7 +478,11 @@ func (s *webServer) handleApprovalDecision(w http.ResponseWriter, r *http.Reques
 		}
 		timeout = 90 * time.Second
 	}
-	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, "web approval API", timeout); err != nil {
+	source := "web_api"
+	if d.Source == "mobile" {
+		source = "mobile"
+	}
+	if err := deliverDecision(e.Socket, e.ID, d.Decision, d.Reason, e.Nonce, d.Scope, e.Pattern, source, timeout); err != nil {
 		http.Error(w, `{"error":"approval is no longer accepting decisions"}`, http.StatusConflict)
 		return
 	}
@@ -1226,6 +1231,7 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		Reason    string `json:"reason,omitempty"`
 		Scope     string `json:"scope,omitempty"`
 		Pattern   string `json:"pattern,omitempty"`
+		Source    string `json:"source,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&d); err != nil {
 		http.Error(w, `{"error":"invalid JSON body"}`, http.StatusBadRequest)
@@ -1250,9 +1256,14 @@ func (s *webServer) handleChatDecision(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, `{"error":"no pending approval turn for that key"}`, http.StatusNotFound)
 		return
 	}
+	source := "web_api"
+	if d.Source == "mobile" {
+		source = "mobile"
+	}
 	line, _ := json.Marshal(map[string]string{
 		"confirm_id": d.ConfirmID, "decision": d.Decision,
 		"reason": d.Reason, "scope": d.Scope, "pattern": d.Pattern,
+		"source": source,
 	})
 	if _, err := pw.Write(append(line, '\n')); err != nil {
 		http.Error(w, `{"error":"the turn is no longer accepting decisions"}`, http.StatusConflict)

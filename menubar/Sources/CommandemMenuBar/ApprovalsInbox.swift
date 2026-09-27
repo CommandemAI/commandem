@@ -61,7 +61,8 @@ struct ApprovalsInboxView: View {
         let items = allow ? model.pendingApprovals.filter { $0.kind != "cap" }
                           : model.pendingApprovals
         for a in items {
-            CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow)
+            CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: allow,
+                                          source: "approval_inbox")
         }
         model.pendingApprovals.removeAll()
         model.flash("\(allow ? "Allowed" : "Denied") \(items.count)")
@@ -139,7 +140,8 @@ private struct ApprovalCard: View {
     }
 
     private func decide(allow: Bool) {
-        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: item.id, allow: allow)
+        CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: item.id, allow: allow,
+                                      source: "approval_inbox")
         // Optimistic removal so the card vanishes immediately; the next
         // stream `approvals` event reconciles the authoritative list.
         model.pendingApprovals.removeAll { $0.id == item.id }
@@ -153,7 +155,8 @@ private struct ApprovalCard: View {
     // floor grant as a guardrail lift.
     private func always(_ scope: String, _ pattern: String) {
         CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
-                                            id: item.id, scope: scope, pattern: pattern)
+                                            id: item.id, scope: scope, pattern: pattern,
+                                            source: "approval_inbox")
         model.pendingApprovals.removeAll { $0.id == item.id }
         let where_ = scope == "session" ? "this session" : (scope == "project" ? item.project : "all projects")
         model.flash("Always allowing \(item.tool) (\(where_))")

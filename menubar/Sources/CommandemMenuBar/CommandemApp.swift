@@ -1093,10 +1093,12 @@ struct MenuContent: View {
                 ForEach(model.pendingApprovals) { a in
                     Menu {
                         Button("Allow") {
-                            CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: true)
+                            CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: true,
+                                                          source: "app_menu")
                         }
                         Button("Deny") {
-                            CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: false)
+                            CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: a.id, allow: false,
+                                                          source: "app_menu")
                         }
                     } label: {
                         Label("\(a.project): \(a.tool)", systemImage: "hand.raised.fill")

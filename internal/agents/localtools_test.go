@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/policy"
 )
@@ -18,6 +19,7 @@ func localToolFixture(t *testing.T) string {
 	home := t.TempDir()
 	t.Setenv("COMMANDEM_HOME", filepath.Join(home, "commandem"))
 	t.Setenv("COMMANDEM_AGENT_RUN", "")
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	return t.TempDir()
 }
 
@@ -59,6 +61,13 @@ func TestLocalToolEditPromptsAndSavesSharedGrant(t *testing.T) {
 	if len(events) < 2 || events[0].Event != "confirm" || events[1].Event != "confirm_resolved" {
 		t.Fatalf("events = %+v", events)
 	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[0].Stage != "requested" || evidence[1].Stage != "presented" ||
+		evidence[2].Stage != "resolved" || evidence[2].Outcome != "allow" || evidence[2].Source != "desktop_chat" ||
+		evidence[2].Scope != "project" || evidence[2].Provider != "local" {
+		t.Fatalf("local approval evidence=%+v stats=%+v", evidence, stats)
+	}
 }
 
 func TestLocalToolUsesCrossProviderGrantWithoutPrompt(t *testing.T) {
@@ -91,6 +100,43 @@ func TestLocalToolUsesCrossProviderGrantWithoutPrompt(t *testing.T) {
 	}
 	if len(events) != 1 || !strings.Contains(events[0].Text, "Allowed by shared permission") {
 		t.Fatalf("events = %+v", events)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 2 || evidence[1].Stage != "grant_reused" || evidence[1].Scope != "unknown" || evidence[1].Provider != "local" {
+		t.Fatalf("local grant-reuse evidence=%+v stats=%+v", evidence, stats)
+	}
+}
+
+func TestAPIProfileApprovalKeepsProviderSessionAndPseudonymousProfile(t *testing.T) {
+	root := localToolFixture(t)
+	path := filepath.Join(root, "api.txt")
+	if err := os.WriteFile(path, []byte("before"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	decisions := make(chan decisionLine, 1)
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true,
+		approvalConversation: "api-conversation", approvalDecisions: decisions,
+		toolGrantProvider: "api:team-profile", approvalSession: func() string { return "api-session-1" }}
+	result := handleLocalTool(t.Context(), opts,
+		localchat.ToolCall{ID: "api-edit", Name: "edit_file", Arguments: `{"path":"api.txt","old_text":"before","new_text":"after"}`},
+		func(event ChatEvent) {
+			if event.Event == "confirm" {
+				decisions <- decisionLine{ConfirmID: event.ConfirmID, Decision: "deny"}
+			}
+		})
+	if !result.IsError {
+		t.Fatalf("denied API edit result=%+v", result)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[2].Provider != "api" || evidence[2].SessionID != "api-session-1" ||
+		!strings.HasPrefix(evidence[2].AccountID, "acct-") || evidence[2].AccountIDKind != "hmac-sha256-v1" {
+		t.Fatalf("API approval attribution=%+v stats=%+v", evidence, stats)
+	}
+	data, _ := os.ReadFile(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if strings.Contains(string(data), "team-profile") {
+		t.Fatalf("API profile leaked into approval journal: %s", data)
 	}
 }
 
@@ -162,6 +208,26 @@ func TestLocalShellRunsOnlyAfterMatchingApproval(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("denied shell command executed")
+	}
+}
+
+func TestLocalToolTimeoutEvidence(t *testing.T) {
+	root := localToolFixture(t)
+	if err := os.WriteFile(filepath.Join(root, "timeout.txt"), []byte("before"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	opts := ChatOpts{Project: "fixture", WorkingDir: root, Mode: "default", InteractiveApproval: true,
+		approvalConversation: "timeout-conversation", approvalDecisions: make(chan decisionLine), approvalTimeout: time.Millisecond}
+	result := handleLocalTool(t.Context(), opts,
+		localchat.ToolCall{ID: "timeout-edit", Name: "edit_file", Arguments: `{"path":"timeout.txt","old_text":"before","new_text":"after"}`},
+		func(ChatEvent) {})
+	if !result.IsError || !strings.Contains(result.Text, "timed out") {
+		t.Fatalf("local timeout result=%+v", result)
+	}
+	interactionevents.FlushApprovalJournal()
+	evidence, stats := interactionevents.Read(filepath.Join(os.Getenv("COMMANDEM_HOME"), "interaction_go.jsonl"))
+	if stats.Unique != 3 || evidence[2].Stage != "expired" || evidence[2].Outcome != "timeout" || evidence[2].Source != "timeout" {
+		t.Fatalf("local timeout evidence=%+v stats=%+v", evidence, stats)
 	}
 }
 
