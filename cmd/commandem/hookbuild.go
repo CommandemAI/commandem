@@ -68,14 +68,23 @@ func hookBuildFailurePath(wd string) string {
 }
 
 // sweepHookBuildFailures reports every registered project whose post-commit
-// hook recorded a failed background app build. Read-only.
+// hook recorded a failed background app build. Read-only. One finding per
+// MARKER, not per project: every workbench of a repo shares its common git
+// dir, so 19 registered Commandem worktrees would otherwise report the same
+// failure 19 times (first run, 2026-09-27); the first project wins.
 func sweepHookBuildFailures(projects []registry.ProjectConfig) []hookBuildFailure {
+	return sweepHookBuildFailuresWith(projects, hookBuildFailurePath)
+}
+
+func sweepHookBuildFailuresWith(projects []registry.ProjectConfig, pathFor func(wd string) string) []hookBuildFailure {
 	var out []hookBuildFailure
+	seen := map[string]bool{}
 	for _, p := range projects {
-		path := hookBuildFailurePath(p.WorkingDir)
-		if path == "" {
+		path := pathFor(p.WorkingDir)
+		if path == "" || seen[path] {
 			continue
 		}
+		seen[path] = true
 		data, err := os.ReadFile(path)
 		if err != nil {
 			continue
