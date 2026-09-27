@@ -243,12 +243,45 @@ type Graph struct {
 }
 
 type BuildStats struct {
-	DurationMS      int64 `json:"duration_ms"` // end-to-end inventory + graph + evidence
-	GenerationMS    int64 `json:"generation_ms"`
-	EmbeddingHits   int   `json:"embedding_cache_hits"`
-	EmbeddingMisses int   `json:"embedding_cache_misses"`
-	FeatureHits     int   `json:"feature_cache_hits"`
-	FeatureMisses   int   `json:"feature_cache_misses"`
+	DurationMS           int64               `json:"duration_ms"` // end-to-end inventory + graph + evidence
+	GenerationMS         int64               `json:"generation_ms"`
+	GraphUS              int64               `json:"graph_us"` // Generate only; generation_ms also includes embedding cache I/O
+	RegistryUS           int64               `json:"registry_us"`
+	InventoryUS          int64               `json:"inventory_us"` // provider calls excluding measured feature work
+	FeaturesUS           int64               `json:"features_us"`  // cache lookup, parse, and cache I/O
+	DedupUS              int64               `json:"dedup_us"`     // identity census; does not alter graph input
+	EvidenceUS           int64               `json:"evidence_us"`
+	LearningUS           int64               `json:"learning_us"`
+	SerializationUS      int64               `json:"serialization_us"` // timed encoding probe before final JSON
+	RootsScanned         int                 `json:"roots_scanned"`    // provider root visits, including repeats
+	FilesScanned         int                 `json:"files_scanned"`    // transcript candidates, including repeats
+	SessionsFound        int                 `json:"sessions_found"`   // graph inputs after the node cap
+	UniqueSessions       int                 `json:"unique_sessions"`  // distinct provider/account/session identities
+	DuplicateDiscoveries int                 `json:"duplicate_discoveries"`
+	Profiles             []ProfileBuildStats `json:"profiles,omitempty"`
+	EmbeddingHits        int                 `json:"embedding_cache_hits"`
+	EmbeddingMisses      int                 `json:"embedding_cache_misses"`
+	FeatureHits          int                 `json:"feature_cache_hits"`
+	FeatureMisses        int                 `json:"feature_cache_misses"`
+}
+
+// InventoryMetrics is collected at the provider reader boundary. FeatureUS
+// includes cache lookup/parse and cache load/save; callers subtract it from
+// the wall time of that reader to attribute inventory separately.
+type InventoryMetrics struct {
+	RootsScanned int
+	FilesScanned int
+	FeatureUS    int64
+}
+
+type ProfileBuildStats struct {
+	Provider      string `json:"provider"`
+	Account       string `json:"account"`
+	InventoryUS   int64  `json:"inventory_us"`
+	FeaturesUS    int64  `json:"features_us"`
+	RootsScanned  int    `json:"roots_scanned"`
+	FilesScanned  int    `json:"files_scanned"`
+	SessionsFound int    `json:"sessions_found"`
 }
 
 // AttachRoadmapRefs folds the local anchor ledger into existing graph nodes.
