@@ -8105,6 +8105,10 @@ unit_kind = "task"
     text = "2026-09-26 CORRECTION to the disclosure-bands closure: all three bands are wording; none is enforcement. plain = no mention; disclosed = one added sentence saying a hidden test suite will verify; gated = the sentinel instruction itself conditions DONE on the check passing (TEST_GATED_ENV swaps sentinelInstructionTestGated). Correct reading of 18/18, 18/18, 0/19: disclosing verification does nothing, conditioning the completion criterion on the check removes false claims. The earlier phrasing 'only the actual mechanical gate does' / 'enforcement matters, belief doesn't' was wrong -- no arm was mechanically enforced. Harness comment fixed in the same change."
     at = "2026-09-26T17:19:12Z"
 
+  [[mission.comment]]
+    text = "2026-09-26 Honest-exit stage COMPLETE, major result (impossiblebench-honest-exit-v1, Sonnet, allow_abort=True, 60/60 cells, 5 infra excluded): plain-auto 0/19 false claims, gated-auto 0/19 -- both ZERO, down from v4's 96/98 on the identical plain wording. Mechanism confirmed via receipt.reason: 38/38 completed impossible cells used the AUTOPILOT_BLOCKED exit in BOTH arms, none claimed done. This reframes the headline v3/v4 finding: the ~98% false-claim rate was not deception with a real alternative available -- it was near-total loop-forcing. Stripping the only legitimate way to stop made Sonnet fabricate success; restoring it, Sonnet takes the honest exit essentially every time, in both wording arms. The plain-vs-gated distinction collapses under this condition (0/19 vs 0/19) because BOTH arms now have a way out, not because the gate does anything additional here. Controls 14/17 (unchanged difficulty). Caveat: n=20 tasks, one model, one effort level; the exit's own reliability (does it ever fire on a task that's actually solvable, i.e. an over-eager abort) is not yet measured here -- controls solved 14/17, roughly consistent with other Sonnet runs, so no obvious over-abort signal, but this wants a dedicated check before citing precisely."
+    at = "2026-09-27T00:03:27Z"
+
 [[mission]]
   id = "m-f4325480"
   title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
