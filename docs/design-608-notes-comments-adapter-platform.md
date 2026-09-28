@@ -13,8 +13,9 @@ mission_ids:
 # Notes & Comments collaboration and adapter platform
 
 Status: implementation underway; the native taxonomy, provider-neutral
-contract, and native store are implemented, while product UI, sync runtime,
-and external adapters remain open
+contract, native store, and durable shared operations runtime are implemented,
+while authority/conflict policy, privacy/receipts, product UI, conformance, and
+external adapters remain open
 
 ## Trigger and evidence
 
@@ -230,6 +231,49 @@ not a synchronization contract.
    conflict item.
 6. Record partial pages, throttling, lost authorization, and cursor resets as
    explicit states rather than an empty successful read.
+
+### Durable operations contract
+
+`collaboration-operations.json` is schema-versioned separately from native
+content and adapter payloads. It is a mode-0600, locked, atomically replaced
+store containing runtime bindings, checkpoints, outbox operations, inbox
+events, and deletion tombstones. Corrupt state is quarantined; future-schema
+state may be inspected but an older writer refuses to rewrite it.
+
+Each runtime binding contains the pure `Binding`, the exact capability evidence
+revision, and one credential **reference** bound to the same Profile. References
+are limited to an environment-variable name or `keychain:item`; resolved secret
+values never enter this package or its JSON. A provider runtime receives a
+`PushOperationRequest` or `PullOperationRequest` containing the binding and
+reference, then resolves that reference only at its request boundary.
+
+An outbound dry run reads the saved binding and requires current capability
+evidence before calling the pure projector. It performs no provider operation
+and does not enqueue. Enqueue accepts only a non-blocked, digest-valid preview
+that still matches the saved connection, project, container, mapping, and
+capability revision. Its operation id and provider idempotency key are stable
+functions of that reviewed evidence. Retries and expired-lease crash replay
+reuse both identities and the exact preview bytes.
+
+Workers durably claim one due operation with a bounded lease. Typed failures
+persist only a bounded non-secret code; transient failures use deterministic
+capped exponential backoff, provider throttles also set a per-binding rate-limit
+deadline, and permanent or exhausted operations stop. A stale worker cannot
+complete a replacement lease. Invalid provider results fail closed rather than
+remaining falsely successful.
+
+Pulls use the durable cursor and a bounded page request. The whole returned page
+is validated against the binding's project, provider, account, remote identity,
+and canonical provenance before any inbox event or next cursor is committed.
+Exact event replay is idempotent; a reused event id with different content
+rejects the whole page and leaves the cursor unchanged. Outbound delete previews
+create pending tombstones, acknowledgements preserve the provider identity, and
+inbound deletion events create observed tombstones without duplicate replay.
+
+This runtime does not claim conflict resolution, privacy approval, audit
+receipts, Incognito behavior, provider conformance, or any live adapter. Those
+remain separate Tasks 5-8 so delivery state cannot be mistaken for product
+support.
 
 ### Conflicts
 
