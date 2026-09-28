@@ -1955,6 +1955,34 @@ enum Snapshot {
             }
         }
 
+        trace("34a-history-all-providers")
+        shot("34a-history-all-providers", into: dir, size: CGSize(width: 520, height: 310)) {
+            let rows = [
+                CommandemSessions.SessionInfo(id: "claude-session", provider: "claude", account: "default",
+                    title: "Audit provider parity", lastActivity: "2026-09-27T12:00:00Z", messages: 42, path: "/c"),
+                CommandemSessions.SessionInfo(id: "codex-session", provider: "codex", account: "work",
+                    title: "Implement the History inventory", lastActivity: "2026-09-27T11:30:00Z", messages: 18, path: "/x"),
+                CommandemSessions.SessionInfo(id: "gemini-session", provider: "gemini", account: "personal",
+                    title: "Review cross-provider fixtures", lastActivity: "2026-09-27T10:45:00Z", messages: 9, path: "/g"),
+                CommandemSessions.SessionInfo(id: "local-session", provider: "local", account: "default",
+                    title: "Summarize the local transcript", lastActivity: "2026-09-27T09:15:00Z", messages: 6, path: "/l"),
+            ]
+            return VStack(alignment: .leading, spacing: Space.sm) {
+                HStack {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    Text("Search sessions").foregroundStyle(.secondary)
+                    Spacer()
+                    Text("All agents")
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2)
+                }
+                Label("Some history is unavailable: Gemini", systemImage: "exclamationmark.triangle")
+                    .font(.caption2).foregroundStyle(StatusPalette.warn)
+                Divider()
+                ForEach(rows) { HistorySessionRow(session: $0) }
+            }
+            .padding(Space.md)
+        }
+
         trace("34-transcript-doc")
         shot("34-transcript-doc", into: dir, size: CGSize(width: 560, height: 620)) {
             var tool = CommandemChat.ChatMessage(role: "tool", text: "",
