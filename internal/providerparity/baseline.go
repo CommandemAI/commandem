@@ -56,7 +56,7 @@ func Baseline() Contract {
 		}
 	}
 	for _, provider := range Providers {
-		d, n := same(Supported, "Stats preserves provider/Profile archive ownership and reported versus unknown receipt accounting.", "cmd/commandem/stats_provider_test.go")
+		d, n := same(Supported, "Stats, tokens, and cost preserve provider/Profile ownership and reported, estimated, unknown, and unavailable evidence.", "cmd/commandem/provider_accounting_test.go")
 		if provider == "local" {
 			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
 		}

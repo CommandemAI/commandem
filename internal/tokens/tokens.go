@@ -142,6 +142,8 @@ type Row struct {
 	Key          string    `json:"key"`
 	Label        string    `json:"label"`
 	Project      string    `json:"project,omitempty"`
+	Provider     string    `json:"provider,omitempty"`
+	Profile      string    `json:"profile,omitempty"`
 	Model        string    `json:"model,omitempty"`
 	Sessions     int       `json:"sessions,omitempty"`
 	Turns        int       `json:"turns"`
@@ -169,12 +171,28 @@ type Report struct {
 	BySession []Row     `json:"by_session"`
 	ByModel   []Row     `json:"by_model"`
 	Total     Row       `json:"total"`
+	Sources   []Source  `json:"sources,omitempty"`
+}
+
+// Source grades the archive read behind a token analysis. Reported means the
+// provider archive inventory was opened (including an observed empty archive);
+// unknown means it could not be read. Partial names skipped transcript files.
+type Source struct {
+	Project  string `json:"project"`
+	Provider string `json:"provider"`
+	Profile  string `json:"profile"`
+	Evidence string `json:"evidence"`
+	Partial  bool   `json:"partial,omitempty"`
+	Gap      string `json:"gap,omitempty"`
 }
 
 // Project is one registered project to scan: its display name and working dir.
 type Project struct {
 	Name       string
 	WorkingDir string
+	Provider   string
+	Profile    string
+	Home       string
 }
 
 // turnRec is one assistant turn's usage + model, parsed from a transcript line.
@@ -198,12 +216,17 @@ type sessionScan struct {
 	models map[string]*modelAgg
 }
 
+type projectScan struct {
+	sessions []sessionScan
+	source   Source
+}
+
 // Build scans every project's transcripts (in parallel) and folds the per-turn
 // usage into by-project, by-session, by-model, and overall aggregations. A
 // non-zero `since` filters to turns at or after that time (by transcript
 // timestamp). Sessions with no billable turns in-window are omitted.
 func Build(projects []Project, since time.Time) Report {
-	scans := make([][]sessionScan, len(projects))
+	scans := make([]projectScan, len(projects))
 	var g errgroup.Group
 	g.SetLimit(sources.FanoutLimit)
 	for i, p := range projects {
@@ -220,8 +243,9 @@ func Build(projects []Project, since time.Time) Report {
 	byModel := map[string]*Row{}
 	total := Row{Key: "total", Label: "Total"}
 
-	for _, list := range scans {
-		for _, s := range list {
+	for _, scan := range scans {
+		report.Sources = append(report.Sources, scan.source)
+		for _, s := range scan.sessions {
 			report.BySession = append(report.BySession, s.row)
 
 			pr := byProject[s.row.Project]
@@ -267,21 +291,35 @@ func Build(projects []Project, since time.Time) Report {
 // scanProject reads every session for one project and aggregates each into a
 // sessionScan. Errors (missing dir, unreadable file) yield fewer rows, never a
 // failure -- token analytics is best-effort observation.
-func scanProject(p Project, since time.Time) []sessionScan {
-	sessions, err := claude.Sessions(p.WorkingDir)
+func scanProject(p Project, since time.Time) projectScan {
+	source := Source{Project: p.Name, Provider: p.Provider, Profile: p.Profile, Evidence: "reported"}
+	sessions, err := claude.SessionsAt(p.Home, p.WorkingDir)
 	if err != nil {
-		return nil
+		source.Evidence = "unknown"
+		source.Gap = "archive inventory unavailable: " + err.Error()
+		return projectScan{source: source}
 	}
 	var out []sessionScan
 	for _, s := range sessions {
 		turns, err := scanSession(s.Path, since)
-		if err != nil || len(turns) == 0 {
+		if err != nil {
+			source.Partial = true
+			source.Gap = "one or more transcript files were unreadable"
 			continue
 		}
+		if len(turns) == 0 {
+			continue
+		}
+		key := p.Name + ":" + s.ID
+		if p.Profile != "" {
+			key = p.Name + ":" + p.Profile + ":" + s.ID
+		}
 		row := Row{
-			Key:          p.Name + ":" + s.ID,
+			Key:          key,
 			Label:        sessionLabel(s),
 			Project:      p.Name,
+			Provider:     p.Provider,
+			Profile:      p.Profile,
 			Sessions:     1,
 			LastActivity: s.LastActivity,
 		}
@@ -309,7 +347,7 @@ func scanProject(p Project, since time.Time) []sessionScan {
 		row.Model = dominant(famBytes)
 		out = append(out, sessionScan{row: row, models: models})
 	}
-	return out
+	return projectScan{sessions: out, source: source}
 }
 
 // transcriptLine is the subset of a JSONL transcript line we bill on.
