@@ -10254,4 +10254,8 @@ unit_kind = "task"
     text = "Post-deploy verification found and corrected a Cloudflare Pages clean-URL loop in 46b15599. Mechanism: custom extensionless-to-.html rewrites fought Pages' built-in .html-to-extensionless redirect. The source verifier now rejects redundant clean-URL overrides; live verification follows the corrected deployment."
     at = "2026-09-28T16:09:00Z"
 
+  [[mission.comment]]
+    text = "Live deployment verified after the routing correction: commandem.app, /privacy, and /security return HTTP 200 with the intended content; an unknown route returns the custom page with HTTP 404; CSP, HSTS, Permissions-Policy, and X-Frame-Options DENY are present. A real 390 px browser viewport reports clientWidth=390, scrollWidth=390, and zero overflowing elements. This closes the prior deployment-verification boundary."
+    at = "2026-09-28T16:13:00Z"
+
 # <<< commandem roadmap <<<
