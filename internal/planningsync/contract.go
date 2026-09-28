@@ -1,0 +1,558 @@
+// Package planningsync defines the provider-neutral planning projection
+// contract. It is deliberately pure: provider transport, credentials, queues,
+// cursors, receipts, and conflict persistence belong to the shared Connections
+// sync substrate rather than to this package.
+package planningsync
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+// ObjectKind is a canonical Commandem planning level.
+type ObjectKind string
+
+const (
+	KindProject  ObjectKind = "project"
+	KindCampaign ObjectKind = "campaign"
+	KindMission  ObjectKind = "mission"
+	KindTask     ObjectKind = "task"
+)
+
+// Field is a canonical planning field. Provider property names belong in a
+// MappingProfile, never in PlanningObject.
+type Field string
+
+const (
+	FieldTitle        Field = "title"
+	FieldDescription  Field = "description"
+	FieldStatus       Field = "status"
+	FieldParent       Field = "parent"
+	FieldOrder        Field = "order"
+	FieldDue          Field = "due"
+	FieldPlannedStart Field = "planned_start"
+	FieldPlannedEnd   Field = "planned_end"
+	FieldPriority     Field = "priority"
+	FieldEstimate     Field = "estimate"
+	FieldDependencies Field = "dependencies"
+	FieldLabels       Field = "labels"
+	FieldAssignee     Field = "assignee"
+	FieldDesign       Field = "design"
+)
+
+// RelationKind names a typed edge between planning objects.
+type RelationKind string
+
+const (
+	RelationDependsOn RelationKind = "depends_on"
+	RelationBlocks    RelationKind = "blocks"
+	RelationRelated   RelationKind = "related"
+)
+
+// AuthorityMode identifies which side is allowed to author mapped state.
+type AuthorityMode string
+
+const (
+	AuthorityLocalPrimary    AuthorityMode = "local_primary"
+	AuthorityExternalPrimary AuthorityMode = "external_primary"
+	AuthorityBidirectional   AuthorityMode = "bidirectional"
+)
+
+// Direction is the data flow enabled for one binding. It remains distinct
+// from authority: a bidirectional transport may still be locally authoritative.
+type Direction string
+
+const (
+	DirectionExport        Direction = "export"
+	DirectionImport        Direction = "import"
+	DirectionBidirectional Direction = "bidirectional"
+)
+
+// Operation is one provider mutation or lifecycle capability.
+type Operation string
+
+const (
+	OperationCreate     Operation = "create"
+	OperationUpdate     Operation = "update"
+	OperationArchive    Operation = "archive"
+	OperationDelete     Operation = "delete"
+	OperationTransition Operation = "transition"
+)
+
+// ObjectRef is a durable local planning identity. ID is never a title or a
+// display position.
+type ObjectRef struct {
+	Project string     `json:"project"`
+	Kind    ObjectKind `json:"kind"`
+	ID      string     `json:"id"`
+}
+
+// Relation is a typed local edge. Targets retain their full identity so two
+// projects with similar display labels cannot be confused.
+type Relation struct {
+	Kind   RelationKind `json:"kind"`
+	Target ObjectRef    `json:"target"`
+}
+
+// PlanningObject is one immutable local revision presented for projection.
+// Empty field values are not writes; populated values must be written or
+// reported as loss by PreviewProjection.
+type PlanningObject struct {
+	Ref       ObjectRef        `json:"ref"`
+	Parent    *ObjectRef       `json:"parent,omitempty"`
+	Revision  string           `json:"revision"`
+	Fields    map[Field]string `json:"fields,omitempty"`
+	Relations []Relation       `json:"relations,omitempty"`
+}
+
+// ConnectionRef points at an already-authorized Connections account. It holds
+// no credentials.
+type ConnectionRef struct {
+	Provider string `json:"provider"`
+	Account  string `json:"account"`
+	Profile  string `json:"profile,omitempty"`
+	Endpoint string `json:"endpoint,omitempty"`
+}
+
+// KindCapability describes one canonical kind as advertised by an adapter.
+// RemoteKinds and remote field/relation names are provider vocabulary.
+type KindCapability struct {
+	RemoteKinds       []string    `json:"remote_kinds"`
+	Operations        []Operation `json:"operations"`
+	WritableFields    []string    `json:"writable_fields"`
+	WritableRelations []string    `json:"writable_relations,omitempty"`
+	SupportsParent    bool        `json:"supports_parent"`
+}
+
+// Capabilities is an adapter's discovered, evidence-bound planning contract.
+type Capabilities struct {
+	Provider string                        `json:"provider"`
+	Kinds    map[ObjectKind]KindCapability `json:"kinds"`
+}
+
+// KindMapping maps canonical fields and relations to one advertised provider
+// object kind. Value coercion tables are intentionally a later contract slice.
+type KindMapping struct {
+	RemoteKind string                  `json:"remote_kind"`
+	Fields     map[Field]string        `json:"fields,omitempty"`
+	Relations  map[RelationKind]string `json:"relations,omitempty"`
+}
+
+// MappingProfile is versioned so an approval or receipt can name the exact
+// schema used. RequiredFields turn otherwise advisory loss into a blocked plan.
+type MappingProfile struct {
+	Version        string                     `json:"version"`
+	Kinds          map[ObjectKind]KindMapping `json:"kinds"`
+	RequiredFields map[ObjectKind][]Field     `json:"required_fields,omitempty"`
+}
+
+// Binding selects a connection, remote container, direction, authority, and
+// mapping. Operational cursor/revision state belongs to the shared sync store.
+type Binding struct {
+	ID              string         `json:"id"`
+	Connection      ConnectionRef  `json:"connection"`
+	LocalProject    string         `json:"local_project"`
+	RemoteContainer string         `json:"remote_container"`
+	Direction       Direction      `json:"direction"`
+	Authority       AuthorityMode  `json:"authority"`
+	Mapping         MappingProfile `json:"mapping"`
+}
+
+// FieldWrite is one exact provider property write shown in the preview.
+type FieldWrite struct {
+	LocalField  Field  `json:"local_field"`
+	RemoteField string `json:"remote_field"`
+	Value       string `json:"value"`
+}
+
+// RelationWrite is one exact provider relation write shown in the preview.
+type RelationWrite struct {
+	LocalRelation RelationKind `json:"local_relation"`
+	RemoteType    string       `json:"remote_type"`
+	Target        ObjectRef    `json:"target"`
+}
+
+// LossSeverity separates a visible advisory omission from a write-blocking
+// loss selected by identity/hierarchy rules or RequiredFields.
+type LossSeverity string
+
+const (
+	LossAdvisory LossSeverity = "advisory"
+	LossBlocking LossSeverity = "blocking"
+)
+
+// Loss names exactly what the projection cannot represent.
+type Loss struct {
+	Field    Field        `json:"field"`
+	Relation RelationKind `json:"relation,omitempty"`
+	Target   *ObjectRef   `json:"target,omitempty"`
+	Severity LossSeverity `json:"severity"`
+	Reason   string       `json:"reason"`
+}
+
+// Preview is the deterministic result approved before an outbound operation.
+// Digest binds approval to these exact ordered bytes.
+type Preview struct {
+	BindingID       string          `json:"binding_id"`
+	Connection      ConnectionRef   `json:"connection"`
+	Source          ObjectRef       `json:"source"`
+	SourceRevision  string          `json:"source_revision"`
+	Operation       Operation       `json:"operation"`
+	RemoteKind      string          `json:"remote_kind"`
+	RemoteContainer string          `json:"remote_container"`
+	Direction       Direction       `json:"direction"`
+	Authority       AuthorityMode   `json:"authority"`
+	MappingVersion  string          `json:"mapping_version"`
+	Writes          []FieldWrite    `json:"writes"`
+	Relations       []RelationWrite `json:"relations"`
+	Losses          []Loss          `json:"losses"`
+	Blocked         bool            `json:"blocked"`
+	Digest          string          `json:"digest"`
+}
+
+// PreviewProjection validates a binding against current capabilities and
+// returns a stable, complete account of every populated local value. Provider
+// I/O must consume the approved preview rather than re-projecting independently.
+func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities, operation Operation) (Preview, error) {
+	if err := validateSource(source); err != nil {
+		return Preview{}, err
+	}
+	if err := ValidateBinding(binding); err != nil {
+		return Preview{}, err
+	}
+	if strings.TrimSpace(caps.Provider) == "" {
+		return Preview{}, fmt.Errorf("capabilities provider is required")
+	}
+	if caps.Provider != binding.Connection.Provider {
+		return Preview{}, fmt.Errorf("capabilities provider %q does not match connection provider %q", caps.Provider, binding.Connection.Provider)
+	}
+	if binding.LocalProject != source.Ref.Project {
+		return Preview{}, fmt.Errorf("binding project %q does not match source project %q", binding.LocalProject, source.Ref.Project)
+	}
+	if binding.Direction == DirectionImport {
+		return Preview{}, fmt.Errorf("binding %q is import-only; outbound %q is refused", binding.ID, operation)
+	}
+
+	mapping, ok := binding.Mapping.Kinds[source.Ref.Kind]
+	if !ok {
+		return Preview{}, fmt.Errorf("mapping has no %s kind", source.Ref.Kind)
+	}
+	capability, ok := caps.Kinds[source.Ref.Kind]
+	if !ok {
+		return Preview{}, fmt.Errorf("provider %q advertises no %s capability", caps.Provider, source.Ref.Kind)
+	}
+	if !containsString(capability.RemoteKinds, mapping.RemoteKind) {
+		return Preview{}, fmt.Errorf("remote kind %q is not advertised for %s", mapping.RemoteKind, source.Ref.Kind)
+	}
+	if !containsOperation(capability.Operations, operation) {
+		return Preview{}, fmt.Errorf("operation %q is not advertised for %s as %q", operation, source.Ref.Kind, mapping.RemoteKind)
+	}
+
+	preview := Preview{
+		BindingID:       binding.ID,
+		Connection:      binding.Connection,
+		Source:          source.Ref,
+		SourceRevision:  source.Revision,
+		Operation:       operation,
+		RemoteKind:      mapping.RemoteKind,
+		RemoteContainer: binding.RemoteContainer,
+		Direction:       binding.Direction,
+		Authority:       binding.Authority,
+		MappingVersion:  binding.Mapping.Version,
+		Writes:          []FieldWrite{},
+		Relations:       []RelationWrite{},
+		Losses:          []Loss{},
+	}
+
+	required := requiredFieldSet(binding.Mapping.RequiredFields[source.Ref.Kind])
+	// A title is the portable identity label for a created remote planning
+	// object. Losing it would create an unrecognizable object even when a user
+	// forgot to mark it required explicitly.
+	if operation == OperationCreate {
+		required[FieldTitle] = true
+		if strings.TrimSpace(source.Fields[FieldTitle]) == "" {
+			preview.addLoss(FieldTitle, "a created planning object requires a local title", true, "", nil)
+		}
+	}
+
+	fields := populatedFields(source.Fields)
+	if source.Parent != nil {
+		fields = append(fields, FieldParent)
+		sortFields(fields)
+	}
+	for _, field := range fields {
+		value := source.Fields[field]
+		if field == FieldParent {
+			value = source.Parent.ID
+			if !capability.SupportsParent {
+				preview.addLoss(field, "provider object kind does not support a parent", true, "", nil)
+				continue
+			}
+		}
+		remoteField := strings.TrimSpace(mapping.Fields[field])
+		if remoteField == "" {
+			preview.addLoss(field, "field has no provider mapping", required[field] || field == FieldParent, "", nil)
+			continue
+		}
+		if !containsString(capability.WritableFields, remoteField) {
+			preview.addLoss(field, fmt.Sprintf("mapped provider field %q is not writable", remoteField), required[field] || field == FieldParent, "", nil)
+			continue
+		}
+		preview.Writes = append(preview.Writes, FieldWrite{LocalField: field, RemoteField: remoteField, Value: value})
+	}
+
+	relations := append([]Relation(nil), source.Relations...)
+	sort.Slice(relations, func(i, j int) bool { return relationLess(relations[i], relations[j]) })
+	for _, relation := range relations {
+		remoteType := strings.TrimSpace(mapping.Relations[relation.Kind])
+		if remoteType == "" {
+			target := relation.Target
+			preview.addLoss(FieldDependencies, "relation has no provider mapping", required[FieldDependencies], relation.Kind, &target)
+			continue
+		}
+		if !containsString(capability.WritableRelations, remoteType) {
+			target := relation.Target
+			preview.addLoss(FieldDependencies, fmt.Sprintf("mapped provider relation %q is not writable", remoteType), required[FieldDependencies], relation.Kind, &target)
+			continue
+		}
+		preview.Relations = append(preview.Relations, RelationWrite{LocalRelation: relation.Kind, RemoteType: remoteType, Target: relation.Target})
+	}
+
+	for _, loss := range preview.Losses {
+		if loss.Severity == LossBlocking {
+			preview.Blocked = true
+			break
+		}
+	}
+	digest, err := previewDigest(preview)
+	if err != nil {
+		return Preview{}, err
+	}
+	preview.Digest = digest
+	return preview, nil
+}
+
+// ValidateBinding checks provider-neutral binding invariants without requiring
+// network access or adapter code.
+func ValidateBinding(binding Binding) error {
+	if strings.TrimSpace(binding.ID) == "" {
+		return fmt.Errorf("binding id is required")
+	}
+	if strings.TrimSpace(binding.Connection.Provider) == "" {
+		return fmt.Errorf("connection provider is required")
+	}
+	if strings.TrimSpace(binding.Connection.Account) == "" {
+		return fmt.Errorf("connection account is required")
+	}
+	if strings.TrimSpace(binding.LocalProject) == "" {
+		return fmt.Errorf("local project is required")
+	}
+	if strings.TrimSpace(binding.RemoteContainer) == "" {
+		return fmt.Errorf("remote container is required")
+	}
+	if !validDirection(binding.Direction) {
+		return fmt.Errorf("invalid direction %q", binding.Direction)
+	}
+	if !validAuthority(binding.Authority) {
+		return fmt.Errorf("invalid authority %q", binding.Authority)
+	}
+	if strings.TrimSpace(binding.Mapping.Version) == "" {
+		return fmt.Errorf("mapping version is required")
+	}
+	if len(binding.Mapping.Kinds) == 0 {
+		return fmt.Errorf("mapping must contain at least one kind")
+	}
+	for kind, mapping := range binding.Mapping.Kinds {
+		if !validKind(kind) {
+			return fmt.Errorf("mapping contains invalid kind %q", kind)
+		}
+		if strings.TrimSpace(mapping.RemoteKind) == "" {
+			return fmt.Errorf("mapping for %s requires a remote kind", kind)
+		}
+		seenRemoteFields := make(map[string]Field, len(mapping.Fields))
+		for field, remoteField := range mapping.Fields {
+			remoteField = strings.TrimSpace(remoteField)
+			if remoteField == "" {
+				continue
+			}
+			if prior, exists := seenRemoteFields[remoteField]; exists && prior != field {
+				return fmt.Errorf("mapping for %s maps both %s and %s to remote field %q", kind, prior, field, remoteField)
+			}
+			seenRemoteFields[remoteField] = field
+		}
+	}
+	return nil
+}
+
+func validateSource(source PlanningObject) error {
+	if strings.TrimSpace(source.Ref.Project) == "" {
+		return fmt.Errorf("source project is required")
+	}
+	if !validKind(source.Ref.Kind) {
+		return fmt.Errorf("invalid source kind %q", source.Ref.Kind)
+	}
+	if strings.TrimSpace(source.Ref.ID) == "" {
+		return fmt.Errorf("source durable id is required")
+	}
+	if strings.TrimSpace(source.Revision) == "" {
+		return fmt.Errorf("source revision is required")
+	}
+	if _, exists := source.Fields[FieldParent]; exists {
+		return fmt.Errorf("source parent must use Parent, not the ordinary fields map")
+	}
+	if _, exists := source.Fields[FieldDependencies]; exists {
+		return fmt.Errorf("source dependencies must use Relations, not the ordinary fields map")
+	}
+	if source.Parent != nil {
+		if strings.TrimSpace(source.Parent.ID) == "" || !validKind(source.Parent.Kind) {
+			return fmt.Errorf("source parent must have a durable id and valid kind")
+		}
+		if source.Parent.Project != source.Ref.Project {
+			return fmt.Errorf("source parent project %q does not match source project %q", source.Parent.Project, source.Ref.Project)
+		}
+	}
+	for _, relation := range source.Relations {
+		if !validRelation(relation.Kind) {
+			return fmt.Errorf("invalid relation kind %q", relation.Kind)
+		}
+		if strings.TrimSpace(relation.Target.Project) == "" || strings.TrimSpace(relation.Target.ID) == "" || !validKind(relation.Target.Kind) {
+			return fmt.Errorf("relation %q has an invalid target", relation.Kind)
+		}
+	}
+	return nil
+}
+
+func (preview *Preview) addLoss(field Field, reason string, blocking bool, relation RelationKind, target *ObjectRef) {
+	severity := LossAdvisory
+	if blocking {
+		severity = LossBlocking
+	}
+	preview.Losses = append(preview.Losses, Loss{Field: field, Relation: relation, Target: target, Severity: severity, Reason: reason})
+}
+
+func previewDigest(preview Preview) (string, error) {
+	preview.Digest = ""
+	raw, err := json.Marshal(preview)
+	if err != nil {
+		return "", fmt.Errorf("marshal planning preview: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+func populatedFields(fields map[Field]string) []Field {
+	out := make([]Field, 0, len(fields))
+	for field, value := range fields {
+		if strings.TrimSpace(value) != "" {
+			out = append(out, field)
+		}
+	}
+	sortFields(out)
+	return out
+}
+
+func sortFields(fields []Field) {
+	sort.Slice(fields, func(i, j int) bool {
+		ri, iKnown := fieldRank[fields[i]]
+		rj, jKnown := fieldRank[fields[j]]
+		if iKnown && jKnown && ri != rj {
+			return ri < rj
+		}
+		if iKnown != jKnown {
+			return iKnown
+		}
+		return fields[i] < fields[j]
+	})
+}
+
+var fieldRank = func() map[Field]int {
+	ordered := []Field{
+		FieldTitle, FieldDescription, FieldStatus, FieldParent, FieldOrder,
+		FieldDue, FieldPlannedStart, FieldPlannedEnd, FieldPriority,
+		FieldEstimate, FieldDependencies, FieldLabels, FieldAssignee, FieldDesign,
+	}
+	out := make(map[Field]int, len(ordered))
+	for i, field := range ordered {
+		out[field] = i
+	}
+	return out
+}()
+
+func relationLess(a, b Relation) bool {
+	if a.Kind != b.Kind {
+		return a.Kind < b.Kind
+	}
+	if a.Target.Project != b.Target.Project {
+		return a.Target.Project < b.Target.Project
+	}
+	if a.Target.Kind != b.Target.Kind {
+		return a.Target.Kind < b.Target.Kind
+	}
+	return a.Target.ID < b.Target.ID
+}
+
+func requiredFieldSet(fields []Field) map[Field]bool {
+	out := make(map[Field]bool, len(fields))
+	for _, field := range fields {
+		out[field] = true
+	}
+	return out
+}
+
+func containsString(values []string, want string) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func containsOperation(values []Operation, want Operation) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
+func validKind(kind ObjectKind) bool {
+	switch kind {
+	case KindProject, KindCampaign, KindMission, KindTask:
+		return true
+	default:
+		return false
+	}
+}
+
+func validRelation(kind RelationKind) bool {
+	switch kind {
+	case RelationDependsOn, RelationBlocks, RelationRelated:
+		return true
+	default:
+		return false
+	}
+}
+
+func validDirection(direction Direction) bool {
+	switch direction {
+	case DirectionExport, DirectionImport, DirectionBidirectional:
+		return true
+	default:
+		return false
+	}
+}
+
+func validAuthority(authority AuthorityMode) bool {
+	switch authority {
+	case AuthorityLocalPrimary, AuthorityExternalPrimary, AuthorityBidirectional:
+		return true
+	default:
+		return false
+	}
+}

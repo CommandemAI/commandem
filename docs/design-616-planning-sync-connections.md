@@ -1,0 +1,371 @@
+---
+mission_ids:
+  - m-fdfba2a1
+  - m-8feb9153
+  - m-afb52f79
+  - m-e309b3d4
+  - m-98d91737
+  - m-43e96b22
+  - m-cc0174ee
+  - m-ab507997
+  - m-653f3681
+---
+
+# Planning Sync through Connections
+
+Status: foundation slice in progress; no new provider adapter is claimed shipped
+
+## Trigger and evidence
+
+The owner asked whether Campaigns and Missions work with Jira, Notion, and
+equivalent planning systems, then clarified that a new program must still feel
+integrated. The product currently has four incompatible paths:
+
+- Commandem owns a rich local Campaign, Mission, and task model;
+- GitHub has a bespoke Mission-to-Issue and task-to-checklist bridge;
+- Notion receives a one-way row per project, not planning objects;
+- Linear receives a one-way attention issue per project;
+- Jira and the other requested planning systems have no implementation.
+
+The Notes & Comments adapter design covers conversations attached to planning
+objects. It deliberately does not pretend that a comment contract can represent
+hierarchy, workflow, dates, estimates, or dependencies.
+
+The mechanism is a missing planning capability inside Connections. Adding more
+provider-specific commands would multiply identity, conflict, privacy, and UI
+semantics. Planning Sync therefore gets its own data contract while sharing the
+same Connection, account/Profile, transport, privacy gate, receipt, retry,
+health, and conflict operations as Notes & Comments.
+
+## Product boundary
+
+Planning Sync is not a separate app, service, or settings island.
+
+One Connection may advertise multiple independently negotiated capabilities:
+
+- Planning Sync;
+- Notes & Comments;
+- notifications or messaging;
+- files or knowledge;
+- provider-specific automations.
+
+The user authorizes the provider account once, then enables capabilities per
+workspace, project, or binding. Roadmap and Plan expose planning bindings;
+Notes and Comments expose collaboration bindings; Connections owns setup,
+scope, health, revocation, and capability disclosure.
+
+The contracts stay separate because a Jira Epic is not a comment thread and a
+Notion page body is not a workflow transition. They compose through stable
+target identities rather than by collapsing meanings.
+
+## Canonical planning model
+
+### Object kinds
+
+The versioned contract begins with four kinds:
+
+1. Project: the Commandem project/workspace boundary.
+2. Campaign: an outcome grouping Missions.
+3. Mission: a durable unit of coding work.
+4. Task: a checklist item within a Mission.
+
+Providers may expose additional kinds, but a mapping must choose which remote
+kind represents each enabled Commandem kind. No provider name appears in the
+canonical objects.
+
+### Identity and revisions
+
+Every object carries:
+
+- a stable Commandem object reference, never a display position;
+- project identity and kind;
+- parent identity where applicable;
+- a local revision/fingerprint;
+- optional remote identity and remote revision inside a binding;
+- provenance for the last accepted local and remote mutations.
+
+The existing durable Mission ID is authoritative for a Mission. Campaigns and
+tasks need durable IDs before they can participate in bidirectional sync;
+display numbers and titles are not identities.
+
+### Canonical fields
+
+The initial field vocabulary is:
+
+- title and description/rationale;
+- status and completion;
+- parent and ordering;
+- due, planned start, and planned end;
+- priority and estimate;
+- dependencies and other typed relations;
+- labels/tags;
+- assignee identity where explicitly enabled;
+- design/reference links;
+- provider custom fields through reviewed mappings.
+
+Comments, replies, mentions, reactions, and attachments use the collaboration
+capability, linked by the same planning object reference. A planning adapter
+must not implement a second comment store.
+
+## Connection, binding, and authority
+
+A Connection identifies provider, endpoint/tenant, account, and Profile. It
+owns credentials, approved scopes, health, privacy posture, and provider
+capabilities. A Planning Binding adds:
+
+- local project and optional subtree;
+- remote container;
+- kind and field mappings;
+- status and relation mappings;
+- sync direction;
+- authority mode;
+- required fields whose loss blocks apply;
+- last accepted local/remote revisions and cursors.
+
+Authority modes are shared vocabulary with collaboration:
+
+- Local primary: Commandem authors planning; accepted remote changes are
+  reviewed or merged under the binding policy. This is the default.
+- External primary: the external system authors mapped planning state; local
+  mutations preview as remote requests and may be refused.
+- Bidirectional: both sides author; revision mismatches become explicit field
+  conflicts rather than last-writer-wins overwrites.
+
+Export-only and import-only are directions, not euphemisms for incomplete
+bidirectional support.
+
+## Capability contract
+
+Each adapter declares, per remote object kind:
+
+- create, read, update, delete/archive, and transition operations;
+- writable and readable fields;
+- hierarchy depth, parent changes, ordering, and child semantics;
+- typed dependencies/relations;
+- status/workflow discovery and transition restrictions;
+- custom-field discovery and value types;
+- member/assignee resolution;
+- comments and attachments through collaboration capability references;
+- private-resource support;
+- webhooks, cursors, polling, rate limits, and latency class;
+- revision/precondition support and deletion signals.
+
+Capabilities are data returned by an adapter and pinned in conformance tests.
+Core Roadmap and Plan code branches on capability, never on provider name.
+
+## Mapping and preflight projection
+
+A saved mapping profile binds each enabled Commandem kind to one advertised
+remote kind and each canonical field to one writable remote field/property.
+Status, priority, estimate, relation, and identity mappings may require value
+tables. Mapping changes are versioned and reviewed like schema migrations.
+
+Before any outbound mutation, the pure projection planner returns a stable
+preview containing:
+
+- binding, connection, source identity/revision, and remote kind;
+- ordered remote field writes;
+- omitted fields and why;
+- coerced values and their exact before/after representations;
+- blocking losses for required identity, hierarchy, or configured fields;
+- provider operations that will run;
+- expected audience/container and authority mode.
+
+The planner never silently drops a populated field. An unsupported optional
+field is an explicit omission. An unsupported required field blocks apply.
+Provider code consumes an approved projection; it does not reinterpret the
+source object after review.
+
+## Shared synchronization machinery
+
+Mission 609 owns the generic adapter transport and operational substrate:
+
+- account/Profile credential resolution;
+- privacy classification and Data Use Gate;
+- durable inbox/outbox, idempotency, retries, and backoff;
+- cursors, webhooks, and bounded polling;
+- receipts, Sync History, conflict/retry inbox, and health;
+- Incognito no-persist/no-sync behavior;
+- signed extension/adversarial conformance boundary.
+
+Mission 616 adds planning operations and merge semantics to that substrate. If
+Mission 616 lands before Mission 609, its package remains a pure contract and
+planner. It must not create a second durable queue that will later need
+migration.
+
+### Write path
+
+1. Resolve Connection, Profile/account, binding, and current capabilities.
+2. Read one immutable local planning revision.
+3. Build and display the projection/loss preview when required.
+4. Bind approval to the exact preview hash and mapping version.
+5. Enqueue provider-neutral planning operations in the shared outbox.
+6. The adapter applies with remote revision/idempotency preconditions.
+7. Persist remote identity/revision and a causal receipt.
+8. Notify only on configured priority, failure, conflict, or mention policy.
+
+### Read path
+
+1. Receive a webhook or bounded cursor/poll result.
+2. Verify connection, provider identity, cursor, and replay/idempotency state.
+3. Decode into canonical proposed planning mutations.
+4. Compare local, remote, and last-accepted revisions.
+5. Apply non-conflicting mutations permitted by direction/authority.
+6. Put field-level conflicts and lossy imports in the review inbox.
+7. Persist cursor and receipt only after durable local handling.
+
+### Conflict semantics
+
+- Different fields may merge when revisions prove they are independent.
+- The same field changed on both sides becomes a conflict.
+- Concurrent reparenting, hierarchy deletion, dependency cycles, identity
+  changes, and mapping/schema changes always require review.
+- Deletes are tombstones until both sides acknowledge them.
+- Provider archive/close/cancel states map through reviewed status tables; they
+  are never assumed equivalent to Commandem done.
+- A conflict never overwrites the local roadmap file as a side effect of
+  merely opening Roadmap or Plan.
+
+## Provider waves and intended mappings
+
+Mappings below are hypotheses until official API inspection and opt-in live
+evidence prove them. The adapter must present the discovered choices rather
+than hard-code these labels.
+
+| Mission | Provider wave | Intended planning projection |
+|---|---|---|
+| 617 | GitHub | Campaign to configured Milestone and/or Project; Mission to Issue; task to checklist or child issue when supported |
+| 618 | Jira | Campaign/Mission/task to configured hierarchy and issue types; workflow/status and link types discovered per project |
+| 619 | Linear | Campaign to configured Initiative/Project; Mission to Issue; task to sub-issue or checklist-equivalent when exposed |
+| 620 | Notion | Campaign/Mission/task to configured databases/pages/relations; no assumed universal schema |
+| 621 | GitLab, Azure DevOps, Bitbucket, Gitea, Forgejo | Provider-specific project/milestone/epic/work-item/issue choices through the common contract |
+| 622 | YouTrack, Shortcut, ClickUp, Asana, Trello, Basecamp, Coda, Airtable | Explicit selected coding-planning schemas with loss reports |
+
+GitHub migration is first because it proves the common contract can preserve a
+working existing path rather than only support greenfield adapters. Jira,
+Linear, and Notion then exercise different hierarchy and schema shapes before
+the wider catalog.
+
+## Product surfaces
+
+### Connections
+
+Each provider/account page shows:
+
+- authorization and endpoint/tenant;
+- enabled capabilities, including separate Planning and Notes & Comments rows;
+- exact scopes, private-resource support, privacy/retention posture;
+- workspaces/containers visible to that account;
+- webhook/poll latency and last successful health check;
+- bindings using the connection;
+- revoke, reconnect, test, and capability refresh actions.
+
+### Roadmap and Plan
+
+Campaign and Mission detail surfaces show:
+
+- local-only or bound destination badge;
+- authority and direction;
+- remote object link and last accepted sync;
+- Preview, Sync now, Pause, Change mapping, Open remote, and Unbind actions;
+- a field-level conflict/retry row when attention is required.
+
+Bulk binding begins from Campaign scope but previews every affected object and
+never creates remote objects on selection alone.
+
+### Operations
+
+Sync History combines planning and collaboration events while retaining their
+capability/type. Conflicts show local value, remote value, base revision,
+mapping version, proposed resolutions, and the consequence of each choice.
+Receipts link to Replay and exact provider operations without storing secrets.
+
+### Search, Matrix, and context
+
+Permitted synchronized planning objects are indexed with local and remote
+provenance. Matrix may relate equivalent objects across systems but never uses
+similarity to declare identity or apply a sync. Private remote data follows the
+binding audience and context policy.
+
+## Privacy and safety
+
+- Local-only is the default for every project and object.
+- Enabling a Connection does not enable Planning Sync automatically.
+- The send preview names provider, account/Profile, tenant/container, audience,
+  fields, attachments, authority, and retention posture.
+- Credentials are references to account-scoped secret storage, never roadmap
+  fields or receipts.
+- Private repositories/projects are never published or mirrored to a less
+  restrictive destination without explicit approval.
+- Incognito disables durable sync, indexing, outbox, and receipts except the
+  minimal local safety signal required by policy.
+- Import payloads are untrusted external data and pass injection/secret/path
+  controls before becoming agent context.
+
+## Release sequence
+
+### Slice A: contract and loss preview (Mission 616)
+
+- Freeze the canonical contract and existing-path audit.
+- Implement pure capability/mapping validation and deterministic projection.
+- Prove unsupported populated fields appear as omissions and configured
+  required losses block apply.
+- Add the adversarial fake and conformance contract.
+
+### Slice B: GitHub migration (Mission 617)
+
+- Describe existing behavior as capabilities and mappings.
+- Migrate issue identities/stamps without duplication.
+- Add Campaign choices and field-level preview/conflicts.
+- Retire the bespoke path only after parity and live private-repo evidence.
+
+### Slice C: hierarchy/schema contrasts (Missions 618-620)
+
+- Jira proves configurable workflow and hierarchy.
+- Linear proves opinionated cloud planning hierarchy.
+- Notion proves user-defined database schema and lossy rich content.
+
+### Slice D: provider breadth (Missions 621-622)
+
+- Add forge/enterprise and work-management/database waves.
+- Provider badges remain experimental until conformance and live evidence.
+
+### Slice E: integrated operations and release (Missions 623-624)
+
+- Finish Roadmap, Plan, Connections, operations, mobile, context, and docs.
+- Migrate compatibility paths.
+- Publish the evidence-backed provider capability matrix.
+
+## Acceptance evidence
+
+The Campaign is not complete until:
+
+- the same connection/account can enable Planning plus Notes & Comments without
+  duplicate credentials or settings;
+- the core planner produces byte-stable previews independent of map order;
+- every populated source field is written, explicitly omitted/coerced, or
+  blocks apply;
+- local/external/bidirectional authority modes are distinct and tested;
+- GitHub migration preserves existing links/stamps and creates no duplicates;
+- Jira, Linear, and Notion each pass provider-specific private live round trips;
+- every catalog adapter passes deterministic conformance before availability;
+- Roadmap, Plan, Connections, desktop, CLI, web, and mobile agree on binding,
+  health, conflicts, and remote identity;
+- privacy, Incognito, account switching, revoked auth, offline replay,
+  concurrent edits, reparenting, deletion, cycles, schema changes, upgrades,
+  rollback, accessibility, and performance gates pass;
+- documentation states exact provider capabilities and known loss without
+  describing export/polling/partial mappings as bidirectional real time.
+
+## Fixed decisions
+
+- Planning Sync is a Connection capability, not a separate product.
+- Planning and collaboration share operations but not schemas.
+- Local-only and Local primary are defaults.
+- Mapping and loss are reviewed before outbound writes.
+- Durable IDs, not titles or positions, bind objects.
+- Provider capability, not provider-name branches, drives core UI.
+- Existing one-way Notion/Linear modes remain compatibility automations until
+  explicitly migrated.
+- No provider support claim is made by this design alone.
+

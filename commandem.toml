@@ -195,6 +195,11 @@ unit_kind = "task"
   why = "Make coding conversations shareable without making GitHub or any SaaS mandatory. One local-first model and capability-driven adapter framework spans files, forges, trackers, documents, messaging, databases, and open protocols while preserving offline work, privacy, revisions, and explicit conflicts."
   status = "next"
 
+[[campaign]]
+  title = "Make planning portable through Connections"
+  why = "Give Campaigns, Missions, and tasks one local-first, capability-negotiated path to Jira, Notion, Linear, GitHub, and equivalent systems. Planning Sync appears inside the same Connections setup as Notes & Comments and shares provider accounts, privacy, receipts, retries, health, and conflict operations without conflating planning objects with conversations."
+  status = "next"
+
 [[mission]]
   id = "m-6e8715ad"
   title = "Document-seam polish remainders (named when the beautification lane closed)"
@@ -9732,4 +9737,265 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Run the release gate: deterministic conformance for every adapter, live opt-in smoke evidence for each provider family, private-resource cases, offline/conflict/revocation/upgrade tests, performance bounds, accessibility, snapshots, and no false two-way or real-time claims."
+
+[[mission]]
+  id = "m-fdfba2a1"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Build the Planning Sync contract on Connections"
+  status = "now"
+  note = "Trigger: Commandem has a mature native Campaign/Mission model, but GitHub uses a bespoke Mission-to-Issue bridge, Notion and Linear receive only one-way project status, and Jira has no integration. Mechanism: provider-specific paths lack a canonical planning identity, capability map, authority mode, projection preview, loss report, and reusable conformance contract. Change: define the pure planning contract and reuse the Notes & Comments adapter transport, Profiles, privacy, outbox, receipts, conflicts, and health. Effect gate: GitHub, Jira, Notion, and an adversarial fake can describe mappings without provider branches in Roadmap or Plan, and unsupported hierarchy/fields are shown before sync rather than silently discarded."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 88
+  estimate = "XL"
+
+  [[mission.task]]
+    title = "Audit the native Campaign/Mission schema and the shipped GitHub, Notion, and Linear paths; freeze the exact planning vocabulary and record where current semantics are lossy or provider-specific."
+    done = true
+
+  [[mission.task]]
+    title = "Define versioned ObjectRef, PlanningObject, revision, hierarchy, dependency, ConnectionRef, Profile/account, Binding, direction, and authority-mode contracts without duplicating Notes & Comments content."
+    done = true
+
+  [[mission.task]]
+    title = "Implement deterministic capability and mapping validation plus a pure projection preview that lists every remote write, omission, coercion, and blocking loss before synchronization."
+    done = true
+
+  [[mission.task]]
+    title = "Compose Planning Sync with Mission 609 transport and operations: credentials, inbox/outbox, cursors, idempotency, retries, privacy gates, receipts, conflicts, health, Incognito behavior, and provider setup are shared rather than forked."
+
+  [[mission.task]]
+    title = "Define saved mapping profiles for hierarchy, object kinds, statuses, priorities, estimates, dates, dependencies, assignees, custom fields, comments, attachments, and unsupported-field policy."
+
+  [[mission.task]]
+    title = "Build an adversarial fake provider and reusable conformance suite for capability truthfulness, hierarchy loss, concurrent edits, deletions, reparenting, cycles, duplicate events, partial failures, and migrations."
+
+  [[mission.task]]
+    title = "Expose provider-neutral CLI JSON and Swift contracts for bindings, previews, apply/pull, health, conflicts, and receipts without provider conditionals in Roadmap, Plan, Connections, or mobile."
+
+  [[mission.task]]
+    title = "Prove privacy and authority boundaries: local-only remains default, outbound audiences and fields are previewed, account/Profile choice is durable, private resources remain private, and no external system silently becomes canonical."
+
+  [[mission.comment]]
+    text = "2026-09-27 foundation slice. Trigger/evidence: the native roadmap, bespoke GitHub issue bridge, one-way Notion project rows, one-way Linear attention issues, and absent Jira path were audited in source and recorded in the umbrella design. Mechanism: provider-specific paths lacked a shared planning identity/capability/projection contract. Change: added internal/planningsync with durable object/connection/binding/authority/direction types, provider capability and mapping profiles, deterministic field/relation projection, approval digest, explicit advisory/blocking loss, and refusal of import-only outbound writes, cross-provider capabilities, unsupported operations, missing create titles, structural-field aliasing, and ambiguous remote mappings. Evidence so far: focused package tests pass; full repository gates and landing remain pending."
+    at = "2026-09-28T01:56:36Z"
+
+[[mission]]
+  id = "m-8feb9153"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Map Campaigns and Missions to GitHub planning objects"
+  status = "next"
+  note = "Replace the GitHub-only special case with a Planning Sync adapter while preserving the proven Mission-to-Issue flow. Add explicit Campaign mappings to Milestones and/or Projects, field-level previews, stable remote identities, private-repository support, comments through the collaboration capability, and a lossless migration from existing issue links and sync stamps."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 80
+  estimate = "XL"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Inventory the shipped Mission-to-Issue behavior and migrate issue IDs, sync hashes, timestamps, task markers, private-repository auth, and app-wins history without duplicate issues or lost state."
+
+  [[mission.task]]
+    title = "Implement GitHub capability discovery and explicit Campaign mapping to Milestones and/or Projects; never imply Projects support when only Issues/Milestones are configured."
+
+  [[mission.task]]
+    title = "Route Mission fields, tasks, dependencies, dates, designs, and remote links through the common projection preview while preserving the existing issue/checklist fast path."
+
+  [[mission.task]]
+    title = "Compose GitHub issue/discussion comments and attachments through the Notes & Comments capability rather than duplicating conversation synchronization."
+
+  [[mission.task]]
+    title = "Add webhook or bounded polling reconciliation, field-level conflicts, deletion/closure semantics, fork/private-repo handling, and account/Profile-scoped health."
+
+  [[mission.task]]
+    title = "Pass migration, conformance, private-repository, concurrent-edit, revoked-auth, rate-limit, and opt-in live round-trip gates before retiring the bespoke sync path."
+
+[[mission]]
+  id = "m-afb52f79"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Ship Jira Planning Sync"
+  status = "later"
+  note = "Map Commandem Projects, Campaigns, Missions, and tasks to configured Jira project, hierarchy, issue types, workflows, fields, links, and subtasks. Never assume one Jira hierarchy: discover capabilities and require an approved mapping preview for company-managed, team-managed, and enterprise variants."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 79
+  estimate = "XL"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Discover Jira site/project capabilities, issue types, workflows, fields, hierarchy, link types, subtasks, permissions, and webhook/polling support per connection."
+
+  [[mission.task]]
+    title = "Build a mapping wizard for Project, Campaign, Mission, and task levels across team-managed, company-managed, and configured enterprise hierarchies with a complete loss preview."
+
+  [[mission.task]]
+    title = "Implement create/update/pull, transitions, reparenting, dependencies, estimates, dates, labels, custom fields, remote links, and stable identity through the common engine."
+
+  [[mission.task]]
+    title = "Compose comments, mentions, and attachments through the shared collaboration capability with exact Jira audience and permission previews."
+
+  [[mission.task]]
+    title = "Handle webhook replay, cursor polling fallback, rate limits, revoked scopes, archived projects, deleted issues, workflow changes, and administrator schema edits visibly."
+
+  [[mission.task]]
+    title = "Pass sandbox and opt-in private live round trips across at least two distinct Jira hierarchy configurations; publish unsupported operations instead of emulating them silently."
+
+[[mission]]
+  id = "m-e309b3d4"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Ship Linear Planning Sync"
+  status = "later"
+  note = "Replace the current one-way attention sink for explicitly bound planning objects with capability-accurate Linear workspace/team, initiative/project, issue, sub-issue, relation, cycle, and status mappings while keeping attention export available as a separate automation."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 78
+  estimate = "L"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Discover workspace/team, initiative/project, issue/sub-issue, status, cycle, relation, label, member, and webhook capabilities for the selected Linear account."
+
+  [[mission.task]]
+    title = "Map Campaigns and Missions through an approved hierarchy/status/field preview while keeping the existing attention export as an independent automation."
+
+  [[mission.task]]
+    title = "Implement two-way planning identity, revisions, dependencies, sub-issues, dates, estimates, assignments, remote links, and shared collaboration comments."
+
+  [[mission.task]]
+    title = "Handle archives, canceled states, team moves, duplicate webhooks, rate limits, revoked auth, deleted objects, and local/external/bidirectional authority modes."
+
+  [[mission.task]]
+    title = "Pass deterministic conformance and opt-in live private-workspace round trips without falsely labeling polling or partial mappings as real-time/two-way."
+
+[[mission]]
+  id = "m-98d91737"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Ship Notion Planning Sync"
+  status = "later"
+  note = "Support configured Notion databases and relations as a flexible planning projection rather than pretending Notion has one fixed Campaign/Mission hierarchy. Preserve page identity and revisions, preview schema/property mappings and formatting loss, and keep the existing project-status sink as a separate compatibility mode."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 77
+  estimate = "XL"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Discover selected Notion database schemas, property types, relations, templates, page permissions, comments, webhooks/polling, and revision signals without assuming a universal PM hierarchy."
+
+  [[mission.task]]
+    title = "Build a visual schema mapper for Campaign, Mission, and task databases or one related database, including identity, parent relations, status, dates, estimates, priority, dependencies, and custom properties."
+
+  [[mission.task]]
+    title = "Preview every property coercion and rich-content loss; refuse required identity/hierarchy mappings that cannot round-trip safely."
+
+  [[mission.task]]
+    title = "Implement page/database create, update, pull, relation changes, archive/delete behavior, remote links, and comments through the common planning and collaboration capabilities."
+
+  [[mission.task]]
+    title = "Migrate the existing one-way project-status database mode without changing it implicitly; users explicitly choose compatibility export or bound Planning Sync."
+
+  [[mission.task]]
+    title = "Pass multi-database, relation, formula/read-only, permission, schema-change, concurrent-edit, and opt-in live round-trip gates."
+
+[[mission]]
+  id = "m-43e96b22"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Ship forge and enterprise Planning Sync adapters"
+  status = "later"
+  note = "Add GitLab, Azure DevOps, Bitbucket, Gitea, and Forgejo planning adapters through the common contract, covering epics/milestones/projects where exposed, issues/work items, checklists or child items, dependencies, self-hosted endpoints, private resources, and webhook/polling disclosures."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 74
+  estimate = "XL"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Build capability-accurate GitLab, Azure DevOps, Bitbucket, Gitea, and Forgejo mappings for hierarchy, issues/work items, milestones/projects, tasks, dependencies, and self-hosted variants."
+
+  [[mission.task]]
+    title = "Use one provider-neutral binding and preview flow while preserving provider-native remote links, revisions, users, permissions, custom fields, and workflow states."
+
+  [[mission.task]]
+    title = "Compose provider conversations through Notes & Comments and share connection credentials, privacy, health, receipts, conflicts, and retry operations."
+
+  [[mission.task]]
+    title = "Certify private resources, self-hosted endpoints, pagination, webhook replay, polling fallback, rate limits, schema/workflow changes, upgrades, and migrations."
+
+[[mission]]
+  id = "m-cc0174ee"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Ship work-management and database Planning Sync adapters"
+  status = "later"
+  note = "Add YouTrack, Shortcut, ClickUp, Asana, Trello, Basecamp, Coda, and Airtable using explicit provider schemas and loss previews. These adapters synchronize selected coding-planning objects; they do not turn Commandem into a generic staffing, calendar, or portfolio database."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 72
+  estimate = "XL"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Ship capability spikes and mappings for YouTrack, Shortcut, ClickUp, Asana, Trello, Basecamp, Coda, and Airtable with explicit hierarchy and field-loss reports."
+
+  [[mission.task]]
+    title = "Constrain mappings to selected coding-planning objects; do not import generic staffing, calendar, CRM, or unrelated task databases into Commandem."
+
+  [[mission.task]]
+    title = "Implement stable identity, incremental reconciliation, authority modes, conflicts, remote links, comments through collaboration, and account/Profile-scoped health."
+
+  [[mission.task]]
+    title = "Pass per-provider conformance plus opt-in live private-resource evidence before advertising create/edit/pull/two-way/real-time capabilities."
+
+[[mission]]
+  id = "m-ab507997"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Integrate Planning Sync across Roadmap, Plan, Connections, and mobile"
+  status = "later"
+  note = "Make planning bindings understandable and operable in-product: provider/account selection, object mapping, direction and authority, preview, sync health, remote links, field-level conflict/retry review, notifications, receipts, mobile parity, and provider capability disclosure—all inside the existing Connections and planning surfaces."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 70
+  estimate = "XL"
+  depends_on = ["Commandem@m-fdfba2a1"]
+
+  [[mission.task]]
+    title = "Add Planning Sync to each Connection's capability page alongside Notes & Comments, sharing one account authorization, scope disclosure, health state, and disconnect/revoke flow."
+
+  [[mission.task]]
+    title = "Add Roadmap and Plan binding controls, destination/authority badges, remote links, last-sync state, dry-run projection review, manual sync, and field-level conflict/retry actions."
+
+  [[mission.task]]
+    title = "Build one Sync History and conflict inbox across planning and collaboration with causal receipts, exact revisions, repair previews, notifications, and silent/priority preferences."
+
+  [[mission.task]]
+    title = "Expose CLI, desktop, web, and native mobile parity plus accessible snapshots and narrow/wide layouts; no provider-specific branches leak into core planning views."
+
+  [[mission.task]]
+    title = "Index synchronized planning objects in Search, Matrix, Knowledge/Context, Replay, Reports, and Notifications with provenance and privacy boundaries."
+
+[[mission]]
+  id = "m-653f3681"
+  design = "docs/design-616-planning-sync-connections.md"
+  title = "Certify and migrate the Planning Sync provider matrix"
+  status = "later"
+  note = "Certify every planning adapter with deterministic conformance and opt-in live evidence, migrate existing GitHub/Notion/Linear state without duplication, publish the exact hierarchy/field/loss matrix, and refuse two-way or real-time labels unless provider-specific round trips prove them."
+  campaign = "Make planning portable through Connections"
+  issue = 0
+  priority = 68
+  estimate = "XL"
+  depends_on = ["Commandem@m-8feb9153", "Commandem@m-afb52f79", "Commandem@m-e309b3d4", "Commandem@m-98d91737", "Commandem@m-43e96b22", "Commandem@m-cc0174ee", "Commandem@m-ab507997"]
+
+  [[mission.task]]
+    title = "Publish the provider capability matrix: hierarchy, fields, authority modes, comments, attachments, webhooks/polling, private resources, latency, known loss, and last verified API version."
+
+  [[mission.task]]
+    title = "Migrate existing GitHub issue links and sync stamps plus Notion/Linear export configuration with backups, idempotent reruns, no duplicate remote objects, and explicit compatibility modes."
+
+  [[mission.task]]
+    title = "Run deterministic conformance for every adapter and opt-in live smoke evidence for each provider family, including two writers, offline recovery, concurrent edits, reparenting, dependencies, deletion, auth revocation, and upgrades."
+
+  [[mission.task]]
+    title = "Enforce honest badges: unsupported, export-only, import-only, polling, webhook-assisted, and two-way remain distinct; a provider is not shown as available until its evidence gate passes."
+
+  [[mission.task]]
+    title = "Verify performance bounds, accessibility, mobile parity, privacy/data-use disclosures, account switching, Incognito no-sync, receipts, Matrix provenance, documentation, rollback, and release recovery."
 # <<< commandem roadmap <<<
