@@ -325,6 +325,92 @@ func (s *OperationsStore) SaveCapabilityBinding(binding CapabilityBinding) error
 	})
 }
 
+// CapabilityBindingImportReport describes one all-or-nothing import into a
+// capability's shared schema-v4 binding collection.
+type CapabilityBindingImportReport struct {
+	Created int `json:"created"`
+	Reused  int `json:"reused"`
+}
+
+// ImportCapabilityBindingsExact lets a capability derive an import from the
+// exact binding snapshot held under the operations-store lock. Existing
+// bindings are immutable through this seam: an exact replay is reused, while
+// any attempt to change the same identity is refused. This is intentionally
+// narrower than SaveCapabilityBinding so migrations cannot silently overwrite
+// live state or race another importer between their collision check and write.
+func (s *OperationsStore) ImportCapabilityBindingsExact(capability string, build func([]CapabilityBinding) ([]CapabilityBinding, error)) (CapabilityBindingImportReport, error) {
+	capability = strings.TrimSpace(capability)
+	if !validCapabilityName(capability) {
+		return CapabilityBindingImportReport{}, fmt.Errorf("invalid capability %q", capability)
+	}
+	if build == nil {
+		return CapabilityBindingImportReport{}, errors.New("capability binding import builder is required")
+	}
+	var pending CapabilityBindingImportReport
+	err := s.update(func(state *OperationsState, now time.Time) error {
+		existing := make([]CapabilityBinding, 0)
+		for _, binding := range state.CapabilityBindings {
+			if binding.Capability == capability {
+				existing = append(existing, cloneCapabilityBinding(binding))
+			}
+		}
+		proposed, err := build(existing)
+		if err != nil {
+			return err
+		}
+		seen := make(map[string]CapabilityBinding, len(proposed))
+		for i := range proposed {
+			binding := cloneCapabilityBinding(proposed[i])
+			binding.Capability = strings.TrimSpace(binding.Capability)
+			binding.ID = strings.TrimSpace(binding.ID)
+			binding.ContractDigest = ""
+			if binding.Capability != capability {
+				return fmt.Errorf("binding %q belongs to capability %q, not %q", binding.ID, binding.Capability, capability)
+			}
+			if err := validateCapabilityBinding(binding); err != nil {
+				return fmt.Errorf("binding %q: %w", binding.ID, err)
+			}
+			binding.ContractDigest = rawDigest(binding.Contract)
+			if prior, ok := seen[binding.ID]; ok {
+				if !sameImportedCapabilityBinding(prior, binding) {
+					return fmt.Errorf("capability binding import identity collision for %q", binding.ID)
+				}
+				continue
+			}
+			seen[binding.ID] = binding
+		}
+		for _, binding := range seen {
+			if current, ok := capabilityBinding(*state, capability, binding.ID); ok {
+				if !sameImportedCapabilityBinding(current, binding) {
+					return fmt.Errorf("capability binding %q already exists with different state", binding.ID)
+				}
+				pending.Reused++
+				continue
+			}
+			binding.CreatedAt, binding.UpdatedAt = now, now
+			state.CapabilityBindings = append(state.CapabilityBindings, binding)
+			state.Checkpoints = append(state.Checkpoints, BindingCheckpoint{BindingID: capabilityCheckpointID(capability, binding.ID), UpdatedAt: now})
+			pending.Created++
+		}
+		return nil
+	})
+	if err != nil {
+		return CapabilityBindingImportReport{}, err
+	}
+	return pending, nil
+}
+
+func cloneCapabilityBinding(binding CapabilityBinding) CapabilityBinding {
+	binding.Contract = append(json.RawMessage(nil), binding.Contract...)
+	return binding
+}
+
+func sameImportedCapabilityBinding(left, right CapabilityBinding) bool {
+	left.CreatedAt, left.UpdatedAt = time.Time{}, time.Time{}
+	right.CreatedAt, right.UpdatedAt = time.Time{}, time.Time{}
+	return canonicalJSON(left) == canonicalJSON(right)
+}
+
 func capabilityCheckpointID(capability, bindingID string) string {
 	return "capability:" + capability + ":" + bindingID
 }
