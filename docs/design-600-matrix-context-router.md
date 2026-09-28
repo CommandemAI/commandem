@@ -323,12 +323,23 @@ same categorical evidence. Diagnostic export rekeys impression, suggestion,
 and source-evidence identities per bundle, Profile identities remain locally
 pseudonymous, and Incognito validates but writes no row.
 
-This foundation does not claim live product coverage. Each Swift suggestion
-surface must still emit its real impression and outcome stages, and the send
-path must bind an inserted suggestion without introducing another chat restart
-or transcript lifecycle. Until those integrations land, suggestion coverage
-correctly reports no data rather than treating the legacy raw-text tap log as a
-successful outcome.
+The first live producers now cover retrieved starter prompts, explicitly
+generated prompts, and reactive smart replies. A request records eligibility
+and generation outcome, latency, cache state, and candidate count; a candidate
+records an impression only after remaining rendered for 400 milliseconds, then
+records insertion when selected. Each row binds the active project, provider,
+Profile, model, and privacy mode without storing the displayed suggestion text.
+Strict and Incognito retention modes produce no persistent event. Smart replies
+truthfully leave their upstream generation path, latency, token use, and cost
+unknown because that producer does not yet expose those values.
+
+This live slice still does not claim complete outcome coverage. The send path
+must bind an inserted suggestion and derive edit, send, abandonment, and rating
+stages without introducing another chat restart or transcript lifecycle.
+Model/effort, prompt-quality, Matrix-context, and transition suggestions also
+remain uninstrumented. The legacy raw-text starter acceptance log remains only
+as input to the current deterministic ranker; it is not counted as a successful
+outcome by the new funnel.
 
 Provider-neutral retrieval uses the indexed Matrix inventory rather than only
 Claude prompt history. Normal starter prompts stay scoped to the current

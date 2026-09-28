@@ -26,6 +26,9 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var device_id: String?
     var notification_id: String?
     var mission_ref: String?
+    var suggestion_id: String?
+    var impression_id: String?
+    var evidence_id: String?
     var provider: String?
     var account_id: String?
     var account_id_kind: String? = nil
@@ -36,6 +39,14 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var source: String?
     var scope: String?
     var action_class: String?
+    var privacy_mode: String?
+    var suggestion_family: String?
+    var generation_path: String?
+    var cache_state: String?
+    var scorer: String?
+    var scorer_version: String?
+    var edit_distance_bucket: String?
+    var rating: String?
     var producer: String = "macos_app"
     var size_bucket: String?
     var output_bucket: String?
@@ -44,9 +55,16 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var preload_count: Int?
     var replay_count: Int?
     var kept_count: Int?
+    var rank: Int?
+    var candidate_count: Int?
+    var input_tokens: Int64?
+    var output_tokens: Int64?
+    var cost_micros: Int64?
+    var tokens_known: Bool?
+    var cost_known: Bool?
     var redaction: String = "content-free"
 
-    init(eventID: String, stage: String, attempt: Int = 1,
+    init(eventID: String, family: String = "chat", stage: String, attempt: Int = 1,
          observedAt: Date = Date(), outcome: String? = nil,
          failureClass: String? = nil, reason: String? = nil,
          elapsedMS: Int64? = nil, parentEventID: String? = nil,
@@ -59,8 +77,18 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          actionClass: String? = nil, outputBucket: String? = nil,
          resetsAt: Date? = nil, turns: Int? = nil,
          preloadCount: Int? = nil, replayCount: Int? = nil,
-         keptCount: Int? = nil) {
+         keptCount: Int? = nil, suggestionID: String? = nil,
+         impressionID: String? = nil, evidenceID: String? = nil,
+         privacyMode: String? = nil, suggestionFamily: String? = nil,
+         generationPath: String? = nil, cacheState: String? = nil,
+         scorer: String? = nil, scorerVersion: String? = nil,
+         editDistanceBucket: String? = nil, rating: String? = nil,
+         rank: Int? = nil, candidateCount: Int? = nil,
+         inputTokens: Int64? = nil, outputTokens: Int64? = nil,
+         costMicros: Int64? = nil, tokensKnown: Bool? = nil,
+         costKnown: Bool? = nil) {
         self.event_id = eventID
+        self.family = family
         self.stage = stage
         self.attempt = attempt
         self.observed_at = Self.stamp(observedAt)
@@ -89,9 +117,29 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.preload_count = preloadCount
         self.replay_count = replayCount
         self.kept_count = keptCount
+        self.suggestion_id = suggestionID
+        self.impression_id = impressionID
+        self.evidence_id = evidenceID
+        self.privacy_mode = privacyMode
+        self.suggestion_family = suggestionFamily
+        self.generation_path = generationPath
+        self.cache_state = cacheState
+        self.scorer = scorer
+        self.scorer_version = scorerVersion
+        self.edit_distance_bucket = editDistanceBucket
+        self.rating = rating
+        self.rank = rank
+        self.candidate_count = candidateCount
+        self.input_tokens = inputTokens
+        self.output_tokens = outputTokens
+        self.cost_micros = costMicros
+        self.tokens_known = tokensKnown
+        self.cost_known = costKnown
     }
 
-    var idempotenceKey: String { "\(event_id)\u{0}\(stage)\u{0}\(attempt)" }
+    var idempotenceKey: String {
+        "\(event_id)\u{0}\(suggestion_id ?? "")\u{0}\(stage)\u{0}\(attempt)"
+    }
 
     func line() -> String? {
         guard isValid else { return nil }
@@ -102,17 +150,46 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     }
 
     private var isValid: Bool {
-        guard schema_version == 1, family == "chat", redaction == "content-free",
+        guard schema_version == 1, ["chat", "suggestion"].contains(family),
+              redaction == "content-free",
               attempt >= 0, !event_id.isEmpty, !stage.isEmpty,
-              elapsed_ms.map({ $0 >= 0 }) ?? true else { return false }
+              elapsed_ms.map({ $0 >= 0 }) ?? true,
+              rank.map({ $0 >= 0 }) ?? true,
+              candidate_count.map({ $0 >= 0 }) ?? true,
+              input_tokens.map({ $0 >= 0 }) ?? true,
+              output_tokens.map({ $0 >= 0 }) ?? true,
+              cost_micros.map({ $0 >= 0 }) ?? true else { return false }
         let tokens = [event_id, family, stage, outcome, failure_class, reason,
                       parent_event_id, run_id, project_id, session_id, turn_id,
                       transition_id, provider, account_id, account_id_kind, model,
                       requested_model, requested_effort, surface, source,
-                      scope, action_class,
+                      scope, action_class, privacy_mode, suggestion_id,
+                      impression_id, evidence_id, suggestion_family,
+                      generation_path, cache_state, scorer, scorer_version,
+                      edit_distance_bucket, rating,
                       producer, size_bucket, output_bucket].compactMap { $0 }
-        return tokens.allSatisfy { !$0.isEmpty && $0.utf8.count <= 256 &&
+        guard tokens.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 &&
             $0.rangeOfCharacter(from: .whitespacesAndNewlines) == nil }
+        ) else { return false }
+        if family == "suggestion" {
+            let stages = ["eligible", "generated", "impressed", "inserted", "edited",
+                          "sent", "dismissed", "abandoned", "rated"]
+            let families = ["starter", "generated_prompt", "smart_reply", "model_effort",
+                            "prompt_quality", "matrix_context", "transition"]
+            let paths = ["history_retrieval", "generated_model", "deterministic", "policy",
+                         "matrix", "transition_plan", "unknown"]
+            guard stages.contains(stage), impression_id != nil,
+                  suggestion_family.map(families.contains) == true,
+                  generation_path.map(paths.contains) == true else { return false }
+            if stage != "eligible" && stage != "generated" {
+                guard suggestion_id != nil, (rank ?? 0) > 0 else { return false }
+            }
+            if cost_known != true && (cost_micros ?? 0) != 0 { return false }
+            if tokens_known != true && ((input_tokens ?? 0) != 0 || (output_tokens ?? 0) != 0) {
+                return false
+            }
+        }
+        return true
     }
 
     private static func stamp(_ date: Date) -> String {

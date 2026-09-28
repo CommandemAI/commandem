@@ -275,7 +275,9 @@ extension ChatPaneView {
     // Smart-reply chips: tap loads the reply into the composer (editable before
     // sending, the safe default for steering real work) and clears the row.
     private var replyBar: some View {
-        ChatReplyBar(replies: chat.smartReplies,
+        ChatReplyBar(replies: chat.smartReplies, project: project,
+                     provider: chatAgent, account: agentAccount,
+                     model: chatModel, privacyMode: privacyMode,
                      onPick: { picked in
                          draft = picked
                          chat.clearSmartReplies()
@@ -286,6 +288,8 @@ extension ChatPaneView {
     // becomes the retrieval query) and step aside during a rewind edit.
     private var suggestionBar: some View {
         ChatSuggestionBar(project: project, commandemPath: model.commandemPath,
+                          provider: chatAgent, account: agentAccount,
+                          model: chatModel, privacyMode: privacyMode,
                           draft: draft, active: rewindBeforeIndex == nil,
                           onPick: { picked in draft = picked },
                           onNotice: { model.flash($0) })
