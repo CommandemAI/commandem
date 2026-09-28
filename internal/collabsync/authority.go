@@ -176,11 +176,16 @@ func (e *AuthorityEngine) ApplyInbound(inboxEventID string, change CanonicalChan
 	}
 	var event InboxEvent
 	found := false
-	for _, candidate := range operations.Inbox {
-		if candidate.ID == inboxEventID {
-			event, found = candidate, true
-			break
+	for _, candidate := range operations.CapabilityInbox {
+		if candidate.Capability != CollaborationCapability || candidate.ID != inboxEventID {
+			continue
 		}
+		converted, decodeErr := inboxEventFromCapability(candidate)
+		if decodeErr != nil {
+			return InboundApplyResult{}, decodeErr
+		}
+		event, found = converted, true
+		break
 	}
 	if !found {
 		return InboundApplyResult{}, fmt.Errorf("inbox event %q not found", inboxEventID)
@@ -290,9 +295,10 @@ func (s *OperationsStore) recordMerge(id string, event InboxEvent, kind Artifact
 		}
 		merge = MergeRecord{ID: id, BindingID: event.BindingID, InboxEventID: event.ID, ArtifactKind: kind, ArtifactID: artifactID, Revision: revision, Digest: event.Digest, AppliedAt: now}
 		state.Merges = append(state.Merges, merge)
-		for i := range state.Inbox {
-			if state.Inbox[i].ID == event.ID {
-				state.Inbox[i].State, state.Inbox[i].AppliedAt = InboxApplied, now
+		for i := range state.CapabilityInbox {
+			if state.CapabilityInbox[i].Capability == CollaborationCapability && state.CapabilityInbox[i].ID == event.ID {
+				state.CapabilityInbox[i].State, state.CapabilityInbox[i].AppliedAt = InboxApplied, now
+				upsertCapabilityReceipt(state, CapabilityReceipt{ID: stableID("capability-receipt", "pull\x00"+event.ID), Capability: CollaborationCapability, BindingID: event.BindingID, InboxEventID: event.ID, Status: string(InboxApplied), RemoteID: event.Change.RemoteID, RemoteRevision: event.Change.RemoteRevision, At: now})
 			}
 		}
 		return nil
@@ -408,7 +414,21 @@ func commonAncestor(state NativeState, left, right string) string {
 	return strings.TrimSpace(right)
 }
 
-func validateAuthorityState(state OperationsState, bindings map[string]RuntimeBinding) error {
+func validateAuthorityState(state OperationsState, _ map[string]RuntimeBinding) error {
+	bindings := map[string]RuntimeBinding{}
+	for _, runtime := range state.Bindings {
+		bindings[runtime.Binding.ID] = runtime
+	}
+	for _, capabilityBinding := range state.CapabilityBindings {
+		if capabilityBinding.Capability != CollaborationCapability {
+			continue
+		}
+		runtime, err := runtimeBindingFromCapability(capabilityBinding)
+		if err != nil {
+			return err
+		}
+		bindings[runtime.Binding.ID] = runtime
+	}
 	drafts := map[string]bool{}
 	for _, draft := range state.Drafts {
 		binding, ok := bindings[draft.BindingID]
@@ -430,6 +450,16 @@ func validateAuthorityState(state OperationsState, bindings map[string]RuntimeBi
 	inbox := map[string]InboxEvent{}
 	for _, event := range state.Inbox {
 		inbox[event.ID] = event
+	}
+	for _, event := range state.CapabilityInbox {
+		if event.Capability != CollaborationCapability {
+			continue
+		}
+		converted, err := inboxEventFromCapability(event)
+		if err != nil {
+			return err
+		}
+		inbox[converted.ID] = converted
 	}
 	merges := map[string]bool{}
 	for _, merge := range state.Merges {
