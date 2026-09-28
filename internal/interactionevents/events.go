@@ -63,6 +63,9 @@ type Event struct {
 	DeviceID        string     `json:"device_id,omitempty"`
 	NotificationID  string     `json:"notification_id,omitempty"`
 	MissionRef      string     `json:"mission_ref,omitempty"`
+	SuggestionID    string     `json:"suggestion_id,omitempty"`
+	ImpressionID    string     `json:"impression_id,omitempty"`
+	EvidenceID      string     `json:"evidence_id,omitempty"`
 	Provider        string     `json:"provider,omitempty"`
 	AccountID       string     `json:"account_id,omitempty"`
 	AccountIDKind   string     `json:"account_id_kind,omitempty"`
@@ -73,6 +76,14 @@ type Event struct {
 	Source          string     `json:"source,omitempty"`
 	Scope           string     `json:"scope,omitempty"`
 	ActionClass     string     `json:"action_class,omitempty"`
+	PrivacyMode     string     `json:"privacy_mode,omitempty"`
+	SuggestionKind  string     `json:"suggestion_family,omitempty"`
+	GenerationPath  string     `json:"generation_path,omitempty"`
+	CacheState      string     `json:"cache_state,omitempty"`
+	Scorer          string     `json:"scorer,omitempty"`
+	ScorerVersion   string     `json:"scorer_version,omitempty"`
+	EditBucket      string     `json:"edit_distance_bucket,omitempty"`
+	Rating          string     `json:"rating,omitempty"`
 	DroppedCount    int        `json:"dropped_count,omitempty"`
 	Producer        string     `json:"producer"`
 	SizeBucket      string     `json:"size_bucket,omitempty"`
@@ -82,6 +93,13 @@ type Event struct {
 	PreloadCount    int        `json:"preload_count,omitempty"`
 	ReplayCount     int        `json:"replay_count,omitempty"`
 	KeptCount       int        `json:"kept_count,omitempty"`
+	Rank            int        `json:"rank,omitempty"`
+	CandidateCount  int        `json:"candidate_count,omitempty"`
+	InputTokens     int64      `json:"input_tokens,omitempty"`
+	OutputTokens    int64      `json:"output_tokens,omitempty"`
+	CostMicros      int64      `json:"cost_micros,omitempty"`
+	TokensKnown     bool       `json:"tokens_known,omitempty"`
+	CostKnown       bool       `json:"cost_known,omitempty"`
 	Redaction       string     `json:"redaction"`
 }
 
@@ -93,7 +111,9 @@ func NewID() string {
 	return hex.EncodeToString(b[:])
 }
 
-func (e Event) Key() string { return fmt.Sprintf("%s\x00%s\x00%d", e.ID, e.Stage, e.Attempt) }
+func (e Event) Key() string {
+	return fmt.Sprintf("%s\x00%s\x00%s\x00%d", e.ID, e.SuggestionID, e.Stage, e.Attempt)
+}
 
 func (e *Event) normalize(now time.Time) {
 	if e.SchemaVersion == 0 {
@@ -123,7 +143,7 @@ func (e Event) Validate() error {
 	if e.ObservedAt.IsZero() {
 		return errors.New("observed_at is required")
 	}
-	if e.ElapsedMS < 0 || e.Attempt < 0 || e.Turns < 0 || e.PreloadCount < 0 || e.ReplayCount < 0 || e.KeptCount < 0 || e.DroppedCount < 0 {
+	if e.ElapsedMS < 0 || e.Attempt < 0 || e.Turns < 0 || e.PreloadCount < 0 || e.ReplayCount < 0 || e.KeptCount < 0 || e.DroppedCount < 0 || e.Rank < 0 || e.CandidateCount < 0 || e.InputTokens < 0 || e.OutputTokens < 0 || e.CostMicros < 0 {
 		return errors.New("numeric lifecycle fields cannot be negative")
 	}
 	if e.Redaction != "content-free" {
@@ -134,8 +154,11 @@ func (e Event) Validate() error {
 		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
 		"turn_id": e.TurnID, "transition_id": e.TransitionID, "approval_id": e.ApprovalID,
 		"device_id": e.DeviceID, "notification_id": e.NotificationID, "mission_ref": e.MissionRef,
+		"suggestion_id": e.SuggestionID, "impression_id": e.ImpressionID, "evidence_id": e.EvidenceID,
 		"provider": e.Provider, "account_id": e.AccountID, "account_id_kind": e.AccountIDKind, "model": e.Model, "requested_model": e.RequestedModel, "requested_effort": e.RequestedEffort,
-		"surface": e.Surface, "source": e.Source, "scope": e.Scope, "action_class": e.ActionClass,
+		"surface": e.Surface, "source": e.Source, "scope": e.Scope, "action_class": e.ActionClass, "privacy_mode": e.PrivacyMode,
+		"suggestion_family": e.SuggestionKind, "generation_path": e.GenerationPath, "cache_state": e.CacheState,
+		"scorer": e.Scorer, "scorer_version": e.ScorerVersion, "edit_distance_bucket": e.EditBucket, "rating": e.Rating,
 		"producer": e.Producer, "size_bucket": e.SizeBucket, "output_bucket": e.OutputBucket,
 	} {
 		if len(value) > 256 {
@@ -373,6 +396,7 @@ type Report struct {
 	TruncatedBytes int64                `json:"truncated_bytes"`
 	Limits         ReadLimits           `json:"limits"`
 	Approvals      *ApprovalMetrics     `json:"approvals,omitempty"`
+	Suggestions    *SuggestionMetrics   `json:"suggestions,omitempty"`
 }
 
 type ReadLimits struct {
@@ -467,6 +491,9 @@ func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Re
 	}
 	if familyFilter == "" || familyFilter == "approval" {
 		report.Approvals = buildApprovalMetrics(byFamily["approval"])
+	}
+	if familyFilter == "" || familyFilter == "suggestion" {
+		report.Suggestions = buildSuggestionMetrics(byFamily["suggestion"])
 	}
 	return report
 }
@@ -574,6 +601,9 @@ func redactForExport(event Event, salt []byte) Event {
 	event.DeviceID = hash("device", event.DeviceID)
 	event.NotificationID = hash("notification", event.NotificationID)
 	event.MissionRef = hash("mission", event.MissionRef)
+	event.SuggestionID = hash("suggestion", event.SuggestionID)
+	event.ImpressionID = hash("impression", event.ImpressionID)
+	event.EvidenceID = hash("evidence", event.EvidenceID)
 	event.AccountID = hash("account", event.AccountID)
 	if event.AccountID != "" {
 		event.AccountIDKind = "hmac-sha256-export-v1"
@@ -590,6 +620,14 @@ func redactForExport(event Event, salt []byte) Event {
 	event.Source = safe(event.Source)
 	event.Scope = safe(event.Scope)
 	event.ActionClass = safe(event.ActionClass)
+	event.PrivacyMode = safe(event.PrivacyMode)
+	event.SuggestionKind = safe(event.SuggestionKind)
+	event.GenerationPath = safe(event.GenerationPath)
+	event.CacheState = safe(event.CacheState)
+	event.Scorer = safe(event.Scorer)
+	event.ScorerVersion = safe(event.ScorerVersion)
+	event.EditBucket = safe(event.EditBucket)
+	event.Rating = safe(event.Rating)
 	event.Producer = safe(event.Producer)
 	event.SizeBucket = safe(event.SizeBucket)
 	event.OutputBucket = safe(event.OutputBucket)

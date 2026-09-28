@@ -305,6 +305,31 @@ existing local transcript/feedback surface and is excluded from aggregate
 exports unless the user explicitly includes it. Incognito sessions emit no
 persistent suggestion events.
 
+### Delivered suggestion-evidence foundation
+
+The provider-neutral contract now projects suggestion evidence into the shared
+interaction journal rather than creating another metrics store. Request-level
+`eligible` and `generated` rows bind an impression, family, generation path,
+candidate count, latency, cache state, and explicitly-known token/cost status.
+Candidate-level rows additionally require a stable suggestion id and one-based
+rank, so multiple visible candidates cannot collapse into one event. Edited
+rows accept only a bounded distance bucket; ratings accept only useful,
+distracting, or stale. There is no free-form attribute bag or content field.
+
+`commandem metrics --family suggestion` derives the funnel and per-family/path
+groups, with distinct eligibility, impression, insertion, send, abandonment,
+latency, cache, cost-coverage, and explicit-rating measures. Replay retains the
+same categorical evidence. Diagnostic export rekeys impression, suggestion,
+and source-evidence identities per bundle, Profile identities remain locally
+pseudonymous, and Incognito validates but writes no row.
+
+This foundation does not claim live product coverage. Each Swift suggestion
+surface must still emit its real impression and outcome stages, and the send
+path must bind an inserted suggestion without introducing another chat restart
+or transcript lifecycle. Until those integrations land, suggestion coverage
+correctly reports no data rather than treating the legacy raw-text tap log as a
+successful outcome.
+
 Provider-neutral retrieval uses the indexed Matrix inventory rather than only
 Claude prompt history. Normal starter prompts stay scoped to the current
 project. Cross-project prompts or context choices appear only after an explicit
