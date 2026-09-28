@@ -158,10 +158,21 @@ final class CommandemModel {
     /// The one app-wide board-clear operation used by Home, Notifications,
     /// and notification context menus.
     @discardableResult
-    func clearAllBoardMessages() async -> Set<String>? {
+    func clearAllBoardMessages(surface: String = "notification_center") async -> Set<String>? {
+        let messages = notificationCenter.clearableItems(model: self).filter { $0.kind == .message }
         guard let ids = await markAllBoardMessagesRead() else {
+            for item in messages {
+                NotificationEvidence.record(item: item, stage: "failed",
+                                            outcome: "failed",
+                                            failureClass: "acknowledgement",
+                                            surface: surface)
+            }
             flash("Couldn't clear board-message notifications")
             return nil
+        }
+        for item in messages {
+            NotificationEvidence.record(item: item, stage: "cleared", action: "mark_read",
+                                        surface: surface)
         }
         flash(ids.isEmpty
             ? "No unread board messages"
@@ -173,18 +184,30 @@ final class CommandemModel {
     /// sources with acknowledgement semantics also update their durable owner.
     /// Approvals, reviews, and runs stay unresolved in their work surfaces.
     @discardableResult
-    func clearAllNotifications() -> Int {
+    func clearAllNotifications(surface: String = "notification_center") -> Int {
         let current = notificationCenter.clearableItems(model: self)
         guard !current.isEmpty else { return 0 }
         _ = notificationCenter.markSeen(current)
+        for item in current {
+            NotificationEvidence.record(item: item, stage: "cleared", action: "clear_all",
+                                        surface: surface)
+        }
 
         let attention = NotificationCenterStore.attentionClearTargets(
             items: current, attention: attentionProjects)
         for project in attention {
-            let keys = Set(current.filter { $0.project == project.name }
-                .map(NotificationCenterStore.observationKey))
+            let projectItems = current.filter { $0.project == project.name }
+            let keys = Set(projectItems.map(NotificationCenterStore.observationKey))
             dismissAttention(project) { [weak notificationCenter] succeeded in
-                if !succeeded { notificationCenter?.restore(keys) }
+                if !succeeded {
+                    notificationCenter?.restore(keys)
+                    for item in projectItems {
+                        NotificationEvidence.record(item: item, stage: "failed",
+                                                    outcome: "failed",
+                                                    failureClass: "acknowledgement",
+                                                    surface: surface)
+                    }
+                }
             }
         }
 
@@ -195,6 +218,12 @@ final class CommandemModel {
                 guard let self else { return }
                 guard await markAllBoardMessagesRead() != nil else {
                     notificationCenter.restore(keys)
+                    for item in messages {
+                        NotificationEvidence.record(item: item, stage: "failed",
+                                                    outcome: "failed",
+                                                    failureClass: "acknowledgement",
+                                                    surface: surface)
+                    }
                     flash("Couldn't clear board-message notifications")
                     return
                 }

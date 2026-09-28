@@ -54,7 +54,7 @@ enum ProgressWatch {
             let run = runs.first(where: { $0.run_id == id })
             let label = run.map { "\($0.project) agent run finished (\($0.phase))" }
                 ?? "an agent run finished"
-            await emit(label, title: "Agent run finished", model: model)
+            await emit(label, title: "Agent run finished", project: run?.project, model: model)
         }
         seenInFlight = inFlightIDs
 
@@ -66,7 +66,8 @@ enum ProgressWatch {
             // Speak as the fleet agent (Em by default): the orchestration layer
             // reporting on its in-flight runs. The body carries the per-run
             // facts (project/phase/tokens); engine attribution is unchanged.
-            await emit(statusLine(inFlight), title: AgentIdentityPrefs.name, model: model)
+            await emit(statusLine(inFlight), title: AgentIdentityPrefs.name,
+                       project: nil, model: model)
         }
     }
 
@@ -90,10 +91,12 @@ enum ProgressWatch {
         return try? JSONDecoder().decode([AgentRunJSON].self, from: d)
     }
 
-    private static func emit(_ msg: String, title: String, model: CommandemModel?) async {
+    private static func emit(_ msg: String, title: String, project: String?,
+                             model: CommandemModel?) async {
         if let sink { sink(msg); return }
         await MainActor.run { model?.flash(msg) }
-        NotificationManager.shared.post(kind: .run, title: title, body: msg)
+        NotificationManager.shared.post(kind: .run, title: title, body: msg,
+                                        project: project)
     }
 }
 

@@ -109,6 +109,12 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			a.Decisions, a.DecisionLatencyP50MS, a.DecisionLatencyP95MS,
 			a.TimeoutRate*100, a.ActionClassRecurrenceRate*100, a.DroppedEvents)
 	}
+	if report.Notifications != nil {
+		n := report.Notifications
+		fmt.Printf("Notification funnel: %d submitted · %d observed presentations · %d opened · %d acted · %d cleared · %d suppressed · %d failed · %.1f%% submission-to-open\n",
+			n.Submitted, n.Presented, n.Opened, n.Acted, n.Cleared, n.Suppressed,
+			n.Failed, n.SubmissionToOpenRate*100)
+	}
 	if report.Suggestions != nil {
 		s := report.Suggestions
 		fmt.Printf("Suggestion funnel: %d eligible · %d generated / %d candidates · %d impressed · %d inserted · %d sent · %.1f%% impression-to-send · p50/p95 %d/%d ms\n",

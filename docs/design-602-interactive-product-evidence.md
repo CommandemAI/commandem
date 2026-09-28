@@ -196,6 +196,26 @@ records authorization state, recognition timing/result class, wake-phrase match,
 preview decision, command execution result, and playback result. Never record raw
 audio, transcript text, spoken command text, or notification body.
 
+#### Notification lifecycle foundation
+
+The macOS producer now hashes the stable notification/observation identity before
+writing and records only a fixed kind, surface, stage, action class, outcome, and
+failure class. Native delivery records `submitted` only after UserNotifications
+accepts the request; the osascript fallback records an attempted submission. It
+does not call either one “delivered.” `presented` is observed only for a
+foreground native banner or an in-app row that remains rendered for 400
+milliseconds. Native activation records `opened`; in-app buttons record one of a
+bounded set of actions; Clear All and board mark-read record `cleared`, with a
+separate acknowledgement failure if the durable source rejects the mutation.
+
+`commandem metrics --family notification` reports submissions, observed
+presentations, opens, actions, clears, suppressions, failures, and action/source
+groups. Notification title, body, project, reference, URL, and policy pattern are
+excluded. Project privacy mode is resolved before append, and Strict or Incognito
+writes no row. This slice does not claim background-banner presentation,
+expiration, time-to-action, stale/duplicate rate, or voice coverage; those require
+additional observable seams and remain open.
+
 ### App responsiveness
 
 Keep the existing freeze instruments as the detailed incident source. Add a small

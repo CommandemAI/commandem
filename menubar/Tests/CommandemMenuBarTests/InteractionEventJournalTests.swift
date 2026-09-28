@@ -103,6 +103,21 @@ final class InteractionEventJournalTests: XCTestCase {
         XCTAssertNil(invalid.line())
     }
 
+    func testNotificationEvidenceRequiresBoundedIdentitySourceAndAction() throws {
+        let row = InteractionEventRecord(
+            eventID: "notification-1", family: "notification", stage: "acted",
+            notificationID: "notification-1", surface: "notification_center",
+            source: "plan", actionClass: "approve", privacyMode: "unknown")
+        let line = try XCTUnwrap(row.line())
+        XCTAssertTrue(line.contains(#""family":"notification""#))
+        XCTAssertTrue(line.contains(#""action_class":"approve""#))
+        XCTAssertFalse(line.contains("title"))
+        XCTAssertNil(InteractionEventRecord(
+            eventID: "notification-2", family: "notification", stage: "acted",
+            notificationID: "notification-2", surface: "notification_center",
+            source: "plan", privacyMode: "unknown").line())
+    }
+
     func testHistoryCountsAndMonotonicLatencyRoundTrip() throws {
         let row = InteractionEventRecord(eventID: "session-1", stage: "history_reconciled",
             outcome: "merged", elapsedMS: 42, sessionID: "session-1",

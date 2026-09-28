@@ -3418,11 +3418,11 @@ struct CommandemWindowView: View {
                     .contextMenu {
                         Button("Open Notifications") { openNotificationCenter() }
                         Button("Clear Board Notifications") {
-                            Task { await model.clearAllBoardMessages() }
+                            Task { await model.clearAllBoardMessages(surface: "menu") }
                         }
                         .disabled(!model.notificationCenter.hasUnreadBoardMessages)
                         Button("Clear All Notifications") {
-                            model.clearAllNotifications()
+                            model.clearAllNotifications(surface: "menu")
                         }
                         .disabled(!model.notificationCenter.hasClearableItems(model: model))
                         Divider()
@@ -3921,7 +3921,8 @@ struct CommandemWindowView: View {
         Button("Dispatch cloud session…") {
             guard let task = CloudDispatchPrompt.ask(projectName: p.name) else { return }
             NotificationManager.shared.post(kind: .run, title: "Dispatching cloud session",
-                body: "\(p.name): \(task.prefix(80))\(task.count > 80 ? "…" : "")")
+                body: "\(p.name): \(task.prefix(80))\(task.count > 80 ? "…" : "")",
+                project: p.name)
             CloudDispatcher.dispatch(project: p.name, workingDir: p.workingDir, task: task,
                                      commandemPath: model.commandemPath) { outcome in
                 CloudDispatchPrompt.notify(outcome)

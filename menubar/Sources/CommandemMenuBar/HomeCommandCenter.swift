@@ -1546,7 +1546,7 @@ struct HomeFleetFeed: View {
         guard !clearingBoardMessages else { return }
         clearingBoardMessages = true
         defer { clearingBoardMessages = false }
-        guard let ids = await model.clearAllBoardMessages() else { return }
+        guard let ids = await model.clearAllBoardMessages(surface: "home") else { return }
         boardMessages = CommandemBoard.applyingReadIDs(ids, to: boardMessages)
     }
     // Recent cross-project lessons via `recall --recent --json`. Assigns @State

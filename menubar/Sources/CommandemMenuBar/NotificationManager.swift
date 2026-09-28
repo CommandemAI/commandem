@@ -1,6 +1,46 @@
 import AppKit
+import CryptoKit
 import Foundation
 import UserNotifications
+
+/// Content-free lifecycle evidence for native and in-app notification
+/// surfaces. The identifier is one-way hashed before it enters the journal;
+/// notification title, body, project, reference, and URL are never recorded.
+enum NotificationEvidence {
+    static func record(identifier: String, kind: NotifKind, stage: String,
+                       surface: String, action: String? = nil,
+                       outcome: String? = nil, failureClass: String? = nil,
+                       project: String? = nil) {
+        if NSClassFromString("XCTestCase") != nil { return }
+        let env = ProcessInfo.processInfo.environment
+        if env["POLARIS_SNAPSHOT"] != nil || env["COMMANDEM_SNAPSHOT"] != nil { return }
+        let privacyMode = PrivacyModePrefs.effective(project: project)
+        let token = token(identifier)
+        InteractionEventJournal.append(
+            InteractionEventRecord(
+                eventID: token, family: "notification", stage: stage,
+                outcome: outcome, failureClass: failureClass,
+                notificationID: token, surface: surface, source: kind.rawValue,
+                actionClass: action, privacyMode: privacyMode.rawValue),
+            incognito: privacyMode.usesEphemeralRetention)
+    }
+
+    static func record(item: NotifItem, stage: String, action: String? = nil,
+                       outcome: String? = nil, failureClass: String? = nil,
+                       surface: String = "notification_center") {
+        record(identifier: NotificationCenterStore.observationKey(item), kind: item.kind,
+               stage: stage, surface: surface, action: action,
+               outcome: outcome, failureClass: failureClass,
+               project: item.project.isEmpty ? nil : item.project)
+    }
+
+    static func token(_ identifier: String) -> String {
+        let normalized = identifier.hasPrefix("commandem-feed:")
+            ? String(identifier.dropFirst("commandem-feed:".count)) : identifier
+        let digest = SHA256.hash(data: Data(normalized.utf8))
+        return "notification-" + digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+}
 
 /// Posts macOS notifications ATTRIBUTED TO Commandem.app, so clicking one
 /// activates Commandem -- not Script Editor. The previous path shelled
@@ -60,24 +100,42 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
               title: String, body: String, identifier: String? = nil,
               destination: String? = nil, reference: String? = nil,
               project: String? = nil) {
+        let requestID = identifier ?? UUID().uuidString.lowercased()
         guard let presentation = NotificationPreferences.nativePresentation(for: kind) else {
             Self.log("suppressed kind=\(kind.rawValue) by delivery preferences")
+            NotificationEvidence.record(identifier: requestID, kind: kind,
+                                        stage: "suppressed", surface: "native",
+                                        project: project)
             return
         }
         guard Self.usable, authorized else {
             Self.osascriptFallback(title: title, body: body,
                                     playsSound: presentation.playsSound)
+            NotificationEvidence.record(identifier: requestID, kind: kind,
+                                        stage: "submitted", surface: "osascript",
+                                        outcome: "attempted", project: project)
             return
         }
         let content = Self.content(title: title, body: body, destination: destination,
                                    reference: reference, project: project,
-                                   playsSound: presentation.playsSound)
-        let req = UNNotificationRequest(identifier: identifier ?? UUID().uuidString,
+                                   playsSound: presentation.playsSound, kind: kind)
+        let req = UNNotificationRequest(identifier: requestID,
                                         content: content, trigger: nil)
         UNUserNotificationCenter.current().add(req) { err in
             if err != nil {
+                NotificationEvidence.record(identifier: requestID, kind: kind,
+                                            stage: "failed", surface: "native",
+                                            outcome: "failed", failureClass: "submission",
+                                            project: project)
                 Self.osascriptFallback(title: title, body: body,
                                         playsSound: presentation.playsSound)
+                NotificationEvidence.record(identifier: requestID, kind: kind,
+                                            stage: "submitted", surface: "osascript",
+                                            outcome: "attempted", project: project)
+            } else {
+                NotificationEvidence.record(identifier: requestID, kind: kind,
+                                            stage: "submitted", surface: "native",
+                                            outcome: "accepted", project: project)
             }
         }
     }
@@ -88,6 +146,11 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                 willPresent notification: UNNotification,
                                 withCompletionHandler handler:
                                     @escaping (UNNotificationPresentationOptions) -> Void) {
+        let info = notification.request.content.userInfo
+        let kind = NotifKind(rawValue: info["commandem_kind"] as? String ?? "") ?? .system
+        NotificationEvidence.record(identifier: notification.request.identifier,
+                                    kind: kind, stage: "presented", surface: "native",
+                                    project: info["project"] as? String)
         var options: UNNotificationPresentationOptions = [.banner]
         if notification.request.content.sound != nil { options.insert(.sound) }
         handler(options)
@@ -98,6 +161,16 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                 didReceive response: UNNotificationResponse,
                                 withCompletionHandler handler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        let kind = NotifKind(rawValue: info["commandem_kind"] as? String ?? "") ?? .system
+        if response.actionIdentifier == UNNotificationDismissActionIdentifier {
+            NotificationEvidence.record(identifier: response.notification.request.identifier,
+                                        kind: kind, stage: "acted", surface: "native",
+                                        action: "dismiss", project: info["project"] as? String)
+        } else {
+            NotificationEvidence.record(identifier: response.notification.request.identifier,
+                                        kind: kind, stage: "opened", surface: "native",
+                                        action: "default", project: info["project"] as? String)
+        }
         if info["destination"] as? String == "approval" {
             NotificationCenter.default.post(
                 name: .commandemOpenApproval, object: nil,
@@ -110,13 +183,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     static func content(title: String, body: String, destination: String? = nil,
                         reference: String? = nil, project: String? = nil,
-                        playsSound: Bool = true)
+                        playsSound: Bool = true, kind: NotifKind = .system)
         -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = playsSound ? .default : nil
-        var info: [String: String] = [:]
+        var info: [String: String] = ["commandem_kind": kind.rawValue]
         if let destination { info["destination"] = destination }
         if let reference { info["reference"] = reference }
         if let project { info["project"] = project }
