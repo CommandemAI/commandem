@@ -95,6 +95,9 @@ func BuildPlan(project, repository string, missions []registry.Mission, existing
 		if binding.Source.Project == "" || binding.Source.ID == "" || binding.BindingID == "" {
 			return Plan{}, fmt.Errorf("existing binding has incomplete identity")
 		}
+		if strings.TrimSpace(binding.RemoteContainer) == "" || strings.TrimSpace(binding.RemoteKind) == "" || strings.TrimSpace(binding.RemoteID) == "" {
+			return Plan{}, fmt.Errorf("existing binding %q has incomplete remote identity", binding.BindingID)
+		}
 		sourceKey := objectKey(binding.Source)
 		remoteKey := remoteKey(binding.RemoteContainer, binding.RemoteKind, binding.RemoteID)
 		if prior, ok := bySource[sourceKey]; ok && prior.BindingID != binding.BindingID {
@@ -108,6 +111,7 @@ func BuildPlan(project, repository string, missions []registry.Mission, existing
 	}
 
 	legacyRemoteOwner := make(map[string]planningsync.ObjectRef)
+	legacySourceRemote := make(map[string]string)
 	for i, mission := range missions {
 		entry := Entry{MissionIndex: i + 1}
 		if mission.Issue <= 0 {
@@ -126,6 +130,15 @@ func BuildPlan(project, repository string, missions []registry.Mission, existing
 		source := planningsync.ObjectRef{Project: project, Kind: planningsync.KindMission, ID: mission.Id}
 		remoteID := strconv.Itoa(mission.Issue)
 		rKey := remoteKey(repository, RemoteKindIssue, remoteID)
+		sKey := objectKey(source)
+		if prior, ok := legacySourceRemote[sKey]; ok {
+			entry.Disposition = DispositionConflict
+			entry.Reason = fmt.Sprintf("durable Mission id %s appears more than once (issues %s and %s)", source.ID, prior, remoteID)
+			plan.Blocked = true
+			plan.Entries = append(plan.Entries, entry)
+			continue
+		}
+		legacySourceRemote[sKey] = remoteID
 		if prior, ok := legacyRemoteOwner[rKey]; ok && prior != source {
 			entry.Disposition = DispositionConflict
 			entry.Reason = fmt.Sprintf("issue #%d is linked by both %s and %s", mission.Issue, prior.ID, source.ID)
@@ -148,7 +161,7 @@ func BuildPlan(project, repository string, missions []registry.Mission, existing
 		}
 		seed.NeedsReconcile = seed.LegacySyncHash == "" || seed.LegacySyncHash != seed.CurrentLocalRevision
 
-		if current, ok := bySource[objectKey(source)]; ok {
+		if current, ok := bySource[sKey]; ok {
 			if !sameRemote(current, repository, RemoteKindIssue, remoteID) {
 				entry.Disposition = DispositionConflict
 				entry.Reason = fmt.Sprintf("Mission already binds to %s/%s/%s", current.RemoteContainer, current.RemoteKind, current.RemoteID)
