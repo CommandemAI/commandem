@@ -75,6 +75,7 @@ final class SnapshotTests: XCTestCase {
             "18e-theme-overview-light.png",
             "20c-matrix.png",
             "21-roadmap.png",
+            "21m-local-comments.png",
             "21i-chat-context-header.png",
             "21l-roadmap-done-focus.png",
             "22-source-editor.png",

@@ -1,0 +1,456 @@
+import AppKit
+import Foundation
+import SwiftUI
+
+/// A stable, provider-neutral coding-object target for the local collaboration
+/// store. Titles are presentation only; every CLI mutation uses the durable id.
+struct LocalCommentTarget: Identifiable, Hashable {
+    enum Kind: String, Codable { case project, campaign, mission }
+
+    let kind: Kind
+    let project: String
+    let objectID: String
+    let title: String
+
+    var id: String { "\(kind.rawValue):\(project):\(objectID)" }
+    var countKey: String { "\(kind.rawValue):\(objectID)" }
+    var contextLabel: String {
+        switch kind {
+        case .project: return project
+        case .campaign: return "\(project) / Campaign / \(title)"
+        case .mission: return "\(project) / Mission / \(title)"
+        }
+    }
+
+    var targetArguments: [String] {
+        switch kind {
+        case .project: return []
+        case .campaign: return ["--campaign-id", objectID]
+        case .mission: return ["--mission-id", objectID]
+        }
+    }
+}
+
+struct LocalCommentAuthor: Codable, Equatable {
+    let kind: String
+    let id: String
+    let displayName: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind, id
+        case displayName = "display_name"
+    }
+}
+
+struct LocalCommentEntry: Codable, Identifiable, Equatable {
+    var id: String
+    var threadID: String
+    var parentID: String?
+    var revision: String
+    var body: String
+    var author: LocalCommentAuthor
+    var createdAt: String
+    var editedAt: String?
+    var tombstone: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, revision, body, author, tombstone
+        case threadID = "thread_id"
+        case parentID = "parent_id"
+        case createdAt = "created_at"
+        case editedAt = "edited_at"
+    }
+}
+
+struct LocalCommentRevision: Codable, Identifiable, Equatable {
+    let id: String
+    let commentID: String
+    let parentRevision: String?
+    let body: String
+    let author: LocalCommentAuthor
+    let createdAt: String
+    let tombstone: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case id, body, author, tombstone
+        case commentID = "comment_id"
+        case parentRevision = "parent_revision"
+        case createdAt = "created_at"
+    }
+}
+
+struct LocalCommentThreadView: Codable, Equatable {
+    var exists: Bool
+    var comments: [LocalCommentEntry]
+    var revisions: [LocalCommentRevision]?
+}
+
+private struct LocalCommentThreadEnvelope: Codable {
+    let localComments: LocalCommentThreadView
+    enum CodingKeys: String, CodingKey { case localComments = "local_comments" }
+}
+
+struct LocalCommentCountIndex: Equatable {
+    struct Count: Decodable, Equatable {
+        struct Target: Decodable, Equatable {
+            let kind: String
+            let projectID: String
+            let objectID: String
+            enum CodingKeys: String, CodingKey {
+                case kind
+                case projectID = "project_id"
+                case objectID = "object_id"
+            }
+        }
+        let target: Target
+        let count: Int
+    }
+
+    private struct Envelope: Decodable {
+        let counts: [Count]
+        enum CodingKeys: String, CodingKey { case counts = "local_comment_counts" }
+    }
+
+    var counts: [String: Int] = [:]
+
+    init(counts: [String: Int] = [:]) { self.counts = counts }
+
+    init(data: Data) throws {
+        let envelope = try JSONDecoder().decode(Envelope.self, from: data)
+        counts = Dictionary(uniqueKeysWithValues: envelope.counts.map {
+            ("\($0.target.kind):\($0.target.objectID)", $0.count)
+        })
+    }
+
+    subscript(target: LocalCommentTarget) -> Int { counts[target.countKey] ?? 0 }
+
+    static func load(commandemPath: String?, project: String) async -> LocalCommentCountIndex? {
+        let result = await CommandemExec.capture(
+            commandemPath: commandemPath,
+            ["comment", "thread", project, "--counts", "--json"])
+        guard result.ok, let data = result.output.data(using: .utf8) else { return nil }
+        return try? LocalCommentCountIndex(data: data)
+    }
+}
+
+typealias LocalCommentRunner = @Sendable ([String]) async -> CommandemExec.Result
+
+/// One local thread's observable state. Every mutation projects immediately,
+/// then replaces that projection with the CLI's canonical response or restores
+/// the exact previous snapshot on failure. The Go NativeStore remains the only
+/// persistence path.
+@MainActor
+final class LocalCommentThreadModel: ObservableObject {
+    @Published private(set) var comments: [LocalCommentEntry] = []
+    @Published private(set) var loading = true
+    @Published private(set) var working = false
+    @Published var error: String?
+    @Published var draft: String {
+        didSet {
+            // Editing temporarily reuses the composer without replacing an
+            // unsent new-comment draft. Only the new-comment state is durable.
+            if editingID == nil { defaults.set(draft, forKey: draftKey) }
+        }
+    }
+    @Published var editingID: String?
+
+    let target: LocalCommentTarget
+    private let runner: LocalCommentRunner
+    private let defaults: UserDefaults
+    private let draftKey: String
+    private let onCountChange: (Int) -> Void
+    private let loadEnabled: Bool
+    private var newCommentDraft: String?
+
+    init(target: LocalCommentTarget, commandemPath: String?,
+         defaults: UserDefaults = .standard,
+         runner: LocalCommentRunner? = nil,
+         preview: LocalCommentThreadView? = nil,
+         onCountChange: @escaping (Int) -> Void = { _ in }) {
+        self.target = target
+        self.defaults = defaults
+        draftKey = "commandem.local-comment-draft.\(target.id)"
+        draft = defaults.string(forKey: draftKey) ?? ""
+        self.runner = runner ?? { args in
+            await CommandemExec.capture(commandemPath: commandemPath, args)
+        }
+        self.onCountChange = onCountChange
+        loadEnabled = preview == nil
+        if let preview {
+            comments = preview.comments
+            loading = false
+        }
+    }
+
+    var visibleCount: Int { comments.filter { $0.tombstone != true }.count }
+    var editingComment: LocalCommentEntry? { comments.first { $0.id == editingID } }
+
+    func load() async {
+        guard loadEnabled else { return }
+        loading = true
+        defer { loading = false }
+        let result = await runner(arguments())
+        guard apply(result) else { return }
+    }
+
+    func beginEdit(_ id: String) {
+        guard let comment = comments.first(where: { $0.id == id && $0.tombstone != true }) else { return }
+        if editingID == nil { newCommentDraft = draft }
+        editingID = id
+        draft = comment.body
+        error = nil
+    }
+
+    func cancelEdit() {
+        editingID = nil
+        draft = newCommentDraft ?? ""
+        newCommentDraft = nil
+        error = nil
+    }
+
+    func submit() async {
+        let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !body.isEmpty, !working else { return }
+        let before = comments
+        let previousDraft = draft
+        let editing = editingID
+        working = true
+        error = nil
+
+        if let editing, let index = comments.firstIndex(where: { $0.id == editing }) {
+            comments[index].body = body
+            comments[index].editedAt = ISO8601DateFormatter().string(from: Date())
+        } else {
+            comments.append(LocalCommentEntry(
+                id: "optimistic-\(UUID().uuidString)", threadID: "pending", parentID: nil,
+                revision: "pending", body: body,
+                author: LocalCommentAuthor(kind: "human", id: "local-owner", displayName: nil),
+                createdAt: ISO8601DateFormatter().string(from: Date()), editedAt: nil,
+                tombstone: false))
+        }
+        draft = ""
+        onCountChange(visibleCount)
+
+        var args = arguments()
+        if let editing { args += ["--edit", editing, "--body", body] }
+        else { args += ["--add", body] }
+        let result = await runner(args)
+        if apply(result) {
+            if editing != nil {
+                editingID = nil
+                draft = newCommentDraft ?? ""
+                newCommentDraft = nil
+            } else {
+                editingID = nil
+            }
+        } else {
+            comments = before
+            draft = previousDraft
+            editingID = editing
+            onCountChange(visibleCount)
+        }
+        working = false
+    }
+
+    func delete(_ id: String) async {
+        guard !working, let index = comments.firstIndex(where: { $0.id == id }) else { return }
+        let before = comments
+        working = true
+        error = nil
+        comments[index].body = ""
+        comments[index].tombstone = true
+        onCountChange(visibleCount)
+        let result = await runner(arguments() + ["--delete", id])
+        if !apply(result) {
+            comments = before
+            onCountChange(visibleCount)
+        } else if editingID == id {
+            editingID = nil
+            draft = newCommentDraft ?? ""
+            newCommentDraft = nil
+        }
+        working = false
+    }
+
+    private func arguments() -> [String] {
+        ["comment", "thread", target.project] + target.targetArguments + ["--json"]
+    }
+
+    @discardableResult
+    private func apply(_ result: CommandemExec.Result) -> Bool {
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let envelope = try? JSONDecoder().decode(LocalCommentThreadEnvelope.self, from: data)
+        else {
+            let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            error = detail.isEmpty ? "Local comments could not be updated." : detail
+            return false
+        }
+        comments = envelope.localComments.comments
+        error = nil
+        onCountChange(visibleCount)
+        return true
+    }
+}
+
+enum LocalCommentThreadDocument {
+    static func render(_ comments: [LocalCommentEntry]) -> NSAttributedString {
+        let output = NSMutableAttributedString()
+        let body = NSFont.systemFont(ofSize: 13)
+        let meta = NSFont.systemFont(ofSize: 10)
+        for (offset, comment) in comments.enumerated() {
+            if offset > 0 { output.append(NSAttributedString(string: "\n")) }
+            let start = output.length
+            if comment.tombstone == true {
+                output.append(NSAttributedString(string: "Deleted comment\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+                    .foregroundColor: NSColor.tertiaryLabelColor,
+                ]))
+            } else {
+                output.append(NSAttributedString(string: comment.body + "\n", attributes: [
+                    .font: body, .foregroundColor: NSColor.labelColor,
+                ]))
+                output.append(action("Edit", host: "edit", id: comment.id, font: meta))
+                output.append(NSAttributedString(string: "   ", attributes: [.font: meta]))
+                output.append(action("Delete", host: "delete", id: comment.id, font: meta,
+                                     color: .systemRed))
+                if comment.editedAt != nil {
+                    output.append(NSAttributedString(string: "   Edited", attributes: [
+                        .font: meta, .foregroundColor: NSColor.tertiaryLabelColor,
+                    ]))
+                }
+                output.append(NSAttributedString(string: "\n", attributes: [.font: meta]))
+            }
+            DocDecor.applyCard(output,
+                               CardDecoration(fill: NSColor.textBackgroundColor.withAlphaComponent(0.48),
+                                              stroke: NSColor.separatorColor.withAlphaComponent(0.5),
+                                              edge: comment.tombstone == true
+                                                ? NSColor.tertiaryLabelColor : NSColor.controlAccentColor),
+                               range: NSRange(location: start, length: output.length - start))
+            output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
+        }
+        return output
+    }
+
+    private static func action(_ label: String, host: String, id: String, font: NSFont,
+                               color: NSColor = .controlAccentColor) -> NSAttributedString {
+        NSAttributedString(string: label, attributes: [
+            .font: font, .foregroundColor: color,
+            .link: URL(string: "commandem://local-comment-\(host)/\(id)")!,
+        ])
+    }
+}
+
+struct LocalCommentButton: View {
+    let count: Int
+    let targetLabel: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                Image(systemName: "text.bubble")
+                if count > 0 { Text("\(count)").monospacedDigit() }
+            }
+        }
+        .buttonStyle(.borderless)
+        .help(count == 0
+              ? "Open local comments for \(targetLabel)"
+              : "Open \(count) local comment\(count == 1 ? "" : "s") for \(targetLabel)")
+        .accessibilityLabel("Local comments for \(targetLabel), \(count)")
+    }
+}
+
+struct LocalCommentThreadSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var model: LocalCommentThreadModel
+
+    init(target: LocalCommentTarget, commandemPath: String?,
+         preview: LocalCommentThreadView? = nil,
+         onCountChange: @escaping (Int) -> Void = { _ in }) {
+        _model = StateObject(wrappedValue: LocalCommentThreadModel(
+            target: target, commandemPath: commandemPath, preview: preview,
+            onCountChange: onCountChange))
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Label("Local comments", systemImage: "text.bubble")
+                        .font(.headline)
+                    Text(model.target.contextLabel).font(.caption).foregroundStyle(.secondary)
+                    Text("Stored locally · does not start agent chat · does not write to a tracker")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                }
+                Spacer()
+                if model.working { ProgressView().controlSize(.small) }
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }
+            .padding(16)
+            Divider()
+
+            Group {
+                if model.loading {
+                    ProgressView("Loading local comments…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.comments.isEmpty {
+                    ContentUnavailableCompat(
+                        title: "No local comments yet",
+                        systemImage: "text.bubble",
+                        description: "Start a durable discussion attached to this \(model.target.kind.rawValue).")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    DecoratedDocView(text: LocalCommentThreadDocument.render(model.comments)) { url in
+                        guard url.scheme == "commandem" else { return false }
+                        let id = url.pathComponents.filter { $0 != "/" }.first ?? ""
+                        switch url.host {
+                        case "local-comment-edit": model.beginEdit(id)
+                        case "local-comment-delete": Task { await model.delete(id) }
+                        default: return false
+                        }
+                        return true
+                    }
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .padding(.horizontal, 12).padding(.top, 10)
+
+            Divider()
+            VStack(alignment: .leading, spacing: 7) {
+                if let error = model.error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(StatusPalette.bad)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack {
+                    Text(model.editingID == nil ? "New local comment" : "Edit local comment")
+                        .font(.caption.weight(.semibold))
+                    Spacer()
+                    if model.editingID != nil {
+                        Button("Cancel edit") { model.cancelEdit() }.buttonStyle(.borderless)
+                    }
+                }
+                TextEditor(text: $model.draft)
+                    .font(.callout)
+                    .frame(minHeight: 62, maxHeight: 100)
+                    .overlay(RoundedRectangle(cornerRadius: Radius.sm)
+                        .strokeBorder(Color.secondary.opacity(0.25)))
+                    .accessibilityLabel(model.editingID == nil ? "New local comment" : "Edited local comment")
+                HStack {
+                    Text("Draft is preserved · ⌘↩ to save")
+                        .font(.caption2).foregroundStyle(.tertiary)
+                    Spacer()
+                    Button(model.editingID == nil ? "Add comment" : "Save edit") {
+                        Task { await model.submit() }
+                    }
+                    .keyboardShortcut(.return, modifiers: [.command])
+                    .disabled(model.working || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .buttonStyle(.borderedProminent)
+                }
+            }
+            .padding(14)
+        }
+        .frame(width: 620, height: 590)
+        .task { await model.load() }
+    }
+}

@@ -1224,6 +1224,34 @@ enum Snapshot {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
+        // Native local comments are deliberately distinct from roadmap history,
+        // tracker actions, and agent chat. Exercise the real bounded sheet with
+        // deterministic data so history actions, context, and composer stay
+        // legible without reading a user's collaboration store.
+        trace("21m-local-comments")
+        let commentAuthor = LocalCommentAuthor(
+            kind: "human", id: "local-owner", displayName: "Owner")
+        let commentPreview = LocalCommentThreadView(exists: true, comments: [
+            LocalCommentEntry(
+                id: "comment-1", threadID: "thread-1", parentID: nil,
+                revision: "revision-1",
+                body: "Keep the release evidence beside the Mission, without posting it to GitHub.",
+                author: commentAuthor, createdAt: "2026-09-28T02:00:00Z",
+                editedAt: nil, tombstone: false),
+            LocalCommentEntry(
+                id: "comment-2", threadID: "thread-1", parentID: nil,
+                revision: "revision-2",
+                body: "The native thread remains available offline and preserves its draft.",
+                author: commentAuthor, createdAt: "2026-09-28T02:01:00Z",
+                editedAt: "2026-09-28T02:02:00Z", tombstone: false),
+        ], revisions: nil)
+        shot("21m-local-comments", into: dir, size: CGSize(width: 620, height: 590)) {
+            LocalCommentThreadSheet(
+                target: LocalCommentTarget(kind: .mission, project: "Commandem",
+                                           objectID: "m-snapshot", title: "Release evidence"),
+                commandemPath: nil, preview: commentPreview)
+        }
+
         // The real chat context header at the width used by the owner's split
         // screenshot. Render only its snapshot seam so no provider process or
         // transcript task starts. The project identity must retain a readable

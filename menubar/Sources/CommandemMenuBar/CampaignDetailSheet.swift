@@ -14,17 +14,22 @@ struct CampaignDetailSheet: View {
     let campaign: RoadmapCampaign
     let index: Int
     let missions: [RoadmapMission]
+    var localCommentCount: Int = 0
+    var onOpenLocalComments: () -> Void = {}
     var onSaveWhy: (String) -> Void
     var onOpenMission: (Int) -> Void
     var onClose: () -> Void
     @State private var whyDraft: String
 
     init(campaign: RoadmapCampaign, index: Int, missions: [RoadmapMission],
+         localCommentCount: Int = 0, onOpenLocalComments: @escaping () -> Void = {},
          onSaveWhy: @escaping (String) -> Void,
          onOpenMission: @escaping (Int) -> Void, onClose: @escaping () -> Void) {
         self.campaign = campaign
         self.index = index
         self.missions = missions
+        self.localCommentCount = localCommentCount
+        self.onOpenLocalComments = onOpenLocalComments
         self.onSaveWhy = onSaveWhy
         self.onOpenMission = onOpenMission
         self.onClose = onClose
@@ -36,6 +41,12 @@ struct CampaignDetailSheet: View {
             HStack {
                 Text("Campaign detail").font(.headline)
                 Spacer()
+                Button(action: onOpenLocalComments) {
+                    Label(localCommentCount == 0 ? "Comment" : "Comments \(localCommentCount)",
+                          systemImage: "text.bubble")
+                }
+                .buttonStyle(.borderless)
+                .help("Open durable local comments; no agent or tracker write")
                 Button("Done") { onClose() }
                     .keyboardShortcut(.defaultAction)
             }

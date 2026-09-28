@@ -24,6 +24,7 @@ struct RoadmapBoardView: View {
     var previewCapacity: [CommandemRoadmapBoard.CapacityRow]? = nil
     var previewResourceCapacity: [CommandemRoadmapBoard.ResourceCapacityRow]? = nil
     var previewScenario: PlanScenarioDocument? = nil
+    var previewLocalCommentCounts: [String: Int]? = nil
     // Fixture checklists keyed by Card.id, for the same harness.
     var previewTasks: [String: [RoadmapTask]]? = nil
     var previewGateEntries: [String: CommandemGate.Entry]? = nil
@@ -54,6 +55,8 @@ struct RoadmapBoardView: View {
     @State private var showScenarioReview = false
     @State private var scenarioBusy = false
     @State private var scenarioStoreError: String?
+    @State private var localCommentTarget: LocalCommentTarget?
+    @State private var localCommentCounts: [String: LocalCommentCountIndex] = [:]
     private enum Mode: String, CaseIterable {
         case table = "Table"
         case board = "Board"
@@ -99,6 +102,15 @@ struct RoadmapBoardView: View {
     private var selectedCard: CommandemRoadmapBoard.Mission? {
         guard let selectedCardID else { return nil }
         return cards.first { $0.id == selectedCardID }
+    }
+    private func commentTarget(_ card: CommandemRoadmapBoard.Mission) -> LocalCommentTarget? {
+        guard let id = card.missionID else { return nil }
+        return LocalCommentTarget(kind: .mission, project: card.project, objectID: id,
+                                  title: card.title)
+    }
+    private func commentCount(_ card: CommandemRoadmapBoard.Mission) -> Int {
+        guard let target = commentTarget(card) else { return 0 }
+        return localCommentCounts[card.project]?[target] ?? 0
     }
     private var searchHits: [CommandemRoadmapBoard.SearchHit] {
         CommandemRoadmapBoard.search(cards: cards, campaigns: campaigns, query: searchText)
@@ -213,6 +225,13 @@ struct RoadmapBoardView: View {
                 onUndo: { Task { await undoScenario() } },
                 onDiscard: { discardScenario() })
         }
+        .sheet(item: $localCommentTarget) { target in
+            LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
+                var index = localCommentCounts[target.project] ?? LocalCommentCountIndex()
+                index.counts[target.countKey] = count
+                localCommentCounts[target.project] = index
+            }
+        }
         .onChange(of: searchText) { _ in
             searchSelection = 0
             recomputeColumns()
@@ -254,6 +273,17 @@ struct RoadmapBoardView: View {
                 capacityRows = previewCapacity ?? []
                 resourceCapacityRows = previewResourceCapacity ?? []
                 scenario = previewScenario ?? PlanScenarioDocument()
+                if let previewLocalCommentCounts {
+                    var grouped: [String: LocalCommentCountIndex] = [:]
+                    for (key, count) in previewLocalCommentCounts {
+                        let parts = key.split(separator: ":", maxSplits: 2).map(String.init)
+                        guard parts.count == 3 else { continue }
+                        var index = grouped[parts[1]] ?? LocalCommentCountIndex()
+                        index.counts["\(parts[0]):\(parts[2])"] = count
+                        grouped[parts[1]] = index
+                    }
+                    localCommentCounts = grouped
+                }
                 scenarioEnabled = previewScenario?.changes.isEmpty == false
                 if scenarioEnabled { cards = scenario.projecting(previewCards) }
                 loading = false
@@ -540,6 +570,8 @@ struct RoadmapBoardView: View {
         HStack(alignment: .top, spacing: Space.md) {
             ForEach(CommandemRoadmapBoard.columns, id: \.self) { status in
                 BoardColumn(status: status, cards: column(status), tasks: tasks, working: working,
+                            commentCount: commentCount,
+                            onComment: { card in localCommentTarget = commentTarget(card) },
                             onDrop: { id in Task { await move(id, to: status) } },
                             onPromote: { card in Task { await promote(card) } },
                             onToggleTask: { card, t in Task { await toggleTask(card, t) } })
@@ -552,9 +584,10 @@ struct RoadmapBoardView: View {
             LazyVStack(alignment: .leading, spacing: 0) {
                 planTableHeader
                 ForEach(scopedCards) { c in
-                    PlanTableRow(card: c, selected: selectedCardID == c.id) {
-                        selectedCardID = c.id
-                    }
+                    PlanTableRow(card: c, selected: selectedCardID == c.id,
+                                 commentCount: commentCount(c),
+                                 onSelect: { selectedCardID = c.id },
+                                 onComment: { localCommentTarget = commentTarget(c) })
                     Divider().padding(.leading, Space.sm)
                 }
             }
@@ -966,6 +999,14 @@ struct RoadmapBoardView: View {
                 GateComposerCard(model: model, mission: card,
                                  previewEntry: previewGateEntries?[card.id])
                 Divider()
+                if let target = commentTarget(card) {
+                    Button { localCommentTarget = target } label: {
+                        Label(commentCount(card) == 0 ? "Local comments" : "Local comments \(commentCount(card))",
+                              systemImage: "text.bubble")
+                    }
+                    .buttonStyle(.bordered)
+                    .help("Durable local discussion; no agent or tracker write")
+                }
                 Button {
                     open(card)
                 } label: {
@@ -1232,6 +1273,23 @@ struct RoadmapBoardView: View {
         for card in loaded {
             if let t = byProject[card.project]?[card.index] { next[card.id] = t }
         }
+        // One content-free count read per visible project, not one subprocess
+        // per card. A failed project retains its last successful badges while
+        // the Plan snapshot remains usable.
+        let commentProjects = Set(loaded.map(\.project))
+        var nextCommentCounts = localCommentCounts.filter { commentProjects.contains($0.key) }
+        await withTaskGroup(of: (String, LocalCommentCountIndex?).self) { group in
+            for project in commentProjects {
+                group.addTask {
+                    (project, await LocalCommentCountIndex.load(commandemPath: path,
+                                                                project: project))
+                }
+            }
+            for await (project, index) in group {
+                if let index { nextCommentCounts[project] = index }
+            }
+        }
+        if nextCommentCounts != localCommentCounts { localCommentCounts = nextCommentCounts }
         // Change-detected assigns (the render-storm lesson): this runs on a
         // 15s poll, and an unconditional write re-rendered the whole board
         // (every column + card) even when nothing moved. @State writes do
@@ -1369,12 +1427,15 @@ private extension CommandemRoadmapBoard.Mission {
 private struct PlanTableRow: View {
     let card: CommandemRoadmapBoard.Mission
     let selected: Bool
+    let commentCount: Int
     let onSelect: () -> Void
+    let onComment: () -> Void
 
     var body: some View {
         let _ = RenderWatch.tick("PlanTableRow")
-        Button(action: onSelect) {
-            HStack(spacing: Space.sm) {
+        HStack(spacing: Space.xs) {
+            Button(action: onSelect) {
+                HStack(spacing: Space.sm) {
                 Circle().fill(statusColor(card.status)).frame(width: 7, height: 7)
                 Text(card.project).font(.callout).foregroundStyle(.secondary)
                     .frame(width: 72, alignment: .leading).lineLimit(1)
@@ -1401,12 +1462,17 @@ private struct PlanTableRow: View {
                 Text(card.due?.isEmpty == false ? shortDue(card.due!) : "—")
                     .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     .frame(width: 48, alignment: .trailing)
+                }
+                .contentShape(Rectangle())
+                .padding(.leading, Space.sm).padding(.vertical, 7)
+                .background(selected ? Color.accentColor.opacity(0.13) : Color.clear)
             }
-            .contentShape(Rectangle())
-            .padding(.horizontal, Space.sm).padding(.vertical, 7)
-            .background(selected ? Color.accentColor.opacity(0.13) : Color.clear)
+            .buttonStyle(.plain)
+            LocalCommentButton(count: commentCount, targetLabel: card.title,
+                               action: onComment)
+                .padding(.trailing, Space.sm)
         }
-        .buttonStyle(.plain)
+        .background(selected ? Color.accentColor.opacity(0.13) : Color.clear)
     }
 }
 
@@ -1551,6 +1617,8 @@ private struct BoardColumn: View {
     let cards: [CommandemRoadmapBoard.Mission]
     let tasks: [String: [RoadmapTask]]
     let working: Bool
+    let commentCount: (CommandemRoadmapBoard.Mission) -> Int
+    let onComment: (CommandemRoadmapBoard.Mission) -> Void
     let onDrop: (String) -> Void
     let onPromote: (CommandemRoadmapBoard.Mission) -> Void
     let onToggleTask: (CommandemRoadmapBoard.Mission, Int) -> Void
@@ -1574,9 +1642,15 @@ private struct BoardColumn: View {
                 LazyVStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(cards) { card in
                         BoardCard(card: card, tasks: tasks[card.id] ?? [],
+                                  commentCount: commentCount(card),
+                                  onComment: { onComment(card) },
                                   onToggleTask: { t in onToggleTask(card, t) })
                             .draggable(card.id)
                             .contextMenu {
+                                // Context-menu builders are eager in SwiftUI;
+                                // a text row avoids repeated SF Symbol a11y work.
+                                Button("Local comments") { onComment(card) }
+                                Divider()
                                 if (card.issue ?? 0) == 0 {
                                     Button { onPromote(card) } label: {
                                         Label("Promote to GitHub issue", systemImage: "arrow.up.forward.app")
@@ -1620,6 +1694,8 @@ private struct BoardCard: View {
     // The mission's checklist (empty when the mission has none) + the toggle
     // action, which shells `roadmap <p> --set N --toggle-task T` upstream.
     var tasks: [RoadmapTask] = []
+    var commentCount = 0
+    var onComment: () -> Void = {}
     var onToggleTask: (Int) -> Void = { _ in }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -1658,6 +1734,8 @@ private struct BoardCard: View {
                         .lineLimit(1).fixedSize()
                         .help("Linked to GitHub issue #\(issue)")
                 }
+                LocalCommentButton(count: commentCount, targetLabel: card.title,
+                                   action: onComment)
                 if let due = card.due, !due.isEmpty {
                     // Month-day only on the card; the tooltip carries the year,
                     // so nothing is lost by the compact form.

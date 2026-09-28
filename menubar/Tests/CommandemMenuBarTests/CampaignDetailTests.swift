@@ -76,7 +76,9 @@ final class CampaignDetailTests: XCTestCase {
         XCTAssertTrue(doc.contains("the goal"), "campaign why missing")
     }
 
-    /// Campaign comments (owner: "where are comments for campaigns"). Until
+    /// Legacy Campaign roadmap history. Native local comments have their own
+    /// durable thread and must not be conflated with these manifest entries.
+    /// Until
     /// 2026-09-07 a campaign had only `why` -- one definition-of-done string,
     /// not a thread -- while every mission under it could be annotated.
     func testCampaignCommentThreadRendersInFull() {
@@ -85,7 +87,7 @@ final class CampaignDetailTests: XCTestCase {
                                  comments: [RoadmapComment(text: "scope cut to F&F", at: "2026-09-07"),
                                             RoadmapComment(text: "second thought", at: nil)])
         let doc = RoadmapView.campaignDetailDoc(m, index: 0, missions: []).string
-        XCTAssertTrue(doc.contains("COMMENTS  (2)"), doc)
+        XCTAssertTrue(doc.contains("ROADMAP HISTORY  (2)"), doc)
         XCTAssertTrue(doc.contains("scope cut to F&F"))
         XCTAssertTrue(doc.contains("second thought"), "thread truncated: \(doc)")
     }
@@ -129,7 +131,7 @@ final class CampaignDetailTests: XCTestCase {
         let m = RoadmapCampaign(title: "Bare", why: nil, status: nil, due: nil,
                                  missions_done: nil, missions_total: nil, comments: nil)
         XCTAssertFalse(RoadmapView.campaignDetailDoc(m, index: 0, missions: []).string
-            .contains("COMMENTS"))
+            .contains("ROADMAP HISTORY"))
     }
 
     /// The decode is ADDITIVE: JSON written before the field must still parse.

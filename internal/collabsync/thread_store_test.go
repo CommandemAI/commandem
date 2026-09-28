@@ -1,6 +1,7 @@
 package collabsync
 
 import (
+	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -51,6 +52,46 @@ func TestNativeThreadsCRUDForEveryStableTargetKind(t *testing.T) {
 	info, err := os.Stat(store.Path())
 	if err != nil || info.Mode().Perm() != 0o600 {
 		t.Fatalf("store mode = %v, err=%v", info.Mode().Perm(), err)
+	}
+}
+
+func TestThreadCountsAreContentFreeDeterministicAndExcludeTombstones(t *testing.T) {
+	store := NewNativeStore(filepath.Join(t.TempDir(), "native.json"))
+	author := AuthorRef{Kind: AuthorHuman, ID: "owner"}
+	project := TargetRef{Kind: TargetProject, ProjectID: "Demo", ObjectID: "Demo"}
+	mission := TargetRef{Kind: TargetMission, ProjectID: "Demo", ObjectID: "m-1234abcd"}
+	other := TargetRef{Kind: TargetProject, ProjectID: "Other", ObjectID: "Other"}
+	if _, err := store.EnsureThread(project, VisibilityProject); err != nil {
+		t.Fatal(err)
+	}
+	comment, err := store.AddComment(mission, CommentMutation{Body: "sensitive body", Author: author})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddComment(mission, CommentMutation{Body: "kept", Author: author}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.DeleteComment(mission, comment.ID, author); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := store.AddComment(other, CommentMutation{Body: "not this project", Author: author}); err != nil {
+		t.Fatal(err)
+	}
+
+	counts, _, err := store.ThreadCounts("Demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(counts) != 2 || counts[0].Target.Kind != TargetMission || counts[0].Count != 1 ||
+		counts[1].Target.Kind != TargetProject || counts[1].Count != 0 {
+		t.Fatalf("counts = %+v", counts)
+	}
+	encoded, err := json.Marshal(counts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(encoded, []byte("sensitive")) || bytes.Contains(encoded, []byte("kept")) {
+		t.Fatalf("count projection leaked bodies: %s", encoded)
 	}
 }
 

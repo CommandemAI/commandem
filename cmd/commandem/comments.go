@@ -22,7 +22,26 @@ func cmdLocalComments(cmd *cobra.Command, args []string) int {
 	if cfg == nil {
 		return code
 	}
+	countsOnly, _ := cmd.Flags().GetBool("counts")
 	campaignID, missionID := flagString(cmd, "campaign-id"), flagString(cmd, "mission-id")
+	if countsOnly {
+		for _, name := range []string{"campaign-id", "mission-id", "add", "edit", "delete", "body", "reply-to"} {
+			if strings.TrimSpace(flagString(cmd, name)) != "" {
+				fmt.Fprintln(os.Stderr, "commandem: comments: --counts cannot be combined with a target or mutation")
+				return 2
+			}
+		}
+		ensure, _ := cmd.Flags().GetBool("ensure")
+		if ensure {
+			fmt.Fprintln(os.Stderr, "commandem: comments: --counts cannot be combined with --ensure")
+			return 2
+		}
+		counts, recovery, err := collabsync.DefaultNativeStore().ThreadCounts(cfg.Name)
+		if err != nil {
+			return reportLocalCommentError(err)
+		}
+		return emitJSON(map[string]any{"local_comment_counts": counts, "recovery": recovery})
+	}
 	if strings.TrimSpace(campaignID) != "" || strings.TrimSpace(missionID) != "" {
 		manifest, err := registry.LoadManifest(cfg.WorkingDir)
 		if err != nil {

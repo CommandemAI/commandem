@@ -15,6 +15,8 @@ struct MissionDetailSheet: View {
     let campaigns: [RoadmapCampaign]
     var project: String = ""
     var commandemPath: String? = nil
+    var localCommentCount: Int = 0
+    var onOpenLocalComments: () -> Void = {}
     var onWorkOnIt: () -> Void
     var onClose: () -> Void
 
@@ -39,6 +41,12 @@ struct MissionDetailSheet: View {
             HStack {
                 Text("Mission detail").font(.headline)
                 Spacer()
+                Button(action: onOpenLocalComments) {
+                    Label(localCommentCount == 0 ? "Comment" : "Comments \(localCommentCount)",
+                          systemImage: "text.bubble")
+                }
+                .buttonStyle(.borderless)
+                .help("Open durable local comments; no agent or tracker write")
                 Button("Work on it in chat", action: onWorkOnIt)
                     .buttonStyle(.borderless)
                 Button("Done", action: onClose)

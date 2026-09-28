@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -18,6 +19,14 @@ type ThreadView struct {
 	Comments  []CommentEntry    `json:"comments"`
 	Revisions []CommentRevision `json:"revisions,omitempty"`
 	Recovery  LoadReport        `json:"recovery,omitempty"`
+}
+
+// ThreadCount is the compact, content-free projection used by list and board
+// surfaces. Counts exclude tombstones while retaining the target's durable
+// identity, so a renamed or reordered roadmap item keeps the same badge.
+type ThreadCount struct {
+	Target TargetRef `json:"target"`
+	Count  int       `json:"count"`
 }
 
 type CommentMutation struct {
@@ -90,6 +99,50 @@ func (s *NativeStore) ReadThread(target TargetRef) (ThreadView, error) {
 		}
 	}
 	return view, nil
+}
+
+// ThreadCounts returns every canonical Project/Campaign/Mission thread for one
+// project in deterministic target order. It performs one store load for an
+// entire Roadmap/Plan paint and never returns comment bodies.
+func (s *NativeStore) ThreadCounts(projectID string) ([]ThreadCount, LoadReport, error) {
+	projectID = strings.TrimSpace(projectID)
+	if projectID == "" {
+		return nil, LoadReport{}, fmt.Errorf("project id is required")
+	}
+	state, recovery, err := s.Load()
+	if err != nil {
+		return nil, recovery, err
+	}
+	counts := make(map[string]int)
+	targets := make(map[string]TargetRef)
+	for _, thread := range state.Threads {
+		if thread.Target.ProjectID != projectID {
+			continue
+		}
+		if err := ValidateStableTargetIdentity(thread.Target); err != nil {
+			return nil, recovery, fmt.Errorf("thread %q: %w", thread.ID, err)
+		}
+		targets[thread.ID] = thread.Target
+	}
+	for _, comment := range state.Comments {
+		if comment.Tombstone {
+			continue
+		}
+		if _, ok := targets[comment.ThreadID]; ok {
+			counts[comment.ThreadID]++
+		}
+	}
+	result := make([]ThreadCount, 0, len(targets))
+	for threadID, target := range targets {
+		result = append(result, ThreadCount{Target: target, Count: counts[threadID]})
+	}
+	sort.Slice(result, func(i, j int) bool {
+		if result[i].Target.Kind != result[j].Target.Kind {
+			return result[i].Target.Kind < result[j].Target.Kind
+		}
+		return result[i].Target.ObjectID < result[j].Target.ObjectID
+	})
+	return result, recovery, nil
 }
 
 // EnsureThread creates the canonical empty thread if absent. It never imports,

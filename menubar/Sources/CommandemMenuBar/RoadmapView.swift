@@ -339,7 +339,8 @@ extension RoadmapView {
     /// attributes, so the editor gets richer WITHOUT getting heavier: the
     /// inversion the chat renderer proved and the glance inherited.
     static func editorDoc(missions: [RoadmapMission], order: [Int], selected: Int?,
-                          style: EditorDocStyle = .init()) -> NSAttributedString {
+                          style: EditorDocStyle = .init(),
+                          localCommentCounts: [String: Int] = [:]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: style.bodySize)
         let small = NSFont.systemFont(ofSize: style.bodySize - 2)
@@ -401,9 +402,14 @@ extension RoadmapView {
             out.append(run("   \u{270E}", small, .tertiaryLabelColor, link: glanceLink("mission", idx)))
             out.append(run("  \u{2191}", small, .tertiaryLabelColor, link: glanceLink("up", idx)))
             out.append(run("  \u{2193}", small, .tertiaryLabelColor, link: glanceLink("down", idx)))
-            out.append(run("  \u{1F4AC}", small, .tertiaryLabelColor,
+            if let id = mission.stableID {
+                let count = localCommentCounts["mission:\(id)"] ?? 0
+                out.append(run("  Comments \(count)", small, .controlAccentColor,
+                               link: glanceLink("localcommentmission", idx)))
+            }
+            out.append(run("  Chat", small, .tertiaryLabelColor,
                            link: glanceLink("chat", idx)))
-            out.append(run("  \u{2197}", small, .tertiaryLabelColor,
+            out.append(run("  Tracker\u{2197}", small, .tertiaryLabelColor,
                            link: glanceLink("promote", idx)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
                            link: glanceLink("rmmission", idx)))
@@ -584,7 +590,7 @@ extension RoadmapView {
 
         let comments = p.comments ?? []
         if !comments.isEmpty {
-            out.append(line("COMMENTS  (\(comments.count))",
+            out.append(line("ROADMAP HISTORY  (\(comments.count))",
                             .systemFont(ofSize: 9, weight: .semibold),
                             .tertiaryLabelColor, before: 12, after: 4))
             out.append(NSAttributedString(string: "\n"))
@@ -688,7 +694,7 @@ extension RoadmapView {
         // The campaign's own comment thread, above its missions: it is commentary
         // on the GOAL, not on any one mission under it.
         if let cs = m.comments, !cs.isEmpty {
-            out.append(line("COMMENTS  (\(cs.count))",
+            out.append(line("ROADMAP HISTORY  (\(cs.count))",
                             .systemFont(ofSize: 9, weight: .semibold),
                             .tertiaryLabelColor, before: 12, after: 4))
             out.append(NSAttributedString(string: "\n"))
@@ -1332,6 +1338,8 @@ struct RoadmapView: View {
     /// The mission whose DETAIL sheet is open. Same Identifiable-wrapper pattern
     /// as detailCampaign -- nil means closed.
     @State private var detailMission: MissionRef?
+    @State private var localCommentTarget: LocalCommentTarget?
+    @State private var localCommentCounts = LocalCommentCountIndex()
 
     @State private var health: HealthSummary?
     @State private var suggestion: String?
@@ -1428,6 +1436,12 @@ struct RoadmapView: View {
         .sheet(isPresented: $showingPlanningSync) {
             PlanningSyncPanel(commandemPath: model.commandemPath ?? "")
         }
+        .sheet(item: $localCommentTarget) { target in
+            LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
+                localCommentCounts.counts[target.countKey] = count
+                dataGen &+= 1
+            }
+        }
         .task(id: project) {
             let request = beginProject(project)
             if let preview {
@@ -1448,6 +1462,7 @@ struct RoadmapView: View {
             // data. Reset the transient per-project drafts here so they don't
             // carry over from the previous project (what .id gave for free).
             await reload(useCache: true, request: request)
+            await reloadLocalCommentCounts()
         }
     }
 
@@ -1463,12 +1478,16 @@ struct RoadmapView: View {
             .buttonStyle(.borderless)
             .help("AI: prioritized next steps from the missions + engineering health")
             .disabled(suggesting || loading || noManifest)
+            LocalCommentButton(count: localCommentCounts[projectCommentTarget],
+                               targetLabel: project) {
+                localCommentTarget = projectCommentTarget
+            }
             rowActionButton("Planning Sync", "arrow.triangle.2.circlepath") {
                 showingPlanningSync = true
             }
             rowActionButton("Reload", "arrow.clockwise") {
                 Self.roadmapCache.invalidate(project); Self.healthCache.invalidate(project)
-                Task { await reload() }
+                Task { await reload(); await reloadLocalCommentCounts() }
             }
             if let onClose {
                 rowActionButton("Hide the roadmap pane", "xmark.circle.fill") { onClose() }
@@ -1650,7 +1669,8 @@ struct RoadmapView: View {
                                       key: Self.genKey(dataGen, 1, 0)) {
                         Self.campaignsDoc(campaigns: campaigns,
                                            display: campaignDisplay,
-                                           missions: missions)
+                                           missions: missions,
+                                           localCommentCounts: localCommentCounts.counts)
                     },
                     onLink: { url in
                         guard url.scheme == "commandem" else { return false }
@@ -1665,6 +1685,8 @@ struct RoadmapView: View {
                             if a < campaigns.count { sendToChat(campaignPrompt(campaigns[a])) }
                         case "mdetail":
                             if a < campaigns.count { detailCampaign = CampaignRef(index: a) }
+                        case "localcommentcampaign":
+                            openLocalComments(kind: .campaign, index: a)
                         case "mrm":
                             pendingDeleteCampaign = a
                         case "mission", "phase": // legacy deep-link host
@@ -1702,6 +1724,12 @@ struct RoadmapView: View {
                     campaigns: campaigns,
                     project: project,
                     commandemPath: model.commandemPath,
+                    localCommentCount: missionCommentTarget(ref.index).map { localCommentCounts[$0] } ?? 0,
+                    onOpenLocalComments: {
+                        let target = missionCommentTarget(ref.index)
+                        detailMission = nil
+                        DispatchQueue.main.async { localCommentTarget = target }
+                    },
                     onWorkOnIt: { detailMission = nil; sendToChat(missionPrompt(ref.index)) },
                     onClose: { detailMission = nil })
             }
@@ -1710,6 +1738,12 @@ struct RoadmapView: View {
                     campaign: campaigns[min(ref.index, max(0, campaigns.count - 1))],
                     index: ref.index,
                     missions: missions,
+                    localCommentCount: campaignCommentTarget(ref.index).map { localCommentCounts[$0] } ?? 0,
+                    onOpenLocalComments: {
+                        let target = campaignCommentTarget(ref.index)
+                        detailCampaign = nil
+                        DispatchQueue.main.async { localCommentTarget = target }
+                    },
                     onSaveWhy: { why in Task { await setCampaignWhy(ref.index, why) } },
                     onOpenMission: { i in
                         detailCampaign = nil
@@ -1856,7 +1890,8 @@ struct RoadmapView: View {
     /// What stays a VIEW is what genuinely needs to be one: the "Add a
     /// campaign" field, because you type into it.
     static func campaignsDoc(campaigns: [RoadmapCampaign], display: [Int],
-                              missions: [RoadmapMission]) -> NSAttributedString {
+                              missions: [RoadmapMission],
+                              localCommentCounts: [String: Int] = [:]) -> NSAttributedString {
         let out = NSMutableAttributedString()
         let small = NSFont.systemFont(ofSize: 10)
 
@@ -1902,7 +1937,12 @@ struct RoadmapView: View {
                 out.append(run("  \u{1F5E8} \(cs.count)", small, .tertiaryLabelColor,
                                link: glanceLink("mdetail", mi)))
             }
-            out.append(run("  \u{1F4AC}", small, .tertiaryLabelColor,
+            if let id = m.stableID {
+                let count = localCommentCounts["campaign:\(id)"] ?? 0
+                out.append(run("  Comments \(count)", small, .controlAccentColor,
+                               link: glanceLink("localcommentcampaign", mi)))
+            }
+            out.append(run("  Chat", small, .tertiaryLabelColor,
                            link: glanceLink("mchat", mi)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor,
                            link: glanceLink("mrm", mi)))
@@ -2737,7 +2777,8 @@ struct RoadmapView: View {
                 key: Self.editorKey(generation: dataGen,
                                     selected: selectedOpen, slot: slot,
                                     count: order.count)) {
-                Self.editorDoc(missions: missions, order: order, selected: selectedOpen)
+                Self.editorDoc(missions: missions, order: order, selected: selectedOpen,
+                               localCommentCounts: localCommentCounts.counts)
             },
             onLink: { url in
                 guard url.scheme == "commandem" else { return false }
@@ -2769,6 +2810,8 @@ struct RoadmapView: View {
                     // like it had lost them. Link runs are attributes, so
                     // putting them back costs no layout at all.
                     sendToChat(missionPrompt(a))
+                case "localcommentmission":
+                    openLocalComments(kind: .mission, index: a)
                 case "promote":
                     // `roadmap --promote N` exists in the CLI and had no UI at
                     // all -- an adversarial-audit gap, not a regression.
@@ -2988,8 +3031,9 @@ struct RoadmapView: View {
             }
             Spacer(minLength: 4)
 
-            // Comment-count badge: which missions carry discussion, at a glance,
-            // without expanding the row (owner: "handle comments and done items").
+            // Legacy roadmap-history badge. This is deliberately not presented
+            // as the native local-comment count beside it: these entries are
+            // embedded in commandem.toml and remain a distinct migration source.
             if let cs = idx < missions.count ? missions[idx].comments : nil, !cs.isEmpty {
                 HStack(spacing: 2) {
                     Image(systemName: "text.bubble.fill")
@@ -2999,7 +3043,12 @@ struct RoadmapView: View {
                 .foregroundStyle(.tint)
                 .padding(.horizontal, 4).padding(.vertical, 1)
                 .background(Color.accentColor.opacity(0.14), in: Capsule())
-                .help("\(cs.count) comment\(cs.count == 1 ? "" : "s") — open the mission to read/add")
+                .help("\(cs.count) roadmap-history entr\(cs.count == 1 ? "y" : "ies") — open the mission to read/add")
+            }
+            if let target = missionCommentTarget(idx) {
+                LocalCommentButton(count: localCommentCounts[target], targetLabel: target.title) {
+                    localCommentTarget = target
+                }
             }
             supportsChip(idx)
             dueChipControl(idx)
@@ -3195,15 +3244,16 @@ struct RoadmapView: View {
         Binding(get: { taskDrafts[idx] ?? "" }, set: { taskDrafts[idx] = $0 })
     }
 
-    // The per-mission COMMENT thread (owner: "what about comments for them" --
-    // done missions). Only the SELECTED mission mounts a row, so this lays out for
+    // The legacy per-mission roadmap history stored in commandem.toml. Native
+    // local comments use LocalCommentThreadSheet and are intentionally separate.
+    // Only the SELECTED mission mounts a row, so this lays out for
     // at most one mission at a time -- the bounded case the row-cost doctrine
     // allows. Each edit shells `roadmap --set N --add-comment/--rm-comment`.
     @ViewBuilder private func commentList(_ idx: Int) -> some View {
         let comments = missions[idx].comments ?? []
         VStack(alignment: .leading, spacing: 3) {
             if !comments.isEmpty {
-                Text("Comments").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text("Roadmap history").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 // Cap the painted count; a mission with a long thread shows the
                 // most recent, oldest elided (a read cap, like the note cap).
                 let cap = 12
@@ -3230,7 +3280,7 @@ struct RoadmapView: View {
                     }
                 }
             }
-            ClickToAddField(placeholder: "Add comment…", text: commentDraftBinding(idx),
+            ClickToAddField(placeholder: "Add roadmap history…", text: commentDraftBinding(idx),
                             disabled: busy) { Task { await addComment(idx) } }
         }
         .padding(.leading, Space.xl)
@@ -3366,6 +3416,41 @@ struct RoadmapView: View {
 
     // MARK: CLI
 
+    private var projectCommentTarget: LocalCommentTarget {
+        LocalCommentTarget(kind: .project, project: project, objectID: project, title: project)
+    }
+
+    private func campaignCommentTarget(_ index: Int) -> LocalCommentTarget? {
+        guard campaigns.indices.contains(index), let id = campaigns[index].stableID else { return nil }
+        return LocalCommentTarget(kind: .campaign, project: project, objectID: id,
+                                  title: campaigns[index].title)
+    }
+
+    private func missionCommentTarget(_ index: Int) -> LocalCommentTarget? {
+        guard missions.indices.contains(index), let id = missions[index].stableID else { return nil }
+        return LocalCommentTarget(kind: .mission, project: project, objectID: id,
+                                  title: missions[index].title)
+    }
+
+    private func openLocalComments(kind: LocalCommentTarget.Kind, index: Int) {
+        switch kind {
+        case .project: localCommentTarget = projectCommentTarget
+        case .campaign: localCommentTarget = campaignCommentTarget(index)
+        case .mission: localCommentTarget = missionCommentTarget(index)
+        }
+    }
+
+    private func reloadLocalCommentCounts() async {
+        guard preview == nil,
+              let next = await LocalCommentCountIndex.load(commandemPath: model.commandemPath,
+                                                            project: project)
+        else { return }
+        if next != localCommentCounts {
+            localCommentCounts = next
+            dataGen &+= 1
+        }
+    }
+
     private func run(_ args: [String]) async -> CommandemExec.Result {
         await CommandemExec.capture(commandemPath: model.commandemPath, args)
     }
@@ -3495,6 +3580,8 @@ struct RoadmapView: View {
         duePickerFor = nil
         detailMission = nil
         detailCampaign = nil
+        localCommentTarget = nil
+        localCommentCounts = LocalCommentCountIndex()
         pendingDeleteMission = nil
         pendingPromoteMission = nil
         pendingDeleteCampaign = nil
@@ -3848,6 +3935,9 @@ struct CampaignRef: Identifiable, Hashable {
 }
 
 struct RoadmapCampaign: Codable, Hashable {
+    /// Durable identity from the manifest. Titles and array positions are not
+    /// local-comment thread keys.
+    var stableID: String? = nil
     var design: String?
     var design_resolved: String?
     var design_status: String?
@@ -3870,6 +3960,7 @@ struct RoadmapCampaign: Codable, Hashable {
 
 extension RoadmapCampaign {
     private enum CodingKeys: String, CodingKey {
+        case stableID = "id"
         case design, design_resolved, design_status, design_body, design_truncated
         case title, why, status, due, missions_done, missions_total
         case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total", comments
@@ -3877,6 +3968,7 @@ extension RoadmapCampaign {
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        stableID = try c.decodeIfPresent(String.self, forKey: .stableID)
         design = try c.decodeIfPresent(String.self, forKey: .design)
         design_resolved = try c.decodeIfPresent(String.self, forKey: .design_resolved)
         design_status = try c.decodeIfPresent(String.self, forKey: .design_status)
@@ -3895,6 +3987,7 @@ extension RoadmapCampaign {
 
     func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encodeIfPresent(stableID, forKey: .stableID)
         try c.encodeIfPresent(design, forKey: .design)
         try c.encodeIfPresent(design_resolved, forKey: .design_resolved)
         try c.encodeIfPresent(design_status, forKey: .design_status)

@@ -55,6 +55,7 @@ Comment on a durable local target thread, or on a legacy activity-feed event.
 | `--add` | With `thread`: add a local comment with this body. |
 | `--body` | Replacement body for `thread --edit`. |
 | `--campaign-id` | With `thread`: target a durable c-xxxxxxxx Campaign id. |
+| `--counts` | With `thread <project>`: emit content-free Project/Campaign/Mission comment counts in one read. |
 | `--delete` | With `thread`: tombstone this stable local comment id. |
 | `--edit` | With `thread`: edit this stable local comment id; requires --body. |
 | `--ensure` | With `thread`: create the empty canonical thread if absent. |
@@ -1997,4 +1998,3 @@ Print the build-stamped version; --check notifies if newer.
 |---|---|
 | `--check` | Check GitHub for a newer release (notify only). |
 | `--json` | Emit machine-readable JSON. |
-
