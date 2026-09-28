@@ -11,7 +11,7 @@ leak into a published index). This script then:
      unless a name shadows a builtin (skipped). This is the community half of
      the searchable gallery: contributors PR a .md file, it shows up here.
   3. Rewrites dist/recipes.json (the served fetch-fallback) with the merged set.
-  4. Inlines that data into the self-contained pages (no server, no deps):
+  4. Inlines that data into the self-contained catalog pages (no server, no deps):
        index.html      landing (no recipe data; the token-replace is a no-op)
        gallery.html    searchable recipe gallery
      Source and dist filenames match, so cross-page links work in both layouts.
@@ -231,7 +231,10 @@ registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
                 or os.environ.get("POLARIS_RECIPE_REGISTRY")
                 or "/api/registry").strip().rstrip("/")
 
-for name in ["index.html", "gallery.html", "storefront.html", "playground.html"]:
+for name in [
+    "index.html", "gallery.html", "storefront.html", "playground.html",
+    "privacy.html", "security.html", "404.html",
+]:
     src = root / "gallery" / name
     if not src.is_file():
         continue
@@ -242,7 +245,7 @@ for name in ["index.html", "gallery.html", "storefront.html", "playground.html"]
     (root / "dist" / name).write_text(out)
     print("wrote dist/" + name)
 
-# Copy the landing's GUI screenshots (committed 2x snapshot renders -- fixture
+# Copy the landing's GUI screenshots (committed snapshot renders -- fixture
 # data, no secrets; regenerate with POLARIS_SNAPSHOT_SCALE=2 make snapshots then
 # refresh gallery/shots/). Local assets keep the page self-contained -- no CDN.
 import shutil
@@ -263,11 +266,12 @@ if shots_src.is_dir():
         n += 1
     print("copied %d screenshot(s) to dist/shots/" % n)
 
-# Copy _redirects (Cloudflare Pages): explicit 301s for removed pages.
-_red = root / "gallery" / "_redirects"
-if _red.is_file():
-    shutil.copy2(_red, root / "dist" / "_redirects")
-    print("copied _redirects to dist/")
+# Copy Cloudflare Pages routing and response-header contracts.
+for _name in ("_redirects", "_headers"):
+    _src = root / "gallery" / _name
+    if _src.is_file():
+        shutil.copy2(_src, root / "dist" / _name)
+        print("copied %s to dist/" % _name)
 
 # Copy the favicon (the command-hub brand mark) into dist/.
 fav = root / "gallery" / "favicon.svg"
