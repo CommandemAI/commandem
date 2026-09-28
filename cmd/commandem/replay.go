@@ -660,6 +660,9 @@ func interactionReplayDetail(event interactionevents.Event) map[string]any {
 	add("device_id", event.DeviceID)
 	add("notification_id", event.NotificationID)
 	add("mission_ref", event.MissionRef)
+	add("suggestion_id", event.SuggestionID)
+	add("impression_id", event.ImpressionID)
+	add("evidence_id", event.EvidenceID)
 	add("provider", event.Provider)
 	add("account_id", event.AccountID)
 	add("model", event.Model)
@@ -667,6 +670,14 @@ func interactionReplayDetail(event interactionevents.Event) map[string]any {
 	add("requested_effort", event.RequestedEffort)
 	add("surface", event.Surface)
 	add("source", event.Source)
+	add("privacy_mode", event.PrivacyMode)
+	add("suggestion_family", event.SuggestionKind)
+	add("generation_path", event.GenerationPath)
+	add("cache_state", event.CacheState)
+	add("scorer", event.Scorer)
+	add("scorer_version", event.ScorerVersion)
+	add("edit_distance_bucket", event.EditBucket)
+	add("rating", event.Rating)
 	add("size_bucket", event.SizeBucket)
 	add("output_bucket", event.OutputBucket)
 	if event.ElapsedMS > 0 {
@@ -679,6 +690,22 @@ func interactionReplayDetail(event interactionevents.Event) map[string]any {
 		if value > 0 {
 			detail[key] = value
 		}
+	}
+	for key, value := range map[string]int{"rank": event.Rank, "candidate_count": event.CandidateCount} {
+		if value > 0 {
+			detail[key] = value
+		}
+	}
+	for key, value := range map[string]int64{"input_tokens": event.InputTokens, "output_tokens": event.OutputTokens, "cost_micros": event.CostMicros} {
+		if value > 0 {
+			detail[key] = value
+		}
+	}
+	if event.TokensKnown {
+		detail["tokens_known"] = true
+	}
+	if event.CostKnown {
+		detail["cost_known"] = true
 	}
 	return detail
 }
