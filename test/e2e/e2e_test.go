@@ -1817,12 +1817,19 @@ func TestSessionsAndStats(t *testing.T) {
 			MinimumLabels int `json:"minimum_labels"`
 		} `json:"corpus"`
 		Candidates []json.RawMessage `json:"candidates"`
+		ReviewPack struct {
+			ID              string `json:"id"`
+			FeatureRevision string `json:"feature_revision"`
+			CandidateCount  int    `json:"candidate_count"`
+		} `json:"review_pack"`
 	}
 	if err := json.Unmarshal([]byte(queueOut), &queue); err != nil {
 		t.Fatalf("sessions --label-queue returned invalid JSON: %v\n%s", err, queueOut)
 	}
-	if queue.Corpus.MinimumLabels != sessiongraph.MinimumTrainingLabels || queue.Candidates == nil {
-		t.Fatalf("sessions --label-queue contract missing corpus/candidates: %s", queueOut)
+	if queue.Corpus.MinimumLabels != sessiongraph.MinimumTrainingLabels || queue.Candidates == nil ||
+		queue.ReviewPack.ID == "" || queue.ReviewPack.FeatureRevision != sessiongraph.CurrentLinkFeatureRevision ||
+		queue.ReviewPack.CandidateCount != len(queue.Candidates) {
+		t.Fatalf("sessions --label-queue contract missing corpus/candidates/review pack: %s", queueOut)
 	}
 	if out, _, code := c.run("stats", "alpha"); code != 0 || !strings.Contains(out, "alpha") {
 		t.Errorf("stats exit %d:\n%s", code, out)

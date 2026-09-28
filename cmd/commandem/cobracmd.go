@@ -865,7 +865,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("same-model", false, "With --label: pair records the same historical model.")
 				fs.Bool("cross-provider", false, "With --label: pair comes from different providers; with --label-queue: show only cross-provider pairs.")
 				fs.Bool("label-queue", false, "Show a diverse Matrix feedback queue; use -n to limit candidates.")
-				fs.String("label-batch", "", "With --graph: atomically record a JSON array of {from,to,label} queue judgments.")
+				fs.String("label-batch", "", "With --graph: atomically record a JSON judgment array, or a revision-bound review-pack submission.")
 				fs.Bool("train-links", false, "Train and activate the local Matrix link scorer only if held-out metrics beat baseline.")
 				fs.String("export-links", "", "Export the frozen local Matrix training dataset to this JSON path.")
 				fs.Bool("learning-status", false, "Show local Matrix feedback/model status and held-out metrics.")

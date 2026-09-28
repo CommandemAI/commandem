@@ -198,6 +198,36 @@ func TestBuildLabelQueueIsDeterministicDiverseAndExcludesCardem(t *testing.T) {
 	}
 }
 
+func TestLabelReviewPackIdentityBindsDisplayedEvidence(t *testing.T) {
+	g := Graph{Nodes: []Node{
+		{ID: "a", Project: "Alpha", Source: "claude", Title: "Audit objective"},
+		{ID: "b", Project: "Beta", Source: "codex", Title: "Audit evidence"},
+		{ID: "cardem", Project: "Cardem", Source: "gemini", Title: "Reserved transfer"},
+	}, Edges: []Edge{
+		{Parent: "b", Child: "a", Kind: "similar", Weight: .51},
+		{Parent: "a", Child: "b", Kind: "similar", Weight: .51}, // reverse duplicate
+		{Parent: "a", Child: "cardem", Kind: "similar", Weight: .49},
+	}}
+	candidates := BuildLabelQueue(g, nil, DefaultLabelReviewPackSize)
+	if len(candidates) != 1 {
+		t.Fatalf("review candidates = %+v", candidates)
+	}
+	if candidates[0].ID == "" {
+		t.Fatal("candidate identity is empty")
+	}
+	first := NewLabelReviewPack(candidates, false)
+	second := NewLabelReviewPack(BuildLabelQueue(g, nil, DefaultLabelReviewPackSize), false)
+	if first != second || first.FeatureRevision != CurrentLinkFeatureRevision {
+		t.Fatalf("review pack is not stable: first=%+v second=%+v", first, second)
+	}
+	changed := append([]LabelCandidate(nil), candidates...)
+	changed[0].FromTitle = "Different objective"
+	changed[0].ID = labelCandidateID(changed[0])
+	if changed[0].ID == candidates[0].ID || NewLabelReviewPack(changed, false).ID == first.ID {
+		t.Fatal("displayed-evidence change did not stale candidate and pack identities")
+	}
+}
+
 func TestCrossProviderQueueUsesMeasuredReviewPairsWithoutCreatingEdges(t *testing.T) {
 	data := []SessionData{
 		{ID: "a", Project: "Alpha", Source: "claude", Summary: "ocean telescope copper", Title: "Ocean"},
