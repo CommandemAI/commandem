@@ -219,6 +219,31 @@ Relationship labels and retrieval outcomes remain separate:
   session relatedness.
 - Dismissal alone is not a negative label.
 
+### Delivered-bridge outcome contract (Task 6 foundation)
+
+`commandem transition feedback` records a `useful`, `distracting`, or `stale`
+rating only against a request-boundary context manifest that contains a
+complete transition revision tuple and at least one `delivered` Matrix entry.
+A prospective review contains `selected`/`considered` entries and no runtime
+identity, so it fails closed. An optional candidate rating must name an exact
+entry delivered by that manifest. Dismissal and the relationship vocabulary
+(`related`/`unrelated`) are invalid outcome values.
+
+The bounded 0600 `matrix_bridge_feedback.jsonl` ledger contains only stable
+transition, payload, manifest, project, provider/Profile, turn, candidate, and
+outcome provenance. It contains no transcript or suggestion text. Re-rating
+the same transition/candidate appends a new event while the status projection
+uses the newest rating. `transition feedback-status` reports both append-only
+event count and effective rating count and explicitly identifies relationship
+training as separate. The implementation does not import or write
+`sessiongraph` feedback, so a bridge outcome cannot alter the 120-label model
+gate by construction.
+
+This foundation does not claim live collection yet: Task 5 must first persist
+the reviewed bridge as delivered at fresh-session startup, and the app must
+then expose the three outcome choices. Until those land, the CLI correctly
+rejects Task 4 preview/review artifacts as not delivered.
+
 ## Chat suggestions and measurement
 
 Matrix should improve the choices offered around a transition, not only the
