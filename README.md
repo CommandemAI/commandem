@@ -1,21 +1,23 @@
 # Commandem
 
-**The sovereign agentic-orchestration layer for power developers.** Mission
-control for running coding agents across all your repos, agents, and machines.
+**The local-first orchestration layer for coding agents.** Plan work across
+projects, route it to the right provider and account, monitor every run, and
+verify results with gates and receipts.
 
 You don't work in one repo or with one agent. Each project has its own failing
 checks, open PRs, sessions, permissions, and unattended work. Provider tools now
 offer parallel agents, worktrees, hooks, and remote control. Commandem is the
-provider-neutral layer above them: one surface that tells you what needs you
+provider-neutral control plane above them: one surface that tells you what needs you
 across every project, dispatches the chosen agent per project, and records why
 each unattended run passed, stopped, or needs attention.
 
 <!-- TODO(launch): replace with docs/demo.gif (the 60s autopilot demo) -->
 ![Command Center: the fleet's live state in one pane -- running and queued agent runs, pending tool approvals you can allow or deny inline, open chats, and the cross-project git rollup](docs/img/command-center.png)
 
-> Not another coding agent. The command center that runs them — across all your
-> projects at once. Frontier models, your machine, your subscription: no hosted
-> backend, no lock-in, never root.
+> Not another coding agent. The command center for planning, dispatching,
+> monitoring, and proving their work across all your projects. Frontier models,
+> your machine, your subscription: no Commandem cloud account, no lock-in,
+> never root.
 
 **Four parts of Commandem's combined contract:**
 
@@ -49,7 +51,7 @@ ask Commandem "how did I fix this before?"
 ## Honest scope
 
 Commandem is for people juggling **many** projects and agents at once — a
-power-user command center, not a single-repo coding tool. Use Claude Code /
+power-user command center and orchestration layer, not a single-repo coding tool. Use Claude Code /
 Cursor / aider for the actual coding; Commandem *orchestrates* them. The CLI runs
 anywhere Go does; the native menubar app is macOS-only today. It's **v0.x** —
 early but real, and the tool I use daily.
