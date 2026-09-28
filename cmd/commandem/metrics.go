@@ -11,6 +11,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/planningoutcomes"
+	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -24,18 +25,20 @@ func interactionJournalPaths() []string {
 
 func cmdMetrics(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem metrics [--family FAMILY] [--json]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem metrics [--family FAMILY] [--json|--export PATH]")
 		return 2
 	}
 	family, _ := cmd.Flags().GetString("family")
 	planningProject, _ := cmd.Flags().GetString("planning")
 	week, _ := cmd.Flags().GetString("week")
+	exportPath, _ := cmd.Flags().GetString("export")
+	asJSON, _ := cmd.Flags().GetBool("json")
 	if planningProject != "" {
-		if family != "" {
-			fmt.Fprintln(os.Stderr, "commandem: --planning and --family are mutually exclusive")
+		if family != "" || exportPath != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --planning is mutually exclusive with --family and --export")
 			return 2
 		}
-		return cmdPlanningOutcomes(planningProject, week, flagBool(cmd, "json"))
+		return cmdPlanningOutcomes(planningProject, week, asJSON)
 	}
 	if family != "" {
 		known := false
@@ -50,8 +53,35 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			return 2
 		}
 	}
+	if exportPath != "" {
+		if asJSON {
+			fmt.Fprintln(os.Stderr, "commandem: --json and --export are mutually exclusive")
+			return 2
+		}
+		if exportPath == "-" {
+			fmt.Fprintln(os.Stderr, "commandem: --export requires a file path so mode 0600 can be enforced")
+			return 2
+		}
+		maxEvents, _ := cmd.Flags().GetInt("max-events")
+		bundle, err := interactionevents.BuildDiagnosticBundle(interactionJournalPaths(), time.Now(), family, maxEvents)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: metrics export:", err)
+			return 2
+		}
+		b, err := json.MarshalIndent(bundle, "", "  ")
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: metrics export:", err)
+			return 1
+		}
+		b = append(b, '\n')
+		if err := store.WriteAtomic(exportPath, b, 0o600); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: metrics export:", err)
+			return 1
+		}
+		fmt.Printf("commandem: wrote %d redacted interaction event(s) to %s (%d omitted by export cap)\n", len(bundle.Events), exportPath, bundle.OmittedEvents)
+		return 0
+	}
 	report := interactionevents.BuildReport(interactionJournalPaths(), time.Now(), family)
-	asJSON, _ := cmd.Flags().GetBool("json")
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
@@ -61,7 +91,7 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 		}
 		return 0
 	}
-	fmt.Printf("Interactive evidence · %d unique events · %d invalid · %d duplicate rows\n", report.UniqueEvents, report.InvalidRows, report.DuplicateRows)
+	fmt.Printf("Interactive evidence · %d unique events · %d invalid · %d duplicate · %d expired · %d volume-omitted rows\n", report.UniqueEvents, report.InvalidRows, report.DuplicateRows, report.ExpiredRows, report.TruncatedRows)
 	fmt.Println("Privacy: " + report.Privacy)
 	for _, coverage := range report.Coverage {
 		detail := coverage.Status

@@ -126,6 +126,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
 /// on the caller, so observation cannot delay chat or change its behavior.
 enum InteractionEventJournal {
     static let maxBytes = 1024 * 1024
+    static let retentionSeconds: TimeInterval = 30 * 24 * 60 * 60
     nonisolated(unsafe) static var pathOverride: URL?
     private static let queue = DispatchQueue(label: "commandem.interaction-events", qos: .utility)
     nonisolated(unsafe) private static var seenByPath: [String: Set<String>] = [:]
@@ -216,8 +217,13 @@ enum InteractionEventJournal {
             var keys = Set<String>()
             var rewritten: [String] = []
             var scrubbed = false
+            let cutoff = Date().addingTimeInterval(-retentionSeconds)
             for raw in existing.split(separator: "\n") {
                 if var row = try? JSONDecoder().decode(InteractionEventRecord.self, from: Data(raw.utf8)) {
+                    if let observed = Self.date(row.observed_at), observed < cutoff {
+                        scrubbed = true
+                        continue
+                    }
                     let prior = row.account_id
                     if row.account_id_kind != "hmac-sha256-v1" {
                         row.account_id = pseudonym(account: prior, target: target)
@@ -254,5 +260,11 @@ enum InteractionEventJournal {
             try? data.write(to: target)
         }
         try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+    }
+
+    private static func date(_ value: String) -> Date? {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter.date(from: value)
     }
 }

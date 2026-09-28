@@ -9299,6 +9299,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Project interaction evidence into Replay and redacted diagnostic export; pass privacy, corruption, retention, and volume gates"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 Slice 1 implemented in the Codex workbench. Trigger: the audit found no durable schema or honest coverage view for interactive paths. Change: added a fixed-field InteractionEvent contract with no free-form content map, categorical token validation, Incognito no-write behavior, 0600 capped producer-local journals, projection-time idempotence, corruption/duplicate accounting, and commandem metrics [--family] [--json]. The report names all expected families and renders missing producers as no_data; source keys are filenames rather than local paths. Evidence: package privacy/cap/dedup/corruption/coverage tests pass; the real CLI reports all eight families honestly; go test ./..., go vet ./..., and go build ./... pass. Coordination: Claude was messaged through Commandem A2A for Mission 571-safe chat hook points; no chat lifecycle file was touched in this slice. Confidence: high for the schema/writer/report contract; zero product lifecycle writers are claimed yet, so all live families correctly remain no_data."
@@ -9331,6 +9332,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 gate note for Task 5: one go test -race ./... attempt run concurrently with go test ./... hit internal/agents TestNativeAPIProviderToolLoopsUseSharedApprovalBoundary during TempDir cleanup (directory not empty); no planningoutcomes assertion failed. The convicted test then passed alone under -race, followed by a full standalone go test -race ./... pass. This is recorded as an unrelated concurrency-sensitive test observation, not evidence against the outcomes projector."
     at = "2026-09-28T03:19:50Z"
+
+  [[mission.comment]]
+    text = "2026-09-28 Task 6 complete. Trigger/evidence: Replay already exact-joined content-free interaction rows, but export was absent and readers had no enforced age/byte limits. Mechanism/change: one shared bounded corpus now applies 30-day, 20,000-row, and 8 MiB/source limits with cross-producer dedup and explicit exclusions; metrics --export writes a 0600 bundle with per-export HMAC join identities and secret-category redaction; Go/macOS producers prune expired decodable rows on append. Effect/gates: content canary, corruption, retention, 21,000-row volume, exact Replay join, private export, focused race, vet, native/Linux build, e2e, and 1,786 Swift tests passed. Confidence: these prove local Replay/export behavior only; Experiments filtering and release cohorts remain unclaimed. Full Go had one unrelated internal/agents TempDir cleanup race; the exact test passed 5/5 on rerun."
+    at = "2026-09-28T04:02:47Z"
 
 [[mission]]
   id = "m-3049b987"

@@ -584,60 +584,59 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 func projectInteractionEvents(out *replaySnapshot, paths []string, capturedAt time.Time) {
 	started := time.Now()
 	selected := 0
-	invalid, duplicates := 0, 0
 	runSession := strings.TrimSpace(out.Run.SessionID)
 	if runSession == "" && out.Receipt != nil {
 		runSession = strings.TrimSpace(out.Receipt.SessionID)
 	}
-	for _, path := range paths {
-		events, stats := interactionevents.Read(path)
-		invalid += stats.Invalid
-		duplicates += stats.Duplicates
-		for _, event := range events {
-			byRun := event.RunID != "" && event.RunID == out.Run.RunID
-			bySession := runSession != "" && event.SessionID == runSession
-			if !byRun && !bySession {
-				continue
-			}
-			if event.ProjectID != "" && event.ProjectID != out.Run.Project {
-				continue
-			}
-			if event.Provider != "" && out.Run.Agent != "" && !strings.EqualFold(event.Provider, out.Run.Agent) {
-				continue
-			}
-			if event.AccountID != "" && out.Run.Account != "" && event.AccountID != out.Run.Account {
-				accountID, err := interactionevents.PseudonymizeAccount(out.Run.Account)
-				if err != nil || event.AccountID != accountID {
-					continue
-				}
-			}
-			detail := interactionReplayDetail(event)
-			summary := event.Family + " " + event.Stage
-			for _, suffix := range []string{event.Outcome, event.FailureClass, event.Reason} {
-				if suffix != "" {
-					summary += " · " + suffix
-				}
-			}
-			parent := "run:" + out.Run.RunID + ":started"
-			if event.ParentID != "" {
-				parent = "interaction-event:" + event.ParentID
-			}
-			out.Events = append(out.Events, replayEvent{
-				ID: "interaction:" + event.Producer + ":" + event.ID + ":" + event.Stage + fmt.Sprintf(":%d", event.Attempt),
-				TS: event.ObservedAt, Source: "interaction", Kind: "interaction_" + event.Family,
-				Actor: "commandem", Parent: parent, Grade: "observed", Relation: "structural",
-				Summary: summary, Ref: &replayRef{Kind: "interaction_event", ID: event.ID},
-				Redacted: true, Detail: detail,
-			})
-			selected++
+	corpus := interactionevents.Load(paths, interactionevents.DefaultReadOptions(capturedAt))
+	for _, event := range corpus.Events {
+		byRun := event.RunID != "" && event.RunID == out.Run.RunID
+		bySession := runSession != "" && event.SessionID == runSession
+		if !byRun && !bySession {
+			continue
 		}
+		if event.ProjectID != "" && event.ProjectID != out.Run.Project {
+			continue
+		}
+		if event.Provider != "" && out.Run.Agent != "" && !strings.EqualFold(event.Provider, out.Run.Agent) {
+			continue
+		}
+		if event.AccountID != "" && out.Run.Account != "" && event.AccountID != out.Run.Account {
+			accountID, err := interactionevents.PseudonymizeAccount(out.Run.Account)
+			if err != nil || event.AccountID != accountID {
+				continue
+			}
+		}
+		detail := interactionReplayDetail(event)
+		summary := event.Family + " " + event.Stage
+		for _, suffix := range []string{event.Outcome, event.FailureClass, event.Reason} {
+			if suffix != "" {
+				summary += " · " + suffix
+			}
+		}
+		parent := "run:" + out.Run.RunID + ":started"
+		if event.ParentID != "" {
+			parent = "interaction-event:" + event.ParentID
+		}
+		out.Events = append(out.Events, replayEvent{
+			ID: "interaction:" + event.Producer + ":" + event.ID + ":" + event.Stage + fmt.Sprintf(":%d", event.Attempt),
+			TS: event.ObservedAt, Source: "interaction", Kind: "interaction_" + event.Family,
+			Actor: "commandem", Parent: parent, Grade: "observed", Relation: "structural",
+			Summary: summary, Ref: &replayRef{Kind: "interaction_event", ID: event.ID},
+			Redacted: true, Detail: detail,
+		})
+		selected++
 	}
 	out.Sources["interaction"] = replaySource{CapturedAt: capturedAt, DurationMS: time.Since(started).Milliseconds(), Count: selected}
-	if invalid > 0 {
-		out.Limits = append(out.Limits, replayLimit{Code: "interaction_rows_invalid", Detail: fmt.Sprintf("%d corrupt or schema-invalid interaction row(s) were excluded", invalid)})
+	out.Limits = append(out.Limits,
+		replayLimit{Code: "interaction_retention", Detail: fmt.Sprintf("interaction projection is limited to the newest %d days; %d expired row(s) were excluded", int(interactionevents.DefaultRetention/(24*time.Hour)), corpus.Expired)},
+		replayLimit{Code: "interaction_volume", Detail: fmt.Sprintf("each producer is limited to %d rows and %d bytes; %d row(s) and %d byte(s) were omitted", interactionevents.DefaultMaxLines, interactionevents.DefaultMaxReadBytes, corpus.TruncatedRows, corpus.TruncatedBytes)},
+	)
+	if corpus.Invalid > 0 {
+		out.Limits = append(out.Limits, replayLimit{Code: "interaction_rows_invalid", Detail: fmt.Sprintf("%d corrupt or schema-invalid interaction row(s) were excluded", corpus.Invalid)})
 	}
-	if duplicates > 0 {
-		out.Limits = append(out.Limits, replayLimit{Code: "interaction_duplicate_rows", Detail: fmt.Sprintf("%d duplicate interaction row(s) were excluded", duplicates)})
+	if corpus.Duplicates > 0 {
+		out.Limits = append(out.Limits, replayLimit{Code: "interaction_duplicate_rows", Detail: fmt.Sprintf("%d duplicate interaction row(s) were excluded", corpus.Duplicates)})
 	}
 }
 

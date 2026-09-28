@@ -41,7 +41,7 @@ Status & observation:
   limits                 Show the effective quota-limit rule and each field's source, simulate a quota window, or set the all-project/project rule from JSON on stdin.
   links                  Run each project's links_check_command + report broken links (--install schedules it).
   log                    Tail the most recent log file for a project.
-  metrics                Report local, content-free lifecycle coverage or read-only Plan/Week outcomes.
+  metrics                Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.
   monitor                HTTP health checks against projects with health_url configured.
   observe                Concurrent operational snapshot for the Monitor workspace: runs, approvals, fleet, capacity, health, notifications, and receipts.
   plan                   Cross-project planning snapshot: roadmaps, Week commitments, needs-you work, and provider capacity.

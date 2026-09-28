@@ -3,24 +3,31 @@
 package interactionevents
 
 import (
+	"crypto/hmac"
 	"crypto/rand"
+	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
 const (
-	SchemaVersion   = 1
-	DefaultMaxLines = 20000
+	SchemaVersion          = 1
+	DefaultMaxLines        = 20000
+	DefaultMaxReadBytes    = 8 << 20
+	DefaultExportMaxEvents = 5000
+	DefaultRetention       = 30 * 24 * time.Hour
 )
 
 var Families = []string{"approval", "app", "chat", "mobile", "notification", "planning", "suggestion", "voice"}
@@ -144,6 +151,7 @@ func (e Event) Validate() error {
 type Journal struct {
 	Path     string
 	MaxLines int
+	MaxAge   time.Duration
 	Now      func() time.Time
 }
 
@@ -174,30 +182,95 @@ func (j Journal) Append(event Event, incognito bool) (persisted bool, err error)
 	if limit == 0 {
 		limit = DefaultMaxLines
 	}
+	maxAge := j.MaxAge
+	if maxAge == 0 {
+		maxAge = DefaultRetention
+	}
 	b, err := json.Marshal(event)
 	if err != nil {
 		return false, err
 	}
-	if err := store.AppendLineCapped(path, b, 0o600, limit); err != nil {
+	if err := appendRetained(path, b, 0o600, limit, maxAge, now()); err != nil {
 		return false, err
 	}
 	_ = os.Chmod(path, 0o600)
 	return true, nil
 }
 
+// appendRetained keeps the producer journal bounded by both count and age.
+// Invalid rows are retained until the count cap evicts them so a later reader
+// can report corruption rather than silently repairing evidence.
+func appendRetained(path string, line []byte, perm os.FileMode, maxLines int, maxAge time.Duration, now time.Time) error {
+	return store.WithLock(path, func() error {
+		if err := store.AppendLine(path, line, perm); err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil // the append landed; pruning is best effort
+		}
+		lines := store.SplitLines(data)
+		keep := make([][]byte, 0, len(lines))
+		cutoff := now.Add(-maxAge)
+		for _, raw := range lines {
+			var stamp struct {
+				ObservedAt time.Time `json:"observed_at"`
+			}
+			if maxAge > 0 && json.Unmarshal(raw, &stamp) == nil && !stamp.ObservedAt.IsZero() && stamp.ObservedAt.Before(cutoff) {
+				continue
+			}
+			keep = append(keep, raw)
+		}
+		if maxLines > 0 && len(keep) > maxLines {
+			keep = keep[len(keep)-maxLines:]
+		}
+		if len(keep) == len(lines) {
+			return nil
+		}
+		out := make([]byte, 0, len(data))
+		for _, raw := range keep {
+			out = append(out, raw...)
+			out = append(out, '\n')
+		}
+		return store.WriteAtomic(path, out, perm)
+	})
+}
+
 type ReadStats struct {
-	Rows       int `json:"rows"`
-	Unique     int `json:"unique"`
-	Duplicates int `json:"duplicates"`
-	Invalid    int `json:"invalid"`
+	Rows           int   `json:"rows"`
+	Unique         int   `json:"unique"`
+	Duplicates     int   `json:"duplicates"`
+	Invalid        int   `json:"invalid"`
+	Expired        int   `json:"expired"`
+	TruncatedRows  int   `json:"truncated_rows"`
+	TruncatedBytes int64 `json:"truncated_bytes"`
 }
 
 func Read(path string) ([]Event, ReadStats) {
+	return ReadBounded(path, ReadOptions{})
+}
+
+type ReadOptions struct {
+	Now       time.Time
+	MaxAge    time.Duration
+	MaxBytes  int64
+	MaxEvents int
+}
+
+func DefaultReadOptions(now time.Time) ReadOptions {
+	return ReadOptions{Now: now, MaxAge: DefaultRetention, MaxBytes: DefaultMaxReadBytes, MaxEvents: DefaultMaxLines}
+}
+
+// ReadBounded tolerates corrupt/torn JSONL rows and bounds both bytes read and
+// events retained. When a byte tail starts mid-row, that fragment is omitted
+// and counted instead of being misreported as producer corruption.
+func ReadBounded(path string, opts ReadOptions) ([]Event, ReadStats) {
 	var stats ReadStats
-	data, err := os.ReadFile(path)
+	data, skipped, err := readTail(path, opts.MaxBytes)
 	if err != nil {
 		return nil, stats
 	}
+	stats.TruncatedBytes = skipped
 	seen := map[string]bool{}
 	out := []Event{}
 	for _, line := range store.SplitLines(data) {
@@ -207,6 +280,10 @@ func Read(path string) ([]Event, ReadStats) {
 			stats.Invalid++
 			continue
 		}
+		if opts.MaxAge > 0 && !opts.Now.IsZero() && event.ObservedAt.Before(opts.Now.Add(-opts.MaxAge)) {
+			stats.Expired++
+			continue
+		}
 		if seen[event.Key()] {
 			stats.Duplicates++
 			continue
@@ -214,9 +291,46 @@ func Read(path string) ([]Event, ReadStats) {
 		seen[event.Key()] = true
 		out = append(out, event)
 	}
-	stats.Unique = len(out)
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ObservedAt.Before(out[j].ObservedAt) })
+	if opts.MaxEvents > 0 && len(out) > opts.MaxEvents {
+		stats.TruncatedRows = len(out) - opts.MaxEvents
+		out = out[len(out)-opts.MaxEvents:]
+	}
+	stats.Unique = len(out)
 	return out, stats
+}
+
+func readTail(path string, maxBytes int64) ([]byte, int64, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, 0, err
+	}
+	start := int64(0)
+	if maxBytes > 0 && info.Size() > maxBytes {
+		start = info.Size() - maxBytes
+		if _, err := f.Seek(start, io.SeekStart); err != nil {
+			return nil, 0, err
+		}
+	}
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, 0, err
+	}
+	if start > 0 {
+		if cut := strings.IndexByte(string(data), '\n'); cut >= 0 {
+			start += int64(cut + 1)
+			data = data[cut+1:]
+		} else {
+			start += int64(len(data))
+			data = nil
+		}
+	}
+	return data, start, nil
 }
 
 type FamilyCoverage struct {
@@ -245,31 +359,80 @@ type ApprovalMetrics struct {
 }
 
 type Report struct {
-	SchemaVersion int                  `json:"schema_version"`
-	GeneratedAt   time.Time            `json:"generated_at"`
-	Privacy       string               `json:"privacy"`
-	Coverage      []FamilyCoverage     `json:"coverage"`
-	Sources       map[string]ReadStats `json:"sources"`
-	Rows          int                  `json:"rows"`
-	UniqueEvents  int                  `json:"unique_events"`
-	DuplicateRows int                  `json:"duplicate_rows"`
-	InvalidRows   int                  `json:"invalid_rows"`
-	Approvals     *ApprovalMetrics     `json:"approvals,omitempty"`
+	SchemaVersion  int                  `json:"schema_version"`
+	GeneratedAt    time.Time            `json:"generated_at"`
+	Privacy        string               `json:"privacy"`
+	Coverage       []FamilyCoverage     `json:"coverage"`
+	Sources        map[string]ReadStats `json:"sources"`
+	Rows           int                  `json:"rows"`
+	UniqueEvents   int                  `json:"unique_events"`
+	DuplicateRows  int                  `json:"duplicate_rows"`
+	InvalidRows    int                  `json:"invalid_rows"`
+	ExpiredRows    int                  `json:"expired_rows"`
+	TruncatedRows  int                  `json:"truncated_rows"`
+	TruncatedBytes int64                `json:"truncated_bytes"`
+	Limits         ReadLimits           `json:"limits"`
+	Approvals      *ApprovalMetrics     `json:"approvals,omitempty"`
+}
+
+type ReadLimits struct {
+	RetentionDays     int   `json:"retention_days"`
+	MaxRowsPerSource  int   `json:"max_rows_per_source"`
+	MaxBytesPerSource int64 `json:"max_bytes_per_source"`
+}
+
+type Corpus struct {
+	Events         []Event
+	Sources        map[string]ReadStats
+	Rows           int
+	Duplicates     int
+	Invalid        int
+	Expired        int
+	TruncatedRows  int
+	TruncatedBytes int64
+}
+
+func Load(paths []string, opts ReadOptions) Corpus {
+	corpus := Corpus{Sources: map[string]ReadStats{}}
+	seen := map[string]bool{}
+	for _, path := range paths {
+		events, stats := ReadBounded(path, opts)
+		name := filepath.Base(path)
+		for _, event := range events {
+			if seen[event.Key()] {
+				stats.Duplicates++
+				stats.Unique--
+				continue
+			}
+			seen[event.Key()] = true
+			corpus.Events = append(corpus.Events, event)
+		}
+		corpus.Sources[name] = stats
+		corpus.Rows += stats.Rows
+		corpus.Duplicates += stats.Duplicates
+		corpus.Invalid += stats.Invalid
+		corpus.Expired += stats.Expired
+		corpus.TruncatedRows += stats.TruncatedRows
+		corpus.TruncatedBytes += stats.TruncatedBytes
+	}
+	sort.SliceStable(corpus.Events, func(i, j int) bool { return corpus.Events[i].ObservedAt.Before(corpus.Events[j].ObservedAt) })
+	return corpus
 }
 
 func BuildReport(paths []string, now time.Time, familyFilter string) Report {
-	report := Report{SchemaVersion: SchemaVersion, GeneratedAt: now.UTC(), Privacy: "local content-free; incognito excluded", Sources: map[string]ReadStats{}}
+	return BuildReportFromCorpus(Load(paths, DefaultReadOptions(now)), now, familyFilter)
+}
+
+func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Report {
+	report := Report{
+		SchemaVersion: SchemaVersion, GeneratedAt: now.UTC(), Privacy: "local content-free; incognito excluded",
+		Sources: corpus.Sources, Rows: corpus.Rows, UniqueEvents: len(corpus.Events), DuplicateRows: corpus.Duplicates,
+		InvalidRows: corpus.Invalid, ExpiredRows: corpus.Expired, TruncatedRows: corpus.TruncatedRows,
+		TruncatedBytes: corpus.TruncatedBytes, Limits: defaultReadLimits(),
+	}
 	byFamily := map[string][]Event{}
-	for _, path := range paths {
-		events, stats := Read(path)
-		report.Sources[filepath.Base(path)] = stats
-		report.Rows += stats.Rows
-		report.UniqueEvents += stats.Unique
-		report.DuplicateRows += stats.Duplicates
-		report.InvalidRows += stats.Invalid
-		for _, event := range events {
-			byFamily[event.Family] = append(byFamily[event.Family], event)
-		}
+	for _, event := range corpus.Events {
+		byFamily[event.Family] = append(byFamily[event.Family], event)
 	}
 	for _, family := range Families {
 		if familyFilter != "" && family != familyFilter {
@@ -306,6 +469,131 @@ func BuildReport(paths []string, now time.Time, familyFilter string) Report {
 		report.Approvals = buildApprovalMetrics(byFamily["approval"])
 	}
 	return report
+}
+
+func defaultReadLimits() ReadLimits {
+	return ReadLimits{
+		RetentionDays:     int(DefaultRetention / (24 * time.Hour)),
+		MaxRowsPerSource:  DefaultMaxLines,
+		MaxBytesPerSource: DefaultMaxReadBytes,
+	}
+}
+
+type DiagnosticLimit struct {
+	Code   string `json:"code"`
+	Count  int64  `json:"count,omitempty"`
+	Detail string `json:"detail"`
+}
+
+type DiagnosticBundle struct {
+	SchemaVersion int               `json:"schema_version"`
+	Kind          string            `json:"kind"`
+	GeneratedAt   time.Time         `json:"generated_at"`
+	Privacy       string            `json:"privacy"`
+	IdentityKind  string            `json:"identity_kind"`
+	Report        Report            `json:"report"`
+	Events        []Event           `json:"events"`
+	Limits        []DiagnosticLimit `json:"limits"`
+	OmittedEvents int               `json:"omitted_events"`
+}
+
+// BuildDiagnosticBundle exports only validated fixed-field rows. Stable local
+// identifiers are keyed per bundle, so joins survive inside the diagnostic
+// without disclosing project/Profile/session names to its recipient.
+func BuildDiagnosticBundle(paths []string, now time.Time, familyFilter string, maxEvents int) (DiagnosticBundle, error) {
+	if maxEvents <= 0 || maxEvents > DefaultMaxLines {
+		return DiagnosticBundle{}, fmt.Errorf("max events must be between 1 and %d", DefaultMaxLines)
+	}
+	corpus := Load(paths, DefaultReadOptions(now))
+	filtered := make([]Event, 0, len(corpus.Events))
+	for _, event := range corpus.Events {
+		if familyFilter == "" || event.Family == familyFilter {
+			filtered = append(filtered, event)
+		}
+	}
+	omitted := 0
+	if len(filtered) > maxEvents {
+		omitted = len(filtered) - maxEvents
+		filtered = filtered[len(filtered)-maxEvents:]
+	}
+	var salt [32]byte
+	if _, err := rand.Read(salt[:]); err != nil {
+		return DiagnosticBundle{}, fmt.Errorf("create export identity salt: %w", err)
+	}
+	redacted := make([]Event, 0, len(filtered))
+	for _, event := range filtered {
+		redacted = append(redacted, redactForExport(event, salt[:]))
+	}
+	redactedCorpus := corpus
+	redactedCorpus.Events = redacted
+	report := BuildReportFromCorpus(redactedCorpus, now, familyFilter)
+	report.UniqueEvents = len(redacted)
+	bundle := DiagnosticBundle{
+		SchemaVersion: SchemaVersion, Kind: "commandem.interaction-diagnostic", GeneratedAt: now.UTC(),
+		Privacy:      "content-free fields only; stable identities pseudonymized per export; incognito excluded",
+		IdentityKind: "hmac-sha256-export-v1", Report: report, Events: redacted,
+		OmittedEvents: omitted,
+		Limits: []DiagnosticLimit{
+			{Code: "retention", Count: int64(corpus.Expired), Detail: fmt.Sprintf("events older than %d days are excluded", int(DefaultRetention/(24*time.Hour)))},
+			{Code: "source_volume", Count: int64(corpus.TruncatedRows), Detail: fmt.Sprintf("each source is limited to its newest %d events and %d bytes", DefaultMaxLines, DefaultMaxReadBytes)},
+			{Code: "source_bytes", Count: corpus.TruncatedBytes, Detail: "older source bytes omitted before JSONL parsing"},
+			{Code: "corruption", Count: int64(corpus.Invalid), Detail: "corrupt, torn, or schema-invalid rows excluded"},
+			{Code: "duplicates", Count: int64(corpus.Duplicates), Detail: "duplicate event/stage/attempt rows excluded across producers"},
+			{Code: "export_volume", Count: int64(omitted), Detail: fmt.Sprintf("export contains the newest %d matching events", maxEvents)},
+		},
+	}
+	return bundle, nil
+}
+
+func redactForExport(event Event, salt []byte) Event {
+	hash := func(kind, value string) string {
+		if value == "" {
+			return ""
+		}
+		mac := hmac.New(sha256.New, salt)
+		_, _ = mac.Write([]byte(kind + "\x00" + value))
+		return "xid-" + hex.EncodeToString(mac.Sum(nil)[:12])
+	}
+	safe := func(value string) string {
+		if value == "" {
+			return ""
+		}
+		if _, masks := secrets.Redact(value); masks > 0 {
+			return "redacted"
+		}
+		return value
+	}
+	event.ID = hash("event", event.ID)
+	event.ParentID = hash("event", event.ParentID)
+	event.RunID = hash("run", event.RunID)
+	event.ProjectID = hash("project", event.ProjectID)
+	event.SessionID = hash("session", event.SessionID)
+	event.TurnID = hash("turn", event.TurnID)
+	event.TransitionID = hash("transition", event.TransitionID)
+	event.ApprovalID = hash("approval", event.ApprovalID)
+	event.DeviceID = hash("device", event.DeviceID)
+	event.NotificationID = hash("notification", event.NotificationID)
+	event.MissionRef = hash("mission", event.MissionRef)
+	event.AccountID = hash("account", event.AccountID)
+	if event.AccountID != "" {
+		event.AccountIDKind = "hmac-sha256-export-v1"
+	}
+	event.Stage = safe(event.Stage)
+	event.Outcome = safe(event.Outcome)
+	event.FailureClass = safe(event.FailureClass)
+	event.Reason = safe(event.Reason)
+	event.Provider = safe(event.Provider)
+	event.Model = safe(event.Model)
+	event.RequestedModel = safe(event.RequestedModel)
+	event.RequestedEffort = safe(event.RequestedEffort)
+	event.Surface = safe(event.Surface)
+	event.Source = safe(event.Source)
+	event.Scope = safe(event.Scope)
+	event.ActionClass = safe(event.ActionClass)
+	event.Producer = safe(event.Producer)
+	event.SizeBucket = safe(event.SizeBucket)
+	event.OutputBucket = safe(event.OutputBucket)
+	return event
 }
 
 func buildApprovalMetrics(events []Event) *ApprovalMetrics {

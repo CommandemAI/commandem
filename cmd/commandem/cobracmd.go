@@ -30,6 +30,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/i18n"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/transitionplan"
@@ -1278,10 +1279,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("no-write", false, "Deprecated: preflight defaults to no writes; overrides --apply.")
 			}, cmdGate),
 		leafCobra("metrics",
-			"Report local, content-free lifecycle coverage or read-only Plan/Week outcomes.",
+			"Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit the versioned interaction-evidence report.")
 				fs.String("family", "", "Limit coverage to approval, app, chat, mobile, notification, planning, suggestion, or voice.")
+				fs.String("export", "", "Atomically write a redacted diagnostic bundle to this path with mode 0600.")
+				fs.Int("max-events", interactionevents.DefaultExportMaxEvents, "With --export: maximum newest events to include (1-20000).")
 				fs.String("planning", "", "Derive read-only Plan/Week outcomes for one project from committed roadmap history.")
 				fs.String("week", "", "With --planning: ISO week YYYY-Www (default current week).")
 			}, cmdMetrics),

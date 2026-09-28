@@ -298,6 +298,39 @@ experiment with a task outcome and control; these events alone cannot support it
 6. **Workspace integration.** Let Replay and Experiments filter these events,
    compare release cohorts locally, and export a redacted diagnostic bundle.
 
+### Implemented Replay and diagnostic projection (2026-09-27)
+
+Replay and `commandem metrics --export <path>` now consume the existing Go and
+macOS producer journals through one bounded reader. Replay keeps the existing
+exact `run_id`/`session_id` join and identity-conflict checks; it does not infer
+a join from project or time. Duplicate keys are suppressed across producer
+files, while corrupt rows, duplicates, expired rows, byte truncation, and row
+truncation remain visible as limits instead of becoming silent absence.
+
+The diagnostic bundle contains only validated `InteractionEvent` fields. It
+drops unknown JSON fields, applies a fresh per-export HMAC identity namespace to
+every join identifier, redacts known secret token shapes from categorical
+fields, and never emits the HMAC key. A recipient can reconstruct joins inside
+one bundle but cannot correlate identities between exports or recover the local
+project, session, Profile, notification, device, approval, or Mission identity.
+The CLI refuses stdout so the atomic destination can be enforced as mode 0600.
+
+The frozen local bounds are 30 days, the newest 20,000 validated events and
+8 MiB read per producer, and the newest 5,000 matching events per export by
+default (explicitly configurable from 1 through 20,000). Go and macOS producers
+prune decodable rows older than 30 days on their next append while preserving
+corrupt rows until the volume cap can report them. The existing macOS 1 MiB
+physical journal cap and the Go 20,000-row physical cap remain in force; no new
+event store or speculative write was added.
+
+Deterministic gates cover a content canary embedded in an unknown field, a
+secret-shaped category, per-export pseudonyms, cross-producer duplicates,
+corruption, expiry, a 21,000-row volume soak, private file mode, and Replay's
+exact identity join. These prove bounded/redacted local projection behavior;
+they do not prove release-cohort comparisons, Experiments filtering, or every
+producer family, which remain later Mission work rather than claims of this
+slice.
+
 ## Acceptance evidence
 
 - A deterministic fixture reconstructs each measured lifecycle from eligibility
