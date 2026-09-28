@@ -21,7 +21,10 @@ import PackageDescription
 // color-blind-safe ANSI palette rides the existing toggle).
 let package = Package(
     name: "CommandemMenuBar",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
+    products: [
+        .library(name: "PlanningSyncContract", targets: ["PlanningSyncContract"]),
+    ],
     dependencies: [
         // The shared stale-build watcher (detection + user-chosen relaunch), now its own repo so
         // a second consumer (pathem) can adopt it by URL -- SwiftPM can't consume a package that
@@ -37,9 +40,14 @@ let package = Package(
         .package(url: "https://github.com/CodeEditApp/CodeEditLanguages", from: "0.1.0")
     ],
     targets: [
+        .target(
+            name: "PlanningSyncContract",
+            path: "Sources/PlanningSyncContract"
+        ),
         .executableTarget(
             name: "CommandemMenuBar",
             dependencies: [
+                "PlanningSyncContract",
                 .product(name: "AppRelaunch", package: "AppRelaunch"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
@@ -77,7 +85,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
-            dependencies: ["CommandemMenuBar"],
+            dependencies: ["CommandemMenuBar", "PlanningSyncContract"],
             path: "Tests/CommandemMenuBarTests"
         )
     ]

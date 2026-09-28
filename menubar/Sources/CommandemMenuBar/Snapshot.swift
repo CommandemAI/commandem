@@ -1,6 +1,7 @@
 import AppKit
 import CoreText
 import PDFKit
+import PlanningSyncContract
 import SwiftUI
 
 // Snapshot is a development UI-audit harness. Set POLARIS_SNAPSHOT to
@@ -388,6 +389,13 @@ enum Snapshot {
             .padding(Space.lg)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
+        if let planningSync = planningSyncFixture() {
+            trace("00e-planning-sync")
+            shot("00e-planning-sync", into: dir, size: CGSize(width: 720, height: 720)) {
+                PlanningSyncPanel(snapshot: planningSync)
+            }
         }
 
         trace("01-overview")
@@ -3031,6 +3039,19 @@ enum Snapshot {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
                                    initialAgent: "local")
         }
+    }
+
+    private static func planningSyncFixture() -> PlanningSyncSnapshot? {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixture = root.appendingPathComponent("testdata/planning-sync-surface-v1.json")
+        guard let data = try? Data(contentsOf: fixture),
+              let envelope = try? PlanningSyncEnvelope.decode(data)
+        else { return nil }
+        return envelope.planningSync
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page

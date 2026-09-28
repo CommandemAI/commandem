@@ -1101,6 +1101,7 @@ struct RoadmapView: View {
     var previewSelect: Int? = nil
 
     @State private var showAllMissions = false
+    @State private var showingPlanningSync = false
 
     @State private var missions: [RoadmapMission] = []
     /// Runtime switch for the equatable-sections A/B.
@@ -1418,6 +1419,9 @@ struct RoadmapView: View {
                 await reload()
             }
         }
+        .sheet(isPresented: $showingPlanningSync) {
+            PlanningSyncPanel(commandemPath: model.commandemPath ?? "")
+        }
         .task(id: project) {
             let request = beginProject(project)
             if let preview {
@@ -1453,6 +1457,9 @@ struct RoadmapView: View {
             .buttonStyle(.borderless)
             .help("AI: prioritized next steps from the missions + engineering health")
             .disabled(suggesting || loading || noManifest)
+            rowActionButton("Planning Sync", "arrow.triangle.2.circlepath") {
+                showingPlanningSync = true
+            }
             rowActionButton("Reload", "arrow.clockwise") {
                 Self.roadmapCache.invalidate(project); Self.healthCache.invalidate(project)
                 Task { await reload() }

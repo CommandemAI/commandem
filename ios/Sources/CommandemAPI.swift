@@ -1,4 +1,5 @@
 import Foundation
+import PlanningSyncContract
 
 // CommandemAPI is the HTTP client + connection config. Non-secret Mac profile
 // metadata lives in UserDefaults; each profile's bearer token has an isolated
@@ -220,6 +221,11 @@ final class CommandemAPI: ObservableObject {
     func roadmap() async throws -> RoadmapResponse {
         if demo { return DemoData.roadmap }
         return try await get("/api/roadmap")
+    }
+
+    func planningSync() async throws -> PlanningSyncEnvelope {
+        if demo { return try PlanningSyncEnvelope.decode(Data(DemoData.planningSyncJSON.utf8)) }
+        return try await get("/api/planning-sync")
     }
 
     func themes() async throws -> MobileThemesResponse {
