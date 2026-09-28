@@ -121,8 +121,27 @@ Codex, Gemini, and local traces expose observed message turns while naming tool
 and result evidence unavailable; Claude retains observed tools and degraded
 result detail. Storage Profile resolution is independent of the account that
 launched Commandem, so `--account default` cannot inherit a named `CODEX_HOME`.
-Replay projection and native UI routing still remain in the first slice below,
-so this CLI slice does not promote the provider-parity capability rows.
+Replay now uses the same exact-owner reader and maps normalized events into its
+existing causal timeline. Its additive `transcript_trace` JSON field preserves
+provider/Profile/session identity and the three fidelity grades; explicit
+Replay limits render every degraded or unavailable area. A receipt row is only
+a join request: when its archive session cannot be opened, Replay emits no
+transcript events and records the failed source. The native Replay decoder is
+forward-compatible with this envelope and already renders the projected events
+and limits, but it does not yet expose the full fidelity report as a dedicated
+inspector. A native Trace surface also remains, so this slice does not promote
+the provider-parity capability rows or close Task 3.
+
+Causal record: the trigger was Replay's Claude-only archive reader and its
+implicit successful result for some unpaired tool calls. Four-provider fixtures
+and a duplicate Codex session id across Profiles convicted the mechanism: Replay
+was selecting through provider-specific paths and representing absence too
+optimistically. The shared exact-owner loader now binds every archive lookup to
+the persisted provider/Profile/session tuple, projects only opened transcript
+evidence, and emits explicit message/tool/result fidelity limits. Focused and
+full Go tests, race, vet, native/Linux builds, and the native additive-decoder
+test establish the reader and compatibility claims; dedicated native fidelity
+inspection remains unimplemented and is not claimed.
 
 1. Normalize Trace and Replay common events, with provider-specific tool/result
    fidelity and explicit gaps.

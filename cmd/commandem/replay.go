@@ -12,17 +12,13 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/a2a"
-	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/Scarcrux/commandem/internal/providertrace"
 	"github.com/Scarcrux/commandem/internal/registry"
-	"github.com/Scarcrux/commandem/internal/sessiongraph"
-	"github.com/Scarcrux/commandem/internal/sessiontrace"
-	claudesrc "github.com/Scarcrux/commandem/internal/sources/claude"
-	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
-	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 type replaySource struct {
@@ -89,12 +85,106 @@ type replaySnapshot struct {
 	Gate               any                      `json:"gate"`
 	ContextManifestRef *string                  `json:"context_manifest_ref"`
 	Privacy            []privacyreceipt.Receipt `json:"privacy"`
+	TranscriptTrace    *providertrace.Trace     `json:"transcript_trace,omitempty"`
 	Events             []replayEvent            `json:"events"`
 	Limits             []replayLimit            `json:"limits"`
 	Sources            map[string]replaySource  `json:"sources"`
 	Truncated          bool                     `json:"truncated"`
 	Dropped            int                      `json:"dropped,omitempty"`
 	Comparison         *replayComparison        `json:"comparison,omitempty"`
+}
+
+// projectProviderTrace maps the provider-neutral transcript into Replay's
+// existing causal event vocabulary. The normalized trace is also retained on
+// the snapshot so JSON consumers can inspect identity and fidelity directly;
+// the event projection remains additive for older native decoders.
+func projectProviderTrace(runID string, trace providertrace.Trace, add func(replayEvent), limits *[]replayLimit) {
+	parent := "run:" + runID + ":started"
+	ref := &replayRef{Kind: "transcript", ID: trace.SessionID}
+	for i, source := range trace.Events {
+		sequence := source.Sequence
+		if sequence < 1 {
+			sequence = i + 1
+		}
+		id := fmt.Sprintf("run:%s:transcript:%d", runID, sequence)
+		switch source.Kind {
+		case providertrace.EventPrompt:
+			add(replayEvent{ID: id, TS: source.Timestamp, Source: "transcript", Kind: "prompt", Actor: "operator",
+				Parent: parent, Grade: "observed", Relation: "structural", Summary: source.Text, Ref: ref})
+		case providertrace.EventAssistant:
+			add(replayEvent{ID: id, TS: source.Timestamp, Source: "transcript", Kind: "assistant", Actor: "agent",
+				Parent: parent, Grade: "observed", Relation: "structural", Summary: source.Text, Ref: ref})
+		case providertrace.EventTool:
+			detail := map[string]any{"tool_detail": source.ToolDetail, "result_observed": source.IsError != nil}
+			if source.IsError != nil {
+				detail["error"] = *source.IsError
+			}
+			if source.DurationMS != nil {
+				detail["duration_ms"] = *source.DurationMS
+			}
+			add(replayEvent{ID: id, TS: source.Timestamp, Source: "transcript", Kind: "tool", Actor: "agent",
+				Parent: parent, Grade: "observed", Relation: "structural", Summary: firstNonEmpty(source.Tool, source.ToolDetail, "tool call"), Ref: ref, Detail: detail})
+			// A result event exists only when the archive actually paired a
+			// result. Missing status is unknown, never a successful result.
+			if source.IsError != nil {
+				resultAt := source.Timestamp
+				if source.DurationMS != nil {
+					resultAt = resultAt.Add(time.Duration(*source.DurationMS) * time.Millisecond)
+				}
+				summary := source.Tool + " completed; result body unavailable"
+				if *source.IsError {
+					summary = source.Tool + " failed; result body unavailable"
+				}
+				add(replayEvent{ID: id + ":result", TS: resultAt, Source: "transcript", Kind: "tool_result", Actor: "commandem",
+					Parent: id, Grade: "observed", Relation: "evidence-for", Summary: summary, Ref: ref,
+					Detail: map[string]any{"error": *source.IsError, "body_available": false}})
+			}
+		}
+	}
+	for _, gap := range trace.Gaps {
+		fidelity := traceFidelity(trace.Fidelity, gap.Area)
+		code := "provider_" + gap.Area + "_trace_" + string(fidelity)
+		*limits = append(*limits, replayLimit{Code: code,
+			Detail: fmt.Sprintf("%s@%s %s fidelity is %s: %s", trace.Identity.Provider, trace.Identity.Profile, gap.Area, fidelity, gap.Reason)})
+	}
+}
+
+func traceFidelity(report providertrace.FidelityReport, area string) providertrace.Fidelity {
+	switch area {
+	case "messages":
+		return report.Messages
+	case "tools":
+		return report.Tools
+	case "results":
+		return report.Results
+	default:
+		return providertrace.FidelityUnavailable
+	}
+}
+
+func replayTranscriptOwner(run agents.AgentRun, receipt agents.Receipt) (providerparity.Identity, bool, error) {
+	runProvider := strings.ToLower(strings.TrimSpace(run.Agent))
+	provider := strings.ToLower(strings.TrimSpace(receipt.Agent))
+	reconstructed := false
+	if provider == "" {
+		provider = runProvider
+		reconstructed = true
+	}
+	account := strings.TrimSpace(receipt.Account)
+	if account == "" {
+		// A cross-provider failover cannot inherit the source provider's named
+		// Profile. Without a destination account stamp, ownership is unknown.
+		if runProvider != "" && provider != runProvider {
+			return providerparity.Identity{}, true, errors.New("receipt changed provider without stamping the destination Profile")
+		}
+		account = firstNonEmpty(run.Account, "default")
+		reconstructed = true
+	}
+	identity := providerparity.Identity{Provider: provider, Profile: account}
+	if err := identity.Validate(); err != nil {
+		return providerparity.Identity{}, reconstructed, err
+	}
+	return identity, reconstructed, nil
 }
 
 func cmdReplay(cmd *cobra.Command, args []string) int {
@@ -423,92 +513,43 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 	if privateRetention {
 		out.Limits = append(out.Limits, replayLimit{Code: "conversation_purged_by_privacy_mode", Detail: "Incognito deliberately retained only content-free Privacy receipts"})
 	}
+	if !privateRetention && out.Receipt != nil && out.Receipt.SessionID == "" {
+		out.Sources["transcript"] = replaySource{CapturedAt: now, Error: "receipt has no provider session identity"}
+		out.Limits = append(out.Limits, replayLimit{Code: "transcript_identity_unavailable", Detail: "the run receipt does not name a provider session; receipt fields alone are not transcript evidence"})
+	}
 	if !privateRetention && out.Receipt != nil && out.Receipt.SessionID != "" && workingDir == "" {
 		out.Sources["transcript"] = replaySource{CapturedAt: now, Error: "project working directory unavailable"}
 		out.Limits = append(out.Limits, replayLimit{Code: "permission", Detail: "the project is absent from the current registry, so its transcript path cannot be resolved"})
 	}
 	if !privateRetention && out.Receipt != nil && out.Receipt.SessionID != "" && workingDir != "" {
 		traceStart := time.Now()
-		found := false
 		var sessionErr error
 		beforeEvents := len(out.Events)
-		account := firstNonEmpty(out.Run.Account, agentaccount.DefaultName)
-		profile, profileErr := agentaccount.Resolve(out.Run.Agent, account)
-		if profileErr != nil {
-			sessionErr = profileErr
+		owner, reconstructed, ownerErr := replayTranscriptOwner(out.Run, *out.Receipt)
+		if reconstructed {
+			out.Limits = append(out.Limits, replayLimit{Code: "transcript_identity_reconstructed", Detail: "legacy receipt lacks complete provider/Profile ownership; Replay used the joined run identity and labels the reconstruction"})
+		}
+		if ownerErr != nil {
+			sessionErr = ownerErr
 		} else {
-			switch strings.ToLower(out.Run.Agent) {
-			case "claude":
-				sessions, err := claudesrc.SessionsAt(profile.Home, workingDir)
-				sessionErr = err
-				if err == nil {
-					for _, session := range sessions {
-						if session.ID != out.Receipt.SessionID {
-							continue
-						}
-						found = true
-						tr, parseErr := sessiontrace.Parse(session.Path, session.ID)
-						if parseErr != nil {
-							sessionErr = parseErr
-							break
-						}
-						for _, tev := range tr.Events {
-							id := fmt.Sprintf("run:%s:transcript:%d", runID, tev.Seq)
-							kind, actor := tev.Kind, "operator"
-							if kind == "tool" || kind == "assistant" {
-								actor = "agent"
-							}
-							add(replayEvent{ID: id, TS: tev.TS, Source: "transcript", Kind: kind, Actor: actor, Parent: "run:" + runID + ":started", Grade: "observed", Relation: "structural", Summary: firstNonEmpty(tev.Tool, tev.Detail), Ref: &replayRef{Kind: "transcript", ID: out.Receipt.SessionID}, Detail: map[string]any{"duration_ms": tev.DurMS, "error": tev.IsError}})
-							if tev.Kind == "tool" && (tev.DurMS > 0 || tev.IsError) {
-								add(replayEvent{ID: id + ":result", TS: tev.TS.Add(time.Duration(tev.DurMS) * time.Millisecond), Source: "transcript", Kind: "tool_result", Actor: "commandem", Parent: id, Grade: "observed", Relation: "evidence-for", Summary: func() string {
-									if tev.IsError {
-										return tev.Tool + " failed"
-									}
-									return tev.Tool + " completed"
-								}(), Ref: &replayRef{Kind: "transcript", ID: out.Receipt.SessionID}})
-							}
-						}
-						break
-					}
-				}
-			case "codex", "gemini":
-				var conversations []sessiongraph.ConvSession
-				if strings.EqualFold(out.Run.Agent, "codex") {
-					conversations, sessionErr = codexsrc.SearchSessionsAt(profile.Home, workingDir)
+			profile, profileHome, profileErr := resolveTraceProfile(owner.Provider, owner.Profile)
+			if profileErr != nil {
+				sessionErr = profileErr
+			} else {
+				owner.Profile = profile
+				trace, traceErr := loadProviderTrace(workingDir, owner, profileHome, out.Receipt.SessionID)
+				if traceErr != nil {
+					sessionErr = traceErr
 				} else {
-					conversations, sessionErr = geminisrc.SearchSessionsAt(profile.Home, workingDir)
+					out.TranscriptTrace = &trace
+					projectProviderTrace(runID, trace, add, &out.Limits)
 				}
-				if sessionErr == nil {
-					for _, conversation := range conversations {
-						if conversation.ID != out.Receipt.SessionID {
-							continue
-						}
-						found = true
-						for i, turn := range conversation.Turns {
-							kind, actor := "assistant", "agent"
-							if turn.Role == "user" {
-								kind, actor = "prompt", "operator"
-							}
-							add(replayEvent{ID: fmt.Sprintf("run:%s:transcript:%d", runID, i+1), TS: turn.TS,
-								Source: "transcript", Kind: kind, Actor: actor, Parent: "run:" + runID + ":started",
-								Grade: "observed", Relation: "structural", Summary: turn.Text,
-								Ref: &replayRef{Kind: "transcript", ID: out.Receipt.SessionID}})
-						}
-						out.Limits = append(out.Limits, replayLimit{Code: "provider_tool_trace_unavailable", Detail: out.Run.Agent + " transcript exposes message turns but not normalized tool-result identities"})
-						break
-					}
-				}
-			default:
-				sessionErr = fmt.Errorf("transcript reader unavailable for agent %q", out.Run.Agent)
 			}
 		}
 		source := replaySource{CapturedAt: now, DurationMS: time.Since(traceStart).Milliseconds(), Count: len(out.Events) - beforeEvents}
-		if !found && sessionErr == nil {
-			source.Error = "session transcript not found"
-			out.Limits = append(out.Limits, replayLimit{Code: "transcript_unavailable", Detail: "receipt session is not present in Claude history"})
-		}
 		if sessionErr != nil {
 			source.Error = sessionErr.Error()
+			out.Limits = append(out.Limits, replayLimit{Code: "transcript_unavailable", Detail: fmt.Sprintf("receipt session %q is not readable under %s@%s; receipt metadata was not projected as transcript evidence", out.Receipt.SessionID, firstNonEmpty(out.Receipt.Agent, out.Run.Agent, "unknown"), firstNonEmpty(out.Receipt.Account, out.Run.Account, "default"))})
 			if errors.Is(sessionErr, os.ErrPermission) {
 				out.Limits = append(out.Limits, replayLimit{Code: "permission", Detail: "the session transcript exists but is not readable by this process"})
 			}

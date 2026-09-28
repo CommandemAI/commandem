@@ -79,7 +79,7 @@ func cmdTrace(cmd *cobra.Command, args []string) int {
 	if agent == "claude" {
 		return traceClaude(*cfg, identity, profileHome, sessionID, stats, all, n, jsonOut)
 	}
-	trace, err := traceConversation(*cfg, identity, profileHome, sessionID)
+	trace, err := traceConversation(*cfg, identity, profileHome, sessionID, true)
 	if err != nil {
 		return reportTraceReadError(cfg.Name, identity, sessionID, err)
 	}
@@ -135,7 +135,7 @@ func traceClaude(cfg registry.ProjectConfig, identity providerparity.Identity, h
 		candidates = append(candidates, traceCandidate{id: session.ID, title: session.Title, path: session.Path})
 		byID[session.ID] = session
 	}
-	target, err := selectTraceCandidate(candidates, sessionID)
+	target, err := selectTraceCandidate(candidates, sessionID, true)
 	if err != nil {
 		return reportTraceReadError(cfg.Name, identity, sessionID, err)
 	}
@@ -166,7 +166,36 @@ func traceClaude(cfg registry.ProjectConfig, identity providerparity.Identity, h
 	return 0
 }
 
-func traceConversation(cfg registry.ProjectConfig, identity providerparity.Identity, home, sessionID string) (providertrace.Trace, error) {
+func loadProviderTrace(workingDir string, identity providerparity.Identity, home, sessionID string) (providertrace.Trace, error) {
+	if identity.Provider != "claude" {
+		return traceConversation(registry.ProjectConfig{WorkingDir: workingDir}, identity, home, sessionID, false)
+	}
+	sessions, err := claude.SessionsAt(home, workingDir)
+	if err != nil {
+		return providertrace.Trace{}, err
+	}
+	candidates := make([]traceCandidate, 0, len(sessions))
+	byID := make(map[string]claude.Session, len(sessions))
+	for _, session := range sessions {
+		candidates = append(candidates, traceCandidate{id: session.ID, title: session.Title, path: session.Path})
+		byID[session.ID] = session
+	}
+	target, err := selectTraceCandidate(candidates, sessionID, false)
+	if err != nil {
+		return providertrace.Trace{}, err
+	}
+	source, err := sessiontrace.Parse(target.path, target.id)
+	if err != nil {
+		return providertrace.Trace{}, err
+	}
+	trace, err := providertrace.FromClaude(identity, source)
+	if err == nil && trace.Title == "" {
+		trace.Title = byID[target.id].Title
+	}
+	return trace, err
+}
+
+func traceConversation(cfg registry.ProjectConfig, identity providerparity.Identity, home, sessionID string, allowPrefix bool) (providertrace.Trace, error) {
 	var candidates []traceCandidate
 	switch identity.Provider {
 	case "codex":
@@ -199,7 +228,7 @@ func traceConversation(cfg registry.ProjectConfig, identity providerparity.Ident
 	if len(candidates) == 0 {
 		return providertrace.Trace{}, errNoTraceSessions
 	}
-	target, err := selectTraceCandidate(candidates, sessionID)
+	target, err := selectTraceCandidate(candidates, sessionID, allowPrefix)
 	if err != nil {
 		return providertrace.Trace{}, err
 	}
@@ -233,7 +262,7 @@ func traceConversation(cfg registry.ProjectConfig, identity providerparity.Ident
 
 var errNoTraceSessions = errors.New("no sessions in selected provider Profile")
 
-func selectTraceCandidate(candidates []traceCandidate, requested string) (traceCandidate, error) {
+func selectTraceCandidate(candidates []traceCandidate, requested string, allowPrefix bool) (traceCandidate, error) {
 	if len(candidates) == 0 {
 		return traceCandidate{}, errNoTraceSessions
 	}
@@ -245,7 +274,7 @@ func selectTraceCandidate(candidates []traceCandidate, requested string) (traceC
 		if candidate.id == requested {
 			return candidate, nil
 		}
-		if strings.HasPrefix(candidate.id, requested) {
+		if allowPrefix && strings.HasPrefix(candidate.id, requested) {
 			matches = append(matches, candidate)
 		}
 	}
