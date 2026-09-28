@@ -86,7 +86,7 @@ func TestPreviewProjectionReportsEveryUnsupportedPopulatedField(t *testing.T) {
 	binding.Mapping.RequiredFields[KindMission] = []Field{FieldEstimate}
 	caps := testCapabilities()
 	caps.Kinds[KindMission] = KindCapability{
-		RemoteKinds: []string{"issue"}, Operations: []Operation{OperationCreate},
+		RemoteKinds: []string{"issue"}, ProjectionModes: []ProjectionMode{ProjectionObject}, Operations: []Operation{OperationCreate},
 		WritableFields: []string{"summary"}, SupportsParent: false,
 	}
 
@@ -169,6 +169,87 @@ func TestPreviewProjectionShowsSavedValueCoercion(t *testing.T) {
 	}
 	if len(preview.Writes) != 2 || preview.Writes[1].Value != "In Progress" {
 		t.Fatalf("writes = %+v", preview.Writes)
+	}
+}
+
+func TestPreviewProjectionBindsManagedBlockRepresentation(t *testing.T) {
+	source := PlanningObject{
+		Ref:      ObjectRef{Project: "Commandem", Kind: KindTask, ID: "t-12345678"},
+		Parent:   &ObjectRef{Project: "Commandem", Kind: KindMission, ID: "m-12345678"},
+		Revision: "local:task:3",
+		Fields:   map[Field]string{FieldTitle: "Preserve checklist semantics", FieldStatus: "done"},
+	}
+	binding := testBinding()
+	binding.Mapping.Kinds = map[ObjectKind]KindMapping{
+		KindTask: {
+			RemoteKind:     "issue",
+			ProjectionMode: ProjectionManagedBlock,
+			ContainerField: "body",
+			Fields:         map[Field]string{FieldTitle: "label", FieldStatus: "checked"},
+		},
+	}
+	caps := Capabilities{
+		Provider: "example",
+		Kinds: map[ObjectKind]KindCapability{
+			KindTask: {
+				RemoteKinds:     []string{"issue"},
+				ProjectionModes: []ProjectionMode{ProjectionManagedBlock},
+				Operations:      []Operation{OperationCreate, OperationUpdate},
+				WritableFields:  []string{"body", "description", "label", "checked"},
+			},
+		},
+	}
+
+	preview, err := PreviewProjection(source, binding, caps, OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.ProjectionMode != ProjectionManagedBlock || preview.ContainerField != "body" || preview.Container == nil || *preview.Container != *source.Parent {
+		t.Fatalf("managed-block target = %+v", preview)
+	}
+	for _, write := range preview.Writes {
+		if write.LocalField == FieldParent {
+			t.Fatalf("embedded parent was incorrectly projected as an ordinary write: %+v", preview.Writes)
+		}
+	}
+
+	changed := binding
+	changed.Mapping.Kinds = map[ObjectKind]KindMapping{}
+	for kind, mapping := range binding.Mapping.Kinds {
+		mapping.ContainerField = "description"
+		changed.Mapping.Kinds[kind] = mapping
+	}
+	changedPreview, err := PreviewProjection(source, changed, caps, OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changedPreview.Digest == preview.Digest {
+		t.Fatal("container field was not bound into approval digest")
+	}
+}
+
+func TestEmbeddedProjectionRequiresParentAndAdvertisedContainerField(t *testing.T) {
+	source := PlanningObject{
+		Ref:      ObjectRef{Project: "Commandem", Kind: KindMission, ID: "m-12345678"},
+		Revision: "local:embedded:1",
+		Fields:   map[Field]string{FieldTitle: "Embedded"},
+	}
+	binding := testBinding()
+	mapping := binding.Mapping.Kinds[KindMission]
+	mapping.ProjectionMode = ProjectionManagedBlock
+	mapping.ContainerField = "body"
+	binding.Mapping.Kinds[KindMission] = mapping
+	caps := testCapabilities()
+	kind := caps.Kinds[KindMission]
+	kind.ProjectionModes = append(kind.ProjectionModes, ProjectionManagedBlock)
+	caps.Kinds[KindMission] = kind
+
+	if _, err := PreviewProjection(source, binding, caps, OperationCreate); err == nil || !strings.Contains(err.Error(), "requires a parent") {
+		t.Fatalf("missing parent error = %v", err)
+	}
+	source.Parent = &ObjectRef{Project: "Commandem", Kind: KindCampaign, ID: "c-parent"}
+	if _, err := PreviewProjection(source, binding, caps, OperationCreate); err == nil || !strings.Contains(err.Error(), "not advertised as writable") {
+		t.Fatalf("container capability error = %v", err)
 	}
 }
 
@@ -286,6 +367,11 @@ func TestValidateCapabilitiesRefusesContradictoryDescriptors(t *testing.T) {
 			v.Operations = append(v.Operations, "teleport")
 			c.Kinds[KindMission] = v
 		}, "invalid operation"},
+		{"projection mode", func(c *Capabilities) {
+			v := c.Kinds[KindMission]
+			v.ProjectionModes = append(v.ProjectionModes, "imaginary")
+			c.Kinds[KindMission] = v
+		}, "invalid projection mode"},
 		{"field", func(c *Capabilities) {
 			v := c.Kinds[KindMission]
 			v.WritableFields = append(v.WritableFields, "summary")
@@ -318,7 +404,8 @@ func testBinding() Binding {
 			Version: "v1",
 			Kinds: map[ObjectKind]KindMapping{
 				KindMission: {
-					RemoteKind: "issue",
+					RemoteKind:     "issue",
+					ProjectionMode: ProjectionObject,
 					Fields: map[Field]string{
 						FieldTitle: "summary", FieldDescription: "description", FieldStatus: "state",
 						FieldParent: "parent", FieldDue: "due", FieldEstimate: "estimate",
@@ -338,6 +425,7 @@ func testCapabilities() Capabilities {
 		Kinds: map[ObjectKind]KindCapability{
 			KindMission: {
 				RemoteKinds:       []string{"issue"},
+				ProjectionModes:   []ProjectionMode{ProjectionObject},
 				Operations:        []Operation{OperationCreate, OperationUpdate, OperationArchive, OperationTransition},
 				WritableFields:    []string{"summary", "description", "state", "parent", "due", "estimate", "labels", "assignee"},
 				WritableRelations: []string{"depends", "blocks", "relates"},

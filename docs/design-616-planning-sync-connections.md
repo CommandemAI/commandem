@@ -73,6 +73,16 @@ Providers may expose additional kinds, but a mapping must choose which remote
 kind represents each enabled Commandem kind. No provider name appears in the
 canonical objects.
 
+Representation is explicit and provider-neutral. `object` means an independent
+remote object, `property` means structured state inside a parent property, and
+`managed_block` means an adapter-owned region inside a writable parent field.
+The latter models existing GitHub task checklists honestly: the Mission is an
+Issue, but each task is currently a checklist row inside the managed issue-body
+block, not an independent GitHub field or object. Embedded mappings name the
+exact parent container field, and that representation plus parent identity is
+bound into the approval digest. Rendering and migrating GitHub's marker format
+remain Mission 617 work; Mission 616 does not add provider-specific syntax.
+
 ### Identity and revisions
 
 Every object carries:
@@ -139,6 +149,8 @@ bidirectional support.
 Each adapter declares, per remote object kind:
 
 - create, read, update, delete/archive, and transition operations;
+- object, structured-property, and managed-block representation modes plus the
+  writable container field required by embedded representations;
 - writable and readable fields;
 - hierarchy depth, parent changes, ordering, and child semantics;
 - typed dependencies/relations;
@@ -175,6 +187,33 @@ The planner never silently drops a populated field. An unsupported optional
 field is an explicit omission. An unsupported required field blocks apply.
 Provider code consumes an approved projection; it does not reinterpret the
 source object after review.
+
+## Pure behavioral conformance
+
+`internal/planningsync.RunConformance` is the reusable pre-transport gate for
+an adapter's discovered capabilities and saved mapping fixture. Its adversarial
+fake proves the boundaries the current pure layer can actually enforce:
+
+- internally contradictory capability descriptors are refused, and removing
+  an advertised operation or writable field changes projection behavior;
+- projections are deterministic, fully representable baseline fixtures are
+  lossless, and unsupported parent/relation shapes become explicit loss;
+- import-only direction and external-primary authority refuse direct outbound
+  mutation rather than silently changing who is canonical;
+- exact duplicate structural relations and self-cycles are refused;
+- identical revisions produce the same replay identity while a revision,
+  account, Profile, audience, or payload change changes the approval digest;
+- approval verification recomputes the digest and refuses blocked, stale,
+  malformed, or differently approved previews;
+- endpoint references containing user info, query parameters, or fragments are
+  refused without echoing their contents into errors.
+
+A green pure report is deliberately not a provider-support badge. Every report
+keeps these operational cases open: live capability truthfulness, durable
+webhook/event replay suppression, concurrent edit/delete/reparent/cycle merge,
+partial failure/retry, and mapping migration/rollback. Those require Mission
+609's durable substrate and opt-in live provider fixtures; this package does
+not invent a temporary queue, cursor, transport, or conflict store.
 
 ## Shared synchronization machinery
 
@@ -310,7 +349,9 @@ binding audience and context policy.
 - Implement pure capability/mapping validation and deterministic projection.
 - Prove unsupported populated fields appear as omissions and configured
   required losses block apply.
-- Add the adversarial fake and conformance contract.
+- Add the adversarial fake and pure conformance contract. Keep transport,
+  concurrency, migration, and live-truthfulness checks visibly open until the
+  shared Mission 609 substrate and provider fixtures exist.
 
 ### Slice B: GitHub migration (Mission 617)
 
@@ -368,4 +409,3 @@ The Campaign is not complete until:
 - Existing one-way Notion/Linear modes remain compatibility automations until
   explicitly migrated.
 - No provider support claim is made by this design alone.
-
