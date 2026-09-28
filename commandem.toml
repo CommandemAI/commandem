@@ -9221,6 +9221,10 @@ unit_kind = "task"
     text = "2026-09-27 relationship-label batch 1 complete. Trigger: the owner opted into a five-judgment calibration batch and clarified that related means prior context materially transfers criteria, objectives, evidence, or continuation state—not merely similar wording. Evidence/effect: five judgments are stored across five projects and all three providers: 4 Related, 1 Unrelated, including one cross-provider judgment; one ambiguous pair was explicitly skipped and not written. The negative example pairs nearly identical command phrasing with unrelated package-publish and SSH-version objectives. Corpus gates now report 5/120 labels, 5/8 projects, 3/3 providers, and 1/30 cross-provider; no learned model is active. Confidence: high that the recorded labels reflect explicit owner judgments; far too little evidence exists for training or GNN promotion."
     at = "2026-09-28T00:13:37Z"
 
+  [[mission.comment]]
+    text = "2026-09-27 relationship-label batch 2 complete. Trigger: the owner required all five questions in one batch instead of one chat round trip per pair. Effect: five explicit judgments were recorded together (3 Related, 2 Unrelated), bringing the corpus to 10/120 labels, 9/8 projects, 3/3 providers, 3/30 cross-provider, with 7 Related and 3 Unrelated; no learned model is active. New evidence: the current 234-node graph contains only three cross-provider similarity edges and one was already labeled, so the requested five-pair cross-provider batch could supply only two eligible pairs; the remaining three were clearly disclosed general candidates. Mechanism: BuildLabelQueue samples only existing similar edges, making the 30 cross-provider promotion gate unreachable on this frozen graph. Confidence: high for the observed inventory and saved judgments; candidate-pool widening needs a separate measured design so it does not invent or misstate baseline similarity."
+    at = "2026-09-28T00:25:28Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
