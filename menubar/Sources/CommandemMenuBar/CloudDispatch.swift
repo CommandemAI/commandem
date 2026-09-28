@@ -181,15 +181,16 @@ enum CloudDispatchPrompt {
                 kind: .run,
                 title: "Cloud session created: \(outcome.title ?? outcome.project)",
                 body: outcome.url ?? "",
-                identifier: outcome.session_id)
+                identifier: outcome.session_id,
+                project: outcome.project)
         case "timeout":
             NotificationManager.shared.post(kind: .run,
                 title: "Cloud dispatch timed out: \(outcome.project)",
-                body: outcome.error ?? "no result in time")
+                body: outcome.error ?? "no result in time", project: outcome.project)
         default:
             NotificationManager.shared.post(kind: .run,
                 title: "Cloud dispatch failed: \(outcome.project)",
-                body: outcome.error ?? "unknown error")
+                body: outcome.error ?? "unknown error", project: outcome.project)
         }
     }
 }

@@ -149,6 +149,11 @@ func (e Event) Validate() error {
 	if e.Redaction != "content-free" {
 		return errors.New("redaction must be content-free")
 	}
+	if e.Family == "notification" {
+		if err := validateNotificationEvent(e); err != nil {
+			return err
+		}
+	}
 	for name, value := range map[string]string{
 		"event_id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass, "reason": e.Reason,
 		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
@@ -396,6 +401,7 @@ type Report struct {
 	TruncatedBytes int64                `json:"truncated_bytes"`
 	Limits         ReadLimits           `json:"limits"`
 	Approvals      *ApprovalMetrics     `json:"approvals,omitempty"`
+	Notifications  *NotificationMetrics `json:"notifications,omitempty"`
 	Suggestions    *SuggestionMetrics   `json:"suggestions,omitempty"`
 }
 
@@ -491,6 +497,9 @@ func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Re
 	}
 	if familyFilter == "" || familyFilter == "approval" {
 		report.Approvals = buildApprovalMetrics(byFamily["approval"])
+	}
+	if familyFilter == "" || familyFilter == "notification" {
+		report.Notifications = buildNotificationMetrics(byFamily["notification"])
 	}
 	if familyFilter == "" || familyFilter == "suggestion" {
 		report.Suggestions = buildSuggestionMetrics(byFamily["suggestion"])
