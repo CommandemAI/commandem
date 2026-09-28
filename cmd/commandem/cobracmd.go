@@ -548,7 +548,7 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
-		leafCobra("transition [plan|preview|review] [flags]", "Resolve a provider-neutral chat transition, preview a Matrix bridge, or seal a revalidated local review before mutating pane state.",
+		leafCobra("transition [plan|preview|review|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review a Matrix bridge, or record delivered-bridge outcome feedback.",
 			func(fs *pflag.FlagSet) {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
@@ -582,6 +582,10 @@ func subcommands() []*cobra.Command {
 				fs.String("preview-file", "", "With review: saved transition preview JSON path, or - for stdin.")
 				fs.StringSlice("select", nil, "With review: exact candidate id to include (repeatable).")
 				fs.Bool("start-clean", false, "With review: approve a fresh session with no Matrix payload.")
+				fs.String("manifest-owner", "", "With feedback: run or session owner of the delivered context manifest.")
+				fs.Int("manifest-turn", 0, "With feedback: positive request turn containing the delivered Matrix bridge.")
+				fs.String("rating", "", "With feedback: useful, distracting, or stale. Dismissal is not a rating.")
+				fs.String("candidate", "", "With feedback: optionally rate one exact delivered Matrix candidate instead of the whole bridge.")
 				fs.Bool("json", false, "Emit the versioned TransitionPlan or local BridgePreview JSON contract.")
 			}, cmdTransition),
 		withProjectCompletion(leafCobra("design [flags] <pattern> <design-ref>", "Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design->code intake; plan-only). See also: enqueue, conduct, analyze.",
