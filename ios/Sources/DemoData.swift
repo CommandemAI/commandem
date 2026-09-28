@@ -8,6 +8,7 @@ import Foundation
 // the Home Assistant or Plex apps), and App Review needs to see the app work
 // without standing up a Mac.
 enum DemoData {
+    static let planningSyncJSON = #"{"schema_version":1,"action":"contract","planning_sync":{"schema_version":1,"capability":"planning_sync","availability":[{"action":"bindings","available":true},{"action":"preview","available":true},{"action":"apply","available":true},{"action":"pull","available":true},{"action":"health","available":true},{"action":"conflicts","available":true},{"action":"receipts","available":true}],"bindings":[],"previews":[],"operations":[],"health":[],"conflicts":[],"receipts":[]}}"#
     static let themes = MobileThemesResponse(
         active: "commandem-midnight",
         themes: [

@@ -12,12 +12,19 @@ options:
     iOS: "17.0"
   createIntermediateGroups: true
 
+packages:
+  CommandemMenuBar:
+    path: ../menubar
+
 targets:
   Commandem:
     type: application
     platform: iOS
     sources:
       - Sources
+    dependencies:
+      - package: CommandemMenuBar
+        product: PlanningSyncContract
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.scarcrux.commandem
@@ -62,6 +69,8 @@ targets:
       - Tests
     dependencies:
       - target: Commandem
+      - package: CommandemMenuBar
+        product: PlanningSyncContract
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
