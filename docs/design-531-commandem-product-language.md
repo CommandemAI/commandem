@@ -30,6 +30,26 @@ The core sentence is:
 > Loadouts equip the Fleet. Dispatch sends the work. Proof Gates define done.
 > Receipts show what happened.
 
+### External positioning contract
+
+The public category and the in-product metaphor have different jobs:
+
+- **Category:** “The local-first orchestration layer for coding agents.” This
+  says what Commandem is, identifies the coding-agent scope, and leaves room
+  for deterministic gates and human control alongside agentic execution.
+- **Differentiators:** local-first, provider-neutral, and evidence-backed.
+- **Interface metaphor:** **Command Center**, reserved for the daily landing
+  workspace rather than used as the product category.
+- **Signature promise:** “Command your agents. Verify their work.”
+- **Operating model:** **Command + Proof**.
+
+“Agent orchestration” describes the category. “Agentic” describes work or
+behavior when that distinction matters; **agentic orchestrator** is not the
+primary product noun because it implies the orchestrator itself is an
+autonomous agent and hides Commandem's deterministic policy and evidence
+layers. “Sovereign” is also not a primary claim: Commandem state is local, but
+configured model providers and integrations still receive selected data.
+
 ## Product vocabulary
 
 | Concept | Product term | Plain-language support |

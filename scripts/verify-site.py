@@ -68,13 +68,30 @@ def main():
                 errors.append(f"{page.name}: broken local reference {ref}")
 
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
-    required_copy = ["Command + proof", "Plan", "Monitor", "Experiments", "Replay", "Profiles + privacy"]
+    required_copy = [
+        "local-first orchestration layer for coding agents",
+        "Local-first · provider-neutral · evidence-backed",
+        "Command + proof", "Plan", "Monitor", "Experiments", "Replay",
+        "Profiles + privacy",
+    ]
     for phrase in required_copy:
         if phrase not in homepage:
             errors.append(f"homepage missing current product language: {phrase}")
-    for retired in ("Session graph", "No hosted backend, no telemetry", "Commandem never sees your code"):
+    for retired in (
+        "Session graph", "No hosted backend, no telemetry",
+        "Commandem never sees your code", "local-first command center for",
+        "sovereign agentic-orchestration layer",
+    ):
         if retired in homepage:
             errors.append(f"homepage contains retired or overbroad claim: {retired}")
+    readme = (ROOT / "README.md").read_text()
+    if "The local-first orchestration layer for coding agents." not in readme:
+        errors.append("README is not aligned to the public product category")
+    if "sovereign agentic-orchestration layer" in readme:
+        errors.append("README contains the retired primary category")
+    manifest = (DIST / "manifest.webmanifest").read_text()
+    if "local-first orchestration layer for coding agents" not in manifest:
+        errors.append("manifest is not aligned to the public product category")
     if 'rel="canonical"' not in homepage:
         errors.append("homepage has no canonical URL")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""

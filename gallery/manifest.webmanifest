@@ -1,7 +1,7 @@
 {
   "name": "Commandem",
   "short_name": "Commandem",
-  "description": "A local-first command center for planning, dispatching, monitoring, and verifying coding agents.",
+  "description": "The local-first orchestration layer for coding agents across providers, accounts, projects, and machines.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
