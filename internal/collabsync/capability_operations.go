@@ -1,0 +1,802 @@
+package collabsync
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+)
+
+// CapabilityBinding is the provider-neutral operational identity shared by
+// synchronization capabilities. Contract is the capability-owned, validated
+// binding JSON; the operations runtime treats it as opaque and binds every
+// review and delivery to its digest.
+type CapabilityBinding struct {
+	ID                 string              `json:"id"`
+	Capability         string              `json:"capability"`
+	Provider           string              `json:"provider"`
+	Account            string              `json:"account"`
+	Profile            string              `json:"profile"`
+	LocalProject       string              `json:"local_project"`
+	RemoteContainer    string              `json:"remote_container"`
+	Direction          string              `json:"direction"`
+	Authority          string              `json:"authority"`
+	PushEnabled        bool                `json:"push_enabled"`
+	PullEnabled        bool                `json:"pull_enabled"`
+	MappingVersion     string              `json:"mapping_version"`
+	CapabilityRevision string              `json:"capability_revision"`
+	Credential         CredentialReference `json:"credential"`
+	Contract           json.RawMessage     `json:"contract"`
+	ContractDigest     string              `json:"contract_digest"`
+	CreatedAt          time.Time           `json:"created_at"`
+	UpdatedAt          time.Time           `json:"updated_at"`
+}
+
+type CapabilityReviewState string
+
+const (
+	CapabilityReviewPending  CapabilityReviewState = "pending"
+	CapabilityReviewConsumed CapabilityReviewState = "consumed"
+)
+
+// CapabilityReview persists a capability-owned approval proof without
+// interpreting its contents. Payload contains the exact reviewed envelope;
+// PayloadDigest and binding/capability revisions prevent stale substitution.
+type CapabilityReview struct {
+	ID                 string                `json:"id"`
+	Capability         string                `json:"capability"`
+	BindingID          string                `json:"binding_id"`
+	BindingDigest      string                `json:"binding_digest"`
+	CapabilityRevision string                `json:"capability_revision"`
+	PreviewDigest      string                `json:"preview_digest"`
+	ApprovalDigest     string                `json:"approval_digest"`
+	Payload            json.RawMessage       `json:"payload"`
+	PayloadDigest      string                `json:"payload_digest"`
+	State              CapabilityReviewState `json:"state"`
+	ConsumedBy         string                `json:"consumed_by,omitempty"`
+	CreatedAt          time.Time             `json:"created_at"`
+	ConsumedAt         time.Time             `json:"consumed_at,omitempty"`
+}
+
+// CapabilityOperation is one reviewed operation in the shared outbox. The
+// stable idempotency key and lease survive retries and process crashes.
+type CapabilityOperation struct {
+	ID                 string                `json:"id"`
+	Capability         string                `json:"capability"`
+	BindingID          string                `json:"binding_id"`
+	BindingDigest      string                `json:"binding_digest"`
+	CapabilityRevision string                `json:"capability_revision"`
+	ReviewID           string                `json:"review_id"`
+	ReviewDigest       string                `json:"review_digest"`
+	PreviewDigest      string                `json:"preview_digest"`
+	Payload            json.RawMessage       `json:"payload"`
+	PayloadDigest      string                `json:"payload_digest"`
+	IdempotencyKey     string                `json:"idempotency_key"`
+	State              DeliveryState         `json:"state"`
+	Attempts           int                   `json:"attempts"`
+	NextAttemptAt      time.Time             `json:"next_attempt_at,omitempty"`
+	LeaseID            string                `json:"lease_id,omitempty"`
+	LeaseExpiresAt     time.Time             `json:"lease_expires_at,omitempty"`
+	LastFailureCode    string                `json:"last_failure_code,omitempty"`
+	Result             *CapabilityPushResult `json:"result,omitempty"`
+	CreatedAt          time.Time             `json:"created_at"`
+	UpdatedAt          time.Time             `json:"updated_at"`
+}
+
+type CapabilityPushResult struct {
+	RemoteID       string `json:"remote_id"`
+	RemoteRevision string `json:"remote_revision,omitempty"`
+	NextCursor     string `json:"next_cursor,omitempty"`
+}
+
+type CapabilityInboxEvent struct {
+	ID             string          `json:"id"`
+	Capability     string          `json:"capability"`
+	BindingID      string          `json:"binding_id"`
+	EventID        string          `json:"event_id"`
+	RemoteID       string          `json:"remote_id"`
+	RemoteRevision string          `json:"remote_revision"`
+	Payload        json.RawMessage `json:"payload"`
+	PayloadDigest  string          `json:"payload_digest"`
+	State          InboxState      `json:"state"`
+	ReceivedAt     time.Time       `json:"received_at"`
+	AppliedAt      time.Time       `json:"applied_at,omitempty"`
+}
+
+type CapabilityReceipt struct {
+	ID             string    `json:"id"`
+	Capability     string    `json:"capability"`
+	BindingID      string    `json:"binding_id"`
+	OperationID    string    `json:"operation_id,omitempty"`
+	InboxEventID   string    `json:"inbox_event_id,omitempty"`
+	Status         string    `json:"status"`
+	PreviewDigest  string    `json:"preview_digest,omitempty"`
+	ReviewDigest   string    `json:"review_digest,omitempty"`
+	RemoteID       string    `json:"remote_id,omitempty"`
+	RemoteRevision string    `json:"remote_revision,omitempty"`
+	FailureCode    string    `json:"failure_code,omitempty"`
+	At             time.Time `json:"at"`
+}
+
+type CapabilityConflict struct {
+	ID             string    `json:"id"`
+	Capability     string    `json:"capability"`
+	BindingID      string    `json:"binding_id"`
+	InboxEventID   string    `json:"inbox_event_id"`
+	ObjectID       string    `json:"object_id"`
+	Field          string    `json:"field,omitempty"`
+	BaseRevision   string    `json:"base_revision"`
+	LocalRevision  string    `json:"local_revision"`
+	RemoteRevision string    `json:"remote_revision"`
+	State          string    `json:"state"`
+	CreatedAt      time.Time `json:"created_at"`
+}
+
+type CapabilityHealth struct {
+	Capability       string    `json:"capability"`
+	BindingID        string    `json:"binding_id"`
+	State            string    `json:"state"`
+	Queued           int       `json:"queued"`
+	Retrying         int       `json:"retrying"`
+	Failed           int       `json:"failed"`
+	PendingInbox     int       `json:"pending_inbox"`
+	PendingConflicts int       `json:"pending_conflicts"`
+	RateLimitedUntil time.Time `json:"rate_limited_until,omitempty"`
+	UpdatedAt        time.Time `json:"updated_at"`
+}
+
+type CapabilityPushRequest struct {
+	Binding        CapabilityBinding `json:"binding"`
+	Payload        json.RawMessage   `json:"payload"`
+	PreviewDigest  string            `json:"preview_digest"`
+	ReviewDigest   string            `json:"review_digest"`
+	IdempotencyKey string            `json:"idempotency_key"`
+}
+
+type CapabilityRemoteEvent struct {
+	EventID        string          `json:"event_id"`
+	RemoteID       string          `json:"remote_id"`
+	RemoteRevision string          `json:"remote_revision"`
+	Payload        json.RawMessage `json:"payload"`
+}
+
+type CapabilityPullRequest struct {
+	Binding CapabilityBinding `json:"binding"`
+	Cursor  string            `json:"cursor,omitempty"`
+	Limit   int               `json:"limit"`
+}
+
+type CapabilityPullPage struct {
+	Events     []CapabilityRemoteEvent `json:"events"`
+	NextCursor string                  `json:"next_cursor,omitempty"`
+	Complete   bool                    `json:"complete"`
+}
+
+// CapabilityOperationsAdapter is the sole runtime transport seam for new
+// capabilities. Provider adapters receive reference-only credentials and
+// opaque reviewed payloads; capability packages own their JSON contracts.
+type CapabilityOperationsAdapter interface {
+	PushCapability(context.Context, CapabilityPushRequest) (CapabilityPushResult, error)
+	PullCapability(context.Context, CapabilityPullRequest) (CapabilityPullPage, error)
+}
+
+func validCapabilityName(value string) bool {
+	if value == "" || len(value) > 64 {
+		return false
+	}
+	for _, r := range value {
+		if !(r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func rawDigest(raw json.RawMessage) string {
+	var value any
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return ""
+	}
+	canonical, err := json.Marshal(value)
+	if err != nil {
+		return ""
+	}
+	sum := sha256.Sum256(canonical)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+func validProofDigest(value string) bool {
+	if !strings.HasPrefix(value, "sha256:") || len(value) != len("sha256:")+64 {
+		return false
+	}
+	_, err := hex.DecodeString(strings.TrimPrefix(value, "sha256:"))
+	return err == nil
+}
+
+func capabilityBinding(state OperationsState, capability, id string) (CapabilityBinding, bool) {
+	for _, binding := range state.CapabilityBindings {
+		if binding.Capability == capability && binding.ID == id {
+			return binding, true
+		}
+	}
+	return CapabilityBinding{}, false
+}
+
+func (s *OperationsStore) SaveCapabilityBinding(binding CapabilityBinding) error {
+	binding.Capability = strings.TrimSpace(binding.Capability)
+	binding.ID = strings.TrimSpace(binding.ID)
+	binding.Contract = append(json.RawMessage(nil), binding.Contract...)
+	binding.ContractDigest = ""
+	if err := validateCapabilityBinding(binding); err != nil {
+		return err
+	}
+	binding.ContractDigest = rawDigest(binding.Contract)
+	return s.update(func(state *OperationsState, now time.Time) error {
+		for i := range state.CapabilityBindings {
+			current := &state.CapabilityBindings[i]
+			if current.Capability != binding.Capability || current.ID != binding.ID {
+				continue
+			}
+			for _, op := range state.CapabilityOutbox {
+				if op.Capability == binding.Capability && op.BindingID == binding.ID && op.State != DeliveryDone && op.State != DeliveryFailed && (current.ContractDigest != binding.ContractDigest || current.CapabilityRevision != binding.CapabilityRevision) {
+					return fmt.Errorf("binding %q has pending outbox operations; contract or capability changes are refused", binding.ID)
+				}
+			}
+			binding.CreatedAt, binding.UpdatedAt = current.CreatedAt, now
+			*current = binding
+			return nil
+		}
+		binding.CreatedAt, binding.UpdatedAt = now, now
+		state.CapabilityBindings = append(state.CapabilityBindings, binding)
+		state.Checkpoints = append(state.Checkpoints, BindingCheckpoint{BindingID: capabilityCheckpointID(binding.Capability, binding.ID), UpdatedAt: now})
+		return nil
+	})
+}
+
+func capabilityCheckpointID(capability, bindingID string) string {
+	return "capability:" + capability + ":" + bindingID
+}
+
+func validateCapabilityBinding(binding CapabilityBinding) error {
+	if !validCapabilityName(binding.Capability) {
+		return fmt.Errorf("invalid capability %q", binding.Capability)
+	}
+	for name, value := range map[string]string{"binding id": binding.ID, "provider": binding.Provider, "account": binding.Account, "Profile": binding.Profile, "local project": binding.LocalProject, "remote container": binding.RemoteContainer, "direction": binding.Direction, "authority": binding.Authority, "mapping version": binding.MappingVersion, "capability revision": binding.CapabilityRevision} {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("%s is required", name)
+		}
+	}
+	if binding.Credential.Profile != binding.Profile {
+		return errors.New("credential Profile does not match capability binding Profile")
+	}
+	if binding.Credential.Reference != "" && !credentialEnvName.MatchString(binding.Credential.Reference) && !(strings.HasPrefix(binding.Credential.Reference, "keychain:") && strings.TrimSpace(strings.TrimPrefix(binding.Credential.Reference, "keychain:")) != "" && !strings.ContainsAny(binding.Credential.Reference, "\r\n")) {
+		return errors.New("credential reference must be an environment variable name or keychain:item; secret values are not accepted")
+	}
+	if !json.Valid(binding.Contract) {
+		return errors.New("capability binding contract must be valid JSON")
+	}
+	if !binding.PushEnabled && !binding.PullEnabled {
+		return errors.New("capability binding must enable push, pull, or both")
+	}
+	if binding.ContractDigest != "" && binding.ContractDigest != rawDigest(binding.Contract) {
+		return errors.New("capability binding contract digest is invalid")
+	}
+	return nil
+}
+
+func (s *OperationsStore) SaveCapabilityReview(review CapabilityReview) (CapabilityReview, bool, error) {
+	review.Payload = append(json.RawMessage(nil), review.Payload...)
+	if !validCapabilityName(review.Capability) || review.BindingID == "" || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) {
+		return CapabilityReview{}, false, errors.New("capability review identity, approval, and valid payload are required")
+	}
+	review.PayloadDigest = rawDigest(review.Payload)
+	review.ID = stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest)
+	review.State = CapabilityReviewPending
+	var result CapabilityReview
+	created := false
+	err := s.update(func(state *OperationsState, now time.Time) error {
+		binding, ok := capabilityBinding(*state, review.Capability, review.BindingID)
+		if !ok {
+			return fmt.Errorf("binding %q not found for capability %q", review.BindingID, review.Capability)
+		}
+		if review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision {
+			return errors.New("capability review does not match the current binding or capability evidence")
+		}
+		for _, existing := range state.CapabilityReviews {
+			if existing.ID != review.ID {
+				continue
+			}
+			if existing.PayloadDigest != review.PayloadDigest || existing.PreviewDigest != review.PreviewDigest {
+				return errors.New("capability review identity collision")
+			}
+			result = existing
+			return nil
+		}
+		review.CreatedAt = now
+		state.CapabilityReviews = append(state.CapabilityReviews, review)
+		result, created = review, true
+		return nil
+	})
+	return result, created, err
+}
+
+func capabilityOperationIdentity(review CapabilityReview) string {
+	return stableID("capability-outbox", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest)
+}
+
+// ConsumeCapabilityReview atomically changes one durable approval from pending
+// to consumed and creates its outbox operation. Exact replay returns the same
+// operation; a stale binding or different approval cannot mutate state.
+func (s *OperationsStore) ConsumeCapabilityReview(capability, reviewID, approvedDigest string) (CapabilityOperation, bool, error) {
+	var result CapabilityOperation
+	created := false
+	err := s.update(func(state *OperationsState, now time.Time) error {
+		var review *CapabilityReview
+		for i := range state.CapabilityReviews {
+			if state.CapabilityReviews[i].Capability == capability && state.CapabilityReviews[i].ID == reviewID {
+				review = &state.CapabilityReviews[i]
+				break
+			}
+		}
+		if review == nil {
+			return fmt.Errorf("capability review %q not found", reviewID)
+		}
+		if approvedDigest == "" || review.ApprovalDigest != approvedDigest {
+			return errors.New("approval digest does not match the durable capability review")
+		}
+		binding, ok := capabilityBinding(*state, capability, review.BindingID)
+		if !ok || binding.ContractDigest != review.BindingDigest || binding.CapabilityRevision != review.CapabilityRevision {
+			return errors.New("durable capability review is stale for the current binding")
+		}
+		if !binding.PushEnabled {
+			return errors.New("capability binding is pull-only")
+		}
+		id := capabilityOperationIdentity(*review)
+		for _, existing := range state.CapabilityOutbox {
+			if existing.ID == id {
+				if existing.ReviewID != review.ID || existing.PayloadDigest != review.PayloadDigest {
+					return errors.New("capability outbox identity collision")
+				}
+				result = existing
+				return nil
+			}
+		}
+		if review.State != CapabilityReviewPending {
+			return errors.New("capability review was consumed without its durable operation")
+		}
+		result = CapabilityOperation{ID: id, Capability: capability, BindingID: review.BindingID, BindingDigest: review.BindingDigest, CapabilityRevision: review.CapabilityRevision, ReviewID: review.ID, ReviewDigest: review.ApprovalDigest, PreviewDigest: review.PreviewDigest, Payload: append(json.RawMessage(nil), review.Payload...), PayloadDigest: review.PayloadDigest, IdempotencyKey: stableID("idem", id), State: DeliveryQueued, CreatedAt: now, UpdatedAt: now}
+		state.CapabilityOutbox = append(state.CapabilityOutbox, result)
+		review.State, review.ConsumedBy, review.ConsumedAt = CapabilityReviewConsumed, id, now
+		created = true
+		return nil
+	})
+	return result, created, err
+}
+
+func (s *OperationsStore) ClaimCapabilityDue(capability string, policy RetryPolicy) (CapabilityOperation, bool, error) {
+	policy = policy.normalized()
+	var claimed CapabilityOperation
+	found := false
+	err := s.update(func(state *OperationsState, now time.Time) error {
+		for i := range state.CapabilityOutbox {
+			op := &state.CapabilityOutbox[i]
+			if op.Capability == capability && op.State == DeliveryExecuting && !op.LeaseExpiresAt.After(now) {
+				op.State, op.LeaseID, op.LeaseExpiresAt, op.NextAttemptAt, op.LastFailureCode, op.UpdatedAt = DeliveryRetry, "", time.Time{}, now, "lease_expired", now
+			}
+		}
+		for i := range state.CapabilityOutbox {
+			op := &state.CapabilityOutbox[i]
+			if op.Capability != capability || op.State != DeliveryQueued && op.State != DeliveryRetry || op.NextAttemptAt.After(now) {
+				continue
+			}
+			checkpoint := checkpointFor(*state, capabilityCheckpointID(capability, op.BindingID))
+			if checkpoint.RateLimitedUntil.After(now) {
+				continue
+			}
+			op.Attempts++
+			op.State = DeliveryExecuting
+			op.LeaseID = stableID("lease", op.ID+"\x00"+fmt.Sprint(op.Attempts)+"\x00"+now.Format(time.RFC3339Nano))
+			op.LeaseExpiresAt, op.UpdatedAt = now.Add(policy.Lease), now
+			claimed, found = *op, true
+			return nil
+		}
+		return nil
+	})
+	return claimed, found, err
+}
+
+func (s *OperationsStore) CompleteCapabilityPush(operationID, leaseID string, result CapabilityPushResult) error {
+	if strings.TrimSpace(result.RemoteID) == "" {
+		return errors.New("capability push result remote id is required")
+	}
+	return s.update(func(state *OperationsState, now time.Time) error {
+		for i := range state.CapabilityOutbox {
+			op := &state.CapabilityOutbox[i]
+			if op.ID != operationID {
+				continue
+			}
+			if op.State != DeliveryExecuting || op.LeaseID == "" || op.LeaseID != leaseID {
+				return errors.New("stale or invalid capability outbox lease")
+			}
+			op.State, op.Result, op.LeaseID, op.LeaseExpiresAt, op.NextAttemptAt, op.LastFailureCode, op.UpdatedAt = DeliveryDone, &result, "", time.Time{}, time.Time{}, "", now
+			checkpoint := &state.Checkpoints[checkpointIndex(state, capabilityCheckpointID(op.Capability, op.BindingID), now)]
+			if result.NextCursor != "" {
+				checkpoint.PushCursor = result.NextCursor
+			}
+			checkpoint.UpdatedAt = now
+			receipt := CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryDone), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, RemoteID: result.RemoteID, RemoteRevision: result.RemoteRevision, At: now}
+			upsertCapabilityReceipt(state, receipt)
+			return nil
+		}
+		return fmt.Errorf("capability outbox operation %q not found", operationID)
+	})
+}
+
+func (s *OperationsStore) FailCapabilityPush(operationID, leaseID string, failure error, policy RetryPolicy) error {
+	if failure == nil {
+		return errors.New("delivery failure is required")
+	}
+	policy = policy.normalized()
+	kind, code, retryAfter := classifyFailure(failure)
+	return s.update(func(state *OperationsState, now time.Time) error {
+		for i := range state.CapabilityOutbox {
+			op := &state.CapabilityOutbox[i]
+			if op.ID != operationID {
+				continue
+			}
+			if op.State != DeliveryExecuting || op.LeaseID != leaseID {
+				return errors.New("stale or invalid capability outbox lease")
+			}
+			op.LeaseID, op.LeaseExpiresAt, op.LastFailureCode, op.UpdatedAt = "", time.Time{}, code, now
+			if kind == FailurePermanent || op.Attempts >= policy.MaxAttempts {
+				op.State, op.NextAttemptAt = DeliveryFailed, time.Time{}
+				upsertCapabilityReceipt(state, CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryFailed), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, FailureCode: code, At: now})
+				return nil
+			}
+			delay := backoff(policy, op.Attempts)
+			if retryAfter > delay {
+				delay = retryAfter
+			}
+			op.State, op.NextAttemptAt = DeliveryRetry, now.Add(delay)
+			if kind == FailureRateLimit {
+				checkpoint := &state.Checkpoints[checkpointIndex(state, capabilityCheckpointID(op.Capability, op.BindingID), now)]
+				checkpoint.RateLimitedUntil, checkpoint.UpdatedAt = now.Add(delay), now
+			}
+			return nil
+		}
+		return fmt.Errorf("capability outbox operation %q not found", operationID)
+	})
+}
+
+func (s *OperationsStore) RunNextCapabilityPush(ctx context.Context, capability string, adapter CapabilityOperationsAdapter, policy RetryPolicy) (CapabilityOperation, bool, error) {
+	op, found, err := s.ClaimCapabilityDue(capability, policy)
+	if err != nil || !found {
+		return op, found, err
+	}
+	if adapter == nil {
+		err = errors.New("adapter is required")
+		_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "adapter_missing", Cause: err}, policy)
+		return op, true, err
+	}
+	state, _, loadErr := s.Load()
+	if loadErr != nil {
+		_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailureTransient, Code: "state_read_failed", Cause: loadErr}, policy)
+		return op, true, loadErr
+	}
+	binding, ok := capabilityBinding(state, capability, op.BindingID)
+	if !ok {
+		err = fmt.Errorf("binding %q not found", op.BindingID)
+		_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "binding_missing", Cause: err}, policy)
+		return op, true, err
+	}
+	result, pushErr := adapter.PushCapability(ctx, CapabilityPushRequest{Binding: binding, Payload: append(json.RawMessage(nil), op.Payload...), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, IdempotencyKey: op.IdempotencyKey})
+	if pushErr != nil {
+		if stateErr := s.FailCapabilityPush(op.ID, op.LeaseID, pushErr, policy); stateErr != nil {
+			return op, true, errors.Join(pushErr, stateErr)
+		}
+		return op, true, pushErr
+	}
+	if strings.TrimSpace(result.RemoteID) == "" {
+		err = errors.New("provider returned an invalid capability push result")
+		if stateErr := s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "invalid_push_result", Cause: err}, policy); stateErr != nil {
+			return op, true, errors.Join(err, stateErr)
+		}
+		return op, true, err
+	}
+	if err := s.CompleteCapabilityPush(op.ID, op.LeaseID, result); err != nil {
+		return op, true, err
+	}
+	return op, true, nil
+}
+
+func (s *OperationsStore) ApplyCapabilityPullPage(capability, bindingID string, page CapabilityPullPage) ([]CapabilityInboxEvent, error) {
+	added := []CapabilityInboxEvent{}
+	err := s.update(func(state *OperationsState, now time.Time) error {
+		binding, ok := capabilityBinding(*state, capability, bindingID)
+		if !ok {
+			return fmt.Errorf("binding %q not found for capability %q", bindingID, capability)
+		}
+		if !binding.PullEnabled {
+			return errors.New("capability binding is push-only")
+		}
+		if !page.Complete && strings.TrimSpace(page.NextCursor) == "" {
+			return errors.New("an incomplete capability pull page requires a next cursor")
+		}
+		seen := map[string]string{}
+		for _, event := range page.Events {
+			if event.EventID == "" || event.RemoteID == "" || event.RemoteRevision == "" || !json.Valid(event.Payload) {
+				return errors.New("capability event identity, revision, and valid payload are required")
+			}
+			digest := rawDigest(event.Payload)
+			if prior, ok := seen[event.EventID]; ok && prior != digest {
+				return fmt.Errorf("capability pull page reuses event id %q for different content", event.EventID)
+			}
+			seen[event.EventID] = digest
+			for _, existing := range state.CapabilityInbox {
+				if existing.Capability == capability && existing.BindingID == bindingID && existing.EventID == event.EventID && existing.PayloadDigest != digest {
+					return fmt.Errorf("capability event id %q conflicts with durable inbox content", event.EventID)
+				}
+			}
+		}
+		for _, event := range page.Events {
+			digest := rawDigest(event.Payload)
+			exists := false
+			for _, existing := range state.CapabilityInbox {
+				if existing.Capability == capability && existing.BindingID == bindingID && existing.EventID == event.EventID {
+					exists = true
+					break
+				}
+			}
+			if exists {
+				continue
+			}
+			stored := CapabilityInboxEvent{ID: stableID("capability-inbox", capability+"\x00"+bindingID+"\x00"+event.EventID), Capability: capability, BindingID: bindingID, EventID: event.EventID, RemoteID: event.RemoteID, RemoteRevision: event.RemoteRevision, Payload: append(json.RawMessage(nil), event.Payload...), PayloadDigest: digest, State: InboxPending, ReceivedAt: now}
+			state.CapabilityInbox = append(state.CapabilityInbox, stored)
+			added = append(added, stored)
+		}
+		checkpoint := &state.Checkpoints[checkpointIndex(state, capabilityCheckpointID(capability, bindingID), now)]
+		checkpoint.PullCursor, checkpoint.UpdatedAt = page.NextCursor, now
+		return nil
+	})
+	return added, err
+}
+
+func (s *OperationsStore) RunCapabilityPullPage(ctx context.Context, capability, bindingID string, limit int, adapter CapabilityOperationsAdapter) ([]CapabilityInboxEvent, error) {
+	if adapter == nil {
+		return nil, errors.New("adapter is required")
+	}
+	if limit <= 0 || limit > 500 {
+		return nil, errors.New("pull limit must be between 1 and 500")
+	}
+	state, _, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	binding, ok := capabilityBinding(state, capability, bindingID)
+	if !ok {
+		return nil, fmt.Errorf("binding %q not found for capability %q", bindingID, capability)
+	}
+	checkpoint := checkpointFor(state, capabilityCheckpointID(capability, bindingID))
+	page, err := adapter.PullCapability(ctx, CapabilityPullRequest{Binding: binding, Cursor: checkpoint.PullCursor, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Events) > limit {
+		return nil, fmt.Errorf("adapter returned %d events for limit %d", len(page.Events), limit)
+	}
+	return s.ApplyCapabilityPullPage(capability, bindingID, page)
+}
+
+func (s *OperationsStore) RecordCapabilityConflict(conflict CapabilityConflict) (CapabilityConflict, bool, error) {
+	conflict.ID = stableID("capability-conflict", conflict.Capability+"\x00"+conflict.BindingID+"\x00"+conflict.InboxEventID+"\x00"+conflict.ObjectID+"\x00"+conflict.Field+"\x00"+conflict.LocalRevision+"\x00"+conflict.RemoteRevision)
+	conflict.State = "pending"
+	var result CapabilityConflict
+	created := false
+	err := s.update(func(state *OperationsState, now time.Time) error {
+		if _, ok := capabilityBinding(*state, conflict.Capability, conflict.BindingID); !ok {
+			return CapabilityBindingError(conflict.BindingID)
+		}
+		inboxFound := false
+		for _, event := range state.CapabilityInbox {
+			if event.ID == conflict.InboxEventID && event.Capability == conflict.Capability && event.BindingID == conflict.BindingID {
+				inboxFound = true
+				break
+			}
+		}
+		if !inboxFound {
+			return fmt.Errorf("capability inbox event %q not found", conflict.InboxEventID)
+		}
+		for _, existing := range state.CapabilityConflicts {
+			if existing.ID == conflict.ID {
+				result = existing
+				return nil
+			}
+		}
+		conflict.CreatedAt = now
+		state.CapabilityConflicts = append(state.CapabilityConflicts, conflict)
+		result, created = conflict, true
+		return nil
+	})
+	return result, created, err
+}
+
+func (s *OperationsStore) MarkCapabilityInboxApplied(capability, eventID string) error {
+	return s.update(func(state *OperationsState, now time.Time) error {
+		for i := range state.CapabilityInbox {
+			event := &state.CapabilityInbox[i]
+			if event.Capability != capability || event.ID != eventID {
+				continue
+			}
+			if event.State == InboxApplied {
+				return nil
+			}
+			event.State, event.AppliedAt = InboxApplied, now
+			upsertCapabilityReceipt(state, CapabilityReceipt{ID: stableID("capability-receipt", "pull\x00"+event.ID), Capability: event.Capability, BindingID: event.BindingID, InboxEventID: event.ID, Status: string(InboxApplied), RemoteID: event.RemoteID, RemoteRevision: event.RemoteRevision, At: now})
+			return nil
+		}
+		return fmt.Errorf("capability inbox event %q not found", eventID)
+	})
+}
+
+func CapabilityBindingError(id string) error {
+	return fmt.Errorf("capability binding %q not found", id)
+}
+
+func (s *OperationsStore) CapabilityHealth(capability string) ([]CapabilityHealth, error) {
+	state, _, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	result := []CapabilityHealth{}
+	for _, binding := range state.CapabilityBindings {
+		if binding.Capability != capability {
+			continue
+		}
+		health := CapabilityHealth{Capability: capability, BindingID: binding.ID, State: "healthy", UpdatedAt: binding.UpdatedAt}
+		for _, op := range state.CapabilityOutbox {
+			if op.Capability != capability || op.BindingID != binding.ID {
+				continue
+			}
+			switch op.State {
+			case DeliveryQueued, DeliveryExecuting:
+				health.Queued++
+			case DeliveryRetry:
+				health.Retrying++
+			case DeliveryFailed:
+				health.Failed++
+			}
+			if op.UpdatedAt.After(health.UpdatedAt) {
+				health.UpdatedAt = op.UpdatedAt
+			}
+		}
+		for _, event := range state.CapabilityInbox {
+			if event.Capability == capability && event.BindingID == binding.ID && event.State == InboxPending {
+				health.PendingInbox++
+			}
+		}
+		for _, conflict := range state.CapabilityConflicts {
+			if conflict.Capability == capability && conflict.BindingID == binding.ID && conflict.State == "pending" {
+				health.PendingConflicts++
+			}
+		}
+		checkpoint := checkpointFor(state, capabilityCheckpointID(capability, binding.ID))
+		health.RateLimitedUntil = checkpoint.RateLimitedUntil
+		if health.Failed > 0 || health.PendingConflicts > 0 {
+			health.State = "attention"
+		} else if health.Retrying > 0 || health.RateLimitedUntil.After(s.clock.Now()) {
+			health.State = "degraded"
+		}
+		result = append(result, health)
+	}
+	return result, nil
+}
+
+func upsertCapabilityReceipt(state *OperationsState, receipt CapabilityReceipt) {
+	for i := range state.CapabilityReceipts {
+		if state.CapabilityReceipts[i].ID == receipt.ID {
+			state.CapabilityReceipts[i] = receipt
+			return
+		}
+	}
+	state.CapabilityReceipts = append(state.CapabilityReceipts, receipt)
+}
+
+func validateCapabilityOperationsState(state OperationsState) error {
+	bindings := map[string]CapabilityBinding{}
+	for _, binding := range state.CapabilityBindings {
+		key := binding.Capability + "\x00" + binding.ID
+		if _, exists := bindings[key]; exists {
+			return fmt.Errorf("duplicate capability binding %q", binding.ID)
+		}
+		if err := validateCapabilityBinding(binding); err != nil {
+			return fmt.Errorf("invalid capability binding %q: %w", binding.ID, err)
+		}
+		if binding.ContractDigest != rawDigest(binding.Contract) || binding.CreatedAt.IsZero() || binding.UpdatedAt.IsZero() {
+			return fmt.Errorf("invalid capability binding %q metadata", binding.ID)
+		}
+		bindings[key] = binding
+		if checkpointFor(state, capabilityCheckpointID(binding.Capability, binding.ID)).UpdatedAt.IsZero() {
+			return fmt.Errorf("capability binding %q lacks checkpoint", binding.ID)
+		}
+	}
+	reviews := map[string]CapabilityReview{}
+	for _, review := range state.CapabilityReviews {
+		binding, ok := bindings[review.Capability+"\x00"+review.BindingID]
+		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() {
+			return fmt.Errorf("invalid capability review %q", review.ID)
+		}
+		if review.State != CapabilityReviewPending && review.State != CapabilityReviewConsumed || review.State == CapabilityReviewConsumed && (review.ConsumedBy == "" || review.ConsumedAt.IsZero()) {
+			return fmt.Errorf("invalid capability review state %q", review.ID)
+		}
+		if _, exists := reviews[review.ID]; exists {
+			return fmt.Errorf("duplicate capability review %q", review.ID)
+		}
+		reviews[review.ID] = review
+	}
+	operations := map[string]CapabilityOperation{}
+	for _, op := range state.CapabilityOutbox {
+		review, ok := reviews[op.ReviewID]
+		if !ok || op.ID != capabilityOperationIdentity(review) || op.IdempotencyKey != stableID("idem", op.ID) || op.BindingID != review.BindingID || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
+			return fmt.Errorf("invalid capability outbox operation %q", op.ID)
+		}
+		if op.State != DeliveryQueued && op.State != DeliveryExecuting && op.State != DeliveryRetry && op.State != DeliveryDone && op.State != DeliveryFailed {
+			return fmt.Errorf("invalid capability outbox state %q", op.ID)
+		}
+		if op.State == DeliveryExecuting && (op.LeaseID == "" || op.LeaseExpiresAt.IsZero()) || op.State != DeliveryExecuting && (op.LeaseID != "" || !op.LeaseExpiresAt.IsZero()) {
+			return fmt.Errorf("invalid capability outbox lease %q", op.ID)
+		}
+		if _, exists := operations[op.ID]; exists {
+			return fmt.Errorf("duplicate capability outbox operation %q", op.ID)
+		}
+		operations[op.ID] = op
+	}
+	for _, review := range reviews {
+		if review.State == CapabilityReviewConsumed {
+			if op, ok := operations[review.ConsumedBy]; !ok || op.ReviewID != review.ID {
+				return fmt.Errorf("consumed capability review %q lacks operation", review.ID)
+			}
+		}
+	}
+	inbox := map[string]string{}
+	inboxIDs := map[string]CapabilityInboxEvent{}
+	for _, event := range state.CapabilityInbox {
+		if _, ok := bindings[event.Capability+"\x00"+event.BindingID]; !ok || event.ID != stableID("capability-inbox", event.Capability+"\x00"+event.BindingID+"\x00"+event.EventID) || !json.Valid(event.Payload) || event.PayloadDigest != rawDigest(event.Payload) || event.ReceivedAt.IsZero() || event.State != InboxPending && event.State != InboxApplied {
+			return fmt.Errorf("invalid capability inbox event %q", event.ID)
+		}
+		key := event.Capability + "\x00" + event.BindingID + "\x00" + event.EventID
+		if prior, exists := inbox[key]; exists && prior != event.PayloadDigest {
+			return fmt.Errorf("conflicting capability inbox event %q", event.EventID)
+		} else if exists {
+			return fmt.Errorf("duplicate capability inbox event %q", event.EventID)
+		}
+		inbox[key] = event.PayloadDigest
+		inboxIDs[event.ID] = event
+	}
+	receiptIDs := map[string]bool{}
+	for _, receipt := range state.CapabilityReceipts {
+		if _, ok := bindings[receipt.Capability+"\x00"+receipt.BindingID]; !ok || receipt.ID == "" || receipt.At.IsZero() || !safeFailureCodeOrEmpty(receipt.FailureCode) {
+			return fmt.Errorf("invalid capability receipt %q", receipt.ID)
+		}
+		if receiptIDs[receipt.ID] {
+			return fmt.Errorf("duplicate capability receipt %q", receipt.ID)
+		}
+		receiptIDs[receipt.ID] = true
+	}
+	conflictIDs := map[string]bool{}
+	for _, conflict := range state.CapabilityConflicts {
+		event, eventOK := inboxIDs[conflict.InboxEventID]
+		if _, ok := bindings[conflict.Capability+"\x00"+conflict.BindingID]; !ok || !eventOK || event.Capability != conflict.Capability || event.BindingID != conflict.BindingID || conflict.ID == "" || conflict.ObjectID == "" || conflict.LocalRevision == "" || conflict.RemoteRevision == "" || conflict.State != "pending" || conflict.CreatedAt.IsZero() {
+			return fmt.Errorf("invalid capability conflict %q", conflict.ID)
+		}
+		want := stableID("capability-conflict", conflict.Capability+"\x00"+conflict.BindingID+"\x00"+conflict.InboxEventID+"\x00"+conflict.ObjectID+"\x00"+conflict.Field+"\x00"+conflict.LocalRevision+"\x00"+conflict.RemoteRevision)
+		if conflict.ID != want || conflictIDs[conflict.ID] {
+			return fmt.Errorf("invalid or duplicate capability conflict %q", conflict.ID)
+		}
+		conflictIDs[conflict.ID] = true
+	}
+	return nil
+}
