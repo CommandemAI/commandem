@@ -109,6 +109,13 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			a.Decisions, a.DecisionLatencyP50MS, a.DecisionLatencyP95MS,
 			a.TimeoutRate*100, a.ActionClassRecurrenceRate*100, a.DroppedEvents)
 	}
+	if report.Suggestions != nil {
+		s := report.Suggestions
+		fmt.Printf("Suggestion funnel: %d eligible · %d generated / %d candidates · %d impressed · %d inserted · %d sent · %.1f%% impression-to-send · p50/p95 %d/%d ms\n",
+			s.EligibleRequests, s.GeneratedRequests, s.GeneratedCandidates, s.Impressions,
+			s.Insertions, s.Sent, s.ImpressionToSendRate*100,
+			s.GenerationLatencyP50MS, s.GenerationLatencyP95MS)
+	}
 	return 0
 }
 
