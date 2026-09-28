@@ -23,7 +23,7 @@ import (
 // OperationsStoreSchemaVersion versions delivery state independently from the
 // collaboration content store and the adapter wire contract. Future state is
 // inspectable but cannot be rewritten by an older binary.
-const OperationsStoreSchemaVersion = 1
+const OperationsStoreSchemaVersion = 2
 
 type Clock interface{ Now() time.Time }
 
@@ -138,6 +138,9 @@ type OperationsState struct {
 	Outbox        []OutboxOperation   `json:"outbox,omitempty"`
 	Inbox         []InboxEvent        `json:"inbox,omitempty"`
 	Tombstones    []Tombstone         `json:"tombstones,omitempty"`
+	Drafts        []ExternalDraft     `json:"drafts,omitempty"`
+	Merges        []MergeRecord       `json:"merges,omitempty"`
+	Conflicts     []NoteConflict      `json:"conflicts,omitempty"`
 }
 
 type OperationsStore struct {
@@ -277,6 +280,9 @@ func validateCredentialReference(binding Binding, credential CredentialReference
 
 // SaveBinding stores references only; it never resolves or tests a credential.
 func (s *OperationsStore) SaveBinding(binding Binding, credential CredentialReference, capabilityRevision string) error {
+	if binding.Authority == "" {
+		binding.Authority = AuthorityLocalPrimary
+	}
 	if err := ValidateBinding(binding); err != nil {
 		return err
 	}
@@ -932,7 +938,7 @@ func ValidateOperationsState(state OperationsState) error {
 			return fmt.Errorf("tombstone %q references unknown operation", tombstone.ID)
 		}
 	}
-	return nil
+	return validateAuthorityState(state, bindings)
 }
 
 func safeFailureCodeOrEmpty(code string) bool { return code == "" || safeFailureCode(code) }
@@ -959,11 +965,23 @@ func canonicalizeOperationsState(state *OperationsState) {
 	if state.Tombstones == nil {
 		state.Tombstones = []Tombstone{}
 	}
+	if state.Drafts == nil {
+		state.Drafts = []ExternalDraft{}
+	}
+	if state.Merges == nil {
+		state.Merges = []MergeRecord{}
+	}
+	if state.Conflicts == nil {
+		state.Conflicts = []NoteConflict{}
+	}
 	sort.Slice(state.Bindings, func(i, j int) bool { return state.Bindings[i].Binding.ID < state.Bindings[j].Binding.ID })
 	sort.Slice(state.Checkpoints, func(i, j int) bool { return state.Checkpoints[i].BindingID < state.Checkpoints[j].BindingID })
 	sort.Slice(state.Outbox, func(i, j int) bool { return state.Outbox[i].ID < state.Outbox[j].ID })
 	sort.Slice(state.Inbox, func(i, j int) bool { return state.Inbox[i].ID < state.Inbox[j].ID })
 	sort.Slice(state.Tombstones, func(i, j int) bool { return state.Tombstones[i].ID < state.Tombstones[j].ID })
+	sort.Slice(state.Drafts, func(i, j int) bool { return state.Drafts[i].ID < state.Drafts[j].ID })
+	sort.Slice(state.Merges, func(i, j int) bool { return state.Merges[i].ID < state.Merges[j].ID })
+	sort.Slice(state.Conflicts, func(i, j int) bool { return state.Conflicts[i].ID < state.Conflicts[j].ID })
 }
 
 // StateFileMode is a focused diagnostic used by setup/health surfaces.

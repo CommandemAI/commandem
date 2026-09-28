@@ -14,8 +14,8 @@ mission_ids:
 
 Status: implementation underway; the native taxonomy, provider-neutral
 contract, native store, and durable shared operations runtime are implemented,
-while authority/conflict policy, privacy/receipts, product UI, conformance, and
-external adapters remain open
+while privacy/receipts, product UI, conformance, and external adapters remain
+open
 
 ## Trigger and evidence
 
@@ -173,6 +173,34 @@ Each binding chooses one of three modes:
 Direction is independently `push`, `pull`, or `both`, but invalid combinations
 are refused. For example, external-primary plus push-only would imply a source
 Commandem cannot observe.
+
+The shared `AuthorityEngine` enforces these modes over the native and operations
+stores. An omitted authority becomes Local primary at binding save; every other
+unknown or impossible authority/direction pair fails closed. Local-primary and
+Bidirectional local changes validate their exact projection, commit native
+content first, and only then create the idempotent mirror operation. If the
+outbox write fails or the process stops between those steps, the local content
+remains durable and replay creates at most one operation.
+
+External-primary local edits are stored as mode-0600 drafts containing their
+canonical change and evidence-bound preview. They do not change native current
+content and do not enter the outbox until a later explicit provider-precondition
+workflow promotes them. This slice deliberately does not pretend an offline
+draft reached the authoritative provider.
+
+Inbound Comment operations merge by the binding-scoped durable provider event
+identity. A crash after native append but before the merge marker is safe:
+replay recognizes the exact Comment bytes, writes one merge record, and marks
+the inbox event applied. Reusing a Comment identity for different content is
+refused rather than overwritten.
+
+Inbound Notes advance only when the remote parent is the current revision (or
+are recognized as an already-known ancestor/replay). Two descendants of the
+same base create a persistent `NoteConflict` carrying both exact revisions and
+the remote change. The current local revision and pending inbox event remain
+unchanged. Conflict resolution and its receipt/revision are intentionally not
+invented here; the subsequent conflict-review task must make the owner's choice
+explicit.
 
 Deletion is always a tombstone plus a provider receipt until retention policy
 allows compaction. A remote disappearance is not assumed to mean intentional
