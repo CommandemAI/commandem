@@ -10250,4 +10250,8 @@ unit_kind = "task"
     text = "Landed as bc25d2a1. Effect: seven-page static build; current screenshots from the 180-view catalog; 390 px clientWidth equals scrollWidth with zero overflowing nodes; Lighthouse 100 performance/accessibility/best-practices/SEO; deterministic site verifier passes. Confidence: local build and browser results proven. Cloudflare routing/headers require post-deploy verification. Blog remains held by owner direction."
     at = "2026-09-28T16:02:37Z"
 
+  [[mission.comment]]
+    text = "Post-deploy verification found and corrected a Cloudflare Pages clean-URL loop in 46b15599. Mechanism: custom extensionless-to-.html rewrites fought Pages' built-in .html-to-extensionless redirect. The source verifier now rejects redundant clean-URL overrides; live verification follows the corrected deployment."
+    at = "2026-09-28T16:09:00Z"
+
 # <<< commandem roadmap <<<
