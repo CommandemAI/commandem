@@ -9405,4 +9405,44 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 closed in 5a7860a7. Trigger/evidence: five owner judgments required five UI/write round trips, while the live 234-node Matrix exposed only three cross-provider similar edges and could never reach its 30-label coverage gate. Mechanism: human-review sampling incorrectly inherited retrieval edge admission. Change: retain meaningful measured below-threshold cross-provider pairs in a non-serialized review-only pool; disclose candidate source; add a cross-provider queue filter; rebind IDs to current server-derived features; validate and publish 1-40 judgments under one lock and atomic replacement; and replace the one-card sheet with five Related/Unrelated/Skip rows and one Save. Effect: the live read-only queue returns five cross-provider candidates without adding edges or changing the 10-label corpus; Skip advances locally and remains non-training/non-durable. Verification: full Go/e2e, vet, build, secret, roadmap, and workbench gates pass; the complete 1,777-test Swift gate passes with 32 intentional skips; all 177 visual snapshots rendered and the 820x720 Matrix sheet was inspected for clipping and legibility. Confidence: high for batching, atomicity, and gate reachability; candidate quality remains unmeasured and no learned model is active."
     at = "2026-09-28T00:57:09Z"
+
+[[mission]]
+  id = "m-8b34bb13"
+  title = "Provider parity: one history, intelligence, privacy, and continuity layer"
+  status = "next"
+  note = "Trigger: the desktop Message History appears Claude-only although a 2026-09-27 live inventory proved 779 Claude, 17 Codex, and 12 Gemini sessions are readable. Evidence: HistoryPane inherits state.chatAgent and has no All-agents selector; direct sources/claude consumers remain in trace, stats/tokens, prompt harvesting, and memory import; non-Claude adapters explicitly reject images, compact/fork, and sidecars; Incognito is verified only for Claude; queued resume-in-place and owned-session nudge are Claude-only; subscription usage covers only Claude and Codex. Mechanism: provider-neutral chat/sessiongraph contracts coexist with older Claude-schema consumers and implicit Claude defaults. Change: make provider + Profile + session identity first-class and migrate product surfaces to capability- and evidence-driven adapters. Effect gate: one multi-provider fixture proves unified discovery, viewing, resume, intelligence, privacy, continuity, and accounting; each capability either works or visibly reports a verified provider limitation, with no missing data rendered as zero, no silent fresh session, and no unsupported privacy claim. Confidence: the desktop-history coupling and direct Claude dependencies are proven; provider-native ephemeral, tool-trace, action, and quota capabilities remain to verify before parity is claimed."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  priority = 95
+  estimate = "XL"
+
+  [[mission.task]]
+    title = "Freeze a provider-parity contract and multi-provider fixture covering Claude, Codex, Gemini, and local across default and named Profiles; guard every claimed surface against implicit-Claude defaults and distinguish supported, degraded, unavailable, and unknown."
+
+  [[mission.task]]
+    title = "Make desktop History default to All agents, add explicit provider filters and provider/Profile badges, and view or resume using each row's own provider + Profile + session identity; prove empty/error states and snapshots."
+
+  [[mission.task]]
+    title = "Normalize transcript intelligence across providers: Trace and Replay expose common prompt/assistant events plus graded tool/result fidelity, and explicitly name unavailable provider evidence instead of implying a complete trace."
+
+  [[mission.task]]
+    title = "Make Stats, token analytics, and cost reporting provider-neutral and Profile-aware; preserve reported versus unknown counts so absent provider telemetry is never treated as zero."
+
+  [[mission.task]]
+    title = "Mine Memory and history-derived prompt suggestions from the provider-neutral conversation inventory, with provider/Profile provenance, deduplication, privacy filtering, and cross-provider retrieval tests."
+
+  [[mission.task]]
+    title = "Close rich-chat action gaps through negotiated capabilities: images, compact, fork/edit-rewind, and Quick Answer sidecars work where a verified adapter exists and otherwise show an actionable, provider-specific alternative before send."
+
+  [[mission.task]]
+    title = "Verify and implement provider-aware Incognito and Strict retention for each adapter that exposes a real ephemeral mechanism; fail closed with evidence links and explicit provider/workspace unknowns where no such mechanism exists."
+
+  [[mission.task]]
+    title = "Generalize queued-session resume-in-place, relaunch recovery, stalled detection, and owned-session continuation to resumable non-Claude adapters; record explicit restart/adopt-only reasons and never silently discard continuity."
+
+  [[mission.task]]
+    title = "Extend quota and usage reporting to every provider that exposes trustworthy telemetry, including named Profiles; render unavailable and unreported separately and keep provider-specific refresh behavior honest."
+
+  [[mission.task]]
+    title = "Run the release parity gate: CLI/e2e and Swift tests, provider-switch/resume fixtures, privacy and continuity negative cases, Stats/Trace accounting checks, visual snapshots, documentation cleanup, and a live multi-account smoke without spending unapproved provider turns."
 # <<< commandem roadmap <<<
