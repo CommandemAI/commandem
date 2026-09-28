@@ -93,7 +93,7 @@ func TestMacOSChatEnvelopeRoundTrips(t *testing.T) {
 }
 
 func validEvent() Event {
-	return Event{ID: "turn-1", Family: "chat", Stage: "submitted", Producer: "go-proxy", Redaction: "content-free", ObservedAt: time.Unix(10, 0).UTC()}
+	return Event{SchemaVersion: SchemaVersion, ID: "turn-1", Family: "chat", Stage: "submitted", Producer: "go-proxy", Redaction: "content-free", ObservedAt: time.Unix(10, 0).UTC()}
 }
 
 func TestJournalPrivacyDedupAndCorruption(t *testing.T) {
@@ -192,7 +192,7 @@ func TestApprovalLifecycleIsContentFreeMonotonicAndIncognitoSafe(t *testing.T) {
 
 func TestJournalCapsAndRejectsFreeFormValues(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	j := Journal{Path: path, MaxLines: 2}
+	j := Journal{Path: path, MaxLines: 2, Now: func() time.Time { return time.Unix(10, 0) }}
 	for i, stage := range []string{"eligible", "submitted", "completed"} {
 		e := validEvent()
 		e.Stage = stage
@@ -214,7 +214,7 @@ func TestJournalCapsAndRejectsFreeFormValues(t *testing.T) {
 
 func TestBuildReportExposesMissingCoverage(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "events.jsonl")
-	j := Journal{Path: path, MaxLines: 20}
+	j := Journal{Path: path, MaxLines: 20, Now: func() time.Time { return time.Unix(10, 0) }}
 	_, _ = j.Append(validEvent(), false)
 	r := BuildReport([]string{path}, time.Unix(20, 0), "")
 	if len(r.Coverage) != len(Families) || r.UniqueEvents != 1 {
@@ -265,6 +265,136 @@ func TestBuildReportProjectsApprovalLatencyTimeoutReuseAndRepeats(t *testing.T) 
 	}
 	if m.ActionClassRecurrences != 2 || m.GrantReuseByScope["project"] != 1 || m.DecisionSources["mobile"] != 1 || m.DroppedEvents != 4 {
 		t.Fatalf("approval grouping=%+v", m)
+	}
+}
+
+func TestJournalPrunesExpiredRowsOnAppend(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	old := validEvent()
+	old.ID = "old"
+	old.ObservedAt = now.Add(-31 * 24 * time.Hour)
+	b, err := json.Marshal(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(b, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	recent := validEvent()
+	recent.ID = "recent"
+	recent.ObservedAt = now
+	j := Journal{Path: path, MaxLines: 20, MaxAge: 30 * 24 * time.Hour, Now: func() time.Time { return now }}
+	if ok, err := j.Append(recent, false); err != nil || !ok {
+		t.Fatalf("append=(%v,%v)", ok, err)
+	}
+	events, stats := Read(path)
+	if stats.Unique != 1 || len(events) != 1 || events[0].ID != "recent" {
+		t.Fatalf("retained events=%+v stats=%+v", events, stats)
+	}
+}
+
+func TestLoadReportsRetentionCorruptionAndCrossProducerDuplicates(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	dir := t.TempDir()
+	recent := validEvent()
+	recent.ID = "shared"
+	recent.ObservedAt = now
+	old := recent
+	old.ID = "old"
+	old.ObservedAt = now.Add(-31 * 24 * time.Hour)
+	write := func(path string, rows ...any) {
+		var body strings.Builder
+		for _, row := range rows {
+			switch value := row.(type) {
+			case Event:
+				b, _ := json.Marshal(value)
+				body.Write(b)
+			case string:
+				body.WriteString(value)
+			}
+			body.WriteByte('\n')
+		}
+		if err := os.WriteFile(path, []byte(body.String()), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	a := filepath.Join(dir, "a.jsonl")
+	b := filepath.Join(dir, "b.jsonl")
+	write(a, recent, old, "{broken")
+	write(b, recent)
+	corpus := Load([]string{a, b}, DefaultReadOptions(now))
+	if len(corpus.Events) != 1 || corpus.Events[0].ID != "shared" || corpus.Expired != 1 || corpus.Invalid != 1 || corpus.Duplicates != 1 {
+		t.Fatalf("corpus=%+v", corpus)
+	}
+}
+
+func TestReadBoundedVolumeSoakKeepsNewestRows(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "volume.jsonl")
+	var body strings.Builder
+	for i := 0; i < DefaultMaxLines+1000; i++ {
+		event := validEvent()
+		event.ID = fmt.Sprintf("event-%05d", i)
+		event.ObservedAt = now.Add(time.Duration(i) * time.Millisecond)
+		b, err := json.Marshal(event)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body.Write(b)
+		body.WriteByte('\n')
+	}
+	if err := os.WriteFile(path, []byte(body.String()), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	events, stats := ReadBounded(path, ReadOptions{Now: now.Add(time.Hour), MaxAge: DefaultRetention, MaxBytes: DefaultMaxReadBytes, MaxEvents: DefaultMaxLines})
+	if len(events) != DefaultMaxLines || stats.TruncatedRows != 1000 || events[0].ID != "event-01000" || events[len(events)-1].ID != "event-20999" {
+		t.Fatalf("events=%d first=%q last=%q stats=%+v", len(events), events[0].ID, events[len(events)-1].ID, stats)
+	}
+}
+
+func TestDiagnosticBundlePseudonymizesIdentityAndDropsContentCanaries(t *testing.T) {
+	now := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
+	path := filepath.Join(t.TempDir(), "events.jsonl")
+	secretCanary := strings.Join([]string{"sk", "ant", "abcdefghijklmnopqrstuvwxyz"}, "-")
+	row := fmt.Sprintf(`{"schema_version":1,"event_id":"local-event","family":"chat","stage":"submitted","reason":%q,"observed_at":%q,"project_id":"private-project","session_id":"private-session","account_id":"private-profile","producer":"macos_app","redaction":"content-free","prompt":"CONTENT_CANARY"}`, secretCanary, now.Format(time.RFC3339Nano))
+	body := row + "\n" + row + "\n{broken-CONTENT_CANARY\n"
+	old := validEvent()
+	old.ID = "old-event"
+	old.ObservedAt = now.Add(-31 * 24 * time.Hour)
+	oldJSON, _ := json.Marshal(old)
+	body += string(oldJSON) + "\n"
+	if err := os.WriteFile(path, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	bundle, err := BuildDiagnosticBundle([]string{path}, now, "chat", 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	encoded, err := json.Marshal(bundle)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(encoded)
+	for _, forbidden := range []string{"CONTENT_CANARY", "private-project", "private-session", "private-profile", "local-event", secretCanary} {
+		if strings.Contains(text, forbidden) {
+			t.Fatalf("diagnostic export leaked %q: %s", forbidden, text)
+		}
+	}
+	if len(bundle.Events) != 1 || !strings.HasPrefix(bundle.Events[0].ID, "xid-") || bundle.Events[0].Reason != "redacted" || bundle.Events[0].AccountIDKind != "hmac-sha256-export-v1" {
+		t.Fatalf("redacted event=%+v", bundle.Events)
+	}
+	wantLimits := map[string]int64{"retention": 1, "corruption": 1, "duplicates": 1}
+	for _, limit := range bundle.Limits {
+		if want, ok := wantLimits[limit.Code]; ok {
+			if limit.Count != want {
+				t.Fatalf("limit %s=%d want %d", limit.Code, limit.Count, want)
+			}
+			delete(wantLimits, limit.Code)
+		}
+	}
+	if len(wantLimits) != 0 {
+		t.Fatalf("missing limits: %+v", wantLimits)
 	}
 }
 
