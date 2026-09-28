@@ -1852,8 +1852,8 @@ func TestChatsearch(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("chatsearch codex exit %d:\n%s", code, cxOut)
 	}
-	if !strings.Contains(cxOut, "sess-codex") || !strings.Contains(cxOut, "[codex]") {
-		t.Errorf("chatsearch should find the codex session tagged [codex]:\n%s", cxOut)
+	if !strings.Contains(cxOut, "sess-codex") || !strings.Contains(cxOut, "[codex@default]") {
+		t.Errorf("chatsearch should find the codex session tagged [codex@default]:\n%s", cxOut)
 	}
 
 	// No query is a usage error (exit 2), like `search`.
