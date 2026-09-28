@@ -10,8 +10,48 @@ struct SpendWidgetRow: Decodable, Equatable {
     let est_cost_usd: Double
     var name: String { role ?? model ?? label ?? key ?? "Unknown" }
 }
+struct SpendProviderRow: Decodable, Equatable {
+    struct Identity: Decodable, Equatable {
+        let provider: String
+        let profile: String
+    }
+    struct Quantity: Decodable, Equatable {
+        let evidence: String
+        let usd: Double?
+        let reportedRuns: Int
+        let unknownRuns: Int
+        let partial: Bool
+
+        enum CodingKeys: String, CodingKey {
+            case evidence, usd, partial
+            case reportedRuns = "reported_runs"
+            case unknownRuns = "unknown_runs"
+        }
+
+        init(evidence: String, usd: Double?, reportedRuns: Int, unknownRuns: Int, partial: Bool = false) {
+            self.evidence = evidence
+            self.usd = usd
+            self.reportedRuns = reportedRuns
+            self.unknownRuns = unknownRuns
+            self.partial = partial
+        }
+
+        init(from decoder: Decoder) throws {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            evidence = try values.decode(String.self, forKey: .evidence)
+            usd = try values.decodeIfPresent(Double.self, forKey: .usd)
+            reportedRuns = try values.decode(Int.self, forKey: .reportedRuns)
+            unknownRuns = try values.decode(Int.self, forKey: .unknownRuns)
+            partial = try values.decodeIfPresent(Bool.self, forKey: .partial) ?? false
+        }
+    }
+    let identity: Identity
+    let runs: Int
+    let cost: Quantity
+}
 struct SpendWidgetEnvelope: Decodable, Equatable {
     var by_model: [SpendWidgetRow]?
+    var providers: [SpendProviderRow]? = nil
     var by_role: [SpendWidgetRow]? = nil
     var delegated_edits: Int? = nil
     var demotions: Int? = nil
@@ -21,7 +61,19 @@ enum SpendWidgetDocument {
     // One initial capture, then every fourth slow tick; never on a fast tick.
     static func shouldRefresh(slowTick: Int) -> Bool { slowTick % 4 == 0 }
     static func render(_ rows: SpendWidgetEnvelope) -> AttributedString {
-        var doc = AttributedString("Estimated spend · past 7 days\n")
+        var doc = AttributedString("Spend evidence · past 7 days\n")
+        for row in (rows.providers ?? []).filter({ $0.runs > 0 }) {
+            let owner = "\(row.identity.provider.capitalized)@\(row.identity.profile)"
+            if let usd = row.cost.usd {
+                let coverage = row.cost.partial ? " · \(row.cost.unknownRuns) run(s) unknown" : ""
+                doc.append(AttributedString(String(format: "%@ · $%.2f reported%@\n", owner, usd, coverage)))
+            } else {
+                doc.append(AttributedString("\(owner) · cost not reported · \(row.runs) run(s)\n"))
+            }
+        }
+        if !(rows.by_model ?? []).isEmpty {
+            doc.append(AttributedString("Claude archive list-price estimates\n"))
+        }
         for row in rows.by_model ?? [] {
             doc.append(AttributedString(String(format: "%@ · %d turns · est $%.2f\n", row.name, row.turns, row.est_cost_usd)))
         }
@@ -35,7 +87,8 @@ enum SpendWidgetDocument {
         if let delegated = rows.delegated_edits { doc.append(AttributedString("Delegated edits · \(delegated) (7d)\n")) }
         if let count = rows.demotions { doc.append(AttributedString("Requests demoted · \(count) (7d)\n")) }
         if let count = rows.escalations { doc.append(AttributedString("Turns escalated · \(count) (7d)\n")) }
-        if (rows.by_model ?? []).isEmpty && (rows.by_role ?? []).isEmpty {
+        let providerRuns = (rows.providers ?? []).contains { $0.runs > 0 }
+        if (rows.by_model ?? []).isEmpty && (rows.by_role ?? []).isEmpty && !providerRuns {
             doc.append(AttributedString("No recorded spend.\n"))
         }
         HomeWidgetLink.append("Open Usage", url: HomeWidgetLink.url("spend", 0, "usage"), to: &doc)

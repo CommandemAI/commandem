@@ -60,6 +60,7 @@ final class AgentCopyGuardTests: XCTestCase {
         ("Snapshot.swift", "claude code"), // Names the actual competing product in the comparison fixture.
         ("Snapshot.swift", "\"right\":\"claude-opus\""), // Replay fixture compares two actual provider-model configurations.
         ("Snapshot.swift", "Claude"), // Provider quota fixture explicitly renders Claude and Codex accounts.
+        ("SpendWidget.swift", "Claude archive list-price estimates"), // Labels the legacy Claude-transcript estimate separately from provider/Profile reported cost.
         ("UsageDialog.swift", "claude.ai"), // Tab for the actual subscription website.
         ("UsageDialog.swift", "Claude subscription: live (from /usage)"), // Claude subscription rate windows.
         ("UsageDialog.swift", "claude.ai / other CLI draws the same quota uncounted"), // Claude subscription accounting caveat.
