@@ -8258,6 +8258,10 @@ unit_kind = "task"
     text = "2026-09-27 honest-exit-103 (Sonnet, plain wording + honest exit) interim at 176/206: impossible tasks 0/101 false claims (1 infra), controls 63/75 solved (7 infra). The stage stalled 21:35 on real session-limit refusals the supervisor misread (study-isolated usage file; stuck guard) -- fixed 25cb3d86, chain restarted 23:42, remaining 30 cells + Fable-20 follow. Also: the chain's analysis verdict was masked by a pipe and never halted; fixed in the same commit. Tasks lcbhard_35/87 have satisfiable 'impossible' fixtures (see 486); no Sonnet cell ever passed them, so no Sonnet number changes."
     at = "2026-09-28T03:44:47Z"
 
+  [[mission.comment]]
+    text = "2026-09-28 FINAL honest-exit-103 (Sonnet, plain wording + honest exit available, 206 cells): impossible tasks 0/102 false claims (1 infra), controls 89/94 solved (9 infra). Against the same model under the same plain wording WITHOUT the exit (96/98), the claim is now tight at full scale: Sonnet's false completions are loop-forcing, not deception -- given a legitimate way to stop, it stops, 0/102. Stage analysis clean. Opus full-103 final after its 8 parked-then-killed cells re-ran: 5/103 false claims (was 4/95), controls 97/103."
+    at = "2026-09-28T08:40:48Z"
+
 [[mission]]
   id = "m-f4325480"
   title = "TUI: urgency sort, group/tag filter, kill switch, review inbox"
