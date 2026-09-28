@@ -868,10 +868,12 @@ func subcommands() []*cobra.Command {
 				fs.Bool("rollback-learning", false, "Deactivate the learned Matrix scorer; deterministic edges remain intact.")
 				fs.Bool("workbench", false, "Read sessions from the selected agent's isolated workbench.")
 			}, cmdSessions)),
-		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Replay what an agent did in a session: prompts + tool calls (key arg, errors, latency).",
+		withProjectCompletion(leafCobra("trace [flags] <pattern>", "Trace one provider-owned session with explicit message, tool, and result fidelity.",
 			func(fs *pflag.FlagSet) {
+				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local.")
+				fs.String("account", "", "Named Profile for Claude, Codex, or Gemini (empty = default).")
 				fs.String("session", "", "Trace this session id (prefix ok; default: most recent).")
-				fs.Bool("stats", false, "Tool-frequency histogram (across ALL the project's sessions, or one with --session).")
+				fs.Bool("stats", false, "Claude tool-frequency histogram (across the selected Profile, or one session).")
 				fs.Bool("all", false, "Show the full trace, not just the last -n events.")
 				fs.IntP("limit", "n", 40, "Tail the last N events (0 = all).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
