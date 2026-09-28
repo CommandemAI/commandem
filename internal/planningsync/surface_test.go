@@ -84,7 +84,7 @@ func TestPreparePullRequiresInboundDirectionAndProfile(t *testing.T) {
 
 	binding.Direction = DirectionImport
 	binding.Connection.Profile = ""
-	if _, err := PreparePull(binding); err == nil || !strings.Contains(err.Error(), "requires a Profile") {
+	if _, err := PreparePull(binding); err == nil || !strings.Contains(err.Error(), "Profile") {
 		t.Fatalf("profile-less pull accepted: %v", err)
 	}
 }

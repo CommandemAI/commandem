@@ -5,6 +5,9 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/Scarcrux/commandem/internal/privacy"
 )
 
 // ConformanceFixture describes one fully representable planning projection.
@@ -230,6 +233,51 @@ func RunConformance(fixture ConformanceFixture) ConformanceReport {
 	privatePassed := err != nil && strings.Contains(err.Error(), "must not contain") && !strings.Contains(err.Error(), "do-not-record")
 	report.add("secret_bearing_endpoint_refused_without_echo", privatePassed, errorDetail(err, "secret-bearing endpoint was accepted or echoed"))
 
+	profileless, _ := cloneValue(fixture.Binding)
+	profileless.Connection.Profile = ""
+	profileErr := ValidateBinding(profileless)
+	report.add("account_and_profile_are_required", profileErr != nil && strings.Contains(profileErr.Error(), "Profile"), errorDetail(profileErr, "binding without a Profile was accepted"))
+
+	privacyInput := PrivacyReviewInput{
+		ProjectPolicy:         privacy.ProjectPolicy{Classification: privacy.ClassificationInternal},
+		ProviderPosture:       privacy.StatusLocal,
+		SourceVisibility:      collabsync.VisibilityProject,
+		DestinationVisibility: collabsync.VisibilityProject,
+	}
+	localReview, localErr := ReviewOutbound(baseline, privacyInput)
+	report.add("local_only_is_default_and_refused", localErr == nil && localReview.SyncPosture == SyncPostureLocalOnly && !localReview.Allowed && containsDenial(localReview.Denials, "local-only"), errorDetail(localErr, "zero-value sync posture allowed outbound sync"))
+
+	privacyInput.SyncPosture = SyncPostureBound
+	privacyInput.PrivacyMode = privacy.ModeIncognito
+	incognitoReview, incognitoErr := ReviewOutbound(baseline, privacyInput)
+	report.add("incognito_refuses_durable_sync", incognitoErr == nil && !incognitoReview.Allowed && containsDenial(incognitoReview.Denials, "Incognito"), errorDetail(incognitoErr, "Incognito allowed durable sync"))
+
+	privacyInput.PrivacyMode = privacy.ModeStandard
+	privacyInput.SourceVisibility = collabsync.VisibilityPrivate
+	privacyInput.DestinationVisibility = collabsync.VisibilityPrivate
+	privateReview, privateErr := ReviewOutbound(baseline, privacyInput)
+	unprovenPreview, _ := cloneValue(baseline)
+	unprovenPreview.PrivateResources = collabsync.Capability{Support: collabsync.SupportUnsupported, Reason: "private preservation unavailable"}
+	unprovenPreview.Digest, _ = previewDigest(unprovenPreview)
+	unprovenReview, unprovenErr := ReviewOutbound(unprovenPreview, privacyInput)
+	privatePassed = privateErr == nil && privateReview.Allowed && unprovenErr == nil && !unprovenReview.Allowed && containsDenial(unprovenReview.Denials, "does not prove private-resource")
+	report.add("private_resource_preservation_is_evidence_bound", privatePassed, firstError(privateErr, unprovenErr, "private capability evidence did not control authorization"))
+
+	privacyInput.SourceVisibility = collabsync.VisibilityProject
+	privacyInput.DestinationVisibility = collabsync.VisibilityProject
+	outboundReview, outboundErr := ReviewOutbound(baseline, privacyInput)
+	approvalErr = VerifyOutboundApproval(outboundReview, outboundReview.Digest)
+	reviewJSON, reviewJSONErr := json.Marshal(outboundReview)
+	audiencePassed := outboundErr == nil && approvalErr == nil && reviewJSONErr == nil && outboundReview.Allowed &&
+		outboundReview.Audience.Provider == baseline.Connection.Provider &&
+		outboundReview.Audience.Account == baseline.Connection.Account &&
+		outboundReview.Audience.Profile == baseline.Connection.Profile &&
+		outboundReview.Audience.RemoteContainer == baseline.RemoteContainer &&
+		reflect.DeepEqual(outboundReview.Writes, baseline.Writes) &&
+		reflect.DeepEqual(outboundReview.Relations, baseline.Relations) &&
+		(strings.TrimSpace(baseline.Connection.Endpoint) == "" || !strings.Contains(string(reviewJSON), baseline.Connection.Endpoint))
+	report.add("outbound_review_binds_audience_fields_and_authority", audiencePassed, firstError(outboundErr, approvalErr, "outbound review lost audience, fields, authority, or endpoint safety"))
+
 	baseState := adversarialObject{
 		Ref: fixture.Source.Ref, Parent: fixture.Source.Parent,
 		Fields: fixture.Source.Fields, Revision: "base:1",
@@ -297,7 +345,17 @@ func operationalConformanceGaps() []ConformanceGap {
 		{Name: "concurrent_remote_mutations", Reason: "the pure suite classifies edit/delete/reparent conflicts and graph cycles; atomic re-check and persistence require the shared revision/conflict store"},
 		{Name: "partial_failure_and_retry", Reason: "the pure suite derives an exact retry set; provider transport, durable outbox, backoff, and retry receipts belong to Mission 609"},
 		{Name: "mapping_migrations", Reason: "the pure suite proves one mapping rewrite is idempotent; durable history, rollback, legacy data, and provider fixtures remain required"},
+		{Name: "durable_privacy_authority", Reason: "the pure suite reviews local-only, Incognito, visibility, exact audience/fields, account/Profile, authority, and capability evidence; Mission 609 must persist and enforce the approved proof atomically at dispatch"},
 	}
+}
+
+func containsDenial(denials []string, want string) bool {
+	for _, denial := range denials {
+		if strings.Contains(denial, want) {
+			return true
+		}
+	}
+	return false
 }
 
 func hasAdversarialConflict(conflicts []adversarialConflict, class string, field Field) bool {

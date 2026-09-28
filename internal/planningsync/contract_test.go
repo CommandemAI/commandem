@@ -5,6 +5,8 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/collabsync"
 )
 
 func TestPreviewProjectionIsDeterministicAndComplete(t *testing.T) {
@@ -88,6 +90,7 @@ func TestPreviewProjectionReportsEveryUnsupportedPopulatedField(t *testing.T) {
 	caps.Kinds[KindMission] = KindCapability{
 		RemoteKinds: []string{"issue"}, ProjectionModes: []ProjectionMode{ProjectionObject}, Operations: []Operation{OperationCreate},
 		WritableFields: []string{"summary"}, SupportsParent: false,
+		PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported},
 	}
 
 	preview, err := PreviewProjection(source, binding, caps, OperationCreate)
@@ -189,13 +192,14 @@ func TestPreviewProjectionBindsManagedBlockRepresentation(t *testing.T) {
 		},
 	}
 	caps := Capabilities{
-		Provider: "example",
+		Provider: "example", EvidenceRevision: "fixture-1",
 		Kinds: map[ObjectKind]KindCapability{
 			KindTask: {
-				RemoteKinds:     []string{"issue"},
-				ProjectionModes: []ProjectionMode{ProjectionManagedBlock},
-				Operations:      []Operation{OperationCreate, OperationUpdate},
-				WritableFields:  []string{"body", "description", "label", "checked"},
+				RemoteKinds:      []string{"issue"},
+				ProjectionModes:  []ProjectionMode{ProjectionManagedBlock},
+				Operations:       []Operation{OperationCreate, OperationUpdate},
+				WritableFields:   []string{"body", "description", "label", "checked"},
+				PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported},
 			},
 		},
 	}
@@ -331,6 +335,7 @@ func TestValidateBindingRequiresDurableConnectionAndMapping(t *testing.T) {
 		{"id", func(b *Binding) { b.ID = "" }, "binding id"},
 		{"provider", func(b *Binding) { b.Connection.Provider = "" }, "provider"},
 		{"account", func(b *Binding) { b.Connection.Account = "" }, "account"},
+		{"Profile", func(b *Binding) { b.Connection.Profile = "" }, "Profile"},
 		{"project", func(b *Binding) { b.LocalProject = "" }, "local project"},
 		{"container", func(b *Binding) { b.RemoteContainer = "" }, "remote container"},
 		{"direction", func(b *Binding) { b.Direction = "maybe" }, "direction"},
@@ -356,6 +361,12 @@ func TestValidateCapabilitiesRefusesContradictoryDescriptors(t *testing.T) {
 		want string
 	}{
 		{"provider", func(c *Capabilities) { c.Provider = "" }, "provider"},
+		{"evidence", func(c *Capabilities) { c.EvidenceRevision = "" }, "evidence revision"},
+		{"private resources", func(c *Capabilities) {
+			v := c.Kinds[KindMission]
+			v.PrivateResources = collabsync.Capability{Support: collabsync.SupportUnsupported}
+			c.Kinds[KindMission] = v
+		}, "requires a reason"},
 		{"kind", func(c *Capabilities) { c.Kinds["epic-ish"] = c.Kinds[KindMission] }, "invalid kind"},
 		{"remote kind", func(c *Capabilities) {
 			v := c.Kinds[KindMission]
@@ -421,7 +432,7 @@ func testBinding() Binding {
 
 func testCapabilities() Capabilities {
 	return Capabilities{
-		Provider: "example",
+		Provider: "example", EvidenceRevision: "fixture-1",
 		Kinds: map[ObjectKind]KindCapability{
 			KindMission: {
 				RemoteKinds:       []string{"issue"},
@@ -430,6 +441,7 @@ func testCapabilities() Capabilities {
 				WritableFields:    []string{"summary", "description", "state", "parent", "due", "estimate", "labels", "assignee"},
 				WritableRelations: []string{"depends", "blocks", "relates"},
 				SupportsParent:    true,
+				PrivateResources:  collabsync.Capability{Support: collabsync.SupportSupported},
 			},
 		},
 	}

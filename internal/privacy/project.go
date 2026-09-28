@@ -8,6 +8,31 @@ import (
 	"strings"
 )
 
+// Mode is the user-selected privacy posture for one operation. Retention and
+// provider posture are separate concerns: Incognito changes local persistence,
+// while Strict strengthens the provider data-use requirement.
+type Mode string
+
+const (
+	ModeStandard  Mode = "standard"
+	ModeIncognito Mode = "incognito"
+	ModeStrict    Mode = "strict"
+)
+
+// ParseMode keeps the empty-value compatibility contract explicit: callers
+// that have no saved preference use Standard. Unknown values fail closed
+// rather than silently degrading to Standard.
+func ParseMode(raw string) (Mode, error) {
+	switch mode := Mode(strings.ToLower(strings.TrimSpace(raw))); mode {
+	case "", ModeStandard:
+		return ModeStandard, nil
+	case ModeIncognito, ModeStrict:
+		return mode, nil
+	default:
+		return "", fmt.Errorf("invalid privacy mode %q", raw)
+	}
+}
+
 // Classification is the sensitivity of project context before any content is
 // inspected. It is deliberately small so launch decisions remain auditable.
 type Classification string
@@ -138,6 +163,29 @@ func EvaluateProject(policy ProjectPolicy, posture Status, scan ScanResult) Deci
 		decision.Reason = "local scan found sensitive context; review findings before launch"
 	}
 	return decision
+}
+
+// ApplyMode strengthens an already-computed project decision without changing
+// its evidence. Incognito affects retention rather than provider data use, so
+// it leaves the decision unchanged; durable sync callers must separately
+// refuse Incognito because synchronization itself is persistence.
+func ApplyMode(decision Decision, mode Mode) (Decision, error) {
+	switch mode {
+	case ModeStandard, ModeIncognito:
+		return decision, nil
+	case ModeStrict:
+		if decision.Decision != DecisionBlock &&
+			decision.ObservedPosture != StatusLocal &&
+			decision.ObservedPosture != StatusVerifiedNoTraining &&
+			decision.ObservedPosture != StatusAttestedNoTraining {
+			decision.Decision = DecisionBlock
+			decision.RequiredPosture = StatusAttestedNoTraining
+			decision.Reason = "Strict Privacy requires a local or no-training Profile"
+		}
+		return decision, nil
+	default:
+		return decision, fmt.Errorf("invalid privacy mode %q", mode)
+	}
 }
 
 func postureSatisfies(observed, required Status) bool {

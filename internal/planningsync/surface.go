@@ -2,7 +2,6 @@ package planningsync
 
 import (
 	"fmt"
-	"strings"
 )
 
 // SurfaceSchemaVersion versions the provider-neutral CLI and Swift-facing
@@ -212,11 +211,6 @@ func PreparePull(binding Binding) (OperationDraft, error) {
 	}
 	if binding.Direction == DirectionExport {
 		return OperationDraft{}, fmt.Errorf("binding %q is export-only; inbound pull is refused", binding.ID)
-	}
-	if strings.TrimSpace(binding.Connection.Profile) == "" {
-		// Profile is optional in the pure projection contract for compatibility,
-		// but a runtime operation must resolve one before provider access.
-		return OperationDraft{}, fmt.Errorf("binding %q requires a Profile before pull", binding.ID)
 	}
 	return OperationDraft{
 		SchemaVersion:   SurfaceSchemaVersion,

@@ -95,9 +95,9 @@ func Check(req Request) (Result, error) {
 	if result.Scan.Truncated {
 		unknowns = append(unknowns, "workspace_scan_truncated_at_cap")
 	}
-	retention := strings.ToLower(strings.TrimSpace(req.PrivacyMode))
-	if retention == "" {
-		retention = "standard"
+	mode, err := privacy.ParseMode(req.PrivacyMode)
+	if err != nil {
+		return result, fmt.Errorf("privacy gate: %w", err)
 	}
 	if err := privacyreceipt.Append(privacyreceipt.Receipt{
 		DecisionID:       privacyreceipt.NewID(),
@@ -108,7 +108,7 @@ func Check(req Request) (Result, error) {
 		ProductFamily:    result.Posture.ProductFamily,
 		Posture:          string(result.Posture.Status),
 		EvidenceRevision: result.Posture.RegistryRevision,
-		Retention:        retention,
+		Retention:        string(mode),
 		Decision:         string(decision.Decision),
 		Rule:             decision.Reason,
 		FindingCounts:    result.Scan.Counts,
@@ -140,6 +140,10 @@ func Check(req Request) (Result, error) {
 // consume identical inputs and produce identical output. Decide performs no
 // network access and writes no receipt; Check adds the receipt and the refusal.
 func Decide(req Request) (Result, error) {
+	mode, err := privacy.ParseMode(req.PrivacyMode)
+	if err != nil {
+		return Result{}, fmt.Errorf("privacy gate: %w", err)
+	}
 	req.Provider = canonicalProvider(req.Provider)
 	if strings.TrimSpace(req.Account) == "" {
 		req.Account = agentaccount.DefaultName
@@ -171,13 +175,9 @@ func Decide(req Request) (Result, error) {
 		scan.RestrictedContext = true
 	}
 	decision := privacy.EvaluateProject(policy, posture.Status, scan)
-	if decision.Decision != privacy.DecisionBlock && strings.EqualFold(req.PrivacyMode, "strict") &&
-		posture.Status != privacy.StatusLocal &&
-		posture.Status != privacy.StatusVerifiedNoTraining &&
-		posture.Status != privacy.StatusAttestedNoTraining {
-		decision.Decision = privacy.DecisionBlock
-		decision.RequiredPosture = privacy.StatusAttestedNoTraining
-		decision.Reason = "Strict Privacy requires a local or no-training Profile"
+	decision, err = privacy.ApplyMode(decision, mode)
+	if err != nil {
+		return Result{}, fmt.Errorf("privacy gate: %w", err)
 	}
 	return Result{Project: project, Provider: req.Provider, Account: req.Account, Posture: posture, Scope: scope, Scan: scan, Decision: decision}, nil
 }

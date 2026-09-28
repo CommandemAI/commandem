@@ -376,6 +376,41 @@ binding audience and context policy.
 - Import payloads are untrusted external data and pass injection/secret/path
   controls before becoming agent context.
 
+### Pure outbound privacy and authority proof
+
+The pure planner now exposes one provider-neutral `OutboundReview` seam before
+Mission 609 transport. It does not enqueue or persist anything. It proves the
+parts that can be proven without a provider request:
+
+- the zero-value sync posture is `local_only`; only an explicit `bound`
+  posture can authorize an outbound review;
+- every binding requires both an account and a Profile, and both identities
+  remain inside the projection digest;
+- provider capabilities require an evidence revision and reuse Connections'
+  graded capability vocabulary for private-resource support rather than an
+  optimistic planning-only boolean;
+- the review names the exact provider, account, Profile, remote container,
+  destination visibility, authority, direction, field writes, and relation
+  writes and binds them into a second approval digest;
+- the existing privacy scanner and project/posture decision evaluate the
+  exact outbound field values locally; Strict uses the same strengthened
+  posture rule as the launch gate;
+- private or confidential/restricted sources require a private destination
+  with fully supported private-resource capability evidence, and any
+  visibility downgrade is refused;
+- Incognito always refuses durable synchronization, import-only and fabricated
+  external-primary direct writes cannot become outbound authority, and unsafe
+  credential/query/fragment endpoints remain rejected without echo;
+- the review omits endpoint and credential material. Its exact field values
+  are visible only because this is the interactive send preview, not a durable
+  receipt.
+
+This remains a contract proof, not runtime enforcement. The shared Mission 609
+store/outbox must durably save the explicit bound posture, account/Profile,
+capability evidence, visibility, and consumed review digest and re-check them
+atomically at dispatch. Until that composition lands, Task 8 remains open and
+the conformance report names `durable_privacy_authority` as an operational gap.
+
 ## Release sequence
 
 ### Slice A: contract and loss preview (Mission 616)

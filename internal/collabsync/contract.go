@@ -1048,6 +1048,13 @@ func validateCapability(capability Capability) error {
 	return nil
 }
 
+// ValidateCapability exposes the shared Connections support-state contract to
+// sibling capabilities such as Planning Sync. One vocabulary and validator
+// prevents private-resource support from drifting between content types.
+func ValidateCapability(capability Capability) error {
+	return validateCapability(capability)
+}
+
 func uniqueNonEmpty(label string, values []string) error {
 	seen := map[string]bool{}
 	for _, value := range values {

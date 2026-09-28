@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 )
 
@@ -123,14 +124,15 @@ func planningSyncFixture() (planningsync.PlanningObject, planningsync.Binding, p
 		},
 	}
 	capabilities := planningsync.Capabilities{
-		Provider: "provider-a",
+		Provider: "provider-a", EvidenceRevision: "fixture-1",
 		Kinds: map[planningsync.ObjectKind]planningsync.KindCapability{
 			planningsync.KindMission: {
-				RemoteKinds:     []string{"work_item"},
-				ProjectionModes: []planningsync.ProjectionMode{planningsync.ProjectionObject},
-				Operations:      []planningsync.Operation{planningsync.OperationUpdate},
-				WritableFields:  []string{"title", "state", "parent"},
-				SupportsParent:  true,
+				RemoteKinds:      []string{"work_item"},
+				ProjectionModes:  []planningsync.ProjectionMode{planningsync.ProjectionObject},
+				Operations:       []planningsync.Operation{planningsync.OperationUpdate},
+				WritableFields:   []string{"title", "state", "parent"},
+				SupportsParent:   true,
+				PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported},
 			},
 		},
 	}

@@ -3,6 +3,8 @@ package planningsync
 import (
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/collabsync"
 )
 
 func TestAdversarialFakeProviderPassesPureConformance(t *testing.T) {
@@ -37,8 +39,8 @@ func TestAdversarialFakeProviderPassesPureConformance(t *testing.T) {
 			}
 		}
 	}
-	if len(report.Checks) < 21 {
-		t.Fatalf("checks = %d, want at least 21", len(report.Checks))
+	if len(report.Checks) < 26 {
+		t.Fatalf("checks = %d, want at least 26", len(report.Checks))
 	}
 	wantChecks := []string{
 		"concurrent_same_field_edit_is_conflict",
@@ -48,16 +50,21 @@ func TestAdversarialFakeProviderPassesPureConformance(t *testing.T) {
 		"duplicate_events_in_batch_are_detected",
 		"partial_failure_retry_set_is_exact",
 		"mapping_migration_is_idempotent",
+		"account_and_profile_are_required",
+		"local_only_is_default_and_refused",
+		"incognito_refuses_durable_sync",
+		"private_resource_preservation_is_evidence_bound",
+		"outbound_review_binds_audience_fields_and_authority",
 	}
 	for _, want := range wantChecks {
 		if !reportHasPassedCheck(report, want) {
 			t.Errorf("missing passing adversarial check %q", want)
 		}
 	}
-	if len(report.Open) != 5 {
-		t.Fatalf("open gaps = %+v, want 5 explicit operational gaps", report.Open)
+	if len(report.Open) != 6 {
+		t.Fatalf("open gaps = %+v, want 6 explicit operational gaps", report.Open)
 	}
-	wantGaps := []string{"live_capability_truthfulness", "durable_event_replay", "concurrent_remote_mutations", "partial_failure_and_retry", "mapping_migrations"}
+	wantGaps := []string{"live_capability_truthfulness", "durable_event_replay", "concurrent_remote_mutations", "partial_failure_and_retry", "mapping_migrations", "durable_privacy_authority"}
 	for i, want := range wantGaps {
 		if report.Open[i].Name != want || report.Open[i].Reason == "" {
 			t.Fatalf("open[%d] = %+v, want named %q with reason", i, report.Open[i], want)
@@ -169,11 +176,12 @@ func TestManagedBlockFakePassesPureConformance(t *testing.T) {
 				},
 			}},
 		},
-		Capabilities: Capabilities{Provider: "fake", Kinds: map[ObjectKind]KindCapability{
+		Capabilities: Capabilities{Provider: "fake", EvidenceRevision: "fixture-1", Kinds: map[ObjectKind]KindCapability{
 			KindTask: {
 				RemoteKinds: []string{"issue"}, ProjectionModes: []ProjectionMode{ProjectionManagedBlock},
 				Operations: []Operation{OperationCreate}, WritableFields: []string{"body", "label", "checked"},
 				WritableRelations: []string{"depends"},
+				PrivateResources:  collabsync.Capability{Support: collabsync.SupportSupported},
 			},
 		}},
 		Operation: OperationCreate,

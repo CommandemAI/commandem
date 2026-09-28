@@ -13,6 +13,8 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+
+	"github.com/Scarcrux/commandem/internal/collabsync"
 )
 
 // ObjectKind is a canonical Commandem planning level.
@@ -127,7 +129,7 @@ type PlanningObject struct {
 type ConnectionRef struct {
 	Provider string `json:"provider"`
 	Account  string `json:"account"`
-	Profile  string `json:"profile,omitempty"`
+	Profile  string `json:"profile"`
 	Endpoint string `json:"endpoint,omitempty"`
 }
 
@@ -141,12 +143,16 @@ type KindCapability struct {
 	WritableRelations []string            `json:"writable_relations,omitempty"`
 	AllowedValues     map[string][]string `json:"allowed_values,omitempty"`
 	SupportsParent    bool                `json:"supports_parent"`
+	// PrivateResources reuses the Connections capability vocabulary so a
+	// planning adapter cannot invent a more optimistic privacy boolean.
+	PrivateResources collabsync.Capability `json:"private_resources"`
 }
 
 // Capabilities is an adapter's discovered, evidence-bound planning contract.
 type Capabilities struct {
-	Provider string                        `json:"provider"`
-	Kinds    map[ObjectKind]KindCapability `json:"kinds"`
+	Provider         string                        `json:"provider"`
+	EvidenceRevision string                        `json:"evidence_revision"`
+	Kinds            map[ObjectKind]KindCapability `json:"kinds"`
 }
 
 // KindMapping maps canonical fields and relations to one advertised provider
@@ -224,25 +230,27 @@ type Loss struct {
 // Preview is the deterministic result approved before an outbound operation.
 // Digest binds approval to these exact ordered bytes.
 type Preview struct {
-	BindingID       string          `json:"binding_id"`
-	Connection      ConnectionRef   `json:"connection"`
-	Source          ObjectRef       `json:"source"`
-	SourceRevision  string          `json:"source_revision"`
-	Operation       Operation       `json:"operation"`
-	RemoteKind      string          `json:"remote_kind"`
-	ProjectionMode  ProjectionMode  `json:"projection_mode"`
-	Container       *ObjectRef      `json:"container,omitempty"`
-	ContainerField  string          `json:"container_field,omitempty"`
-	RemoteContainer string          `json:"remote_container"`
-	Direction       Direction       `json:"direction"`
-	Authority       AuthorityMode   `json:"authority"`
-	MappingVersion  string          `json:"mapping_version"`
-	Writes          []FieldWrite    `json:"writes"`
-	Relations       []RelationWrite `json:"relations"`
-	Coercions       []Coercion      `json:"coercions"`
-	Losses          []Loss          `json:"losses"`
-	Blocked         bool            `json:"blocked"`
-	Digest          string          `json:"digest"`
+	BindingID          string                `json:"binding_id"`
+	Connection         ConnectionRef         `json:"connection"`
+	Source             ObjectRef             `json:"source"`
+	SourceRevision     string                `json:"source_revision"`
+	Operation          Operation             `json:"operation"`
+	RemoteKind         string                `json:"remote_kind"`
+	ProjectionMode     ProjectionMode        `json:"projection_mode"`
+	Container          *ObjectRef            `json:"container,omitempty"`
+	ContainerField     string                `json:"container_field,omitempty"`
+	RemoteContainer    string                `json:"remote_container"`
+	Direction          Direction             `json:"direction"`
+	Authority          AuthorityMode         `json:"authority"`
+	MappingVersion     string                `json:"mapping_version"`
+	CapabilityEvidence string                `json:"capability_evidence"`
+	PrivateResources   collabsync.Capability `json:"private_resources"`
+	Writes             []FieldWrite          `json:"writes"`
+	Relations          []RelationWrite       `json:"relations"`
+	Coercions          []Coercion            `json:"coercions"`
+	Losses             []Loss                `json:"losses"`
+	Blocked            bool                  `json:"blocked"`
+	Digest             string                `json:"digest"`
 }
 
 // PreviewProjection validates a binding against current capabilities and
@@ -296,22 +304,24 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	}
 
 	preview := Preview{
-		BindingID:       binding.ID,
-		Connection:      binding.Connection,
-		Source:          source.Ref,
-		SourceRevision:  source.Revision,
-		Operation:       operation,
-		RemoteKind:      mapping.RemoteKind,
-		ProjectionMode:  mapping.ProjectionMode,
-		ContainerField:  mapping.ContainerField,
-		RemoteContainer: binding.RemoteContainer,
-		Direction:       binding.Direction,
-		Authority:       binding.Authority,
-		MappingVersion:  binding.Mapping.Version,
-		Writes:          []FieldWrite{},
-		Relations:       []RelationWrite{},
-		Coercions:       []Coercion{},
-		Losses:          []Loss{},
+		BindingID:          binding.ID,
+		Connection:         binding.Connection,
+		Source:             source.Ref,
+		SourceRevision:     source.Revision,
+		Operation:          operation,
+		RemoteKind:         mapping.RemoteKind,
+		ProjectionMode:     mapping.ProjectionMode,
+		ContainerField:     mapping.ContainerField,
+		RemoteContainer:    binding.RemoteContainer,
+		Direction:          binding.Direction,
+		Authority:          binding.Authority,
+		MappingVersion:     binding.Mapping.Version,
+		CapabilityEvidence: caps.EvidenceRevision,
+		PrivateResources:   capability.PrivateResources,
+		Writes:             []FieldWrite{},
+		Relations:          []RelationWrite{},
+		Coercions:          []Coercion{},
+		Losses:             []Loss{},
 	}
 	if mapping.ProjectionMode != ProjectionObject {
 		container := *source.Parent
@@ -406,6 +416,22 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 // consumption and duplicate-event suppression belong to Mission 609's shared
 // synchronization substrate.
 func VerifyApprovalDigest(preview Preview, approvedDigest string) error {
+	if err := ValidatePreviewIntegrity(preview); err != nil {
+		return err
+	}
+	if !validDigest(approvedDigest) {
+		return fmt.Errorf("planning approval digest is malformed")
+	}
+	if subtle.ConstantTimeCompare([]byte(preview.Digest), []byte(approvedDigest)) != 1 {
+		return fmt.Errorf("planning approval does not match this preview")
+	}
+	return nil
+}
+
+// ValidatePreviewIntegrity verifies the projection's self-digest without
+// treating that digest as a separate human approval. Review surfaces use this
+// before constructing the larger privacy/authority proof.
+func ValidatePreviewIntegrity(preview Preview) error {
 	if preview.Blocked {
 		return fmt.Errorf("planning preview is blocked by %d loss(es)", len(preview.Losses))
 	}
@@ -413,14 +439,11 @@ func VerifyApprovalDigest(preview Preview, approvedDigest string) error {
 	if err != nil {
 		return err
 	}
-	if !validDigest(want) || !validDigest(preview.Digest) || !validDigest(approvedDigest) {
+	if !validDigest(want) || !validDigest(preview.Digest) {
 		return fmt.Errorf("planning approval digest is malformed")
 	}
 	if subtle.ConstantTimeCompare([]byte(want), []byte(preview.Digest)) != 1 {
 		return fmt.Errorf("planning preview changed after its digest was computed")
-	}
-	if subtle.ConstantTimeCompare([]byte(want), []byte(approvedDigest)) != 1 {
-		return fmt.Errorf("planning approval does not match this preview")
 	}
 	return nil
 }
@@ -436,6 +459,9 @@ func ValidateBinding(binding Binding) error {
 	}
 	if strings.TrimSpace(binding.Connection.Account) == "" {
 		return fmt.Errorf("connection account is required")
+	}
+	if strings.TrimSpace(binding.Connection.Profile) == "" {
+		return fmt.Errorf("connection Profile is required")
 	}
 	if err := validateEndpoint(binding.Connection.Endpoint); err != nil {
 		return err
@@ -522,6 +548,9 @@ func ValidateCapabilities(caps Capabilities) error {
 	if strings.TrimSpace(caps.Provider) == "" {
 		return fmt.Errorf("capabilities provider is required")
 	}
+	if strings.TrimSpace(caps.EvidenceRevision) == "" {
+		return fmt.Errorf("capabilities evidence revision is required")
+	}
 	if len(caps.Kinds) == 0 {
 		return fmt.Errorf("provider %q advertises no planning kinds", caps.Provider)
 	}
@@ -563,6 +592,9 @@ func ValidateCapabilities(caps Capabilities) error {
 		}
 		if err := uniqueNonEmpty("writable relation", capability.WritableRelations); err != nil {
 			return fmt.Errorf("%s capability: %w", kind, err)
+		}
+		if err := collabsync.ValidateCapability(capability.PrivateResources); err != nil {
+			return fmt.Errorf("%s private resources: %w", kind, err)
 		}
 		for remoteField, values := range capability.AllowedValues {
 			if !containsString(capability.WritableFields, remoteField) {
