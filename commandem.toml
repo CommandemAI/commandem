@@ -10217,4 +10217,37 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 600-series acceleration program started. Dependency-aware waves: roots 600, 607, 608, 609, and 616 run first; 602 runs beside them; 603 follows the reviewed Matrix delivery seam; collaboration adapters 610-615 follow the native/local contract and shared 609 transport; planning adapters 617-623 follow the shared 616 contract; 624 remains the final evidence/certification gate. Three isolated lanes were dispatched immediately for Mission 600 relationship-vs-bridge feedback, Mission 609 native store/migration, and Mission 616 provider-neutral CLI contracts. Statuses remain honest—dependency-gated Missions are not marked now before their prerequisite contract lands."
     at = "2026-09-28T02:35:11Z"
+[[mission]]
+  id = "m-41c2b8c4"
+  title = "Refresh commandem.app for the current product and release path"
+  status = "done"
+  note = "Trigger: the deployed site matched a September 17 product surface while the app had moved to Command + Proof, Plan, Monitor, Replay, Experiments, Profiles, and Context. Evidence: stale screenshots and copy, 645 px document width at a 390 px mobile viewport, soft-404 privacy/security/unknown routes, and no explicit deployment security-header contract. The blog is intentionally deferred."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+  estimate = "M"
+
+  [[mission.task]]
+    title = "Replace stale product language and screenshots with the current Command + Proof architecture"
+    done = true
+
+  [[mission.task]]
+    title = "Repair mobile layout and verify a true 390 px viewport"
+    done = true
+
+  [[mission.task]]
+    title = "Add precise Privacy, Security, and 404 pages"
+    done = true
+
+  [[mission.task]]
+    title = "Add canonical metadata, sitemap coverage, routing, and security headers"
+    done = true
+
+  [[mission.task]]
+    title = "Build and verify the static site with browser and Lighthouse gates"
+    done = true
+
+  [[mission.comment]]
+    text = "Landed as bc25d2a1. Effect: seven-page static build; current screenshots from the 180-view catalog; 390 px clientWidth equals scrollWidth with zero overflowing nodes; Lighthouse 100 performance/accessibility/best-practices/SEO; deterministic site verifier passes. Confidence: local build and browser results proven. Cloudflare routing/headers require post-deploy verification. Blog remains held by owner direction."
+    at = "2026-09-28T16:02:37Z"
+
 # <<< commandem roadmap <<<
