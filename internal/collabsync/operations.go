@@ -23,7 +23,7 @@ import (
 // OperationsStoreSchemaVersion versions delivery state independently from the
 // collaboration content store and the adapter wire contract. Future state is
 // inspectable but cannot be rewritten by an older binary.
-const OperationsStoreSchemaVersion = 2
+const OperationsStoreSchemaVersion = 3
 
 type Clock interface{ Now() time.Time }
 
@@ -132,15 +132,21 @@ type Tombstone struct {
 }
 
 type OperationsState struct {
-	SchemaVersion int                 `json:"schema_version"`
-	Bindings      []RuntimeBinding    `json:"bindings,omitempty"`
-	Checkpoints   []BindingCheckpoint `json:"checkpoints,omitempty"`
-	Outbox        []OutboxOperation   `json:"outbox,omitempty"`
-	Inbox         []InboxEvent        `json:"inbox,omitempty"`
-	Tombstones    []Tombstone         `json:"tombstones,omitempty"`
-	Drafts        []ExternalDraft     `json:"drafts,omitempty"`
-	Merges        []MergeRecord       `json:"merges,omitempty"`
-	Conflicts     []NoteConflict      `json:"conflicts,omitempty"`
+	SchemaVersion       int                    `json:"schema_version"`
+	Bindings            []RuntimeBinding       `json:"bindings,omitempty"`
+	Checkpoints         []BindingCheckpoint    `json:"checkpoints,omitempty"`
+	Outbox              []OutboxOperation      `json:"outbox,omitempty"`
+	Inbox               []InboxEvent           `json:"inbox,omitempty"`
+	Tombstones          []Tombstone            `json:"tombstones,omitempty"`
+	Drafts              []ExternalDraft        `json:"drafts,omitempty"`
+	Merges              []MergeRecord          `json:"merges,omitempty"`
+	Conflicts           []NoteConflict         `json:"conflicts,omitempty"`
+	CapabilityBindings  []CapabilityBinding    `json:"capability_bindings,omitempty"`
+	CapabilityReviews   []CapabilityReview     `json:"capability_reviews,omitempty"`
+	CapabilityOutbox    []CapabilityOperation  `json:"capability_outbox,omitempty"`
+	CapabilityInbox     []CapabilityInboxEvent `json:"capability_inbox,omitempty"`
+	CapabilityReceipts  []CapabilityReceipt    `json:"capability_receipts,omitempty"`
+	CapabilityConflicts []CapabilityConflict   `json:"capability_conflicts,omitempty"`
 }
 
 type OperationsStore struct {
@@ -849,7 +855,8 @@ func ValidateOperationsState(state OperationsState) error {
 	}
 	checkpoints := map[string]bool{}
 	for _, checkpoint := range state.Checkpoints {
-		if _, ok := bindings[checkpoint.BindingID]; !ok {
+		_, collaborationBinding := bindings[checkpoint.BindingID]
+		if !collaborationBinding && !strings.HasPrefix(checkpoint.BindingID, "capability:") {
 			return fmt.Errorf("checkpoint references unknown binding %q", checkpoint.BindingID)
 		}
 		if checkpoints[checkpoint.BindingID] {
@@ -938,7 +945,10 @@ func ValidateOperationsState(state OperationsState) error {
 			return fmt.Errorf("tombstone %q references unknown operation", tombstone.ID)
 		}
 	}
-	return validateAuthorityState(state, bindings)
+	if err := validateAuthorityState(state, bindings); err != nil {
+		return err
+	}
+	return validateCapabilityOperationsState(state)
 }
 
 func safeFailureCodeOrEmpty(code string) bool { return code == "" || safeFailureCode(code) }
@@ -974,6 +984,24 @@ func canonicalizeOperationsState(state *OperationsState) {
 	if state.Conflicts == nil {
 		state.Conflicts = []NoteConflict{}
 	}
+	if state.CapabilityBindings == nil {
+		state.CapabilityBindings = []CapabilityBinding{}
+	}
+	if state.CapabilityReviews == nil {
+		state.CapabilityReviews = []CapabilityReview{}
+	}
+	if state.CapabilityOutbox == nil {
+		state.CapabilityOutbox = []CapabilityOperation{}
+	}
+	if state.CapabilityInbox == nil {
+		state.CapabilityInbox = []CapabilityInboxEvent{}
+	}
+	if state.CapabilityReceipts == nil {
+		state.CapabilityReceipts = []CapabilityReceipt{}
+	}
+	if state.CapabilityConflicts == nil {
+		state.CapabilityConflicts = []CapabilityConflict{}
+	}
 	sort.Slice(state.Bindings, func(i, j int) bool { return state.Bindings[i].Binding.ID < state.Bindings[j].Binding.ID })
 	sort.Slice(state.Checkpoints, func(i, j int) bool { return state.Checkpoints[i].BindingID < state.Checkpoints[j].BindingID })
 	sort.Slice(state.Outbox, func(i, j int) bool { return state.Outbox[i].ID < state.Outbox[j].ID })
@@ -982,6 +1010,16 @@ func canonicalizeOperationsState(state *OperationsState) {
 	sort.Slice(state.Drafts, func(i, j int) bool { return state.Drafts[i].ID < state.Drafts[j].ID })
 	sort.Slice(state.Merges, func(i, j int) bool { return state.Merges[i].ID < state.Merges[j].ID })
 	sort.Slice(state.Conflicts, func(i, j int) bool { return state.Conflicts[i].ID < state.Conflicts[j].ID })
+	sort.Slice(state.CapabilityBindings, func(i, j int) bool {
+		left := state.CapabilityBindings[i].Capability + "\x00" + state.CapabilityBindings[i].ID
+		right := state.CapabilityBindings[j].Capability + "\x00" + state.CapabilityBindings[j].ID
+		return left < right
+	})
+	sort.Slice(state.CapabilityReviews, func(i, j int) bool { return state.CapabilityReviews[i].ID < state.CapabilityReviews[j].ID })
+	sort.Slice(state.CapabilityOutbox, func(i, j int) bool { return state.CapabilityOutbox[i].ID < state.CapabilityOutbox[j].ID })
+	sort.Slice(state.CapabilityInbox, func(i, j int) bool { return state.CapabilityInbox[i].ID < state.CapabilityInbox[j].ID })
+	sort.Slice(state.CapabilityReceipts, func(i, j int) bool { return state.CapabilityReceipts[i].ID < state.CapabilityReceipts[j].ID })
+	sort.Slice(state.CapabilityConflicts, func(i, j int) bool { return state.CapabilityConflicts[i].ID < state.CapabilityConflicts[j].ID })
 }
 
 // StateFileMode is a focused diagnostic used by setup/health surfaces.
