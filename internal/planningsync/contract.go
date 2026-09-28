@@ -121,11 +121,12 @@ type ConnectionRef struct {
 // KindCapability describes one canonical kind as advertised by an adapter.
 // RemoteKinds and remote field/relation names are provider vocabulary.
 type KindCapability struct {
-	RemoteKinds       []string    `json:"remote_kinds"`
-	Operations        []Operation `json:"operations"`
-	WritableFields    []string    `json:"writable_fields"`
-	WritableRelations []string    `json:"writable_relations,omitempty"`
-	SupportsParent    bool        `json:"supports_parent"`
+	RemoteKinds       []string            `json:"remote_kinds"`
+	Operations        []Operation         `json:"operations"`
+	WritableFields    []string            `json:"writable_fields"`
+	WritableRelations []string            `json:"writable_relations,omitempty"`
+	AllowedValues     map[string][]string `json:"allowed_values,omitempty"`
+	SupportsParent    bool                `json:"supports_parent"`
 }
 
 // Capabilities is an adapter's discovered, evidence-bound planning contract.
@@ -137,9 +138,10 @@ type Capabilities struct {
 // KindMapping maps canonical fields and relations to one advertised provider
 // object kind. Value coercion tables are intentionally a later contract slice.
 type KindMapping struct {
-	RemoteKind string                  `json:"remote_kind"`
-	Fields     map[Field]string        `json:"fields,omitempty"`
-	Relations  map[RelationKind]string `json:"relations,omitempty"`
+	RemoteKind    string                      `json:"remote_kind"`
+	Fields        map[Field]string            `json:"fields,omitempty"`
+	Relations     map[RelationKind]string     `json:"relations,omitempty"`
+	ValueMappings map[Field]map[string]string `json:"value_mappings,omitempty"`
 }
 
 // MappingProfile is versioned so an approval or receipt can name the exact
@@ -176,6 +178,15 @@ type RelationWrite struct {
 	Target        ObjectRef    `json:"target"`
 }
 
+// Coercion records an explicit reviewed value translation. It prevents a
+// status/priority/estimate mapping from disappearing inside adapter code.
+type Coercion struct {
+	Field  Field  `json:"field"`
+	From   string `json:"from"`
+	To     string `json:"to"`
+	Reason string `json:"reason"`
+}
+
 // LossSeverity separates a visible advisory omission from a write-blocking
 // loss selected by identity/hierarchy rules or RequiredFields.
 type LossSeverity string
@@ -209,6 +220,7 @@ type Preview struct {
 	MappingVersion  string          `json:"mapping_version"`
 	Writes          []FieldWrite    `json:"writes"`
 	Relations       []RelationWrite `json:"relations"`
+	Coercions       []Coercion      `json:"coercions"`
 	Losses          []Loss          `json:"losses"`
 	Blocked         bool            `json:"blocked"`
 	Digest          string          `json:"digest"`
@@ -224,8 +236,8 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	if err := ValidateBinding(binding); err != nil {
 		return Preview{}, err
 	}
-	if strings.TrimSpace(caps.Provider) == "" {
-		return Preview{}, fmt.Errorf("capabilities provider is required")
+	if err := ValidateCapabilities(caps); err != nil {
+		return Preview{}, err
 	}
 	if caps.Provider != binding.Connection.Provider {
 		return Preview{}, fmt.Errorf("capabilities provider %q does not match connection provider %q", caps.Provider, binding.Connection.Provider)
@@ -265,6 +277,7 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 		MappingVersion:  binding.Mapping.Version,
 		Writes:          []FieldWrite{},
 		Relations:       []RelationWrite{},
+		Coercions:       []Coercion{},
 		Losses:          []Loss{},
 	}
 
@@ -300,6 +313,21 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 		}
 		if !containsString(capability.WritableFields, remoteField) {
 			preview.addLoss(field, fmt.Sprintf("mapped provider field %q is not writable", remoteField), required[field] || field == FieldParent, "", nil)
+			continue
+		}
+		if values, configured := mapping.ValueMappings[field]; configured {
+			mapped, exists := values[value]
+			if !exists {
+				preview.addLoss(field, fmt.Sprintf("value %q has no configured provider mapping", value), required[field], "", nil)
+				continue
+			}
+			if mapped != value {
+				preview.Coercions = append(preview.Coercions, Coercion{Field: field, From: value, To: mapped, Reason: "saved value mapping"})
+			}
+			value = mapped
+		}
+		if allowed := capability.AllowedValues[remoteField]; len(allowed) > 0 && !containsString(allowed, value) {
+			preview.addLoss(field, fmt.Sprintf("provider field %q does not advertise value %q", remoteField, value), required[field], "", nil)
 			continue
 		}
 		preview.Writes = append(preview.Writes, FieldWrite{LocalField: field, RemoteField: remoteField, Value: value})
@@ -383,6 +411,63 @@ func ValidateBinding(binding Binding) error {
 				return fmt.Errorf("mapping for %s maps both %s and %s to remote field %q", kind, prior, field, remoteField)
 			}
 			seenRemoteFields[remoteField] = field
+		}
+		for field, values := range mapping.ValueMappings {
+			if strings.TrimSpace(mapping.Fields[field]) == "" {
+				return fmt.Errorf("value mapping for %s.%s requires a remote field mapping", kind, field)
+			}
+			for local, remote := range values {
+				if strings.TrimSpace(local) == "" || strings.TrimSpace(remote) == "" {
+					return fmt.Errorf("value mapping for %s.%s contains an empty local or remote value", kind, field)
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// ValidateCapabilities refuses internally contradictory adapter descriptors
+// before any binding or object can be projected through them.
+func ValidateCapabilities(caps Capabilities) error {
+	if strings.TrimSpace(caps.Provider) == "" {
+		return fmt.Errorf("capabilities provider is required")
+	}
+	if len(caps.Kinds) == 0 {
+		return fmt.Errorf("provider %q advertises no planning kinds", caps.Provider)
+	}
+	for kind, capability := range caps.Kinds {
+		if !validKind(kind) {
+			return fmt.Errorf("capabilities contain invalid kind %q", kind)
+		}
+		if err := uniqueNonEmpty("remote kind", capability.RemoteKinds); err != nil {
+			return fmt.Errorf("%s capability: %w", kind, err)
+		}
+		if len(capability.RemoteKinds) == 0 {
+			return fmt.Errorf("%s capability advertises no remote kinds", kind)
+		}
+		seenOperations := make(map[Operation]bool, len(capability.Operations))
+		for _, operation := range capability.Operations {
+			if !validOperation(operation) {
+				return fmt.Errorf("%s capability contains invalid operation %q", kind, operation)
+			}
+			if seenOperations[operation] {
+				return fmt.Errorf("%s capability contains duplicate operation %q", kind, operation)
+			}
+			seenOperations[operation] = true
+		}
+		if err := uniqueNonEmpty("writable field", capability.WritableFields); err != nil {
+			return fmt.Errorf("%s capability: %w", kind, err)
+		}
+		if err := uniqueNonEmpty("writable relation", capability.WritableRelations); err != nil {
+			return fmt.Errorf("%s capability: %w", kind, err)
+		}
+		for remoteField, values := range capability.AllowedValues {
+			if !containsString(capability.WritableFields, remoteField) {
+				return fmt.Errorf("%s capability declares values for non-writable field %q", kind, remoteField)
+			}
+			if err := uniqueNonEmpty("allowed value", values); err != nil {
+				return fmt.Errorf("%s capability field %q: %w", kind, remoteField, err)
+			}
 		}
 	}
 	return nil
@@ -521,6 +606,20 @@ func containsOperation(values []Operation, want Operation) bool {
 	return false
 }
 
+func uniqueNonEmpty(label string, values []string) error {
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		if strings.TrimSpace(value) == "" {
+			return fmt.Errorf("%s cannot be empty", label)
+		}
+		if seen[value] {
+			return fmt.Errorf("duplicate %s %q", label, value)
+		}
+		seen[value] = true
+	}
+	return nil
+}
+
 func validKind(kind ObjectKind) bool {
 	switch kind {
 	case KindProject, KindCampaign, KindMission, KindTask:
@@ -533,6 +632,15 @@ func validKind(kind ObjectKind) bool {
 func validRelation(kind RelationKind) bool {
 	switch kind {
 	case RelationDependsOn, RelationBlocks, RelationRelated:
+		return true
+	default:
+		return false
+	}
+}
+
+func validOperation(operation Operation) bool {
+	switch operation {
+	case OperationCreate, OperationUpdate, OperationArchive, OperationDelete, OperationTransition:
 		return true
 	default:
 		return false

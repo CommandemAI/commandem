@@ -9766,6 +9766,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Define saved mapping profiles for hierarchy, object kinds, statuses, priorities, estimates, dates, dependencies, assignees, custom fields, comments, attachments, and unsupported-field policy."
+    done = true
 
   [[mission.task]]
     title = "Build an adversarial fake provider and reusable conformance suite for capability truthfulness, hierarchy loss, concurrent edits, deletions, reparenting, cycles, duplicate events, partial failures, and migrations."
@@ -9779,6 +9780,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 foundation slice. Trigger/evidence: the native roadmap, bespoke GitHub issue bridge, one-way Notion project rows, one-way Linear attention issues, and absent Jira path were audited in source and recorded in the umbrella design. Mechanism: provider-specific paths lacked a shared planning identity/capability/projection contract. Change: added internal/planningsync with durable object/connection/binding/authority/direction types, provider capability and mapping profiles, deterministic field/relation projection, approval digest, explicit advisory/blocking loss, and refusal of import-only outbound writes, cross-provider capabilities, unsupported operations, missing create titles, structural-field aliasing, and ambiguous remote mappings. Evidence so far: focused package tests pass; full repository gates and landing remain pending."
     at = "2026-09-28T01:56:36Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 mapping-profile slice. Change: saved mappings now translate canonical values such as status/priority/estimate into provider values, emit every changed value as an explicit coercion, validate results against advertised provider values, and report missing/disallowed values as advisory or configured blocking loss. Adapter capability descriptors are validated for unknown kinds/operations, duplicate fields/kinds, and value tables attached to non-writable fields. Focused tests include adversarial contradictory descriptors. Task 6 remains open because full adapter behavioral conformance, transport faults, and live fixtures are not yet implemented."
+    at = "2026-09-28T01:59:22Z"
 
 [[mission]]
   id = "m-8feb9153"

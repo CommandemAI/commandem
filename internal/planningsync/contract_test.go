@@ -142,6 +142,73 @@ func TestPreviewProjectionBlocksCreateWithoutLocalTitle(t *testing.T) {
 	assertLoss(t, preview.Losses, FieldTitle, LossBlocking)
 }
 
+func TestPreviewProjectionShowsSavedValueCoercion(t *testing.T) {
+	source := PlanningObject{
+		Ref:      ObjectRef{Project: "Commandem", Kind: KindMission, ID: "m-12345678"},
+		Revision: "local:11",
+		Fields:   map[Field]string{FieldTitle: "Mapped", FieldStatus: "now"},
+	}
+	binding := testBinding()
+	kindMapping := binding.Mapping.Kinds[KindMission]
+	kindMapping.ValueMappings = map[Field]map[string]string{FieldStatus: {"now": "In Progress"}}
+	binding.Mapping.Kinds[KindMission] = kindMapping
+	caps := testCapabilities()
+	missionCaps := caps.Kinds[KindMission]
+	missionCaps.AllowedValues = map[string][]string{"state": {"Todo", "In Progress", "Done"}}
+	caps.Kinds[KindMission] = missionCaps
+
+	preview, err := PreviewProjection(source, binding, caps, OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.Blocked || len(preview.Losses) != 0 {
+		t.Fatalf("unexpected losses: %+v", preview)
+	}
+	if len(preview.Coercions) != 1 || preview.Coercions[0] != (Coercion{Field: FieldStatus, From: "now", To: "In Progress", Reason: "saved value mapping"}) {
+		t.Fatalf("coercions = %+v", preview.Coercions)
+	}
+	if len(preview.Writes) != 2 || preview.Writes[1].Value != "In Progress" {
+		t.Fatalf("writes = %+v", preview.Writes)
+	}
+}
+
+func TestPreviewProjectionReportsUnmappedOrDisallowedValues(t *testing.T) {
+	baseSource := PlanningObject{
+		Ref:      ObjectRef{Project: "Commandem", Kind: KindMission, ID: "m-12345678"},
+		Revision: "local:12",
+		Fields:   map[Field]string{FieldTitle: "Mapped", FieldStatus: "blocked"},
+	}
+	binding := testBinding()
+	kindMapping := binding.Mapping.Kinds[KindMission]
+	kindMapping.ValueMappings = map[Field]map[string]string{FieldStatus: {"now": "In Progress"}}
+	binding.Mapping.Kinds[KindMission] = kindMapping
+	binding.Mapping.RequiredFields[KindMission] = []Field{FieldStatus}
+
+	preview, err := PreviewProjection(baseSource, binding, testCapabilities(), OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preview.Blocked {
+		t.Fatalf("unmapped required status did not block: %+v", preview)
+	}
+	assertLoss(t, preview.Losses, FieldStatus, LossBlocking)
+
+	kindMapping.ValueMappings = nil
+	binding.Mapping.Kinds[KindMission] = kindMapping
+	caps := testCapabilities()
+	missionCaps := caps.Kinds[KindMission]
+	missionCaps.AllowedValues = map[string][]string{"state": {"Todo", "Done"}}
+	caps.Kinds[KindMission] = missionCaps
+	preview, err = PreviewProjection(baseSource, binding, caps, OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !preview.Blocked {
+		t.Fatalf("disallowed required status did not block: %+v", preview)
+	}
+	assertLoss(t, preview.Losses, FieldStatus, LossBlocking)
+}
+
 func TestPreviewProjectionRejectsCrossProviderAndUnsupportedOperation(t *testing.T) {
 	source := PlanningObject{Ref: ObjectRef{Project: "Commandem", Kind: KindMission, ID: "m-1"}, Revision: "r1"}
 	binding := testBinding()
@@ -195,6 +262,46 @@ func TestValidateBindingRequiresDurableConnectionAndMapping(t *testing.T) {
 			got := binding
 			tc.edit(&got)
 			if err := ValidateBinding(got); err == nil || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("error = %v, want %q", err, tc.want)
+			}
+		})
+	}
+}
+
+func TestValidateCapabilitiesRefusesContradictoryDescriptors(t *testing.T) {
+	cases := []struct {
+		name string
+		edit func(*Capabilities)
+		want string
+	}{
+		{"provider", func(c *Capabilities) { c.Provider = "" }, "provider"},
+		{"kind", func(c *Capabilities) { c.Kinds["epic-ish"] = c.Kinds[KindMission] }, "invalid kind"},
+		{"remote kind", func(c *Capabilities) {
+			v := c.Kinds[KindMission]
+			v.RemoteKinds = []string{"issue", "issue"}
+			c.Kinds[KindMission] = v
+		}, "duplicate remote kind"},
+		{"operation", func(c *Capabilities) {
+			v := c.Kinds[KindMission]
+			v.Operations = append(v.Operations, "teleport")
+			c.Kinds[KindMission] = v
+		}, "invalid operation"},
+		{"field", func(c *Capabilities) {
+			v := c.Kinds[KindMission]
+			v.WritableFields = append(v.WritableFields, "summary")
+			c.Kinds[KindMission] = v
+		}, "duplicate writable field"},
+		{"allowed", func(c *Capabilities) {
+			v := c.Kinds[KindMission]
+			v.AllowedValues = map[string][]string{"not_writable": {"x"}}
+			c.Kinds[KindMission] = v
+		}, "non-writable field"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			caps := testCapabilities()
+			tc.edit(&caps)
+			if err := ValidateCapabilities(caps); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want %q", err, tc.want)
 			}
 		})
