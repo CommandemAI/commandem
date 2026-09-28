@@ -56,6 +56,7 @@ type CapabilityReview struct {
 	ApprovalDigest     string                `json:"approval_digest"`
 	Payload            json.RawMessage       `json:"payload"`
 	PayloadDigest      string                `json:"payload_digest"`
+	Deletion           *CapabilityDeletion   `json:"deletion,omitempty"`
 	State              CapabilityReviewState `json:"state"`
 	ConsumedBy         string                `json:"consumed_by,omitempty"`
 	CreatedAt          time.Time             `json:"created_at"`
@@ -65,26 +66,30 @@ type CapabilityReview struct {
 // CapabilityOperation is one reviewed operation in the shared outbox. The
 // stable idempotency key and lease survive retries and process crashes.
 type CapabilityOperation struct {
-	ID                 string                `json:"id"`
-	Capability         string                `json:"capability"`
-	BindingID          string                `json:"binding_id"`
-	BindingDigest      string                `json:"binding_digest"`
-	CapabilityRevision string                `json:"capability_revision"`
-	ReviewID           string                `json:"review_id"`
-	ReviewDigest       string                `json:"review_digest"`
-	PreviewDigest      string                `json:"preview_digest"`
-	Payload            json.RawMessage       `json:"payload"`
-	PayloadDigest      string                `json:"payload_digest"`
-	IdempotencyKey     string                `json:"idempotency_key"`
-	State              DeliveryState         `json:"state"`
-	Attempts           int                   `json:"attempts"`
-	NextAttemptAt      time.Time             `json:"next_attempt_at,omitempty"`
-	LeaseID            string                `json:"lease_id,omitempty"`
-	LeaseExpiresAt     time.Time             `json:"lease_expires_at,omitempty"`
-	LastFailureCode    string                `json:"last_failure_code,omitempty"`
-	Result             *CapabilityPushResult `json:"result,omitempty"`
-	CreatedAt          time.Time             `json:"created_at"`
-	UpdatedAt          time.Time             `json:"updated_at"`
+	ID                 string          `json:"id"`
+	Capability         string          `json:"capability"`
+	BindingID          string          `json:"binding_id"`
+	BindingDigest      string          `json:"binding_digest"`
+	CapabilityRevision string          `json:"capability_revision"`
+	ReviewID           string          `json:"review_id"`
+	ReviewDigest       string          `json:"review_digest"`
+	PreviewDigest      string          `json:"preview_digest"`
+	Payload            json.RawMessage `json:"payload"`
+	PayloadDigest      string          `json:"payload_digest"`
+	IdempotencyKey     string          `json:"idempotency_key"`
+	// LegacyOperationID preserves the identity from a schema-v1-v3
+	// collaboration outbox. Its idempotency key must remain stable across the
+	// migration or an already-delivered provider mutation could be repeated.
+	LegacyOperationID string                `json:"legacy_operation_id,omitempty"`
+	State             DeliveryState         `json:"state"`
+	Attempts          int                   `json:"attempts"`
+	NextAttemptAt     time.Time             `json:"next_attempt_at,omitempty"`
+	LeaseID           string                `json:"lease_id,omitempty"`
+	LeaseExpiresAt    time.Time             `json:"lease_expires_at,omitempty"`
+	LastFailureCode   string                `json:"last_failure_code,omitempty"`
+	Result            *CapabilityPushResult `json:"result,omitempty"`
+	CreatedAt         time.Time             `json:"created_at"`
+	UpdatedAt         time.Time             `json:"updated_at"`
 }
 
 type CapabilityPushResult struct {
@@ -94,17 +99,18 @@ type CapabilityPushResult struct {
 }
 
 type CapabilityInboxEvent struct {
-	ID             string          `json:"id"`
-	Capability     string          `json:"capability"`
-	BindingID      string          `json:"binding_id"`
-	EventID        string          `json:"event_id"`
-	RemoteID       string          `json:"remote_id"`
-	RemoteRevision string          `json:"remote_revision"`
-	Payload        json.RawMessage `json:"payload"`
-	PayloadDigest  string          `json:"payload_digest"`
-	State          InboxState      `json:"state"`
-	ReceivedAt     time.Time       `json:"received_at"`
-	AppliedAt      time.Time       `json:"applied_at,omitempty"`
+	ID             string              `json:"id"`
+	Capability     string              `json:"capability"`
+	BindingID      string              `json:"binding_id"`
+	EventID        string              `json:"event_id"`
+	RemoteID       string              `json:"remote_id"`
+	RemoteRevision string              `json:"remote_revision"`
+	Payload        json.RawMessage     `json:"payload"`
+	PayloadDigest  string              `json:"payload_digest"`
+	Deletion       *CapabilityDeletion `json:"deletion,omitempty"`
+	State          InboxState          `json:"state"`
+	ReceivedAt     time.Time           `json:"received_at"`
+	AppliedAt      time.Time           `json:"applied_at,omitempty"`
 }
 
 type CapabilityReceipt struct {
@@ -158,10 +164,32 @@ type CapabilityPushRequest struct {
 }
 
 type CapabilityRemoteEvent struct {
-	EventID        string          `json:"event_id"`
-	RemoteID       string          `json:"remote_id"`
-	RemoteRevision string          `json:"remote_revision"`
-	Payload        json.RawMessage `json:"payload"`
+	EventID        string              `json:"event_id"`
+	RemoteID       string              `json:"remote_id"`
+	RemoteRevision string              `json:"remote_revision"`
+	Payload        json.RawMessage     `json:"payload"`
+	Deletion       *CapabilityDeletion `json:"deletion,omitempty"`
+}
+
+// CapabilityDeletion is the provider-neutral deletion identity retained by
+// the shared runtime. Capability packages choose the object kind and revision;
+// the transport only guarantees replay-safe tombstone lifecycle semantics.
+type CapabilityDeletion struct {
+	ObjectKind string `json:"object_kind"`
+	ObjectID   string `json:"object_id"`
+	Revision   string `json:"revision"`
+}
+
+type CapabilityTombstone struct {
+	ID             string             `json:"id"`
+	Capability     string             `json:"capability"`
+	BindingID      string             `json:"binding_id"`
+	Deletion       CapabilityDeletion `json:"deletion"`
+	RemoteID       string             `json:"remote_id,omitempty"`
+	OperationID    string             `json:"operation_id,omitempty"`
+	State          TombstoneState     `json:"state"`
+	CreatedAt      time.Time          `json:"created_at"`
+	AcknowledgedAt time.Time          `json:"acknowledged_at,omitempty"`
 }
 
 type CapabilityPullRequest struct {
@@ -176,9 +204,10 @@ type CapabilityPullPage struct {
 	Complete   bool                    `json:"complete"`
 }
 
-// CapabilityOperationsAdapter is the sole runtime transport seam for new
-// capabilities. Provider adapters receive reference-only credentials and
-// opaque reviewed payloads; capability packages own their JSON contracts.
+// CapabilityOperationsAdapter is the sole runtime transport seam for every
+// synchronization capability. Provider adapters receive reference-only
+// credentials and opaque reviewed payloads; capability packages own their JSON
+// contracts.
 type CapabilityOperationsAdapter interface {
 	PushCapability(context.Context, CapabilityPushRequest) (CapabilityPushResult, error)
 	PullCapability(context.Context, CapabilityPullRequest) (CapabilityPullPage, error)
@@ -215,6 +244,45 @@ func validProofDigest(value string) bool {
 	}
 	_, err := hex.DecodeString(strings.TrimPrefix(value, "sha256:"))
 	return err == nil
+}
+
+func validateCapabilityDeletion(deletion *CapabilityDeletion) error {
+	if deletion == nil {
+		return nil
+	}
+	if strings.TrimSpace(deletion.ObjectKind) == "" || strings.TrimSpace(deletion.ObjectID) == "" || strings.TrimSpace(deletion.Revision) == "" {
+		return errors.New("capability deletion kind, object id, and revision are required")
+	}
+	return nil
+}
+
+func capabilityTombstoneID(capability, bindingID string, deletion CapabilityDeletion) string {
+	return stableID("capability-tombstone", capability+"\x00"+bindingID+"\x00"+deletion.ObjectKind+"\x00"+deletion.ObjectID)
+}
+
+func upsertCapabilityTombstone(state *OperationsState, next CapabilityTombstone) error {
+	for i := range state.CapabilityTombstones {
+		current := &state.CapabilityTombstones[i]
+		if current.ID != next.ID {
+			continue
+		}
+		if current.Capability != next.Capability || current.BindingID != next.BindingID || current.Deletion.ObjectKind != next.Deletion.ObjectKind || current.Deletion.ObjectID != next.Deletion.ObjectID {
+			return fmt.Errorf("capability tombstone %q identity collision", next.ID)
+		}
+		if current.State == TombstoneAcknowledged && next.State != TombstoneAcknowledged {
+			return nil
+		}
+		if current.OperationID != "" && next.OperationID == "" {
+			return nil
+		}
+		if next.CreatedAt.Before(current.CreatedAt) {
+			return nil
+		}
+		*current = next
+		return nil
+	}
+	state.CapabilityTombstones = append(state.CapabilityTombstones, next)
+	return nil
 }
 
 func capabilityBinding(state OperationsState, capability, id string) (CapabilityBinding, bool) {
@@ -293,6 +361,9 @@ func (s *OperationsStore) SaveCapabilityReview(review CapabilityReview) (Capabil
 	if !validCapabilityName(review.Capability) || review.BindingID == "" || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) {
 		return CapabilityReview{}, false, errors.New("capability review identity, approval, and valid payload are required")
 	}
+	if err := validateCapabilityDeletion(review.Deletion); err != nil {
+		return CapabilityReview{}, false, err
+	}
 	review.PayloadDigest = rawDigest(review.Payload)
 	review.ID = stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest)
 	review.State = CapabilityReviewPending
@@ -310,7 +381,7 @@ func (s *OperationsStore) SaveCapabilityReview(review CapabilityReview) (Capabil
 			if existing.ID != review.ID {
 				continue
 			}
-			if existing.PayloadDigest != review.PayloadDigest || existing.PreviewDigest != review.PreviewDigest {
+			if existing.PayloadDigest != review.PayloadDigest || existing.PreviewDigest != review.PreviewDigest || canonicalJSON(existing.Deletion) != canonicalJSON(review.Deletion) {
 				return errors.New("capability review identity collision")
 			}
 			result = existing
@@ -370,6 +441,12 @@ func (s *OperationsStore) ConsumeCapabilityReview(capability, reviewID, approved
 		}
 		result = CapabilityOperation{ID: id, Capability: capability, BindingID: review.BindingID, BindingDigest: review.BindingDigest, CapabilityRevision: review.CapabilityRevision, ReviewID: review.ID, ReviewDigest: review.ApprovalDigest, PreviewDigest: review.PreviewDigest, Payload: append(json.RawMessage(nil), review.Payload...), PayloadDigest: review.PayloadDigest, IdempotencyKey: stableID("idem", id), State: DeliveryQueued, CreatedAt: now, UpdatedAt: now}
 		state.CapabilityOutbox = append(state.CapabilityOutbox, result)
+		if review.Deletion != nil {
+			deletion := *review.Deletion
+			if err := upsertCapabilityTombstone(state, CapabilityTombstone{ID: capabilityTombstoneID(capability, review.BindingID, deletion), Capability: capability, BindingID: review.BindingID, Deletion: deletion, OperationID: id, State: TombstonePending, CreatedAt: now}); err != nil {
+				return err
+			}
+		}
 		review.State, review.ConsumedBy, review.ConsumedAt = CapabilityReviewConsumed, id, now
 		created = true
 		return nil
@@ -430,6 +507,13 @@ func (s *OperationsStore) CompleteCapabilityPush(operationID, leaseID string, re
 			checkpoint.UpdatedAt = now
 			receipt := CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryDone), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, RemoteID: result.RemoteID, RemoteRevision: result.RemoteRevision, At: now}
 			upsertCapabilityReceipt(state, receipt)
+			for i := range state.CapabilityTombstones {
+				if state.CapabilityTombstones[i].OperationID == op.ID {
+					state.CapabilityTombstones[i].State = TombstoneAcknowledged
+					state.CapabilityTombstones[i].RemoteID = result.RemoteID
+					state.CapabilityTombstones[i].AcknowledgedAt = now
+				}
+			}
 			return nil
 		}
 		return fmt.Errorf("capability outbox operation %q not found", operationID)
@@ -531,13 +615,16 @@ func (s *OperationsStore) ApplyCapabilityPullPage(capability, bindingID string, 
 			if event.EventID == "" || event.RemoteID == "" || event.RemoteRevision == "" || !json.Valid(event.Payload) {
 				return errors.New("capability event identity, revision, and valid payload are required")
 			}
+			if err := validateCapabilityDeletion(event.Deletion); err != nil {
+				return err
+			}
 			digest := rawDigest(event.Payload)
 			if prior, ok := seen[event.EventID]; ok && prior != digest {
 				return fmt.Errorf("capability pull page reuses event id %q for different content", event.EventID)
 			}
 			seen[event.EventID] = digest
 			for _, existing := range state.CapabilityInbox {
-				if existing.Capability == capability && existing.BindingID == bindingID && existing.EventID == event.EventID && existing.PayloadDigest != digest {
+				if existing.Capability == capability && existing.BindingID == bindingID && existing.EventID == event.EventID && (existing.PayloadDigest != digest || canonicalJSON(existing.Deletion) != canonicalJSON(event.Deletion)) {
 					return fmt.Errorf("capability event id %q conflicts with durable inbox content", event.EventID)
 				}
 			}
@@ -554,9 +641,15 @@ func (s *OperationsStore) ApplyCapabilityPullPage(capability, bindingID string, 
 			if exists {
 				continue
 			}
-			stored := CapabilityInboxEvent{ID: stableID("capability-inbox", capability+"\x00"+bindingID+"\x00"+event.EventID), Capability: capability, BindingID: bindingID, EventID: event.EventID, RemoteID: event.RemoteID, RemoteRevision: event.RemoteRevision, Payload: append(json.RawMessage(nil), event.Payload...), PayloadDigest: digest, State: InboxPending, ReceivedAt: now}
+			stored := CapabilityInboxEvent{ID: stableID("capability-inbox", capability+"\x00"+bindingID+"\x00"+event.EventID), Capability: capability, BindingID: bindingID, EventID: event.EventID, RemoteID: event.RemoteID, RemoteRevision: event.RemoteRevision, Payload: append(json.RawMessage(nil), event.Payload...), PayloadDigest: digest, Deletion: event.Deletion, State: InboxPending, ReceivedAt: now}
 			state.CapabilityInbox = append(state.CapabilityInbox, stored)
 			added = append(added, stored)
+			if event.Deletion != nil {
+				deletion := *event.Deletion
+				if err := upsertCapabilityTombstone(state, CapabilityTombstone{ID: capabilityTombstoneID(capability, bindingID, deletion), Capability: capability, BindingID: bindingID, Deletion: deletion, RemoteID: event.RemoteID, State: TombstoneObserved, CreatedAt: now}); err != nil {
+					return err
+				}
+			}
 		}
 		checkpoint := &state.Checkpoints[checkpointIndex(state, capabilityCheckpointID(capability, bindingID), now)]
 		checkpoint.PullCursor, checkpoint.UpdatedAt = page.NextCursor, now
@@ -726,7 +819,7 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	reviews := map[string]CapabilityReview{}
 	for _, review := range state.CapabilityReviews {
 		binding, ok := bindings[review.Capability+"\x00"+review.BindingID]
-		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() {
+		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() || validateCapabilityDeletion(review.Deletion) != nil {
 			return fmt.Errorf("invalid capability review %q", review.ID)
 		}
 		if review.State != CapabilityReviewPending && review.State != CapabilityReviewConsumed || review.State == CapabilityReviewConsumed && (review.ConsumedBy == "" || review.ConsumedAt.IsZero()) {
@@ -740,7 +833,11 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	operations := map[string]CapabilityOperation{}
 	for _, op := range state.CapabilityOutbox {
 		review, ok := reviews[op.ReviewID]
-		if !ok || op.ID != capabilityOperationIdentity(review) || op.IdempotencyKey != stableID("idem", op.ID) || op.BindingID != review.BindingID || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
+		validIdempotency := op.IdempotencyKey == stableID("idem", op.ID)
+		if op.LegacyOperationID != "" {
+			validIdempotency = op.Capability == CollaborationCapability && op.IdempotencyKey == stableID("idem", op.LegacyOperationID)
+		}
+		if !ok || op.ID != capabilityOperationIdentity(review) || !validIdempotency || op.BindingID != review.BindingID || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
 			return fmt.Errorf("invalid capability outbox operation %q", op.ID)
 		}
 		if op.State != DeliveryQueued && op.State != DeliveryExecuting && op.State != DeliveryRetry && op.State != DeliveryDone && op.State != DeliveryFailed {
@@ -764,7 +861,7 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	inbox := map[string]string{}
 	inboxIDs := map[string]CapabilityInboxEvent{}
 	for _, event := range state.CapabilityInbox {
-		if _, ok := bindings[event.Capability+"\x00"+event.BindingID]; !ok || event.ID != stableID("capability-inbox", event.Capability+"\x00"+event.BindingID+"\x00"+event.EventID) || !json.Valid(event.Payload) || event.PayloadDigest != rawDigest(event.Payload) || event.ReceivedAt.IsZero() || event.State != InboxPending && event.State != InboxApplied {
+		if _, ok := bindings[event.Capability+"\x00"+event.BindingID]; !ok || event.ID != stableID("capability-inbox", event.Capability+"\x00"+event.BindingID+"\x00"+event.EventID) || !json.Valid(event.Payload) || event.PayloadDigest != rawDigest(event.Payload) || event.ReceivedAt.IsZero() || event.State != InboxPending && event.State != InboxApplied || validateCapabilityDeletion(event.Deletion) != nil {
 			return fmt.Errorf("invalid capability inbox event %q", event.ID)
 		}
 		key := event.Capability + "\x00" + event.BindingID + "\x00" + event.EventID
@@ -797,6 +894,26 @@ func validateCapabilityOperationsState(state OperationsState) error {
 			return fmt.Errorf("invalid or duplicate capability conflict %q", conflict.ID)
 		}
 		conflictIDs[conflict.ID] = true
+	}
+	tombstoneIDs := map[string]bool{}
+	for _, tombstone := range state.CapabilityTombstones {
+		bindingKey := tombstone.Capability + "\x00" + tombstone.BindingID
+		if _, ok := bindings[bindingKey]; !ok || validateCapabilityDeletion(&tombstone.Deletion) != nil || tombstone.ID != capabilityTombstoneID(tombstone.Capability, tombstone.BindingID, tombstone.Deletion) || tombstone.CreatedAt.IsZero() {
+			return fmt.Errorf("invalid capability tombstone %q", tombstone.ID)
+		}
+		if tombstone.State != TombstonePending && tombstone.State != TombstoneObserved && tombstone.State != TombstoneAcknowledged {
+			return fmt.Errorf("invalid capability tombstone state %q", tombstone.ID)
+		}
+		if tombstone.OperationID != "" {
+			op, ok := operations[tombstone.OperationID]
+			if !ok || op.Capability != tombstone.Capability || op.BindingID != tombstone.BindingID {
+				return fmt.Errorf("capability tombstone %q references unknown operation", tombstone.ID)
+			}
+		}
+		if tombstoneIDs[tombstone.ID] {
+			return fmt.Errorf("duplicate capability tombstone %q", tombstone.ID)
+		}
+		tombstoneIDs[tombstone.ID] = true
 	}
 	return nil
 }

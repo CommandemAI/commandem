@@ -268,12 +268,12 @@ store containing runtime bindings, checkpoints, outbox operations, inbox
 events, and deletion tombstones. Corrupt state is quarantined; future-schema
 state may be inspected but an older writer refuses to rewrite it.
 
-Each runtime binding contains the pure `Binding`, the exact capability evidence
-revision, and one credential **reference** bound to the same Profile. References
-are limited to an environment-variable name or `keychain:item`; resolved secret
-values never enter this package or its JSON. A provider runtime receives a
-`PushOperationRequest` or `PullOperationRequest` containing the binding and
-reference, then resolves that reference only at its request boundary.
+Each capability binding contains the capability-owned contract, its digest and
+evidence revision, plus one credential **reference** bound to the same Profile.
+References are limited to an environment-variable name or `keychain:item`;
+resolved secret values never enter this package or its JSON. Notes/Comments and
+Planning now share `CapabilityOperationsAdapter`, whose opaque push/pull
+envelopes contain the reviewed payload and reference, never a resolved secret.
 
 An outbound dry run reads the saved binding and requires current capability
 evidence before calling the pure projector. It performs no provider operation
@@ -298,10 +298,19 @@ rejects the whole page and leaves the cursor unchanged. Outbound delete previews
 create pending tombstones, acknowledgements preserve the provider identity, and
 inbound deletion events create observed tombstones without duplicate replay.
 
-This runtime does not claim conflict resolution, privacy approval, audit
-receipts, Incognito behavior, provider conformance, or any live adapter. Those
-remain separate Tasks 5-8 so delivery state cannot be mistaken for product
-support.
+Schema v4 retires the older concrete Notes/Comments binding, outbox, inbox,
+tombstone, and `OperationsAdapter` transport. Loading a valid schema-v1-v3 file
+atomically migrates those records into the `collaboration` capability, remaps
+authority merge/conflict references, and preserves the original provider
+idempotency key. Exact already-migrated records deduplicate; any old/new
+identity disagreement fails closed without rewriting or quarantining the
+reviewable source. The concrete structs remain decode-only migration input and
+compatibility return values, not persisted runtime state or a provider seam.
+
+This runtime does not claim provider conformance or any live adapter. Privacy
+approval, product conflict resolution, and complete receipt presentation remain
+separate Tasks 6-8 so durable shared machinery cannot be mistaken for provider
+or product support.
 
 ### Conflicts
 

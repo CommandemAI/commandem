@@ -60,7 +60,7 @@ func TestLocalPrimaryPersistsBeforeMirrorAndCrashReplayIsIdempotent(t *testing.T
 	}
 	native, _, _ = engine.Native.Load()
 	operations, _, _ := engine.Operations.Load()
-	if len(native.Comments) != 1 || len(operations.Outbox) != 1 {
+	if len(native.Comments) != 1 || len(operations.CapabilityOutbox) != 1 {
 		t.Fatalf("replay duplicated state: native=%+v operations=%+v", native, operations)
 	}
 }
@@ -73,7 +73,7 @@ func TestExternalPrimaryOfflineEditStaysDraft(t *testing.T) {
 	}
 	native, _, _ := engine.Native.Load()
 	operations, _, _ := engine.Operations.Load()
-	if len(native.Comments) != 0 || len(operations.Outbox) != 0 || len(operations.Drafts) != 1 {
+	if len(native.Comments) != 0 || len(operations.CapabilityOutbox) != 0 || len(operations.Drafts) != 1 {
 		t.Fatalf("external draft escaped: native=%+v operations=%+v", native, operations)
 	}
 }
@@ -98,7 +98,7 @@ func TestBidirectionalCommentsMergeByStableEventIdentity(t *testing.T) {
 	}
 	native, _, _ := engine.Native.Load()
 	operations, _, _ := engine.Operations.Load()
-	if len(native.Comments) != 1 || len(operations.Merges) != 1 || operations.Inbox[0].State != InboxApplied {
+	if len(native.Comments) != 1 || len(operations.Merges) != 1 || operations.CapabilityInbox[0].State != InboxApplied {
 		t.Fatalf("merge state native=%+v operations=%+v", native, operations)
 	}
 }
@@ -133,7 +133,7 @@ func TestBidirectionalConcurrentNoteDescendantsCreateVisibleConflict(t *testing.
 	native, _, _ := engine.Native.Load()
 	_, current, _ := currentNote(native, "note-1")
 	operations, _, _ := engine.Operations.Load()
-	if current.ID != "r2-local" || len(operations.Conflicts) != 1 || operations.Inbox[0].State != InboxPending {
+	if current.ID != "r2-local" || len(operations.Conflicts) != 1 || operations.CapabilityInbox[0].State != InboxPending {
 		t.Fatalf("conflict silently overwrote state: current=%+v operations=%+v", current, operations)
 	}
 }
@@ -161,7 +161,8 @@ func TestEmptyAuthorityDefaultsToLocalPrimary(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _, _ := store.Load()
-	if state.Bindings[0].Binding.Authority != AuthorityLocalPrimary {
-		t.Fatalf("default authority=%q", state.Bindings[0].Binding.Authority)
+	runtime, ok := runtimeBinding(state, binding.ID)
+	if !ok || runtime.Binding.Authority != AuthorityLocalPrimary {
+		t.Fatalf("default authority=%q", runtime.Binding.Authority)
 	}
 }

@@ -1,7 +1,6 @@
 package collabsync
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,7 +22,7 @@ import (
 // OperationsStoreSchemaVersion versions delivery state independently from the
 // collaboration content store and the adapter wire contract. Future state is
 // inspectable but cannot be rewritten by an older binary.
-const OperationsStoreSchemaVersion = 3
+const OperationsStoreSchemaVersion = 4
 
 type Clock interface{ Now() time.Time }
 
@@ -132,50 +131,29 @@ type Tombstone struct {
 }
 
 type OperationsState struct {
-	SchemaVersion       int                    `json:"schema_version"`
-	Bindings            []RuntimeBinding       `json:"bindings,omitempty"`
-	Checkpoints         []BindingCheckpoint    `json:"checkpoints,omitempty"`
-	Outbox              []OutboxOperation      `json:"outbox,omitempty"`
-	Inbox               []InboxEvent           `json:"inbox,omitempty"`
-	Tombstones          []Tombstone            `json:"tombstones,omitempty"`
-	Drafts              []ExternalDraft        `json:"drafts,omitempty"`
-	Merges              []MergeRecord          `json:"merges,omitempty"`
-	Conflicts           []NoteConflict         `json:"conflicts,omitempty"`
-	CapabilityBindings  []CapabilityBinding    `json:"capability_bindings,omitempty"`
-	CapabilityReviews   []CapabilityReview     `json:"capability_reviews,omitempty"`
-	CapabilityOutbox    []CapabilityOperation  `json:"capability_outbox,omitempty"`
-	CapabilityInbox     []CapabilityInboxEvent `json:"capability_inbox,omitempty"`
-	CapabilityReceipts  []CapabilityReceipt    `json:"capability_receipts,omitempty"`
-	CapabilityConflicts []CapabilityConflict   `json:"capability_conflicts,omitempty"`
+	SchemaVersion int `json:"schema_version"`
+	// Bindings, Outbox, Inbox, and Tombstones are decode-only schema-v1-v3
+	// migration inputs. Schema v4 validation refuses to persist them.
+	Bindings             []RuntimeBinding       `json:"bindings,omitempty"`
+	Checkpoints          []BindingCheckpoint    `json:"checkpoints,omitempty"`
+	Outbox               []OutboxOperation      `json:"outbox,omitempty"`
+	Inbox                []InboxEvent           `json:"inbox,omitempty"`
+	Tombstones           []Tombstone            `json:"tombstones,omitempty"`
+	Drafts               []ExternalDraft        `json:"drafts,omitempty"`
+	Merges               []MergeRecord          `json:"merges,omitempty"`
+	Conflicts            []NoteConflict         `json:"conflicts,omitempty"`
+	CapabilityBindings   []CapabilityBinding    `json:"capability_bindings,omitempty"`
+	CapabilityReviews    []CapabilityReview     `json:"capability_reviews,omitempty"`
+	CapabilityOutbox     []CapabilityOperation  `json:"capability_outbox,omitempty"`
+	CapabilityInbox      []CapabilityInboxEvent `json:"capability_inbox,omitempty"`
+	CapabilityReceipts   []CapabilityReceipt    `json:"capability_receipts,omitempty"`
+	CapabilityConflicts  []CapabilityConflict   `json:"capability_conflicts,omitempty"`
+	CapabilityTombstones []CapabilityTombstone  `json:"capability_tombstones,omitempty"`
 }
 
 type OperationsStore struct {
 	path  string
 	clock Clock
-}
-
-// PushOperationRequest is the complete provider-neutral delivery envelope. A
-// provider implementation may resolve Credential.Reference at request time,
-// but neither a resolved secret nor provider-specific request enters this
-// shared engine.
-type PushOperationRequest struct {
-	Binding        RuntimeBinding `json:"binding"`
-	Preview        Preview        `json:"preview"`
-	IdempotencyKey string         `json:"idempotency_key"`
-}
-
-type PullOperationRequest struct {
-	Binding RuntimeBinding `json:"binding"`
-	Cursor  string         `json:"cursor,omitempty"`
-	Limit   int            `json:"limit"`
-}
-
-// OperationsAdapter is the runtime transport seam. The pure Adapter remains
-// the conformance/mapping contract; runtime providers implement this envelope
-// so idempotency and Profile credential references cannot be dropped.
-type OperationsAdapter interface {
-	PushOperation(context.Context, PushOperationRequest) (PushResult, error)
-	PullOperation(context.Context, PullOperationRequest) (PullPage, error)
 }
 
 func DefaultOperationsStore() *OperationsStore {
@@ -199,7 +177,29 @@ func (s *OperationsStore) Load() (OperationsState, LoadReport, error) {
 	if strings.TrimSpace(s.path) == "" {
 		return OperationsState{}, LoadReport{}, errors.New("collaboration operations store path is required")
 	}
-	return s.loadUnlocked()
+	release, err := basestore.Lock(s.path)
+	if err != nil {
+		return OperationsState{}, LoadReport{}, err
+	}
+	defer release()
+	state, report, err := s.loadUnlocked()
+	if err != nil || state.SchemaVersion > OperationsStoreSchemaVersion {
+		return state, report, err
+	}
+	migrated, err := migrateLegacyOperationsState(&state)
+	if err != nil {
+		return OperationsState{}, report, err
+	}
+	if migrated {
+		canonicalizeOperationsState(&state)
+		if err := ValidateOperationsState(state); err != nil {
+			return OperationsState{}, report, err
+		}
+		if err := s.writeUnlocked(state); err != nil {
+			return OperationsState{}, report, err
+		}
+	}
+	return state, report, nil
 }
 
 func (s *OperationsStore) loadUnlocked() (OperationsState, LoadReport, error) {
@@ -245,6 +245,9 @@ func (s *OperationsStore) update(fn func(*OperationsState, time.Time) error) err
 	if state.SchemaVersion > OperationsStoreSchemaVersion {
 		return fmt.Errorf("collaboration-operations.json written by a newer commandem (v%d > v%d); refusing to rewrite (run `commandem update`)", state.SchemaVersion, OperationsStoreSchemaVersion)
 	}
+	if _, err := migrateLegacyOperationsState(&state); err != nil {
+		return err
+	}
 	now := s.clock.Now().UTC()
 	if now.IsZero() {
 		return errors.New("operations clock returned zero time")
@@ -257,6 +260,10 @@ func (s *OperationsStore) update(fn func(*OperationsState, time.Time) error) err
 	if err := ValidateOperationsState(state); err != nil {
 		return err
 	}
+	return s.writeUnlocked(state)
+}
+
+func (s *OperationsStore) writeUnlocked(state OperationsState) error {
 	b, err := json.MarshalIndent(state, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encode collaboration operations store: %w", err)
@@ -299,44 +306,20 @@ func (s *OperationsStore) SaveBinding(binding Binding, credential CredentialRefe
 	if capabilityRevision == "" {
 		return errors.New("capability revision is required")
 	}
-	return s.update(func(state *OperationsState, now time.Time) error {
-		for i := range state.Bindings {
-			if state.Bindings[i].Binding.ID != binding.ID {
-				continue
-			}
-			// Changing identity underneath queued work would deliver approved
-			// content to a destination that was never reviewed.
-			if hasActiveOutbox(*state, binding.ID) && (canonicalJSON(state.Bindings[i].Binding) != canonicalJSON(binding) || state.Bindings[i].CapabilityRevision != capabilityRevision) {
-				return fmt.Errorf("binding %q has pending outbox operations; identity, mapping, or capability-evidence changes are refused", binding.ID)
-			}
-			state.Bindings[i].Binding = binding
-			state.Bindings[i].Credential = credential
-			state.Bindings[i].CapabilityRevision = capabilityRevision
-			state.Bindings[i].UpdatedAt = now
-			return nil
-		}
-		state.Bindings = append(state.Bindings, RuntimeBinding{Binding: binding, Credential: credential, CapabilityRevision: capabilityRevision, CreatedAt: now, UpdatedAt: now})
-		state.Checkpoints = append(state.Checkpoints, BindingCheckpoint{BindingID: binding.ID, UpdatedAt: now})
-		return nil
-	})
-}
-
-func hasActiveOutbox(state OperationsState, bindingID string) bool {
-	for _, op := range state.Outbox {
-		if op.BindingID == bindingID && op.State != DeliveryDone && op.State != DeliveryFailed {
-			return true
-		}
+	contract, err := json.Marshal(binding)
+	if err != nil {
+		return err
 	}
-	return false
+	return s.SaveCapabilityBinding(CapabilityBinding{ID: binding.ID, Capability: CollaborationCapability, Provider: binding.Connection.Provider, Account: binding.Connection.Account, Profile: binding.Connection.Profile, LocalProject: binding.LocalProjectID, RemoteContainer: binding.RemoteContainer, Direction: string(binding.Direction), Authority: string(binding.Authority), PushEnabled: binding.Direction != DirectionPull, PullEnabled: binding.Direction != DirectionPush, MappingVersion: binding.Mapping.Version, CapabilityRevision: capabilityRevision, Credential: credential, Contract: contract})
 }
 
 func runtimeBinding(state OperationsState, id string) (RuntimeBinding, bool) {
-	for _, b := range state.Bindings {
-		if b.Binding.ID == id {
-			return b, true
-		}
+	binding, ok := capabilityBinding(state, CollaborationCapability, id)
+	if !ok {
+		return RuntimeBinding{}, false
 	}
-	return RuntimeBinding{}, false
+	runtime, err := runtimeBindingFromCapability(binding)
+	return runtime, err == nil
 }
 
 // Preview is a no-write dry run. Capability evidence must match the saved
@@ -370,41 +353,50 @@ func (s *OperationsStore) Enqueue(preview Preview, capabilityRevision string) (O
 	if err := ValidatePreviewForPush(preview); err != nil {
 		return OutboxOperation{}, false, err
 	}
-	var result OutboxOperation
-	created := false
-	err := s.update(func(state *OperationsState, now time.Time) error {
-		binding, ok := runtimeBinding(*state, preview.BindingID)
-		if !ok {
-			return fmt.Errorf("binding %q not found", preview.BindingID)
-		}
-		if binding.Binding.Direction == DirectionPull {
-			return fmt.Errorf("binding %q is pull-only", preview.BindingID)
-		}
-		if canonicalJSON(binding.Binding.Connection) != canonicalJSON(preview.Connection) || binding.Binding.LocalProjectID != preview.Target.ProjectID || binding.Binding.RemoteContainer != preview.RemoteContainer || binding.Binding.Mapping.Version != preview.MappingVersion {
-			return errors.New("preview no longer matches the saved binding")
-		}
-		if capabilityRevision != binding.CapabilityRevision {
-			return errors.New("preview capability evidence no longer matches the saved binding")
-		}
-		id := outboxIdentity(preview, capabilityRevision)
-		for _, existing := range state.Outbox {
-			if existing.ID == id {
-				if existing.Preview.Digest != preview.Digest {
-					return errors.New("outbox identity collision")
-				}
-				result = existing
-				return nil
-			}
-		}
-		result = OutboxOperation{ID: id, BindingID: preview.BindingID, CapabilityRevision: capabilityRevision, Preview: preview, IdempotencyKey: stableID("idem", id), State: DeliveryQueued, CreatedAt: now, UpdatedAt: now}
-		state.Outbox = append(state.Outbox, result)
-		created = true
-		if preview.Operation == OperationDelete {
-			upsertTombstone(state, Tombstone{ID: stableID("tombstone", preview.BindingID+"\x00"+preview.SourceKind.String()+"\x00"+preview.SourceID), BindingID: preview.BindingID, ArtifactKind: preview.SourceKind, SourceID: preview.SourceID, SourceRevision: preview.SourceRevision, OperationID: id, State: TombstonePending, CreatedAt: now})
-		}
-		return nil
-	})
+	state, _, err := s.Load()
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	binding, ok := capabilityBinding(state, CollaborationCapability, preview.BindingID)
+	if !ok {
+		return OutboxOperation{}, false, fmt.Errorf("binding %q not found", preview.BindingID)
+	}
+	runtime, err := runtimeBindingFromCapability(binding)
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	if canonicalJSON(runtime.Binding.Connection) != canonicalJSON(preview.Connection) || runtime.Binding.LocalProjectID != preview.Target.ProjectID || runtime.Binding.RemoteContainer != preview.RemoteContainer || runtime.Binding.Mapping.Version != preview.MappingVersion {
+		return OutboxOperation{}, false, errors.New("preview no longer matches the saved binding")
+	}
+	if capabilityRevision != binding.CapabilityRevision {
+		return OutboxOperation{}, false, errors.New("preview capability evidence no longer matches the saved binding")
+	}
+	payload, err := capabilityPreviewPayload(preview)
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	review, _, err := s.SaveCapabilityReview(CapabilityReview{Capability: CollaborationCapability, BindingID: preview.BindingID, BindingDigest: binding.ContractDigest, CapabilityRevision: capabilityRevision, PreviewDigest: preview.Digest, ApprovalDigest: preview.Digest, Payload: payload, Deletion: collaborationDeletion(preview)})
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	op, created, err := s.ConsumeCapabilityReview(CollaborationCapability, review.ID, review.ApprovalDigest)
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	result, err := outboxOperationFromCapability(op)
 	return result, created, err
+}
+
+func outboxOperationFromCapability(op CapabilityOperation) (OutboxOperation, error) {
+	var preview Preview
+	if err := json.Unmarshal(op.Payload, &preview); err != nil {
+		return OutboxOperation{}, fmt.Errorf("decode collaboration outbox %q: %w", op.ID, err)
+	}
+	result := OutboxOperation{ID: op.ID, BindingID: op.BindingID, CapabilityRevision: op.CapabilityRevision, Preview: preview, IdempotencyKey: op.IdempotencyKey, State: op.State, Attempts: op.Attempts, NextAttemptAt: op.NextAttemptAt, LeaseID: op.LeaseID, LeaseExpiresAt: op.LeaseExpiresAt, LastFailureCode: op.LastFailureCode, CreatedAt: op.CreatedAt, UpdatedAt: op.UpdatedAt}
+	if op.Result != nil {
+		result.Result = &PushResult{RemoteID: op.Result.RemoteID, RemoteRevision: op.Result.RemoteRevision, NextCursor: op.Result.NextCursor}
+	}
+	return result, nil
 }
 
 // String is intentionally defined for stable identities without formatting
@@ -512,45 +504,12 @@ func backoff(policy RetryPolicy, attempts int) time.Duration {
 // ClaimDue durably leases one due operation. Expired executing operations are
 // first replayed with the same operation and idempotency identities.
 func (s *OperationsStore) ClaimDue(policy RetryPolicy) (OutboxOperation, bool, error) {
-	policy = policy.normalized()
-	var claimed OutboxOperation
-	found := false
-	err := s.update(func(state *OperationsState, now time.Time) error {
-		for i := range state.Outbox {
-			op := &state.Outbox[i]
-			if op.State == DeliveryExecuting && !op.LeaseExpiresAt.After(now) {
-				op.State = DeliveryRetry
-				op.LeaseID = ""
-				op.LeaseExpiresAt = time.Time{}
-				op.NextAttemptAt = now
-				op.LastFailureCode = "lease_expired"
-				op.UpdatedAt = now
-			}
-		}
-		for i := range state.Outbox {
-			op := &state.Outbox[i]
-			if op.State != DeliveryQueued && op.State != DeliveryRetry {
-				continue
-			}
-			if op.NextAttemptAt.After(now) {
-				continue
-			}
-			checkpoint := checkpointFor(*state, op.BindingID)
-			if checkpoint.RateLimitedUntil.After(now) {
-				continue
-			}
-			op.Attempts++
-			op.State = DeliveryExecuting
-			op.LeaseID = stableID("lease", op.ID+"\x00"+fmt.Sprint(op.Attempts)+"\x00"+now.Format(time.RFC3339Nano))
-			op.LeaseExpiresAt = now.Add(policy.Lease)
-			op.UpdatedAt = now
-			claimed = *op
-			found = true
-			return nil
-		}
-		return nil
-	})
-	return claimed, found, err
+	op, found, err := s.ClaimCapabilityDue(CollaborationCapability, policy)
+	if err != nil || !found {
+		return OutboxOperation{}, found, err
+	}
+	converted, err := outboxOperationFromCapability(op)
+	return converted, true, err
 }
 
 func checkpointFor(state OperationsState, bindingID string) BindingCheckpoint {
@@ -573,231 +532,61 @@ func checkpointIndex(state *OperationsState, bindingID string, now time.Time) in
 }
 
 func (s *OperationsStore) CompletePush(operationID, leaseID string, result PushResult) error {
-	if strings.TrimSpace(result.RemoteID) == "" {
-		return errors.New("push result remote id is required")
-	}
-	return s.update(func(state *OperationsState, now time.Time) error {
-		for i := range state.Outbox {
-			op := &state.Outbox[i]
-			if op.ID != operationID {
-				continue
-			}
-			if op.State != DeliveryExecuting || op.LeaseID == "" || op.LeaseID != leaseID {
-				return errors.New("stale or invalid outbox lease")
-			}
-			op.State, op.Result, op.LeaseID, op.LeaseExpiresAt, op.NextAttemptAt, op.LastFailureCode = DeliveryDone, &result, "", time.Time{}, time.Time{}, ""
-			op.UpdatedAt = now
-			checkpoint := &state.Checkpoints[checkpointIndex(state, op.BindingID, now)]
-			if result.NextCursor != "" {
-				checkpoint.PushCursor = result.NextCursor
-			}
-			checkpoint.UpdatedAt = now
-			for j := range state.Tombstones {
-				if state.Tombstones[j].OperationID == op.ID {
-					state.Tombstones[j].State = TombstoneAcknowledged
-					state.Tombstones[j].RemoteID = result.RemoteID
-					state.Tombstones[j].AcknowledgedAt = now
-				}
-			}
-			return nil
-		}
-		return fmt.Errorf("outbox operation %q not found", operationID)
-	})
+	return s.CompleteCapabilityPush(operationID, leaseID, CapabilityPushResult{RemoteID: result.RemoteID, RemoteRevision: result.RemoteRevision, NextCursor: result.NextCursor})
 }
 
 func (s *OperationsStore) FailPush(operationID, leaseID string, failure error, policy RetryPolicy) error {
-	if failure == nil {
-		return errors.New("delivery failure is required")
-	}
-	policy = policy.normalized()
-	kind, code, retryAfter := classifyFailure(failure)
-	return s.update(func(state *OperationsState, now time.Time) error {
-		for i := range state.Outbox {
-			op := &state.Outbox[i]
-			if op.ID != operationID {
-				continue
-			}
-			if op.State != DeliveryExecuting || op.LeaseID != leaseID {
-				return errors.New("stale or invalid outbox lease")
-			}
-			op.LeaseID, op.LeaseExpiresAt, op.LastFailureCode, op.UpdatedAt = "", time.Time{}, code, now
-			if kind == FailurePermanent || op.Attempts >= policy.MaxAttempts {
-				op.State, op.NextAttemptAt = DeliveryFailed, time.Time{}
-				return nil
-			}
-			delay := backoff(policy, op.Attempts)
-			if retryAfter > delay {
-				delay = retryAfter
-			}
-			op.State, op.NextAttemptAt = DeliveryRetry, now.Add(delay)
-			if kind == FailureRateLimit {
-				checkpoint := &state.Checkpoints[checkpointIndex(state, op.BindingID, now)]
-				checkpoint.RateLimitedUntil, checkpoint.UpdatedAt = now.Add(delay), now
-			}
-			return nil
-		}
-		return fmt.Errorf("outbox operation %q not found", operationID)
-	})
-}
-
-// RunNextPush performs one provider-neutral delivery. The configured adapter
-// is responsible for resolving the RuntimeBinding credential reference; the
-// engine passes only the exact stored Preview to the narrow Adapter boundary.
-func (s *OperationsStore) RunNextPush(ctx context.Context, adapter OperationsAdapter, policy RetryPolicy) (OutboxOperation, bool, error) {
-	op, found, err := s.ClaimDue(policy)
-	if err != nil || !found {
-		return op, found, err
-	}
-	if adapter == nil {
-		err = errors.New("adapter is required")
-		_ = s.FailPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "adapter_missing", Cause: err}, policy)
-		return op, true, err
-	}
-	state, _, loadErr := s.Load()
-	if loadErr != nil {
-		_ = s.FailPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailureTransient, Code: "state_read_failed", Cause: loadErr}, policy)
-		return op, true, loadErr
-	}
-	binding, ok := runtimeBinding(state, op.BindingID)
-	if !ok {
-		err = fmt.Errorf("binding %q not found", op.BindingID)
-		_ = s.FailPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "binding_missing", Cause: err}, policy)
-		return op, true, err
-	}
-	result, pushErr := adapter.PushOperation(ctx, PushOperationRequest{Binding: binding, Preview: op.Preview, IdempotencyKey: op.IdempotencyKey})
-	if pushErr != nil {
-		if stateErr := s.FailPush(op.ID, op.LeaseID, pushErr, policy); stateErr != nil {
-			return op, true, errors.Join(pushErr, stateErr)
-		}
-		return op, true, pushErr
-	}
-	if strings.TrimSpace(result.RemoteID) == "" {
-		err = errors.New("provider returned an invalid push result")
-		if stateErr := s.FailPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "invalid_push_result", Cause: err}, policy); stateErr != nil {
-			return op, true, errors.Join(err, stateErr)
-		}
-		return op, true, err
-	}
-	if err := s.CompletePush(op.ID, op.LeaseID, result); err != nil {
-		return op, true, err
-	}
-	return op, true, nil
-}
-
-// RunPullPage requests one bounded page from the saved checkpoint and commits
-// its inbox events and next cursor atomically only after full validation.
-func (s *OperationsStore) RunPullPage(ctx context.Context, adapter OperationsAdapter, bindingID string, limit int) ([]InboxEvent, error) {
-	if adapter == nil {
-		return nil, errors.New("adapter is required")
-	}
-	if limit <= 0 || limit > 500 {
-		return nil, errors.New("pull limit must be between 1 and 500")
-	}
-	state, _, err := s.Load()
-	if err != nil {
-		return nil, err
-	}
-	binding, ok := runtimeBinding(state, bindingID)
-	if !ok {
-		return nil, fmt.Errorf("binding %q not found", bindingID)
-	}
-	if binding.Binding.Direction == DirectionPush {
-		return nil, fmt.Errorf("binding %q is push-only", bindingID)
-	}
-	checkpoint := checkpointFor(state, bindingID)
-	page, err := adapter.PullOperation(ctx, PullOperationRequest{Binding: binding, Cursor: checkpoint.PullCursor, Limit: limit})
-	if err != nil {
-		return nil, err
-	}
-	if len(page.Changes) > limit {
-		return nil, fmt.Errorf("adapter returned %d changes for limit %d", len(page.Changes), limit)
-	}
-	return s.ApplyPullPage(bindingID, page)
+	return s.FailCapabilityPush(operationID, leaseID, failure, policy)
 }
 
 // ApplyPullPage validates the whole page before atomically inserting events and
 // advancing its cursor. Duplicate exact events are harmless; an EventID reused
 // for different bytes fails the page without moving the cursor.
 func (s *OperationsStore) ApplyPullPage(bindingID string, page PullPage) ([]InboxEvent, error) {
-	added := []InboxEvent{}
-	err := s.update(func(state *OperationsState, now time.Time) error {
-		binding, ok := runtimeBinding(*state, bindingID)
-		if !ok {
-			return fmt.Errorf("binding %q not found", bindingID)
+	state, _, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	runtime, ok := runtimeBinding(state, bindingID)
+	if !ok {
+		return nil, fmt.Errorf("binding %q not found", bindingID)
+	}
+	events := make([]CapabilityRemoteEvent, 0, len(page.Changes))
+	for _, change := range page.Changes {
+		if err := validateRemoteChange(runtime.Binding, change); err != nil {
+			return nil, err
 		}
-		if binding.Binding.Direction == DirectionPush {
-			return fmt.Errorf("binding %q is push-only", bindingID)
+		payload, err := json.Marshal(change)
+		if err != nil {
+			return nil, err
 		}
-		if !page.Complete && strings.TrimSpace(page.NextCursor) == "" {
-			return errors.New("an incomplete pull page requires a next cursor")
+		var deletion *CapabilityDeletion
+		if change.Source.Tombstone {
+			deletion = &CapabilityDeletion{ObjectKind: change.Source.Kind.String(), ObjectID: change.Source.ID, Revision: change.Source.Revision}
 		}
-		type prepared struct {
-			change RemoteChange
-			digest string
+		events = append(events, CapabilityRemoteEvent{EventID: change.EventID, RemoteID: change.RemoteID, RemoteRevision: change.RemoteRevision, Payload: payload, Deletion: deletion})
+	}
+	added, err := s.ApplyCapabilityPullPage(CollaborationCapability, bindingID, CapabilityPullPage{Events: events, NextCursor: page.NextCursor, Complete: page.Complete})
+	if err != nil {
+		return nil, err
+	}
+	result := make([]InboxEvent, 0, len(added))
+	for _, event := range added {
+		converted, err := inboxEventFromCapability(event)
+		if err != nil {
+			return nil, err
 		}
-		preparedEvents := make([]prepared, 0, len(page.Changes))
-		seenPage := map[string]string{}
-		for _, change := range page.Changes {
-			if err := validateRemoteChange(binding.Binding, change); err != nil {
-				return err
-			}
-			digest := digestValue(change)
-			if prior, exists := seenPage[change.EventID]; exists && prior != digest {
-				return fmt.Errorf("pull page reuses event id %q for different content", change.EventID)
-			}
-			seenPage[change.EventID] = digest
-			for _, existing := range state.Inbox {
-				if existing.BindingID == bindingID && existing.Change.EventID == change.EventID && existing.Digest != digest {
-					return fmt.Errorf("event id %q conflicts with durable inbox content", change.EventID)
-				}
-			}
-			preparedEvents = append(preparedEvents, prepared{change, digest})
-		}
-		for _, prepared := range preparedEvents {
-			exists := false
-			for _, existing := range state.Inbox {
-				if existing.BindingID == bindingID && existing.Change.EventID == prepared.change.EventID {
-					exists = true
-					break
-				}
-			}
-			if exists {
-				continue
-			}
-			event := InboxEvent{ID: stableID("inbox", bindingID+"\x00"+prepared.change.EventID), BindingID: bindingID, Change: prepared.change, Digest: prepared.digest, State: InboxPending, ReceivedAt: now}
-			state.Inbox = append(state.Inbox, event)
-			added = append(added, event)
-			if prepared.change.Source.Tombstone {
-				upsertTombstone(state, Tombstone{ID: stableID("tombstone", bindingID+"\x00"+prepared.change.Source.Kind.String()+"\x00"+prepared.change.Source.ID), BindingID: bindingID, ArtifactKind: prepared.change.Source.Kind, SourceID: prepared.change.Source.ID, SourceRevision: prepared.change.Source.Revision, RemoteID: prepared.change.RemoteID, State: TombstoneObserved, CreatedAt: now})
-			}
-		}
-		checkpoint := &state.Checkpoints[checkpointIndex(state, bindingID, now)]
-		checkpoint.PullCursor, checkpoint.UpdatedAt = page.NextCursor, now
-		return nil
-	})
-	return added, err
+		result = append(result, converted)
+	}
+	return result, nil
 }
 
-func upsertTombstone(state *OperationsState, next Tombstone) {
-	for i := range state.Tombstones {
-		if state.Tombstones[i].ID != next.ID {
-			continue
-		}
-		// An acknowledged outbound deletion is stronger than a subsequent
-		// replay observation. Otherwise retain the newest exact revision.
-		if state.Tombstones[i].State == TombstoneAcknowledged && next.State != TombstoneAcknowledged {
-			return
-		}
-		if state.Tombstones[i].OperationID != "" && next.OperationID == "" {
-			return
-		}
-		if next.CreatedAt.Before(state.Tombstones[i].CreatedAt) {
-			return
-		}
-		state.Tombstones[i] = next
-		return
+func inboxEventFromCapability(event CapabilityInboxEvent) (InboxEvent, error) {
+	var change RemoteChange
+	if err := json.Unmarshal(event.Payload, &change); err != nil {
+		return InboxEvent{}, fmt.Errorf("decode collaboration inbox %q: %w", event.ID, err)
 	}
-	state.Tombstones = append(state.Tombstones, next)
+	return InboxEvent{ID: event.ID, BindingID: event.BindingID, Change: change, Digest: digestValue(change), State: event.State, ReceivedAt: event.ReceivedAt, AppliedAt: event.AppliedAt}, nil
 }
 
 func validateRemoteChange(binding Binding, change RemoteChange) error {
@@ -818,24 +607,15 @@ func validateRemoteChange(binding Binding, change RemoteChange) error {
 }
 
 func (s *OperationsStore) MarkInboxApplied(eventID string) error {
-	return s.update(func(state *OperationsState, now time.Time) error {
-		for i := range state.Inbox {
-			if state.Inbox[i].ID != eventID {
-				continue
-			}
-			if state.Inbox[i].State == InboxApplied {
-				return nil
-			}
-			state.Inbox[i].State, state.Inbox[i].AppliedAt = InboxApplied, now
-			return nil
-		}
-		return fmt.Errorf("inbox event %q not found", eventID)
-	})
+	return s.MarkCapabilityInboxApplied(CollaborationCapability, eventID)
 }
 
 func ValidateOperationsState(state OperationsState) error {
 	if state.SchemaVersion <= 0 || state.SchemaVersion > OperationsStoreSchemaVersion {
 		return fmt.Errorf("unsupported collaboration operations schema version %d", state.SchemaVersion)
+	}
+	if state.SchemaVersion >= 4 && (len(state.Bindings) != 0 || len(state.Outbox) != 0 || len(state.Inbox) != 0 || len(state.Tombstones) != 0) {
+		return errors.New("schema-v4 operations state contains retired concrete collaboration records")
 	}
 	bindings := map[string]RuntimeBinding{}
 	for _, binding := range state.Bindings {
@@ -1002,6 +782,9 @@ func canonicalizeOperationsState(state *OperationsState) {
 	if state.CapabilityConflicts == nil {
 		state.CapabilityConflicts = []CapabilityConflict{}
 	}
+	if state.CapabilityTombstones == nil {
+		state.CapabilityTombstones = []CapabilityTombstone{}
+	}
 	sort.Slice(state.Bindings, func(i, j int) bool { return state.Bindings[i].Binding.ID < state.Bindings[j].Binding.ID })
 	sort.Slice(state.Checkpoints, func(i, j int) bool { return state.Checkpoints[i].BindingID < state.Checkpoints[j].BindingID })
 	sort.Slice(state.Outbox, func(i, j int) bool { return state.Outbox[i].ID < state.Outbox[j].ID })
@@ -1020,6 +803,7 @@ func canonicalizeOperationsState(state *OperationsState) {
 	sort.Slice(state.CapabilityInbox, func(i, j int) bool { return state.CapabilityInbox[i].ID < state.CapabilityInbox[j].ID })
 	sort.Slice(state.CapabilityReceipts, func(i, j int) bool { return state.CapabilityReceipts[i].ID < state.CapabilityReceipts[j].ID })
 	sort.Slice(state.CapabilityConflicts, func(i, j int) bool { return state.CapabilityConflicts[i].ID < state.CapabilityConflicts[j].ID })
+	sort.Slice(state.CapabilityTombstones, func(i, j int) bool { return state.CapabilityTombstones[i].ID < state.CapabilityTombstones[j].ID })
 }
 
 // StateFileMode is a focused diagnostic used by setup/health surfaces.

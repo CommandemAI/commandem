@@ -116,8 +116,8 @@ func TestOutboxEnqueueIsIdempotentAndRejectsBindingDrift(t *testing.T) {
 	}
 
 	state, _, err := store.Load()
-	if err != nil || len(state.Outbox) != 1 {
-		t.Fatalf("outbox = %+v, err=%v", state.Outbox, err)
+	if err != nil || len(state.CapabilityOutbox) != 1 || len(state.Outbox) != 0 {
+		t.Fatalf("capability outbox = %+v, legacy=%+v err=%v", state.CapabilityOutbox, state.Outbox, err)
 	}
 }
 
@@ -146,8 +146,8 @@ func TestLeaseCrashReplayPreservesOperationAndRejectsStaleWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _, _ := store.Load()
-	if state.Outbox[0].State != DeliveryDone || state.Outbox[0].Attempts != 2 || state.Checkpoints[0].PushCursor != "push-1" {
-		t.Fatalf("completed state = %+v checkpoint=%+v", state.Outbox[0], state.Checkpoints[0])
+	if state.CapabilityOutbox[0].State != DeliveryDone || state.CapabilityOutbox[0].Attempts != 2 || state.Checkpoints[0].PushCursor != "push-1" {
+		t.Fatalf("completed state = %+v checkpoint=%+v", state.CapabilityOutbox[0], state.Checkpoints[0])
 	}
 }
 
@@ -170,8 +170,8 @@ func TestRetryBackoffRateLimitAndErrorRedactionAreDeterministic(t *testing.T) {
 		t.Fatal("adapter error cause was persisted")
 	}
 	state, _, _ := store.Load()
-	if state.Outbox[0].NextAttemptAt != clock.Now().Add(7*time.Second) || state.Checkpoints[0].RateLimitedUntil != clock.Now().Add(7*time.Second) || state.Outbox[0].LastFailureCode != "provider_throttle" {
-		t.Fatalf("rate limit state: op=%+v checkpoint=%+v", state.Outbox[0], state.Checkpoints[0])
+	if state.CapabilityOutbox[0].NextAttemptAt != clock.Now().Add(7*time.Second) || state.Checkpoints[0].RateLimitedUntil != clock.Now().Add(7*time.Second) || state.CapabilityOutbox[0].LastFailureCode != "provider_throttle" {
+		t.Fatalf("rate limit state: op=%+v checkpoint=%+v", state.CapabilityOutbox[0], state.Checkpoints[0])
 	}
 	clock.Advance(6 * time.Second)
 	if _, found, _ := store.ClaimDue(policy); found {
@@ -186,8 +186,8 @@ func TestRetryBackoffRateLimitAndErrorRedactionAreDeterministic(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _, _ = store.Load()
-	if state.Outbox[0].NextAttemptAt != clock.Now().Add(4*time.Second) {
-		t.Fatalf("exponential deadline = %v", state.Outbox[0].NextAttemptAt)
+	if state.CapabilityOutbox[0].NextAttemptAt != clock.Now().Add(4*time.Second) {
+		t.Fatalf("exponential deadline = %v", state.CapabilityOutbox[0].NextAttemptAt)
 	}
 }
 
@@ -203,8 +203,8 @@ func TestPullPageIsAtomicIdempotentAndBindsProvenance(t *testing.T) {
 		t.Fatalf("duplicate page: added=%d err=%v", len(added), err)
 	}
 	state, _, _ := store.Load()
-	if len(state.Inbox) != 1 || state.Checkpoints[0].PullCursor != "cursor-2" {
-		t.Fatalf("dedup state: inbox=%+v checkpoint=%+v", state.Inbox, state.Checkpoints[0])
+	if len(state.CapabilityInbox) != 1 || len(state.Inbox) != 0 || state.Checkpoints[0].PullCursor != "cursor-2" {
+		t.Fatalf("dedup state: inbox=%+v legacy=%+v checkpoint=%+v", state.CapabilityInbox, state.Inbox, state.Checkpoints[0])
 	}
 
 	conflict := change
@@ -218,10 +218,10 @@ func TestPullPageIsAtomicIdempotentAndBindsProvenance(t *testing.T) {
 		t.Fatalf("provenance error = %v", err)
 	}
 	state, _, _ = store.Load()
-	if state.Checkpoints[0].PullCursor != "cursor-2" || len(state.Inbox) != 1 {
+	if state.Checkpoints[0].PullCursor != "cursor-2" || len(state.CapabilityInbox) != 1 {
 		t.Fatalf("invalid page partially committed: %+v", state)
 	}
-	if err := store.MarkInboxApplied(state.Inbox[0].ID); err != nil {
+	if err := store.MarkInboxApplied(state.CapabilityInbox[0].ID); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -238,8 +238,8 @@ func TestDeletionTombstonesSurviveOutboundAckAndInboundReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _, _ := store.Load()
-	if len(state.Tombstones) != 1 || state.Tombstones[0].State != TombstoneAcknowledged || state.Tombstones[0].OperationID != op.ID {
-		t.Fatalf("outbound tombstone = %+v", state.Tombstones)
+	if len(state.CapabilityTombstones) != 1 || len(state.Tombstones) != 0 || state.CapabilityTombstones[0].State != TombstoneAcknowledged || state.CapabilityTombstones[0].OperationID != op.ID {
+		t.Fatalf("outbound tombstone = %+v legacy=%+v", state.CapabilityTombstones, state.Tombstones)
 	}
 
 	change := remoteChangeFixture(binding, "event-delete", "deleted-remote-2", "rev-delete", true)
@@ -251,8 +251,8 @@ func TestDeletionTombstonesSurviveOutboundAckAndInboundReplay(t *testing.T) {
 		t.Fatal(err)
 	}
 	state, _, _ = store.Load()
-	if len(state.Tombstones) != 2 {
-		t.Fatalf("tombstones after replay = %+v", state.Tombstones)
+	if len(state.CapabilityTombstones) != 2 {
+		t.Fatalf("tombstones after replay = %+v", state.CapabilityTombstones)
 	}
 }
 
@@ -315,8 +315,8 @@ func TestConcurrentEnqueueDoesNotLoseOperations(t *testing.T) {
 		}
 	}
 	state, _, err := store.Load()
-	if err != nil || len(state.Outbox) != count {
-		t.Fatalf("outbox count = %d err=%v", len(state.Outbox), err)
+	if err != nil || len(state.CapabilityOutbox) != count {
+		t.Fatalf("outbox count = %d err=%v", len(state.CapabilityOutbox), err)
 	}
 }
 
@@ -329,75 +329,62 @@ func remoteChangeFixture(binding Binding, eventID, remoteID, revision string, to
 	return RemoteChange{EventID: eventID, RemoteID: remoteID, RemoteRevision: revision, Source: source}
 }
 
-type fakeOperationsAdapter struct {
-	result  PushResult
-	err     error
-	seen    []PushOperationRequest
-	pull    PullPage
-	pullErr error
-	pulls   []PullOperationRequest
-}
-
-func (a *fakeOperationsAdapter) PushOperation(_ context.Context, request PushOperationRequest) (PushResult, error) {
-	a.seen = append(a.seen, request)
-	return a.result, a.err
-}
-
-func (a *fakeOperationsAdapter) PullOperation(_ context.Context, request PullOperationRequest) (PullPage, error) {
-	a.pulls = append(a.pulls, request)
-	return a.pull, a.pullErr
-}
-
-func TestRunNextPushUsesExactStoredPreview(t *testing.T) {
+func TestCollaborationUsesSharedCapabilityPushTransport(t *testing.T) {
 	store, _, binding, caps := newOperationsFixture(t, DirectionPush)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
 	_, _, _ = store.Enqueue(preview, caps.EvidenceRevision)
-	adapter := &fakeOperationsAdapter{result: PushResult{RemoteID: "remote", RemoteRevision: "r1"}}
-	_, found, err := store.RunNextPush(context.Background(), adapter, RetryPolicy{})
-	if err != nil || !found || len(adapter.seen) != 1 || adapter.seen[0].Preview.Digest != preview.Digest || adapter.seen[0].IdempotencyKey == "" {
-		t.Fatalf("run push: found=%v err=%v seen=%+v", found, err, adapter.seen)
+	adapter := &fakeCapabilityAdapter{result: CapabilityPushResult{RemoteID: "remote", RemoteRevision: "r1"}}
+	_, found, err := store.RunNextCapabilityPush(context.Background(), CollaborationCapability, adapter, RetryPolicy{})
+	if err != nil || !found || len(adapter.pushes) != 1 || adapter.pushes[0].PreviewDigest != preview.Digest || adapter.pushes[0].IdempotencyKey == "" {
+		t.Fatalf("run push: found=%v err=%v seen=%+v", found, err, adapter.pushes)
 	}
-	b, _ := json.Marshal(adapter.seen[0])
+	var delivered Preview
+	if err := json.Unmarshal(adapter.pushes[0].Payload, &delivered); err != nil || delivered.Digest != preview.Digest {
+		t.Fatalf("delivered preview = %+v err=%v", delivered, err)
+	}
+	b, _ := json.Marshal(adapter.pushes[0])
 	if !strings.Contains(string(b), "COLLAB_TEST_KEY") || strings.Contains(string(b), "top-secret") {
 		t.Fatal("operation request did not carry a reference-only credential")
 	}
 }
 
-func TestRunNextPushPermanentlyFailsInvalidProviderResult(t *testing.T) {
+func TestSharedCapabilityPushPermanentlyFailsInvalidProviderResult(t *testing.T) {
 	store, _, binding, caps := newOperationsFixture(t, DirectionPush)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
 	_, _, _ = store.Enqueue(preview, caps.EvidenceRevision)
-	adapter := &fakeOperationsAdapter{result: PushResult{RemoteRevision: "missing-identity"}}
-	if _, found, err := store.RunNextPush(context.Background(), adapter, RetryPolicy{}); err == nil || !found || !strings.Contains(err.Error(), "invalid push result") {
+	adapter := &fakeCapabilityAdapter{result: CapabilityPushResult{RemoteRevision: "missing-identity"}}
+	if _, found, err := store.RunNextCapabilityPush(context.Background(), CollaborationCapability, adapter, RetryPolicy{}); err == nil || !found || !strings.Contains(err.Error(), "invalid capability push result") {
 		t.Fatalf("invalid result: found=%v err=%v", found, err)
 	}
 	state, _, _ := store.Load()
-	if state.Outbox[0].State != DeliveryFailed || state.Outbox[0].LastFailureCode != "invalid_push_result" || state.Outbox[0].LeaseID != "" {
-		t.Fatalf("invalid result state = %+v", state.Outbox[0])
+	if state.CapabilityOutbox[0].State != DeliveryFailed || state.CapabilityOutbox[0].LastFailureCode != "invalid_push_result" || state.CapabilityOutbox[0].LeaseID != "" {
+		t.Fatalf("invalid result state = %+v", state.CapabilityOutbox[0])
 	}
 }
 
-func TestRunPullPageUsesDurableCursorAndRefusesOversizedPage(t *testing.T) {
+func TestCollaborationUsesSharedCapabilityPullTransport(t *testing.T) {
 	store, _, binding, _ := newOperationsFixture(t, DirectionPull)
 	first := remoteChangeFixture(binding, "event-1", "remote-1", "rev-1", false)
-	adapter := &fakeOperationsAdapter{pull: PullPage{Changes: []RemoteChange{first}, NextCursor: "cursor-1"}}
-	added, err := store.RunPullPage(context.Background(), adapter, binding.ID, 1)
+	firstPayload, _ := json.Marshal(first)
+	adapter := &fakeCapabilityAdapter{page: CapabilityPullPage{Events: []CapabilityRemoteEvent{{EventID: first.EventID, RemoteID: first.RemoteID, RemoteRevision: first.RemoteRevision, Payload: firstPayload}}, NextCursor: "cursor-1"}}
+	added, err := store.RunCapabilityPullPage(context.Background(), CollaborationCapability, binding.ID, 1, adapter)
 	if err != nil || len(added) != 1 || len(adapter.pulls) != 1 || adapter.pulls[0].Cursor != "" || adapter.pulls[0].Binding.Credential.Reference != "COLLAB_TEST_KEY" {
 		t.Fatalf("first pull: added=%+v pulls=%+v err=%v", added, adapter.pulls, err)
 	}
-	adapter.pull = PullPage{Changes: []RemoteChange{
-		remoteChangeFixture(binding, "event-2", "remote-2", "rev-2", false),
-		remoteChangeFixture(binding, "event-3", "remote-3", "rev-3", false),
-	}, NextCursor: "must-not-advance"}
-	if _, err := store.RunPullPage(context.Background(), adapter, binding.ID, 1); err == nil || !strings.Contains(err.Error(), "limit") {
+	second := remoteChangeFixture(binding, "event-2", "remote-2", "rev-2", false)
+	third := remoteChangeFixture(binding, "event-3", "remote-3", "rev-3", false)
+	secondPayload, _ := json.Marshal(second)
+	thirdPayload, _ := json.Marshal(third)
+	adapter.page = CapabilityPullPage{Events: []CapabilityRemoteEvent{{EventID: second.EventID, RemoteID: second.RemoteID, RemoteRevision: second.RemoteRevision, Payload: secondPayload}, {EventID: third.EventID, RemoteID: third.RemoteID, RemoteRevision: third.RemoteRevision, Payload: thirdPayload}}, NextCursor: "must-not-advance"}
+	if _, err := store.RunCapabilityPullPage(context.Background(), CollaborationCapability, binding.ID, 1, adapter); err == nil || !strings.Contains(err.Error(), "limit") {
 		t.Fatalf("oversized page error = %v", err)
 	}
 	state, _, _ := store.Load()
-	if state.Checkpoints[0].PullCursor != "cursor-1" || len(state.Inbox) != 1 || adapter.pulls[1].Cursor != "cursor-1" {
+	if state.Checkpoints[0].PullCursor != "cursor-1" || len(state.CapabilityInbox) != 1 || adapter.pulls[1].Cursor != "cursor-1" {
 		t.Fatalf("oversized page committed or cursor not supplied: state=%+v pulls=%+v", state, adapter.pulls)
 	}
-	adapter.pull = PullPage{Changes: nil, Complete: false}
-	if _, err := store.RunPullPage(context.Background(), adapter, binding.ID, 1); err == nil || !strings.Contains(err.Error(), "next cursor") {
+	adapter.page = CapabilityPullPage{Events: nil, Complete: false}
+	if _, err := store.RunCapabilityPullPage(context.Background(), CollaborationCapability, binding.ID, 1, adapter); err == nil || !strings.Contains(err.Error(), "next cursor") {
 		t.Fatalf("unbounded incomplete page error = %v", err)
 	}
 }
