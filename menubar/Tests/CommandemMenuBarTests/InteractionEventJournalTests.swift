@@ -61,6 +61,48 @@ final class InteractionEventJournalTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: InteractionEventJournal.url.path))
     }
 
+    func testSuggestionCandidatesStayDistinctAndIncognitoWritesNothing() throws {
+        try Data(0..<32).write(to: dir.appendingPathComponent("interaction_event_salt"))
+        for (rank, suggestionID) in ["suggestion-1", "suggestion-2"].enumerated() {
+            InteractionEventJournal.append(
+                InteractionEventRecord(
+                    eventID: "impression-1", family: "suggestion", stage: "impressed",
+                    projectID: "Commandem", provider: "codex", accountID: "work",
+                    model: "gpt-6-sol", surface: "chat", source: "conversation_inventory",
+                    suggestionID: suggestionID, impressionID: "impression-1",
+                    privacyMode: "standard", suggestionFamily: "starter",
+                    generationPath: "history_retrieval", cacheState: "miss",
+                    scorer: "suggest_retrieve", scorerVersion: "v1", rank: rank + 1,
+                    candidateCount: 2, tokensKnown: false, costKnown: true),
+                incognito: false)
+        }
+        InteractionEventJournal.append(
+            InteractionEventRecord(
+                eventID: "impression-private", family: "suggestion", stage: "impressed",
+                projectID: "Commandem", surface: "chat", source: "conversation_inventory",
+                suggestionID: "suggestion-private", impressionID: "impression-private",
+                privacyMode: "incognito", suggestionFamily: "starter",
+                generationPath: "history_retrieval", rank: 1),
+            incognito: true)
+        InteractionEventJournal.flushForTesting()
+        let text = try String(contentsOf: InteractionEventJournal.url, encoding: .utf8)
+        XCTAssertEqual(text.split(separator: "\n").count, 2)
+        XCTAssertTrue(text.contains(#""suggestion_id":"suggestion-1""#))
+        XCTAssertTrue(text.contains(#""suggestion_id":"suggestion-2""#))
+        XCTAssertFalse(text.contains("suggestion-private"))
+        XCTAssertFalse(text.contains(#""account_id":"work""#))
+        XCTAssertTrue(text.contains(#""cost_known":true"#))
+    }
+
+    func testSuggestionCandidateRequiresIdentityAndRank() {
+        let invalid = InteractionEventRecord(
+            eventID: "impression-1", family: "suggestion", stage: "impressed",
+            projectID: "Commandem", surface: "chat", source: "conversation_inventory",
+            impressionID: "impression-1", privacyMode: "standard",
+            suggestionFamily: "starter", generationPath: "history_retrieval")
+        XCTAssertNil(invalid.line())
+    }
+
     func testHistoryCountsAndMonotonicLatencyRoundTrip() throws {
         let row = InteractionEventRecord(eventID: "session-1", stage: "history_reconciled",
             outcome: "merged", elapsedMS: 42, sessionID: "session-1",

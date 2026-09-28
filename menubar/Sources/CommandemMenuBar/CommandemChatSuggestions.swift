@@ -1,4 +1,66 @@
+import CryptoKit
 import SwiftUI
+
+private struct SuggestionEvidenceBatch: Equatable {
+    var impressionID: String
+    var family: String
+    var generationPath: String
+    var source: String
+    var scorer: String
+    var scorerVersion: String
+    var cacheState: String
+    var candidateCount: Int
+    var elapsedMS: Int64
+    var costKnown: Bool
+
+    static func request(generate: Bool, cacheState: String = "miss") -> Self {
+        SuggestionEvidenceBatch(
+            impressionID: UUID().uuidString.lowercased(),
+            family: generate ? "generated_prompt" : "starter",
+            generationPath: generate ? "generated_model" : "history_retrieval",
+            source: generate ? "recent_context" : "conversation_inventory",
+            scorer: generate ? "provider_model" : "suggest_retrieve",
+            scorerVersion: "v1", cacheState: cacheState,
+            candidateCount: 0, elapsedMS: 0, costKnown: !generate)
+    }
+}
+
+private enum ChatSuggestionEvidence {
+    static func record(batch: SuggestionEvidenceBatch, stage: String,
+                       project: String, provider: String, account: String,
+                       model: String, privacyMode: PrivacyMode,
+                       suggestionID: String? = nil, sourceSession: String? = nil,
+                       evidenceID: String? = nil, rank: Int? = nil,
+                       outcome: String? = nil, failureClass: String? = nil) {
+        guard !project.isEmpty else { return }
+        let row = InteractionEventRecord(
+            eventID: batch.impressionID, family: "suggestion", stage: stage,
+            outcome: outcome, failureClass: failureClass,
+            elapsedMS: batch.elapsedMS, projectID: projectToken(project),
+            sessionID: sourceSession, provider: provider.isEmpty ? nil : provider,
+            accountID: account.isEmpty ? nil : account,
+            model: model.isEmpty ? nil : model, surface: "chat",
+            source: batch.source, suggestionID: suggestionID,
+            impressionID: batch.impressionID, evidenceID: evidenceID,
+            privacyMode: privacyMode.rawValue, suggestionFamily: batch.family,
+            generationPath: batch.generationPath, cacheState: batch.cacheState,
+            scorer: batch.scorer, scorerVersion: batch.scorerVersion,
+            rank: rank, candidateCount: batch.candidateCount,
+            costMicros: batch.costKnown ? 0 : nil,
+            tokensKnown: false, costKnown: batch.costKnown)
+        InteractionEventJournal.append(row, incognito: privacyMode.usesEphemeralRetention)
+    }
+
+    private static func projectToken(_ project: String) -> String? {
+        guard !project.isEmpty else { return nil }
+        if project.utf8.count <= 256,
+           project.rangeOfCharacter(from: .whitespacesAndNewlines) == nil {
+            return project
+        }
+        let digest = SHA256.hash(data: Data(project.utf8))
+        return "project-" + digest.prefix(12).map { String(format: "%02x", $0) }.joined()
+    }
+}
 
 // ChatSuggestionBar renders tap-to-insert "next message" chips above the chat
 // composer. It is pure transport + presentation: the Go core owns the logic
@@ -21,19 +83,24 @@ struct ChatSuggestion: Decodable, Identifiable, Hashable {
     let provider: String?
     let profile: String?
     let sessionId: String?
+    let metricID = UUID().uuidString.lowercased()
 
     private enum CodingKeys: String, CodingKey {
         case text, source, reason, provider, profile
         case sessionId = "session_id"
     }
 
-    var id: String { source + "\t" + text }
+    var id: String { metricID }
     var isGenerated: Bool { source == "generated" }
 }
 
 struct ChatSuggestionBar: View {
     let project: String
     let commandemPath: String?
+    var provider: String = ""
+    var account: String = ""
+    var model: String = ""
+    var privacyMode: PrivacyMode = .standard
     // The current composer text: a short draft becomes the query; a long one
     // (> queryMaxLen) means the user is composing, so the bar steps aside.
     let draft: String
@@ -52,6 +119,7 @@ struct ChatSuggestionBar: View {
     @State private var generating = false
     @State private var debounce: Task<Void, Never>?
     @State private var loadedQuery = "\u{0}"   // sentinel: nothing loaded yet
+    @State private var evidenceBatch = SuggestionEvidenceBatch.request(generate: false)
     // Monotonic token: a load discards its result if a newer load started while
     // it awaited the subprocess (project switch / fresher keystroke). @State is
     // shared backing store, so an in-flight load sees the current value.
@@ -134,11 +202,20 @@ struct ChatSuggestionBar: View {
                 .font(.caption2)
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 6) {
-                    ForEach(suggestions) { s in
-                        Button { recordAccept(s.text); onPick(s.text) } label: { chip(s) }
+                LazyHStack(spacing: 6) {
+                    ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, s in
+                        Button {
+                            recordEvidence(stage: "inserted", suggestion: s, rank: index + 1)
+                            recordAccept(s.text)
+                            onPick(s.text)
+                        } label: { chip(s) }
                             .buttonStyle(.plain)
                             .help(chipHelp(s))
+                            .task(id: evidenceBatch.impressionID + "\u{0}" + s.metricID) {
+                                try? await Task.sleep(nanoseconds: 400_000_000)
+                                guard !Task.isCancelled else { return }
+                                recordEvidence(stage: "impressed", suggestion: s, rank: index + 1)
+                            }
                     }
                 }
                 .padding(.vertical, 1)
@@ -185,6 +262,16 @@ struct ChatSuggestionBar: View {
         Task { _ = await CommandemExec.capture(commandemPath: path, ["suggest", proj, "--accept", text]) }
     }
 
+    private func recordEvidence(stage: String, suggestion: ChatSuggestion, rank: Int) {
+        ChatSuggestionEvidence.record(
+            batch: evidenceBatch, stage: stage, project: project,
+            provider: suggestion.provider ?? provider,
+            account: suggestion.profile ?? account, model: model,
+            privacyMode: privacyMode, suggestionID: suggestion.metricID,
+            sourceSession: suggestion.sessionId, evidenceID: suggestion.sessionId,
+            rank: rank)
+    }
+
     private func chipHelp(_ s: ChatSuggestion) -> String {
         if let r = s.reason, !r.isEmpty {
             return s.isGenerated ? "AI-suggested: \(s.text)" : "\(r): \(s.text)"
@@ -208,9 +295,23 @@ struct ChatSuggestionBar: View {
         // Starter chips (empty query, retrieval): serve from the per-project
         // cache when fresh, so a SEND doesn't trigger a ~1.3s retrieval for
         // near-static chips.
+        let started = Date()
+        var nextBatch = SuggestionEvidenceBatch.request(generate: generate)
+        ChatSuggestionEvidence.record(
+            batch: nextBatch, stage: "eligible", project: project,
+            provider: provider, account: account, model: model,
+            privacyMode: privacyMode)
         if !generate && q.isEmpty,
            let c = Self.starterCache[project],
            Date().timeIntervalSince(c.at) < Self.starterTTL {
+            nextBatch.cacheState = "hit"
+            nextBatch.candidateCount = c.chips.count
+            nextBatch.elapsedMS = max(0, Int64(Date().timeIntervalSince(started) * 1000))
+            evidenceBatch = nextBatch
+            ChatSuggestionEvidence.record(
+                batch: nextBatch, stage: "generated", project: project,
+                provider: provider, account: account, model: model,
+                privacyMode: privacyMode, outcome: "success")
             suggestions = c.chips
             loadedQuery = ""
             return
@@ -228,14 +329,32 @@ struct ChatSuggestionBar: View {
         // A newer load started while we awaited -> this result is stale; drop it
         // so it can't overwrite fresher chips.
         guard seq == loadSeq else { return }
-        guard r.ok, let data = r.output.data(using: .utf8),
-              let env = try? JSONDecoder().decode(SuggestEnvelope.self, from: data)
-        else {
+        nextBatch.elapsedMS = max(0, Int64(Date().timeIntervalSince(started) * 1000))
+        guard r.ok else {
+            ChatSuggestionEvidence.record(
+                batch: nextBatch, stage: "generated", project: project,
+                provider: provider, account: account, model: model,
+                privacyMode: privacyMode, outcome: "failed", failureClass: "subprocess")
+            if generate { onNotice("Couldn't generate suggestions (is a model available?)") }
+            return
+        }
+        guard let data = r.output.data(using: .utf8),
+              let env = try? JSONDecoder().decode(SuggestEnvelope.self, from: data) else {
+            ChatSuggestionEvidence.record(
+                batch: nextBatch, stage: "generated", project: project,
+                provider: provider, account: account, model: model,
+                privacyMode: privacyMode, outcome: "failed", failureClass: "decode")
             // Retrieval failing silently is fine (keep current chips); an
             // explicit ✨ generate should tell the user something went wrong.
             if generate { onNotice("Couldn't generate suggestions (is a model available?)") }
             return
         }
+        nextBatch.candidateCount = env.suggestions.count
+        evidenceBatch = nextBatch
+        ChatSuggestionEvidence.record(
+            batch: nextBatch, stage: "generated", project: project,
+            provider: provider, account: account, model: model,
+            privacyMode: privacyMode, outcome: "success")
         suggestions = env.suggestions
         if !generate {
             loadedQuery = q
@@ -262,14 +381,22 @@ struct ChatSuggestionBar: View {
 struct ChatReply: Decodable, Identifiable, Hashable {
     let text: String
     let insert: String?
-    var id: String { text + "\t" + (insert ?? "") }
+    let metricID = UUID().uuidString.lowercased()
+    private enum CodingKeys: String, CodingKey { case text, insert }
+    var id: String { metricID }
     var loadText: String { insert ?? text }
     var isDraft: Bool { insert != nil }
 }
 
 struct ChatReplyBar: View {
     let replies: [ChatReply]
+    var project: String = ""
+    var provider: String = ""
+    var account: String = ""
+    var model: String = ""
+    var privacyMode: PrivacyMode = .standard
     let onPick: (String) -> Void
+    @State private var impressionID = UUID().uuidString.lowercased()
 
     var body: some View {
         if replies.isEmpty {
@@ -280,11 +407,19 @@ struct ChatReplyBar: View {
                     .font(.caption2)
                     .foregroundStyle(StatusPalette.info)
                 ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(replies) { r in
-                            Button { onPick(r.loadText) } label: { chip(r.text) }
+                    LazyHStack(spacing: 6) {
+                        ForEach(Array(replies.enumerated()), id: \.element.id) { index, r in
+                            Button {
+                                record(stage: "inserted", reply: r, rank: index + 1)
+                                onPick(r.loadText)
+                            } label: { chip(r.text) }
                                 .buttonStyle(.plain)
                                 .help(r.isDraft ? "Draft: \(r.text)" : "Reply: \(r.text)")
+                                .task(id: impressionID + "\u{0}" + r.metricID) {
+                                    try? await Task.sleep(nanoseconds: 400_000_000)
+                                    guard !Task.isCancelled else { return }
+                                    record(stage: "impressed", reply: r, rank: index + 1)
+                                }
                         }
                     }
                     .padding(.vertical, 1)
@@ -292,7 +427,22 @@ struct ChatReplyBar: View {
             }
             .padding(.horizontal, Space.md)
             .padding(.bottom, 3)
+            .onChange(of: replies.map(\.metricID)) { _, _ in
+                impressionID = UUID().uuidString.lowercased()
+            }
         }
+    }
+
+    private func record(stage: String, reply: ChatReply, rank: Int) {
+        let batch = SuggestionEvidenceBatch(
+            impressionID: impressionID, family: "smart_reply",
+            generationPath: "unknown", source: "assistant_turn",
+            scorer: "smart_reply", scorerVersion: "v1", cacheState: "unknown",
+            candidateCount: replies.count, elapsedMS: 0, costKnown: false)
+        ChatSuggestionEvidence.record(
+            batch: batch, stage: stage, project: project,
+            provider: provider, account: account, model: model,
+            privacyMode: privacyMode, suggestionID: reply.metricID, rank: rank)
     }
 
     private func chip(_ text: String) -> some View {
