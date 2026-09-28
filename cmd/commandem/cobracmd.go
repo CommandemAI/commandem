@@ -287,6 +287,9 @@ func subcommands() []*cobra.Command {
 				fs.String("preview", "", "With planning: build a deterministic projection from a request JSON file (`-` reads stdin).")
 				fs.String("prepare-apply", "", "With planning: verify approval and prepare apply (`-` reads stdin); no provider I/O.")
 				fs.String("prepare-pull", "", "With planning: validate and prepare pull (`-` reads stdin); no provider I/O.")
+				fs.String("save-binding", "", "With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin).")
+				fs.String("save-review", "", "With planning: persist an exact approved outbound review (`-` reads stdin).")
+				fs.String("enqueue-review", "", "With planning: atomically consume a durable review into the shared outbox (`-` reads stdin).")
 			}, cmdSync),
 		leafCobra("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
 			func(fs *pflag.FlagSet) {

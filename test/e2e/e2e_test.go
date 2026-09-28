@@ -30,7 +30,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
@@ -177,9 +179,70 @@ func TestPlanningSyncContract(t *testing.T) {
 	for _, item := range response.PlanningSync.Availability {
 		available[item.Action] = item.Available
 	}
-	if !available[planningsync.SurfacePreview] || available[planningsync.SurfaceApply] || available[planningsync.SurfacePull] {
-		t.Fatalf("pure contract overstated runtime availability: %#v", available)
+	for _, action := range []planningsync.SurfaceAction{planningsync.SurfaceBindings, planningsync.SurfacePreview, planningsync.SurfaceApply, planningsync.SurfacePull, planningsync.SurfaceHealth, planningsync.SurfaceConflicts, planningsync.SurfaceReceipts} {
+		if !available[action] {
+			t.Fatalf("shared runtime surface %s unavailable: %#v", action, available)
+		}
 	}
+}
+
+func TestPlanningSyncDurableReviewLifecycle(t *testing.T) {
+	c := newCLI(t)
+	binding := planningsync.Binding{ID: "binding-1", Connection: planningsync.ConnectionRef{Provider: "fake", Account: "work", Profile: "default"}, LocalProject: "project-1", RemoteContainer: "private-board", Direction: planningsync.DirectionBidirectional, Authority: planningsync.AuthorityLocalPrimary, Mapping: planningsync.MappingProfile{Version: "mapping-1", Kinds: map[planningsync.ObjectKind]planningsync.KindMapping{planningsync.KindMission: {RemoteKind: "work_item", ProjectionMode: planningsync.ProjectionObject, Fields: map[planningsync.Field]string{planningsync.FieldTitle: "title"}}}}}
+	caps := planningsync.Capabilities{Provider: "fake", EvidenceRevision: "caps-1", Kinds: map[planningsync.ObjectKind]planningsync.KindCapability{planningsync.KindMission: {RemoteKinds: []string{"work_item"}, ProjectionModes: []planningsync.ProjectionMode{planningsync.ProjectionObject}, Operations: []planningsync.Operation{planningsync.OperationUpdate}, WritableFields: []string{"title"}, PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported}}}}
+	setup := planningsync.SaveBindingRequest{SchemaVersion: planningsync.SurfaceSchemaVersion, Setup: planningsync.BindingSetup{Binding: binding, Capabilities: caps, Credential: collabsync.CredentialReference{Profile: "default", Reference: "PLANNING_TEST_KEY"}, SyncPosture: planningsync.SyncPostureBound}}
+	setupPath := filepath.Join(c.home, "setup.json")
+	writeJSONFile(t, setupPath, setup)
+	if _, stderr, code := c.run("sync", "planning", "--save-binding", setupPath, "--json"); code != 0 {
+		t.Fatalf("save binding exit %d: %s", code, stderr)
+	}
+	source := planningsync.PlanningObject{Ref: planningsync.ObjectRef{Project: "project-1", Kind: planningsync.KindMission, ID: "m-1"}, Revision: "local-1", Fields: map[planningsync.Field]string{planningsync.FieldTitle: "Private mission"}}
+	preview, err := planningsync.PreviewProjection(source, binding, caps, planningsync.OperationUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := planningsync.ReviewOutbound(preview, planningsync.PrivacyReviewInput{SyncPosture: planningsync.SyncPostureBound, ProjectPolicy: privacy.ProjectPolicy{Classification: privacy.ClassificationConfidential}, ProviderPosture: privacy.StatusLocal, SourceVisibility: collabsync.VisibilityPrivate, DestinationVisibility: collabsync.VisibilityPrivate})
+	if err != nil || !review.Allowed {
+		t.Fatalf("review=%#v err=%v", review, err)
+	}
+	reviewPath := filepath.Join(c.home, "review.json")
+	writeJSONFile(t, reviewPath, planningsync.SaveReviewRequest{SchemaVersion: planningsync.SurfaceSchemaVersion, Preview: preview, Review: review, ApprovedDigest: review.Digest})
+	out, stderr, code := c.run("sync", "planning", "--save-review", reviewPath, "--json")
+	if code != 0 {
+		t.Fatalf("save review exit %d: %s", code, stderr)
+	}
+	var saved struct {
+		Review collabsync.CapabilityReview `json:"review"`
+	}
+	if err := json.Unmarshal([]byte(out), &saved); err != nil || saved.Review.ID == "" {
+		t.Fatalf("decode saved review: %v\n%s", err, out)
+	}
+	enqueuePath := filepath.Join(c.home, "enqueue.json")
+	writeJSONFile(t, enqueuePath, planningsync.EnqueueReviewRequest{SchemaVersion: planningsync.SurfaceSchemaVersion, ReviewID: saved.Review.ID, ApprovedDigest: review.Digest})
+	first, stderr, code := c.run("sync", "planning", "--enqueue-review", enqueuePath, "--json")
+	if code != 0 {
+		t.Fatalf("enqueue exit %d: %s", code, stderr)
+	}
+	second, stderr, code := c.run("sync", "planning", "--enqueue-review", enqueuePath, "--json")
+	if code != 0 {
+		t.Fatalf("enqueue replay exit %d: %s", code, stderr)
+	}
+	var firstResponse, secondResponse struct {
+		Queued  collabsync.CapabilityOperation `json:"queued"`
+		Created bool                           `json:"created"`
+	}
+	if json.Unmarshal([]byte(first), &firstResponse) != nil || json.Unmarshal([]byte(second), &secondResponse) != nil || !firstResponse.Created || secondResponse.Created || firstResponse.Queued.ID == "" || firstResponse.Queued.ID != secondResponse.Queued.ID || firstResponse.Queued.IdempotencyKey != secondResponse.Queued.IdempotencyKey {
+		t.Fatalf("non-idempotent enqueue:\nfirst=%s\nsecond=%s", first, second)
+	}
+}
+
+func writeJSONFile(t *testing.T, path string, value any) {
+	t.Helper()
+	raw, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeF(t, path, string(raw))
 }
 
 func TestPrivacyScanUsesCurrentManifestAndDoesNotLeakMatches(t *testing.T) {

@@ -155,9 +155,9 @@ type SurfaceSnapshot struct {
 	Receipts      []ReceiptRecord  `json:"receipts"`
 }
 
-// ContractSnapshot reports the truthful current implementation boundary. The
-// preview and preflight operations are live pure functions; store-backed
-// surfaces remain explicitly unavailable until composed with Mission 609.
+// ContractSnapshot reports the pure-contract boundary for consumers that have
+// not attached an OperationsStore. Runtime.Snapshot reports the live shared
+// Connections boundary.
 func ContractSnapshot() SurfaceSnapshot {
 	runtimeReason := "shared Connections runtime is not attached"
 	return SurfaceSnapshot{
@@ -171,6 +171,31 @@ func ContractSnapshot() SurfaceSnapshot {
 			{Action: SurfaceHealth, Available: false, Reason: runtimeReason},
 			{Action: SurfaceConflicts, Available: false, Reason: runtimeReason},
 			{Action: SurfaceReceipts, Available: false, Reason: runtimeReason},
+		},
+		Bindings:   []BindingRecord{},
+		Previews:   []Preview{},
+		Operations: []OperationDraft{},
+		Health:     []HealthRecord{},
+		Conflicts:  []ConflictRecord{},
+		Receipts:   []ReceiptRecord{},
+	}
+}
+
+// runtimeContractSnapshot is the truthful store-backed boundary. Provider
+// setup and transport remain adapter responsibilities, while all seven
+// provider-neutral surfaces are backed by the shared Connections state.
+func runtimeContractSnapshot() SurfaceSnapshot {
+	return SurfaceSnapshot{
+		SchemaVersion: SurfaceSchemaVersion,
+		Capability:    "planning_sync",
+		Availability: []Availability{
+			{Action: SurfaceBindings, Available: true},
+			{Action: SurfacePreview, Available: true},
+			{Action: SurfaceApply, Available: true},
+			{Action: SurfacePull, Available: true},
+			{Action: SurfaceHealth, Available: true},
+			{Action: SurfaceConflicts, Available: true},
+			{Action: SurfaceReceipts, Available: true},
 		},
 		Bindings:   []BindingRecord{},
 		Previews:   []Preview{},

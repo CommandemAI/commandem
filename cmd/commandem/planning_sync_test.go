@@ -9,9 +9,11 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/Scarcrux/commandem/internal/privacy"
 )
 
 func TestPlanningSyncContractJSONIsTruthfulAndArrayStable(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	code, out := execVerb(t, "sync", "planning", "--json")
 	if code != 0 {
 		t.Fatalf("exit = %d, output = %s", code, out)
@@ -30,8 +32,55 @@ func TestPlanningSyncContractJSONIsTruthfulAndArrayStable(t *testing.T) {
 	for _, item := range response.PlanningSync.Availability {
 		available[item.Action] = item.Available
 	}
-	if !available[planningsync.SurfacePreview] || available[planningsync.SurfaceApply] || available[planningsync.SurfacePull] {
-		t.Fatalf("runtime availability overstated: %#v", available)
+	for _, action := range []planningsync.SurfaceAction{planningsync.SurfaceBindings, planningsync.SurfacePreview, planningsync.SurfaceApply, planningsync.SurfacePull, planningsync.SurfaceHealth, planningsync.SurfaceConflicts, planningsync.SurfaceReceipts} {
+		if !available[action] {
+			t.Fatalf("shared runtime surface %s unavailable: %#v", action, available)
+		}
+	}
+}
+
+func TestPlanningSyncCLIPersistsApprovedReviewAndEnqueuesAtomically(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	source, binding, capabilities := planningSyncFixture()
+	setup := planningsync.SaveBindingRequest{SchemaVersion: planningsync.SurfaceSchemaVersion, Setup: planningsync.BindingSetup{Binding: binding, Capabilities: capabilities, Credential: collabsync.CredentialReference{Profile: binding.Connection.Profile, Reference: "PLANNING_TEST_KEY"}, SyncPosture: planningsync.SyncPostureBound}}
+	code, out := execVerb(t, "sync", "planning", "--save-binding", writePlanningSyncFixture(t, "binding.json", setup), "--json")
+	if code != 0 {
+		t.Fatalf("save binding exit=%d output=%s", code, out)
+	}
+	preview, err := planningsync.PreviewProjection(source, binding, capabilities, planningsync.OperationUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	review, err := planningsync.ReviewOutbound(preview, planningsync.PrivacyReviewInput{SyncPosture: planningsync.SyncPostureBound, ProjectPolicy: privacy.ProjectPolicy{Classification: privacy.ClassificationInternal}, ProviderPosture: privacy.StatusLocal, SourceVisibility: collabsync.VisibilityProject, DestinationVisibility: collabsync.VisibilityProject})
+	if err != nil || !review.Allowed {
+		t.Fatalf("review=%#v err=%v", review, err)
+	}
+	reviewRequest := planningsync.SaveReviewRequest{SchemaVersion: planningsync.SurfaceSchemaVersion, Preview: preview, Review: review, ApprovedDigest: review.Digest}
+	code, out = execVerb(t, "sync", "planning", "--save-review", writePlanningSyncFixture(t, "review.json", reviewRequest), "--json")
+	if code != 0 {
+		t.Fatalf("save review exit=%d output=%s", code, out)
+	}
+	var saved planningSyncResponse
+	if err := json.Unmarshal([]byte(out), &saved); err != nil || saved.Review == nil || saved.Created == nil || !*saved.Created {
+		t.Fatalf("saved review response=%s err=%v", out, err)
+	}
+	enqueue := planningsync.EnqueueReviewRequest{SchemaVersion: planningsync.SurfaceSchemaVersion, ReviewID: saved.Review.ID, ApprovedDigest: review.Digest}
+	path := writePlanningSyncFixture(t, "enqueue.json", enqueue)
+	code, out = execVerb(t, "sync", "planning", "--enqueue-review", path, "--json")
+	if code != 0 {
+		t.Fatalf("enqueue exit=%d output=%s", code, out)
+	}
+	var queued planningSyncResponse
+	if err := json.Unmarshal([]byte(out), &queued); err != nil || queued.Queued == nil || queued.Queued.State != collabsync.DeliveryQueued {
+		t.Fatalf("queued response=%s err=%v", out, err)
+	}
+	code, replay := execVerb(t, "sync", "planning", "--enqueue-review", path, "--json")
+	if code != 0 {
+		t.Fatalf("replay exit=%d output=%s", code, replay)
+	}
+	var replayed planningSyncResponse
+	if err := json.Unmarshal([]byte(replay), &replayed); err != nil || replayed.Queued == nil || replayed.Queued.ID != queued.Queued.ID || replayed.Created == nil || *replayed.Created {
+		t.Fatalf("replay response=%s err=%v", replay, err)
 	}
 }
 

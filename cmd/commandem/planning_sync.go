@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/spf13/cobra"
 )
@@ -15,11 +16,15 @@ import (
 const planningSyncInputLimit = 2 << 20
 
 type planningSyncResponse struct {
-	SchemaVersion int                           `json:"schema_version"`
-	Action        planningsync.SurfaceAction    `json:"action"`
-	PlanningSync  *planningsync.SurfaceSnapshot `json:"planning_sync,omitempty"`
-	Preview       *planningsync.Preview         `json:"preview,omitempty"`
-	Operation     *planningsync.OperationDraft  `json:"operation,omitempty"`
+	SchemaVersion int                             `json:"schema_version"`
+	Action        planningsync.SurfaceAction      `json:"action"`
+	PlanningSync  *planningsync.SurfaceSnapshot   `json:"planning_sync,omitempty"`
+	Preview       *planningsync.Preview           `json:"preview,omitempty"`
+	Operation     *planningsync.OperationDraft    `json:"operation,omitempty"`
+	Binding       *collabsync.CapabilityBinding   `json:"binding,omitempty"`
+	Review        *collabsync.CapabilityReview    `json:"review,omitempty"`
+	Queued        *collabsync.CapabilityOperation `json:"queued,omitempty"`
+	Created       *bool                           `json:"created,omitempty"`
 }
 
 func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
@@ -27,15 +32,18 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	previewPath, _ := cmd.Flags().GetString("preview")
 	applyPath, _ := cmd.Flags().GetString("prepare-apply")
 	pullPath, _ := cmd.Flags().GetString("prepare-pull")
+	saveBindingPath, _ := cmd.Flags().GetString("save-binding")
+	saveReviewPath, _ := cmd.Flags().GetString("save-review")
+	enqueueReviewPath, _ := cmd.Flags().GetString("enqueue-review")
 
 	modes := 0
-	for _, value := range []string{previewPath, applyPath, pullPath} {
+	for _, value := range []string{previewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
 	}
 	if modes > 1 {
-		fmt.Fprintln(os.Stderr, "commandem: choose only one of --preview, --prepare-apply, or --prepare-pull")
+		fmt.Fprintln(os.Stderr, "commandem: choose only one planning sync operation")
 		return 2
 	}
 
@@ -92,8 +100,53 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 		}
 		response.Action = planningsync.SurfacePull
 		response.Operation = &draft
+	case saveBindingPath != "":
+		var request planningsync.SaveBindingRequest
+		if err := decodePlanningSyncInput(saveBindingPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: save planning binding:", err)
+			return 1
+		}
+		if err := planningsync.ValidateSurfaceSchema(request.SchemaVersion); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: save planning binding:", err)
+			return 1
+		}
+		binding, err := planningsync.DefaultRuntime().SaveBinding(request.Setup)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: save planning binding:", err)
+			return 1
+		}
+		response.Action = planningsync.SurfaceBindings
+		response.Binding = &binding
+	case saveReviewPath != "":
+		var request planningsync.SaveReviewRequest
+		if err := decodePlanningSyncInput(saveReviewPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: save planning review:", err)
+			return 1
+		}
+		review, created, err := planningsync.DefaultRuntime().SaveOutboundReview(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: save planning review:", err)
+			return 1
+		}
+		response.Action, response.Review, response.Created = planningsync.SurfaceApply, &review, &created
+	case enqueueReviewPath != "":
+		var request planningsync.EnqueueReviewRequest
+		if err := decodePlanningSyncInput(enqueueReviewPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: enqueue planning review:", err)
+			return 1
+		}
+		queued, created, err := planningsync.DefaultRuntime().EnqueueOutbound(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: enqueue planning review:", err)
+			return 1
+		}
+		response.Action, response.Queued, response.Created = planningsync.SurfaceApply, &queued, &created
 	default:
-		snapshot := planningsync.ContractSnapshot()
+		snapshot, err := planningsync.DefaultRuntime().Snapshot()
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: load planning sync runtime:", err)
+			return 1
+		}
 		response.Action = "contract"
 		response.PlanningSync = &snapshot
 	}
@@ -164,5 +217,11 @@ func printPlanningSyncResponse(response planningSyncResponse) {
 		fmt.Println()
 	case response.Operation != nil:
 		fmt.Printf("Planning %s preflight prepared for binding %s. No provider request was made.\n", response.Operation.Action, response.Operation.BindingID)
+	case response.Binding != nil:
+		fmt.Printf("Saved planning binding %s for %s/%s (%s).\n", response.Binding.ID, response.Binding.Provider, response.Binding.Account, response.Binding.Profile)
+	case response.Review != nil:
+		fmt.Printf("Saved planning review %s (%s).\n", response.Review.ID, response.Review.State)
+	case response.Queued != nil:
+		fmt.Printf("Queued planning operation %s (%s).\n", response.Queued.ID, response.Queued.State)
 	}
 }

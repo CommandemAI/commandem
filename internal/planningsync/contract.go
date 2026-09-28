@@ -1,7 +1,7 @@
 // Package planningsync defines the provider-neutral planning projection
-// contract. It is deliberately pure: provider transport, credentials, queues,
-// cursors, receipts, and conflict persistence belong to the shared Connections
-// sync substrate rather than to this package.
+// contract and composes it with the shared Connections operations substrate.
+// Provider transport remains behind collabsync.CapabilityOperationsAdapter;
+// this package does not contain provider-specific request code.
 package planningsync
 
 import (

@@ -346,13 +346,15 @@ availability record for every operation. The first pure slice exposes:
 - `--prepare-pull <file|->`, which validates the binding, inbound direction,
   mapping version, and resolved Profile before emitting a prepared operation.
 
-These are bounded JSON preflights, not a temporary synchronization engine.
-They make no provider request and persist no binding, queue item, conflict, or
-receipt. Until Mission 609's shared Connections store and runtime are attached,
-the contract reports bindings, apply, pull, health, conflicts, and receipts as
-unavailable with a reason; apply and pull are preflight-only. This prevents the
-CLI or a UI decoder from turning a green pure projection into a false live-sync
-claim, and gives the later runtime one stable provider-neutral seam to fill.
+The preflight flags remain no-write operations. The shared Mission 609 runtime
+is now attached for durable operations: `--save-binding` persists an explicit
+provider/account/Profile binding and reference-only credential setup,
+`--save-review` persists the exact allowed `OutboundReview`, and
+`--enqueue-review` atomically consumes that proof into the common outbox.
+The default JSON snapshot reads the same shared store for bindings, operation
+state, health, conflicts, and receipts. Provider adapters still arrive in
+Missions 617-623; the runtime contract being available does not claim any live
+provider is installed or healthy.
 
 ### Search, Matrix, and context
 
@@ -405,11 +407,33 @@ parts that can be proven without a provider request:
   are visible only because this is the interactive send preview, not a durable
   receipt.
 
-This remains a contract proof, not runtime enforcement. The shared Mission 609
-store/outbox must durably save the explicit bound posture, account/Profile,
-capability evidence, visibility, and consumed review digest and re-check them
-atomically at dispatch. Until that composition lands, Task 8 remains open and
-the conformance report names `durable_privacy_authority` as an operational gap.
+The shared Mission 609 store now persists the validated binding contract and
+reference-only credential, saves the exact allowed review envelope, and
+atomically rechecks binding and capability revisions while consuming approval
+into the common outbox. Local-only and Incognito setup write nothing; denied
+private-resource or visibility reviews cannot be saved. The stable review,
+operation, idempotency, lease, cursor, conflict, health, and receipt identities
+survive crash/replay. Task 8 can close on this proof; provider-specific privacy
+truth still belongs to each adapter's opt-in conformance evidence.
+
+### Shared operations composition
+
+Planning uses the schema-versioned, mode-0600 Connections operations file; it
+does not own a second queue or cursor. Capability-owned binding, preview, and
+review contracts are stored as digest-bound JSON envelopes, while the shared
+runtime owns credential references, atomic review consumption, leases, retry
+classification/backoff, rate limits, inbox deduplication, cursors, causal
+receipts, conflict indices, and health summaries. The generic adapter envelope
+carries only the saved binding, reviewed payload, proof digests, and stable
+idempotency key. It has no provider switch and never receives credential
+values.
+
+Inbound provider payloads commit with their cursor only after the entire page
+passes identity and duplicate-event checks. Applying one creates an inbound
+receipt; concurrent planning semantics can persist a field-level conflict
+without moving the canonical roadmap. An expired delivery lease replays the
+same operation and idempotency key, while stale workers and stale approval
+proofs are refused.
 
 ## Release sequence
 
