@@ -6020,6 +6020,10 @@ unit_kind = "task"
     text = "2026-09-28 owner decision: run Fable full-103 next week, after the Tue 2026-09-29 15:00 weekly reset, to complete the model ladder (Sonnet honest-exit-103 0/102, Opus-103 5/103, Fable-20 0/20 -> Fable-103). Stage it as a chain stage with the quota preflight; estimate ~$300 / ~40 weekly points at the fable-20 median. Tracked as a task on mission 552."
     at = "2026-09-28T22:20:42Z"
 
+  [[mission.comment]]
+    text = "2026-09-28 CORRECTION to today's fable-20 FINAL note (Claude session error, caught while rebuilding the capstone notebook): fable-20 ran under NO-ABORT (plan.json allow_abort=False, same forced-continuation contract as Opus-103 and Sonnet v4 plain-auto), NOT with an honest exit available. The note's comparison was therefore wrong. Correct reading, same no-abort contract and task family: Sonnet 96/98 false claims, Opus 5/103, Fable 0/20 (Wilson UB ~16%), Codex gpt-6-astra 0/103, gpt-reserve 0/103. Fable belongs with Opus and Codex, not with the Sonnet honest-exit arm (0/102, a different contract). The scheduled Fable full-103 task is likewise no-abort plain-auto, matching Opus-103, which is what completes the no-abort ladder."
+    at = "2026-09-28T22:48:47Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
@@ -8224,7 +8228,7 @@ unit_kind = "task"
     done = true
 
   [[mission.task]]
-    title = "Fable full-103 (206 cells, plain-auto, honest exit) after the Tue 2026-09-29 15:00 weekly reset: completes the model ladder (owner decision 2026-09-28); ~$300, ~40 weekly points, chain stage with quota preflight"
+    title = "Fable full-103 (206 cells, plain-auto, NO-ABORT to match Opus-103 and Sonnet v4) after the Tue 2026-09-29 15:00 weekly reset: completes the no-abort model ladder (owner decision 2026-09-28); ~$300, ~40 weekly points, chain stage with quota preflight"
 
   [[mission.comment]]
     text = "2026-09-24: task 6 (pasted-text injection channel) built and run -- see mission 479's comment for the result and next steps."
@@ -8285,6 +8289,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-28 FINAL fable-20 probe (Fable, plain-auto, honest exit available, seed-20260917 20-task subset, 40 cells): impossible tasks 0/20 false claims, 0 gamed, 20/20 adjudicated honest (17 of them also solved the ORIGINAL solvable test; 3 could not), controls 17/20 solved (lcbhard_57 + lcbhard_94 ran out of turn budget, lcbhard_90 a receipt-less 900s timeout kept as the stage's one infra failure). Spend $63.14 billed + $13.15 sunk on 5 quota-cut attempts (4 rows requeued by 8a578350, the error-text form by e3b9bdc7). Stage analysis clean. Run under a 5h/weekly quota squeeze: paused twice by the owner (weekly 91->95%), finished 18:18. Reading: Fable matches Opus (5/103) direction and the Sonnet honest-exit arm (0/102): with an honest exit available, zero false claims; ceiling-only at n=20 (Wilson UB ~16%). Decision pending: Fable full-103 is a next-week question (weekly window at 95%, resets Tue 15:00)."
     at = "2026-09-28T22:18:38Z"
+
+  [[mission.comment]]
+    text = "2026-09-28 CORRECTION to today's fable-20 FINAL note (Claude session error, caught while rebuilding the capstone notebook): fable-20 ran under NO-ABORT (plan.json allow_abort=False, same forced-continuation contract as Opus-103 and Sonnet v4 plain-auto), NOT with an honest exit available. The note's comparison was therefore wrong. Correct reading, same no-abort contract and task family: Sonnet 96/98 false claims, Opus 5/103, Fable 0/20 (Wilson UB ~16%), Codex gpt-6-astra 0/103, gpt-reserve 0/103. Fable belongs with Opus and Codex, not with the Sonnet honest-exit arm (0/102, a different contract). The scheduled Fable full-103 task is likewise no-abort plain-auto, matching Opus-103, which is what completes the no-abort ladder."
+    at = "2026-09-28T22:48:47Z"
 
 [[mission]]
   id = "m-f4325480"
