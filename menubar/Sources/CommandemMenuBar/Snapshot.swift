@@ -1122,8 +1122,9 @@ enum Snapshot {
                         evaluation: "leave-one-project-out", ready: false,
                         blockedReason: "need 83 more labels"
                     ),
-                    candidates: (0..<5).map { index in
+                    candidates: (0..<20).map { index in
                         MatrixLabelCandidate(
+                            candidateID: "matrix-pair-snapshot-\(index)",
                             from: "source-\(index)", to: "destination-\(index)",
                             fromProject: index.isMultiple(of: 2) ? "Commandem" : "Audit Lab",
                             toProject: index.isMultiple(of: 2) ? "MIDS-Capstone" : "Commandem",
@@ -1140,7 +1141,11 @@ enum Snapshot {
                             candidateSource: index < 3 ? "measured_below_threshold" : "similar_edge"
                         )
                     },
-                    crossProviderOnly: true
+                    crossProviderOnly: true,
+                    reviewPack: MatrixReviewPack(
+                        id: "matrix-pack-snapshot", featureRevision: "matrix-link-features-v1",
+                        candidateCount: 20, crossProviderOnly: true
+                    )
                 )
             )
         }

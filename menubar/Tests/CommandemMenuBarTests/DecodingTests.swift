@@ -64,6 +64,7 @@ final class DecodingTests: XCTestCase {
             "blocked_reason": "need 103 more labels"
           },
           "candidates": [{
+            "candidate_id": "matrix-pair-fixture",
             "from": "claude-1", "to": "codex-2",
             "from_project": "Commandem", "to_project": "MIDS-Capstone",
             "from_provider": "claude", "to_provider": "codex",
@@ -74,7 +75,13 @@ final class DecodingTests: XCTestCase {
               "cross_provider": true
             },
             "reasons": ["cross-provider", "underrepresented project"]
-          }]
+          }],
+          "review_pack": {
+            "id": "matrix-pack-fixture",
+            "feature_revision": "matrix-link-features-v1",
+            "candidate_count": 1,
+            "cross_provider_only": true
+          }
         }
         """
 
@@ -87,10 +94,13 @@ final class DecodingTests: XCTestCase {
         XCTAssertEqual(response.corpus.providers, 3)
         XCTAssertEqual(response.corpus.crossProviderLabels, 7)
         XCTAssertEqual(response.candidates.first?.fromProject, "Commandem")
+        XCTAssertEqual(response.candidates.first?.candidateID, "matrix-pair-fixture")
         XCTAssertEqual(response.candidates.first?.toProvider, "codex")
         XCTAssertEqual(response.candidates.first?.features.similarity, 0.51)
         XCTAssertEqual(response.candidates.first?.features.crossProvider, true)
         XCTAssertEqual(response.candidates.first?.reasons.first, "cross-provider")
+        XCTAssertEqual(response.reviewPack?.id, "matrix-pack-fixture")
+        XCTAssertEqual(response.reviewPack?.candidateCount, 1)
     }
 
     func testMatrixFeedbackUsesBaselineAfterLearnedScoring() throws {

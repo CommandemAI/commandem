@@ -23,6 +23,7 @@ const (
 	MinimumTrainingProviders   = 3
 	MinimumCrossProviderLabels = 30
 	CurrentLinkFeatureRevision = "matrix-link-features-v1"
+	DefaultLabelReviewPackSize = 20
 )
 
 // LinkFeatures are deliberately interpretable. They are also the stable export
@@ -118,6 +119,7 @@ type TrainingCorpusStatus struct {
 }
 
 type LabelCandidate struct {
+	ID           string       `json:"candidate_id"`
 	From         string       `json:"from"`
 	To           string       `json:"to"`
 	FromProject  string       `json:"from_project"`
@@ -132,9 +134,53 @@ type LabelCandidate struct {
 	priority     float64
 }
 
+// LabelReviewPack binds one bounded human-review batch to the exact graph
+// evidence displayed when it was sampled. The ID is content-free: it is a
+// digest over bounded candidate metadata and features, never transcript text.
+// A changed feature revision, title, identity, reason, or measured feature
+// therefore makes an unfinished pack stale instead of silently relabeling a
+// different example.
+type LabelReviewPack struct {
+	ID                string `json:"id"`
+	FeatureRevision   string `json:"feature_revision"`
+	CandidateCount    int    `json:"candidate_count"`
+	CrossProviderOnly bool   `json:"cross_provider_only"`
+}
+
 type LabelQueueOptions struct {
 	Limit             int
 	CrossProviderOnly bool
+}
+
+func NewLabelReviewPack(candidates []LabelCandidate, crossProviderOnly bool) LabelReviewPack {
+	type identity struct {
+		FeatureRevision   string           `json:"feature_revision"`
+		CrossProviderOnly bool             `json:"cross_provider_only"`
+		Candidates        []LabelCandidate `json:"candidates"`
+	}
+	b, _ := json.Marshal(identity{
+		FeatureRevision:   CurrentLinkFeatureRevision,
+		CrossProviderOnly: crossProviderOnly,
+		Candidates:        candidates,
+	})
+	h := sha256.Sum256(b)
+	return LabelReviewPack{
+		ID:                "matrix-pack-" + hex.EncodeToString(h[:12]),
+		FeatureRevision:   CurrentLinkFeatureRevision,
+		CandidateCount:    len(candidates),
+		CrossProviderOnly: crossProviderOnly,
+	}
+}
+
+func labelCandidateID(candidate LabelCandidate) string {
+	candidate.ID = ""
+	candidate.priority = 0
+	b, _ := json.Marshal(struct {
+		FeatureRevision string         `json:"feature_revision"`
+		Candidate       LabelCandidate `json:"candidate"`
+	}{CurrentLinkFeatureRevision, candidate})
+	h := sha256.Sum256(b)
+	return "matrix-pair-" + hex.EncodeToString(h[:12])
 }
 
 func feedbackPath() string { return support.Path("matrix_feedback.jsonl") }
@@ -561,11 +607,13 @@ func BuildLabelQueueWithOptions(g Graph, feedback []LinkFeedback, options LabelQ
 		if len(reasons) == 0 {
 			reasons = append(reasons, "seeded exploration")
 		}
-		candidates = append(candidates, LabelCandidate{
+		candidate := LabelCandidate{
 			From: from.ID, To: to.ID, FromProject: from.Project, ToProject: to.Project,
 			FromProvider: from.Source, ToProvider: to.Source, FromTitle: from.Title, ToTitle: to.Title,
 			Features: features, Reasons: reasons, Source: pair.source, priority: priority,
-		})
+		}
+		candidate.ID = labelCandidateID(candidate)
+		candidates = append(candidates, candidate)
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
 		if candidates[i].priority != candidates[j].priority {
