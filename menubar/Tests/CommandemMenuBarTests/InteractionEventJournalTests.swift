@@ -72,4 +72,18 @@ final class InteractionEventJournalTests: XCTestCase {
         XCTAssertEqual(decoded.replay_count, 12)
         XCTAssertEqual(decoded.kept_count, 150)
     }
+
+    func testAppendPrunesRowsOutsideThirtyDayRetention() throws {
+        let old = InteractionEventRecord(eventID: "old", stage: "submitted",
+            observedAt: Date().addingTimeInterval(-31 * 24 * 60 * 60))
+        try XCTUnwrap(old.line()).appending("\n").write(to: InteractionEventJournal.url,
+            atomically: true, encoding: .utf8)
+        InteractionEventJournal.append(
+            InteractionEventRecord(eventID: "recent", stage: "submitted"),
+            incognito: false)
+        InteractionEventJournal.flushForTesting()
+        let text = try String(contentsOf: InteractionEventJournal.url, encoding: .utf8)
+        XCTAssertFalse(text.contains(#""event_id":"old""#))
+        XCTAssertTrue(text.contains(#""event_id":"recent""#))
+    }
 }
