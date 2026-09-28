@@ -111,6 +111,14 @@ func TestBuildPlanBlocksAmbiguousLegacyAndExistingIdentity(t *testing.T) {
 			missions: []registry.Mission{{Title: "A", Status: "now", Issue: 7}},
 			want:     "no durable id",
 		},
+		{
+			name: "duplicate durable id",
+			missions: []registry.Mission{
+				{Id: "m-a", Title: "A", Status: "now", Issue: 7},
+				{Id: "m-a", Title: "B", Status: "now", Issue: 8},
+			},
+			want: "appears more than once",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -122,6 +130,16 @@ func TestBuildPlanBlocksAmbiguousLegacyAndExistingIdentity(t *testing.T) {
 				t.Fatalf("plan = %+v, want conflict containing %q", plan, tc.want)
 			}
 		})
+	}
+}
+
+func TestBuildPlanRejectsExistingBindingWithoutRemoteIdentity(t *testing.T) {
+	_, err := BuildPlan("Commandem", "owner/repo", nil, []ExistingBinding{{
+		BindingID: "broken",
+		Source:    planningsync.ObjectRef{Project: "Commandem", Kind: planningsync.KindMission, ID: "m-a"},
+	}})
+	if err == nil || !strings.Contains(err.Error(), "incomplete remote identity") {
+		t.Fatalf("error = %v", err)
 	}
 }
 
