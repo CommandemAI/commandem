@@ -6,9 +6,11 @@ package planningsync
 
 import (
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strings"
 )
@@ -83,6 +85,17 @@ const (
 	OperationTransition Operation = "transition"
 )
 
+// ProjectionMode states how a canonical object is represented remotely. A
+// managed block is an adapter-owned region inside a parent field (for example,
+// a checklist in an issue body), not an independent remote object.
+type ProjectionMode string
+
+const (
+	ProjectionObject       ProjectionMode = "object"
+	ProjectionProperty     ProjectionMode = "property"
+	ProjectionManagedBlock ProjectionMode = "managed_block"
+)
+
 // ObjectRef is a durable local planning identity. ID is never a title or a
 // display position.
 type ObjectRef struct {
@@ -122,6 +135,7 @@ type ConnectionRef struct {
 // RemoteKinds and remote field/relation names are provider vocabulary.
 type KindCapability struct {
 	RemoteKinds       []string            `json:"remote_kinds"`
+	ProjectionModes   []ProjectionMode    `json:"projection_modes"`
 	Operations        []Operation         `json:"operations"`
 	WritableFields    []string            `json:"writable_fields"`
 	WritableRelations []string            `json:"writable_relations,omitempty"`
@@ -136,12 +150,14 @@ type Capabilities struct {
 }
 
 // KindMapping maps canonical fields and relations to one advertised provider
-// object kind. Value coercion tables are intentionally a later contract slice.
+// representation. Value mappings make every coercion explicit in the preview.
 type KindMapping struct {
-	RemoteKind    string                      `json:"remote_kind"`
-	Fields        map[Field]string            `json:"fields,omitempty"`
-	Relations     map[RelationKind]string     `json:"relations,omitempty"`
-	ValueMappings map[Field]map[string]string `json:"value_mappings,omitempty"`
+	RemoteKind     string                      `json:"remote_kind"`
+	ProjectionMode ProjectionMode              `json:"projection_mode"`
+	ContainerField string                      `json:"container_field,omitempty"`
+	Fields         map[Field]string            `json:"fields,omitempty"`
+	Relations      map[RelationKind]string     `json:"relations,omitempty"`
+	ValueMappings  map[Field]map[string]string `json:"value_mappings,omitempty"`
 }
 
 // MappingProfile is versioned so an approval or receipt can name the exact
@@ -214,6 +230,9 @@ type Preview struct {
 	SourceRevision  string          `json:"source_revision"`
 	Operation       Operation       `json:"operation"`
 	RemoteKind      string          `json:"remote_kind"`
+	ProjectionMode  ProjectionMode  `json:"projection_mode"`
+	Container       *ObjectRef      `json:"container,omitempty"`
+	ContainerField  string          `json:"container_field,omitempty"`
 	RemoteContainer string          `json:"remote_container"`
 	Direction       Direction       `json:"direction"`
 	Authority       AuthorityMode   `json:"authority"`
@@ -248,6 +267,9 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	if binding.Direction == DirectionImport {
 		return Preview{}, fmt.Errorf("binding %q is import-only; outbound %q is refused", binding.ID, operation)
 	}
+	if binding.Authority == AuthorityExternalPrimary {
+		return Preview{}, fmt.Errorf("binding %q is external-primary; direct outbound %q is refused", binding.ID, operation)
+	}
 
 	mapping, ok := binding.Mapping.Kinds[source.Ref.Kind]
 	if !ok {
@@ -260,6 +282,15 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	if !containsString(capability.RemoteKinds, mapping.RemoteKind) {
 		return Preview{}, fmt.Errorf("remote kind %q is not advertised for %s", mapping.RemoteKind, source.Ref.Kind)
 	}
+	if !containsProjectionMode(capability.ProjectionModes, mapping.ProjectionMode) {
+		return Preview{}, fmt.Errorf("projection mode %q is not advertised for %s as %q", mapping.ProjectionMode, source.Ref.Kind, mapping.RemoteKind)
+	}
+	if mapping.ProjectionMode != ProjectionObject && source.Parent == nil {
+		return Preview{}, fmt.Errorf("projection mode %q requires a parent container", mapping.ProjectionMode)
+	}
+	if mapping.ProjectionMode != ProjectionObject && !containsString(capability.WritableFields, mapping.ContainerField) {
+		return Preview{}, fmt.Errorf("container field %q is not advertised as writable for %s", mapping.ContainerField, source.Ref.Kind)
+	}
 	if !containsOperation(capability.Operations, operation) {
 		return Preview{}, fmt.Errorf("operation %q is not advertised for %s as %q", operation, source.Ref.Kind, mapping.RemoteKind)
 	}
@@ -271,6 +302,8 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 		SourceRevision:  source.Revision,
 		Operation:       operation,
 		RemoteKind:      mapping.RemoteKind,
+		ProjectionMode:  mapping.ProjectionMode,
+		ContainerField:  mapping.ContainerField,
 		RemoteContainer: binding.RemoteContainer,
 		Direction:       binding.Direction,
 		Authority:       binding.Authority,
@@ -279,6 +312,10 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 		Relations:       []RelationWrite{},
 		Coercions:       []Coercion{},
 		Losses:          []Loss{},
+	}
+	if mapping.ProjectionMode != ProjectionObject {
+		container := *source.Parent
+		preview.Container = &container
 	}
 
 	required := requiredFieldSet(binding.Mapping.RequiredFields[source.Ref.Kind])
@@ -293,7 +330,7 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	}
 
 	fields := populatedFields(source.Fields)
-	if source.Parent != nil {
+	if source.Parent != nil && mapping.ProjectionMode == ProjectionObject {
 		fields = append(fields, FieldParent)
 		sortFields(fields)
 	}
@@ -364,6 +401,30 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	return preview, nil
 }
 
+// VerifyApprovalDigest proves that an approval names the exact preview that is
+// about to be consumed. It deliberately has no replay store: durable approval
+// consumption and duplicate-event suppression belong to Mission 609's shared
+// synchronization substrate.
+func VerifyApprovalDigest(preview Preview, approvedDigest string) error {
+	if preview.Blocked {
+		return fmt.Errorf("planning preview is blocked by %d loss(es)", len(preview.Losses))
+	}
+	want, err := previewDigest(preview)
+	if err != nil {
+		return err
+	}
+	if !validDigest(want) || !validDigest(preview.Digest) || !validDigest(approvedDigest) {
+		return fmt.Errorf("planning approval digest is malformed")
+	}
+	if subtle.ConstantTimeCompare([]byte(want), []byte(preview.Digest)) != 1 {
+		return fmt.Errorf("planning preview changed after its digest was computed")
+	}
+	if subtle.ConstantTimeCompare([]byte(want), []byte(approvedDigest)) != 1 {
+		return fmt.Errorf("planning approval does not match this preview")
+	}
+	return nil
+}
+
 // ValidateBinding checks provider-neutral binding invariants without requiring
 // network access or adapter code.
 func ValidateBinding(binding Binding) error {
@@ -375,6 +436,9 @@ func ValidateBinding(binding Binding) error {
 	}
 	if strings.TrimSpace(binding.Connection.Account) == "" {
 		return fmt.Errorf("connection account is required")
+	}
+	if err := validateEndpoint(binding.Connection.Endpoint); err != nil {
+		return err
 	}
 	if strings.TrimSpace(binding.LocalProject) == "" {
 		return fmt.Errorf("local project is required")
@@ -401,8 +465,20 @@ func ValidateBinding(binding Binding) error {
 		if strings.TrimSpace(mapping.RemoteKind) == "" {
 			return fmt.Errorf("mapping for %s requires a remote kind", kind)
 		}
+		if !validProjectionMode(mapping.ProjectionMode) {
+			return fmt.Errorf("mapping for %s contains invalid projection mode %q", kind, mapping.ProjectionMode)
+		}
+		if mapping.ProjectionMode == ProjectionObject && strings.TrimSpace(mapping.ContainerField) != "" {
+			return fmt.Errorf("object mapping for %s must not declare a container field", kind)
+		}
+		if mapping.ProjectionMode != ProjectionObject && strings.TrimSpace(mapping.ContainerField) == "" {
+			return fmt.Errorf("%s mapping for %s requires a container field", mapping.ProjectionMode, kind)
+		}
 		seenRemoteFields := make(map[string]Field, len(mapping.Fields))
 		for field, remoteField := range mapping.Fields {
+			if !validField(field) {
+				return fmt.Errorf("mapping for %s contains invalid field %q", kind, field)
+			}
 			remoteField = strings.TrimSpace(remoteField)
 			if remoteField == "" {
 				continue
@@ -413,6 +489,9 @@ func ValidateBinding(binding Binding) error {
 			seenRemoteFields[remoteField] = field
 		}
 		for field, values := range mapping.ValueMappings {
+			if !validField(field) {
+				return fmt.Errorf("value mapping for %s contains invalid field %q", kind, field)
+			}
 			if strings.TrimSpace(mapping.Fields[field]) == "" {
 				return fmt.Errorf("value mapping for %s.%s requires a remote field mapping", kind, field)
 			}
@@ -421,6 +500,17 @@ func ValidateBinding(binding Binding) error {
 					return fmt.Errorf("value mapping for %s.%s contains an empty local or remote value", kind, field)
 				}
 			}
+		}
+		if err := validateRequiredFields(kind, binding.Mapping.RequiredFields[kind]); err != nil {
+			return err
+		}
+	}
+	for kind, fields := range binding.Mapping.RequiredFields {
+		if _, exists := binding.Mapping.Kinds[kind]; !exists {
+			return fmt.Errorf("required fields name unmapped kind %q", kind)
+		}
+		if err := validateRequiredFields(kind, fields); err != nil {
+			return err
 		}
 	}
 	return nil
@@ -444,6 +534,19 @@ func ValidateCapabilities(caps Capabilities) error {
 		}
 		if len(capability.RemoteKinds) == 0 {
 			return fmt.Errorf("%s capability advertises no remote kinds", kind)
+		}
+		seenProjectionModes := make(map[ProjectionMode]bool, len(capability.ProjectionModes))
+		for _, mode := range capability.ProjectionModes {
+			if !validProjectionMode(mode) {
+				return fmt.Errorf("%s capability contains invalid projection mode %q", kind, mode)
+			}
+			if seenProjectionModes[mode] {
+				return fmt.Errorf("%s capability contains duplicate projection mode %q", kind, mode)
+			}
+			seenProjectionModes[mode] = true
+		}
+		if len(capability.ProjectionModes) == 0 {
+			return fmt.Errorf("%s capability advertises no projection modes", kind)
 		}
 		seenOperations := make(map[Operation]bool, len(capability.Operations))
 		for _, operation := range capability.Operations {
@@ -492,6 +595,11 @@ func validateSource(source PlanningObject) error {
 	if _, exists := source.Fields[FieldDependencies]; exists {
 		return fmt.Errorf("source dependencies must use Relations, not the ordinary fields map")
 	}
+	for field := range source.Fields {
+		if !validField(field) {
+			return fmt.Errorf("source contains invalid field %q", field)
+		}
+	}
 	if source.Parent != nil {
 		if strings.TrimSpace(source.Parent.ID) == "" || !validKind(source.Parent.Kind) {
 			return fmt.Errorf("source parent must have a durable id and valid kind")
@@ -500,6 +608,7 @@ func validateSource(source PlanningObject) error {
 			return fmt.Errorf("source parent project %q does not match source project %q", source.Parent.Project, source.Ref.Project)
 		}
 	}
+	seenRelations := make(map[string]bool, len(source.Relations))
 	for _, relation := range source.Relations {
 		if !validRelation(relation.Kind) {
 			return fmt.Errorf("invalid relation kind %q", relation.Kind)
@@ -507,6 +616,14 @@ func validateSource(source PlanningObject) error {
 		if strings.TrimSpace(relation.Target.Project) == "" || strings.TrimSpace(relation.Target.ID) == "" || !validKind(relation.Target.Kind) {
 			return fmt.Errorf("relation %q has an invalid target", relation.Kind)
 		}
+		if relation.Target == source.Ref {
+			return fmt.Errorf("relation %q creates a self-cycle for %s", relation.Kind, source.Ref.ID)
+		}
+		key := string(relation.Kind) + "\x00" + relation.Target.Project + "\x00" + string(relation.Target.Kind) + "\x00" + relation.Target.ID
+		if seenRelations[key] {
+			return fmt.Errorf("duplicate relation %q to %s", relation.Kind, relation.Target.ID)
+		}
+		seenRelations[key] = true
 	}
 	return nil
 }
@@ -527,6 +644,46 @@ func previewDigest(preview Preview) (string, error) {
 	}
 	sum := sha256.Sum256(raw)
 	return "sha256:" + hex.EncodeToString(sum[:]), nil
+}
+
+func validDigest(digest string) bool {
+	if len(digest) != len("sha256:")+sha256.Size*2 || !strings.HasPrefix(digest, "sha256:") {
+		return false
+	}
+	_, err := hex.DecodeString(strings.TrimPrefix(digest, "sha256:"))
+	return err == nil
+}
+
+func validateEndpoint(endpoint string) error {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return nil
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("connection endpoint is invalid")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("connection endpoint must not contain credentials, query, or fragment")
+	}
+	if parsed.Scheme != "" && parsed.Host == "" {
+		return fmt.Errorf("connection endpoint with scheme %q requires a host", parsed.Scheme)
+	}
+	return nil
+}
+
+func validateRequiredFields(kind ObjectKind, fields []Field) error {
+	seen := make(map[Field]bool, len(fields))
+	for _, field := range fields {
+		if !validField(field) {
+			return fmt.Errorf("required fields for %s contain invalid field %q", kind, field)
+		}
+		if seen[field] {
+			return fmt.Errorf("required fields for %s contain duplicate field %q", kind, field)
+		}
+		seen[field] = true
+	}
+	return nil
 }
 
 func populatedFields(fields map[Field]string) []Field {
@@ -606,6 +763,15 @@ func containsOperation(values []Operation, want Operation) bool {
 	return false
 }
 
+func containsProjectionMode(values []ProjectionMode, want ProjectionMode) bool {
+	for _, value := range values {
+		if value == want {
+			return true
+		}
+	}
+	return false
+}
+
 func uniqueNonEmpty(label string, values []string) error {
 	seen := make(map[string]bool, len(values))
 	for _, value := range values {
@@ -629,6 +795,11 @@ func validKind(kind ObjectKind) bool {
 	}
 }
 
+func validField(field Field) bool {
+	_, ok := fieldRank[field]
+	return ok
+}
+
 func validRelation(kind RelationKind) bool {
 	switch kind {
 	case RelationDependsOn, RelationBlocks, RelationRelated:
@@ -641,6 +812,15 @@ func validRelation(kind RelationKind) bool {
 func validOperation(operation Operation) bool {
 	switch operation {
 	case OperationCreate, OperationUpdate, OperationArchive, OperationDelete, OperationTransition:
+		return true
+	default:
+		return false
+	}
+}
+
+func validProjectionMode(mode ProjectionMode) bool {
+	switch mode {
+	case ProjectionObject, ProjectionProperty, ProjectionManagedBlock:
 		return true
 	default:
 		return false
