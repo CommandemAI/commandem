@@ -20,7 +20,7 @@ final class MobileReviewModelTests: XCTestCase {
     private var approval: RemoteApproval {
         RemoteApproval(id: "a1", project: "Commandem", tool: "Bash",
                        preview: "go test ./...", diff: nil, pattern: "go test",
-                       kind: "ask", createdAt: Date())
+                       kind: "ask", runID: nil, createdAt: Date())
     }
 
     private var plan: RemoteInboxItem {

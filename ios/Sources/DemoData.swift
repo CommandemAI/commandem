@@ -175,7 +175,7 @@ extension DemoData {
     static var approvals: [RemoteApproval] {
         [RemoteApproval(
             id: "demo-approval", project: "commandem", tool: "Bash",
-            preview: "go test ./...", diff: nil, pattern: "go test", kind: "ask",
+            preview: "go test ./...", diff: nil, pattern: "go test", kind: "ask", runID: nil,
             createdAt: Date().addingTimeInterval(-45))]
     }
 
