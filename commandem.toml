@@ -9951,7 +9951,7 @@ unit_kind = "task"
   id = "m-8feb9153"
   design = "docs/design-616-planning-sync-connections.md"
   title = "Map Campaigns and Missions to GitHub planning objects"
-  status = "next"
+  status = "now"
   note = "Replace the GitHub-only special case with a Planning Sync adapter while preserving the proven Mission-to-Issue flow. Add explicit Campaign mappings to Milestones and/or Projects, field-level previews, stable remote identities, private-repository support, comments through the collaboration capability, and a lossless migration from existing issue links and sync stamps."
   campaign = "Make planning portable through Connections"
   issue = 0
@@ -9980,6 +9980,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
+
+  [[mission.comment]]
+    text = "2026-09-28 Task 1 migration-store seam (partial; commit ec089f6e). Trigger: the pure githublegacy planner could preserve legacy identities but had no atomic path into the shared schema-v4 store. Evidence: focused adversarial tests reproduce duplicate-issue, source, account, and stamp drift hazards. Mechanism: a read/check/write split could race or overwrite an existing binding. Change: added a store-locked exact-import transaction and githublegacy ApplyPlan; each binding retains the resolved repository plus issue id, sync hash/time, task-bearing Mission fingerprint, non-secret account/Profile credential reference, reconcile bit, and explicit commandem_app_wins policy. Effect: exact replay is byte-identical; duplicate remote/source ownership, opaque prior GitHub state, and account/stamp drift fail the entire batch with zero partial bindings; no GitHub write occurs. Verification: focused githublegacy/collabsync tests, full go test ./... (including e2e), explicit test/e2e, race on collabsync+planningsync, go vet ./..., and Linux amd64 build all pass. Confidence: local migration application is proven; Task 1 remains open because live opt-in private-repository auth and no-duplicate/no-loss round-trip evidence is deliberately not claimed."
+    at = "2026-09-28T05:57:14Z"
 
 [[mission]]
   id = "m-afb52f79"
