@@ -111,7 +111,7 @@ struct ApprovalsView: View {
             defer { resolving.remove(approval.id) }
             do {
                 let accepted = try await api.approvalDecision(
-                    id: approval.id, decision: decision, scope: scope)
+                    id: approval.id, decision: decision, scope: scope, runID: approval.runID)
                 if api.demo { resolvedDemo.insert(approval.id) }
                 else { reviews.removeApproval(id: approval.id) }
                 decisionReceipt = accepted == "deny"

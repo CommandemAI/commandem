@@ -26,8 +26,10 @@ final class ReachabilityModel: ObservableObject {
 
     func refresh(_ api: CommandemAPI) async {
         if case .unknown = state { state = .checking }
+        let previous = state
         let s = await api.checkReachability()
         state = s
+        await api.recordReachabilityTransition(from: previous, to: s)
         if s.isReachable { lastReachable = Date() }
     }
 }
