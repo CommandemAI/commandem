@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sort"
@@ -9,31 +10,58 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/checks"
+	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/providerparity"
+	"github.com/Scarcrux/commandem/internal/providertrace"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sessiontrace"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sources/codex"
+	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
-// cmdTrace reconstructs what an agent actually DID in a session: the prompts you
-// sent and every tool it ran (key arg, error status, latency), recovered from
-// the on-disk transcript. The power-user "trace/replay" inspector, native to
-// commandem's session history.
-//
-//   - `trace <project>`              timeline of the latest session
-//   - `trace <project> --session ID` a specific session (id prefix ok)
-//   - `trace <project> --stats`      tool histogram across ALL the project's
-//     sessions (the queryable interaction log)
-//   - `-n N` tail the last N events (default 40); `--all` shows everything.
+type traceCandidate struct {
+	id        string
+	title     string
+	path      string
+	truncated bool
+}
+
+// cmdTrace reconstructs a provider-owned session through an explicit
+// provider + Profile identity. A native session id is resolved only inside
+// that selected owner; it is never searched across accounts and relabeled.
 func cmdTrace(cmd *cobra.Command, args []string) int {
 	sessionID, _ := cmd.Flags().GetString("session")
 	stats, _ := cmd.Flags().GetBool("stats")
 	all, _ := cmd.Flags().GetBool("all")
 	n, _ := cmd.Flags().GetInt("limit")
 	jsonOut, _ := cmd.Flags().GetBool("json")
+	agent, _ := cmd.Flags().GetString("agent")
+	account, _ := cmd.Flags().GetString("account")
+	agent = strings.ToLower(strings.TrimSpace(agent))
+	if agent == "" {
+		agent = "claude"
+	}
 
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem trace` requires a single project pattern.")
+		return 2
+	}
+	if agent != "claude" && agent != "codex" && agent != "gemini" && agent != "local" {
+		fmt.Fprintln(os.Stderr, "commandem: trace --agent must be claude, codex, gemini, or local")
+		return 2
+	}
+	profile, profileHome, err := resolveTraceProfile(agent, account)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	identity := providerparity.Identity{Provider: agent, Profile: profile}
+	if stats && agent != "claude" {
+		fmt.Fprintf(os.Stderr, "commandem: tool-frequency stats are unavailable for %s traces; message Trace remains available without --stats.\n", agent)
 		return 2
 	}
 
@@ -47,55 +75,240 @@ func cmdTrace(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	sessions, err := claude.Sessions(cfg.WorkingDir)
+
+	if agent == "claude" {
+		return traceClaude(*cfg, identity, profileHome, sessionID, stats, all, n, jsonOut)
+	}
+	trace, err := traceConversation(*cfg, identity, profileHome, sessionID)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, err)
+		return reportTraceReadError(cfg.Name, identity, sessionID, err)
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"project": cfg.Name, "trace": trace})
+	}
+	printProviderTrace(cfg.Name, trace, all, n)
+	return 0
+}
+
+// resolveTraceProfile deliberately uses storage Profiles rather than the
+// process's active runtime home. If Commandem itself is running under a named
+// CODEX_HOME, --account default must still mean the physical default archive.
+func resolveTraceProfile(agent, requested string) (name, home string, err error) {
+	requested = strings.TrimSpace(requested)
+	if requested == "" {
+		requested = agentaccount.DefaultName
+	}
+	if agent == "local" {
+		if !strings.EqualFold(requested, agentaccount.DefaultName) {
+			return "", "", fmt.Errorf("--account is unavailable with --agent local")
+		}
+		return agentaccount.DefaultName, "", nil
+	}
+	profiles, err := agentaccount.StorageProfiles(agent)
+	if err != nil {
+		return "", "", err
+	}
+	for _, profile := range profiles {
+		if strings.EqualFold(profile.Name, requested) {
+			return profile.Name, profile.Home, nil
+		}
+	}
+	return "", "", fmt.Errorf("%s account %q not found", agent, requested)
+}
+
+func traceClaude(cfg registry.ProjectConfig, identity providerparity.Identity, home, sessionID string, stats, all bool, n int, jsonOut bool) int {
+	sessions, err := claude.SessionsAt(home, cfg.WorkingDir)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: reading %s@%s sessions for %s: %v\n", identity.Provider, identity.Profile, cfg.Name, err)
 		return 1
 	}
 	if len(sessions) == 0 {
-		fmt.Printf("No Claude sessions for %s (%s).\n", cfg.Name, cfg.WorkingDir)
+		fmt.Printf("No %s sessions for %s under Profile %s.\n", identity.Provider, cfg.Name, identity.Profile)
 		return 0
 	}
-
-	// Project-wide stats: aggregate every session's tool histogram.
 	if stats && sessionID == "" {
 		return traceProjectStats(cfg.Name, sessions, jsonOut)
 	}
-
-	// Single session: latest by default, else the id-prefix match.
-	target := sessions[0]
-	if sessionID != "" {
-		matches := 0
-		for _, s := range sessions {
-			if s.ID == sessionID || strings.HasPrefix(s.ID, sessionID) {
-				target = s
-				matches++
-				if s.ID == sessionID {
-					matches = 1 // exact wins outright
-					break
-				}
-			}
-		}
-		if matches == 0 {
-			fmt.Fprintf(os.Stderr, "commandem: no session %q for %s.\n", sessionID, cfg.Name)
-			return 1
-		}
-		if matches > 1 {
-			fmt.Fprintf(os.Stderr, "commandem: session prefix %q is ambiguous for %s.\n", sessionID, cfg.Name)
-			return 1
-		}
+	candidates := make([]traceCandidate, 0, len(sessions))
+	byID := make(map[string]claude.Session, len(sessions))
+	for _, session := range sessions {
+		candidates = append(candidates, traceCandidate{id: session.ID, title: session.Title, path: session.Path})
+		byID[session.ID] = session
 	}
-
-	tr, err := sessiontrace.Parse(target.Path, target.ID)
+	target, err := selectTraceCandidate(candidates, sessionID)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: parsing session: %v\n", err)
+		return reportTraceReadError(cfg.Name, identity, sessionID, err)
+	}
+	source, err := sessiontrace.Parse(target.path, target.id)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: parsing %s@%s session %s: %v\n", identity.Provider, identity.Profile, target.id, err)
 		return 1
 	}
-	if jsonOut {
-		return emitJSON(map[string]any{"project": cfg.Name, "trace": tr})
+	if stats {
+		if jsonOut {
+			return emitJSON(map[string]any{"project": cfg.Name, "identity": identity, "trace": source})
+		}
+		printTrace(cfg.Name, source, true, all, n)
+		return 0
 	}
-	printTrace(cfg.Name, tr, stats, all, n)
+	trace, err := providertrace.FromClaude(identity, source)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if trace.Title == "" {
+		trace.Title = byID[target.id].Title
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{"project": cfg.Name, "trace": trace})
+	}
+	printProviderTrace(cfg.Name, trace, all, n)
 	return 0
+}
+
+func traceConversation(cfg registry.ProjectConfig, identity providerparity.Identity, home, sessionID string) (providertrace.Trace, error) {
+	var candidates []traceCandidate
+	switch identity.Provider {
+	case "codex":
+		sessions, err := codex.ListSessionsAt(home, cfg.WorkingDir)
+		if err != nil {
+			return providertrace.Trace{}, err
+		}
+		for _, session := range sessions {
+			candidates = append(candidates, traceCandidate{id: session.ID, title: session.Title, path: session.Path, truncated: session.MessagesTruncated})
+		}
+	case "gemini":
+		sessions, err := gemini.ListSessionsAt(home, cfg.WorkingDir)
+		if err != nil {
+			return providertrace.Trace{}, err
+		}
+		for _, session := range sessions {
+			candidates = append(candidates, traceCandidate{id: session.ID, title: session.Title, path: session.Path, truncated: session.MessagesTruncated})
+		}
+	case "local":
+		sessions, err := localchat.ListSessionInfo(cfg.WorkingDir)
+		if err != nil {
+			return providertrace.Trace{}, err
+		}
+		for _, session := range sessions {
+			candidates = append(candidates, traceCandidate{id: session.ID, title: session.Title, path: session.Path, truncated: session.MessagesTruncated})
+		}
+	default:
+		return providertrace.Trace{}, fmt.Errorf("unsupported trace provider %q", identity.Provider)
+	}
+	if len(candidates) == 0 {
+		return providertrace.Trace{}, errNoTraceSessions
+	}
+	target, err := selectTraceCandidate(candidates, sessionID)
+	if err != nil {
+		return providertrace.Trace{}, err
+	}
+	conversation := sessiongraph.ConvSession{ID: target.id, Source: identity.Provider, Title: target.title}
+	switch identity.Provider {
+	case "codex":
+		var ok bool
+		conversation, ok = codex.ReadConversation(target.path)
+		if !ok || conversation.ID != target.id {
+			return providertrace.Trace{}, errors.New("selected Codex transcript no longer matches its indexed session identity")
+		}
+	case "gemini":
+		var ok bool
+		conversation, ok = gemini.ReadConversation(target.path)
+		if !ok || conversation.ID != target.id {
+			return providertrace.Trace{}, errors.New("selected Gemini transcript no longer matches its indexed session identity")
+		}
+	case "local":
+		history, readErr := localchat.ReadHistory(cfg.WorkingDir, target.id)
+		if readErr != nil {
+			return providertrace.Trace{}, readErr
+		}
+		target.truncated = target.truncated || history.Truncated
+		for _, message := range history.Messages {
+			timestamp, _ := time.Parse(time.RFC3339Nano, message.TS)
+			conversation.Turns = append(conversation.Turns, sessiongraph.ConvTurn{Role: message.Role, Text: message.Text, TS: timestamp})
+		}
+	}
+	return providertrace.FromConversation(identity, conversation, target.truncated)
+}
+
+var errNoTraceSessions = errors.New("no sessions in selected provider Profile")
+
+func selectTraceCandidate(candidates []traceCandidate, requested string) (traceCandidate, error) {
+	if len(candidates) == 0 {
+		return traceCandidate{}, errNoTraceSessions
+	}
+	if strings.TrimSpace(requested) == "" {
+		return candidates[0], nil
+	}
+	var matches []traceCandidate
+	for _, candidate := range candidates {
+		if candidate.id == requested {
+			return candidate, nil
+		}
+		if strings.HasPrefix(candidate.id, requested) {
+			matches = append(matches, candidate)
+		}
+	}
+	if len(matches) == 0 {
+		return traceCandidate{}, fmt.Errorf("session %q not found in selected provider Profile", requested)
+	}
+	if len(matches) > 1 {
+		return traceCandidate{}, fmt.Errorf("session prefix %q is ambiguous in selected provider Profile", requested)
+	}
+	return matches[0], nil
+}
+
+func reportTraceReadError(project string, identity providerparity.Identity, requested string, err error) int {
+	if errors.Is(err, errNoTraceSessions) {
+		fmt.Printf("No %s sessions for %s under Profile %s.\n", identity.Provider, project, identity.Profile)
+		return 0
+	}
+	label := requested
+	if label == "" {
+		label = "latest"
+	}
+	fmt.Fprintf(os.Stderr, "commandem: trace %s@%s session %s for %s: %v\n", identity.Provider, identity.Profile, label, project, err)
+	return 1
+}
+
+func printProviderTrace(project string, trace providertrace.Trace, all bool, n int) {
+	title := trace.Title
+	if title == "" {
+		title = "(untitled)"
+	}
+	dur := ""
+	if !trace.Start.IsZero() && !trace.End.IsZero() && trace.End.After(trace.Start) {
+		dur = ", " + humanDur(trace.End.Sub(trace.Start))
+	}
+	fmt.Printf("%s - %s@%s session %s - %q%s\n", project, trace.Identity.Provider, trace.Identity.Profile, shortID(trace.SessionID), title, dur)
+	fmt.Printf("Fidelity: messages %s · tools %s · results %s\n", trace.Fidelity.Messages, trace.Fidelity.Tools, trace.Fidelity.Results)
+	for _, gap := range trace.Gaps {
+		fmt.Printf("  gap[%s]: %s\n", gap.Area, gap.Reason)
+	}
+
+	events := trace.Events
+	if !all && n > 0 && len(events) > n {
+		fmt.Printf("(showing last %d of %d events; --all for the full trace)\n", n, len(events))
+		events = events[len(events)-n:]
+	}
+	for _, event := range events {
+		switch event.Kind {
+		case providertrace.EventPrompt:
+			fmt.Printf("\n● you: %s\n", event.Text)
+		case providertrace.EventAssistant:
+			fmt.Printf("\n● %s: %s\n", trace.Identity.Provider, event.Text)
+		case providertrace.EventTool:
+			mark := " "
+			if event.IsError != nil && *event.IsError {
+				mark = "✗"
+			}
+			latency := ""
+			if event.DurationMS != nil {
+				latency = "  " + humanDur(time.Duration(*event.DurationMS)*time.Millisecond)
+			}
+			fmt.Printf("  %s %-12s %s%s\n", mark, event.Tool, event.ToolDetail, latency)
+		}
+	}
 }
 
 func traceProjectStats(project string, sessions []claude.Session, jsonOut bool) int {
@@ -164,7 +377,6 @@ func printTrace(project string, tr sessiontrace.Trace, stats, all bool, n int) {
 	}
 }
 
-// printHistogram renders a tool-frequency bar chart sorted by count desc.
 func printHistogram(counts map[string]int) {
 	if len(counts) == 0 {
 		fmt.Println("(no tool calls)")

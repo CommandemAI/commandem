@@ -709,6 +709,7 @@ func TestTraceAndImport(t *testing.T) {
 	c := newCLI(t)
 	repo := c.gitRepo("alpha")
 	c.seedClaudeSession(repo, "sess-alpha")
+	c.seedCodexSession(repo, "sess-codex")
 
 	// trace the registered project's seeded session.
 	out, _, code := c.run("trace", "alpha")
@@ -717,6 +718,19 @@ func TestTraceAndImport(t *testing.T) {
 	}
 	if !strings.Contains(out, "Bash") || !strings.Contains(out, "go test") {
 		t.Errorf("trace did not reconstruct the tool timeline:\n%s", out)
+	}
+
+	// Provider/Profile identity and fidelity survive the CLI boundary. Codex
+	// has message turns here, but no normalized tool/result evidence; the JSON
+	// must say unavailable rather than presenting zero successful tool calls.
+	out, _, code = c.run("trace", "alpha", "--agent", "codex", "--account", "default", "--session", "sess-codex", "--json")
+	if code != 0 {
+		t.Fatalf("Codex trace exit %d:\n%s", code, out)
+	}
+	if !strings.Contains(out, `"provider": "codex"`) || !strings.Contains(out, `"profile": "default"`) ||
+		!strings.Contains(out, `"session_id": "sess-codex"`) || !strings.Contains(out, `"tools": "unavailable"`) ||
+		!strings.Contains(out, "investigate the codex retry logic") {
+		t.Errorf("Codex trace lost identity, fidelity, or messages:\n%s", out)
 	}
 
 	// import: seed a session for an UNREGISTERED dir -> import should offer it.

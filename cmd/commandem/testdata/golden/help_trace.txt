@@ -1,0 +1,14 @@
+Trace one provider-owned session with explicit message, tool, and result fidelity.
+
+Usage:
+  commandem trace [flags] <pattern>
+
+Flags:
+      --account string   Named Profile for Claude, Codex, or Gemini (empty = default).
+      --agent string     Session provider: claude, codex, gemini, or local. (default "claude")
+      --all              Show the full trace, not just the last -n events.
+  -h, --help             help for trace
+      --json             Emit machine-readable JSON.
+  -n, --limit int        Tail the last N events (0 = all). (default 40)
+      --session string   Trace this session id (prefix ok; default: most recent).
+      --stats            Claude tool-frequency histogram (across the selected Profile, or one session).

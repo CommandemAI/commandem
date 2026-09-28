@@ -103,6 +103,7 @@ var goldenCases = []goldenCase{
 	{name: "help_autopilot", args: []string{"autopilot", "--help"}},
 	{name: "help_runner", args: []string{"runner", "--help"}},
 	{name: "help_queue", args: []string{"queue", "--help"}},
+	{name: "help_trace", args: []string{"trace", "--help"}},
 
 	// ---- Empty-state outputs (no projects registered) --------------------
 	// queue --json: empty registry -> JSON "[]"; trivially stable, no paths.
