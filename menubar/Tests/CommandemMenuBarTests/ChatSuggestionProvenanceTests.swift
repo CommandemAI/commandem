@@ -26,4 +26,12 @@ final class ChatSuggestionProvenanceTests: XCTestCase {
         XCTAssertNil(suggestion.profile)
         XCTAssertNil(suggestion.sessionId)
     }
+
+    func testIdenticalDisplayTextGetsDistinctContentFreeMetricIdentity() throws {
+        let data = Data(#"{"text":"Run the tests","source":"history"}"#.utf8)
+        let first = try JSONDecoder().decode(ChatSuggestion.self, from: data)
+        let second = try JSONDecoder().decode(ChatSuggestion.self, from: data)
+        XCTAssertNotEqual(first.metricID, second.metricID)
+        XCTAssertFalse(first.metricID.contains(first.text))
+    }
 }
