@@ -230,6 +230,56 @@ func RunConformance(fixture ConformanceFixture) ConformanceReport {
 	privatePassed := err != nil && strings.Contains(err.Error(), "must not contain") && !strings.Contains(err.Error(), "do-not-record")
 	report.add("secret_bearing_endpoint_refused_without_echo", privatePassed, errorDetail(err, "secret-bearing endpoint was accepted or echoed"))
 
+	baseState := adversarialObject{
+		Ref: fixture.Source.Ref, Parent: fixture.Source.Parent,
+		Fields: fixture.Source.Fields, Revision: "base:1",
+	}
+	localEdit, _ := cloneValue(baseState)
+	remoteEdit, _ := cloneValue(baseState)
+	localEdit.Revision, remoteEdit.Revision = "local:2", "remote:2"
+	localEdit.Fields[FieldTitle] = "local title"
+	remoteEdit.Fields[FieldTitle] = "remote title"
+	conflicts, conflictErr := adversarialConflicts(baseState, localEdit, remoteEdit)
+	report.add("concurrent_same_field_edit_is_conflict", conflictErr == nil && hasAdversarialConflict(conflicts, "concurrent_field_edit", FieldTitle), errorDetail(conflictErr, "concurrent title edits did not produce a field conflict"))
+
+	remoteDelete, _ := cloneValue(baseState)
+	remoteDelete.Revision, remoteDelete.Deleted = "remote:deleted", true
+	deleteConflicts, deleteErr := adversarialConflicts(baseState, localEdit, remoteDelete)
+	report.add("delete_vs_edit_is_conflict", deleteErr == nil && hasAdversarialConflict(deleteConflicts, "remote_delete_local_edit", ""), errorDetail(deleteErr, "remote deletion overwrote a local edit"))
+
+	if fixture.Source.Parent == nil {
+		report.add("concurrent_reparent_is_conflict", false, "fixture must include a parent")
+	} else {
+		localParent, _ := cloneValue(baseState)
+		remoteParent, _ := cloneValue(baseState)
+		localParent.Revision, remoteParent.Revision = "local:parent", "remote:parent"
+		localParent.Parent = &ObjectRef{Project: fixture.Source.Ref.Project, Kind: fixture.Source.Parent.Kind, ID: fixture.Source.Parent.ID + "-local"}
+		remoteParent.Parent = &ObjectRef{Project: fixture.Source.Ref.Project, Kind: fixture.Source.Parent.Kind, ID: fixture.Source.Parent.ID + "-remote"}
+		parentConflicts, parentErr := adversarialConflicts(baseState, localParent, remoteParent)
+		report.add("concurrent_reparent_is_conflict", parentErr == nil && hasAdversarialConflict(parentConflicts, "concurrent_reparent", FieldParent), errorDetail(parentErr, "different concurrent parents did not produce a conflict"))
+	}
+
+	cycleObjects := adversarialCycleFixture(fixture.Source.Ref)
+	cycle := adversarialCycle(cycleObjects)
+	report.add("multi_object_cycle_is_detected", len(cycle) == 4 && cycle[0] == cycle[len(cycle)-1], "three-object dependency cycle was not returned as a closed path")
+
+	duplicates, duplicateErr := duplicateEventIDs([]string{"evt-b", "evt-a", "evt-b", "evt-a"})
+	report.add("duplicate_events_in_batch_are_detected", duplicateErr == nil && reflect.DeepEqual(duplicates, []string{"evt-a", "evt-b"}), errorDetail(duplicateErr, "duplicate event identities were not returned deterministically"))
+
+	retry, retryErr := retrySet([]adversarialApplyResult{
+		{OperationID: "operation-3", Succeeded: false},
+		{OperationID: "operation-1", Succeeded: true},
+		{OperationID: "operation-2", Succeeded: false},
+	})
+	report.add("partial_failure_retry_set_is_exact", retryErr == nil && reflect.DeepEqual(retry, []string{"operation-2", "operation-3"}), errorDetail(retryErr, "partial failure retry set included a success or omitted a failure"))
+
+	nextMapping, _ := cloneValue(fixture.Binding.Mapping)
+	nextMapping.Version += ":next"
+	migrated, migrationChanged, migrationErr := migrateMapping(fixture.Binding, fixture.Binding.Mapping.Version, nextMapping)
+	repeatedMigration, repeatedChanged, repeatedMigrationErr := migrateMapping(migrated, fixture.Binding.Mapping.Version, nextMapping)
+	migrationPassed := migrationErr == nil && repeatedMigrationErr == nil && migrationChanged && !repeatedChanged && reflect.DeepEqual(migrated, repeatedMigration)
+	report.add("mapping_migration_is_idempotent", migrationPassed, firstError(migrationErr, repeatedMigrationErr, "repeating the same mapping migration changed the binding"))
+
 	return report
 }
 
@@ -243,10 +293,30 @@ func (report *ConformanceReport) add(name string, passed bool, detail string) {
 func operationalConformanceGaps() []ConformanceGap {
 	return []ConformanceGap{
 		{Name: "live_capability_truthfulness", Reason: "requires an opt-in provider fixture against the remote API"},
-		{Name: "durable_event_replay", Reason: "duplicate webhook/event suppression belongs to Mission 609 inbox and idempotency state"},
-		{Name: "concurrent_remote_mutations", Reason: "concurrent edits, deletes, reparenting, and multi-object cycle detection require the shared revision/conflict store"},
-		{Name: "partial_failure_and_retry", Reason: "provider transport, durable outbox, backoff, and retry receipts belong to Mission 609"},
-		{Name: "mapping_migrations", Reason: "upgrade and rollback need durable binding revisions and provider fixtures"},
+		{Name: "durable_event_replay", Reason: "the pure suite detects duplicate ids within a batch; suppression across batches, process restarts, and cursors belongs to Mission 609"},
+		{Name: "concurrent_remote_mutations", Reason: "the pure suite classifies edit/delete/reparent conflicts and graph cycles; atomic re-check and persistence require the shared revision/conflict store"},
+		{Name: "partial_failure_and_retry", Reason: "the pure suite derives an exact retry set; provider transport, durable outbox, backoff, and retry receipts belong to Mission 609"},
+		{Name: "mapping_migrations", Reason: "the pure suite proves one mapping rewrite is idempotent; durable history, rollback, legacy data, and provider fixtures remain required"},
+	}
+}
+
+func hasAdversarialConflict(conflicts []adversarialConflict, class string, field Field) bool {
+	for _, conflict := range conflicts {
+		if conflict.Class == class && (field == "" || conflict.Field == field) {
+			return true
+		}
+	}
+	return false
+}
+
+func adversarialCycleFixture(seed ObjectRef) []PlanningObject {
+	first := ObjectRef{Project: seed.Project, Kind: KindMission, ID: "cycle-a"}
+	second := ObjectRef{Project: seed.Project, Kind: KindMission, ID: "cycle-b"}
+	third := ObjectRef{Project: seed.Project, Kind: KindMission, ID: "cycle-c"}
+	return []PlanningObject{
+		{Ref: first, Revision: "r1", Relations: []Relation{{Kind: RelationDependsOn, Target: second}}},
+		{Ref: second, Revision: "r1", Relations: []Relation{{Kind: RelationDependsOn, Target: third}}},
+		{Ref: third, Revision: "r1", Relations: []Relation{{Kind: RelationDependsOn, Target: first}}},
 	}
 }
 

@@ -37,8 +37,22 @@ func TestAdversarialFakeProviderPassesPureConformance(t *testing.T) {
 			}
 		}
 	}
-	if len(report.Checks) < 14 {
-		t.Fatalf("checks = %d, want at least 14", len(report.Checks))
+	if len(report.Checks) < 21 {
+		t.Fatalf("checks = %d, want at least 21", len(report.Checks))
+	}
+	wantChecks := []string{
+		"concurrent_same_field_edit_is_conflict",
+		"delete_vs_edit_is_conflict",
+		"concurrent_reparent_is_conflict",
+		"multi_object_cycle_is_detected",
+		"duplicate_events_in_batch_are_detected",
+		"partial_failure_retry_set_is_exact",
+		"mapping_migration_is_idempotent",
+	}
+	for _, want := range wantChecks {
+		if !reportHasPassedCheck(report, want) {
+			t.Errorf("missing passing adversarial check %q", want)
+		}
 	}
 	if len(report.Open) != 5 {
 		t.Fatalf("open gaps = %+v, want 5 explicit operational gaps", report.Open)
@@ -49,6 +63,87 @@ func TestAdversarialFakeProviderPassesPureConformance(t *testing.T) {
 			t.Fatalf("open[%d] = %+v, want named %q with reason", i, report.Open[i], want)
 		}
 	}
+}
+
+func TestAdversarialMergeClassifiesOnlyRealConflicts(t *testing.T) {
+	ref := ObjectRef{Project: "Commandem", Kind: KindMission, ID: "m-merge"}
+	parent := ObjectRef{Project: "Commandem", Kind: KindCampaign, ID: "c-base"}
+	base := adversarialObject{Ref: ref, Parent: &parent, Revision: "base", Fields: map[Field]string{FieldTitle: "old", FieldStatus: "next"}}
+	local, _ := cloneValue(base)
+	remote, _ := cloneValue(base)
+	local.Revision, remote.Revision = "local", "remote"
+	local.Fields[FieldTitle] = "new title"
+	remote.Fields[FieldStatus] = "now"
+	conflicts, err := adversarialConflicts(base, local, remote)
+	if err != nil || len(conflicts) != 0 {
+		t.Fatalf("independent fields conflicted: conflicts=%+v err=%v", conflicts, err)
+	}
+
+	remote.Fields[FieldTitle] = "new title"
+	conflicts, err = adversarialConflicts(base, local, remote)
+	if err != nil || len(conflicts) != 0 {
+		t.Fatalf("identical concurrent value conflicted: conflicts=%+v err=%v", conflicts, err)
+	}
+
+	remote.Ref.ID = "other"
+	if _, err := adversarialConflicts(base, local, remote); err == nil || !strings.Contains(err.Error(), "identities") {
+		t.Fatalf("identity mismatch accepted: %v", err)
+	}
+}
+
+func TestAdversarialCycleCoversParentAndDependencyEdges(t *testing.T) {
+	project := "Commandem"
+	campaign := ObjectRef{Project: project, Kind: KindCampaign, ID: "campaign"}
+	mission := ObjectRef{Project: project, Kind: KindMission, ID: "mission"}
+	task := ObjectRef{Project: project, Kind: KindTask, ID: "task"}
+	objects := []PlanningObject{
+		{Ref: campaign, Revision: "r1", Relations: []Relation{{Kind: RelationDependsOn, Target: task}}},
+		{Ref: mission, Parent: &campaign, Revision: "r1"},
+		{Ref: task, Parent: &mission, Revision: "r1"},
+	}
+	cycle := adversarialCycle(objects)
+	if len(cycle) != 4 || cycle[0] != cycle[len(cycle)-1] {
+		t.Fatalf("mixed parent/dependency cycle = %+v", cycle)
+	}
+
+	objects[0].Relations = nil
+	if cycle := adversarialCycle(objects); len(cycle) != 0 {
+		t.Fatalf("acyclic graph reported cycle: %+v", cycle)
+	}
+}
+
+func TestAdversarialEventRetryAndMigrationValidation(t *testing.T) {
+	if _, err := duplicateEventIDs([]string{"event-1", ""}); err == nil || !strings.Contains(err.Error(), "required") {
+		t.Fatalf("empty event id accepted: %v", err)
+	}
+	if _, err := retrySet([]adversarialApplyResult{{OperationID: "operation-1"}, {OperationID: "operation-1"}}); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("duplicate operation result accepted: %v", err)
+	}
+
+	binding := testBinding()
+	next, _ := cloneValue(binding.Mapping)
+	next.Version = "v2"
+	migrated, changed, err := migrateMapping(binding, "v1", next)
+	if err != nil || !changed {
+		t.Fatalf("valid migration failed: changed=%t err=%v", changed, err)
+	}
+	conflicting, _ := cloneValue(next)
+	conflicting.Kinds[KindMission] = KindMapping{RemoteKind: "other", ProjectionMode: ProjectionObject}
+	if _, _, err := migrateMapping(migrated, "v1", conflicting); err == nil || !strings.Contains(err.Error(), "different content") {
+		t.Fatalf("same-version content change accepted: %v", err)
+	}
+	if _, _, err := migrateMapping(binding, "unexpected", next); err == nil || !strings.Contains(err.Error(), "does not match") {
+		t.Fatalf("wrong migration source accepted: %v", err)
+	}
+}
+
+func reportHasPassedCheck(report ConformanceReport, name string) bool {
+	for _, check := range report.Checks {
+		if check.Name == name {
+			return check.Passed
+		}
+	}
+	return false
 }
 
 func TestManagedBlockFakePassesPureConformance(t *testing.T) {
