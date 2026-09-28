@@ -177,11 +177,14 @@ func TestTraceRejectsUnsupportedIdentityAndMisleadingStats(t *testing.T) {
 }
 
 func TestSelectTraceCandidateRefusesAmbiguousPrefix(t *testing.T) {
-	if _, err := selectTraceCandidate([]traceCandidate{{id: "abc-1"}, {id: "abc-2"}}, "abc"); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+	if _, err := selectTraceCandidate([]traceCandidate{{id: "abc-1"}, {id: "abc-2"}}, "abc", true); err == nil || !strings.Contains(err.Error(), "ambiguous") {
 		t.Fatalf("ambiguous prefix err=%v", err)
 	}
-	got, err := selectTraceCandidate([]traceCandidate{{id: "abc"}, {id: "abc-2"}}, "abc")
+	got, err := selectTraceCandidate([]traceCandidate{{id: "abc"}, {id: "abc-2"}}, "abc", true)
 	if err != nil || got.id != "abc" {
 		t.Fatalf("exact match = %+v, %v", got, err)
+	}
+	if _, err := selectTraceCandidate([]traceCandidate{{id: "abc-1"}}, "abc", false); err == nil || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("exact-only selection accepted a prefix: %v", err)
 	}
 }
