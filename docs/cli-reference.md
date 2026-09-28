@@ -217,12 +217,14 @@ Tail the most recent log file for a project.
 
 ### `commandem metrics`
 
-Report local, content-free lifecycle coverage or read-only Plan/Week outcomes.
+Report local, content-free lifecycle coverage, export a redacted diagnostic bundle, or derive read-only Plan/Week outcomes.
 
 | flag | meaning |
 |---|---|
+| `--export` | Atomically write a redacted diagnostic bundle to this path with mode 0600. |
 | `--family` | Limit coverage to approval, app, chat, mobile, notification, planning, suggestion, or voice. |
 | `--json` | Emit the versioned interaction-evidence report. |
+| `--max-events` | With --export: maximum newest events to include (1-20000). |
 | `--planning` | Derive read-only Plan/Week outcomes for one project from committed roadmap history. |
 | `--week` | With --planning: ISO week YYYY-Www (default current week). |
 
@@ -360,7 +362,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 | `--graph` | Show the session BRANCH graph (rewind/fork lineage) as a tree. |
 | `--json` | Emit machine-readable JSON. |
 | `--label` | With --graph: record a related|unrelated judgment for --from/--to. |
-| `--label-batch` | With --graph: atomically record a JSON array of {from,to,label} queue judgments. |
+| `--label-batch` | With --graph: atomically record a JSON judgment array, or a revision-bound review-pack submission. |
 | `--label-queue` | Show a diverse Matrix feedback queue; use -n to limit candidates. |
 | `--learning-status` | Show local Matrix feedback/model status and held-out metrics. |
 | `--ledger` | Show the compaction re-seed ledger (facts recovered across auto-compacts) for a session. |

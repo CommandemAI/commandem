@@ -998,9 +998,13 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 		candidates := sessiongraph.BuildLabelQueueWithOptions(g, feedback, sessiongraph.LabelQueueOptions{
 			Limit: limit, CrossProviderOnly: crossProviderOnly,
 		})
+		pack := sessiongraph.NewLabelReviewPack(candidates, crossProviderOnly)
 		corpus := sessiongraph.InspectTrainingCorpus(feedback)
 		if jsonOut {
-			return emitJSON(map[string]any{"corpus": corpus, "candidates": candidates, "cross_provider_only": crossProviderOnly})
+			return emitJSON(map[string]any{
+				"corpus": corpus, "candidates": candidates, "cross_provider_only": crossProviderOnly,
+				"review_pack": pack,
+			})
 		}
 		fmt.Printf("Matrix labeling: %d/%d labels · %d/%d projects · %d/%d providers · cross-provider %d/%d\n",
 			corpus.Labels, corpus.MinimumLabels, corpus.Projects, corpus.MinimumProjects,
@@ -1112,9 +1116,18 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 }
 
 type matrixBatchJudgment struct {
-	From  string `json:"from"`
-	To    string `json:"to"`
-	Label string `json:"label"`
+	CandidateID string `json:"candidate_id,omitempty"`
+	From        string `json:"from"`
+	To          string `json:"to"`
+	Label       string `json:"label"`
+}
+
+type matrixReviewPackSubmission struct {
+	PackID            string                `json:"pack_id"`
+	FeatureRevision   string                `json:"feature_revision"`
+	CrossProviderOnly bool                  `json:"cross_provider_only"`
+	CandidateCount    int                   `json:"candidate_count"`
+	Decisions         []matrixBatchJudgment `json:"decisions"`
 }
 
 func matrixLabelPairKey(from, to string) string {
@@ -1125,6 +1138,9 @@ func matrixLabelPairKey(from, to string) string {
 }
 
 func recordMatrixLabelBatch(raw string, feedback []sessiongraph.LinkFeedback, jsonOut bool) int {
+	if strings.HasPrefix(strings.TrimSpace(raw), "{") {
+		return recordMatrixReviewPack(raw, feedback, jsonOut)
+	}
 	var requested []matrixBatchJudgment
 	if err := json.Unmarshal([]byte(raw), &requested); err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: --label-batch must be a JSON array of {from,to,label}")
@@ -1159,6 +1175,95 @@ func recordMatrixLabelBatch(raw string, feedback []sessiongraph.LinkFeedback, js
 	}
 	fmt.Printf("Recorded %d Matrix judgments atomically (%d/%d minimum labels).\n", len(batch), len(recorded), sessiongraph.MinimumTrainingLabels)
 	return 0
+}
+
+func recordMatrixReviewPack(raw string, feedback []sessiongraph.LinkFeedback, jsonOut bool) int {
+	var requested matrixReviewPackSubmission
+	if err := json.Unmarshal([]byte(raw), &requested); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: review-pack submission must be a JSON object")
+		return 2
+	}
+	g, _, _, err := loadCombinedSessionGraph(false)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	batch, pack, skipped, err := resolveMatrixReviewPack(g, feedback, requested)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if len(batch) > 0 {
+		if err := sessiongraph.RecordLinkFeedbackBatch(batch); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem:", err)
+			return 1
+		}
+	}
+	recorded, err := sessiongraph.LoadLinkFeedback()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	corpus := sessiongraph.InspectTrainingCorpus(recorded)
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"recorded": true, "labels_added": len(batch), "skipped": skipped,
+			"labels": len(recorded), "corpus": corpus, "pack_id": pack.ID,
+		})
+	}
+	fmt.Printf("Recorded %d Matrix judgments atomically; %d skipped (%d/%d minimum labels).\n",
+		len(batch), skipped, len(recorded), sessiongraph.MinimumTrainingLabels)
+	return 0
+}
+
+func resolveMatrixReviewPack(g sessiongraph.Graph, feedback []sessiongraph.LinkFeedback, requested matrixReviewPackSubmission) ([]sessiongraph.LinkFeedback, sessiongraph.LabelReviewPack, int, error) {
+	if requested.PackID == "" || requested.FeatureRevision == "" || requested.CandidateCount < 1 ||
+		requested.CandidateCount > sessiongraph.DefaultLabelReviewPackSize {
+		return nil, sessiongraph.LabelReviewPack{}, 0, errors.New("review-pack submission is missing its bounded pack identity")
+	}
+	if requested.FeatureRevision != sessiongraph.CurrentLinkFeatureRevision {
+		return nil, sessiongraph.LabelReviewPack{}, 0, errors.New("review pack is stale because Matrix link features changed; reload it before labeling")
+	}
+	candidates := sessiongraph.BuildLabelQueueWithOptions(g, feedback, sessiongraph.LabelQueueOptions{
+		Limit: sessiongraph.DefaultLabelReviewPackSize, CrossProviderOnly: requested.CrossProviderOnly,
+	})
+	pack := sessiongraph.NewLabelReviewPack(candidates, requested.CrossProviderOnly)
+	if pack.ID != requested.PackID || pack.FeatureRevision != requested.FeatureRevision ||
+		pack.CandidateCount != requested.CandidateCount {
+		return nil, pack, 0, errors.New("review pack is stale because its candidates or evidence changed; reload it before labeling")
+	}
+	if len(requested.Decisions) != len(candidates) {
+		return nil, pack, 0, errors.New("review pack needs one Related, Unrelated, or Skip decision for every candidate")
+	}
+	byID := make(map[string]sessiongraph.LabelCandidate, len(candidates))
+	for _, candidate := range candidates {
+		byID[candidate.ID] = candidate
+	}
+	seen := map[string]bool{}
+	judgments := make([]matrixBatchJudgment, 0, len(requested.Decisions))
+	skipped := 0
+	for _, decision := range requested.Decisions {
+		candidate, ok := byID[decision.CandidateID]
+		if !ok || candidate.From != decision.From || candidate.To != decision.To {
+			return nil, pack, 0, errors.New("review pack contains a stale or mismatched candidate identity")
+		}
+		if seen[decision.CandidateID] {
+			return nil, pack, 0, errors.New("review pack contains a duplicate candidate")
+		}
+		seen[decision.CandidateID] = true
+		switch decision.Label {
+		case "related", "unrelated":
+			judgments = append(judgments, matrixBatchJudgment{
+				CandidateID: decision.CandidateID, From: decision.From, To: decision.To, Label: decision.Label,
+			})
+		case "skip":
+			skipped++
+		default:
+			return nil, pack, 0, errors.New("every review-pack decision must be related, unrelated, or skip")
+		}
+	}
+	batch, err := resolveMatrixLabelBatch(g, feedback, judgments)
+	return batch, pack, skipped, err
 }
 
 func resolveMatrixLabelBatch(g sessiongraph.Graph, feedback []sessiongraph.LinkFeedback, requested []matrixBatchJudgment) ([]sessiongraph.LinkFeedback, error) {

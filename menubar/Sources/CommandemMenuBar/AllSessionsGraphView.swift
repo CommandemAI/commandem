@@ -307,7 +307,7 @@ struct AllSessionsGraphView: View {
     }
 
     private func openLabelingQueue(crossProviderOnly: Bool) async {
-        var arguments = ["sessions", "--graph", "--all", "--label-queue", "-n", "40", "--json"]
+        var arguments = ["sessions", "--graph", "--all", "--label-queue", "-n", "20", "--json"]
         if crossProviderOnly { arguments.append("--cross-provider") }
         let result = await CommandemExec.capture(commandemPath: commandemPath,
                                                   arguments)
@@ -476,6 +476,7 @@ struct MatrixLinkFeatures: Decodable {
 }
 
 struct MatrixLabelCandidate: Decodable, Identifiable {
+    var candidateID: String? = nil
     let from: String
     let to: String
     let fromProject: String
@@ -488,10 +489,11 @@ struct MatrixLabelCandidate: Decodable, Identifiable {
     let reasons: [String]
     var candidateSource: String? = nil
 
-    var id: String { from + "\u{1}" + to }
+    var id: String { candidateID ?? (from + "\u{1}" + to) }
 
     enum CodingKeys: String, CodingKey {
         case from, to, features, reasons
+        case candidateID = "candidate_id"
         case fromProject = "from_project"
         case toProject = "to_project"
         case fromProvider = "from_provider"
@@ -502,14 +504,30 @@ struct MatrixLabelCandidate: Decodable, Identifiable {
     }
 }
 
+struct MatrixReviewPack: Codable, Equatable {
+    let id: String
+    let featureRevision: String
+    let candidateCount: Int
+    let crossProviderOnly: Bool
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case featureRevision = "feature_revision"
+        case candidateCount = "candidate_count"
+        case crossProviderOnly = "cross_provider_only"
+    }
+}
+
 struct MatrixLabelQueueResponse: Decodable {
     var corpus: MatrixLearningCorpus
     var candidates: [MatrixLabelCandidate]
     var crossProviderOnly: Bool? = nil
+    var reviewPack: MatrixReviewPack? = nil
 
     enum CodingKeys: String, CodingKey {
         case corpus, candidates
         case crossProviderOnly = "cross_provider_only"
+        case reviewPack = "review_pack"
     }
 }
 
@@ -525,27 +543,65 @@ enum MatrixLabelDecision: String, Codable, CaseIterable {
 }
 
 struct MatrixBatchJudgment: Codable, Equatable {
+    var candidateID: String? = nil
     let from: String
     let to: String
     let label: String
+
+    enum CodingKeys: String, CodingKey {
+        case candidateID = "candidate_id"
+        case from, to, label
+    }
+}
+
+struct MatrixReviewPackSubmission: Codable, Equatable {
+    let packID: String
+    let featureRevision: String
+    let crossProviderOnly: Bool
+    let candidateCount: Int
+    let decisions: [MatrixBatchJudgment]
+
+    enum CodingKeys: String, CodingKey {
+        case packID = "pack_id"
+        case featureRevision = "feature_revision"
+        case crossProviderOnly = "cross_provider_only"
+        case candidateCount = "candidate_count"
+        case decisions
+    }
 }
 
 enum MatrixLabelBatch {
-    static let size = 5
+    static let pageSize = 5
+    static let packSize = 20
 
     static func visible(_ candidates: [MatrixLabelCandidate]) -> [MatrixLabelCandidate] {
-        Array(candidates.prefix(size))
+        page(candidates, index: 0)
+    }
+
+    static func pack(_ candidates: [MatrixLabelCandidate]) -> [MatrixLabelCandidate] {
+        Array(candidates.prefix(packSize))
+    }
+
+    static func page(_ candidates: [MatrixLabelCandidate], index: Int) -> [MatrixLabelCandidate] {
+        let bounded = pack(candidates)
+        let start = max(0, index) * pageSize
+        guard start < bounded.count else { return [] }
+        return Array(bounded[start..<min(start + pageSize, bounded.count)])
+    }
+
+    static func pageCount(_ candidates: [MatrixLabelCandidate]) -> Int {
+        max(1, (pack(candidates).count + pageSize - 1) / pageSize)
     }
 
     static func isComplete(candidates: [MatrixLabelCandidate], decisions: [String: MatrixLabelDecision]) -> Bool {
-        let visible = visible(candidates)
-        return !visible.isEmpty && visible.allSatisfy { decisions[$0.id] != nil }
+        let candidates = pack(candidates)
+        return !candidates.isEmpty && candidates.allSatisfy { decisions[$0.id] != nil }
     }
 
     static func judgments(candidates: [MatrixLabelCandidate], decisions: [String: MatrixLabelDecision]) -> [MatrixBatchJudgment]? {
-        let visible = visible(candidates)
-        guard !visible.isEmpty, visible.allSatisfy({ decisions[$0.id] != nil }) else { return nil }
-        return visible.compactMap { candidate in
+        let candidates = pack(candidates)
+        guard !candidates.isEmpty, candidates.allSatisfy({ decisions[$0.id] != nil }) else { return nil }
+        return candidates.compactMap { candidate in
             guard let decision = decisions[candidate.id], decision != .skip else { return nil }
             return MatrixBatchJudgment(from: candidate.from, to: candidate.to, label: decision.rawValue)
         }
@@ -557,6 +613,54 @@ enum MatrixLabelBatch {
         encoder.outputFormatting = [.sortedKeys]
         return String(decoding: try encoder.encode(judgments), as: UTF8.self)
     }
+
+    static func encodedPack(pack: MatrixReviewPack, candidates: [MatrixLabelCandidate],
+                            decisions: [String: MatrixLabelDecision]) throws -> String? {
+        let candidates = self.pack(candidates)
+        guard candidates.count == pack.candidateCount,
+              candidates.allSatisfy({ decisions[$0.id] != nil && $0.candidateID != nil }) else { return nil }
+        let rows = candidates.compactMap { candidate -> MatrixBatchJudgment? in
+            guard let decision = decisions[candidate.id] else { return nil }
+            return MatrixBatchJudgment(candidateID: candidate.candidateID, from: candidate.from,
+                                       to: candidate.to, label: decision.rawValue)
+        }
+        let submission = MatrixReviewPackSubmission(
+            packID: pack.id, featureRevision: pack.featureRevision,
+            crossProviderOnly: pack.crossProviderOnly, candidateCount: pack.candidateCount,
+            decisions: rows
+        )
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return String(decoding: try encoder.encode(submission), as: UTF8.self)
+    }
+}
+
+enum MatrixLabelDraftStore {
+    private static let key = "commandem.matrixLabelDraft.v1"
+
+    private struct Draft: Codable {
+        let packID: String
+        let decisions: [String: MatrixLabelDecision]
+    }
+
+    static func load(packID: String, defaults: UserDefaults = .standard) -> [String: MatrixLabelDecision] {
+        guard let data = defaults.data(forKey: key),
+              let draft = try? JSONDecoder().decode(Draft.self, from: data),
+              draft.packID == packID else { return [:] }
+        return draft.decisions
+    }
+
+    static func save(packID: String, decisions: [String: MatrixLabelDecision], defaults: UserDefaults = .standard) {
+        guard let data = try? JSONEncoder().encode(Draft(packID: packID, decisions: decisions)) else { return }
+        defaults.set(data, forKey: key)
+    }
+
+    static func clear(packID: String, defaults: UserDefaults = .standard) {
+        guard let data = defaults.data(forKey: key),
+              let draft = try? JSONDecoder().decode(Draft.self, from: data),
+              draft.packID == packID else { return }
+        defaults.removeObject(forKey: key)
+    }
 }
 
 struct MatrixLabelingSheet: View {
@@ -564,7 +668,9 @@ struct MatrixLabelingSheet: View {
     @State private var corpus: MatrixLearningCorpus
     @State private var candidates: [MatrixLabelCandidate]
     @State private var decisions: [String: MatrixLabelDecision] = [:]
+    @State private var reviewPack: MatrixReviewPack?
     @State private var crossProviderOnly: Bool
+    @State private var pageIndex = 0
     @State private var saving = false
     @State private var loadingQueue = false
     @State private var message: String?
@@ -574,7 +680,11 @@ struct MatrixLabelingSheet: View {
         self.commandemPath = commandemPath
         _corpus = State(initialValue: initial.corpus)
         _candidates = State(initialValue: initial.candidates)
+        _reviewPack = State(initialValue: initial.reviewPack)
         _crossProviderOnly = State(initialValue: initial.crossProviderOnly ?? false)
+        if let pack = initial.reviewPack {
+            _decisions = State(initialValue: MatrixLabelDraftStore.load(packID: pack.id))
+        }
     }
 
     var body: some View {
@@ -603,7 +713,7 @@ struct MatrixLabelingSheet: View {
                     Task { await reloadQueue(crossProviderOnly: newValue) }
                 }
                 Spacer()
-                Text("Judge all five, then save once")
+                Text("Review \(packCandidates.count) pairs in five-row pages, then save once")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -611,7 +721,7 @@ struct MatrixLabelingSheet: View {
                 ScrollView {
                     LazyVStack(spacing: Space.sm) {
                         ForEach(Array(batchCandidates.enumerated()), id: \.element.id) { index, candidate in
-                            candidateRow(candidate, number: index + 1)
+                            candidateRow(candidate, number: pageIndex * MatrixLabelBatch.pageSize + index + 1)
                         }
                     }
                 }
@@ -620,8 +730,19 @@ struct MatrixLabelingSheet: View {
                     Text(message).font(.caption).foregroundStyle(.red)
                 }
                 HStack {
-                    Button("Clear choices") { decisions.removeAll(); message = nil }
+                    Button("Clear choices") {
+                        decisions.removeAll()
+                        if let pack = reviewPack { MatrixLabelDraftStore.save(packID: pack.id, decisions: [:]) }
+                        message = nil
+                    }
                         .disabled(saving || decisions.isEmpty)
+                    Spacer()
+                    Button("Previous") { pageIndex = max(0, pageIndex - 1) }
+                        .disabled(saving || pageIndex == 0)
+                    Text("Page \(pageIndex + 1) of \(pageCount)")
+                        .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                    Button("Next") { pageIndex = min(pageCount - 1, pageIndex + 1) }
+                        .disabled(saving || pageIndex >= pageCount - 1)
                     Spacer()
                     Button(saveTitle) { Task { await submitBatch() } }
                         .buttonStyle(.borderedProminent)
@@ -638,10 +759,12 @@ struct MatrixLabelingSheet: View {
         .frame(minWidth: 760, idealWidth: 820, minHeight: 660, idealHeight: 720)
     }
 
-    private var batchCandidates: [MatrixLabelCandidate] { MatrixLabelBatch.visible(candidates) }
+    private var packCandidates: [MatrixLabelCandidate] { MatrixLabelBatch.pack(candidates) }
+    private var batchCandidates: [MatrixLabelCandidate] { MatrixLabelBatch.page(candidates, index: pageIndex) }
+    private var pageCount: Int { MatrixLabelBatch.pageCount(candidates) }
     private var batchComplete: Bool { MatrixLabelBatch.isComplete(candidates: candidates, decisions: decisions) }
     private var saveTitle: String {
-        let count = batchCandidates.reduce(into: 0) { total, candidate in
+        let count = packCandidates.reduce(into: 0) { total, candidate in
             if let decision = decisions[candidate.id], decision != .skip { total += 1 }
         }
         return saving ? "Saving…" : "Save \(count) label\(count == 1 ? "" : "s")"
@@ -680,9 +803,14 @@ struct MatrixLabelingSheet: View {
                 HStack(spacing: Space.sm) {
                     Text(candidateSource(candidate))
                         .font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
-                    ForEach(candidate.reasons.prefix(2), id: \.self) { reason in
-                        Text(reason).font(.caption2).foregroundStyle(.secondary)
-                    }
+                    Text(candidate.reasons.joined(separator: " · "))
+                        .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                }
+                HStack(spacing: Space.xs) {
+                    if candidate.features.sharedFile { feature("shared file") }
+                    if candidate.features.sharedMission { feature("shared Mission") }
+                    if candidate.features.sameModel { feature("same model") }
+                    if candidate.features.crossProvider { feature("cross-provider") }
                 }
             }
             Spacer(minLength: Space.sm)
@@ -715,14 +843,25 @@ struct MatrixLabelingSheet: View {
         return String(format: "%@ · %.2f", prefix, candidate.features.similarity)
     }
 
+    private func feature(_ title: String) -> some View {
+        Text(title).font(.caption2.monospacedDigit())
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(Color.accentColor.opacity(0.12), in: Capsule())
+    }
+
     private func decisionBinding(_ candidate: MatrixLabelCandidate) -> Binding<MatrixLabelDecision?> {
-        Binding(get: { decisions[candidate.id] }, set: { decisions[candidate.id] = $0 })
+        Binding(get: { decisions[candidate.id] }, set: { value in
+            decisions[candidate.id] = value
+            if let pack = reviewPack {
+                MatrixLabelDraftStore.save(packID: pack.id, decisions: decisions)
+            }
+        })
     }
 
     private func reloadQueue(crossProviderOnly: Bool) async {
         loadingQueue = true
         message = nil
-        var args = ["sessions", "--graph", "--all", "--label-queue", "-n", "40", "--json"]
+        var args = ["sessions", "--graph", "--all", "--label-queue", "-n", "20", "--json"]
         if crossProviderOnly { args.append("--cross-provider") }
         let result = await CommandemExec.capture(commandemPath: commandemPath, args)
         loadingQueue = false
@@ -734,15 +873,21 @@ struct MatrixLabelingSheet: View {
         }
         corpus = response.corpus
         candidates = response.candidates
-        decisions.removeAll()
+        reviewPack = response.reviewPack
+        decisions = response.reviewPack.map { MatrixLabelDraftStore.load(packID: $0.id) } ?? [:]
+        pageIndex = 0
     }
 
     private func submitBatch() async {
-        let visibleIDs = Set(batchCandidates.map(\.id))
+        let visibleIDs = Set(packCandidates.map(\.id))
         guard batchComplete else { return }
         let payload: String?
         do {
-            payload = try MatrixLabelBatch.encoded(candidates: candidates, decisions: decisions)
+            if let pack = reviewPack {
+                payload = try MatrixLabelBatch.encodedPack(pack: pack, candidates: candidates, decisions: decisions)
+            } else {
+                payload = try MatrixLabelBatch.encoded(candidates: candidates, decisions: decisions)
+            }
         } catch {
             message = "Couldn't encode this label batch."
             return
@@ -766,7 +911,9 @@ struct MatrixLabelingSheet: View {
             return
         }
         corpus = response.corpus
+        if let pack = reviewPack { MatrixLabelDraftStore.clear(packID: pack.id) }
         candidates.removeAll { visibleIDs.contains($0.id) }
         decisions.removeAll()
+        await reloadQueue(crossProviderOnly: crossProviderOnly)
     }
 }
