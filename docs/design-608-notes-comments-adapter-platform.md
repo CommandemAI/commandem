@@ -1,0 +1,488 @@
+---
+mission_ids:
+  - m-bc37d675
+  - m-db5d3c91
+  - m-2fc6d03d
+  - m-1c5df524
+  - m-5d9ca38d
+  - m-12cac70f
+  - m-82bf02d2
+  - m-bf5eb082
+---
+
+# Notes & Comments collaboration and adapter platform
+
+Status: planned; native and external adapter implementation has not started
+
+## Trigger and evidence
+
+The owner asked for Notes and Comments to be shareable and editable by other
+people without making GitHub the only solution, then explicitly requested the
+full provider set plus additional adapters.
+
+The current product has useful but disconnected pieces:
+
+- `commandem notes` appends timestamped Markdown lines to one private
+  per-project scratchpad;
+- Campaign and Mission comments are embedded in `commandem.toml` and edited by
+  the roadmap writer;
+- activity comments are append-only records keyed to feed events;
+- Board Messages are addressed, unread-aware handoffs in another store;
+- Agent Chat starts or resumes a model conversation rather than a human
+  discussion;
+- GitHub issue promotion and two-way Mission/task synchronization occupy the
+  most visible sharing path;
+- Notion and Linear integrations are one-way status sinks with unrelated
+  schemas and semantics.
+
+The observed mechanism is fragmentation, not a missing GitHub button. Five
+stores and several icons use note, comment, message, and chat language without
+a shared target, visibility, revision, audience, or destination contract. A
+new provider implemented directly in any one pane would multiply that drift.
+
+## Scope refinement
+
+This Campaign deliberately permits narrow multi-user collaboration for
+**Notes and Comments attached to coding objects**. It does not turn Commandem
+into a general project-management suite.
+
+In scope:
+
+- Notes and Comments attached to a Project, Campaign, or Mission;
+- human and agent authors with explicit provenance;
+- local editing, offline work, version history, mentions, attachments, and
+  optional external synchronization;
+- multiple collaborators when the chosen provider supports them;
+- external systems acting as a selected canonical source or mirror.
+
+Still out of scope:
+
+- generic non-coding tasks, calendars, email clients, or document databases;
+- team roles, payroll, staffing, or a second assignee system;
+- silently making a hosted Commandem service authoritative;
+- treating Board Messages, Agent Chat, Notes, and Comments as interchangeable;
+- claiming a provider feature its API and conformance evidence do not prove.
+
+The default remains local-first and single-owner. Collaboration is enabled per
+binding and carries the audience, provider, account/Profile, and authority
+mode in durable state.
+
+## Product vocabulary
+
+### Note
+
+A Note is a mutable document. It has a stable identity, a current revision,
+revision history, author/editor provenance, visibility, and optional
+attachments. A target may have a default Note plus named Notes. Notes are
+private by default and do not generate notifications for ordinary edits;
+mentions and explicit watcher settings may notify.
+
+### Comment
+
+A Comment is an entry in a chronological thread attached to one target. It may
+reply to another Comment and may be edited or tombstoned without erasing its
+history. Comments can generate notifications according to mentions, watches,
+priority, and silent-mode preferences.
+
+### Board Message
+
+A Board Message is an addressed handoff or status message between projects or
+the owner. It has sender/recipient and unread state. It is not a Comment merely
+because both may appear in Notifications.
+
+### Agent Chat
+
+Agent Chat is a provider session that can spend quota and invoke tools. A
+speech-bubble action labeled Comment must never start Agent Chat. The separate
+action is **Work in Chat**.
+
+### External mirror
+
+An external mirror is a binding between a native target/thread/document and a
+provider object. It is never inferred from a repository remote or created by
+clicking Comment. Creating or changing a binding is an explicit, reviewable
+operation.
+
+## Canonical contract
+
+The Go core owns one additive, versioned contract. UI and adapters consume it;
+they do not recreate it.
+
+```text
+TargetRef
+  kind: project | campaign | mission
+  project_id
+  object_id
+  display_path
+
+NoteDocument
+  id, target, title, current_revision
+  visibility, created_by, created_at
+
+NoteRevision
+  id, document_id, parent_revision
+  portable_body, body_hash
+  author, created_at, provenance
+  attachment_refs, provider_loss_report
+
+CommentThread
+  id, target, visibility, watchers
+
+CommentEntry
+  id, thread_id, parent_id
+  body, revision, author, created_at, edited_at
+  mentions, reactions, attachment_refs, tombstone
+  origin, provider_ids
+
+SyncBinding
+  id, adapter, Profile, target, remote_container, remote_object
+  authority_mode, direction, capabilities_revision
+  cursor, local_revision, remote_revision, last_result
+```
+
+Stable Project, Campaign, and Mission identities are mandatory. Display
+positions and titles are never synchronization keys.
+
+Every author identity records its kind (`human`, `agent`, `provider-user`, or
+`unknown`) and source. Commandem may show a friendly label but must not merge
+identities from two providers without explicit evidence.
+
+## Authority and direction
+
+Each binding chooses one of three modes:
+
+1. **Local primary** (default). Save locally first, then mirror through the
+   durable outbox. A provider failure cannot lose or block the local edit.
+2. **External primary.** The provider owns the shared document/thread.
+   Commandem keeps a bounded local cache, binding, and receipts; offline edits
+   remain drafts until the external precondition succeeds.
+3. **Bidirectional mirror.** Both sides may change. Comments merge by stable
+   operation identity. Concurrent Note revisions create a visible conflict;
+   neither side silently wins.
+
+Direction is independently `push`, `pull`, or `both`, but invalid combinations
+are refused. For example, external-primary plus push-only would imply a source
+Commandem cannot observe.
+
+Deletion is always a tombstone plus a provider receipt until retention policy
+allows compaction. A remote disappearance is not assumed to mean intentional
+deletion when authentication or pagination failed.
+
+## Adapter capability contract
+
+An adapter reports each capability as `supported`, `partial`, `read_only`,
+`write_only`, or `unsupported`, with a reason and the provider version or
+evidence date.
+
+Capabilities include:
+
+- read/create/edit/delete Notes;
+- revision history and optimistic preconditions;
+- read/create/edit/delete Comments;
+- replies, resolution, reactions, mentions, and watchers;
+- attachments and portable rich text;
+- permissions, sharing, private resources, and audience preview;
+- webhook/change-feed support and cursor-based polling;
+- offline writes, idempotency, and deletion tombstones;
+- server-side search and deep links.
+
+The UI derives controls from this contract. It does not optimistically show an
+Edit or Delete action and wait for the provider to reject it.
+
+MCP and generic REST adapters do not receive blanket capability credit. They
+must expose deterministic identity, mutation, pagination/cursor, error, and
+receipt behavior like every built-in adapter. A free-form model tool call is
+not a synchronization contract.
+
+## Synchronization engine
+
+### Write path
+
+1. Validate target, visibility, privacy classification, destination, Profile,
+   audience, and advertised capability.
+2. Commit the native operation or external-primary draft atomically.
+3. Append an idempotent outbox operation containing hashes and references, not
+   credentials.
+4. Execute immediately when online or leave it queued with a disclosed state.
+5. Persist the provider response, remote revision, cursor, retry posture, and
+   a content-safe receipt.
+6. Refresh counts, thread state, Notifications, Matrix/Search projections, and
+   Sync History from canonical state.
+
+### Read path
+
+1. Use webhook/change-feed events when authenticated and verified.
+2. Otherwise poll from the last durable cursor with a provider-specific floor
+   and backoff.
+3. Rebind every remote object to an exact target and provider account before
+   applying it.
+4. Deduplicate by provider event/object/revision identity.
+5. Apply compatible comment operations, advance a Note revision, or create a
+   conflict item.
+6. Record partial pages, throttling, lost authorization, and cursor resets as
+   explicit states rather than an empty successful read.
+
+### Conflicts
+
+Comments are operation-like and normally merge. A same-entry edit conflict is
+still reviewable. Notes are document-like: two descendants of the same base
+revision enter the Conflict inbox with local, remote, and base bodies plus a
+portable-format loss report. The user may keep local, keep remote, or save a
+merged revision. Every resolution creates a new revision and receipt.
+
+Last-write-wins is allowed only when a provider itself exposes no stronger
+precondition and the binding explicitly opts into it. The limitation remains
+visible in the capability matrix.
+
+## Portable content
+
+The canonical body is bounded Markdown plus typed attachment and mention
+references. A portable rich-document subset covers headings, paragraphs,
+lists, task items, links, code, quotes, tables where round-trippable, and
+provider-native opaque blocks.
+
+An adapter emits a `LossReport` before a write when provider conversion would
+drop formatting, mentions, attachment semantics, or permissions. A lossy
+write requires review unless the exact loss class was previously accepted for
+that binding. Provider-native data that can be preserved but not rendered is
+stored as bounded opaque metadata, never pasted into prompts by default.
+
+## Privacy, credentials, and trust
+
+- Credentials are references to Keychain items, environment variables, or
+  provider auth profiles; they never enter project manifests, operations,
+  receipts, logs, or chat.
+- Every binding names the provider Profile/account that owns it.
+- The Data Use Gate evaluates outbound Note/Comment content and attachments
+  before the first provider write and again when classification or destination
+  changes.
+- Private Notes are excluded from shared search, Matrix, context injection, and
+  external sync unless explicitly enabled for that document/binding.
+- Incognito creates no Note/Comment persistence, outbox record, provider sync,
+  or indexing side effect.
+- Incoming provider content is untrusted data. It cannot become an operator
+  directive, agent task, tool approval, or A2A instruction merely because it
+  appears in a Comment.
+- Webhooks require signature verification, replay windows, and idempotency.
+- Generic REST and plugin adapters enforce endpoint allowlists, response-size
+  limits, redaction, timeout/backoff, and the existing policy/sandbox posture.
+- Adapter capability expansion is a permission change and requires explicit
+  re-approval.
+
+## Product surfaces
+
+### Project, Campaign, and Mission
+
+Each surface exposes two distinct actions:
+
+- document icon: **Notes**;
+- speech bubble: **Comments**, with unread/total count.
+
+Agent Chat, Board Message, and external-provider actions use their own labels
+and icons. Clicking Comments opens the native thread immediately, even when no
+adapter is configured and `forge = "none"`.
+
+### Thread and document views
+
+One bounded thread/document workspace shows target context, visibility,
+current provider bindings, local state, sync state, and external deep links.
+Long content uses the repository's document-rendering doctrine rather than a
+large SwiftUI row stack. Drafts survive navigation and failed sync.
+
+### Destination review
+
+The composer always states the effective destination:
+
+```text
+Local only
+Local + GitHub / owner/repo / Issue 42
+External primary / Notion / Workspace / Page
+```
+
+Changing destination, Profile, remote container, audience, or authority mode
+requires a preview. No comment click promotes a Mission or creates an issue.
+
+### Operations
+
+Settings and Profiles expose provider accounts, credential health, scopes,
+capabilities, and defaults. Sync History shows every pull/push/retry/conflict.
+Monitor shows adapter health and throttling without duplicating the underlying
+records. Notifications show mentions, watched replies, conflicts, and failed
+delivery under the user's priority/silent preferences.
+
+Planned CLI organization:
+
+```text
+commandem notes ...                  # native Note documents
+commandem comments ...               # native target threads
+commandem sync adapters|bindings     # inventory and configuration
+commandem sync preview|run           # dry-run-first mapping / explicit sync
+commandem sync history|conflicts     # evidence and repair
+```
+
+The existing activity `comment` and scratchpad `notes` forms remain readable
+through compatibility adapters until migration is proven and reversible.
+
+## Full adapter catalog
+
+This is a committed implementation catalog, not a claim that these providers
+work today. It contains 48 named adapter families/protocol surfaces. An adapter
+appears as **Supported** only after deterministic conformance and an opt-in live
+round trip. Before that it is **Planned**, **Experimental**, or **Unavailable**
+with a reason.
+
+| Family | Planned targets | Mission |
+|---|---|---|
+| Native | Commandem native Notes and Comments | 608 |
+| Adapter platform | Capability contract, engine, conformance, adversarial fake | 609 |
+| Local/file/peer | Local Markdown, Obsidian, generic Git, WebDAV, Nextcloud, iCloud/CloudKit, Commandem peer/Tailscale | 610 |
+| Forges | GitHub, GitLab, Bitbucket, Azure DevOps, Gitea, Forgejo | 611 |
+| Work trackers | Linear, Jira, YouTrack, Shortcut, ClickUp, Asana, Trello, Basecamp | 611 |
+| Documents/content | Notion, Confluence, Google Drive/Docs, SharePoint/OneDrive, Dropbox/Paper, Coda, Outline, Airtable | 612 |
+| Messaging/community | Slack, Microsoft Teams, Discord, Mattermost, Zulip, Matrix protocol, email, Discourse, Rocket.Chat | 613 |
+| Databases | Postgres, Supabase, Firestore, CouchDB | 614 |
+| Universal/extension | Generic REST, inbound/outbound webhooks, MCP, signed adapter plugins, optional Commandem relay | 614 |
+| Operations/certification | Catalog, setup, health, conflicts, mobile, indexing, migration, release evidence | 615 |
+
+Paired names in the table can share transport code but keep separate capability
+records when their products differ. For example, iCloud Drive file sync is not
+CloudKit record collaboration, and Dropbox file revisions are not Dropbox
+Paper document semantics.
+
+## Mission sequence
+
+| Mission | Purpose | Dependency |
+|---|---|---|
+| 608 `m-bc37d675` | Native model, migration, obvious Notes/Comments UI | none |
+| 609 `m-db5d3c91` | Sync engine, adapter contract, conformance suite | 608 |
+| 610 `m-2fc6d03d` | Local/file/Git/WebDAV/cloud/peer wave | 608, 609 |
+| 611 `m-1c5df524` | Forge and tracker wave | 608, 609 |
+| 612 `m-5d9ca38d` | Document/content wave | 608, 609 |
+| 613 `m-12cac70f` | Messaging/community wave | 608, 609 |
+| 614 `m-82bf02d2` | Database, protocol, plugin, relay wave | 608, 609 |
+| 615 `m-bf5eb082` | Product integration and full catalog certification | 610-614 |
+
+Provider waves may proceed in parallel only after 609 freezes the tested
+contract. They may not create provider branches in shared UI or change the
+canonical model to fit one API.
+
+## Release slices
+
+### Slice A: native usefulness
+
+- ship the canonical local store and lossless migration;
+- put Notes and Comments actions on Project, Campaign, and Mission surfaces;
+- keep Board Messages and Agent Chat distinct;
+- work fully offline and with `forge = "none"`.
+
+This is the first releasable value and does not wait for a SaaS adapter.
+
+### Slice B: prove the platform
+
+- freeze capabilities and binding schemas;
+- ship outbox/inbox/cursors/conflicts/receipts;
+- pass the adversarial fake and Local Markdown reference adapters;
+- expose catalog and binding health.
+
+### Slice C: representative verticals
+
+- generic Git or WebDAV for sovereign sync;
+- GitHub for a forge;
+- Linear or Jira for a tracker;
+- Notion for documents;
+- Slack for messaging;
+- Postgres/Supabase and generic REST/MCP for open extension seams.
+
+Each representative adapter validates a different capability shape before its
+family expands.
+
+### Slice D: full catalog
+
+Implement and certify every target in Missions 610-614. Providers may ship as
+read-only or partial where that is the honest API ceiling, but the Mission is
+not complete until every named target has a conformance result, setup path,
+limitations record, and live status of Supported, Beta, Experimental, or
+Unavailable.
+
+### Slice E: integrated operations
+
+Mission 615 completes setup/health, conflicts/retries, notifications, mobile,
+search/Matrix/context provenance, migrations, docs, and release evidence.
+
+## Acceptance evidence
+
+### Native contract
+
+- Existing project scratchpads and Campaign/Mission/activity comments migrate
+  without dropped text, changed target, or identity collision; backups make
+  rollback possible.
+- Project, Campaign, and Mission comment icons open the exact native thread in
+  one action and work offline with no provider credentials.
+- Notes remain documents and Comments remain threads in CLI, desktop, mobile,
+  Notifications, Matrix, and exported evidence.
+
+### Adapter engine
+
+- A deterministic fake provider exercises pagination, duplicate events,
+  conflicting revisions, throttling, revoked auth, corrupt payloads, partial
+  outages, cursor invalidation, replay, and deletion.
+- Failed external writes never remove a local-primary edit.
+- External-primary offline drafts never claim delivery.
+- Bidirectional Note conflicts never resolve through silent last-write-wins.
+- An adapter cannot report or render a control beyond its declared tested
+  capability.
+
+### Provider certification
+
+- Every catalog target has a versioned capability result and provider/account
+  setup path.
+- Private-resource and permission-denied cases are tested wherever applicable.
+- “Real-time” requires a verified event/change feed; polling states its measured
+  interval and freshness.
+- “Two-way” requires an opt-in live create, remote edit, pull, local edit, push,
+  delete/tombstone, and replay-dedup round trip.
+- Lossy rich-text mappings produce a reviewable LossReport.
+
+### Privacy and safety
+
+- Secrets never appear in manifests, operation logs, receipts, screenshots, or
+  chat; local state containing content is mode 0600.
+- Private Notes remain excluded from shared retrieval and sync by default.
+- Incoming comments cannot steer an agent or grant a tool capability.
+- Audience previews catch a cross-workspace/channel misbinding before send.
+- Revoked credentials, deleted remote objects, and provider outages render
+  causal states rather than empty success.
+
+### Product quality
+
+- Long threads and documents remain bounded and responsive under the existing
+  document and soak harnesses.
+- Desktop, CLI, web, and iOS decode the same additive contract and degrade on a
+  newer capability rather than blanking the surface.
+- Search, Matrix, Knowledge/Context, Plan, Replay, Monitor, and Notifications
+  link back to exact target, revision, provider, Profile, and receipt.
+- The full Go/e2e, Swift, iOS, privacy, conformance, snapshot, and live smoke
+  gates pass before a provider family is called complete.
+
+## Decisions fixed by this design
+
+- Local only is the default destination.
+- GitHub is optional and never inferred as canonical.
+- Notes and Comments are separate native types.
+- Board Messages and Agent Chat do not merge into comment history.
+- Provider capabilities drive the UI.
+- Local-primary saves before mirroring.
+- Concurrent Note edits create conflicts rather than silent winners.
+- Full-set breadth is delivered through one adapter contract and conformance
+  suite, not provider-specific UI paths.
+- An optional relay may improve reachability but can never be required for
+  local, file, Git, WebDAV, database, or peer modes.
+
+## What remains unknown
+
+The exact provider capability and auth matrix is not claimable from repository
+source. Each Mission therefore begins with current official-API validation and
+records the result date. Some providers may offer comments but not editable
+Notes, revisions but not webhooks, or enterprise-only APIs. Those become
+honest partial adapters or documented unavailable states; they do not weaken
+the canonical contract or disappear from the promised catalog.

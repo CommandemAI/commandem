@@ -190,6 +190,11 @@ unit_kind = "task"
   why = "Owner ask 2026-09-13: 'add downloaded models as agents and models within commandem and make sure they follow the rules and directives'. The sovereignty quadrant completed: frontier-quality cloud agents AND fully-local agents on the same fleet surface, same guardrails. Route-never-rebuild holds -- integrate via the OpenAI-compatible API every local server already speaks (ollama / llama.cpp / LM Studio / vLLM, the existing internal/llm local-provider seam), never by embedding an inference runtime. Definition of done: a downloaded model appears in the chat Agent picker, holds a resumable conversation with project context (directives parity via the brief mirrors), executes tools ONLY through commandem's own gate (policy tiers + confirm cards + grants -- enforcement is commandem-side by construction, STRONGER than deny-by-name since commandem executes the tool loop itself), and its guardrail conformance + task quality are MEASURED (escape-rate battery + model --grade extension), not asserted."
   status = "next"
 
+[[campaign]]
+  title = "Make Notes & Comments collaborative everywhere"
+  why = "Make coding conversations shareable without making GitHub or any SaaS mandatory. One local-first model and capability-driven adapter framework spans files, forges, trackers, documents, messaging, databases, and open protocols while preserving offline work, privacy, revisions, and explicit conflicts."
+  status = "next"
+
 [[mission]]
   id = "m-6e8715ad"
   title = "Document-seam polish remainders (named when the beautification lane closed)"
@@ -9448,10 +9453,11 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-bc37d675"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
   title = "Make project, Campaign, and Mission conversations local-first and obvious"
   status = "next"
   note = "Trigger: the owner cannot simply leave a comment on a project, Campaign, or Mission and reasonably reads the visible message icons as comment controls. Evidence: Campaign and Mission speech-bubble actions actually send work prompts to agent Chat; local roadmap comment threads exist but are secondary or hidden, project Notes live in another pane, activity comments and Board Messages use separate stores, and GitHub issue promotion occupies the most visible sharing path. Mechanism: five independent persistence and UI paths reuse comment/message language without a target + destination contract, making an optional external tracker appear canonical. Change: make a local thread the default conversation surface for Project, Campaign, and Mission identities; distinguish private Notes, versioned local comments, addressed Board Messages, agent Chat, and optional tracker mirrors; expose an explicit destination choice and preference. Effect gate: one click on a real comment icon opens the correct local thread everywhere, local writes work offline and with forge=none, authenticated private-repository GitHub mirroring works when selected, and an external failure never loses or blocks the local comment. Confidence: the icon/action mismatch and fragmented stores are proven in source; the exact migration and external-provider abstraction require implementation validation."
-  campaign = "Reach native parity across every surface"
+  campaign = "Make Notes & Comments collaborative everywhere"
   issue = 0
   priority = 90
   estimate = "XL"
@@ -9482,4 +9488,248 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Ship CLI, desktop, and mobile parity plus migration/e2e/private-repo fixtures, forge=none and offline negative tests, visual snapshots, accessibility labels, and documentation that states which comments are local, versioned, addressed, or external."
+
+  [[mission.task]]
+    title = "Record the deliberate scope refinement: multi-user collaboration is allowed only for Notes and Comments attached to coding objects; it does not add assignees, generic tasks, calendars, or an opaque hosted system of record."
+
+  [[mission.comment]]
+    text = "2026-09-27 planning expansion. Trigger: the owner explicitly requested both Notes and Comments plus the full provider set, not a GitHub-only mirror. Evidence: Commandem currently splits scratchpad Notes, activity comments, roadmap comments, Board Messages, GitHub issue sync, and one-way Notion/Linear status sinks. Mechanism: no canonical collaboration contract or capability-negotiated sync seam exists. Change: Mission 608 now owns the native model and obvious UI inside a dedicated Campaign; Missions 609-615 own the adapter engine, complete provider waves, and catalog certification. Confidence: source fragmentation is proven; provider capabilities remain unclaimed until each adapter passes its conformance and live opt-in gate."
+    at = "2026-09-28T01:33:29Z"
+
+[[mission]]
+  id = "m-db5d3c91"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Build the Notes & Comments sync engine and adapter contract"
+  status = "next"
+  note = "Trigger: the full provider catalog cannot safely share UI-specific or provider-specific code paths. Evidence: existing GitHub roadmap sync, Notion status push, Linear attention push, local notes, activity comments, and Board Messages all own incompatible schemas and failure semantics. Mechanism: there is no canonical object/revision/op-log model, capability declaration, binding/cursor store, outbox, conflict policy, or conformance suite. Change: define the versioned native contract and adapter protocol once, including local-first persistence, account-scoped credentials, incremental pull/push, reviewable mappings, exact capability disclosure, and deterministic conflict evidence. Effect gate: two reference adapters plus a fake adversarial adapter pass the same contract; unsupported operations are refused visibly and no failed external write can lose a local edit."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 89
+  estimate = "XL"
+  depends_on = ["Commandem@m-bc37d675"]
+
+  [[mission.task]]
+    title = "Define versioned TargetRef, NoteDocument, NoteRevision, CommentThread, CommentEntry, author/Profile identity, visibility, tombstone, attachment, mention, reaction, and provenance contracts without conflating Notes, Comments, Board Messages, or Agent Chat."
+
+  [[mission.task]]
+    title = "Build a schema-versioned native store and lossless migration from project scratchpads, Campaign/Mission comments, and activity comments; preserve original identities and meanings, quarantine corruption, and refuse older-writer field loss."
+
+  [[mission.task]]
+    title = "Define the capability-negotiated Adapter interface for note/comment read, create, edit, delete, reply, reactions, mentions, attachments, permissions, webhooks, cursors, offline behavior, and private resources."
+
+  [[mission.task]]
+    title = "Implement binding, cursor, inbox, durable outbox, idempotency, retry/backoff, rate-limit, deletion-tombstone, and per-Profile credential resolution with a dry-run preview for every outbound mapping."
+
+  [[mission.task]]
+    title = "Implement three explicit authority modes: Local primary (default), External primary, and Bidirectional mirror; merge comments by stable operation identity and route concurrent Note edits to a conflict review instead of silently choosing a winner."
+
+  [[mission.task]]
+    title = "Integrate privacy classification, Data Use Gate, secret redaction, audience/retention disclosure, mode-0600 local state, account-scoped credentials, audit receipts, and Incognito no-persist/no-sync behavior."
+
+  [[mission.task]]
+    title = "Build one reusable adapter conformance suite covering capability truthfulness, private-resource auth, pagination/cursors, duplicate delivery, replay, conflicts, deletion, retry, throttling, partial outages, hostile payloads, and exact provenance."
+
+  [[mission.task]]
+    title = "Prove the seam with Local Markdown plus a deterministic adversarial fake adapter before any SaaS wave; expose CLI JSON and Swift contracts without provider branches in Notes, Comments, Roadmap, Plan, notifications, or mobile UI."
+
+[[mission]]
+  id = "m-2fc6d03d"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Ship local, file, Git, and peer Notes & Comments adapters"
+  status = "later"
+  note = "Deliver the sovereign/offline wave: Local Markdown folders, Obsidian vaults, generic Git repositories, WebDAV, Nextcloud, iCloud/CloudKit, and Commandem peer/Tailscale synchronization. These are first-class adapters, not special-case export buttons, and each must state which note/comment/revision features it actually preserves."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 78
+  estimate = "XL"
+  depends_on = ["Commandem@m-bc37d675", "Commandem@m-db5d3c91"]
+
+  [[mission.task]]
+    title = "Run and record a capability/auth/conflict spike for Local Markdown, Obsidian, generic Git, WebDAV, Nextcloud, CloudKit/iCloud, and Commandem peer/Tailscale; unsupported semantics remain explicit rather than emulated invisibly."
+
+  [[mission.task]]
+    title = "Ship Local Markdown and Obsidian adapters with stable frontmatter IDs, portable Markdown bodies, attachment references, file watching, rename detection, and round-trip preservation."
+
+  [[mission.task]]
+    title = "Ship generic Git synchronization over ordinary repositories with branch/path selection, commit provenance, pull-before-push conflict detection, private-remote auth, and no implicit publication."
+
+  [[mission.task]]
+    title = "Ship WebDAV and Nextcloud adapters with ETag preconditions, collection discovery, incremental polling, offline outbox replay, and conflict copies that never overwrite a remote edit."
+
+  [[mission.task]]
+    title = "Ship iCloud/CloudKit synchronization with account/container health, offline reconciliation, share permissions, record-change tokens, and a documented distinction between iCloud Drive files and CloudKit collaboration."
+
+  [[mission.task]]
+    title = "Ship Commandem peer/Tailscale synchronization over paired devices/nodes with mutual identity, least-authority scopes, encrypted transport, revocation, and no public relay requirement."
+
+  [[mission.task]]
+    title = "Pass conformance and opt-in live round trips for every adapter across two writers, offline edits, concurrent Note conflicts, comment reply ordering, attachments, private resources, and recovery after interruption."
+
+[[mission]]
+  id = "m-1c5df524"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Ship forge and work-tracker Notes & Comments adapters"
+  status = "later"
+  note = "Deliver authenticated private-resource adapters for GitHub, GitLab, Bitbucket, Azure DevOps, Gitea, Forgejo, Linear, Jira, YouTrack, Shortcut, ClickUp, Asana, Trello, and Basecamp. Commandem remains local-first by default; remote issues, discussions, and comments are explicit bindings, never silently promoted canonical objects."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 76
+  estimate = "XL"
+  depends_on = ["Commandem@m-bc37d675", "Commandem@m-db5d3c91"]
+
+  [[mission.task]]
+    title = "Run official-API capability and authentication spikes for every forge/tracker target, including private repositories/projects, webhook availability, edit/delete limits, pagination, rate limits, and enterprise/self-hosted variants."
+
+  [[mission.task]]
+    title = "Ship GitHub Issues/Discussions, GitLab, Bitbucket, Azure DevOps, Gitea, and Forgejo adapters through the common contract; reuse existing authenticated private-repository support without making a forge mandatory."
+
+  [[mission.task]]
+    title = "Ship Linear, Jira, YouTrack, and Shortcut adapters with explicit workspace/project/container bindings and comment/document mappings independent of existing one-way attention-status sync."
+
+  [[mission.task]]
+    title = "Ship ClickUp, Asana, Trello, and Basecamp adapters, constrained to attached Notes/Comments and never silently importing generic task state into Commandem Missions."
+
+  [[mission.task]]
+    title = "Add webhook-first incremental sync where supported and bounded cursor polling elsewhere; disclose latency and degradation instead of calling polling real-time."
+
+  [[mission.task]]
+    title = "Pass conformance plus opt-in private-resource live tests for create/edit/reply/delete, permission denial, revoked auth, webhook replay, API throttling, duplicate events, and remote closure/archive behavior."
+
+[[mission]]
+  id = "m-5d9ca38d"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Ship document and cloud-content Notes & Comments adapters"
+  status = "later"
+  note = "Deliver adapters for Notion, Confluence, Google Drive/Docs, SharePoint/OneDrive, Dropbox/Paper, Coda, Outline, and Airtable. Rich documents must round-trip through a bounded portable representation with explicit loss reports; provider formatting must never silently corrupt the native note revision."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 74
+  estimate = "XL"
+  depends_on = ["Commandem@m-bc37d675", "Commandem@m-db5d3c91"]
+
+  [[mission.task]]
+    title = "Define and test the portable rich-document subset and LossReport: headings, paragraphs, lists, tasks, links, code, quotes, mentions, attachments, and provider-native blocks; unsupported formatting is preserved or disclosed, never silently discarded."
+
+  [[mission.task]]
+    title = "Ship Notion and Confluence adapters for page Notes plus attached Comments, superseding the existing Notion status sink only for explicitly bound collaboration objects."
+
+  [[mission.task]]
+    title = "Ship Google Drive/Docs adapters with file/document binding, revision preconditions, comments/replies where available, permission health, and account/Profile selection."
+
+  [[mission.task]]
+    title = "Ship SharePoint and OneDrive adapters with Microsoft Graph identity, site/drive/item binding, version/ETag conflicts, comments where supported, and private tenant handling."
+
+  [[mission.task]]
+    title = "Ship Dropbox and Dropbox Paper adapters with revision-aware Note sync, sharing permissions, attachment references, and explicit Paper feature differences."
+
+  [[mission.task]]
+    title = "Ship Coda, Outline, and Airtable adapters with capability-accurate mappings and no invented comment or rich-text support when the provider exposes only a subset."
+
+  [[mission.task]]
+    title = "Pass format-loss, concurrent-revision, pagination, permission, attachment, provider-export, and live opt-in round-trip gates for every document adapter."
+
+[[mission]]
+  id = "m-12cac70f"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Ship messaging and community Notes & Comments adapters"
+  status = "later"
+  note = "Deliver thread adapters for Slack, Microsoft Teams, Discord, Mattermost, Zulip, Matrix protocol, email, Discourse, and Rocket.Chat. A mirrored comment remains linked to its Commandem target and provider thread; chat delivery never changes a Board Message into a roadmap comment or silently notifies an unintended audience."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 72
+  estimate = "XL"
+  depends_on = ["Commandem@m-bc37d675", "Commandem@m-db5d3c91"]
+
+  [[mission.task]]
+    title = "Run channel/thread capability and bot/app authentication spikes for Slack, Teams, Discord, Mattermost, Zulip, Matrix, email, Discourse, and Rocket.Chat, including private channels and enterprise/self-hosted variants."
+
+  [[mission.task]]
+    title = "Ship Slack and Microsoft Teams adapters with explicit workspace/team/channel/thread bindings, reply identity, edits/deletes where allowed, mentions, attachments, and audience previews."
+
+  [[mission.task]]
+    title = "Ship Discord, Mattermost, Zulip, and Matrix-protocol adapters with room/channel/thread mapping, reply ordering, reactions, federation/self-hosted disclosure, and webhook/event deduplication."
+
+  [[mission.task]]
+    title = "Ship email threading through account-scoped IMAP/SMTP or provider APIs with Message-ID/In-Reply-To binding, quoted-text controls, attachment limits, and an exact recipient preview before send."
+
+  [[mission.task]]
+    title = "Ship Discourse and Rocket.Chat adapters with topic/thread mapping, moderation/permission state, edit history, and self-hosted endpoint health."
+
+  [[mission.task]]
+    title = "Keep Board Messages distinct from mirrored Comments; integrate mentions and provider replies into Notifications using per-type priority/silent preferences without notifying audiences not shown in the send preview."
+
+  [[mission.task]]
+    title = "Pass conformance and opt-in live channel tests for threads, mentions, edits, deletes, reactions, attachments, revoked bots, duplicate webhooks, rate limits, and accidental-audience prevention."
+
+[[mission]]
+  id = "m-82bf02d2"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Ship database and universal Notes & Comments adapters"
+  status = "later"
+  note = "Deliver Postgres, Supabase, Firestore, CouchDB, generic REST, inbound/outbound webhook, MCP, and signed out-of-process plugin adapters plus an optional Commandem relay. Open protocols are the expansion seam: a new provider should implement the contract and conformance tests without modifying Notes, Comments, Roadmap, Plan, or notification UI."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 70
+  estimate = "XL"
+  depends_on = ["Commandem@m-bc37d675", "Commandem@m-db5d3c91"]
+
+  [[mission.task]]
+    title = "Ship Postgres and Supabase adapters with a published schema/migration, row-level security guidance, realtime-vs-polling disclosure, advisory locking or revision preconditions, and tenant/workspace partitioning."
+
+  [[mission.task]]
+    title = "Ship Firestore and CouchDB adapters with revision tokens, offline/retry behavior, conflict surfacing, security-rule guidance, and bounded change feeds."
+
+  [[mission.task]]
+    title = "Ship a declarative generic REST adapter with OpenAPI-like endpoint/auth/pagination/mapping configuration, schema validation, secret references, dry-run requests, and response redaction."
+
+  [[mission.task]]
+    title = "Ship signed inbound and outbound webhook adapters with replay protection, idempotency keys, delivery receipts, retry/backoff, target allowlists, and outbound audience/data previews."
+
+  [[mission.task]]
+    title = "Ship an MCP adapter that discovers declared note/comment capabilities but still requires deterministic identity, cursor, and mutation receipts; never treat a free-form model tool as a synchronization guarantee."
+
+  [[mission.task]]
+    title = "Define and ship a signed out-of-process adapter protocol/SDK so community providers can pass conformance without entering the core binary; capability expansion requires explicit re-approval."
+
+  [[mission.task]]
+    title = "Design and gate an optional Commandem relay for encrypted change transport only; it must be self-hostable, content-blind where feasible, revocable, and never become required for local, file, Git, WebDAV, or peer sync."
+
+  [[mission.task]]
+    title = "Pass database/protocol conformance, hostile-server, retry-storm, schema-migration, plugin-signature, SSRF/egress, tenant-isolation, and live opt-in round-trip gates."
+
+[[mission]]
+  id = "m-bf5eb082"
+  design = "docs/design-608-notes-comments-adapter-platform.md"
+  title = "Certify and operate the complete Notes & Comments adapter catalog"
+  status = "later"
+  note = "Turn a large adapter list into an operable product: provider setup and health, capability matrix, per-binding direction/source-of-truth, sync history, conflict and retry inbox, privacy/retention disclosures, rate-limit backoff, account/Profile selection, mobile parity, Matrix indexing, migration, documentation, and release certification. No adapter is shown as available until deterministic conformance passes; no provider is called two-way until a live opt-in round trip proves it."
+  campaign = "Make Notes & Comments collaborative everywhere"
+  issue = 0
+  priority = 68
+  estimate = "XL"
+  depends_on = ["Commandem@m-2fc6d03d", "Commandem@m-1c5df524", "Commandem@m-5d9ca38d", "Commandem@m-12cac70f", "Commandem@m-82bf02d2"]
+
+  [[mission.task]]
+    title = "Build one provider catalog and setup surface showing installed/configured/healthy state, accounts/Profiles, exact capabilities, auth scopes, private-resource support, sync direction, authority mode, latency class, retention, and last verified version."
+
+  [[mission.task]]
+    title = "Add per-workspace/project/target bindings and defaults without hiding the destination: Local only remains default; every mirror names provider, container, audience, direction, and canonical side before save/send."
+
+  [[mission.task]]
+    title = "Build Sync History and Conflict/Retry inboxes with causal trigger/evidence/mechanism, exact local/remote revisions, dry-run repair, bulk retry controls, and notification priority/silent preferences."
+
+  [[mission.task]]
+    title = "Provide desktop, CLI, web, and native mobile parity for reading, editing, commenting, resolving conflicts, retrying sync, opening the external object, and diagnosing account/auth failures."
+
+  [[mission.task]]
+    title = "Index permitted Notes and Comments in search, Matrix, Knowledge/Context, Plan, and Replay with provenance and privacy boundaries; private Notes never enter shared context unless explicitly allowed."
+
+  [[mission.task]]
+    title = "Migrate existing Notes, roadmap comments, activity comments, and tracker links losslessly; keep Board Messages and Agent Chat semantically separate and preserve rollback backups."
+
+  [[mission.task]]
+    title = "Publish the adapter authoring/conformance guide, capability matrix, privacy/security model, provider limitations, support policy, and exact evidence behind each supported/beta/experimental badge."
+
+  [[mission.task]]
+    title = "Run the release gate: deterministic conformance for every adapter, live opt-in smoke evidence for each provider family, private-resource cases, offline/conflict/revocation/upgrade tests, performance bounds, accessibility, snapshots, and no false two-way or real-time claims."
 # <<< commandem roadmap <<<
