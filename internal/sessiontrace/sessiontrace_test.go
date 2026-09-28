@@ -52,11 +52,11 @@ func TestParseStitchesToolResults(t *testing.T) {
 		t.Errorf("assistant event = %+v", tr.Events[1])
 	}
 	bash := tr.Events[2]
-	if bash.Tool != "Bash" || bash.Detail != "go test ./..." || !bash.IsError || bash.DurMS != 2000 {
+	if bash.Tool != "Bash" || bash.Detail != "go test ./..." || !bash.ResultObserved || !bash.IsError || bash.DurMS != 2000 {
 		t.Errorf("bash event = %+v, want Bash/'go test ./...'/error/2000ms", bash)
 	}
 	edit := tr.Events[3]
-	if edit.Tool != "Edit" || edit.Detail != "/x/chat.go" || edit.IsError {
+	if edit.Tool != "Edit" || edit.Detail != "/x/chat.go" || !edit.ResultObserved || edit.IsError {
 		t.Errorf("edit event = %+v", edit)
 	}
 	if d := tr.Duration(); d.Seconds() != 3 {
