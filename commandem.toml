@@ -9445,4 +9445,41 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Run the release parity gate: CLI/e2e and Swift tests, provider-switch/resume fixtures, privacy and continuity negative cases, Stats/Trace accounting checks, visual snapshots, documentation cleanup, and a live multi-account smoke without spending unapproved provider turns."
+
+[[mission]]
+  id = "m-bc37d675"
+  title = "Make project, Campaign, and Mission conversations local-first and obvious"
+  status = "next"
+  note = "Trigger: the owner cannot simply leave a comment on a project, Campaign, or Mission and reasonably reads the visible message icons as comment controls. Evidence: Campaign and Mission speech-bubble actions actually send work prompts to agent Chat; local roadmap comment threads exist but are secondary or hidden, project Notes live in another pane, activity comments and Board Messages use separate stores, and GitHub issue promotion occupies the most visible sharing path. Mechanism: five independent persistence and UI paths reuse comment/message language without a target + destination contract, making an optional external tracker appear canonical. Change: make a local thread the default conversation surface for Project, Campaign, and Mission identities; distinguish private Notes, versioned local comments, addressed Board Messages, agent Chat, and optional tracker mirrors; expose an explicit destination choice and preference. Effect gate: one click on a real comment icon opens the correct local thread everywhere, local writes work offline and with forge=none, authenticated private-repository GitHub mirroring works when selected, and an external failure never loses or blocks the local comment. Confidence: the icon/action mismatch and fragmented stores are proven in source; the exact migration and external-provider abstraction require implementation validation."
+  campaign = "Reach native parity across every surface"
+  issue = 0
+  priority = 90
+  estimate = "XL"
+
+  [[mission.task]]
+    title = "Freeze the conversation taxonomy and wire contract: Private Note, Local Comment, Board Message, Agent Chat, and External Tracker Comment each name their target, visibility, persistence, notification behavior, and failure semantics."
+
+  [[mission.task]]
+    title = "Give Projects durable local comment threads alongside the existing Campaign and Mission threads, keyed by stable identities; preserve all existing roadmap comments and private scratchpad Notes without silently merging their meanings."
+
+  [[mission.task]]
+    title = "Add a real comment button and count to Project, Campaign, and Mission rows/cards across Roadmap list, Plan board, project detail, and relevant Home surfaces; clicking it opens the local thread and composer directly."
+
+  [[mission.task]]
+    title = "Replace overloaded iconography and copy: Comment opens discussion, Work in Chat opens agent chat, Note opens the private scratchpad, Board Message sends an addressed handoff, and linked-tracker actions use a link/tracker icon."
+
+  [[mission.task]]
+    title = "Build one bounded thread sheet with target context, full local history, add/edit/delete controls, draft preservation, immediate count refresh, keyboard submission, and explicit empty/error states; keep long threads document-rendered."
+
+  [[mission.task]]
+    title = "Offer explicit destinations per comment: Local only as the default, Local + linked tracker, or linked tracker only; add global and per-project defaults while keeping every outbound write reviewable and never silently promoting a Mission."
+
+  [[mission.task]]
+    title = "Implement the external-comment adapter as optional forge capability rather than GitHub assumption; support forge=none, disclose unavailable providers, and make authenticated private GitHub repositories work through gh without requiring a public URL."
+
+  [[mission.task]]
+    title = "Make local-first failure atomic: persist the local comment before an optional mirror, retain the draft and show retry state on tracker failure, deduplicate retries, and never report a private-repository authorization failure as a missing comment."
+
+  [[mission.task]]
+    title = "Ship CLI, desktop, and mobile parity plus migration/e2e/private-repo fixtures, forge=none and offline negative tests, visual snapshots, accessibility labels, and documentation that states which comments are local, versioned, addressed, or external."
 # <<< commandem roadmap <<<
