@@ -1109,7 +1109,7 @@ enum Snapshot {
         }
 
         trace("20d-matrix-training")
-        shot("20d-matrix-training", into: dir, size: CGSize(width: 720, height: 500)) {
+        shot("20d-matrix-training", into: dir, size: CGSize(width: 820, height: 720)) {
             MatrixLabelingSheet(
                 commandemPath: nil,
                 initial: MatrixLabelQueueResponse(
@@ -1122,19 +1122,25 @@ enum Snapshot {
                         evaluation: "leave-one-project-out", ready: false,
                         blockedReason: "need 83 more labels"
                     ),
-                    candidates: [MatrixLabelCandidate(
-                        from: "claude-commandem", to: "codex-capstone",
-                        fromProject: "Commandem", toProject: "MIDS-Capstone",
-                        fromProvider: "claude", toProvider: "codex",
-                        fromTitle: "Design cross-agent continuity retrieval",
-                        toTitle: "Evaluate the blinded handoff protocol",
-                        features: MatrixLinkFeatures(
-                            similarity: 0.51, sharedFile: false,
-                            sharedMission: true, sameModel: false,
-                            crossProvider: true
-                        ),
-                        reasons: ["cross-provider", "underrepresented project"]
-                    )]
+                    candidates: (0..<5).map { index in
+                        MatrixLabelCandidate(
+                            from: "source-\(index)", to: "destination-\(index)",
+                            fromProject: index.isMultiple(of: 2) ? "Commandem" : "Audit Lab",
+                            toProject: index.isMultiple(of: 2) ? "MIDS-Capstone" : "Commandem",
+                            fromProvider: index.isMultiple(of: 2) ? "claude" : "gemini",
+                            toProvider: "codex",
+                            fromTitle: "Investigate audit objective \(index + 1)",
+                            toTitle: "Review related evidence \(index + 1)",
+                            features: MatrixLinkFeatures(
+                                similarity: 0.08 + Double(index) * 0.07, sharedFile: false,
+                                sharedMission: index == 1, sameModel: false,
+                                crossProvider: true
+                            ),
+                            reasons: ["cross-provider", "underrepresented project"],
+                            candidateSource: index < 3 ? "measured_below_threshold" : "similar_edge"
+                        )
+                    },
+                    crossProviderOnly: true
                 )
             )
         }

@@ -710,6 +710,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 	model, _ := cmd.Flags().GetString("model")
 	useWorkbench, _ := cmd.Flags().GetBool("workbench")
 	label, _ := cmd.Flags().GetString("label")
+	labelBatch, _ := cmd.Flags().GetString("label-batch")
 	labelQueue, _ := cmd.Flags().GetBool("label-queue")
 	trainLinks, _ := cmd.Flags().GetBool("train-links")
 	learningStatus, _ := cmd.Flags().GetBool("learning-status")
@@ -719,7 +720,7 @@ func cmdSessions(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --cached requires --graph --all")
 		return 2
 	}
-	if label != "" || labelQueue || trainLinks || learningStatus || rollbackLearning || exportLinks != "" {
+	if label != "" || labelBatch != "" || labelQueue || trainLinks || learningStatus || rollbackLearning || exportLinks != "" {
 		return cmdMatrixLearning(cmd, label, labelQueue, trainLinks, learningStatus, rollbackLearning, jsonOut)
 	}
 
@@ -978,6 +979,9 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 		fmt.Fprintln(os.Stderr, "commandem:", err)
 		return 1
 	}
+	if batchJSON, _ := cmd.Flags().GetString("label-batch"); batchJSON != "" {
+		return recordMatrixLabelBatch(batchJSON, feedback, jsonOut)
+	}
 	if labelQueue {
 		nStr, _ := cmd.Flags().GetString("limit")
 		limit, parseErr := strconv.Atoi(nStr)
@@ -990,10 +994,13 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 			fmt.Fprintln(os.Stderr, "commandem:", graphErr)
 			return 1
 		}
-		candidates := sessiongraph.BuildLabelQueue(g, feedback, limit)
+		crossProviderOnly, _ := cmd.Flags().GetBool("cross-provider")
+		candidates := sessiongraph.BuildLabelQueueWithOptions(g, feedback, sessiongraph.LabelQueueOptions{
+			Limit: limit, CrossProviderOnly: crossProviderOnly,
+		})
 		corpus := sessiongraph.InspectTrainingCorpus(feedback)
 		if jsonOut {
-			return emitJSON(map[string]any{"corpus": corpus, "candidates": candidates})
+			return emitJSON(map[string]any{"corpus": corpus, "candidates": candidates, "cross_provider_only": crossProviderOnly})
 		}
 		fmt.Printf("Matrix labeling: %d/%d labels · %d/%d projects · %d/%d providers · cross-provider %d/%d\n",
 			corpus.Labels, corpus.MinimumLabels, corpus.Projects, corpus.MinimumProjects,
@@ -1102,6 +1109,94 @@ func cmdMatrixLearning(cmd *cobra.Command, label string, labelQueue, train, stat
 	}
 	fmt.Printf("Recorded Matrix judgment (%d/%d minimum labels).\n", labelCount, sessiongraph.MinimumTrainingLabels)
 	return 0
+}
+
+type matrixBatchJudgment struct {
+	From  string `json:"from"`
+	To    string `json:"to"`
+	Label string `json:"label"`
+}
+
+func matrixLabelPairKey(from, to string) string {
+	if to < from {
+		from, to = to, from
+	}
+	return from + "\x00" + to
+}
+
+func recordMatrixLabelBatch(raw string, feedback []sessiongraph.LinkFeedback, jsonOut bool) int {
+	var requested []matrixBatchJudgment
+	if err := json.Unmarshal([]byte(raw), &requested); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: --label-batch must be a JSON array of {from,to,label}")
+		return 2
+	}
+	if len(requested) == 0 || len(requested) > 40 {
+		fmt.Fprintln(os.Stderr, "commandem: --label-batch needs 1 to 40 judgments")
+		return 2
+	}
+	g, _, _, err := loadCombinedSessionGraph(false)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	batch, err := resolveMatrixLabelBatch(g, feedback, requested)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	if err := sessiongraph.RecordLinkFeedbackBatch(batch); err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	recorded, err := sessiongraph.LoadLinkFeedback()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 1
+	}
+	corpus := sessiongraph.InspectTrainingCorpus(recorded)
+	if jsonOut {
+		return emitJSON(map[string]any{"recorded": true, "labels_added": len(batch), "labels": len(recorded), "corpus": corpus})
+	}
+	fmt.Printf("Recorded %d Matrix judgments atomically (%d/%d minimum labels).\n", len(batch), len(recorded), sessiongraph.MinimumTrainingLabels)
+	return 0
+}
+
+func resolveMatrixLabelBatch(g sessiongraph.Graph, feedback []sessiongraph.LinkFeedback, requested []matrixBatchJudgment) ([]sessiongraph.LinkFeedback, error) {
+	allLimit := len(g.Edges) + len(g.ReviewPairs) + 1
+	available := map[string]sessiongraph.LabelCandidate{}
+	for _, candidate := range sessiongraph.BuildLabelQueue(g, feedback, allLimit) {
+		available[matrixLabelPairKey(candidate.From, candidate.To)] = candidate
+	}
+	for _, candidate := range sessiongraph.BuildLabelQueueWithOptions(g, feedback, sessiongraph.LabelQueueOptions{
+		Limit: allLimit, CrossProviderOnly: true,
+	}) {
+		available[matrixLabelPairKey(candidate.From, candidate.To)] = candidate
+	}
+
+	seen := map[string]bool{}
+	batch := make([]sessiongraph.LinkFeedback, 0, len(requested))
+	for _, request := range requested {
+		if request.Label != "related" && request.Label != "unrelated" {
+			return nil, errors.New("every batch label must be related or unrelated")
+		}
+		key := matrixLabelPairKey(request.From, request.To)
+		if seen[key] {
+			return nil, errors.New("label batch contains a duplicate pair")
+		}
+		seen[key] = true
+		candidate, ok := available[key]
+		if !ok {
+			return nil, errors.New("a batch pair is stale, already labeled, or absent from the current review pool")
+		}
+		batch = append(batch, sessiongraph.LinkFeedback{
+			From: candidate.From, To: candidate.To,
+			FromProject: candidate.FromProject, ToProject: candidate.ToProject,
+			FromProvider: candidate.FromProvider, ToProvider: candidate.ToProvider,
+			FeatureRevision: sessiongraph.CurrentLinkFeatureRevision,
+			Related:         request.Label == "related", Features: candidate.Features,
+		})
+	}
+	return batch, nil
 }
 
 type matrixSessionIdentity struct {

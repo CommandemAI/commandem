@@ -276,37 +276,54 @@ func Generate(project string, data []SessionData, recorded []Branch, embed func(
 	sets := make([]map[string]bool, len(data))
 	sigCount := map[string]int{}
 	df := map[string]int{}
-	if !useEmbed {
-		for i := range data {
-			s := wordSet(data[i].Summary)
-			sets[i] = s
-			sigCount[signature(s)]++
-			for w := range s {
-				df[w]++
-			}
+	for i := range data {
+		s := wordSet(data[i].Summary)
+		sets[i] = s
+		sigCount[signature(s)]++
+		for w := range s {
+			df[w]++
 		}
 	}
 	idf := func(w string) float64 { return math.Log(float64(len(data)+1) / float64(df[w]+1)) }
 	boilerplate := func(i int) bool { return sigCount[signature(sets[i])] >= boilerplateMin }
+	reviewEligible := func(i int) bool { return len(sets[i]) >= 3 && !boilerplate(i) }
 
 	for i := 0; i < len(data); i++ {
 		for j := i + 1; j < len(data); j++ {
 			var w float64
+			threshold := 0.18
 			if useEmbed && len(vecs[i]) > 0 && len(vecs[j]) > 0 {
-				if w = cosine(vecs[i], vecs[j]); w < 0.55 {
-					continue
-				}
+				threshold = 0.55
+				w = cosine(vecs[i], vecs[j])
 			} else {
 				if boilerplate(i) || boilerplate(j) {
 					continue // recurring template: no discriminating topic signal
 				}
-				if w = weightedJaccard(sets[i], sets[j], idf); w < 0.18 {
-					continue
+				w = weightedJaccard(sets[i], sets[j], idf)
+			}
+			if w < threshold {
+				// Cross-provider coverage cannot be learned solely from links that
+				// the current scorer already retained. Preserve the measured score
+				// for human review without serializing or drawing an edge. Thin and
+				// recurring-template sessions still provide no discriminating topic
+				// signal, even when an embedding happens to be available.
+				if reviewEligible(i) && reviewEligible(j) &&
+					data[i].Source != "" && data[j].Source != "" && data[i].Source != data[j].Source {
+					g.ReviewPairs = append(g.ReviewPairs, ReviewPair{
+						From: nodeKeys[i], To: nodeKeys[j], Similarity: round2(math.Max(0, math.Min(1, w))),
+					})
 				}
+				continue
 			}
 			g.Edges = append(g.Edges, Edge{Parent: nodeKeys[i], Child: nodeKeys[j], Kind: "similar", Weight: round2(w)})
 		}
 	}
+	sort.SliceStable(g.ReviewPairs, func(i, j int) bool {
+		if g.ReviewPairs[i].From != g.ReviewPairs[j].From {
+			return g.ReviewPairs[i].From < g.ReviewPairs[j].From
+		}
+		return g.ReviewPairs[i].To < g.ReviewPairs[j].To
+	})
 
 	for i := range g.Nodes {
 		g.Nodes[i].Root = !hasParent[g.Nodes[i].ID]

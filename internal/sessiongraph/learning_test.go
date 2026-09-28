@@ -1,9 +1,11 @@
 package sessiongraph
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -115,6 +117,43 @@ func TestFeedbackDeduplicatesReversePairAndKeepsNewestJudgment(t *testing.T) {
 	}
 }
 
+func TestRecordLinkFeedbackBatchIsAllOrNothing(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	valid := LinkFeedback{
+		From: "a", To: "b", FromProject: "Alpha", ToProject: "Beta",
+		FromProvider: "claude", ToProvider: "codex", FeatureRevision: CurrentLinkFeatureRevision,
+		Related: true, Features: LinkFeatures{Similarity: .4, CrossProvider: true},
+	}
+	if err := RecordLinkFeedback(valid); err != nil {
+		t.Fatal(err)
+	}
+	second := valid
+	second.From, second.To = "c", "d"
+	second.FromProject, second.ToProject = "Gamma", "Delta"
+	broken := second
+	broken.ToProject = ""
+	if err := RecordLinkFeedbackBatch([]LinkFeedback{second, broken}); err == nil {
+		t.Fatal("invalid batch should fail before writing")
+	}
+	got, err := LoadLinkFeedback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].From != "a" {
+		t.Fatalf("partial batch reached ledger: %+v", got)
+	}
+	if err := RecordLinkFeedbackBatch([]LinkFeedback{second, second}); err == nil {
+		t.Fatal("duplicate pair in one batch should fail")
+	}
+	if err := RecordLinkFeedbackBatch([]LinkFeedback{second}); err != nil {
+		t.Fatal(err)
+	}
+	got, _ = LoadLinkFeedback()
+	if len(got) != 2 {
+		t.Fatalf("valid atomic batch length = %d", len(got))
+	}
+}
+
 func TestTrainingCorpusRejectsCardemAndMissingProvenance(t *testing.T) {
 	items := trainingFeedback(MinimumTrainingLabels)
 	items[0].FromProject = "Cardem"
@@ -156,6 +195,52 @@ func TestBuildLabelQueueIsDeterministicDiverseAndExcludesCardem(t *testing.T) {
 	}
 	if first[0].From != "a1" || first[0].To != "a2" || !first[0].Features.CrossProvider {
 		t.Fatalf("uncertain cross-provider pair should rank first: %+v", first)
+	}
+}
+
+func TestCrossProviderQueueUsesMeasuredReviewPairsWithoutCreatingEdges(t *testing.T) {
+	data := []SessionData{
+		{ID: "a", Project: "Alpha", Source: "claude", Summary: "ocean telescope copper", Title: "Ocean"},
+		{ID: "b", Project: "Beta", Source: "codex", Summary: "forest violin granite", Title: "Forest"},
+		{ID: "c", Project: "Gamma", Source: "gemini", Summary: "desert lantern cobalt", Title: "Desert"},
+		{ID: "d", Project: "Delta", Source: "claude", Summary: "harbor piano quartz", Title: "Harbor"},
+		{ID: "e", Project: "Epsilon", Source: "codex", Summary: "meadow trumpet silver", Title: "Meadow"},
+		{ID: "f", Project: "Zeta", Source: "gemini", Summary: "tundra cello bronze", Title: "Tundra"},
+		{ID: "thin", Project: "Eta", Source: "codex", Summary: "hello", Title: "Hello"},
+	}
+	g := Generate("", data, nil, nil)
+	if len(g.ReviewPairs) < 5 {
+		t.Fatalf("review pairs = %d, want at least five", len(g.ReviewPairs))
+	}
+	for _, edge := range g.Edges {
+		if edge.Kind == "similar" {
+			t.Fatalf("below-threshold review pair became graph edge: %+v", edge)
+		}
+	}
+	for _, pair := range g.ReviewPairs {
+		if pair.From == "thin" || pair.To == "thin" {
+			t.Fatalf("insufficient-text session entered review pool: %+v", pair)
+		}
+	}
+	b, err := json.Marshal(g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), "review") || strings.Contains(string(b), "ocean telescope") {
+		t.Fatalf("transient review pool leaked into graph JSON: %s", b)
+	}
+
+	queue := BuildLabelQueueWithOptions(g, nil, LabelQueueOptions{Limit: 5, CrossProviderOnly: true})
+	if len(queue) != 5 {
+		t.Fatalf("cross-provider queue = %d, want five: %+v", len(queue), queue)
+	}
+	for _, item := range queue {
+		if !item.Features.CrossProvider || item.Source != "measured_below_threshold" || item.Features.Similarity != 0 {
+			t.Fatalf("dishonest review candidate: %+v", item)
+		}
+	}
+	if got := BuildLabelQueue(g, nil, 5); len(got) != 0 {
+		t.Fatalf("general queue should remain edge-only, got %+v", got)
 	}
 }
 

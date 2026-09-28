@@ -243,12 +243,23 @@ type EvidenceEdge struct {
 	Confidence string    `json:"confidence"`
 }
 
+// ReviewPair is a measured relationship candidate that did not become a
+// similarity edge. It is transient training-review evidence only: keeping the
+// pre-threshold score (rounded like graph edges) lets an operator label false negatives without
+// changing retrieval, degree, communities, or the serialized Matrix.
+type ReviewPair struct {
+	From       string
+	To         string
+	Similarity float64
+}
+
 // Graph is the branch graph for one project.
 type Graph struct {
-	Nodes    []Node         `json:"nodes"`
-	Edges    []Edge         `json:"edges"`
-	Evidence []EvidenceEdge `json:"evidence_edges,omitempty"`
-	Stats    *BuildStats    `json:"build_stats,omitempty"`
+	Nodes       []Node         `json:"nodes"`
+	Edges       []Edge         `json:"edges"`
+	Evidence    []EvidenceEdge `json:"evidence_edges,omitempty"`
+	Stats       *BuildStats    `json:"build_stats,omitempty"`
+	ReviewPairs []ReviewPair   `json:"-"`
 }
 
 type BuildStats struct {

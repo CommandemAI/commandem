@@ -9375,4 +9375,26 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 closed. Trigger/evidence: the first queue-presented Related judgment was rejected as absent and the queue immediately repeated it, leaving the corpus at 0. Mechanism: the queue emits provider/Profile-scoped Matrix node ids while the recorder validated only native provider session ids. Change: resolve provenance from the current combined graph, accepting canonical Matrix ids and unambiguous native ids while preserving missing/ambiguous refusal. Effect: the owner's preserved Assignment 2 to Assignment 3 audit judgment is stored; corpus progress is 1/120 labels, 1/8 projects, 2/3 providers, 1/30 cross-provider. Verification: focused identity tests, live queue-id write/read, git diff check, and full go test ./... pass. Confidence: high for queue/recorder identity parity; model activation remains correctly gated."
     at = "2026-09-27T23:59:12Z"
+
+[[mission]]
+  id = "m-46b2e9f5"
+  design = "docs/design-606-matrix-batch-labeling.md"
+  title = "Make Matrix labeling batchable and cross-provider coverage reachable"
+  status = "now"
+  note = "Trigger: the owner asked to answer all five Matrix judgments at once. Evidence: the shipped sheet advances one pair per write, and the 234-node live graph had only three cross-provider similarity edges, making the 30-label cross-provider promotion gate unreachable. Mechanism: graph-edge admission and human-review sampling shared one threshold even though review must include informative negative examples. Change target: retain measured below-threshold cross-provider candidates outside the graph, expose a five-row Related/Unrelated/Skip sheet, and save only server-rebound judgments in one atomic batch. No review candidate becomes a retrieval edge or activates a learned model."
+  issue = 0
+  priority = 1
+  estimate = "S"
+
+  [[mission.task]]
+    title = "Retain a non-serialized measured cross-provider review pool without creating graph edges"
+
+  [[mission.task]]
+    title = "Validate server-derived candidate features and write each label batch atomically"
+
+  [[mission.task]]
+    title = "Ship the five-row Related, Unrelated, or Skip sheet with a cross-provider filter"
+
+  [[mission.task]]
+    title = "Verify the live queue, focused contracts, full suites, and visual snapshot"
 # <<< commandem roadmap <<<
