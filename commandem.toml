@@ -9332,6 +9332,10 @@ unit_kind = "task"
     text = "2026-09-28 Task 8 suggestion-evidence foundation landed as 6fc07ce8; Task 8 remains open for live Swift producers. Trigger/evidence: suggest_feedback.jsonl stored raw text and only a tap, so it could not distinguish eligibility, visibility, editing, send-through, abandonment, provider path, latency, cache, or telemetry unknowns. Mechanism/change: added a provider-neutral content-free SuggestionEnvelope over the existing bounded interaction journal, with request-level eligible/generated rows, candidate-bound impression/outcome rows, exact family/path/rank identities, categorical edit/rating values, explicit zero-versus-unknown cost/token evidence, Profile pseudonymization, per-export rekeying, Replay projection, per-family/path funnel metrics, and Incognito no-write. Effect: commandem metrics --family suggestion can now report honest denominators, impression-to-send and insertion-to-send, p50/p95 latency, cache, abandonment, edit, rating, and known-cost coverage without treating insertion as success. Verification: focused/full Go and e2e, race, vet, native and linux/amd64 builds, secret scan, and commit gates pass. Limit: no live app surface emits these rows yet, so coverage remains no_data rather than converting the legacy tap log."
     at = "2026-09-28T23:19:43Z"
 
+  [[mission.comment]]
+    text = "2026-09-28 live suggestion producers landed in bf833dc8. Trigger: starter/generated/smart-reply chips had no provider-neutral visibility evidence. Evidence: the Swift surfaces exposed only a raw-text legacy accept for starter ranking and no smart-reply events. Mechanism: request-level eligible/generated rows now bind latency, cache state, candidate count, provider/Profile/model/privacy; candidate impressions require 400 ms visible and insertions bind stable content-free IDs and one-based rank. Effect: real starter, generated-prompt, and smart-reply funnel evidence now reaches the shared journal; 1,803 Swift tests and 180 snapshots passed. Confidence: proven through focused schema/privacy tests, the full suite, and visual inspection of 25-smart-replies. Limits: send/edit/dismiss/rating stages and model-effort, prompt-quality, Matrix-context, transition families remain open; smart-reply generation cost/latency remains explicitly unknown."
+    at = "2026-09-28T23:38:33Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
@@ -9414,6 +9418,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-28 Task 4 shared-suggestion prerequisite landed as 6fc07ce8; Task 4 remains open for live suggestion, notification, voice, and release producers. The shared interaction corpus now accepts schema-validated content-free suggestion lifecycles and derives exact eligibility/impression/insertion/edit/send/abandonment/rating, latency, cache, token/cost-coverage, family, and generation-path metrics. Suggestion identities are rekeyed in diagnostic export, categorical evidence appears in Replay, and Incognito persists nothing. Full Go/e2e, focused race, vet, native/Linux builds, secret scan, and commit gates pass. No product coverage is claimed until actual Swift surfaces emit the events."
     at = "2026-09-28T23:19:44Z"
+
+  [[mission.comment]]
+    text = "2026-09-28 suggestion measurement gained its first live Swift producers in bf833dc8, building on the provider-neutral schema/metrics foundation in 6fc07ce8. The app now measures eligibility, generation outcome, visibility, and insertion without suggestion text; Profile identity is pseudonymized by the journal and Strict/Incognito retain nothing. Verification: 1,803 Swift tests, 32 intentional skips, zero failures, plus 180 rendered views and direct inspection of the smart-reply row. Task remains open until send/edit/abandonment/rating correlation and the other suggestion surfaces are instrumented."
+    at = "2026-09-28T23:38:33Z"
 
 [[mission]]
   id = "m-3049b987"
