@@ -228,6 +228,31 @@ and live fixtures. Those require Mission 609's durable substrate and opt-in
 provider evidence; this package does not invent a temporary queue, cursor,
 transport, or conflict store.
 
+### Shared-runtime conformance
+
+`RunRuntimeConformance` composes that pure report with Mission 609's actual
+schema-v4 `OperationsStore` and sole `CapabilityOperationsAdapter`; it does not
+create a Planning-only queue. A reusable provider fixture must expose capability
+discovery plus the production transport envelope. The built-in adversarial fake
+has no network effects and validates the exact reviewed payload, durable
+provider/account/Profile binding, and stable idempotency key at its boundary.
+
+The operational battery proves capability discovery matches the reviewed
+fixture; rejected local-only, Incognito, and cross-Profile setup writes nothing;
+successful pushes create exact receipts; an injected partial throttle retains
+successful work and retries only the failed operation with the same identity;
+outbound and inbound deletion create acknowledged/observed shared tombstones;
+duplicate pull events remain deduplicated across cursor advances while a reused
+event id with different bytes fails atomically; edit, reparent, and delete
+conflict evidence survives reload; and schema-v3 state upgrades through the
+same schema-v4 migration boundary. The composed report clears the pure-only
+operational gaps only when every durable check passes.
+
+One boundary remains explicit: a fake cannot prove a real provider's advertised
+API, private-resource behavior, revocation, or retention. Each provider Mission
+must run an opt-in live round trip before its capability becomes supported; this
+does not keep the shared adversarial fake/conformance task open.
+
 ## Shared synchronization machinery
 
 Mission 609 owns the generic adapter transport and operational substrate:

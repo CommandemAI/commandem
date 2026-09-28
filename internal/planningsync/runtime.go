@@ -153,10 +153,14 @@ func (r *Runtime) SaveOutboundReview(request SaveReviewRequest) (collabsync.Capa
 	if err != nil {
 		return collabsync.CapabilityReview{}, false, fmt.Errorf("encode planning review: %w", err)
 	}
+	var deletion *collabsync.CapabilityDeletion
+	if request.Preview.Operation == OperationDelete {
+		deletion = &collabsync.CapabilityDeletion{ObjectKind: string(request.Preview.Source.Kind), ObjectID: request.Preview.Source.ID, Revision: request.Preview.SourceRevision}
+	}
 	return r.Operations.SaveCapabilityReview(collabsync.CapabilityReview{
 		Capability: RuntimeCapability, BindingID: binding.ID, BindingDigest: binding.ContractDigest,
 		CapabilityRevision: binding.CapabilityRevision, PreviewDigest: request.Preview.Digest,
-		ApprovalDigest: request.ApprovedDigest, Payload: envelope,
+		ApprovalDigest: request.ApprovedDigest, Payload: envelope, Deletion: deletion,
 	})
 }
 
