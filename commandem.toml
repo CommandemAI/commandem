@@ -9342,4 +9342,29 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 closed. Trigger/evidence: the owner received rebuild/install alerts every few seconds; launchctl showed com.commandem.menubar-build was inferred KeepAlive and had run 1,009 times after its pending file was drained. Mechanism: launchctl submit retained and restarted the completed worker, whose unconditional success notification fired even when no build ran; build.sh already posted the real install notification. Change: unloaded the runaway job immediately; pass the job label into the worker, remove the submitted job after draining, and delete the duplicate worker success alert while retaining failure alerts. Effect: the active job is absent; a live launchctl self-removal probe passed; one real build can emit at most build.sh’s single update alert. Verification: shell syntax/diff checks, focused contract test, and full go test ./... pass. Confidence: high for the observed restart mechanism and one-shot fix; no new menubar build was forced solely to test a notification."
     at = "2026-09-27T23:48:07Z"
+
+[[mission]]
+  id = "m-e85fcd14"
+  title = "Make Matrix labeling save the pairs it presents"
+  status = "done"
+  note = "Trigger: the owner supplied the first Related judgment from the Matrix queue, but the recorder rejected the queue’s matrix-* node id as absent. Evidence: --label-queue immediately returned the same pair while --label failed, leaving the corpus at 0. Mechanism: queue candidates use provider/Profile-scoped Matrix node ids; matrixPairIdentity validated only raw provider session ids. Change target: resolve both canonical Matrix ids and compatible native ids from the current graph, pin ambiguity handling, then record the preserved human judgment."
+  issue = 0
+  priority = 1
+  estimate = "XS"
+
+  [[mission.task]]
+    title = "Resolve canonical Matrix node ids and native session ids from the current graph"
+    done = true
+
+  [[mission.task]]
+    title = "Pin missing and ambiguous identity behavior with focused tests"
+    done = true
+
+  [[mission.task]]
+    title = "Record the owner's preserved Related judgment and verify corpus progress"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-27 closed. Trigger/evidence: the first queue-presented Related judgment was rejected as absent and the queue immediately repeated it, leaving the corpus at 0. Mechanism: the queue emits provider/Profile-scoped Matrix node ids while the recorder validated only native provider session ids. Change: resolve provenance from the current combined graph, accepting canonical Matrix ids and unambiguous native ids while preserving missing/ambiguous refusal. Effect: the owner's preserved Assignment 2 to Assignment 3 audit judgment is stored; corpus progress is 1/120 labels, 1/8 projects, 2/3 providers, 1/30 cross-provider. Verification: focused identity tests, live queue-id write/read, git diff check, and full go test ./... pass. Confidence: high for queue/recorder identity parity; model activation remains correctly gated."
+    at = "2026-09-27T23:59:12Z"
 # <<< commandem roadmap <<<

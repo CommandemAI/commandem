@@ -40,11 +40,11 @@ func TestCanonicalMatrixProjectsCollapsesWorkbenchesToLongestBase(t *testing.T) 
 }
 
 func TestResolveMatrixPairIdentityUsesObservedSessionProvenance(t *testing.T) {
-	data := []sessiongraph.SessionData{
-		{ID: "claude-1", Project: "Alpha", Source: "claude"},
-		{ID: "codex-1", Project: "Beta", Source: "codex"},
+	nodes := []sessiongraph.Node{
+		{ID: "matrix-claude", SessionID: "claude-1", Project: "Alpha", Source: "claude"},
+		{ID: "matrix-codex", SessionID: "codex-1", Project: "Beta", Source: "codex"},
 	}
-	from, to, err := resolveMatrixPairIdentity(data, "claude-1", "codex-1")
+	from, to, err := resolveMatrixPairIdentity(nodes, "matrix-claude", "matrix-codex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,16 +53,30 @@ func TestResolveMatrixPairIdentityUsesObservedSessionProvenance(t *testing.T) {
 	}
 }
 
-func TestResolveMatrixPairIdentityRejectsMissingAndAmbiguousSession(t *testing.T) {
-	data := []sessiongraph.SessionData{
-		{ID: "same", Project: "Alpha", Source: "claude"},
-		{ID: "same", Project: "Beta", Source: "codex"},
-		{ID: "other", Project: "Gamma", Source: "gemini"},
+func TestResolveMatrixPairIdentityKeepsNativeSessionCompatibility(t *testing.T) {
+	nodes := []sessiongraph.Node{
+		{ID: "matrix-claude", SessionID: "claude-1", Project: "Alpha", Source: "claude"},
+		{ID: "matrix-codex", SessionID: "codex-1", Project: "Beta", Source: "codex"},
 	}
-	if _, _, err := resolveMatrixPairIdentity(data, "missing", "other"); err == nil || !strings.Contains(err.Error(), "absent") {
+	from, to, err := resolveMatrixPairIdentity(nodes, "claude-1", "codex-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if from.Project != "Alpha" || to.Project != "Beta" {
+		t.Fatalf("resolved identities = %+v %+v", from, to)
+	}
+}
+
+func TestResolveMatrixPairIdentityRejectsMissingAndAmbiguousSession(t *testing.T) {
+	nodes := []sessiongraph.Node{
+		{ID: "matrix-a", SessionID: "same", Project: "Alpha", Source: "claude"},
+		{ID: "matrix-b", SessionID: "same", Project: "Beta", Source: "codex"},
+		{ID: "matrix-other", SessionID: "other", Project: "Gamma", Source: "gemini"},
+	}
+	if _, _, err := resolveMatrixPairIdentity(nodes, "missing", "other"); err == nil || !strings.Contains(err.Error(), "absent") {
 		t.Fatalf("missing error = %v", err)
 	}
-	if _, _, err := resolveMatrixPairIdentity(data, "same", "other"); err == nil || !strings.Contains(err.Error(), "ambiguous") {
+	if _, _, err := resolveMatrixPairIdentity(nodes, "same", "other"); err == nil || !strings.Contains(err.Error(), "ambiguous") {
 		t.Fatalf("ambiguous error = %v", err)
 	}
 }
