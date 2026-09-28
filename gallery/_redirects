@@ -1,7 +1,4 @@
-# Cloudflare Pages routes. Keep unknown paths honest: they are 404s, not the homepage.
-/gallery      /gallery.html      200
-/playground   /playground.html   200
-/storefront   /storefront.html   200
-/privacy      /privacy.html      200
-/security     /security.html     200
-/*            /404.html          404
+# Cloudflare Pages supplies clean URLs for static .html files automatically.
+# Rewriting /privacy to /privacy.html loops against that built-in redirect.
+# Keep only the unknown-route contract: missing pages are 404s, not the homepage.
+/*  /404.html  404
