@@ -42,6 +42,7 @@ final class ApprovalNotificationTests: XCTestCase {
         XCTAssertEqual(content.userInfo["destination"] as? String, "approval")
         XCTAssertEqual(content.userInfo["reference"] as? String, "a1")
         XCTAssertEqual(content.userInfo["project"] as? String, "Commandem")
+        XCTAssertEqual(content.userInfo["commandem_kind"] as? String, "system")
         XCTAssertNotNil(content.sound)
         XCTAssertFalse(content.userInfo.values.contains { String(describing: $0).contains("go test") })
     }
@@ -50,5 +51,13 @@ final class ApprovalNotificationTests: XCTestCase {
         let content = NotificationManager.content(
             title: "Attention", body: "A project needs you.", playsSound: false)
         XCTAssertNil(content.sound)
+    }
+
+    func testNotificationEvidenceIdentityIsContentFreeAndFeedPrefixStable() {
+        let plain = NotificationEvidence.token("observation-1")
+        let feed = NotificationEvidence.token("commandem-feed:observation-1")
+        XCTAssertEqual(plain, feed)
+        XCTAssertTrue(plain.hasPrefix("notification-"))
+        XCTAssertFalse(plain.contains("observation"))
     }
 }

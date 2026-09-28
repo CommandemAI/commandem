@@ -302,7 +302,7 @@ final class NotificationCenterStore {
         onPresentationChange?()
     }
 
-    static func observationKey(_ item: NotifItem) -> String {
+    nonisolated static func observationKey(_ item: NotifItem) -> String {
         // Hash persisted identity so notification copy/commands never become a
         // second plaintext history inside UserDefaults.
         //
@@ -607,6 +607,11 @@ struct NotificationCenterView: View {
                             }
                         }
                         .id(idx)
+                        .task(id: NotificationCenterStore.observationKey(it)) {
+                            try? await Task.sleep(nanoseconds: 400_000_000)
+                            guard !Task.isCancelled else { return }
+                            NotificationEvidence.record(item: it, stage: "presented")
+                        }
                     }
                 }
                 .padding()
@@ -633,7 +638,7 @@ struct NotificationCenterView: View {
             Spacer()
             switch it.kind {
             case .update:
-                Button("Relaunch") { AppUpdateWatch.relaunch() }
+                Button("Relaunch") { relaunch(it) }
                     .buttonStyle(.borderedProminent)
             case .approval:
                 if let pat = it.pattern, !pat.isEmpty {
@@ -651,11 +656,11 @@ struct NotificationCenterView: View {
             case .plan:
                 Button("Approve run") { approvePlan(it) }.buttonStyle(.borderedProminent)
             case .review:
-                Button("Open project") { openProject(it.project) }
+                Button("Open project") { openNotificationProject(it) }
                 Button("Open GitHub") { openReviewExternally(it) }
                 Button("Review") { openReviewWorkspace(it) }.buttonStyle(.borderedProminent)
             case .fleet:
-                Button("Open project") { openProject(it.project) }
+                Button("Open project") { openNotificationProject(it) }
                 Button("Stop run", role: .destructive) { killRun(it) }.tint(StatusPalette.bad)
             case .attention:
                 Button("Dismiss") { acknowledgeAttention(it, open: false) }
@@ -667,17 +672,14 @@ struct NotificationCenterView: View {
                     Button("Open board") { openMessage(it) }.buttonStyle(.borderedProminent)
                 }
             case .killed, .run:
-                Button("Open project") { openProject(it.project) }
+                Button("Open project") { openNotificationProject(it) }
                 Button("Review changes") { openChangeSurface(it) }.buttonStyle(.borderedProminent)
             case .blocked:
-                Button("Allow here") { policyAllow(it.pattern ?? "", project: it.project) }
-                Button("Allow everywhere") { policyAllow(it.pattern ?? "", project: nil) }
+                Button("Allow here") { policyAllow(it, project: it.project) }
+                Button("Allow everywhere") { policyAllow(it, project: nil) }
                 Button("Dismiss") { dismissDenial(it) }
             case .system:
-                Button("Dismiss") {
-                    _ = store.markSeen([it])
-                    reindex()
-                }
+                Button("Dismiss") { dismissSystem(it) }
             }
         }
         .controlSize(.small)
@@ -717,18 +719,16 @@ struct NotificationCenterView: View {
 
     private func primary(_ it: NotifItem) {
         switch it.kind {
-        case .update: AppUpdateWatch.relaunch()
+        case .update: relaunch(it)
         case .approval: allow(it)
         case .plan: approvePlan(it)
         case .review: openReviewWorkspace(it)
-        case .fleet: openProject(it.project)
+        case .fleet: openNotificationProject(it)
         case .attention: acknowledgeAttention(it, open: true)
         case .message: openMessage(it)
         case .killed, .run: openChangeSurface(it)
-        case .blocked: policyAllow(it.pattern ?? "", project: it.project)
-        case .system:
-            _ = store.markSeen([it])
-            reindex()
+        case .blocked: policyAllow(it, project: it.project)
+        case .system: dismissSystem(it)
         }
     }
 
@@ -740,6 +740,7 @@ struct NotificationCenterView: View {
     // MARK: - Actions (all thin dispatchers; the Go side owns the effect)
 
     private func allow(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "allow")
         CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: true,
                                       source: "notification")
         model.pendingApprovals.removeAll { $0.id == it.ref }
@@ -748,6 +749,7 @@ struct NotificationCenterView: View {
     }
 
     private func deny(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "deny")
         CommandemDispatch.approveTool(commandemPath: model.commandemPath, id: it.ref, allow: false,
                                       source: "notification")
         model.pendingApprovals.removeAll { $0.id == it.ref }
@@ -756,6 +758,8 @@ struct NotificationCenterView: View {
     }
 
     private func always(_ it: NotifItem, _ scope: String, _ pattern: String) {
+        let action = scope == "global" ? "allow_global" : (scope == "project" ? "allow_here" : "allow")
+        NotificationEvidence.record(item: it, stage: "acted", action: action)
         CommandemDispatch.approveToolAlways(commandemPath: model.commandemPath,
                                             id: it.ref, scope: scope, pattern: pattern,
                                             source: "notification")
@@ -767,12 +771,14 @@ struct NotificationCenterView: View {
     }
 
     private func approvePlan(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "approve")
         Task { _ = await model.approveAgentRun(runID: it.ref, project: it.project) }
         store.inboxItems.removeAll { $0.ref == it.ref }
         reindex()
     }
 
     private func openReviewWorkspace(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "open")
         guard let number = Int(it.ref) else {
             openReviewExternally(it)
             return
@@ -781,6 +787,7 @@ struct NotificationCenterView: View {
     }
 
     private func openReviewExternally(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "open")
         if let s = it.url, let u = URL(string: s) {
             NSWorkspace.shared.open(u)
         } else {
@@ -789,6 +796,7 @@ struct NotificationCenterView: View {
     }
 
     private func killRun(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "stop")
         // Fleet kill-through: the namespaced <node>:<run_id> is the ref.
         Task { _ = await CommandemExec.capture(commandemPath: model.commandemPath,
                                                ["kill", "--run", it.ref]) }
@@ -796,6 +804,7 @@ struct NotificationCenterView: View {
     }
 
     private func dismissDenial(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "dismiss")
         store.dismissDenial(String(it.id.dropFirst("blocked:".count)))
         model.flash("Dismissed blocked \(it.title.prefix(30))")
     }
@@ -803,6 +812,7 @@ struct NotificationCenterView: View {
     private func acknowledgeAttention(_ it: NotifItem, open: Bool) {
         guard let snapshot = model.attentionProjects.first(where: { $0.name == it.project })
         else { return }
+        NotificationEvidence.record(item: it, stage: "acted", action: open ? "open" : "dismiss")
         if open { openProject(it.project) }
         model.dismissAttention(snapshot)
         reindex()
@@ -810,6 +820,7 @@ struct NotificationCenterView: View {
 
     private func openMessage(_ it: NotifItem) {
         guard !it.project.isEmpty else { return }
+        NotificationEvidence.record(item: it, stage: "acted", action: "open")
         // BoardPane durably marks the project's thread read as it opens. Mirror
         // that expected state immediately so the bell/Dock count clears in the
         // same interaction; the next poll restores it if the command fails.
@@ -822,7 +833,7 @@ struct NotificationCenterView: View {
         guard !clearingBoardMessages else { return }
         clearingBoardMessages = true
         defer { clearingBoardMessages = false }
-        guard await model.clearAllBoardMessages() != nil
+        guard await model.clearAllBoardMessages(surface: "notification_center") != nil
         else {
             store.restore(keys)
             return
@@ -830,14 +841,14 @@ struct NotificationCenterView: View {
         reindex()
     }
 
-    /// Apple-style Clear All removes the delivered observations immediately.
+    /// Apple-style Clear All removes the visible observations immediately.
     /// Sources with a safe acknowledgement semantic also flow through their
     /// shared owner: project attention is acknowledged through CommandemModel
     /// (the same path Home uses), and board messages are durably marked read.
     /// Approvals/reviews/runs remain unresolved in their owning work surfaces;
     /// clearing a notification must never fabricate a decision or completion.
     private func clearAllNotifications() {
-        guard model.clearAllNotifications() > 0 else { return }
+        guard model.clearAllNotifications(surface: "notification_center") > 0 else { return }
         highlight = 0
     }
 
@@ -858,16 +869,36 @@ struct NotificationCenterView: View {
     // openChangeSurface deep-links a run item to the CHANGE CARD (the intent-led
     // WHAT/WHY/RISK view), the same viewState().tab = .diff seam InboxView uses.
     private func openChangeSurface(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "open")
         ChatRegistry.shared.viewState(for: it.project).tab = .diff
         openProject(it.project)
+    }
+
+    private func openNotificationProject(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "open")
+        openProject(it.project)
+    }
+
+    private func relaunch(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "relaunch")
+        AppUpdateWatch.relaunch()
+    }
+
+    private func dismissSystem(_ it: NotifItem) {
+        NotificationEvidence.record(item: it, stage: "acted", action: "dismiss")
+        _ = store.markSeen([it])
+        reindex()
     }
 
     private func openProject(_ project: String) {
         onOpenProject(project)
     }
 
-    private func policyAllow(_ pattern: String, project: String?) {
+    private func policyAllow(_ it: NotifItem, project: String?) {
+        let pattern = it.pattern ?? ""
         guard !pattern.isEmpty else { return }
+        NotificationEvidence.record(item: it, stage: "acted",
+                                    action: project == nil ? "allow_global" : "allow_here")
         var args = ["policy", "add", "allow", pattern]
         if let project { args.append(project) }
         model.runCaptured(args, path: model.commandemPath,

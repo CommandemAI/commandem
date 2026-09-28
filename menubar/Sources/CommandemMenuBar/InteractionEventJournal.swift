@@ -70,6 +70,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          elapsedMS: Int64? = nil, parentEventID: String? = nil,
          runID: String? = nil, projectID: String? = nil, sessionID: String? = nil,
          turnID: String? = nil, transitionID: String? = nil,
+         notificationID: String? = nil,
          provider: String? = nil, accountID: String? = nil,
          model: String? = nil, requestedModel: String? = nil,
          requestedEffort: String? = nil, surface: String? = nil,
@@ -102,6 +103,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.session_id = sessionID
         self.turn_id = turnID
         self.transition_id = transitionID
+        self.notification_id = notificationID
         self.provider = provider
         self.account_id = accountID
         self.model = model
@@ -150,7 +152,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     }
 
     private var isValid: Bool {
-        guard schema_version == 1, ["chat", "suggestion"].contains(family),
+        guard schema_version == 1, ["chat", "notification", "suggestion"].contains(family),
               redaction == "content-free",
               attempt >= 0, !event_id.isEmpty, !stage.isEmpty,
               elapsed_ms.map({ $0 >= 0 }) ?? true,
@@ -161,7 +163,8 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
               cost_micros.map({ $0 >= 0 }) ?? true else { return false }
         let tokens = [event_id, family, stage, outcome, failure_class, reason,
                       parent_event_id, run_id, project_id, session_id, turn_id,
-                      transition_id, provider, account_id, account_id_kind, model,
+                      transition_id, approval_id, device_id, notification_id,
+                      mission_ref, provider, account_id, account_id_kind, model,
                       requested_model, requested_effort, surface, source,
                       scope, action_class, privacy_mode, suggestion_id,
                       impression_id, evidence_id, suggestion_family,
@@ -188,6 +191,21 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
             if tokens_known != true && ((input_tokens ?? 0) != 0 || (output_tokens ?? 0) != 0) {
                 return false
             }
+        }
+        if family == "notification" {
+            let stages = ["suppressed", "submitted", "presented", "opened", "acted",
+                          "cleared", "failed"]
+            let sources = ["update", "approval", "plan", "fleet", "attention", "killed",
+                           "review", "run", "message", "blocked", "system"]
+            let surfaces = ["native", "osascript", "notification_center", "home", "dock", "menu"]
+            let actions = ["default", "dismiss", "clear_all", "relaunch", "allow", "deny",
+                           "approve", "open", "stop", "allow_here", "allow_global",
+                           "mark_read", "settings"]
+            guard stages.contains(stage), notification_id != nil,
+                  source.map(sources.contains) == true,
+                  surface.map(surfaces.contains) == true else { return false }
+            if let action_class, !actions.contains(action_class) { return false }
+            if stage == "acted" && action_class == nil { return false }
         }
         return true
     }

@@ -578,7 +578,8 @@ private func notifyAttention(project: String, reason: String) {
     // at post time, so a rename in Settings flows here immediately.
     NotificationManager.shared.post(kind: .attention,
                                     title: AgentIdentityPrefs.name,
-                                    body: project + " " + reason)
+                                    body: project + " " + reason,
+                                    project: project)
 }
 
 // attentionReasonFromSnapshot maps a project's current snapshot state
