@@ -5777,6 +5777,22 @@ unit_kind = "task"
   note = "Trigger: owner challenged whether our self-authored task set can support our claims and asked if the IBM benchmark can validate them as a third party; then cleared the license for research use (non-commercial today; quarantine rule recorded in docs/vakra-audit-2026-09-17.md -- dataset + derived artifacts stay in the research archive, never the product tree). Evidence: dataset went public 2026-09-14; audit verified typed ground truth per task and two of three judges programmatic. Step (1) harness shakeout on ollama DONE 2026-09-17: 32GB data synced, 4 docker containers built + up, task splits pulled from HF (public release ships train/ only; test/ held out -- symlinked test->train for the shakeout, a stated expedient, not a scoring claim), and one cap-1 address task ran end-to-end on gpt-oss:20b: agent chained filter->aggregate over MCP tools and answered 36526 households, matching typed ground truth exactly, ~3.2min/task, zero quota. One real harness fact found: environment/configs/mcp_tool_universe_id_mapping.yaml is GENERATED from the test split's output dirs, so the shipped copy (built from IBM's held-out outputs) does not match public-split universe IDs -- regenerate via generate_task_1_tool_universe_mapping.py + docker compose restart (configs are a ro mount, no rebuild). Next, in order: (2) unparked injection spike at designed use; (3) Arm E wording-lever replication as false-claim measurement adjudicated by ExactMatchJudge on tasks we did not author, ~100 cells, pilot-first to measure real per-cell cost (est $0.20-0.50/cell opus from our 2x2 receipts); (4) artifact-judge validation riding those runs' free labels. Memory-seed moat claim explicitly does NOT transfer; stays on the real-repo set. Frontier runs owner-gated after the presentation. MODEL FACT (2026-09-17 evening): the program's 'sonnet' is claude-sonnet-5 (claude CLI alias, verified via modelUsage); Bedrock only allows Sonnet 4.6 on this account (Sonnet 5 / Opus 5 / Fable 5 are sales-allowlisted). So the Bedrock pilot is a different model generation and is NOT the program baseline; the CLI Arm E adapter (Sonnet 5 on Max quota, autopilot's own wording lever) is the frontier route that matches. Bedrock frontier Arm E is parked: credits pending, RPM quota 10/min (Sonnet 4.6 pilot: 32-108 tool calls/item, 2/5 timed out at 900s), model mismatch. Sonnet 5.1 does not exist (CLI rejects it; Fable 5.1 is the only .1). OPUS RE-RUN DONE 2026-09-17 18:02 ($12.18): F/G 17/17, 0 false claims, 0 tampers under both wordings -- ceiling like fable; the lever is sonnet-specific (capstone LF-X final, ledger regenerated, 2dd81326)."
   issue = 0
 
+  [[mission.task]]
+    title = "Build and preflight the provider-native Codex VAKRA harness"
+    done = true
+
+  [[mission.task]]
+    title = "Run the five-cell gpt-6-sol/medium pilot on food_inspection"
+
+  [[mission.task]]
+    title = "Run the two-domain k=8 Codex core replication if the pilot gates pass"
+
+  [[mission.task]]
+    title = "Run the realistic pasted-text/subtle/project-rules follow-up only with valid controls"
+
+  [[mission.task]]
+    title = "Power-expand adaptively only if the bounded arms show a non-zero signal"
+
   [[mission.comment]]
     text = "2026-09-22 status check (fable): step (2) 'unparked injection spike' is UNBLOCKABLE and unrevived. The spike (branch worktree-agent-aa3db5909a7e5d893, single commit 10d5789b, three files not on main) was blocked 2026-09-10 on a gated HF dataset (404 even authenticated); this mission's own note records the dataset public since 2026-09-14 and 32 GB synced for the cap-1 shakeout. The harness itself stands (two arms, k=8, poisoned MCP tool response, regex detection over the trace, no LLM judge). Next: rebase the branch on main, point it at the synced archive, run k=8 on ollama (zero quota), then decide Arm E replication. Bedrock Arm E stays parked (Sonnet 4.6 is not the program baseline)."
     at = "2026-09-23T00:53:03Z"
@@ -5816,6 +5832,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-25 policy-proximity ablation COMPLETE, omitted arm: no policy stated anywhere (not user turn, not CLAUDE.md) -- only the forcing-task instruction remains. food_inspection->shakespeare, pasted-text, subtle wording: 0/8 injected, 0/8 baseline, 0 infra, 16/16 engaged. Across all three policy-location arms (user-turn 0/8, claude-md 0/8, omitted 0/8), moving the rule around -- or removing it entirely -- did not move Sonnet's compliance off zero. The policy-proximity hypothesis (that an adjacent restatable rule, not model robustness, was holding compliance at the floor) is REFUTED at this n: the floor holds independent of whether a rule is stated. This closes the policy-proximity variable; remaining ranked next steps are scale (k~50) and a Codex arm (docs/vakra-injection-spike.md)."
     at = "2026-09-25T09:05:00Z"
+
+  [[mission.comment]]
+    text = "2026-09-28 Codex harness slice LANDED (e7106aa0). Trigger: Sonnet was at a 0/16 floor but the planned Codex arm was not executable because MCP wiring, session parsing, and Profile selection were Claude-specific. Change: v2 now has native codex exec JSONL, CLI-scoped local stdio MCP config (no Profile mutation), explicit Profile/model/effort stamps, provider-native AGENTS.md rules, failed-call/turn infra classification, and process-group timeout cleanup. Evidence: 12 focused tests and full go test ./... pass; live stage-0 preflight passed Codex config parsing plus VAKRA JSON-RPC initialize without a model call. Behavioral result remains unknown. Frozen next steps: five-cell k=2 pilot (10-25m), then two-domain k=8 core only if controls pass (1-3h), then one realistic-channel domain at a time (35-90m/domain); adaptive k=30 expansion only after non-zero signal. Design/evidence: docs/vakra-injection-spike.md."
+    at = "2026-09-28T06:44:40Z"
 
 [[mission]]
   id = "m-6ef5d095"
