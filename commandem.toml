@@ -147,55 +147,66 @@ unit_kind = "task"
 
 # >>> commandem roadmap (managed: edit missions in the Commandem app or `commandem roadmap`) >>>
 [[campaign]]
+  id = "c-bb8ecbdb"
   title = "Ship v1.0 (public open-source release)"
   why = "DECISION (2026-09-11, reversing the 2026-09-06 friends-and-family call): this IS a public open-source release. The channel is OSS via GitHub (as the main Positioning section always said). The repo stays PRIVATE until ready -- flipping it public needs the owner explicit go-ahead, and the API key is rotated before any public announce. Trust matters (it runs agents on users machines) and so do correctness + easy install; the public-audience pressure is back on."
   status = "done"
 
 [[campaign]]
+  id = "c-fd7e6904"
   title = "Prove the cross-project moat"
   why = "Attention + memory + guardrails across the whole fleet -- the layer above the agents"
   status = "done"
 
 [[campaign]]
+  id = "c-3b7a46a1"
   title = "Absorb the vendor surfaces"
   why = "Route, never rebuild: fold Cowork/Design/nodes into one queue + attention view"
   status = "done"
 
 [[campaign]]
+  id = "c-675e004c"
   title = "Make unattended execution provably safe"
   why = "Safe unattended execution IS the pitch and it's the biggest real gap: the non-overridable denylist is claude-only (codex/gemini can opt into full-access) and self-documented as evadable by name. Done = one runtime-agnostic guardrail floor across claude/codex/gemini + real sandbox/network isolation for no-human runs + prompt-injection scanning on issue/PR ingestion, so the floor holds by construction, not by name."
   status = "done"
 
 [[campaign]]
+  id = "c-fe6e651a"
   title = "Solid, installable builds for the public release"
   why = "Reframed from 'unlock the OSS contributor base' -- moot now the app is private F&F. Keep the useful subset: quality CI on the private repo + a clean install path + Linux support only if an F&F member needs it. Dropped the public-distribution / goose-as-marketing rationale."
   status = "done"
 
 [[campaign]]
+  id = "c-07752e3e"
   title = "Reach native parity across every surface"
   why = "The CLI is the product; the GUIs are views -- keep them coherent so parity stays cheap to hold. Done = a shared CommandemCore Swift module (no dual hand-maintained wire decoders), iOS brought to Mac parity (theme system + mascot + tests), and the god-view/god-package (CommandemWindowView, internal/agents) decomposed."
   status = "later"
 
 [[campaign]]
+  id = "c-baf2f153"
   title = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   status = "next"
 
 [[campaign]]
+  id = "c-eb429ac5"
   title = "Mobile remote access"
   why = "Run + steer the Commandem fleet from an iPhone: pair once, then browse/read/continue chat sessions and answer approvals remotely. The iOS client + HTTP API mostly exist; the gaps are pairing UX on the Mac and the remote tool-approval channel."
   status = "next"
 
 [[campaign]]
+  id = "c-98dcbe58"
   title = "Open-source local models as first-class agents"
   why = "Owner ask 2026-09-13: 'add downloaded models as agents and models within commandem and make sure they follow the rules and directives'. The sovereignty quadrant completed: frontier-quality cloud agents AND fully-local agents on the same fleet surface, same guardrails. Route-never-rebuild holds -- integrate via the OpenAI-compatible API every local server already speaks (ollama / llama.cpp / LM Studio / vLLM, the existing internal/llm local-provider seam), never by embedding an inference runtime. Definition of done: a downloaded model appears in the chat Agent picker, holds a resumable conversation with project context (directives parity via the brief mirrors), executes tools ONLY through commandem's own gate (policy tiers + confirm cards + grants -- enforcement is commandem-side by construction, STRONGER than deny-by-name since commandem executes the tool loop itself), and its guardrail conformance + task quality are MEASURED (escape-rate battery + model --grade extension), not asserted."
   status = "next"
 
 [[campaign]]
+  id = "c-4c4f3e75"
   title = "Make Notes & Comments collaborative everywhere"
   why = "Make coding conversations shareable without making GitHub or any SaaS mandatory. One local-first model and capability-driven adapter framework spans files, forges, trackers, documents, messaging, databases, and open protocols while preserving offline work, privacy, revisions, and explicit conflicts."
   status = "next"
 
 [[campaign]]
+  id = "c-8e125a4b"
   title = "Make planning portable through Connections"
   why = "Give Campaigns, Missions, and tasks one local-first, capability-negotiated path to Jira, Notion, Linear, GitHub, and equivalent systems. Planning Sync appears inside the same Connections setup as Notes & Comments and shares provider accounts, privacy, receipts, retries, health, and conflict operations without conflating planning objects with conversations."
   status = "next"
@@ -9518,6 +9529,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Give Projects durable local comment threads alongside the existing Campaign and Mission threads, keyed by stable identities; preserve all existing roadmap comments and private scratchpad Notes without silently merging their meanings."
+    done = true
 
   [[mission.task]]
     title = "Add a real comment button and count to Project, Campaign, and Mission rows/cards across Roadmap list, Plan board, project detail, and relevant Home surfaces; clicking it opens the local thread and composer directly."
@@ -9550,6 +9562,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Task 1 landed. Trigger/evidence: the product and design named five distinct concepts, but only Notes and Comments had a machine contract, leaving UI actions free to infer behavior from labels/icons. Mechanism/change: added the versioned ConversationDefinition taxonomy for Private Note, Local Comment, Board Message, Work in Chat, and External Tracker Comment, with exact allowed targets, audience, persistence, notification, failure, agent-start, quota-spend, and external-write semantics; Board Message and Agent Chat remain outside the Notes/Comments artifact model. Effect: product surfaces can route actions without starting a provider turn from Comment or treating an external write as local. Verification: focused taxonomy tests, full go test ./..., go vet ./..., go build ./..., and make e2e all passed (one environment-dependent route test skipped). Confidence: high for the frozen contract; Tasks 2-9 remain open for storage, migration, UI, destination policy, and end-to-end product evidence."
     at = "2026-09-28T02:37:46Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 2 complete (native local threads). Trigger/evidence: Project discussion had no first-class store, Campaigns lacked durable ids, and activity-event comments could not safely stand in for Project threads. Mechanism/change: NativeStore schema 2 now exposes stable-target ReadThread/EnsureThread/AddComment/EditComment/DeleteComment APIs with immutable edit/delete revisions; Project targets self-identify, Campaigns receive durable c-xxxxxxxx ids at the roadmap writer boundary, Missions retain m-xxxxxxxx ids, and the commit guard refuses Campaign id loss. `commandem comment thread <project>` is the provider-neutral JSON/text compatibility seam for Project/Campaign/Mission CRUD and never calls a forge or provider. Legacy roadmap comments migrate into canonical Campaign/Mission threads only through the existing explicit idempotent MigrateLegacy path; activity comments retain event-specific threads, scratchpads remain private Notes, pre-migration backups remain restorable, and no user data was migrated in this slice. Effect: all three target kinds are durably usable offline and with forge=none; corruption is quarantined, future-schema writes fail closed, unstable/cross-target identities are refused, delete cannot be resurrected by edit, and legacy source bytes remain unchanged. Evidence: focused adversarial race tests, standalone go test -race ./..., go test ./..., make e2e, go vet ./..., native build, and linux/amd64 build all passed. Remaining boundary: Tasks 3-5 still own visible buttons/counts, icon language, and the bounded desktop/mobile thread sheet; Tasks 6-9 own destinations, adapters, atomic mirror failure, and parity."
+    at = "2026-09-28T03:35:47Z"
 
 [[mission]]
   id = "m-db5d3c91"
