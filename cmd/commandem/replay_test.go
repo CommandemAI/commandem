@@ -80,6 +80,45 @@ func TestBuildReplayProjectsInteractionEventsByStableIdentity(t *testing.T) {
 	}
 }
 
+func TestBuildReplayProjectsImportedMobileLifecycleBySessionAndParent(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	now := time.Date(2026, 9, 28, 1, 0, 0, 0, time.UTC)
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "run-mobile", SessionID: "session-mobile", Project: "Commandem", Agent: "claude", Phase: agents.Done, EnqueuedAt: now, StartedAt: now, EndedAt: now.Add(3 * time.Second)}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	journal := interactionevents.Journal{Path: interactionJournalPaths()[2], MaxLines: 20}
+	for _, event := range []interactionevents.Event{
+		{ID: "mobile-chat", Family: "mobile", Stage: "chat_stream_finished", Outcome: "success", ParentID: "mobile-chat", SessionID: "session-mobile", TurnID: "turn-mobile", DeviceID: "ios-device", Provider: "claude", Producer: "ios_app", Redaction: "content-free", ObservedAt: now.Add(2 * time.Second)},
+		{ID: "mobile-chat", Family: "mobile", Stage: "chat_send_started", SessionID: "session-mobile", TurnID: "turn-mobile", DeviceID: "ios-device", Provider: "claude", Producer: "ios_app", Redaction: "content-free", ObservedAt: now.Add(time.Second)},
+	} {
+		if _, err := journal.Append(event, false); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := buildReplay(nil, run.RunID, 100)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mobile []replayEvent
+	for _, event := range got.Events {
+		if event.Kind == "interaction_mobile" {
+			mobile = append(mobile, event)
+		}
+	}
+	if len(mobile) != 2 || mobile[0].Summary != "mobile chat_send_started" || mobile[1].Summary != "mobile chat_stream_finished · success" {
+		t.Fatalf("mobile Replay order = %+v", mobile)
+	}
+	if mobile[1].Parent != "interaction-event:mobile-chat" || mobile[1].Detail["device_id"] != "ios-device" {
+		t.Fatalf("mobile Replay causality = %+v", mobile[1])
+	}
+}
+
 func TestBuildReplayProjectsGateLimitAndReceiptWithoutNewStore(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	now := time.Date(2026, 9, 23, 12, 0, 0, 0, time.UTC)

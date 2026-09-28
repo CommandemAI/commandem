@@ -195,13 +195,14 @@ final class CommandemAPITests: XCTestCase {
     }
 
     func testApprovalsDecodeRedactedInbox() async throws {
-        StubURLProtocol.reset(body: #"{"approvals":[{"id":"approval-1","project":"commandem","tool":"Bash","preview":"go test ./...","pattern":"go test","kind":"ask","created_at":"2026-09-14T12:34:56Z"}],"count":1}"#)
+        StubURLProtocol.reset(body: #"{"approvals":[{"id":"approval-1","project":"commandem","tool":"Bash","preview":"go test ./...","pattern":"go test","kind":"ask","run_id":"run-1","created_at":"2026-09-14T12:34:56Z"}],"count":1}"#)
         let api = freshAPI()
         let approvals = try await api.approvals()
         XCTAssertEqual(approvals.count, 1)
         XCTAssertEqual(approvals[0].id, "approval-1")
         XCTAssertEqual(approvals[0].project, "commandem")
         XCTAssertEqual(approvals[0].tool, "Bash")
+        XCTAssertEqual(approvals[0].runID, "run-1")
         XCTAssertEqual(StubURLProtocol.captured[0].request.url?.path, "/api/approvals")
         XCTAssertEqual(StubURLProtocol.captured[0].request.value(forHTTPHeaderField: "Authorization"),
                        "Bearer test-token-test-token-test-token-xx")
@@ -221,6 +222,28 @@ final class CommandemAPITests: XCTestCase {
                        "Bearer test-token-test-token-test-token-xx")
         let body = try JSONSerialization.jsonObject(with: captured.body) as! [String: String]
         XCTAssertEqual(body, ["id": "approval-1", "decision": "allow", "scope": "project", "source": "mobile"])
+    }
+
+    func testApprovalInstrumentationKeepsRunCausalityAndContentFreeOrdering() async throws {
+        let path = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-api-events-\(UUID().uuidString).jsonl")
+        let recorder = MobileInteractionRecorder(path: path, deviceID: "ios-test-device")
+        let api = CommandemAPI(baseURL: "http://stub.test:7375",
+                               token: "test-token-test-token-test-token-xx",
+                               demo: false, interactions: recorder)
+        StubURLProtocol.reset(body: #"{"ok":true,"decision":"allow"}"#)
+        _ = try await api.approvalDecision(id: "approval SECRET", decision: "allow",
+                                           scope: "project", runID: "run-1")
+        let upload = try XCTUnwrap(StubURLProtocol.captured.first(where: {
+            $0.request.url?.path == "/api/interaction-events"
+        }))
+        let object = try JSONSerialization.jsonObject(with: upload.body) as! [String: Any]
+        let events = object["events"] as! [[String: Any]]
+        XCTAssertEqual(events.map { $0["stage"] as? String }, ["approval_tapped", "approval_receipt"])
+        XCTAssertEqual(Set(events.compactMap { $0["event_id"] as? String }).count, 1)
+        XCTAssertEqual(events.compactMap { $0["run_id"] as? String }, ["run-1", "run-1"])
+        XCTAssertTrue(events.allSatisfy { $0["redaction"] as? String == "content-free" })
+        XCTAssertFalse(String(data: upload.body, encoding: .utf8)!.contains("SECRET"))
     }
 
     func testApprovalDecisionRejectsAContradictoryServerReceipt() async {

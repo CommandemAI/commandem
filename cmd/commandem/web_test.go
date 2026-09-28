@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -13,9 +14,68 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/theme"
 )
+
+func TestMobileInteractionImportRequiresPairedDeviceAndKeepsContentFreeOrder(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	s := newTestWebServer(t)
+	token, _, err := mintDeviceToken("test phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Truncate(time.Second)
+	body := fmt.Sprintf(`{"events":[
+		{"schema_version":1,"event_id":"mob-chat-1","family":"mobile","stage":"chat_stream_finished","outcome":"success","observed_at":%q,"elapsed_ms":20,"session_id":"session-1","turn_id":"turn-1","device_id":"ios-device-1","producer":"ios_app","redaction":"content-free","text":"SECRET-CANARY"},
+		{"schema_version":1,"event_id":"mob-chat-1","family":"mobile","stage":"chat_send_started","observed_at":%q,"session_id":"session-1","turn_id":"turn-1","device_id":"ios-device-1","producer":"ios_app","redaction":"content-free"}
+	]}`, now.Add(time.Second).Format(time.RFC3339), now.Format(time.RFC3339))
+	if w := webReq(t, s, http.MethodPost, "/api/interaction-events", "test-web-token", body); w.Code != http.StatusForbidden {
+		t.Fatalf("static token import = %d, want 403: %s", w.Code, w.Body.String())
+	}
+	w := webReq(t, s, http.MethodPost, "/api/interaction-events", token, body)
+	if w.Code != http.StatusOK {
+		t.Fatalf("paired import = %d: %s", w.Code, w.Body.String())
+	}
+	path := filepath.Join(home, "interaction_ios_import.jsonl")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "SECRET-CANARY") {
+		t.Fatalf("unknown content field reached journal: %s", raw)
+	}
+	events, stats := interactionevents.ReadBounded(path, interactionevents.DefaultReadOptions(now.Add(2*time.Second)))
+	if stats.Invalid != 0 || len(events) != 2 || events[0].Stage != "chat_send_started" || events[1].Stage != "chat_stream_finished" {
+		t.Fatalf("ordered import = %+v stats=%+v", events, stats)
+	}
+	if info, err := os.Stat(path); err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("journal mode = %v err=%v", info, err)
+	}
+}
+
+func TestMobileInteractionImportRejectsUnredactedBatchAtomically(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	s := newTestWebServer(t)
+	token, _, err := mintDeviceToken("test phone")
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UTC().Format(time.RFC3339)
+	body := fmt.Sprintf(`{"events":[
+		{"schema_version":1,"event_id":"valid","family":"mobile","stage":"pair_finished","observed_at":%q,"device_id":"ios-device-1","producer":"ios_app","redaction":"content-free"},
+		{"schema_version":1,"event_id":"invalid","family":"mobile","stage":"pair_finished","observed_at":%q,"device_id":"ios-device-1","producer":"ios_app","redaction":"raw"}
+	]}`, now, now)
+	if w := webReq(t, s, http.MethodPost, "/api/interaction-events", token, body); w.Code != http.StatusBadRequest {
+		t.Fatalf("unredacted import = %d, want 400: %s", w.Code, w.Body.String())
+	}
+	if _, err := os.Stat(filepath.Join(home, "interaction_ios_import.jsonl")); !os.IsNotExist(err) {
+		t.Fatalf("rejected batch wrote journal: %v", err)
+	}
+}
 
 func newTestWebServer(t *testing.T, opts ...func(*webConfig)) *webServer {
 	t.Helper()

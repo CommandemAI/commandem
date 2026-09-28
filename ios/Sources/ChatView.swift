@@ -379,7 +379,8 @@ struct ChatSessionView: View {
             do {
                 try await api.chatDecision(key: a.key, confirmID: a.confirmID,
                                            decision: decision, scope: scope,
-                                           pattern: scope.isEmpty ? "" : a.pattern)
+                                           pattern: scope.isEmpty ? "" : a.pattern,
+                                           sessionID: sessionID)
             }
             catch { sendError = "approval failed: \(error.localizedDescription)" }
         }

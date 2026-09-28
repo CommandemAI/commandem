@@ -328,6 +328,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleConductExecute(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/health":
 		s.handleHealth(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/interaction-events":
+		s.handleMobileInteractionEvents(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/sessions":
 		s.handleSessions(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/session":

@@ -18,12 +18,14 @@ import (
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/appprefs"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 	geminisrc "github.com/Scarcrux/commandem/internal/sources/gemini"
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 // The remote chat surface: retrieve + resume provider-qualified chats over the same
@@ -406,6 +408,7 @@ type webApproval struct {
 	Diff      string    `json:"diff,omitempty"`
 	Pattern   string    `json:"pattern,omitempty"`
 	Kind      string    `json:"kind,omitempty"`
+	RunID     string    `json:"run_id,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 }
 
@@ -419,7 +422,7 @@ func (s *webServer) handleApprovals(w http.ResponseWriter, _ *http.Request) {
 	for _, e := range entries {
 		items = append(items, webApproval{
 			ID: e.ID, Project: e.Project, Tool: e.Tool, Preview: e.Preview,
-			Diff: e.Diff, Pattern: e.Pattern, Kind: e.Kind, CreatedAt: e.CreatedAt,
+			Diff: e.Diff, Pattern: e.Pattern, Kind: e.Kind, RunID: e.RunID, CreatedAt: e.CreatedAt,
 		})
 	}
 	writeJSON(w, map[string]any{"approvals": items, "count": len(items)})
@@ -1008,6 +1011,55 @@ func (s *webServer) handleHealth(w http.ResponseWriter, r *http.Request) {
 		// token) or "renew your token soon" (aging) instead of silent failures.
 		"claude_auth": claudeAuthStatus(time.Now()),
 	})
+}
+
+const (
+	mobileInteractionBodyLimit = 128 << 10
+	mobileInteractionBatchMax  = 100
+)
+
+// handleMobileInteractionEvents imports the phone's local content-free journal
+// into the same bounded corpus used by metrics, diagnostic export, and Replay.
+// Only a paired-device token may upload: a static dashboard token cannot
+// impersonate device-side evidence. Unknown JSON fields disappear when the
+// fixed Event contract is decoded and re-encoded, while schema-invalid or
+// content-bearing token fields reject the entire batch atomically.
+func (s *webServer) handleMobileInteractionEvents(w http.ResponseWriter, r *http.Request) {
+	if !s.devices.authenticate(bearerToken(r)) {
+		http.Error(w, `{"error":"paired device token required"}`, http.StatusForbidden)
+		return
+	}
+	body := http.MaxBytesReader(w, r.Body, mobileInteractionBodyLimit)
+	var batch struct {
+		Events []interactionevents.Event `json:"events"`
+	}
+	if err := json.NewDecoder(body).Decode(&batch); err != nil || len(batch.Events) == 0 || len(batch.Events) > mobileInteractionBatchMax {
+		http.Error(w, `{"error":"invalid interaction event batch"}`, http.StatusBadRequest)
+		return
+	}
+	for i := range batch.Events {
+		event := &batch.Events[i]
+		if event.Family != "mobile" || event.Producer != "ios_app" || event.DeviceID == "" || event.Redaction != "content-free" {
+			http.Error(w, `{"error":"invalid mobile interaction event"}`, http.StatusBadRequest)
+			return
+		}
+		if err := event.Validate(); err != nil {
+			http.Error(w, `{"error":"invalid mobile interaction event"}`, http.StatusBadRequest)
+			return
+		}
+	}
+	journal := interactionevents.Journal{
+		Path:     support.Path("interaction_ios_import.jsonl"),
+		MaxLines: interactionevents.DefaultMaxLines,
+		MaxAge:   interactionevents.DefaultRetention,
+	}
+	for _, event := range batch.Events {
+		if _, err := journal.Append(event, false); err != nil {
+			http.Error(w, `{"error":"interaction journal unavailable"}`, http.StatusInternalServerError)
+			return
+		}
+	}
+	writeJSON(w, map[string]any{"accepted": len(batch.Events)})
 }
 
 // --- POST /api/pair/preflight: prove CLI + server share pairing state -------

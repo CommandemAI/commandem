@@ -38,15 +38,26 @@ extension CommandemAPI {
     // health probes /api/health and classifies the result into a Reachability.
     // Short timeout so an asleep Mac fails fast into a truthful state.
     func checkReachability() async -> Reachability {
+        if demo { return .reachable(allowDispatch: true, version: "demo") }
+        let lifecycle = MobileInteractionRecorder.lifecycle("mobile")
+        await interactions?.record(lifecycle, stage: "reachability_probe_started")
+        let result: Reachability
         #if DEBUG
         switch ProcessInfo.processInfo.environment["COMMANDEM_IOS_REACHABILITY"] {
-        case "unreachable": return .unreachable
-        case "bad-token": return .badToken
-        default: break
+        case "unreachable": result = .unreachable
+        case "bad-token": result = .badToken
+        default: result = await probeReachability(baseURL: base, token: token)
         }
+        #else
+        result = await probeReachability(baseURL: base, token: token)
         #endif
-        if demo { return .reachable(allowDispatch: true, version: "demo") }
-        return await probeReachability(baseURL: base, token: token)
+        let evidence = reachabilityEvidence(result)
+        await interactions?.record(lifecycle, stage: "reachability_probe_finished",
+                                   outcome: evidence.outcome,
+                                   failureClass: evidence.failureClass,
+                                   reason: evidence.reason)
+        if result.isReachable { await syncInteractionEvents() }
+        return result
     }
 
     func refreshProfileReachability(_ id: String) async {
@@ -178,8 +189,24 @@ extension CommandemAPI {
 
     func approvals() async throws -> [RemoteApproval] {
         if demo { return DemoData.approvals }
-        let response: ApprovalsResponse = try await getChat("/api/approvals")
-        return response.approvals
+        let lifecycle = MobileInteractionRecorder.lifecycle("mobile")
+        await interactions?.record(lifecycle, stage: "approval_refresh_started")
+        do {
+            let response: ApprovalsResponse = try await getChat("/api/approvals")
+            await interactions?.record(lifecycle, stage: "approval_refresh_finished", outcome: "success")
+            for approval in response.approvals {
+                let presented = MobileInteractionRecorder.approvalLifecycle(
+                    approval.id, runID: approval.runID, at: approval.createdAt)
+                await interactions?.record(presented, stage: "approval_presented", outcome: "pending",
+                                           actionClass: approval.kind ?? "tool")
+            }
+            await syncInteractionEvents()
+            return response.approvals
+        } catch {
+            await interactions?.record(lifecycle, stage: "approval_refresh_finished", outcome: "failed",
+                                       failureClass: MobileInteractionRecorder.failureClass(error))
+            throw error
+        }
     }
 
     func inbox() async throws -> [RemoteInboxItem] {
@@ -213,34 +240,52 @@ extension CommandemAPI {
         }
     }
 
-    func approvalDecision(id: String, decision: String, scope: String = "") async throws -> String {
+    func approvalDecision(id: String, decision: String, scope: String = "",
+                          runID: String? = nil) async throws -> String {
         if demo { return decision }
+        let lifecycle = MobileInteractionRecorder.approvalLifecycle(id, runID: runID)
+        await interactions?.record(lifecycle, stage: "approval_tapped", outcome: decision, scope: scope)
         guard let url = URL(string: base + "/api/approvals/decision") else {
+            await interactions?.record(lifecycle, stage: "approval_receipt", outcome: "failed",
+                                       failureClass: "invalid_url")
             throw APIError.badURL
         }
-        var request = URLRequest(url: url)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body = ["id": id, "decision": decision, "source": "mobile"]
-        if !scope.isEmpty { body["scope"] = scope }
-        request.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let http = response as? HTTPURLResponse else {
-            throw APIError.message("No response from the server.")
-        }
-        guard http.statusCode == 200 else {
-            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let message = object["error"] as? String {
-                throw APIError.message(message)
+        var failureClassOverride: String?
+        do {
+            var request = URLRequest(url: url)
+            request.httpMethod = "POST"
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            var body = ["id": id, "decision": decision, "source": "mobile"]
+            if !scope.isEmpty { body["scope"] = scope }
+            request.httpBody = try JSONSerialization.data(withJSONObject: body)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else {
+                throw APIError.message("No response from the server.")
             }
-            throw APIError.status(http.statusCode)
+            guard http.statusCode == 200 else {
+                failureClassOverride = MobileInteractionRecorder.failureClass(
+                    APIError.status(http.statusCode))
+                if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let message = object["error"] as? String {
+                    throw APIError.message(message)
+                }
+                throw APIError.status(http.statusCode)
+            }
+            let accepted = (try? JSONDecoder().decode(ApprovalDecisionReceipt.self, from: data).decision) ?? decision
+            guard accepted == decision else {
+                throw APIError.message("The Mac accepted a different approval decision. Refresh and try again.")
+            }
+            await interactions?.record(lifecycle, stage: "approval_receipt", outcome: accepted, scope: scope)
+            await syncInteractionEvents()
+            return accepted
+        } catch {
+            await interactions?.record(lifecycle, stage: "approval_receipt", outcome: "failed",
+                                       failureClass: failureClassOverride
+                                           ?? MobileInteractionRecorder.failureClass(error),
+                                       reason: "decision_delivery_failed", scope: scope)
+            throw error
         }
-        let accepted = (try? JSONDecoder().decode(ApprovalDecisionReceipt.self, from: data).decision) ?? decision
-        guard accepted == decision else {
-            throw APIError.message("The Mac accepted a different approval decision. Refresh and try again.")
-        }
-        return accepted
     }
 
     private struct ApprovalDecisionReceipt: Decodable { let decision: String? }
@@ -270,6 +315,10 @@ extension CommandemAPI {
                 guard let url = URL(string: base + "/api/chat") else {
                     continuation.finish(throwing: APIError.badURL); return
                 }
+                var lifecycle = MobileInteractionRecorder.lifecycle(
+                    "mobile", sessionID: resume,
+                    turnID: idempotencyKey, provider: agent)
+                await interactions?.record(lifecycle, stage: "chat_send_started")
                 var req = URLRequest(url: url)
                 req.httpMethod = "POST"
                 req.timeoutInterval = 300
@@ -286,27 +335,47 @@ extension CommandemAPI {
                 do {
                     let (bytes, resp) = try await session.bytes(for: req)
                     if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                        await interactions?.record(lifecycle, stage: "chat_stream_finished", outcome: "failed",
+                                                   failureClass: MobileInteractionRecorder.failureClass(APIError.status(http.statusCode)),
+                                                   reason: "stream_response_rejected")
                         continuation.finish(throwing: APIError.status(http.statusCode)); return
                     }
+                    await interactions?.record(lifecycle, stage: "chat_response_started", outcome: "success")
                     let dec = JSONDecoder()
                     for try await line in bytes.lines {
                         let trimmed = line.trimmingCharacters(in: .whitespaces)
                         guard !trimmed.isEmpty, let d = trimmed.data(using: .utf8) else { continue }
                         do {
                             let ev = try dec.decode(ChatEvent.self, from: d)
+                            if let sid = ev.sessionId, !sid.isEmpty { lifecycle.sessionID = sid }
+                            if ev.event == "confirm", let approvalID = ev.confirmId {
+                                let approval = MobileInteractionRecorder.approvalLifecycle(
+                                    approvalID, sessionID: lifecycle.sessionID,
+                                    turnID: idempotencyKey)
+                                await interactions?.record(approval, stage: "approval_presented", outcome: "pending")
+                            }
                             continuation.yield(ev)
                         } catch {
+                            await interactions?.record(lifecycle, stage: "chat_event_dropped", outcome: "failed",
+                                                       failureClass: "decode", reason: "malformed_stream_event")
                             // Never log the event body: streamed text and tool input can
                             // contain source code, prompts, or credentials. Byte count and
                             // the decoder error identify wire drift without copying content.
                             mobileChatLog.error("Dropped malformed chat event (\(d.count) bytes): \(error.localizedDescription, privacy: .public)")
                         }
                     }
+                    await interactions?.record(lifecycle, stage: "chat_stream_finished", outcome: "success")
+                    await syncInteractionEvents()
                     continuation.finish()
                 } catch {
                     if Task.isCancelled || (error as? URLError)?.code == .cancelled {
+                        await interactions?.record(lifecycle, stage: "chat_stream_finished", outcome: "cancelled",
+                                                   failureClass: "cancelled", reason: "operator_cancelled")
                         continuation.finish()
                     } else {
+                        await interactions?.record(lifecycle, stage: "chat_stream_finished", outcome: "failed",
+                                                   failureClass: MobileInteractionRecorder.failureClass(error),
+                                                   reason: "stream_transport_failed")
                         continuation.finish(throwing: error)
                     }
                 }
@@ -326,48 +395,79 @@ extension CommandemAPI {
     // Allow/Deny a tool call from the phone (mobile STEERING). `key` is the
     // turn's idempotency key (the decision channel), confirmID from the event.
     func chatDecision(key: String, confirmID: String, decision: String,
-                      scope: String = "", pattern: String = "") async throws {
+                      scope: String = "", pattern: String = "",
+                      sessionID: String? = nil) async throws {
         if demo { return }
-        guard let url = URL(string: base + "/api/chat/decision") else { throw APIError.badURL }
-        var req = URLRequest(url: url)
-        req.httpMethod = "POST"
-        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        var body = ["key": key, "confirm_id": confirmID, "decision": decision, "source": "mobile"]
-        if !scope.isEmpty {
-            body["scope"] = scope
-            body["pattern"] = pattern
-        }
-        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
-        let (_, resp) = try await URLSession.shared.data(for: req)
-        if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
-            throw APIError.status(http.statusCode)
+        let lifecycle = MobileInteractionRecorder.approvalLifecycle(
+            confirmID, sessionID: sessionID, turnID: key)
+        await interactions?.record(lifecycle, stage: "approval_tapped", outcome: decision, scope: scope)
+        do {
+            guard let url = URL(string: base + "/api/chat/decision") else { throw APIError.badURL }
+            var req = URLRequest(url: url)
+            req.httpMethod = "POST"
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            var body = ["key": key, "confirm_id": confirmID, "decision": decision, "source": "mobile"]
+            if !scope.isEmpty {
+                body["scope"] = scope
+                body["pattern"] = pattern
+            }
+            req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+            let (_, resp) = try await URLSession.shared.data(for: req)
+            if let http = resp as? HTTPURLResponse, http.statusCode != 200 {
+                throw APIError.status(http.statusCode)
+            }
+            await interactions?.record(lifecycle, stage: "approval_receipt", outcome: decision, scope: scope)
+            await syncInteractionEvents()
+        } catch {
+            await interactions?.record(lifecycle, stage: "approval_receipt", outcome: "failed",
+                                       failureClass: MobileInteractionRecorder.failureClass(error),
+                                       reason: "decision_delivery_failed", scope: scope)
+            throw error
         }
     }
 
     // pair exchanges a one-time pairing code (from a scanned QR or manual entry)
     // for a per-device token, then adopts that URL+token as the connection.
-    func pair(url baseURL: String, code: String, name: String) async throws {
+    func pair(url baseURL: String, code: String, name: String,
+              parentID: String? = nil) async throws {
+        let lifecycle = MobileInteractionRecorder.lifecycle("mobile", parentID: parentID)
+        await interactions?.record(lifecycle, stage: "pair_requested")
         var b = baseURL.trimmingCharacters(in: .whitespaces)
         if b.hasSuffix("/") { b.removeLast() }
-        guard let u = URL(string: b + "/api/pair") else { throw APIError.badURL }
-        var req = URLRequest(url: u)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 15
-        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "name": name])
-        let (data, resp) = try await URLSession.shared.data(for: req)
-        guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
-        guard http.statusCode == 200 else {
-            if let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-               let e = obj["error"] as? String { throw APIError.message(e) }
-            throw APIError.status(http.statusCode)
+        var failureClassOverride: String?
+        do {
+            guard let u = URL(string: b + "/api/pair") else { throw APIError.badURL }
+            var req = URLRequest(url: u)
+            req.httpMethod = "POST"
+            req.timeoutInterval = 15
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            req.httpBody = try JSONSerialization.data(withJSONObject: ["code": code, "name": name])
+            let (data, resp) = try await URLSession.shared.data(for: req)
+            guard let http = resp as? HTTPURLResponse else { throw APIError.message("No response from the server.") }
+            guard http.statusCode == 200 else {
+                failureClassOverride = MobileInteractionRecorder.failureClass(
+                    APIError.status(http.statusCode))
+                if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                   let message = object["error"] as? String {
+                    throw APIError.message(message)
+                }
+                throw APIError.status(http.statusCode)
+            }
+            let pr = try JSONDecoder().decode(PairResponse.self, from: data)
+            // PairResponse.name identifies this phone in the Mac's revocation
+            // list. The local connection row names the Mac endpoint instead.
+            try adoptConnection(url: b, token: pr.token,
+                                name: ConnectionProfileCatalog.suggestedName(for: b))
+            await interactions?.record(lifecycle, stage: "pair_finished", outcome: "success")
+            await syncInteractionEvents()
+        } catch {
+            await interactions?.record(lifecycle, stage: "pair_finished", outcome: "failed",
+                                       failureClass: failureClassOverride
+                                           ?? MobileInteractionRecorder.failureClass(error),
+                                       reason: "pair_exchange_failed")
+            throw error
         }
-        let pr = try JSONDecoder().decode(PairResponse.self, from: data)
-        // PairResponse.name identifies this phone in the Mac's revocation
-        // list. The local connection row names the Mac endpoint instead.
-        try adoptConnection(url: b, token: pr.token,
-                            name: ConnectionProfileCatalog.suggestedName(for: b))
     }
 
     // base is the normalized base URL (trailing slash stripped), exposed for the
@@ -396,4 +496,64 @@ extension CommandemAPI {
         dec.dateDecodingStrategy = .iso8601
         return try dec.decode(T.self, from: data)
     }
+
+    private func reachabilityEvidence(_ state: Reachability) ->
+        (outcome: String, failureClass: String?, reason: String?) {
+        switch state {
+        case .reachable: return ("reachable", nil, nil)
+        case .unreachable: return ("unreachable", "unreachable", "transport")
+        case .badToken: return ("unreachable", "authentication", "token_rejected")
+        case .error: return ("failed", "response_invalid", "probe_error")
+        case .unknown, .checking: return ("unknown", nil, nil)
+        }
+    }
+
+    func recordReachabilityTransition(from old: Reachability, to new: Reachability) async {
+        let from = reachabilityToken(old)
+        let to = reachabilityToken(new)
+        guard from != to else { return }
+        let transitionID = "reach-\(UUID().uuidString.lowercased())"
+        let lifecycle = MobileInteractionRecorder.lifecycle(
+            "mobile", transitionID: transitionID)
+        await interactions?.record(lifecycle, stage: "reachability_changed",
+                                   outcome: to, reason: "from_\(from)")
+        if new.isReachable { await syncInteractionEvents() }
+    }
+
+    private func reachabilityToken(_ state: Reachability) -> String {
+        switch state {
+        case .unknown: return "unknown"
+        case .checking: return "checking"
+        case .reachable: return "reachable"
+        case .unreachable: return "unreachable"
+        case .badToken: return "bad_token"
+        case .error: return "error"
+        }
+    }
+
+    /// Best-effort paired-device sync. Failed uploads remain in the bounded
+    /// phone journal; a later successful reachability or lifecycle completion
+    /// retries them. The response body contains counts only.
+    private func syncInteractionEvents(session: URLSession = .shared) async {
+        guard let interactions, !demo,
+              let url = URL(string: base + "/api/interaction-events") else { return }
+        let events = await interactions.pending()
+        guard !events.isEmpty else { return }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        guard let body = try? encoder.encode(MobileInteractionBatch(events: events)) else { return }
+        request.httpBody = body
+        guard let (_, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, http.statusCode == 200 else { return }
+        await interactions.markUploaded(events)
+    }
+}
+
+private struct MobileInteractionBatch: Encodable {
+    let events: [MobileInteractionEvent]
 }

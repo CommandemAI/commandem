@@ -152,10 +152,12 @@ struct RemoteApproval: Codable, Identifiable, Hashable {
     let diff: String?
     let pattern: String?
     let kind: String?
+    let runID: String?
     let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
         case id, project, tool, preview, diff, pattern, kind
+        case runID = "run_id"
         case createdAt = "created_at"
     }
 }

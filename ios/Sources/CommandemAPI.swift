@@ -13,6 +13,7 @@ final class CommandemAPI: ObservableObject {
     @Published private(set) var activeProfileID: String?
     @Published var profileReachability: [String: Reachability] = [:]
     private let persistsConnections: Bool
+    let interactions: MobileInteractionRecorder?
     // Cached so a chosen palette survives a temporarily unreachable Mac. A
     // successful authenticated refresh replaces the cache atomically.
     @Published private(set) var themeCatalog: MobileThemesResponse
@@ -33,7 +34,8 @@ final class CommandemAPI: ObservableObject {
     // not query a user's login Keychain or mutate their saved connection.
     // Production callers omit them and retain the persisted configuration.
     init(baseURL suppliedURL: String? = nil, token suppliedToken: String? = nil,
-         demo suppliedDemo: Bool? = nil) {
+         demo suppliedDemo: Bool? = nil,
+         interactions suppliedInteractions: MobileInteractionRecorder? = nil) {
         #if DEBUG
         let environmentDemo = ProcessInfo.processInfo.environment["COMMANDEM_IOS_DEMO"] == "1"
         let forceSetup = ProcessInfo.processInfo.environment["COMMANDEM_IOS_FORCE_SETUP"] == "1"
@@ -44,6 +46,7 @@ final class CommandemAPI: ObservableObject {
         let previewProfiles = false
         #endif
         let shouldPersist = suppliedURL == nil && suppliedToken == nil
+        interactions = suppliedInteractions ?? (shouldPersist ? MobileInteractionRecorder.live() : nil)
         var catalog = shouldPersist ? ConnectionProfileStorage.load() : ConnectionProfileCatalog(profiles: [], activeID: nil)
         var resolvedURL = suppliedURL ?? ""
         var resolvedToken = suppliedToken ?? ""
@@ -125,7 +128,11 @@ final class CommandemAPI: ObservableObject {
     /// exchange, persistence, and visible failure behavior on one path.
     func handlePairingURL(_ url: URL, deviceName: String) async {
         guard url.scheme?.lowercased() == "commandem" else { return }
+        let scan = MobileInteractionRecorder.lifecycle("mobile")
+        await interactions?.record(scan, stage: "pair_payload_received")
         guard let payload = PairingPayload(url.absoluteString) else {
+            await interactions?.record(scan, stage: "pair_payload_rejected", outcome: "failed",
+                                       failureClass: "request_rejected", reason: "invalid_pair_payload")
             pairingError = "That pairing link isn't valid. Create a new QR on your Mac and try again."
             return
         }
@@ -134,7 +141,8 @@ final class CommandemAPI: ObservableObject {
         pairingError = nil
         defer { pairingInProgress = false }
         do {
-            try await pair(url: payload.url, code: payload.code, name: deviceName)
+            try await pair(url: payload.url, code: payload.code, name: deviceName,
+                           parentID: scan.id)
         } catch {
             pairingError = error.localizedDescription
         }
