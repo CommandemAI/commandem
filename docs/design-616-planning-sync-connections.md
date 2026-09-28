@@ -201,6 +201,16 @@ fake proves the boundaries the current pure layer can actually enforce:
 - import-only direction and external-primary authority refuse direct outbound
   mutation rather than silently changing who is canonical;
 - exact duplicate structural relations and self-cycles are refused;
+- a pure three-way fake classifies same-field edits, delete-versus-edit, and
+  divergent reparenting as conflicts while allowing independent-field and
+  identical-value changes;
+- a bounded multi-object graph detects closed cycles across hierarchy and
+  dependency edges before any mutation is eligible to apply;
+- duplicate identities within one fetched event batch are reported in stable
+  order, and partial provider results produce an exact retry set containing no
+  successful operation;
+- a saved mapping migration validates its source/target versions and is
+  idempotent when the exact target mapping is already present;
 - identical revisions produce the same replay identity while a revision,
   account, Profile, audience, or payload change changes the approval digest;
 - approval verification recomputes the digest and refuses blocked, stale,
@@ -208,12 +218,15 @@ fake proves the boundaries the current pure layer can actually enforce:
 - endpoint references containing user info, query parameters, or fragments are
   refused without echoing their contents into errors.
 
-A green pure report is deliberately not a provider-support badge. Every report
-keeps these operational cases open: live capability truthfulness, durable
-webhook/event replay suppression, concurrent edit/delete/reparent/cycle merge,
-partial failure/retry, and mapping migration/rollback. Those require Mission
-609's durable substrate and opt-in live provider fixtures; this package does
-not invent a temporary queue, cursor, transport, or conflict store.
+A green pure report is deliberately not a provider-support badge. The fake can
+prove classification and deterministic planning, but not operational effects.
+Every report therefore keeps the remaining boundaries visible: live capability
+truthfulness; duplicate suppression across batches, cursors, and restarts;
+atomic revision re-check plus conflict persistence; actual provider retry,
+backoff, and receipts; and durable migration history, legacy data, rollback,
+and live fixtures. Those require Mission 609's durable substrate and opt-in
+provider evidence; this package does not invent a temporary queue, cursor,
+transport, or conflict store.
 
 ## Shared synchronization machinery
 
