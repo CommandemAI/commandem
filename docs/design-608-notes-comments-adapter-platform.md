@@ -12,9 +12,9 @@ mission_ids:
 
 # Notes & Comments collaboration and adapter platform
 
-Status: implementation underway; the native taxonomy and provider-neutral
-contract are frozen, while storage, UI, synchronization, and adapters remain
-in progress
+Status: implementation underway; the native taxonomy, provider-neutral
+contract, and native store are implemented, while product UI, sync runtime,
+and external adapters remain open
 
 ## Trigger and evidence
 
@@ -331,6 +331,39 @@ commandem sync history|conflicts     # evidence and repair
 
 The existing activity `comment` and scratchpad `notes` forms remain readable
 through compatibility adapters until migration is proven and reversible.
+
+### Native store and legacy migration
+
+`internal/collabsync.NativeStore` owns the content-bearing local source of
+truth at `collaboration.json` under the Commandem support directory. The file
+is schema-versioned, atomically replaced under a cross-process lock, and mode
+0600. Reads tolerate a future schema for inspection, but every mutation and
+restore refuses a newer schema so an older binary cannot erase fields it does
+not understand. Invalid current-schema state is moved byte-for-byte to
+`collaboration.json.corrupt` before the reader continues with an empty state.
+
+The legacy collector and migrator make these mappings without altering the
+source stores:
+
+- one project scratchpad becomes a private Note document; an appended or
+  edited scratchpad becomes a child Note revision rather than overwriting the
+  imported body;
+- each Campaign or Mission comment enters the exact target's private native
+  thread, using the durable Mission id where one exists and a deterministic
+  legacy Campaign identity otherwise;
+- each activity comment enters a Project-targeted thread whose provenance and
+  migration identity retain the original event id and comment id. It is not
+  relabeled as a Mission or Board Message.
+
+Every imported record has a deterministic source key, content digest, native
+destination, original timestamp text, and batch id in the migration ledger.
+An unchanged rerun is a byte-preserving no-op. A scratchpad content change
+adds a revision; an immutable legacy comment changing under the same identity
+is refused instead of silently rewriting history. Before a changing batch,
+the store writes a validated mode-0600 pre-migration backup that can be
+restored explicitly. The original Markdown, manifest comments, and activity
+JSONL remain untouched, so compatibility reads and rollback do not depend on
+the new store succeeding.
 
 ## Full adapter catalog
 

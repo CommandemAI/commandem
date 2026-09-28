@@ -9547,6 +9547,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Build a schema-versioned native store and lossless migration from project scratchpads, Campaign/Mission comments, and activity comments; preserve original identities and meanings, quarantine corruption, and refuse older-writer field loss."
+    done = true
 
   [[mission.task]]
     title = "Define the capability-negotiated Adapter interface for note/comment read, create, edit, delete, reply, reactions, mentions, attachments, permissions, webhooks, cursors, offline behavior, and private resources."
@@ -9574,6 +9575,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 verification update. Proven: go test -race ./internal/collabsync, go vet ./internal/collabsync, and go test ./... all pass; the last command includes the black-box test/e2e suite. Preview tests pin stable ordering and digest across reordered mentions/attachments, operation-specific reaction/reply/resolution writes, required-versus-advisory loss, value coercion, Profile binding, content-free privacy inputs, future-schema refusal, and blocked/tampered push refusal. Unknown/unbuilt: native persistence/migration, runtime outbox/pull/conflict/privacy enforcement, reference adapters, and all product surfaces remain Tasks 2 and 4-8."
     at = "2026-09-28T02:16:44Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 native-store slice. Trigger: the provider-neutral contract existed, but scratchpads, roadmap comments, and activity comments still had incompatible local stores and no safe migration. Evidence: scratchpads are raw Markdown files, roadmap comments have target context but no stable comment ids, and activity comments carry stable event/comment ids; the state-file doctrine requires corruption quarantine and a future-schema write ceiling. Mechanism: migrating through UI-specific readers would either lose exact source identity/event anchoring or let an older binary erase unknown fields. Change: internal/collabsync now owns a schema-versioned mode-0600 NativeStore with locked atomic RMW, quarantine, future-schema mutation refusal, graph/hash validation, and validated backups; CollectLegacy reads all three legacy formats without modifying them; MigrateLegacy deterministically maps scratchpads to revisioned private Notes, roadmap comments to exact Campaign/Mission threads, and activity comments to Project threads retaining event identity in provenance and the migration ledger. Effect: focused race/vet/build passed; full go test ./... passed on rerun; make e2e passed; go vet ./... and go build ./... passed. The first full-tree run exposed an unrelated internal/agents TempDir cleanup race, reproduced green 3/3 in isolation before the clean rerun. Confidence: persistence, exact/idempotent migration, immutable-source conflict refusal, rollback, concurrency, permissions, quarantine, and downgrade refusal are test-proven. CLI/UI compatibility adapters and actual user-state migration remain Task 8/product integration; no legacy files were migrated or deleted in this slice."
+    at = "2026-09-28T02:44:59Z"
 
 [[mission]]
   id = "m-2fc6d03d"
