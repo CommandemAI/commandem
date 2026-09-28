@@ -9105,6 +9105,10 @@ unit_kind = "task"
     text = "2026-09-26 Xcode 27.2 negative result. The Apple-signed 27.2 beta build 27B5019j was extracted and installed side-by-side at /Applications/Xcode-27.2-beta.app while stable Xcode 27.0 remained selected. Direct inspection with that DEVELOPER_DIR completed first-launch components, then showed no iPhone Duo device type and only the existing iOS 18.2/26.5 runtimes. This confirms Apple's 27.2 release-note warning that Duo support is specific to Xcode 27.1 beta. Task 4 remains open; do not infer newer-version support or repeat 27.2 as Duo evidence."
     at = "2026-09-27T01:17:56Z"
 
+  [[mission.comment]]
+    text = "2026-09-27 Xcode 27.1 beta installation verified. Evidence: /Applications/Xcode-27.1-beta.app reports Xcode 27.1 build 27A9269, and its CoreSimulator catalog includes com.apple.CoreSimulator.SimDeviceType.iPhone-Duo. The selected developer directory remains stable Xcode 27.0, so no global toolchain state was changed. Remaining boundary: the installed runtimes are iOS 18.2 and 26.5 and no Duo simulator device is currently available; Task 4 remains open until the compatible runtime is installed and every required Duo pose is captured."
+    at = "2026-09-28T02:35:11Z"
+
 [[mission]]
   id = "m-8970180f"
   title = "Post-commit app build from a snapshot worktree; durable build-failure state"
@@ -10032,4 +10036,8 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Verify performance bounds, accessibility, mobile parity, privacy/data-use disclosures, account switching, Incognito no-sync, receipts, Matrix provenance, documentation, rollback, and release recovery."
+
+  [[mission.comment]]
+    text = "2026-09-27 600-series acceleration program started. Dependency-aware waves: roots 600, 607, 608, 609, and 616 run first; 602 runs beside them; 603 follows the reviewed Matrix delivery seam; collaboration adapters 610-615 follow the native/local contract and shared 609 transport; planning adapters 617-623 follow the shared 616 contract; 624 remains the final evidence/certification gate. Three isolated lanes were dispatched immediately for Mission 600 relationship-vs-bridge feedback, Mission 609 native store/migration, and Mission 616 provider-neutral CLI contracts. Statuses remain honest—dependency-gated Missions are not marked now before their prerequisite contract lands."
+    at = "2026-09-28T02:35:11Z"
 # <<< commandem roadmap <<<
