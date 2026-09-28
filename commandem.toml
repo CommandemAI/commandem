@@ -9484,6 +9484,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Freeze the conversation taxonomy and wire contract: Private Note, Local Comment, Board Message, Agent Chat, and External Tracker Comment each name their target, visibility, persistence, notification behavior, and failure semantics."
+    done = true
 
   [[mission.task]]
     title = "Give Projects durable local comment threads alongside the existing Campaign and Mission threads, keyed by stable identities; preserve all existing roadmap comments and private scratchpad Notes without silently merging their meanings."
@@ -9515,6 +9516,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 planning expansion. Trigger: the owner explicitly requested both Notes and Comments plus the full provider set, not a GitHub-only mirror. Evidence: Commandem currently splits scratchpad Notes, activity comments, roadmap comments, Board Messages, GitHub issue sync, and one-way Notion/Linear status sinks. Mechanism: no canonical collaboration contract or capability-negotiated sync seam exists. Change: Mission 608 now owns the native model and obvious UI inside a dedicated Campaign; Missions 609-615 own the adapter engine, complete provider waves, and catalog certification. Confidence: source fragmentation is proven; provider capabilities remain unclaimed until each adapter passes its conformance and live opt-in gate."
     at = "2026-09-28T01:33:29Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 1 landed. Trigger/evidence: the product and design named five distinct concepts, but only Notes and Comments had a machine contract, leaving UI actions free to infer behavior from labels/icons. Mechanism/change: added the versioned ConversationDefinition taxonomy for Private Note, Local Comment, Board Message, Work in Chat, and External Tracker Comment, with exact allowed targets, audience, persistence, notification, failure, agent-start, quota-spend, and external-write semantics; Board Message and Agent Chat remain outside the Notes/Comments artifact model. Effect: product surfaces can route actions without starting a provider turn from Comment or treating an external write as local. Verification: focused taxonomy tests, full go test ./..., go vet ./..., go build ./..., and make e2e all passed (one environment-dependent route test skipped). Confidence: high for the frozen contract; Tasks 2-9 remain open for storage, migration, UI, destination policy, and end-to-end product evidence."
+    at = "2026-09-28T02:37:46Z"
 
 [[mission]]
   id = "m-db5d3c91"

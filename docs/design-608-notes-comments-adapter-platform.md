@@ -12,7 +12,9 @@ mission_ids:
 
 # Notes & Comments collaboration and adapter platform
 
-Status: planned; native and external adapter implementation has not started
+Status: implementation underway; the native taxonomy and provider-neutral
+contract are frozen, while storage, UI, synchronization, and adapters remain
+in progress
 
 ## Trigger and evidence
 
@@ -68,6 +70,13 @@ binding and carries the audience, provider, account/Profile, and authority
 mode in durable state.
 
 ## Product vocabulary
+
+The five user-facing conversation actions are also frozen as the versioned
+`internal/collabsync.ConversationDefinition` wire table. That table carries
+the allowed target kinds plus audience, persistence, notification, and failure
+semantics; it additionally makes agent-start, quota-spend, and external-write
+effects explicit. Product surfaces consume that distinction rather than
+inferring behavior from a shared speech-bubble icon.
 
 ### Note
 
