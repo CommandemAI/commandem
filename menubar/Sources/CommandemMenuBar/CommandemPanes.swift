@@ -371,32 +371,16 @@ struct StatsPaneView: View {
                         Button("Retry") { Self.cache.invalidate(project); reload += 1 }
                     }
                 } else if let s = stats {
-                    Text("Claude").font(.headline)
-                    let c = s.claude
-                    let total = max(1, c.userMessages + c.assistantMessages)
-                    VStack(alignment: .leading, spacing: 6) {
-                        statRow("Sessions", grouped(c.sessions))
-                        statRow("Your messages", grouped(c.userMessages))
-                        statRow("Agent messages", grouped(c.assistantMessages))
-                        // you vs agent ratio bar
-                        GeometryReader { geo in
-                            HStack(spacing: 2) {
-                                Rectangle().fill(Color.accentColor)
-                                    .frame(width: geo.size.width
-                                           * CGFloat(c.userMessages) / CGFloat(total))
-                                Rectangle().fill(Color.secondary)
-                            }
+                    if s.providers.isEmpty {
+                        legacyClaudeStats(s.claude)
+                    } else {
+                        Text("Agents & Profiles").font(.headline)
+                        Text("Archive counts and run receipts are separate evidence. Missing token or cost telemetry is shown as unknown, never zero.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        ForEach(s.providers) { provider in
+                            providerStats(provider)
                         }
-                        .frame(height: 8)
-                        .clipShape(Capsule())
-                        .accessibilityLabel("You \(Int(Double(c.userMessages) / Double(total) * 100)) percent, agent \(Int(Double(c.assistantMessages) / Double(total) * 100)) percent")
-                        Text("you \(Int(Double(c.userMessages) / Double(total) * 100))% · agent \(Int(Double(c.assistantMessages) / Double(total) * 100))%")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        Divider()
-                        statRow("Input tokens", grouped(c.inputTokens))
-                        statRow("Output tokens", grouped(c.outputTokens))
-                        Text("Input includes cache create/read - the context actually billed.")
-                            .font(.caption2).foregroundStyle(.secondary)
                     }
 
                     if s.git.isRepo {
@@ -439,6 +423,75 @@ struct StatsPaneView: View {
             }
             loading = false
         }
+    }
+
+    @ViewBuilder
+    private func legacyClaudeStats(_ c: CommandemStats.Stats.Claude) -> some View {
+        Text("Claude").font(.headline)
+        let total = max(1, c.userMessages + c.assistantMessages)
+        VStack(alignment: .leading, spacing: 6) {
+            statRow("Sessions", grouped(c.sessions))
+            statRow("Your messages", grouped(c.userMessages))
+            statRow("Agent messages", grouped(c.assistantMessages))
+            GeometryReader { geo in
+                HStack(spacing: 2) {
+                    Rectangle().fill(Color.accentColor)
+                        .frame(width: geo.size.width * CGFloat(c.userMessages) / CGFloat(total))
+                    Rectangle().fill(Color.secondary)
+                }
+            }
+            .frame(height: 8)
+            .clipShape(Capsule())
+            .accessibilityLabel("You \(Int(Double(c.userMessages) / Double(total) * 100)) percent, agent \(Int(Double(c.assistantMessages) / Double(total) * 100)) percent")
+            Divider()
+            statRow("Input tokens", grouped(c.inputTokens))
+            statRow("Output tokens", grouped(c.outputTokens))
+        }
+    }
+
+    @ViewBuilder
+    private func providerStats(_ p: CommandemStats.Stats.Provider) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Text(p.identity.provider.capitalized).font(.headline)
+                Text(p.identity.profile)
+                    .font(.caption.weight(.medium))
+                    .padding(.horizontal, 7).padding(.vertical, 2)
+                    .background(Color.secondary.opacity(0.12), in: Capsule())
+            }
+            if let sessions = p.archive.sessions, let messages = p.archive.messages {
+                statRow("Sessions", grouped(sessions) + (p.archive.partial ? " (partial)" : ""))
+                statRow("Messages", grouped(messages) + (p.archive.partial ? " (partial)" : ""))
+            } else {
+                statRow("Archive", "Unavailable")
+            }
+            statRow("Finished runs", grouped(p.runs))
+            if let input = p.tokens.inputTokens, let output = p.tokens.outputTokens {
+                statRow("Input tokens", measurement(grouped(input), p.tokens))
+                statRow("Output tokens", measurement(grouped(output), p.tokens))
+            } else {
+                statRow("Tokens", "Not reported")
+            }
+            if let usd = p.cost.usd {
+                statRow("Cost", measurement(String(format: "$%.4f", usd), p.cost))
+            } else {
+                statRow("Cost", "Not reported")
+            }
+            ForEach(Array(p.gaps.enumerated()), id: \.offset) { _, gap in
+                Label(gap, systemImage: "exclamationmark.triangle")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(10)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 9))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("\(p.identity.provider) Profile \(p.identity.profile) statistics")
+    }
+
+    private func measurement(_ value: String, _ quantity: CommandemStats.Stats.Quantity) -> String {
+        guard quantity.partial else { return value }
+        return "\(value) · \(quantity.unknownRuns) unreported"
     }
 
     @ViewBuilder

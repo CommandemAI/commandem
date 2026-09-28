@@ -146,6 +146,19 @@ inspector tests, and the inspected 1040-by-680 Replay snapshot establish the
 reader, compatibility, and presentation claims. The remaining Mission work
 starts with provider-neutral Stats/tokens/cost; it does not reopen Trace/Replay.
 
+The first accounting slice makes `commandem stats` and its native pane
+provider/Profile-aware. Archive inventory and finished-run economics remain
+separate evidence: Claude, Codex, Gemini, and local readers own session/message
+counts, while the existing receipt economics seam owns reported token and cost
+totals. A missing or historical zero-valued receipt stays `unknown` because it
+does not prove an observed zero; mixed coverage is visibly partial. Codex and
+Gemini bounded readers propagate truncated archive counts as partial. The
+legacy Claude JSON field remains additive compatibility for older app/CLI
+pairs, but the current pane renders the provider rows. This slice does not
+claim Task 4 complete: the standalone `tokens` and `cost` commands still expose
+Claude transcript analytics and must migrate to the same provider/Profile
+contract without erasing their explicitly estimated legacy detail.
+
 1. Normalize Trace and Replay common events, with provider-specific tool/result
    fidelity and explicit gaps.
 2. Make Stats, tokens, cost, Memory, and suggestions provider/Profile-aware.
