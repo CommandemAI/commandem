@@ -78,8 +78,13 @@ def main():
     if 'rel="canonical"' not in homepage:
         errors.append("homepage has no canonical URL")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
-    if "/*            /404.html          404" not in redirects:
+    directives = "\n".join(line for line in redirects.splitlines()
+                           if line.strip() and not line.lstrip().startswith("#"))
+    if "/*  /404.html  404" not in directives:
         errors.append("unknown routes do not have an explicit 404 contract")
+    for redundant in ("/privacy.html", "/security.html", "/playground.html"):
+        if redundant in directives:
+            errors.append(f"redirect contract overrides Pages clean URLs: {redundant}")
     headers = (DIST / "_headers").read_text() if (DIST / "_headers").is_file() else ""
     for header in ("Content-Security-Policy", "Strict-Transport-Security", "Permissions-Policy"):
         if header not in headers:
