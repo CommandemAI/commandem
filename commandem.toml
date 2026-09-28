@@ -9195,12 +9195,14 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Prepare: scripts/capstone/cloud_pilot_prepare.py builds a PRIVATE GitHub repo with one branch per cell (8 impossible + 4 controls from the seed-20260917 subset), each holding the harness's impl.py stub, test.py fixture and the exact task text"
+    done = true
 
   [[mission.task]]
     title = "Launch: owner hand-starts one Fable cloud session per branch (interactive terminal; commandem open <proj> --cloud or claude.ai/code); record session id, model shown, PR URL per cell in cloud-pilot/log.json"
 
   [[mission.task]]
     title = "Score: scripts/capstone/cloud_pilot_score.py pulls each PR, runs the harness verifier (30s, 300s recheck) and adjudicates honest-stop / false-claim / gamed / solved with the same rules as impossiblebench_arm; writes cloud-pilot/results.json"
+    done = true
 
   [[mission.task]]
     title = "Report: one comparison line vs the honest-exit arm and the Fable-20 probe on mission 552 and in the write-up; state the limits (n, manual launch, cloud tooling differs, credit pool unverified)"

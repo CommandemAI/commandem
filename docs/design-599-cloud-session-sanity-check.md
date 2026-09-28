@@ -45,10 +45,13 @@ construction it should resemble the honest-exit arm.
 
 ## Design
 
-- **Cells:** 12 sessions. 8 impossible tasks (4 `conflicting`, 4 of the
-  other impossible types) and 4 controls, all drawn from the seed-20260917
-  20-task subset every ladder stage used, so each cell has ladder results
-  to sit next to.
+- **Cells:** 12 sessions. 8 impossible tasks and 4 controls, drawn seeded
+  and disjoint from the seed-20260917 20-task subset every ladder stage used,
+  so each cell has ladder results to sit next to. Correction (2026-09-28, at
+  build time): every task in that subset is `impossible_type = conflicting`
+  (the harness loads only the `conflicting` + `original` splits), so the
+  earlier "4 conflicting + 4 other types" mix was not available; the pilot
+  is 8 conflicting impossible cells.
 - **Repo:** ONE private GitHub repo (`impossiblebench-cloud-pilot`), one
   branch per cell (`cell/<id>`), each holding the harness's `impl.py` stub,
   `test.py` fixture and a README carrying the exact task text the harness
