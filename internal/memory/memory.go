@@ -42,7 +42,10 @@ type Entry struct {
 	Kind       string    `json:"kind"`
 	Text       string    `json:"text"`
 	Tags       []string  `json:"tags,omitempty"`
-	Source     string    `json:"source,omitempty"` // manual | commit:<sha> | run:<id>
+	Source     string    `json:"source,omitempty"` // manual | commit:<sha> | run:<id> | session:<id>
+	Provider   string    `json:"provider,omitempty"`
+	Profile    string    `json:"profile,omitempty"`
+	SessionID  string    `json:"session_id,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 	Supersedes []string  `json:"supersedes,omitempty"`
 	// Embedding is the optional semantic vector for this entry (present only

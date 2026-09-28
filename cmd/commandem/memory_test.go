@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 func TestBuildMemorySeed(t *testing.T) {
@@ -33,5 +34,38 @@ func TestBuildMemorySeed(t *testing.T) {
 	// And frame it as advisory, not gospel.
 	if !strings.Contains(strings.ToLower(seed), "other projects") {
 		t.Errorf("seed should label the lessons as from other projects:\n%s", seed)
+	}
+}
+
+func TestMemoryImportPrivacyFilterDropsIgnoredPathsAndCredentials(t *testing.T) {
+	credential := "sk-" + "ant-" + "abcdefghijklmnopqrstuv"
+	turns := []sessiongraph.ConvTurn{
+		{Role: "user", Text: "keep this reusable provider lesson"},
+		{Role: "user", Text: "read secrets.env before continuing"},
+		{Role: "assistant", Text: "token=" + credential},
+	}
+	got := filterPrivateTurns(turns, []string{"secrets.env"})
+	if len(got) != 1 || got[0].Text != turns[0].Text {
+		t.Fatalf("private turn filter = %+v, want only safe turn", got)
+	}
+}
+
+func TestParseImportEntriesRejectsCredentialBearingLesson(t *testing.T) {
+	credential := "sk-" + "ant-" + "abcdefghijklmnopqrstuv"
+	raw := `[
+{"kind":"fix","text":"Keep this reusable fix","tags":["safe"]},
+{"kind":"mistake","text":"The token was ` + credential + `","tags":["secret"]}
+]`
+	got := parseImportEntries(raw)
+	if len(got) != 1 || got[0].Text != "Keep this reusable fix" {
+		t.Fatalf("parsed imports = %+v, want only safe lesson", got)
+	}
+}
+
+func TestMemoryImportKeyDeduplicatesAcrossProviderProfiles(t *testing.T) {
+	first := memoryImportKey("Project", "Use one provider-neutral inventory")
+	second := memoryImportKey("project", "  use  one provider-neutral inventory  ")
+	if first != second {
+		t.Fatalf("equivalent lesson keys differ: %q != %q", first, second)
 	}
 }

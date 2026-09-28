@@ -1,7 +1,7 @@
 package main
 
 // `commandem chatsearch "<query>"` searches every registered project's
-// Claude conversation transcripts in parallel -- the conversation
+// provider-neutral conversation transcripts in parallel -- the conversation
 // counterpart to `search` (which greps CODE). It answers the power-user
 // question "which chat, in which repo, did I discuss X?" that a
 // single-repo agent structurally cannot.
@@ -32,13 +32,9 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/sync/errgroup"
 
-	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
-	"github.com/Scarcrux/commandem/internal/sources/codex"
-	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
 
 type chatMatch struct {
@@ -50,7 +46,8 @@ type chatMatch struct {
 
 type chatSessionResult struct {
 	SessionID    string      `json:"session_id"`
-	Source       string      `json:"source,omitempty"` // claude | codex | gemini
+	Source       string      `json:"source,omitempty"` // claude | codex | gemini | local
+	Profile      string      `json:"profile,omitempty"`
 	Title        string      `json:"title,omitempty"`
 	LastActivity time.Time   `json:"last_activity"`
 	Hits         int         `json:"hits"` // total matching turns (may exceed len(Matches) when capped)
@@ -181,6 +178,9 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 			if src == "" {
 				src = "claude"
 			}
+			if s.Profile != "" {
+				src += "@" + s.Profile
+			}
 			// Full id (not shortened) so the "Open one" footer is copy-pasteable.
 			fmt.Printf("  [%s] %s (%s, %d hit(s))%s\n", src, s.SessionID, when, s.Hits, title)
 			for _, m := range s.Matches {
@@ -197,7 +197,7 @@ func cmdChatsearch(cmd *cobra.Command, args []string) int {
 	// Close the loop: how to open a matched conversation. Only claude
 	// sessions are viewable via the CLI; codex/gemini are read in the app's
 	// cross-agent session graph.
-	fmt.Println("Open a [claude] session: commandem sessions <project> --view --session <id>")
+	fmt.Println("Open a matched session: commandem sessions <project> --agent <provider> --account <profile> --view --session <id>")
 	return 0
 }
 
@@ -245,6 +245,7 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 			pr.Sessions = append(pr.Sessions, chatSessionResult{
 				SessionID:    cs.ID,
 				Source:       cs.Source,
+				Profile:      cs.Profile,
 				Title:        cs.Title,
 				LastActivity: cs.LastActivity,
 				Hits:         hits,
@@ -262,79 +263,10 @@ func searchProjectChats(name, workingDir, query string, ignoreCase bool,
 	return pr, true
 }
 
-// gatherConvSessions collects a project's full-turn sessions from every
-// engine AND every account home (agentaccount.StorageProfiles), converging on
-// the neutral sessiongraph.ConvSession. Named profiles keep their transcripts
-// under isolated homes (codex-accounts/<name>/sessions, ...); reading only the
-// default root left the graph blind to all work done under a named account.
-// A session seen under two roots is kept once. A missing engine or profile
-// simply contributes nothing.
+// gatherConvSessions is the unbounded search projection of the shared
+// provider-neutral inventory. Interactive consumers use bounded values.
 func gatherConvSessions(workingDir string) []sessiongraph.ConvSession {
-	var out []sessiongraph.ConvSession
-	seen := map[string]bool{}
-	keep := func(cs sessiongraph.ConvSession) {
-		key := cs.Source + ":" + cs.ID
-		if seen[key] {
-			return
-		}
-		seen[key] = true
-		out = append(out, cs)
-	}
-	for _, home := range accountHomes("claude") {
-		sessions, err := claude.SessionsAt(home, workingDir)
-		if err != nil {
-			continue
-		}
-		for _, s := range sessions {
-			// Transcript(path, 0) returns every user/assistant turn,
-			// oldest-first, tool calls/attachments flattened.
-			turns, terr := claude.Transcript(s.Path, 0)
-			if terr != nil {
-				continue
-			}
-			ct := make([]sessiongraph.ConvTurn, 0, len(turns))
-			for _, t := range turns {
-				ct = append(ct, sessiongraph.ConvTurn{Role: t.Role, Text: t.Text, TS: t.TS, Model: t.Model})
-			}
-			keep(sessiongraph.ConvSession{
-				ID: s.ID, Source: "claude", Title: s.Title,
-				LastActivity: s.LastActivity, Turns: ct,
-			})
-		}
-	}
-	for _, home := range accountHomes("codex") {
-		if cx, err := codex.SearchSessionsAt(home, workingDir); err == nil {
-			for _, cs := range cx {
-				keep(cs)
-			}
-		}
-	}
-	for _, home := range accountHomes("gemini") {
-		if gm, err := gemini.SearchSessionsAt(home, workingDir); err == nil {
-			for _, cs := range gm {
-				keep(cs)
-			}
-		}
-	}
-	return out
-}
-
-// accountHomes lists every on-disk account root for agent. "" (the reader's
-// own default resolution) always leads, so an inherited CLAUDE_CONFIG_DIR /
-// CODEX_HOME keeps working even when the profile registry is unreadable.
-func accountHomes(agent string) []string {
-	homes := []string{""}
-	profiles, err := agentaccount.StorageProfiles(agent)
-	if err != nil {
-		return homes
-	}
-	for _, p := range profiles {
-		if p.Name == agentaccount.DefaultName || p.Home == "" {
-			continue
-		}
-		homes = append(homes, p.Home)
-	}
-	return homes
+	return gatherConversationInventory(workingDir, 0, 0)
 }
 
 // textMatches reports whether needle occurs in haystack (case-insensitively

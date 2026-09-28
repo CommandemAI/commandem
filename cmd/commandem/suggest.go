@@ -15,7 +15,9 @@ import (
 	"github.com/Scarcrux/commandem/internal/checks"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/memory"
+	"github.com/Scarcrux/commandem/internal/polarisignore"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/suggest"
@@ -23,7 +25,7 @@ import (
 )
 
 // cmdSuggest proposes the developer's next chat message to their coding agent,
-// derived from a project's OWN tracked Claude conversation history.
+// derived from a project's own provider-neutral conversation inventory.
 //
 //   - Default (retrieval, free): surfaces relevant/frequent/recent prior
 //     prompts from the project's sessions. A trailing "<query>" (e.g. the
@@ -91,10 +93,11 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
 			return 1
 		}
-		// Recent conversation context: last turns of the newest session.
-		var recent []claude.Turn
-		if sess, _ := claude.Sessions(cfg.WorkingDir); len(sess) > 0 {
-			recent, _ = claude.Transcript(sess[0].Path, 8)
+		// Recent conversation context: last turns of the newest session across
+		// all readable providers and Profiles.
+		var recent []sessiongraph.ConvTurn
+		if sessions := gatherConversationInventory(cfg.WorkingDir, 1, 8); len(sessions) > 0 {
+			recent = sessions[0].Turns
 		}
 		gen, gerr := suggest.Generate(context.Background(), prov, recent, cfg.Name, "", n)
 		if gerr != nil {
@@ -106,11 +109,13 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 			fmt.Fprintf(os.Stderr, "commandem: generated via %s (%s)\n", prov.Name(), why)
 		}
 	} else {
-		prompts, herr := suggest.HarvestPrompts(cfg.WorkingDir)
+		ignorePatterns, herr := polarisignore.Load(cfg.WorkingDir)
 		if herr != nil {
-			fmt.Fprintf(os.Stderr, "commandem: reading sessions for %s: %v\n", cfg.Name, herr)
+			fmt.Fprintf(os.Stderr, "commandem: reading privacy filters for %s: %v\n", cfg.Name, herr)
 			return 1
 		}
+		inventory := gatherConversationInventory(cfg.WorkingDir, 40, 200)
+		prompts := suggest.HarvestPrompts(inventory, ignorePatterns)
 		var embed suggest.EmbedFn
 		if memory.EmbedAvailable() {
 			embed = memory.Embed
@@ -122,9 +127,9 @@ func cmdSuggest(cmd *cobra.Command, args []string) int {
 		// ever silently spending cloud quota.
 		if len(suggestions) == 0 && query == "" {
 			if prov, ok := freeProvider(); ok {
-				var recent []claude.Turn
-				if sess, _ := claude.Sessions(cfg.WorkingDir); len(sess) > 0 {
-					recent, _ = claude.Transcript(sess[0].Path, 8)
+				var recent []sessiongraph.ConvTurn
+				if sessions := gatherConversationInventory(cfg.WorkingDir, 1, 8); len(sessions) > 0 {
+					recent = sessions[0].Turns
 				}
 				if gen, gerr := suggest.Generate(context.Background(), prov, recent, cfg.Name, "", n); gerr == nil {
 					suggestions = gen

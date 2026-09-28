@@ -4,8 +4,9 @@ mission_id: m-8b34bb13
 
 # Provider parity: one history, intelligence, privacy, and continuity layer
 
-Status: executable design; Slice 1, the bounded History portion of Slice 2, and
-the provider-neutral Trace normalization and CLI routing are implemented.
+Status: executable design; Slice 1, the bounded History portion of Slice 2,
+provider-neutral Trace/Replay, the first provider-neutral Stats slice, and
+provider-neutral Memory/prompt suggestions are implemented.
 
 ## Causal chain
 
@@ -144,7 +145,7 @@ evidence, and emits explicit message/tool/result fidelity limits. Focused and
 full Go tests, race, vet, native/Linux builds, six native decoder and bounded-
 inspector tests, and the inspected 1040-by-680 Replay snapshot establish the
 reader, compatibility, and presentation claims. The remaining Mission work
-starts with provider-neutral Stats/tokens/cost; it does not reopen Trace/Replay.
+does not reopen Trace/Replay.
 
 The first accounting slice makes `commandem stats` and its native pane
 provider/Profile-aware. Archive inventory and finished-run economics remain
@@ -159,14 +160,39 @@ claim Task 4 complete: the standalone `tokens` and `cost` commands still expose
 Claude transcript analytics and must migrate to the same provider/Profile
 contract without erasing their explicitly estimated legacy detail.
 
-1. Normalize Trace and Replay common events, with provider-specific tool/result
-   fidelity and explicit gaps.
-2. Make Stats, tokens, cost, Memory, and suggestions provider/Profile-aware.
-3. Negotiate rich actions rather than hiding or silently ignoring them.
-4. Verify Incognito/Strict retention provider by provider and fail closed.
-5. Generalize queued continuity and owned-session recovery without adding a
+### Memory and prompt-suggestion slice
+
+`gatherConversationInventory` is now the shared, bounded transcript inventory
+for chat search, `remember --import`, generated recent-context prompts, and the
+starter suggestions shown by the desktop. It reads Claude, Codex, Gemini, and
+local archives; binds every session to its explicit provider and Profile; and
+keeps identical provider-native ids distinct across Profiles. Interactive
+suggestions cap sessions and per-session turns before decoding large archives;
+the bounded sampler admits each readable provider/Profile's newest session
+before filling remaining slots by global recency, so a large Claude archive
+cannot crowd every Codex or Gemini candidate out.
+
+Prompt harvesting drops `.polarisignore` path references and recognized
+credential-bearing turns before ranking or embedding. Memory import applies
+the same filter before model egress and rejects credential-bearing extracted
+lessons before persistence. Retrieved prompts deduplicate across providers but
+retain the newest candidate's provider/Profile/session provenance in JSON and
+visible reason text. Imported lessons persist the same structured provenance,
+and repeated normalized lesson text is not re-added across sessions or
+providers.
+
+This closes the live-consumer gap rather than adding a parallel abstraction:
+the existing desktop suggestion bar still invokes `commandem suggest`, which
+now consumes the neutral inventory, while `commandem remember --import` mines
+the same inventory. Local supports only its real default storage namespace;
+named-local remains explicitly unavailable in the parity contract.
+
+1. Make Stats, tokens, and cost provider/Profile-aware.
+2. Negotiate rich actions rather than hiding or silently ignoring them.
+3. Verify Incognito/Strict retention provider by provider and fail closed.
+4. Generalize queued continuity and owned-session recovery without adding a
    second restart path.
-6. Complete trustworthy usage/quota reporting and the multi-account release
+5. Complete trustworthy usage/quota reporting and the multi-account release
    gate, including negative privacy and continuity cases.
 
 ## Non-goals

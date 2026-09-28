@@ -1,5 +1,5 @@
 // Package suggest proposes the developer's next chat message to their coding
-// agent, derived from a project's OWN tracked Claude conversation history.
+// agent, derived from a project's provider-neutral conversation inventory.
 //
 // Two modes, both local-first (the doctrine):
 //
@@ -30,13 +30,17 @@ import (
 	"time"
 	"unicode"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/polarisignore"
+	"github.com/Scarcrux/commandem/internal/secrets"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 // Prompt is one user-authored message harvested from a session transcript.
 type Prompt struct {
 	Text      string
 	SessionID string
+	Provider  string
+	Profile   string
 	TS        time.Time
 }
 
@@ -52,11 +56,14 @@ type Prompt struct {
 // An empty Insert is the normal tap-to-send chip. The field is additive +
 // omitempty, so older JSON consumers that ignore it just tap-to-send Text.
 type Suggestion struct {
-	Text   string  `json:"text"`
-	Source string  `json:"source"`
-	Reason string  `json:"reason,omitempty"`
-	Score  float64 `json:"score,omitempty"`
-	Insert string  `json:"insert,omitempty"`
+	Text      string  `json:"text"`
+	Source    string  `json:"source"`
+	Reason    string  `json:"reason,omitempty"`
+	Score     float64 `json:"score,omitempty"`
+	Insert    string  `json:"insert,omitempty"`
+	Provider  string  `json:"provider,omitempty"`
+	Profile   string  `json:"profile,omitempty"`
+	SessionID string  `json:"session_id,omitempty"`
 }
 
 // EmbedFn matches memory.Embed: embed text to a vector. nil == term-overlap
@@ -96,31 +103,38 @@ const (
 	embedCap = 24
 )
 
-// HarvestPrompts reads a project's Claude sessions (newest first) and returns
-// the user's own prompts -- cleaned of slash-commands, acks, and tool-result
-// noise -- sorted newest first for recency ranking.
-func HarvestPrompts(workingDir string) ([]Prompt, error) {
-	sessions, err := claude.Sessions(workingDir)
-	if err != nil {
-		return nil, err
-	}
+// HarvestPrompts consumes the shared provider-neutral inventory and returns
+// the user's own prompts with exact provider/Profile/session provenance.
+// Sensitive-file references and credential-bearing turns are dropped before
+// they can become a chip or enter an embedding request.
+func HarvestPrompts(sessions []sessiongraph.ConvSession, ignorePatterns []string) []Prompt {
 	var out []Prompt
 	for i, s := range sessions {
 		if i >= maxHarvestSessions || len(out) >= maxPrompts {
 			break
 		}
-		// Bounded seek-read of the session TAIL (not the whole transcript) --
-		// see maxTurnsPerSession. Returns nil (skipped) on a read error.
-		turns := claude.TailTurns(s.Path, maxTurnsPerSession)
+		turns := s.Turns
+		if len(turns) > maxTurnsPerSession {
+			turns = turns[len(turns)-maxTurnsPerSession:]
+		}
 		for _, t := range turns {
 			if t.Role != "user" {
+				continue
+			}
+			if polarisignore.MatchAny(ignorePatterns, t.Text) {
+				continue
+			}
+			if _, masks := secrets.Redact(t.Text); masks > 0 {
 				continue
 			}
 			text := cleanPrompt(t.Text)
 			if text == "" {
 				continue
 			}
-			out = append(out, Prompt{Text: text, SessionID: s.ID, TS: t.TS})
+			out = append(out, Prompt{
+				Text: text, SessionID: s.ID, Provider: s.Source,
+				Profile: s.Profile, TS: t.TS,
+			})
 		}
 	}
 	// Sessions come newest-first but each transcript is oldest-first; sort the
@@ -129,7 +143,7 @@ func HarvestPrompts(workingDir string) ([]Prompt, error) {
 	if len(out) > maxPrompts {
 		out = out[:maxPrompts]
 	}
-	return out, nil
+	return out
 }
 
 // cleanPrompt normalizes a raw user turn to a reusable one-line prompt, or ""
@@ -419,7 +433,8 @@ func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn, accepts map[
 			}
 		}
 		results = append(results, Suggestion{
-			Text: a.p.Text, Source: "history", Reason: reason, Score: total,
+			Text: a.p.Text, Source: "history", Reason: provenanceReason(reason, a.p), Score: total,
+			Provider: a.p.Provider, Profile: a.p.Profile, SessionID: a.p.SessionID,
 		})
 	}
 	sort.SliceStable(results, func(i, j int) bool { return results[i].Score > results[j].Score })
@@ -431,6 +446,20 @@ func Retrieve(prompts []Prompt, query string, n int, embed EmbedFn, accepts map[
 		results = results[:n]
 	}
 	return results
+}
+
+func provenanceReason(reason string, prompt Prompt) string {
+	if prompt.Provider == "" {
+		return reason
+	}
+	owner := prompt.Provider
+	if prompt.Profile != "" {
+		owner += "@" + prompt.Profile
+	}
+	if reason == "" {
+		return owner
+	}
+	return reason + " · " + owner
 }
 
 // embedRerank re-orders the top candidates by cosine similarity to the query.
@@ -476,7 +505,7 @@ func embedRerank(in []Suggestion, query string, embed EmbedFn) []Suggestion {
 // Generate synthesizes fresh next-message suggestions from the recent
 // conversation using q (a model the caller has routed, cost-first). Returns up
 // to n suggestions, source "generated".
-func Generate(ctx context.Context, q Querier, recent []claude.Turn, projectName, state string, n int) ([]Suggestion, error) {
+func Generate(ctx context.Context, q Querier, recent []sessiongraph.ConvTurn, projectName, state string, n int) ([]Suggestion, error) {
 	if n <= 0 {
 		n = 3
 	}
@@ -489,7 +518,7 @@ func Generate(ctx context.Context, q Querier, recent []claude.Turn, projectName,
 
 // buildGeneratePrompt assembles a compact instruction: recent turns as context
 // plus a request for n concise, imperative next-messages, one per line.
-func buildGeneratePrompt(recent []claude.Turn, projectName, state string, n int) string {
+func buildGeneratePrompt(recent []sessiongraph.ConvTurn, projectName, state string, n int) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are helping a developer decide their next message to a coding agent working on the %q project.\n", projectName)
 	if strings.TrimSpace(state) != "" {

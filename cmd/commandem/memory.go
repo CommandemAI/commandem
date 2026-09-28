@@ -25,7 +25,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/polarisignore"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/secrets"
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/strutil"
 )
 
@@ -39,6 +39,9 @@ type recentLesson struct {
 	Text      string    `json:"text"`
 	Tags      []string  `json:"tags,omitempty"`
 	Source    string    `json:"source,omitempty"`
+	Provider  string    `json:"provider,omitempty"`
+	Profile   string    `json:"profile,omitempty"`
+	SessionID string    `json:"session_id,omitempty"`
 	CreatedAt time.Time `json:"created_at"`
 	Age       string    `json:"age"`
 }
@@ -53,7 +56,7 @@ func cmdRemember(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
-	// --import mines the project's existing claude sessions for lessons (LLM
+	// --import mines the project's provider-neutral conversation inventory (LLM
 	// extraction) instead of recording a literal one -- bootstraps the memory
 	// from your real history. No "<lesson>" arg needed.
 	if doImport {
@@ -136,7 +139,8 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 			text, _ := secrets.Redact(e.Text)
 			lessons = append(lessons, recentLesson{
 				ID: e.ID, Project: e.Project, Kind: e.Kind, Text: text,
-				Tags: e.Tags, Source: e.Source, CreatedAt: e.CreatedAt,
+				Tags: e.Tags, Source: e.Source, Provider: e.Provider,
+				Profile: e.Profile, SessionID: e.SessionID, CreatedAt: e.CreatedAt,
 				Age: memoryAge(e.CreatedAt),
 			})
 		}
@@ -234,6 +238,12 @@ func cmdRecall(cmd *cobra.Command, args []string) int {
 		src := ""
 		if r.Source != "" && r.Source != "manual" {
 			src = " · auto-extracted"
+			if r.Provider != "" {
+				src += " from " + r.Provider
+				if r.Profile != "" {
+					src += "@" + r.Profile
+				}
+			}
 		}
 		fmt.Printf("• [%s] %s · %s%s\n  %s\n", r.Project, r.Kind, memoryAge(r.CreatedAt), src, r.Text)
 		if len(r.Tags) > 0 {
@@ -363,21 +373,23 @@ Include only genuinely reusable lessons: a deliberate decision + why, a bug and 
 Transcript:
 `
 
-// importFromSessions mines a project's existing claude sessions for durable
+// importFromSessions mines a project's provider-neutral conversation inventory for durable
 // lessons via an LLM extraction pass and stores them (P5 auto-capture). Dry-run
 // (execute=false) lists the sessions it would mine without spending tokens;
 // --execute calls the model per session, prints each extracted lesson, and
 // adds it. Bounded by maxSessions and a per-session transcript cap.
 func importFromSessions(workingDir, projectName string, execute bool, maxSessions int, model string) int {
 	ignorePatterns, _ := polarisignore.Load(workingDir)
-	sessions, err := claude.Sessions(workingDir)
-	if err != nil {
-		fmt.Fprintf(os.Stderr, "commandem: list sessions: %v\n", err)
-		return 1
+	// Read bounded tails from extra recent candidates so trivial one-turn chats
+	// do not crowd substantial sessions out of the requested import limit.
+	candidateLimit := maxSessions * 4
+	if candidateLimit < maxSessions {
+		candidateLimit = maxSessions
 	}
-	var picked []claude.Session
+	sessions := gatherConversationInventory(workingDir, candidateLimit, 60)
+	var picked []sessiongraph.ConvSession
 	for _, s := range sessions {
-		if s.Messages >= 4 { // skip trivial sessions
+		if len(s.Turns) >= 4 { // skip trivial sessions
 			picked = append(picked, s)
 		}
 		if len(picked) >= maxSessions {
@@ -385,14 +397,15 @@ func importFromSessions(workingDir, projectName string, execute bool, maxSession
 		}
 	}
 	if len(picked) == 0 {
-		fmt.Printf("commandem: no substantial claude sessions for %s to import.\n", projectName)
+		fmt.Printf("commandem: no substantial provider sessions for %s to import.\n", projectName)
 		return 0
 	}
 
 	if !execute {
 		fmt.Printf("commandem: would mine %d session(s) of %s for lessons (calls %s):\n", len(picked), projectName, model)
 		for _, s := range picked {
-			fmt.Printf("  %s · %d msgs · %s\n", shortSessionID(s.ID), s.Messages, s.Title)
+			fmt.Printf("  %s@%s · %s · %d msgs · %s\n", s.Source, s.Profile,
+				shortSessionID(s.ID), len(s.Turns), s.Title)
 		}
 		fmt.Println("Add --execute to extract + store them.")
 		return 0
@@ -410,27 +423,35 @@ func importFromSessions(workingDir, projectName string, execute bool, maxSession
 	prov = llm.WithPrivacyContext(prov, llm.QueryOptions{Project: projectName, WorkingDir: workingDir})
 
 	added := 0
+	active, _ := memory.Active()
+	seenLessons := map[string]bool{}
+	for _, entry := range active {
+		seenLessons[memoryImportKey(entry.Project, entry.Text)] = true
+	}
 	for _, s := range picked {
-		turns, err := claude.Transcript(s.Path, 60)
-		if err != nil || len(turns) == 0 {
-			continue
-		}
-		if len(ignorePatterns) > 0 {
-			turns = filterIgnoredTurns(turns, ignorePatterns)
-		}
+		turns := filterPrivateTurns(s.Turns, ignorePatterns)
 		if len(turns) == 0 {
 			continue
 		}
 		resp, err := prov.Query(importExtractPrompt+transcriptText(turns), 600)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "commandem: extract %s: %v\n", shortSessionID(s.ID), err)
+			fmt.Fprintf(os.Stderr, "commandem: extract %s@%s %s: %v\n",
+				s.Source, s.Profile, shortSessionID(s.ID), err)
 			continue
 		}
 		for _, e := range parseImportEntries(resp) {
 			e.Project = projectName
 			e.Source = "session:" + s.ID
+			e.Provider = s.Source
+			e.Profile = s.Profile
+			e.SessionID = s.ID
+			key := memoryImportKey(e.Project, e.Text)
+			if seenLessons[key] {
+				continue
+			}
 			if _, err := memory.Add(e); err == nil {
 				added++
+				seenLessons[key] = true
 				fmt.Printf("  + [%s] %s\n", e.Kind, e.Text)
 			}
 		}
@@ -441,7 +462,7 @@ func importFromSessions(workingDir, projectName string, execute bool, maxSession
 
 // transcriptText renders turns as "Role: text" lines, each capped, for the
 // extraction prompt.
-func transcriptText(turns []claude.Turn) string {
+func transcriptText(turns []sessiongraph.ConvTurn) string {
 	var b strings.Builder
 	for _, t := range turns {
 		txt := t.Text
@@ -457,16 +478,25 @@ func transcriptText(turns []claude.Turn) string {
 	return b.String()
 }
 
-// filterIgnoredTurns removes turns whose text references any ignored path
-// basename, preventing sensitive content from reaching the LLM extraction pass.
-func filterIgnoredTurns(turns []claude.Turn, patterns []string) []claude.Turn {
-	out := turns[:0]
+// filterPrivateTurns removes sensitive-path references and any turn containing
+// a recognized credential before a transcript can reach an extraction model.
+func filterPrivateTurns(turns []sessiongraph.ConvTurn, patterns []string) []sessiongraph.ConvTurn {
+	out := make([]sessiongraph.ConvTurn, 0, len(turns))
 	for _, t := range turns {
-		if !polarisignore.MatchAny(patterns, t.Text) {
-			out = append(out, t)
+		if polarisignore.MatchAny(patterns, t.Text) {
+			continue
 		}
+		if _, masks := secrets.Redact(t.Text); masks > 0 {
+			continue
+		}
+		out = append(out, t)
 	}
 	return out
+}
+
+func memoryImportKey(project, text string) string {
+	return strings.ToLower(strings.TrimSpace(project)) + "\x00" +
+		strings.ToLower(strings.Join(strings.Fields(text), " "))
 }
 
 // autoCapture records a lesson automatically when an autopilot run completes
@@ -523,6 +553,9 @@ func parseImportEntries(resp string) []memory.Entry {
 	for _, r := range raw {
 		text := strings.TrimSpace(r.Text)
 		if text == "" {
+			continue
+		}
+		if _, masks := secrets.Redact(text); masks > 0 {
 			continue
 		}
 		text = strutil.TruncRunes(text, 280)

@@ -55,3 +55,22 @@ func TestContractWireIsDeterministicAndNamesHonestLevels(t *testing.T) {
 		}
 	}
 }
+
+func TestMemoryParityTracksProviderProfileCoverage(t *testing.T) {
+	contract := Baseline()
+	for _, identity := range []Identity{
+		{Provider: "claude", Profile: "default"},
+		{Provider: "codex", Profile: "named-fixture"},
+		{Provider: "gemini", Profile: "named-fixture"},
+		{Provider: "local", Profile: "default"},
+	} {
+		got, err := contract.Resolve(Memory, identity)
+		if err != nil || got.Level != Supported {
+			t.Fatalf("Memory %+v = %+v, %v; want supported", identity, got, err)
+		}
+	}
+	got, err := contract.Resolve(Memory, Identity{Provider: "local", Profile: "named-fixture"})
+	if err != nil || got.Level != Unavailable {
+		t.Fatalf("named local Memory = %+v, %v; want unavailable", got, err)
+	}
+}

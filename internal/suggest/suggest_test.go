@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Scarcrux/commandem/internal/sources/claude"
+	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
 func TestCleanPrompt(t *testing.T) {
@@ -112,6 +112,39 @@ func TestRetrieveRespectsLimit(t *testing.T) {
 	}
 }
 
+func TestHarvestPromptsPreservesCrossProviderProvenanceAndFiltersPrivateTurns(t *testing.T) {
+	now := time.Now()
+	credential := "sk-" + "ant-" + "abcdefghijklmnopqrstuv"
+	sessions := []sessiongraph.ConvSession{
+		{ID: "claude-a", Source: "claude", Profile: "default", Turns: []sessiongraph.ConvTurn{
+			{Role: "user", Text: "add provider neutral history tests", TS: now.Add(-time.Hour)},
+		}},
+		{ID: "codex-a", Source: "codex", Profile: "work", Turns: []sessiongraph.ConvTurn{
+			{Role: "user", Text: "add provider neutral history tests", TS: now},
+		}},
+		{ID: "gemini-a", Source: "gemini", Profile: "personal", Turns: []sessiongraph.ConvTurn{
+			{Role: "user", Text: "use token " + credential + " in the request", TS: now},
+		}},
+		{ID: "local-a", Source: "local", Profile: "default", Turns: []sessiongraph.ConvTurn{
+			{Role: "user", Text: "summarize secrets.env before release", TS: now},
+		}},
+	}
+	prompts := HarvestPrompts(sessions, []string{"secrets.env"})
+	if len(prompts) != 2 {
+		t.Fatalf("harvested prompts = %+v, want only the safe Claude/Codex pair", prompts)
+	}
+	got := Retrieve(prompts, "", 5, nil, nil)
+	if len(got) != 1 {
+		t.Fatalf("cross-provider duplicate was not collapsed: %+v", got)
+	}
+	if got[0].Provider != "codex" || got[0].Profile != "work" || got[0].SessionID != "codex-a" {
+		t.Fatalf("newest provenance = %+v, want codex@work/codex-a", got[0])
+	}
+	if !strings.Contains(got[0].Reason, "codex@work") {
+		t.Fatalf("visible reason lost provenance: %q", got[0].Reason)
+	}
+}
+
 // fakeQuerier returns a canned model response for Generate.
 type fakeQuerier struct {
 	out    string
@@ -129,7 +162,7 @@ func TestGenerateParsesLinesAndStripsDecoration(t *testing.T) {
 		"ok\n" + // too short/ack -> dropped
 		"Investigate why the causal graph loses edges\n" +
 		"Add a regression test for the drift edge case\n"} // dup -> dropped
-	recent := []claude.Turn{{Role: "user", Text: "the drift metric looks off"}}
+	recent := []sessiongraph.ConvTurn{{Role: "user", Text: "the drift metric looks off"}}
 	got, err := Generate(context.Background(), q, recent, "causalfingnn", "", 3)
 	if err != nil {
 		t.Fatal(err)

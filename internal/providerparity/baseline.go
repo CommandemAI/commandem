@@ -44,7 +44,7 @@ func Baseline() Contract {
 	// Older intelligence and rich-action surfaces are recorded exactly as
 	// shipped. Mission 607 promotes these rows as adapters replace direct
 	// Claude transcript consumers.
-	for _, surface := range []Surface{Trace, Memory} {
+	for _, surface := range []Surface{Trace} {
 		for _, provider := range Providers {
 			if provider == "claude" {
 				d, n := same(Supported, "The shipped implementation reads Claude transcripts with Profile ownership.", "cmd/commandem")
@@ -61,6 +61,15 @@ func Baseline() Contract {
 			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
 		}
 		claims = append(claims, claim(Stats, provider, d, n))
+	}
+	for _, provider := range Providers {
+		d, n := same(Supported,
+			"Memory import and prompt suggestions consume provider-qualified conversation turns with privacy filtering.",
+			"cmd/commandem/conversation_inventory_test.go")
+		if provider == "local" {
+			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
+		}
+		claims = append(claims, claim(Memory, provider, d, n))
 	}
 	for _, provider := range Providers {
 		d, n := same(Degraded, "Run receipts are provider-aware, but Replay is not a complete provider transcript trace.", "cmd/commandem/replay_test.go")
