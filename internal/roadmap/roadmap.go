@@ -127,6 +127,7 @@ type MissionCard struct {
 type CampaignCard struct {
 	Project       string `json:"project"`
 	WorkingDir    string `json:"working_dir"`
+	ID            string `json:"id,omitempty"`
 	Index         int    `json:"index"`
 	Title         string `json:"title"`
 	Status        string `json:"status"`
@@ -164,7 +165,7 @@ func BoardData() ([]MissionCard, []CampaignCard) {
 			}
 			campaigns = append(campaigns, CampaignCard{
 				Project: c.Name, WorkingDir: c.WorkingDir,
-				Index: i + 1, Title: m.Title, Status: m.Status, Why: m.Why, Due: m.Due,
+				ID: m.Id, Index: i + 1, Title: m.Title, Status: m.Status, Why: m.Why, Due: m.Due,
 				MissionsDone: done, MissionsTotal: total,
 			})
 		}

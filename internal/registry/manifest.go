@@ -330,6 +330,37 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 			}
 		}
 	}
+	usedCampaignIDs := make(map[string]bool)
+	for _, campaign := range append(append([]Campaign(nil), before.Campaigns...), r.Campaigns...) {
+		usedCampaignIDs[campaign.Id] = true
+	}
+	for i := range r.Campaigns {
+		if r.Campaigns[i].Id != "" {
+			continue
+		}
+		for {
+			var random [4]byte
+			if _, err := rand.Read(random[:]); err != nil {
+				return fmt.Errorf("generate campaign id: %w", err)
+			}
+			id := fmt.Sprintf("c-%x", random)
+			if !usedCampaignIDs[id] {
+				r.Campaigns[i].Id = id
+				usedCampaignIDs[id] = true
+				break
+			}
+		}
+	}
+	seenCampaignIDs := make(map[string]bool, len(r.Campaigns))
+	for _, campaign := range r.Campaigns {
+		if !validCampaignID(campaign.Id) {
+			return fmt.Errorf("invalid Campaign id %q (want c-xxxxxxxx)", campaign.Id)
+		}
+		if seenCampaignIDs[campaign.Id] {
+			return fmt.Errorf("duplicate Campaign id %q", campaign.Id)
+		}
+		seenCampaignIDs[campaign.Id] = true
+	}
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
@@ -362,6 +393,18 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 		return fmt.Errorf("validate roadmap rewrite (original preserved): %w", err)
 	}
 	return store.WriteAtomic(mp, []byte(b.String()), 0o644)
+}
+
+func validCampaignID(id string) bool {
+	if len(id) != 10 || !strings.HasPrefix(id, "c-") {
+		return false
+	}
+	for _, r := range id[2:] {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
+			return false
+		}
+	}
+	return true
 }
 
 // roadmapForRewriteGuard decodes only the roadmap identities needed by the
@@ -737,7 +780,7 @@ func dedupeCampaigns(in []Campaign) []Campaign {
 		// The comment thread is part of identity: two campaigns with the same
 		// title/why/status/due but different threads are NOT duplicates, and
 		// collapsing them would silently destroy one thread.
-		k := m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due + "\x00" + m.Design
+		k := m.Id + "\x00" + m.Title + "\x00" + m.Why + "\x00" + m.Status + "\x00" + m.Due + "\x00" + m.Design
 		for _, c := range m.Comments {
 			k += "\x00" + c.At + "\x01" + c.Text
 		}
