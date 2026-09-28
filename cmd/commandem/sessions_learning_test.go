@@ -80,3 +80,37 @@ func TestResolveMatrixPairIdentityRejectsMissingAndAmbiguousSession(t *testing.T
 		t.Fatalf("ambiguous error = %v", err)
 	}
 }
+
+func TestResolveMatrixLabelBatchUsesCurrentCandidateFeatures(t *testing.T) {
+	g := sessiongraph.Graph{
+		Nodes: []sessiongraph.Node{
+			{ID: "a", Project: "Alpha", Source: "claude", Model: "opus"},
+			{ID: "b", Project: "Beta", Source: "codex", Model: "gpt"},
+			{ID: "c", Project: "Gamma", Source: "gemini", Model: "gemini"},
+		},
+		Edges:       []sessiongraph.Edge{{Parent: "a", Child: "c", Kind: "similar", Weight: .61}},
+		ReviewPairs: []sessiongraph.ReviewPair{{From: "a", To: "b", Similarity: .12}},
+	}
+	batch, err := resolveMatrixLabelBatch(g, nil, []matrixBatchJudgment{
+		{From: "b", To: "a", Label: "unrelated"},
+		{From: "a", To: "c", Label: "related"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(batch) != 2 || batch[0].Features.Similarity != .12 || !batch[0].Features.CrossProvider || batch[0].Related {
+		t.Fatalf("server-derived review feedback = %+v", batch)
+	}
+	if batch[1].Features.Similarity != .61 || !batch[1].Related {
+		t.Fatalf("server-derived edge feedback = %+v", batch[1])
+	}
+	if _, err := resolveMatrixLabelBatch(g, nil, []matrixBatchJudgment{
+		{From: "a", To: "b", Label: "related"},
+		{From: "b", To: "a", Label: "unrelated"},
+	}); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("duplicate batch error = %v", err)
+	}
+	if _, err := resolveMatrixLabelBatch(g, nil, []matrixBatchJudgment{{From: "a", To: "missing", Label: "related"}}); err == nil || !strings.Contains(err.Error(), "stale") {
+		t.Fatalf("stale batch error = %v", err)
+	}
+}

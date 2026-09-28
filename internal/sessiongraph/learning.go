@@ -128,14 +128,19 @@ type LabelCandidate struct {
 	ToTitle      string       `json:"to_title,omitempty"`
 	Features     LinkFeatures `json:"features"`
 	Reasons      []string     `json:"reasons"`
+	Source       string       `json:"candidate_source"`
 	priority     float64
+}
+
+type LabelQueueOptions struct {
+	Limit             int
+	CrossProviderOnly bool
 }
 
 func feedbackPath() string { return support.Path("matrix_feedback.jsonl") }
 func modelPath() string    { return support.Path("matrix_link_model.json") }
 
-func RecordLinkFeedback(f LinkFeedback) error {
-	f = normalizeFeedback(f)
+func validateLinkFeedback(f LinkFeedback) error {
 	if f.From == "" || f.To == "" || f.From == f.To {
 		return errors.New("matrix feedback needs two distinct session ids")
 	}
@@ -145,14 +150,70 @@ func RecordLinkFeedback(f LinkFeedback) error {
 	if f.FeatureRevision == "" {
 		return errors.New("matrix feedback needs a feature revision")
 	}
-	if f.CreatedAt.IsZero() {
-		f.CreatedAt = time.Now().UTC()
+	if f.Features.Similarity < 0 || f.Features.Similarity > 1 {
+		return errors.New("matrix feedback similarity must be between 0 and 1")
 	}
-	b, err := json.Marshal(f)
+	return nil
+}
+
+func RecordLinkFeedback(f LinkFeedback) error {
+	return RecordLinkFeedbackBatch([]LinkFeedback{f})
+}
+
+// RecordLinkFeedbackBatch validates every judgment before taking the ledger
+// lock, then publishes the entire batch with one atomic replacement. A stale
+// or malformed row therefore cannot leave an unnoticed partial batch.
+func RecordLinkFeedbackBatch(batch []LinkFeedback) error {
+	if len(batch) == 0 {
+		return errors.New("matrix feedback batch is empty")
+	}
+	if len(batch) > 40 {
+		return errors.New("matrix feedback batch exceeds 40 judgments")
+	}
+	now := time.Now().UTC()
+	seen := map[string]bool{}
+	lines := make([][]byte, 0, len(batch))
+	for _, item := range batch {
+		item = normalizeFeedback(item)
+		if err := validateLinkFeedback(item); err != nil {
+			return err
+		}
+		key := feedbackPairKey(item)
+		if seen[key] {
+			return errors.New("matrix feedback batch contains a duplicate pair")
+		}
+		seen[key] = true
+		if item.CreatedAt.IsZero() {
+			item.CreatedAt = now
+		}
+		b, err := json.Marshal(item)
+		if err != nil {
+			return err
+		}
+		lines = append(lines, b)
+	}
+
+	path := feedbackPath()
+	release, err := store.Lock(path)
 	if err != nil {
 		return err
 	}
-	return store.AppendLineCapped(feedbackPath(), b, 0o600, 5000)
+	defer release()
+	existing, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	all := store.SplitLines(existing)
+	all = append(all, lines...)
+	if len(all) > 5000 {
+		all = all[len(all)-5000:]
+	}
+	var out []byte
+	for _, line := range all {
+		out = append(out, line...)
+		out = append(out, '\n')
+	}
+	return store.WriteAtomic(path, out, 0o600)
 }
 
 func LoadLinkFeedback() ([]LinkFeedback, error) {
@@ -401,6 +462,11 @@ func InspectTrainingCorpus(all []LinkFeedback) TrainingCorpusStatus {
 // metadata. The seeded hash term preserves exploration while keeping output
 // byte-stable for a fixed graph and feedback ledger.
 func BuildLabelQueue(g Graph, feedback []LinkFeedback, limit int) []LabelCandidate {
+	return BuildLabelQueueWithOptions(g, feedback, LabelQueueOptions{Limit: limit})
+}
+
+func BuildLabelQueueWithOptions(g Graph, feedback []LinkFeedback, options LabelQueueOptions) []LabelCandidate {
+	limit := options.Limit
 	if limit <= 0 {
 		limit = 40
 	}
@@ -421,14 +487,33 @@ func BuildLabelQueue(g Graph, feedback []LinkFeedback, limit int) []LabelCandida
 			providerLabels[item.ToProvider]++
 		}
 	}
-	candidates := make([]LabelCandidate, 0)
-	seenCandidates := map[string]bool{}
+	type scoredPair struct {
+		from, to   string
+		similarity float64
+		source     string
+	}
+	var pairs []scoredPair
 	for _, edge := range g.Edges {
 		if edge.Kind != "similar" {
 			continue
 		}
-		a, aok := nodes[edge.Parent]
-		b, bok := nodes[edge.Child]
+		similarity := edge.Weight
+		if edge.ScoreSource != "" {
+			similarity = edge.BaselineWeight
+		}
+		pairs = append(pairs, scoredPair{from: edge.Parent, to: edge.Child, similarity: similarity, source: "similar_edge"})
+	}
+	if options.CrossProviderOnly {
+		for _, pair := range g.ReviewPairs {
+			pairs = append(pairs, scoredPair{from: pair.From, to: pair.To, similarity: pair.Similarity, source: "measured_below_threshold"})
+		}
+	}
+
+	candidates := make([]LabelCandidate, 0)
+	seenCandidates := map[string]bool{}
+	for _, pair := range pairs {
+		a, aok := nodes[pair.from]
+		b, bok := nodes[pair.to]
 		if !aok || !bok || a.Project == "" || b.Project == "" || a.Source == "" || b.Source == "" {
 			continue
 		}
@@ -444,11 +529,11 @@ func BuildLabelQueue(g Graph, feedback []LinkFeedback, limit int) []LabelCandida
 			continue
 		}
 		seenCandidates[pairKey] = true
-		similarity := edge.Weight
-		if edge.ScoreSource != "" {
-			similarity = edge.BaselineWeight
-		}
+		similarity := pair.similarity
 		features := FeaturesForPair(g, from.ID, to.ID, similarity)
+		if options.CrossProviderOnly && !features.CrossProvider {
+			continue
+		}
 		var reasons []string
 		priority := 0.0
 		if projectLabels[from.Project] == 0 || projectLabels[to.Project] == 0 {
@@ -463,6 +548,9 @@ func BuildLabelQueue(g Graph, feedback []LinkFeedback, limit int) []LabelCandida
 			reasons = append(reasons, "cross-provider coverage")
 			priority += 2
 		}
+		if pair.source == "measured_below_threshold" {
+			reasons = append(reasons, "measured below graph threshold")
+		}
 		uncertainty := 1 - math.Min(1, math.Abs(similarity-.5)*2)
 		if uncertainty >= .6 {
 			reasons = append(reasons, "uncertain baseline")
@@ -476,7 +564,7 @@ func BuildLabelQueue(g Graph, feedback []LinkFeedback, limit int) []LabelCandida
 		candidates = append(candidates, LabelCandidate{
 			From: from.ID, To: to.ID, FromProject: from.Project, ToProject: to.Project,
 			FromProvider: from.Source, ToProvider: to.Source, FromTitle: from.Title, ToTitle: to.Title,
-			Features: features, Reasons: reasons, priority: priority,
+			Features: features, Reasons: reasons, Source: pair.source, priority: priority,
 		})
 	}
 	sort.SliceStable(candidates, func(i, j int) bool {
