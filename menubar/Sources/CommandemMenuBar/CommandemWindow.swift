@@ -4691,12 +4691,12 @@ struct ProjectDetailView: View {
                 StatsPaneView(project: project.name, model: model)
                     .id(project.name)
             case .history:
-                HistoryPaneView(project: project.name, agent: state.chatAgent,
+                HistoryPaneView(project: project.name,
                                 workbench: state.chatWorkbench, model: model) { session in
-                    state.selectSession(session.id, agent: state.chatAgent,
+                    state.selectSession(session.id, agent: session.effectiveProvider,
                                         account: session.effectiveAccount)
                 }
-                .id("\(project.name)|\(state.chatAgent)|\(state.chatWorkbench)")
+                .id("\(project.name)|all-providers|\(state.chatWorkbench)")
             case .graph:
                 SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent, account in
                     state.selectSession(sessionID, agent: agent, account: account)

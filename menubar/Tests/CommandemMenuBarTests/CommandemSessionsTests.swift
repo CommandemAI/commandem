@@ -129,6 +129,72 @@ final class CommandemSessionsTests: XCTestCase {
         XCTAssertEqual(s.resumePick, .providerResume("local", "local-thread"))
     }
 
+    func testHistoryInventoryMergesAllProvidersAndPreservesProfiles() throws {
+        func row(_ id: String, provider: String? = nil,
+                 account: String? = nil, activity: String)
+            -> CommandemSessions.SessionInfo {
+            CommandemSessions.SessionInfo(id: id, provider: provider, account: account,
+                                          title: nil, lastActivity: activity,
+                                          messages: 2, path: "/p")
+        }
+        let inventory = CommandemSessions.mergeHistoryInventories([
+            ("claude", [row("c", activity: "2026-09-27T10:00:00Z")]),
+            ("codex", [row("x", provider: "codex", account: "work",
+                            activity: "2026-09-27T12:00:00Z")]),
+            ("gemini", [row("g", provider: "gemini", account: "personal",
+                             activity: "2026-09-27T11:00:00Z")]),
+            ("local", [row("l", provider: "local",
+                            activity: "2026-09-27T09:00:00Z")]),
+        ])
+        XCTAssertEqual(inventory.sessions.map(\.id), ["x", "g", "c", "l"])
+        XCTAssertEqual(inventory.sessions.map(\.effectiveProvider),
+                       ["codex", "gemini", "claude", "local"])
+        XCTAssertEqual(inventory.sessions.first?.effectiveAccount, "work")
+        XCTAssertEqual(inventory.failedProviders, [])
+    }
+
+    func testHistoryInventoryKeepsProviderCollisionsAndReportsPartialFailure() throws {
+        let codex = CommandemSessions.SessionInfo(
+            id: "same", provider: "codex", account: "default", title: nil,
+            lastActivity: "2026-09-27T12:00:00Z", messages: 1, path: "/c")
+        let gemini = CommandemSessions.SessionInfo(
+            id: "same", provider: "gemini", account: "default", title: nil,
+            lastActivity: "2026-09-27T11:00:00Z", messages: 1, path: "/g")
+        let inventory = CommandemSessions.mergeHistoryInventories([
+            ("claude", nil), ("codex", [codex, codex]),
+            ("gemini", [gemini]), ("local", nil),
+        ])
+        XCTAssertEqual(inventory.sessions.count, 2,
+                       "provider-qualified identities must not collapse")
+        XCTAssertEqual(inventory.failedProviders, ["claude", "local"])
+    }
+
+    func testHistoryDefaultsCanShowAllAndFilterByProviderOrProfile() {
+        let claude = CommandemSessions.SessionInfo(
+            id: "c", provider: "claude", account: "default", title: "Audit plan",
+            lastActivity: "2026-09-27T12:00:00Z", messages: 1, path: "/c")
+        let codex = CommandemSessions.SessionInfo(
+            id: "x", provider: "codex", account: "work", title: "Ship patch",
+            lastActivity: "2026-09-27T11:00:00Z", messages: 1, path: "/x")
+        XCTAssertEqual(CommandemSessions.filterHistory(
+            [claude, codex], provider: "all", query: "").map(\.id), ["c", "x"])
+        XCTAssertEqual(CommandemSessions.filterHistory(
+            [claude, codex], provider: "codex", query: "").map(\.id), ["x"])
+        XCTAssertEqual(CommandemSessions.filterHistory(
+            [claude, codex], provider: "all", query: "work").map(\.id), ["x"])
+    }
+
+    func testAllAccountsCacheKeyDoesNotDependOnSelectedProfile() {
+        let first = CommandemSessions.cacheKey(
+            commandemPath: "/cli", project: "p", agent: "codex",
+            account: "default", allAccounts: true)
+        let second = CommandemSessions.cacheKey(
+            commandemPath: "/cli", project: "p", agent: "codex",
+            account: "work", allAccounts: true)
+        XCTAssertEqual(first, second,
+                       "the all-Profile inventory must have one invalidatable cache identity")
+    }
+
     private func make(id: String, title: String?) -> CommandemSessions.SessionInfo {
         var fields: [String] = [
             "\"id\":\"\(id)\"",

@@ -1,0 +1,187 @@
+// Package providerparity defines the evidence-graded provider contract used
+// while Commandem removes provider-specific defaults from shared surfaces.
+//
+// The contract is deliberately descriptive, not aspirational. A surface stays
+// unavailable or unknown until a deterministic adapter test proves otherwise.
+// Product code can therefore ask one explicit provider/Profile identity what
+// is known without silently treating an omitted provider as Claude.
+package providerparity
+
+import (
+	"errors"
+	"fmt"
+	"sort"
+	"strings"
+)
+
+const SchemaVersion = 1
+
+type Level string
+
+const (
+	Supported   Level = "supported"
+	Degraded    Level = "degraded"
+	Unavailable Level = "unavailable"
+	Unknown     Level = "unknown"
+)
+
+type Surface string
+
+const (
+	HistoryList   Surface = "history_list"
+	HistoryView   Surface = "history_view"
+	HistoryResume Surface = "history_resume"
+	Trace         Surface = "trace"
+	Replay        Surface = "replay"
+	Stats         Surface = "stats"
+	Memory        Surface = "memory"
+	Images        Surface = "images"
+	Compact       Surface = "compact"
+	ForkRewind    Surface = "fork_rewind"
+	QuickAnswer   Surface = "quick_answer"
+	Incognito     Surface = "incognito"
+	Continuity    Surface = "continuity"
+	Usage         Surface = "usage"
+)
+
+var Providers = []string{"claude", "codex", "gemini", "local"}
+
+var Surfaces = []Surface{
+	HistoryList, HistoryView, HistoryResume, Trace, Replay, Stats, Memory,
+	Images, Compact, ForkRewind, QuickAnswer, Incognito, Continuity, Usage,
+}
+
+type Identity struct {
+	Provider string `json:"provider"`
+	Profile  string `json:"profile"`
+}
+
+func (i Identity) Validate() error {
+	if strings.TrimSpace(i.Provider) == "" {
+		return errors.New("provider identity is required; implicit Claude is forbidden")
+	}
+	if strings.TrimSpace(i.Profile) == "" {
+		return errors.New("Profile identity is required; use default explicitly")
+	}
+	if !contains(Providers, i.Provider) {
+		return fmt.Errorf("unknown provider %q", i.Provider)
+	}
+	return nil
+}
+
+func (i Identity) NamedProfile() bool { return i.Profile != "default" }
+
+type Support struct {
+	Level    Level  `json:"level"`
+	Detail   string `json:"detail"`
+	Evidence string `json:"evidence,omitempty"`
+}
+
+type Claim struct {
+	Surface  Surface `json:"surface"`
+	Provider string  `json:"provider"`
+	Default  Support `json:"default_profile"`
+	Named    Support `json:"named_profile"`
+}
+
+type Contract struct {
+	SchemaVersion int     `json:"schema_version"`
+	Claims        []Claim `json:"claims"`
+}
+
+// Resolve refuses missing identity instead of inheriting a current chat
+// provider. That refusal is the guard against the implicit-Claude coupling
+// that made History look provider-neutral while querying one archive.
+func (c Contract) Resolve(surface Surface, identity Identity) (Support, error) {
+	if err := identity.Validate(); err != nil {
+		return Support{}, err
+	}
+	if !containsSurface(Surfaces, surface) {
+		return Support{}, fmt.Errorf("unknown provider-parity surface %q", surface)
+	}
+	for _, claim := range c.Claims {
+		if claim.Surface == surface && claim.Provider == identity.Provider {
+			if identity.NamedProfile() {
+				return claim.Named, nil
+			}
+			return claim.Default, nil
+		}
+	}
+	return Support{}, fmt.Errorf("no claim for %s on %s", surface, identity.Provider)
+}
+
+func (c Contract) Validate() error {
+	if c.SchemaVersion != SchemaVersion {
+		return fmt.Errorf("provider-parity schema %d is unsupported", c.SchemaVersion)
+	}
+	want := len(Providers) * len(Surfaces)
+	if len(c.Claims) != want {
+		return fmt.Errorf("provider-parity contract has %d claims; want %d", len(c.Claims), want)
+	}
+	seen := map[string]bool{}
+	for _, claim := range c.Claims {
+		if !contains(Providers, claim.Provider) || !containsSurface(Surfaces, claim.Surface) {
+			return fmt.Errorf("invalid claim identity %s/%s", claim.Provider, claim.Surface)
+		}
+		key := claim.Provider + "\x00" + string(claim.Surface)
+		if seen[key] {
+			return fmt.Errorf("duplicate claim %s/%s", claim.Provider, claim.Surface)
+		}
+		seen[key] = true
+		for _, support := range []Support{claim.Default, claim.Named} {
+			if !validLevel(support.Level) || strings.TrimSpace(support.Detail) == "" {
+				return fmt.Errorf("invalid support claim %s/%s", claim.Provider, claim.Surface)
+			}
+			if (support.Level == Supported || support.Level == Degraded) && strings.TrimSpace(support.Evidence) == "" {
+				return fmt.Errorf("%s claim %s/%s has no evidence", support.Level, claim.Provider, claim.Surface)
+			}
+		}
+	}
+	return nil
+}
+
+func validLevel(level Level) bool {
+	return level == Supported || level == Degraded || level == Unavailable || level == Unknown
+}
+
+func contains(values []string, value string) bool {
+	for _, candidate := range values {
+		if candidate == value {
+			return true
+		}
+	}
+	return false
+}
+
+func containsSurface(values []Surface, value Surface) bool {
+	for _, candidate := range values {
+		if candidate == value {
+			return true
+		}
+	}
+	return false
+}
+
+// FixtureIdentities is the release fixture's deterministic provider/Profile
+// matrix. Named Profiles are exercised even where the honest result is
+// unavailable; absence must be visible rather than dropped from the fixture.
+func FixtureIdentities() []Identity {
+	var out []Identity
+	for _, provider := range Providers {
+		out = append(out,
+			Identity{Provider: provider, Profile: "default"},
+			Identity{Provider: provider, Profile: "named-fixture"})
+	}
+	return out
+}
+
+func sortedClaims(claims []Claim) []Claim {
+	out := append([]Claim(nil), claims...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Provider != out[j].Provider {
+			return out[i].Provider < out[j].Provider
+		}
+		return out[i].Surface < out[j].Surface
+	})
+	return out
+}

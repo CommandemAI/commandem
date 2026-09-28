@@ -9418,8 +9418,9 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-8b34bb13"
+  design = "docs/design-607-provider-parity.md"
   title = "Provider parity: one history, intelligence, privacy, and continuity layer"
-  status = "next"
+  status = "now"
   note = "Trigger: the desktop Message History appears Claude-only although a 2026-09-27 live inventory proved 779 Claude, 17 Codex, and 12 Gemini sessions are readable. Evidence: HistoryPane inherits state.chatAgent and has no All-agents selector; direct sources/claude consumers remain in trace, stats/tokens, prompt harvesting, and memory import; non-Claude adapters explicitly reject images, compact/fork, and sidecars; Incognito is verified only for Claude; queued resume-in-place and owned-session nudge are Claude-only; subscription usage covers only Claude and Codex. Mechanism: provider-neutral chat/sessiongraph contracts coexist with older Claude-schema consumers and implicit Claude defaults. Change: make provider + Profile + session identity first-class and migrate product surfaces to capability- and evidence-driven adapters. Effect gate: one multi-provider fixture proves unified discovery, viewing, resume, intelligence, privacy, continuity, and accounting; each capability either works or visibly reports a verified provider limitation, with no missing data rendered as zero, no silent fresh session, and no unsupported privacy claim. Confidence: the desktop-history coupling and direct Claude dependencies are proven; provider-native ephemeral, tool-trace, action, and quota capabilities remain to verify before parity is claimed."
   campaign = "Reach native parity across every surface"
   issue = 0
@@ -9428,9 +9429,11 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Freeze a provider-parity contract and multi-provider fixture covering Claude, Codex, Gemini, and local across default and named Profiles; guard every claimed surface against implicit-Claude defaults and distinguish supported, degraded, unavailable, and unknown."
+    done = true
 
   [[mission.task]]
     title = "Make desktop History default to All agents, add explicit provider filters and provider/Profile badges, and view or resume using each row's own provider + Profile + session identity; prove empty/error states and snapshots."
+    done = true
 
   [[mission.task]]
     title = "Normalize transcript intelligence across providers: Trace and Replay expose common prompt/assistant events plus graded tool/result fidelity, and explicitly name unavailable provider evidence instead of implying a complete trace."
@@ -9455,6 +9458,14 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Run the release parity gate: CLI/e2e and Swift tests, provider-switch/resume fixtures, privacy and continuity negative cases, Stats/Trace accounting checks, visual snapshots, documentation cleanup, and a live multi-account smoke without spending unapproved provider turns."
+
+  [[mission.comment]]
+    text = "2026-09-27 Slice 1 implementation started in the isolated codex-provider-parity workbench. Trigger/evidence: History inherited the live Chat provider despite readable Claude, Codex, Gemini, and local archives; intelligence/privacy/continuity support remains uneven. Mechanism/change: freeze an explicit provider plus Profile evidence contract and a four-provider default/named fixture before migrating surfaces. Bounded Task 2 work uses each History row own provider/Profile/session identity and adds All agents plus partial-error disclosure without touching chat lifecycle files. Completion and verification will be recorded only after gates pass."
+    at = "2026-09-28T02:09:40Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Slice 1 and bounded History slice complete in the provider-parity workbench. Proven: the versioned contract validates 56 explicit provider/surface rows across Claude, Codex, Gemini, and local for default and named Profiles; missing provider/Profile identities are refused; History defaults to All agents, merges provider-qualified rows without collapsing identical native IDs, routes view/resume by the selected row identity, and reports partial provider failures. Review also fixed an all-Profile cache invalidation mismatch and a same-ID cross-provider async transcript race. Evidence: go test ./... including e2e, go vet ./..., go build ./..., 16 CommandemSessions tests, and the 171-view snapshot catalog plus the new multi-provider History frame are green. Remaining Mission work is Trace/Replay normalization, Stats/Memory, capability negotiation, privacy, continuity, usage, live smoke, and final release gate."
+    at = "2026-09-28T02:21:31Z"
 
 [[mission]]
   id = "m-bc37d675"

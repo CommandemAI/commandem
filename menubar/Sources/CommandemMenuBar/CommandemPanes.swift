@@ -678,31 +678,31 @@ struct ConfigPaneView: View {
 
 struct HistoryPaneView: View {
     let project: String
-    var agent: String = "claude"
     var workbench = false
     let model: CommandemModel
     let onResume: (CommandemSessions.SessionInfo) -> Void
 
     @State private var sessions: [CommandemSessions.SessionInfo] = []
-    @State private var sessionsFailed = false
+    @State private var failedProviders: [String] = []
     @State private var selected: CommandemSessions.SessionInfo?
     @State private var turns: [CommandemSessions.Turn] = []
     @State private var loading = true
     @State private var turnsLoading = false
     @State private var reload = 0
     @State private var search = ""
+    @State private var providerFilter = "all"
 
-    private static let cache = CommandemCache<[CommandemSessions.SessionInfo]>()
+    private static let cache = CommandemCache<CommandemSessions.HistoryInventory>()
 
     // filteredSessions: case-insensitive substring match against the
     // displayTitle, session id, AND turn content (when turns are loaded).
     private var filteredSessions: [CommandemSessions.SessionInfo] {
-        let q = search.trimmingCharacters(in: .whitespaces).lowercased()
-        if q.isEmpty { return sessions }
-        return sessions.filter { s in
-            s.displayTitle.lowercased().contains(q) ||
-            s.id.lowercased().contains(q)
-        }
+        CommandemSessions.filterHistory(sessions, provider: providerFilter, query: search)
+    }
+
+    private var cacheKey: String {
+        [model.commandemPath ?? "", project, workbench ? "workbench" : "main", "all-providers"]
+            .joined(separator: "\u{0}")
     }
 
     var body: some View {
@@ -721,41 +721,44 @@ struct HistoryPaneView: View {
                         .foregroundStyle(.secondary)
                         .accessibilityLabel("Clear search")
                     }
+                    Picker("Provider", selection: $providerFilter) {
+                        Text("All agents").tag("all")
+                        ForEach(CommandemSessions.historyProviders, id: \.self) { provider in
+                            Text(ChatAgentPrefs.label(provider)).tag(provider)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 118)
                     Button("Refresh") {
-                        let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
-                        Self.cache.invalidate(CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench, allAccounts: true))
-                        CommandemSessions.invalidate(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench, allAccounts: true)
+                        Self.cache.invalidate(cacheKey)
+                        CommandemSessions.invalidateHistory(commandemPath: model.commandemPath,
+                                                            project: project,
+                                                            workbench: workbench)
                         reload += 1
                     }
                 }
                 .padding(.horizontal, 6).padding(.top, 6)
                 if loading {
                     ProgressView().controlSize(.small).padding()
-                } else if sessionsFailed {
-                    Text("Couldn't load sessions for \(project). Tap Refresh.")
+                } else if sessions.isEmpty && !failedProviders.isEmpty {
+                    Text("Couldn't load \(providerFailureLabel). Tap Refresh.")
                         .font(.caption).foregroundStyle(.secondary).padding()
                 } else if sessions.isEmpty {
-                    Text("No \(ChatAgentPrefs.label(agent)) sessions for \(project).")
+                    Text("No sessions for \(project).")
                         .font(.caption).foregroundStyle(.secondary).padding()
                 } else if filteredSessions.isEmpty {
                     Text("No sessions match \"\(search)\".")
                         .font(.caption).foregroundStyle(.secondary).padding()
                 }
+                if !sessions.isEmpty && !failedProviders.isEmpty {
+                    Label("Some history is unavailable: \(providerFailureLabel)",
+                          systemImage: "exclamationmark.triangle")
+                        .font(.caption2).foregroundStyle(StatusPalette.warn)
+                        .padding(.horizontal, 6).padding(.top, 2)
+                }
                 List(filteredSessions, selection: $selected) { s in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(s.displayTitle).font(.callout)
-                            .lineLimit(1).truncationMode(.tail)
-                        HStack(spacing: 6) {
-                            Text(s.lastActivity.prefix(16))
-                            Text("·")
-                            Text(s.messageCountLabel)
-                            if AgentAccountPrefs.supports(agent) {
-                                Text("·")
-                                Text(s.effectiveAccount)
-                            }
-                        }
-                        .font(.caption).foregroundStyle(.secondary)
-                    }
+                    HistorySessionRow(session: s)
+                        .equatable()
                     .tag(s)
                     .contextMenu {
                         Button("Resume in Chat") { onResume(s) }
@@ -845,28 +848,22 @@ struct HistoryPaneView: View {
                 }
             }
         }
-        .task(id: CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default", workbench: workbench, allAccounts: true) + "|\(reload)") {
-            let account = AgentAccountPrefs.supports(agent) ? AgentAccountPrefs.account(agent: agent, for: project) : "default"
-            let cacheKey = CommandemSessions.cacheKey(commandemPath: model.commandemPath, project: project, agent: agent, account: account, workbench: workbench, allAccounts: true)
+        .task(id: cacheKey + "|\(reload)") {
             if let hit = Self.cache.cached(cacheKey) {
-                sessions = hit.value
-                sessionsFailed = false
+                sessions = hit.value.sessions
+                failedProviders = hit.value.failedProviders
                 loading = false
                 if hit.fresh { return }   // within TTL: paint cached, skip refetch
             } else {
                 loading = true
             }
-            let fetched = await CommandemSessions.list(
-                commandemPath: model.commandemPath, project: project, agent: agent,
-                account: account, workbench: workbench, allAccounts: true)
+            let fetched = await CommandemSessions.historyInventory(
+                commandemPath: model.commandemPath, project: project,
+                workbench: workbench)
             guard !Task.isCancelled else { return }
-            if let fetched {
-                sessions = fetched
-                sessionsFailed = false
-                Self.cache.set(cacheKey, fetched)
-            } else if sessions.isEmpty {
-                sessionsFailed = true
-            }
+            sessions = fetched.sessions
+            failedProviders = fetched.failedProviders
+            Self.cache.set(cacheKey, fetched)
             loading = false
         }
         .onChange(of: selected) { sel in
@@ -875,14 +872,18 @@ struct HistoryPaneView: View {
             Task {
                 let t = await CommandemSessions.turns(
                     commandemPath: model.commandemPath, project: project,
-                    session: sel.id, n: 200, agent: agent,
-                    account: AgentAccountPrefs.supports(agent) ? sel.effectiveAccount : "default",
+                    session: sel.id, n: 200, agent: sel.effectiveProvider,
+                    account: sel.effectiveAccount,
                     workbench: workbench)
-                guard selected?.id == sel.id else { return }
+                guard selected == sel else { return }
                 turns = t
                 turnsLoading = false
             }
         }
+    }
+
+    private var providerFailureLabel: String {
+        failedProviders.map(ChatAgentPrefs.label).joined(separator: ", ")
     }
 
     /// A session's turns as ONE document, newest-anchored and bounded.
@@ -949,6 +950,30 @@ struct HistoryPaneView: View {
     private func shortTurnTime(_ ts: String) -> String {
         guard let d = parseISO8601(ts) else { return "" }
         return shortTimeFmt.string(from: d)
+    }
+}
+
+struct HistorySessionRow: View, Equatable {
+    let session: CommandemSessions.SessionInfo
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.session == rhs.session }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(session.displayTitle).font(.callout)
+                .lineLimit(1).truncationMode(.tail)
+            HStack(spacing: 6) {
+                Text(session.lastActivity.prefix(16))
+                Text("·")
+                Text(session.messageCountLabel)
+                Text("·")
+                Text(ChatAgentPrefs.label(session.effectiveProvider))
+                    .foregroundStyle(Color.accentColor)
+                Text("·")
+                Text(session.effectiveAccount)
+            }
+            .font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 

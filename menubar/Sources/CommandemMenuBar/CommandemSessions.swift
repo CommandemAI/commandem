@@ -7,6 +7,7 @@ import Foundation
 // `commandem chat --resume <id>` takes, which is the History -> Chat
 // bridge (click a past session, continue it live).
 enum CommandemSessions {
+    static let historyProviders = ["claude", "codex", "gemini", "local"]
     // Providers whose archives are readable through this transport. This is
     // also the evidence set used to repair old cross-provider live-session
     // pointers: an ID is foreign only when another archive positively owns it.
@@ -22,6 +23,11 @@ enum CommandemSessions {
         var effectiveAccount: String {
             guard let account, !account.isEmpty else { return "default" }
             return account
+        }
+
+        var effectiveProvider: String {
+            guard let provider, !provider.isEmpty else { return "claude" }
+            return provider
         }
 
         var resumePick: SessionPick {
@@ -59,6 +65,11 @@ enum CommandemSessions {
         let ts: String
     }
 
+    struct HistoryInventory: Equatable {
+        let sessions: [SessionInfo]
+        let failedProviders: [String]
+    }
+
     // Per-project TTL cache. The list is loaded EAGERLY on every project switch
     // (the chat pane's .task(id: project)) but is only ever SHOWN in the session
     // picker menu. `commandem sessions --json` measured ~1s under load (0.00s
@@ -72,7 +83,8 @@ enum CommandemSessions {
     static func cacheKey(commandemPath: String?, project: String, agent: String,
                          account: String = "default", workbench: Bool = false,
                          allAccounts: Bool = false) -> String {
-        [commandemPath ?? "", project, agent, AgentAccountPrefs.supports(agent) ? account : "",
+        let accountScope = AgentAccountPrefs.supports(agent) && !allAccounts ? account : ""
+        return [commandemPath ?? "", project, agent, accountScope,
          workbench ? "workbench" : "main", allAccounts ? "all-accounts" : "one-account"]
             .joined(separator: "\u{0}")
     }
@@ -116,7 +128,8 @@ enum CommandemSessions {
 
     static func list(commandemPath: String?, project: String, agent: String = "claude",
                      account: String = "default", workbench: Bool = false,
-                     allAccounts: Bool = false) async -> [SessionInfo]? {
+                     allAccounts: Bool = false,
+                     serveStaleOnFailure: Bool = true) async -> [SessionInfo]? {
         guard agent == "claude" || agent == "codex" || agent == "gemini" || agent == "local" else { return [] }
         let key = cacheKey(commandemPath: commandemPath, project: project,
                            agent: agent, account: account, workbench: workbench,
@@ -150,7 +163,7 @@ enum CommandemSessions {
         args.append(project)
         let r = await CommandemExec.capture(commandemPath: commandemPath, args)
         guard r.ok, let data = r.output.data(using: .utf8) else {
-            return cache.cached(key)?.value // serve stale on failure
+            return serveStaleOnFailure ? cache.cached(key)?.value : nil
         }
         // Tolerant of BOTH the object shape {"sessions":[...]} (the contract) and
         // the legacy bare array [...] -- so the Go side can migrate to the
@@ -163,13 +176,87 @@ enum CommandemSessions {
         } else if let bare = try? JSONDecoder().decode([SessionInfo].self, from: data) {
             sessions = bare
         } else {
-            return cache.cached(key)?.value
+            return serveStaleOnFailure ? cache.cached(key)?.value : nil
         }
         // Old untagged data is only valid for Claude. Never relabel another
         // provider's history when an installed backend is older than the app.
         let matching = sessions.filter { ($0.provider ?? "claude") == agent }
         cache.set(key, matching)
         return matching
+    }
+
+    // History is a provider-neutral inventory, not an alias for whichever
+    // provider Chat currently has selected. Each provider is queried under
+    // its own explicit identity and every returned row is provider-qualified
+    // before sorting. A partial transport failure stays visible alongside the
+    // good rows instead of blanking the whole pane or being relabelled Claude.
+    static func historyInventory(commandemPath: String?, project: String,
+                                 workbench: Bool = false) async -> HistoryInventory {
+        async let claude = list(commandemPath: commandemPath, project: project,
+                                agent: "claude", workbench: workbench,
+                                allAccounts: true, serveStaleOnFailure: false)
+        async let codex = list(commandemPath: commandemPath, project: project,
+                               agent: "codex", workbench: workbench,
+                               allAccounts: true, serveStaleOnFailure: false)
+        async let gemini = list(commandemPath: commandemPath, project: project,
+                                agent: "gemini", workbench: workbench,
+                                allAccounts: true, serveStaleOnFailure: false)
+        async let local = list(commandemPath: commandemPath, project: project,
+                               agent: "local", workbench: workbench,
+                               serveStaleOnFailure: false)
+        let results = [
+            ("claude", await claude), ("codex", await codex),
+            ("gemini", await gemini), ("local", await local),
+        ]
+        return mergeHistoryInventories(results)
+    }
+
+    // Pure merge seam for the four-provider fixture and failure-state tests.
+    static func mergeHistoryInventories(_ inventories: [(String, [SessionInfo]?)])
+        -> HistoryInventory {
+        var failed: [String] = []
+        var seen = Set<String>()
+        var merged: [SessionInfo] = []
+        for (provider, rows) in inventories {
+            guard let rows else { failed.append(provider); continue }
+            for raw in rows {
+                var row = raw
+                if row.provider?.isEmpty != false { row.provider = provider }
+                let owner = row.provider ?? provider
+                let key = owner + "\u{0}" + row.effectiveAccount + "\u{0}" + row.id
+                if seen.insert(key).inserted { merged.append(row) }
+            }
+        }
+        merged.sort {
+            if $0.lastActivity != $1.lastActivity { return $0.lastActivity > $1.lastActivity }
+            let left = ($0.provider ?? "") + "\u{0}" + $0.effectiveAccount + "\u{0}" + $0.id
+            let right = ($1.provider ?? "") + "\u{0}" + $1.effectiveAccount + "\u{0}" + $1.id
+            return left < right
+        }
+        return HistoryInventory(sessions: merged, failedProviders: failed.sorted())
+    }
+
+    static func filterHistory(_ sessions: [SessionInfo], provider: String,
+                              query: String) -> [SessionInfo] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        return sessions.filter { session in
+            let providerMatches = provider == "all" || session.effectiveProvider == provider
+            let queryMatches = q.isEmpty || session.displayTitle.lowercased().contains(q) ||
+                session.id.lowercased().contains(q) ||
+                session.effectiveAccount.lowercased().contains(q)
+            return providerMatches && queryMatches
+        }
+    }
+
+    static func invalidateHistory(commandemPath: String?, project: String,
+                                  workbench: Bool = false) {
+        for provider in historyProviders {
+            let account = AgentAccountPrefs.supports(provider)
+                ? AgentAccountPrefs.account(agent: provider, for: project) : "default"
+            invalidate(commandemPath: commandemPath, project: project,
+                       agent: provider, account: account, workbench: workbench,
+                       allAccounts: AgentAccountPrefs.supports(provider))
+        }
     }
 
     // A missing transcript alone proves nothing (it may be remote-only or use

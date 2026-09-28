@@ -80,6 +80,7 @@ final class SnapshotTests: XCTestCase {
             "22-source-editor.png",
             "28-privacy-project-config.png",
             "30d-chat-tool-image.png",
+            "34a-history-all-providers.png",
             "44c-replay.png",
             "44g-context.png",
             "44h-receipt-report.png",

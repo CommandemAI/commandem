@@ -1,0 +1,129 @@
+---
+mission_id: m-8b34bb13
+---
+
+# Provider parity: one history, intelligence, privacy, and continuity layer
+
+Status: executable design; Slice 1 and the bounded History portion of Slice 2
+are implemented by the first provider-parity change.
+
+## Causal chain
+
+Trigger: Message History looked Claude-only even though Commandem can already
+read Claude, Codex, Gemini, and local archives. The product also contains a mix
+of newer provider-neutral seams and older direct Claude transcript consumers.
+
+Evidence:
+
+- `HistoryPaneView` inherited the currently selected Chat provider. It had no
+  All agents state, so changing Chat silently changed what history existed.
+- `CommandemSessions` already lists and views all four provider archives and
+  preserves named Claude, Codex, and Gemini Profile ownership.
+- Trace, Stats, Memory import, rich actions, Incognito, continuity, and usage
+  have different provider coverage. Missing telemetry is not equivalent to
+  zero and a native session id is not portable between providers or Profiles.
+
+Mechanism: a provider-neutral transport was added beside older call sites that
+still accept a missing provider or use the live Chat selection as an implicit
+Claude/provider default. UI similarity therefore exceeded contract parity.
+
+Change: freeze an evidence-graded contract keyed by explicit
+provider/Profile/surface identity; drive a deterministic four-provider,
+default-plus-named-Profile fixture; migrate each surface onto that contract;
+and expose supported, degraded, unavailable, and unknown separately.
+
+Effect gate: every shared surface either performs the requested operation for
+the row's exact provider/Profile/session identity or explains the verified
+limit before mutation. No provider omission becomes Claude, no failed archive
+becomes an empty archive, no unknown count becomes zero, and no resume becomes
+a fresh session silently.
+
+Confidence: high for the History coupling and existing provider readers. Tool
+trace fidelity, provider-native ephemeral guarantees, rich actions, quota
+telemetry, and unattended continuity remain capability investigations until
+their later slices produce evidence.
+
+## Relationship to shipped Missions
+
+This Mission composes with, but does not reopen or take credit for:
+
+- Mission 564: its evaluator is an independent stateless provider call. It
+  proves evaluator identity and receipts, not chat-history parity.
+- Mission 600: its TransitionPlan and reviewed Matrix bridge decide native
+  resume versus explicit cross-provider context transfer. Mission 607 consumes
+  that seam; it does not add another handoff or chat restart path.
+- Mission 603: its quota relay records context loss and handback eligibility.
+  Mission 607 supplies capability truth and common presentation; relay
+  delivery and handback lifecycle stay in Mission 603.
+
+Mission 577's Matrix inventory is also evidence, not a substitute for parity:
+discovering a graph node does not prove that Trace, Stats, privacy, or resume
+can act on it.
+
+## Contract
+
+`internal/providerparity` owns a versioned baseline with these invariants:
+
+1. Identity is `(provider, Profile)`. Both fields are mandatory; callers write
+   `default` explicitly.
+2. Every declared surface has one claim for Claude, Codex, Gemini, and local,
+   under both default and named-Profile conditions.
+3. A result is exactly `supported`, `degraded`, `unavailable`, or `unknown`.
+   Supported and degraded claims require a named evidence seam.
+4. The baseline describes shipped behavior, not desired behavior. A later
+   slice promotes a claim only with deterministic adapter evidence.
+5. Named local Profile rows remain in the fixture even though local chat
+   storage has no named-Profile namespace; the honest result is unavailable,
+   not omission.
+
+The first contract covers History list/view/resume, Trace, Replay, Stats,
+Memory, images, compact, fork/rewind, Quick Answer, Incognito, continuity, and
+usage. It is intentionally internal in Slice 1. A later UI/CLI capability
+surface can serialize the same contract after product copy and migration rules
+stabilize.
+
+## Deterministic parity fixture
+
+The fixture is the Cartesian product of:
+
+- providers: Claude, Codex, Gemini, local;
+- Profiles: `default`, `named-fixture`;
+- every declared surface.
+
+Validation fails on a missing/duplicate claim, an invalid state, a supported
+or degraded claim without evidence, a missing provider, or a missing Profile.
+The wire encoding is stable across repeated construction. Provider adapters
+add real transcript fixtures in the surface slice that promotes their claim;
+this umbrella fixture prevents a provider from disappearing meanwhile.
+
+## History slice
+
+History defaults to All agents and reads all four provider inventories in
+parallel. Rows are keyed by provider + Profile + native session id, sorted by
+activity, and display provider and Profile. A provider failure is retained as
+a partial-error banner beside successful rows. Selecting, viewing, or resuming
+a row uses that row's identity, never the current Chat provider.
+
+Filters are presentation-only: All agents remains the default; Claude, Codex,
+Gemini, and Local narrow the already provider-qualified inventory. Refresh
+invalidates all four provider caches. An empty successful inventory and a
+failed inventory have different copy.
+
+## Remaining slices
+
+1. Normalize Trace and Replay common events, with provider-specific tool/result
+   fidelity and explicit gaps.
+2. Make Stats, tokens, cost, Memory, and suggestions provider/Profile-aware.
+3. Negotiate rich actions rather than hiding or silently ignoring them.
+4. Verify Incognito/Strict retention provider by provider and fail closed.
+5. Generalize queued continuity and owned-session recovery without adding a
+   second restart path.
+6. Complete trustworthy usage/quota reporting and the multi-account release
+   gate, including negative privacy and continuity cases.
+
+## Non-goals
+
+- A lowest-common-denominator adapter that hides useful provider features.
+- Claiming identical sandbox, retention, trace, or quota semantics.
+- Portable native session ids.
+- A new Matrix bridge, quota relay, chat restart path, or evaluator runtime.
