@@ -1060,6 +1060,7 @@ func subcommands() []*cobra.Command {
 				fs.String("delete", "", "With `thread`: tombstone this stable local comment id.")
 				fs.String("body", "", "Replacement body for `thread --edit`.")
 				fs.Bool("ensure", false, "With `thread`: create the empty canonical thread if absent.")
+				fs.Bool("counts", false, "With `thread <project>`: emit content-free Project/Campaign/Mission comment counts in one read.")
 			}, cmdComment),
 		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {

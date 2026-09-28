@@ -65,6 +65,28 @@ func TestLocalCommentCLIWorksOfflineAndPreservesLegacySources(t *testing.T) {
 	if campaignView.Thread.Target.ObjectID != cfg.Campaigns[0].Id || missionView.Thread.Target.ObjectID != cfg.Missions[0].Id {
 		t.Fatalf("target identities: campaign=%+v mission=%+v", campaignView.Thread.Target, missionView.Thread.Target)
 	}
+	code, countOutput := execVerb(t, "comment", "thread", "Demo", "--counts", "--json")
+	if code != 0 {
+		t.Fatalf("counts exit %d: %s", code, countOutput)
+	}
+	var counts struct {
+		LocalCommentCounts []collabsync.ThreadCount `json:"local_comment_counts"`
+	}
+	if err := json.Unmarshal([]byte(countOutput), &counts); err != nil || len(counts.LocalCommentCounts) != 3 {
+		t.Fatalf("counts = %+v, err=%v, output=%s", counts, err, countOutput)
+	}
+	for _, count := range counts.LocalCommentCounts {
+		want := 1
+		if count.Target.Kind == collabsync.TargetProject {
+			want = 0
+		}
+		if count.Count != want {
+			t.Fatalf("unexpected count projection: %+v", counts.LocalCommentCounts)
+		}
+	}
+	if code, output := execVerb(t, "comment", "thread", "Demo", "--counts", "--add", "no"); code == 0 || !strings.Contains(output, "cannot be combined") {
+		t.Fatalf("counts mutation combination code=%d output=%s", code, output)
+	}
 
 	manifestAfter, _ := os.ReadFile(manifestPath)
 	noteAfter, _ := os.ReadFile(notePath)

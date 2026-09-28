@@ -32,7 +32,7 @@ final class MissionDetailTests: XCTestCase {
         XCTAssertTrue(doc.contains("the full note body"))
         XCTAssertTrue(doc.contains("TASKS  (1/2)"), "task progress wrong: \(doc)")
         XCTAssertTrue(doc.contains("done one") && doc.contains("pending one"))
-        XCTAssertTrue(doc.contains("COMMENTS  (2)"))
+        XCTAssertTrue(doc.contains("ROADMAP HISTORY  (2)"))
         XCTAssertTrue(doc.contains("first remark") && doc.contains("second remark"),
                       "comment thread not shown in full")
     }
