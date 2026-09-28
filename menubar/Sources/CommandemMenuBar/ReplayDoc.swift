@@ -14,6 +14,7 @@ enum ReplayDoc {
 
     struct Snapshot: Decodable {
         let run: Run
+        let transcript_trace: TranscriptTrace?
         let events: [Event]
         let limits: [Limit]
         let truncated: Bool?
@@ -22,6 +23,18 @@ enum ReplayDoc {
         let context_manifest_ref: String?
     }
     struct Run: Decodable { let run_id: String; let project: String; let phase: String }
+    struct TranscriptTrace: Decodable, Equatable {
+        let schema_version: Int
+        let identity: TraceIdentity
+        let session_id: String
+        let fidelity: TraceFidelity
+        let gaps: [TraceGap]?
+    }
+    struct TraceIdentity: Decodable, Equatable { let provider: String; let profile: String }
+    struct TraceFidelity: Decodable, Equatable {
+        let messages: String; let tools: String; let results: String
+    }
+    struct TraceGap: Decodable, Equatable { let area: String; let reason: String }
     struct Ref: Decodable, Equatable { let kind: String; let id: String; let url: String? }
     struct Event: Decodable, Identifiable, Equatable {
         let id: String; let seq: Int; let ts: String?; let source: String; let kind: String
@@ -43,6 +56,8 @@ enum ReplayDoc {
 
     static let maxRows = 2_000
     static let summarySlice = 180
+    static let maxTraceGaps = 4
+    static let maxTraceLimits = 4
 
     static func decode(_ data: Data) -> Snapshot? {
         decodeJSON(Snapshot.self, from: data, context: "replay")
@@ -118,6 +133,67 @@ enum ReplayDoc {
         section("ALTERNATIVES", "No alternative parent candidate was recorded; absence is not proof that alternatives did not exist.")
         section("CLAIM GRADE", event.grade.uppercased())
         return out
+    }
+
+    // This is a projection inspector, not a second transcript model. Transcript
+    // turns remain the Replay events above; this bounded block exposes the
+    // provider-owned identity and fidelity metadata that grades those events.
+    static func traceInspectorText(_ snapshot: Snapshot) -> AttributedString? {
+        let lookupLimits = snapshot.limits.filter { limit in
+            limit.code.hasPrefix("transcript_") ||
+                (limit.code == "permission" && limit.detail.localizedCaseInsensitiveContains("transcript"))
+        }
+        guard let trace = snapshot.transcript_trace else {
+            guard !lookupLimits.isEmpty else { return nil }
+            var out = AttributedString("TRACE UNAVAILABLE\n")
+            out.font = .caption.bold()
+            out.foregroundColor = StatusPalette.warn
+            appendTraceLimits(lookupLimits, to: &out)
+            return out
+        }
+
+        var out = AttributedString("\(trace.identity.provider.capitalized) @ \(trace.identity.profile)\n")
+        out.font = .caption.bold()
+        var session = AttributedString("Session · \(slice(trace.session_id))\n")
+        session.font = .system(.caption2, design: .monospaced)
+        session.foregroundColor = .secondary
+        out += session
+        var fidelity = AttributedString("Messages \(trace.fidelity.messages.uppercased()) · Tools \(trace.fidelity.tools.uppercased()) · Results \(trace.fidelity.results.uppercased())\n")
+        fidelity.font = .caption
+        fidelity.foregroundColor = trace.fidelity.messages == "observed" && trace.fidelity.tools == "observed" && trace.fidelity.results == "observed"
+            ? StatusPalette.good : StatusPalette.warn
+        out += fidelity
+
+        let gaps = trace.gaps ?? []
+        for gap in gaps.prefix(maxTraceGaps) {
+            var line = AttributedString("Gap · \(gap.area): \(slice(gap.reason))\n")
+            line.font = .caption2
+            line.foregroundColor = .secondary
+            out += line
+        }
+        if gaps.count > maxTraceGaps {
+            var line = AttributedString("… \(gaps.count - maxTraceGaps) more trace gap(s)\n")
+            line.font = .caption2
+            line.foregroundColor = .secondary
+            out += line
+        }
+        appendTraceLimits(lookupLimits, to: &out)
+        return out
+    }
+
+    private static func appendTraceLimits(_ limits: [Limit], to out: inout AttributedString) {
+        for limit in limits.prefix(maxTraceLimits) {
+            var line = AttributedString("Lookup · \(limit.code): \(slice(limit.detail))\n")
+            line.font = .caption2
+            line.foregroundColor = StatusPalette.warn
+            out += line
+        }
+        if limits.count > maxTraceLimits {
+            var line = AttributedString("… \(limits.count - maxTraceLimits) more transcript lookup limit(s)\n")
+            line.font = .caption2
+            line.foregroundColor = .secondary
+            out += line
+        }
     }
 
     private static func time(_ value: String?) -> String {
@@ -199,25 +275,35 @@ struct ReplayView: View {
                             return .handled
                         })
                 }.frame(minWidth: 500)
-                VStack(alignment: .leading, spacing: Space.sm) {
-                    Text("CAUSAL INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
-                    if let snapshot, let event = selectedEvent {
-                        Text(ReplayDoc.inspectorText(snapshot, event: event)).textSelection(.enabled)
-                        if let ref = event.ref {
-                            Button("Copy raw source identity") {
-                                NSPasteboard.general.clearContents()
-                                NSPasteboard.general.setString("\(ref.kind):\(ref.id)", forType: .string)
-                                model.flash("Copied source identity")
-                            }
-                            if ref.kind == "context_manifest", let target = contextTarget(from: ref.id) {
-                                Button("Open Context inspector") { contextTarget = target }
-                            }
+                ScrollView {
+                    VStack(alignment: .leading, spacing: Space.sm) {
+                        if let snapshot, let trace = ReplayDoc.traceInspectorText(snapshot) {
+                            Text("TRANSCRIPT TRACE").font(.caption.bold()).foregroundStyle(.secondary)
+                            Text(trace).textSelection(.enabled)
+                                .accessibilityIdentifier("replay-transcript-trace")
+                            Divider()
                         }
-                    } else {
-                        Text("Select an event in the Replay document.").foregroundStyle(.secondary)
+                        Text("CAUSAL INSPECTOR").font(.caption.bold()).foregroundStyle(.secondary)
+                        if let snapshot, let event = selectedEvent {
+                            Text(ReplayDoc.inspectorText(snapshot, event: event)).textSelection(.enabled)
+                            if let ref = event.ref {
+                                Button("Copy raw source identity") {
+                                    NSPasteboard.general.clearContents()
+                                    NSPasteboard.general.setString("\(ref.kind):\(ref.id)", forType: .string)
+                                    model.flash("Copied source identity")
+                                }
+                                if ref.kind == "context_manifest", let target = contextTarget(from: ref.id) {
+                                    Button("Open Context inspector") { contextTarget = target }
+                                }
+                            }
+                        } else {
+                            Text("Select an event in the Replay document.").foregroundStyle(.secondary)
+                        }
+                        Spacer()
                     }
-                    Spacer()
-                }.padding().frame(minWidth: 270, idealWidth: 320, maxWidth: 380, alignment: .topLeading)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .topLeading)
+                }.frame(minWidth: 270, idealWidth: 320, maxWidth: 380, alignment: .topLeading)
             }
         }
         .frame(minWidth: 860, idealWidth: 1040, minHeight: 520, idealHeight: 680)
