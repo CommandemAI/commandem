@@ -9454,6 +9454,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Normalize transcript intelligence across providers: Trace and Replay expose common prompt/assistant events plus graded tool/result fidelity, and explicitly name unavailable provider evidence instead of implying a complete trace."
+    done = true
 
   [[mission.task]]
     title = "Make Stats, token analytics, and cost reporting provider-neutral and Profile-aware; preserve reported versus unknown counts so absent provider telemetry is never treated as zero."
@@ -9495,6 +9496,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 — Task 3 Replay transcript-intelligence slice landed as 431139a1. Trigger: Replay had a Claude-only archive reader and could imply a successful result from an incomplete tool row. Evidence: all-four-provider fixtures, a same-native-session-id cross-Profile negative, a cross-provider missing-destination-Profile negative, and a receipt-only missing-archive case reproduced the parity and ownership gaps. Mechanism: provider-specific lookup bypassed the exact provider/Profile/session contract, and result projection treated partial status optimistically. Change: Replay now reuses providertrace exact-owner loading, retains additive transcript_trace identity/fidelity JSON, projects only opened archive events, and surfaces message/tool/result gaps plus lookup failures as visible limits; receipts alone never become transcript evidence. Effect: focused Replay/Trace tests, full Go/e2e, vet, native/Linux builds, focused race, canonical Swift ReplayDocTests, and the commit hook full Swift suite passed. Confidence: exact archive ownership, no invented results, and additive decoder compatibility are proven by tests; Task 3 remains open because native Replay still lacks a dedicated fidelity inspector and native Trace consumption is not implemented."
     at = "2026-09-28T03:08:06Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 — Task 3 complete in 5cb0a800, 431139a1, and 90047eae. Trigger: Trace was Claude/default-only and native Replay discarded provider-owned identity/fidelity even after projecting provider events. Evidence: four-provider archive fixtures, duplicate native session ids across Codex Profiles, missing-archive and unpaired-tool negatives, and the prior Replay snapshot without a Trace block convicted the ownership and presentation gaps. Mechanism: provider-specific readers selected before provider/Profile identity, while Swift decoded only the causal event projection and ignored its additive providertrace envelope. Change: commandem trace now routes Claude/Codex/Gemini/local through exact provider/Profile/session ownership; Replay reuses the same reader, projects only opened evidence, and its existing native sheet consumes the same event model plus a bounded Transcript Trace inspector for identity, message/tool/result fidelity, gaps, and lookup failures. Effect: all-four-provider CLI/e2e fixtures, six native decoder/logic tests, focused race, full Go/e2e, vet and native/Linux builds, two complete 1,784-test Swift passes with 32 intentional skips and 177 snapshots, and manual inspection of the 140 KB 1040x680 Replay snapshot passed. Confidence: high for Trace/Replay ownership, evidence grading, and native presentation; provider-neutral Stats/tokens/cost remain Task 4 and are not implied by this closure."
+    at = "2026-09-28T03:23:00Z"
 
 [[mission]]
   id = "m-bc37d675"
