@@ -14,9 +14,15 @@ import PackageDescription
 let package = Package(
     name: "CommandemIOSLogic",
     platforms: [.macOS(.v14), .iOS(.v17)],
+    dependencies: [
+        .package(path: "../menubar"),
+    ],
     targets: [
         .target(
             name: "Commandem",
+            dependencies: [
+                .product(name: "PlanningSyncContract", package: "menubar"),
+            ],
             path: "Sources",
             exclude: [
                 "ApprovalsView.swift", "ChatView.swift", "CommandemApp.swift", "FleetView.swift",
@@ -28,7 +34,10 @@ let package = Package(
         ),
         .testTarget(
             name: "CommandemTests",
-            dependencies: ["Commandem"],
+            dependencies: [
+                "Commandem",
+                .product(name: "PlanningSyncContract", package: "menubar"),
+            ],
             path: "Tests"
         ),
     ]

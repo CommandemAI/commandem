@@ -1,0 +1,103 @@
+{
+  "schema_version": 1,
+  "action": "contract",
+  "planning_sync": {
+    "schema_version": 1,
+    "capability": "planning_sync",
+    "availability": [
+      {"action":"bindings","available":true},
+      {"action":"preview","available":true},
+      {"action":"apply","available":true},
+      {"action":"pull","available":true},
+      {"action":"health","available":true},
+      {"action":"conflicts","available":true},
+      {"action":"receipts","available":true}
+    ],
+    "bindings": [{
+      "binding": {
+        "id": "planning-main",
+        "connection": {"provider":"fixture","account":"work","profile":"release"},
+        "local_project": "Commandem",
+        "remote_container": "Release Board",
+        "direction": "bidirectional",
+        "authority": "local_primary",
+        "mapping": {"version":"mapping-v3","kinds":{}}
+      },
+      "enabled": true,
+      "remote_id": "board-42",
+      "remote_revision": "remote-18",
+      "last_sync_at": "2026-09-28T03:30:00Z"
+    }],
+    "previews": [{
+      "binding_id": "planning-main",
+      "connection": {"provider":"fixture","account":"work","profile":"release"},
+      "source": {"project":"Commandem","kind":"mission","id":"m-fdfba2a1"},
+      "source_revision": "local-19",
+      "operation": "update",
+      "remote_kind": "work_item",
+      "projection_mode": "object",
+      "remote_container": "Release Board",
+      "direction": "bidirectional",
+      "authority": "local_primary",
+      "mapping_version": "mapping-v3",
+      "capability_evidence": "caps-7",
+      "private_resources": {"support":"supported"},
+      "writes": [{"local_field":"status","remote_field":"state","value":"Ready"}],
+      "relations": [],
+      "coercions": [{"field":"status","from":"done","to":"Ready","reason":"saved status mapping"}],
+      "losses": [],
+      "blocked": false,
+      "digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    }],
+    "operations": [
+      {
+        "schema_version": 1,
+        "action": "apply",
+        "status": "queued",
+        "binding_id": "planning-main",
+        "connection": {"provider":"fixture","account":"work","profile":"release"},
+        "source": {"project":"Commandem","kind":"mission","id":"m-fdfba2a1"},
+        "source_revision": "local-19",
+        "preview_digest": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "remote_container": "Release Board",
+        "mapping_version": "mapping-v3"
+      },
+      {
+        "schema_version": 1,
+        "action": "pull",
+        "status": "prepared",
+        "binding_id": "planning-main",
+        "connection": {"provider":"fixture","account":"work","profile":"release"},
+        "remote_container": "Release Board",
+        "mapping_version": "mapping-v3"
+      }
+    ],
+    "health": [{
+      "binding_id": "planning-main",
+      "state": "attention",
+      "checked_at": "2026-09-28T03:31:00Z",
+      "detail": "queued=1 retrying=0 failed=0 inbox=1 conflicts=1"
+    }],
+    "conflicts": [{
+      "id": "conflict-1",
+      "binding_id": "planning-main",
+      "source": {"project":"Commandem","kind":"mission","id":"m-fdfba2a1"},
+      "field": "status",
+      "base_revision": "remote-17",
+      "local_revision": "local-19",
+      "remote_revision": "remote-18",
+      "state": "pending"
+    }],
+    "receipts": [{
+      "id": "receipt-1",
+      "binding_id": "planning-main",
+      "action": "apply",
+      "status": "done",
+      "source": {"project":"Commandem","kind":"mission","id":"m-fdfba2a1"},
+      "source_revision": "local-18",
+      "preview_digest": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "remote_revision": "remote-17",
+      "at": "2026-09-28T03:29:00Z"
+    }]
+  }
+}

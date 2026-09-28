@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/theme"
 )
 
@@ -87,6 +88,7 @@ func TestWebAuthRequired(t *testing.T) {
 		{"GET", "/api/project"},
 		{"GET", "/api/queue"},
 		{"GET", "/api/roadmap"},
+		{"GET", "/api/planning-sync"},
 		{"GET", "/api/themes"},
 		{"GET", "/api/approvals"},
 		{"GET", "/api/inbox"},
@@ -101,6 +103,28 @@ func TestWebAuthRequired(t *testing.T) {
 				t.Errorf("status = %d, want 401 (no token)", w.Code)
 			}
 		})
+	}
+}
+
+func TestWebPlanningSyncUsesVersionedProviderNeutralEnvelope(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	s := newTestWebServer(t)
+	w := webReq(t, s, http.MethodGet, "/api/planning-sync", "test-web-token", "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200: %s", w.Code, w.Body.String())
+	}
+	var got planningSyncResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.SchemaVersion != planningsync.SurfaceSchemaVersion || got.Action != "contract" {
+		t.Fatalf("envelope = version %d action %q", got.SchemaVersion, got.Action)
+	}
+	if got.PlanningSync == nil || got.PlanningSync.Capability != "planning_sync" {
+		t.Fatalf("planning_sync = %#v", got.PlanningSync)
+	}
+	if len(got.PlanningSync.Availability) != 7 {
+		t.Fatalf("availability = %d entries, want 7", len(got.PlanningSync.Availability))
 	}
 }
 

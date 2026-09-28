@@ -44,6 +44,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/fleet"
+	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
@@ -313,6 +314,8 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleQueue(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/roadmap":
 		s.handleRoadmap(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/planning-sync":
+		s.handlePlanningSync(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
 		s.handleGroups(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/themes":
@@ -350,6 +353,26 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+// --- /api/planning-sync: the same provider-neutral, versioned envelope as
+// `commandem sync planning --json`. Mobile and desktop therefore consume one
+// contract; the HTTP adapter adds authentication but no planning policy or
+// provider branching.
+
+func (s *webServer) handlePlanningSync(w http.ResponseWriter, _ *http.Request) {
+	snapshot, err := planningsync.DefaultRuntime().Snapshot()
+	if err != nil {
+		webJSON(w, http.StatusInternalServerError, map[string]string{
+			"error": "load planning sync runtime: " + err.Error(),
+		})
+		return
+	}
+	webJSON(w, http.StatusOK, planningSyncResponse{
+		SchemaVersion: planningsync.SurfaceSchemaVersion,
+		Action:        "contract",
+		PlanningSync:  &snapshot,
+	})
 }
 
 type webProjectJSON struct {

@@ -1,3 +1,4 @@
+import PlanningSyncContract
 import SwiftUI
 
 // RoadmapView is the phone-sized answer to "what is in flight across the
@@ -7,6 +8,7 @@ struct RoadmapView: View {
     @EnvironmentObject var api: CommandemAPI
     @EnvironmentObject var reach: ReachabilityModel
     @State private var roadmap: RoadmapResponse?
+    @State private var planningSync: PlanningSyncSnapshot?
     @State private var loading = true
     @State private var error: String?
 
@@ -27,6 +29,22 @@ struct RoadmapView: View {
                                 }
                                 ProgressView(value: Double(roadmap.missionsDone),
                                              total: Double(max(roadmap.missionsTotal, 1)))
+                            }
+                        }
+                        if let planningSync {
+                            Section("Planning Sync") {
+                                NavigationLink {
+                                    MobilePlanningSyncView(snapshot: planningSync)
+                                } label: {
+                                    let summary = PlanningSyncSummary(snapshot: planningSync)
+                                    VStack(alignment: .leading, spacing: 5) {
+                                        Label(summary.state.rawValue,
+                                              systemImage: "arrow.triangle.2.circlepath")
+                                            .fontWeight(.medium)
+                                        Text("\(summary.bindingCount) bindings · \(summary.conflictCount) conflicts · \(summary.receiptCount) receipts")
+                                            .font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
                             }
                         }
                         missionSection("Now", status: "now", roadmap: roadmap)
@@ -90,11 +108,88 @@ struct RoadmapView: View {
         if roadmap == nil { loading = true }
         do {
             roadmap = try await api.roadmap()
+            if let envelope = try? await api.planningSync() {
+                planningSync = envelope.planningSync
+            }
             error = nil
         } catch {
             if roadmap == nil { self.error = error.localizedDescription }
         }
         loading = false
+    }
+}
+
+private struct MobilePlanningSyncView: View {
+    let snapshot: PlanningSyncSnapshot
+
+    var body: some View {
+        let summary = PlanningSyncSummary(snapshot: snapshot)
+        List {
+            Section("Status") {
+                LabeledContent("State", value: summary.state.rawValue)
+                LabeledContent("Bindings", value: "\(summary.bindingCount)")
+                LabeledContent("Conflicts", value: "\(summary.conflictCount)")
+                LabeledContent("Receipts", value: "\(summary.receiptCount)")
+            }
+            Section("Capabilities") {
+                ForEach(snapshot.availability, id: \.action) { item in
+                    Label(item.action.rawValue.capitalized,
+                          systemImage: item.available ? "checkmark.circle.fill" : "minus.circle")
+                        .foregroundStyle(item.available ? .primary : .secondary)
+                }
+            }
+            Section("Bindings") {
+                if snapshot.bindings.isEmpty { Text("No bindings").foregroundStyle(.secondary) }
+                ForEach(snapshot.bindings) { record in
+                    syncRow(record.binding.localProject + " ↔ " + record.binding.remoteContainer,
+                            [record.binding.connection.provider, record.binding.connection.account,
+                             record.binding.connection.profile, record.binding.authority]
+                                .filter { !$0.isEmpty }.joined(separator: " · "))
+                }
+            }
+            Section("Previews") {
+                if snapshot.previews.isEmpty { Text("No previews").foregroundStyle(.secondary) }
+                ForEach(Array(snapshot.previews.enumerated()), id: \.offset) { _, preview in
+                    syncRow(preview.source.kind + " " + preview.source.id,
+                            "\(preview.writes.count) writes · \(preview.losses.count) losses")
+                }
+            }
+            Section("Apply & Pull") {
+                if snapshot.operations.isEmpty { Text("No operations").foregroundStyle(.secondary) }
+                ForEach(snapshot.operations) { operation in
+                    syncRow(operation.action.rawValue.capitalized, operation.status)
+                }
+            }
+            Section("Health") {
+                if snapshot.health.isEmpty { Text("No health records").foregroundStyle(.secondary) }
+                ForEach(snapshot.health) { health in
+                    syncRow(health.state.capitalized, health.detail ?? health.bindingID)
+                }
+            }
+            Section("Conflicts") {
+                if snapshot.conflicts.isEmpty { Text("No conflicts").foregroundStyle(.secondary) }
+                ForEach(snapshot.conflicts) { conflict in
+                    syncRow(conflict.source.kind + " " + conflict.source.id,
+                            (conflict.field ?? "object") + " · " + conflict.state)
+                }
+            }
+            Section("Receipts") {
+                if snapshot.receipts.isEmpty { Text("No receipts").foregroundStyle(.secondary) }
+                ForEach(snapshot.receipts) { receipt in
+                    syncRow(receipt.action.rawValue.capitalized + " · " + receipt.status, receipt.at)
+                }
+            }
+        }
+        .mobileThemedScrollableBackground()
+        .navigationTitle("Planning Sync")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func syncRow(_ title: String, _ detail: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title).fontWeight(.medium)
+            Text(detail).font(.caption).foregroundStyle(.secondary)
+        }
     }
 }
 
