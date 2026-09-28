@@ -3,7 +3,7 @@ import SwiftUI
 // ChatSuggestionBar renders tap-to-insert "next message" chips above the chat
 // composer. It is pure transport + presentation: the Go core owns the logic
 // (`commandem suggest <project> [query] --json`), which derives suggestions from
-// the project's OWN tracked Claude conversations.
+// the project's provider-neutral conversation inventory.
 //
 // DRAFT-AWARE: an empty composer shows starter prompts (relevant/frequent/
 // recent); as you type, the current draft becomes the retrieval query (debounced)
@@ -18,6 +18,14 @@ struct ChatSuggestion: Decodable, Identifiable, Hashable {
     let text: String
     let source: String        // "history" | "generated"
     let reason: String?
+    let provider: String?
+    let profile: String?
+    let sessionId: String?
+
+    private enum CodingKeys: String, CodingKey {
+        case text, source, reason, provider, profile
+        case sessionId = "session_id"
+    }
 
     var id: String { source + "\t" + text }
     var isGenerated: Bool { source == "generated" }
@@ -180,6 +188,15 @@ struct ChatSuggestionBar: View {
     private func chipHelp(_ s: ChatSuggestion) -> String {
         if let r = s.reason, !r.isEmpty {
             return s.isGenerated ? "AI-suggested: \(s.text)" : "\(r): \(s.text)"
+        }
+        if let provider = s.provider, !provider.isEmpty {
+            let owner: String
+            if let profile = s.profile, !profile.isEmpty {
+                owner = "\(provider)@\(profile)"
+            } else {
+                owner = provider
+            }
+            return "From \(owner): \(s.text)"
         }
         return s.text
     }
