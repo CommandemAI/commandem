@@ -134,6 +134,30 @@ status = "next"
 	}
 }
 
+func TestRoadmapGuardRejectsCampaignIDDrop(t *testing.T) {
+	head := `name = "guardcampaign"
+
+[[campaign]]
+id = "c-aaaaaaaa"
+title = "Release"
+status = "now"
+`
+	staged := `name = "guardcampaign"
+
+[[campaign]]
+id = "c-bbbbbbbb"
+title = "Release renamed"
+status = "now"
+`
+	home := t.TempDir()
+	work := newGuardRepo(t, home, "guardcampaign", head)
+	stageFile(t, home, work, "commandem.toml", staged)
+	out, errb, code := runGuard(t, home, work, t.TempDir())
+	if code == 0 || (!strings.Contains(out, "c-aaaaaaaa") && !strings.Contains(errb, "c-aaaaaaaa")) {
+		t.Fatalf("Campaign identity drop was not refused (exit %d)\nstdout: %s\nstderr: %s", code, out, errb)
+	}
+}
+
 // TestRoadmapGuardAllowsOrdinaryEdit: the new id-loss check must not
 // misfire on a normal roadmap edit that touches title/status but leaves
 // every id in place -- otherwise every ordinary `commandem roadmap --set`

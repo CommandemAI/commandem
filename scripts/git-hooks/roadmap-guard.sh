@@ -1,7 +1,7 @@
 #!/bin/sh
 # Roadmap guard: the STAGED commandem.toml must parse as TOML, every Mission must
 # name a defined Campaign, neither the Campaign nor the Mission count may
-# SHRINK relative to HEAD, and no Mission id present at HEAD may be DROPPED
+# SHRINK relative to HEAD, and no Campaign or Mission id present at HEAD may be DROPPED
 # (checked independently of count -- a same-count id swap is still a silent
 # identity loss) unless the change is a named act (COMMANDEM_ALLOW_ROADMAP_SHRINK=1).
 # Trigger (owner, 2026-09-17): "multiple milestones disappeared... it's happened
@@ -62,11 +62,11 @@ if prev is not None:
     def id_set(items):
         return {p.get("id") for p in items if p.get("id")}
 
-    lost_ids = sorted(id_set(prev_ph) - id_set(ph))
-    if lost_ids and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
-        sys.exit("roadmap guard: the roadmap would DROP Mission id(s) present at HEAD: " + ", ".join(lost_ids)
-                 + ". Checked independently of Mission count (a same-count id swap/loss is still a silent"
-                 + " identity loss -- mission 542's 2026-09-23 hazard). If deliberate, re-run with"
-                 + " COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
+    for kind, prior_items, current_items in (("Campaign", prev_ms, ms), ("Mission", prev_ph, ph)):
+        lost_ids = sorted(id_set(prior_items) - id_set(current_items))
+        if lost_ids and os.environ.get("COMMANDEM_ALLOW_ROADMAP_SHRINK") != "1":
+            sys.exit(f"roadmap guard: the roadmap would DROP {kind} id(s) present at HEAD: " + ", ".join(lost_ids)
+                     + f". Checked independently of {kind} count (a same-count id swap/loss is still a silent"
+                     + " identity loss). If deliberate, re-run with COMMANDEM_ALLOW_ROADMAP_SHRINK=1.")
 print(f"roadmap guard: ok ({len(ms)} Campaigns, {len(ph)} Missions, no dangling refs, no dropped ids)")
 PY

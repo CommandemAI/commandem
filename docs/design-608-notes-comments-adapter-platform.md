@@ -421,8 +421,8 @@ source stores:
   edited scratchpad becomes a child Note revision rather than overwriting the
   imported body;
 - each Campaign or Mission comment enters the exact target's private native
-  thread, using the durable Mission id where one exists and a deterministic
-  legacy Campaign identity otherwise;
+  thread, using durable Mission and Campaign ids where they exist and a
+  deterministic legacy Campaign identity only for a pre-id source;
 - each activity comment enters a Project-targeted thread whose provenance and
   migration identity retain the original event id and comment id. It is not
   relabeled as a Mission or Board Message.
@@ -436,6 +436,38 @@ the store writes a validated mode-0600 pre-migration backup that can be
 restored explicitly. The original Markdown, manifest comments, and activity
 JSONL remain untouched, so compatibility reads and rollback do not depend on
 the new store succeeding.
+
+### Native local-thread compatibility seam (Task 2)
+
+`NativeStore` schema 2 adds first-class canonical threads and immutable
+Comment revision history. `ReadThread`, `EnsureThread`, `AddComment`,
+`EditComment`, and `DeleteComment` accept only stable target tuples:
+Project ids address themselves, Campaigns use `c-xxxxxxxx`, and Missions use
+`m-xxxxxxxx`. Display paths are presentation only and cannot redirect a
+thread. Project threads use their own canonical identity; migrated activity
+comments retain separate event-thread identities and never appear as the
+Project discussion.
+
+The provider-neutral CLI compatibility form is:
+
+```text
+commandem comment thread <project> [--campaign-id c-...|--mission-id m-...]
+  [--add BODY|--edit COMMENT-ID --body BODY|--delete COMMENT-ID] [--json]
+```
+
+It reads and writes only the local mode-0600 native store, works with
+`forge = "none"`, and never contacts or infers an external provider. Campaigns
+receive one durable id at the roadmap writer boundary, and the commit guard
+refuses later Campaign-id loss just as it does Mission-id loss. Edit/delete
+append immutable revisions; deletion is a tombstone and cannot be silently
+resurrected by edit.
+
+Compatibility does not mean automatic migration. The CLI does not read,
+delete, or rewrite scratchpad Markdown, embedded roadmap comments, or activity
+comments. `CollectLegacy` + `MigrateLegacy` remain a separate explicit,
+idempotent operation with a validated restore backup. Product buttons, counts,
+the bounded thread sheet, destination policy, and desktop/mobile surfaces
+remain Tasks 3-9 and must consume this seam rather than duplicate it.
 
 ## Full adapter catalog
 

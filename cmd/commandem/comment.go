@@ -18,6 +18,9 @@ import (
 //	commandem comment <event-id> <text...>   add a comment
 //	commandem comment --list [-n N]          recent comments across the feed
 func cmdComment(cmd *cobra.Command, args []string) int {
+	if len(args) > 0 && args[0] == "thread" {
+		return cmdLocalComments(cmd, args[1:])
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if list, _ := cmd.Flags().GetBool("list"); list {

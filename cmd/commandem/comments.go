@@ -1,0 +1,137 @@
+package main
+
+import (
+	"fmt"
+	"os"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/Scarcrux/commandem/internal/registry"
+)
+
+var localCommentAuthor = collabsync.AuthorRef{Kind: collabsync.AuthorHuman, ID: "local-owner"}
+
+func cmdLocalComments(cmd *cobra.Command, args []string) int {
+	if len(args) != 1 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem comments <project> [--campaign-id c-xxxxxxxx|--mission-id m-xxxxxxxx] [--add TEXT|--edit ID --body TEXT|--delete ID]")
+		return 2
+	}
+	cfg, code := resolveConfig(args[0])
+	if cfg == nil {
+		return code
+	}
+	campaignID, missionID := flagString(cmd, "campaign-id"), flagString(cmd, "mission-id")
+	if strings.TrimSpace(campaignID) != "" || strings.TrimSpace(missionID) != "" {
+		manifest, err := registry.LoadManifest(cfg.WorkingDir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: comments: cannot read target roadmap:", err)
+			return 1
+		}
+		cfg.Campaigns, cfg.Missions = manifest.Campaigns, manifest.Missions
+	}
+	target, err := resolveLocalCommentTarget(*cfg, campaignID, missionID)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: comments:", err)
+		return 2
+	}
+	actions := 0
+	for _, name := range []string{"add", "edit", "delete"} {
+		if strings.TrimSpace(flagString(cmd, name)) != "" {
+			actions++
+		}
+	}
+	ensure, _ := cmd.Flags().GetBool("ensure")
+	if ensure {
+		actions++
+	}
+	if actions > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: comments: choose only one of --add, --edit, --delete, or --ensure")
+		return 2
+	}
+	store := collabsync.DefaultNativeStore()
+	switch {
+	case ensure:
+		if _, err := store.EnsureThread(target, collabsync.VisibilityProject); err != nil {
+			return reportLocalCommentError(err)
+		}
+	case strings.TrimSpace(flagString(cmd, "add")) != "":
+		if _, err := store.AddComment(target, collabsync.CommentMutation{Body: flagString(cmd, "add"), ParentID: flagString(cmd, "reply-to"), Author: localCommentAuthor, Visibility: collabsync.VisibilityProject}); err != nil {
+			return reportLocalCommentError(err)
+		}
+	case strings.TrimSpace(flagString(cmd, "edit")) != "":
+		if !cmd.Flags().Changed("body") {
+			fmt.Fprintln(os.Stderr, "commandem: comments: --edit requires --body (an empty body is refused; use --delete)")
+			return 2
+		}
+		if _, err := store.EditComment(target, flagString(cmd, "edit"), flagString(cmd, "body"), localCommentAuthor); err != nil {
+			return reportLocalCommentError(err)
+		}
+	case strings.TrimSpace(flagString(cmd, "delete")) != "":
+		if _, err := store.DeleteComment(target, flagString(cmd, "delete"), localCommentAuthor); err != nil {
+			return reportLocalCommentError(err)
+		}
+	}
+	view, err := store.ReadThread(target)
+	if err != nil {
+		return reportLocalCommentError(err)
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if jsonOut {
+		return emitJSON(map[string]any{"local_comments": view})
+	}
+	if view.Recovery.QuarantinedPath != "" {
+		fmt.Printf("Recovered an invalid local comment store; original preserved at %s.\n", view.Recovery.QuarantinedPath)
+	}
+	if !view.Exists || len(view.Comments) == 0 {
+		fmt.Printf("No local comments for %s %s.\n", target.Kind, target.ObjectID)
+		return 0
+	}
+	for _, comment := range view.Comments {
+		if comment.Tombstone {
+			fmt.Printf("%s  [deleted]\n", comment.ID)
+			continue
+		}
+		fmt.Printf("%s  %s\n", comment.ID, comment.Body)
+	}
+	return 0
+}
+
+func resolveLocalCommentTarget(cfg registry.ProjectConfig, campaignID, missionID string) (collabsync.TargetRef, error) {
+	campaignID = strings.TrimSpace(campaignID)
+	missionID = strings.TrimSpace(missionID)
+	if campaignID != "" && missionID != "" {
+		return collabsync.TargetRef{}, fmt.Errorf("--campaign-id and --mission-id are mutually exclusive")
+	}
+	if campaignID != "" {
+		for _, campaign := range cfg.Campaigns {
+			if campaign.Id == campaignID {
+				target := collabsync.TargetRef{Kind: collabsync.TargetCampaign, ProjectID: cfg.Name, ObjectID: campaign.Id, DisplayPath: cfg.Name + " / " + campaign.Title}
+				return target, collabsync.ValidateStableTargetIdentity(target)
+			}
+		}
+		return collabsync.TargetRef{}, fmt.Errorf("Campaign id %q does not belong to project %q", campaignID, cfg.Name)
+	}
+	if missionID != "" {
+		for _, mission := range cfg.Missions {
+			if mission.Id == missionID {
+				target := collabsync.TargetRef{Kind: collabsync.TargetMission, ProjectID: cfg.Name, ObjectID: mission.Id, DisplayPath: cfg.Name + " / " + mission.Title}
+				return target, collabsync.ValidateStableTargetIdentity(target)
+			}
+		}
+		return collabsync.TargetRef{}, fmt.Errorf("Mission id %q does not belong to project %q", missionID, cfg.Name)
+	}
+	target := collabsync.TargetRef{Kind: collabsync.TargetProject, ProjectID: cfg.Name, ObjectID: cfg.Name, DisplayPath: cfg.Name}
+	return target, collabsync.ValidateStableTargetIdentity(target)
+}
+
+func reportLocalCommentError(err error) int {
+	fmt.Fprintln(os.Stderr, "commandem: comments:", err)
+	return 1
+}
+
+func flagString(cmd *cobra.Command, name string) string {
+	value, _ := cmd.Flags().GetString(name)
+	return value
+}

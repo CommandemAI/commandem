@@ -1046,11 +1046,19 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 30, "Max events to show.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdActivity)),
-		leafCobra("comment [<event-id> <text...>]", "Comment on an activity-feed event (LOCAL note; not a GitHub PR comment -- see `pr --comment`). Event ids come from `activity --json`.",
+		leafCobra("comment [thread <project>|<event-id> <text...>]", "Comment on a durable local target thread, or on a legacy activity-feed event.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("list", false, "List recent comments across the feed instead of adding one.")
 				fs.IntP("limit", "n", 30, "With --list: max comments to show.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.String("campaign-id", "", "With `thread`: target a durable c-xxxxxxxx Campaign id.")
+				fs.String("mission-id", "", "With `thread`: target a durable m-xxxxxxxx Mission id.")
+				fs.String("add", "", "With `thread`: add a local comment with this body.")
+				fs.String("reply-to", "", "With `thread --add`: stable parent comment id.")
+				fs.String("edit", "", "With `thread`: edit this stable local comment id; requires --body.")
+				fs.String("delete", "", "With `thread`: tombstone this stable local comment id.")
+				fs.String("body", "", "Replacement body for `thread --edit`.")
+				fs.Bool("ensure", false, "With `thread`: create the empty canonical thread if absent.")
 			}, cmdComment),
 		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {

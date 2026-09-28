@@ -170,6 +170,9 @@ type CampaignComment struct {
 // date) so it can later map to a GitHub campaign without a schema change --
 // single-user roadmap-PM, never a multi-user system of record.
 type Campaign struct {
+	// Id is assigned once by the managed-block writer. Titles remain editable
+	// presentation/link text; local collaboration targets use this identity.
+	Id     string `toml:"id,omitempty" json:"id"`
 	Design string `toml:"design,omitempty" json:"design,omitempty"`
 
 	Title string `toml:"title" json:"title"`

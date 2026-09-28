@@ -23,19 +23,20 @@ import (
 // NativeStoreSchemaVersion is independent of the adapter wire contract. A
 // binary may read a future store for inspection, but every read-modify-write
 // path refuses to rewrite it so unknown fields cannot be silently discarded.
-const NativeStoreSchemaVersion = 1
+const NativeStoreSchemaVersion = 2
 
 const legacyFallbackEpoch = int64(946684800) // 2000-01-01T00:00:00Z
 
 // NativeState is the local-first source of truth for Notes and Comments.
 // Content-bearing state is always written mode 0600.
 type NativeState struct {
-	SchemaVersion int               `json:"schema_version"`
-	Notes         []NoteDocument    `json:"notes,omitempty"`
-	NoteRevisions []NoteRevision    `json:"note_revisions,omitempty"`
-	Threads       []CommentThread   `json:"threads,omitempty"`
-	Comments      []CommentEntry    `json:"comments,omitempty"`
-	Migrations    []MigrationRecord `json:"migrations,omitempty"`
+	SchemaVersion    int               `json:"schema_version"`
+	Notes            []NoteDocument    `json:"notes,omitempty"`
+	NoteRevisions    []NoteRevision    `json:"note_revisions,omitempty"`
+	Threads          []CommentThread   `json:"threads,omitempty"`
+	Comments         []CommentEntry    `json:"comments,omitempty"`
+	CommentRevisions []CommentRevision `json:"comment_revisions,omitempty"`
+	Migrations       []MigrationRecord `json:"migrations,omitempty"`
 }
 
 // MigrationRecord is a reversible identity map, not a second copy of content.
@@ -286,7 +287,10 @@ func CollectLegacy(configs []registry.ProjectConfig, paths LegacyPaths) (LegacyI
 			return LegacyInput{}, fmt.Errorf("read legacy scratchpad %s: %w", notePath, err)
 		}
 		for i, campaign := range config.Campaigns {
-			objectID := legacyObjectID("campaign", projectID, i, campaign.Title)
+			objectID := strings.TrimSpace(campaign.Id)
+			if objectID == "" {
+				objectID = legacyObjectID("campaign", projectID, i, campaign.Title)
+			}
 			comments := make([]LegacyComment, 0, len(campaign.Comments))
 			for j, comment := range campaign.Comments {
 				comments = append(comments, LegacyComment{SourceID: legacyRoadmapCommentID("campaign", objectID, j, comment.At, comment.Text), Text: comment.Text, Timestamp: comment.At})
@@ -492,7 +496,10 @@ func roadmapCommentPlan(kind string, target TargetRef, comments []LegacyComment,
 	if err := validateTarget(target); err != nil {
 		return nil, fmt.Errorf("legacy %s target: %w", kind, err)
 	}
-	threadID := stableID("thread", kind+"/"+target.ProjectID+"/"+target.ObjectID)
+	threadID, err := StableThreadID(target)
+	if err != nil {
+		return nil, fmt.Errorf("legacy %s target: %w", kind, err)
+	}
 	thread := CommentThread{ID: threadID, Target: target, Visibility: VisibilityPrivate}
 	out := make([]legacyPlanItem, 0, len(comments))
 	for i, legacy := range comments {
@@ -559,6 +566,10 @@ func applyLegacyPlan(state *NativeState, plan []legacyPlanItem, batchID string, 
 				report.ThreadsAdded++
 			}
 			state.Comments = append(state.Comments, *item.comment)
+			state.CommentRevisions = append(state.CommentRevisions, CommentRevision{
+				ID: item.comment.Revision, CommentID: item.comment.ID, Body: item.comment.Body,
+				Author: item.comment.Author, CreatedAt: item.comment.CreatedAt, Tombstone: item.comment.Tombstone,
+			})
 			record.DestinationKind = ArtifactComment
 			record.DestinationID = item.comment.ID
 			record.DestinationRevision = item.comment.Revision
@@ -652,6 +663,35 @@ func ValidateNativeState(state NativeState) error {
 		}
 		comments[comment.ID] = comment
 	}
+	commentRevisions := map[string]map[string]CommentRevision{}
+	for _, revision := range state.CommentRevisions {
+		if _, ok := comments[revision.CommentID]; !ok {
+			return fmt.Errorf("comment revision %q references missing comment %q", revision.ID, revision.CommentID)
+		}
+		if strings.TrimSpace(revision.ID) == "" || revision.CreatedAt.IsZero() {
+			return fmt.Errorf("comment revision for %q requires id and created_at", revision.CommentID)
+		}
+		if err := validateAuthor(revision.Author); err != nil {
+			return fmt.Errorf("comment revision %q author: %w", revision.ID, err)
+		}
+		if commentRevisions[revision.CommentID] == nil {
+			commentRevisions[revision.CommentID] = map[string]CommentRevision{}
+		}
+		if _, exists := commentRevisions[revision.CommentID][revision.ID]; exists {
+			return fmt.Errorf("duplicate comment revision %q for %q", revision.ID, revision.CommentID)
+		}
+		commentRevisions[revision.CommentID][revision.ID] = revision
+	}
+	for commentID, revisionsByID := range commentRevisions {
+		comment := comments[commentID]
+		current, ok := revisionsByID[comment.Revision]
+		if !ok || current.Body != comment.Body || current.Tombstone != comment.Tombstone {
+			return fmt.Errorf("comment %q current revision %q is missing or does not match", commentID, comment.Revision)
+		}
+		if err := validateCommentRevisionChain(commentID, comment.Revision, revisionsByID); err != nil {
+			return err
+		}
+	}
 	for _, comment := range state.Comments {
 		if comment.ParentID == "" {
 			continue
@@ -735,6 +775,22 @@ func validateCommentChain(start string, comments map[string]CommentEntry) error 
 	return nil
 }
 
+func validateCommentRevisionChain(commentID, current string, revisions map[string]CommentRevision) error {
+	seen := map[string]bool{}
+	for current != "" {
+		if seen[current] {
+			return fmt.Errorf("comment %q revision cycle at %q", commentID, current)
+		}
+		seen[current] = true
+		revision, ok := revisions[current]
+		if !ok || revision.CommentID != commentID {
+			return fmt.Errorf("comment %q revision chain crosses missing or foreign revision %q", commentID, current)
+		}
+		current = revision.ParentRevision
+	}
+	return nil
+}
+
 func canonicalizeNativeState(state *NativeState) {
 	sort.Slice(state.Notes, func(i, j int) bool { return state.Notes[i].ID < state.Notes[j].ID })
 	sort.Slice(state.NoteRevisions, func(i, j int) bool {
@@ -755,6 +811,15 @@ func canonicalizeNativeState(state *NativeState) {
 			return state.Comments[i].CreatedAt.Before(state.Comments[j].CreatedAt)
 		}
 		return state.Comments[i].ThreadID < state.Comments[j].ThreadID
+	})
+	sort.Slice(state.CommentRevisions, func(i, j int) bool {
+		if state.CommentRevisions[i].CommentID == state.CommentRevisions[j].CommentID {
+			if state.CommentRevisions[i].CreatedAt.Equal(state.CommentRevisions[j].CreatedAt) {
+				return state.CommentRevisions[i].ID < state.CommentRevisions[j].ID
+			}
+			return state.CommentRevisions[i].CreatedAt.Before(state.CommentRevisions[j].CreatedAt)
+		}
+		return state.CommentRevisions[i].CommentID < state.CommentRevisions[j].CommentID
 	})
 	sort.Slice(state.Migrations, func(i, j int) bool { return state.Migrations[i].SourceKey < state.Migrations[j].SourceKey })
 }

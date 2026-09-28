@@ -1,0 +1,92 @@
+package main
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/Scarcrux/commandem/internal/collabsync"
+	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+func TestLocalCommentCLIWorksOfflineAndPreservesLegacySources(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	projectDir := t.TempDir()
+	manifestPath := filepath.Join(projectDir, registry.ManifestName)
+	manifest := "name = \"Demo\"\nworking_dir = \"" + projectDir + "\"\nforge = \"none\"\n"
+	if err := os.WriteFile(manifestPath, []byte(manifest), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	road := registry.Roadmap{
+		Campaigns: []registry.Campaign{{Title: "Release", Status: "now", Comments: []registry.CampaignComment{{Text: "legacy campaign", At: "2026-09-01T00:00:00Z"}}}},
+		Missions:  []registry.Mission{{Title: "Audit", Status: "now", Comments: []registry.MissionComment{{Text: "legacy mission", At: "2026-09-01T00:00:00Z"}}}},
+	}
+	if err := registry.WriteRoadmap(projectDir, road); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := registry.LoadManifest(projectDir)
+	if err != nil || len(cfg.Campaigns) != 1 || len(cfg.Missions) != 1 {
+		t.Fatalf("roadmap = %+v, %v", cfg, err)
+	}
+	if _, err := registry.Register(registry.ProjectConfig{Name: "Demo", WorkingDir: projectDir, Forge: registry.ForgeNone}); err != nil {
+		t.Fatal(err)
+	}
+	notesDir := support.Path("notes")
+	if err := os.MkdirAll(notesDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	notePath := filepath.Join(notesDir, "demo.md")
+	if err := os.WriteFile(notePath, []byte("private scratchpad\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	manifestBefore, _ := os.ReadFile(manifestPath)
+	noteBefore, _ := os.ReadFile(notePath)
+
+	projectView := runLocalCommentJSON(t, "comment", "thread", "Demo", "--add", "project local", "--json")
+	if !projectView.Exists || len(projectView.Comments) != 1 || projectView.Thread.Target.Kind != collabsync.TargetProject {
+		t.Fatalf("project view = %+v", projectView)
+	}
+	commentID := projectView.Comments[0].ID
+	projectView = runLocalCommentJSON(t, "comment", "thread", "Demo", "--edit", commentID, "--body", "project edited", "--json")
+	if projectView.Comments[0].Body != "project edited" || len(projectView.Revisions) != 2 {
+		t.Fatalf("edited view = %+v", projectView)
+	}
+	projectView = runLocalCommentJSON(t, "comment", "thread", "Demo", "--delete", commentID, "--json")
+	if !projectView.Comments[0].Tombstone || len(projectView.Revisions) != 3 {
+		t.Fatalf("deleted view = %+v", projectView)
+	}
+
+	campaignView := runLocalCommentJSON(t, "comment", "thread", "Demo", "--campaign-id", cfg.Campaigns[0].Id, "--add", "campaign local", "--json")
+	missionView := runLocalCommentJSON(t, "comment", "thread", "Demo", "--mission-id", cfg.Missions[0].Id, "--add", "mission local", "--json")
+	if campaignView.Thread.Target.ObjectID != cfg.Campaigns[0].Id || missionView.Thread.Target.ObjectID != cfg.Missions[0].Id {
+		t.Fatalf("target identities: campaign=%+v mission=%+v", campaignView.Thread.Target, missionView.Thread.Target)
+	}
+
+	manifestAfter, _ := os.ReadFile(manifestPath)
+	noteAfter, _ := os.ReadFile(notePath)
+	if string(manifestAfter) != string(manifestBefore) || string(noteAfter) != string(noteBefore) {
+		t.Fatal("native thread CRUD changed legacy roadmap comments or private scratchpad")
+	}
+	if code, output := execVerb(t, "comment", "thread", "Demo", "--campaign-id", "Release", "--add", "unstable"); code == 0 || !strings.Contains(output, "does not belong") {
+		t.Fatalf("unstable Campaign selector code=%d output=%s", code, output)
+	}
+}
+
+func runLocalCommentJSON(t *testing.T, args ...string) collabsync.ThreadView {
+	t.Helper()
+	code, output := execVerb(t, args...)
+	if code != 0 {
+		t.Fatalf("%v: exit %d: %s", args, code, output)
+	}
+	var payload struct {
+		LocalComments collabsync.ThreadView `json:"local_comments"`
+	}
+	if err := json.Unmarshal([]byte(output), &payload); err != nil {
+		t.Fatalf("decode %v: %v: %s", args, err, output)
+	}
+	return payload.LocalComments
+}

@@ -158,6 +158,19 @@ type CommentEntry struct {
 	Provenance  Provenance      `json:"provenance"`
 }
 
+// CommentRevision is the immutable body/tombstone history for one local
+// CommentEntry. CommentEntry remains the current read model used by adapters;
+// revisions prevent edit/delete CRUD from silently replacing prior meaning.
+type CommentRevision struct {
+	ID             string    `json:"id"`
+	CommentID      string    `json:"comment_id"`
+	ParentRevision string    `json:"parent_revision,omitempty"`
+	Body           string    `json:"body"`
+	Author         AuthorRef `json:"author"`
+	CreatedAt      time.Time `json:"created_at"`
+	Tombstone      bool      `json:"tombstone,omitempty"`
+}
+
 // Source is an immutable collaboration revision ready for projection. Use
 // SourceFromNote or SourceFromComment so kind-specific invariants are checked.
 type Source struct {
