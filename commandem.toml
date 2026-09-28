@@ -9505,7 +9505,7 @@ unit_kind = "task"
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
   title = "Build the Notes & Comments sync engine and adapter contract"
-  status = "next"
+  status = "now"
   note = "Trigger: the full provider catalog cannot safely share UI-specific or provider-specific code paths. Evidence: existing GitHub roadmap sync, Notion status push, Linear attention push, local notes, activity comments, and Board Messages all own incompatible schemas and failure semantics. Mechanism: there is no canonical object/revision/op-log model, capability declaration, binding/cursor store, outbox, conflict policy, or conformance suite. Change: define the versioned native contract and adapter protocol once, including local-first persistence, account-scoped credentials, incremental pull/push, reviewable mappings, exact capability disclosure, and deterministic conflict evidence. Effect gate: two reference adapters plus a fake adversarial adapter pass the same contract; unsupported operations are refused visibly and no failed external write can lose a local edit."
   campaign = "Make Notes & Comments collaborative everywhere"
   issue = 0
@@ -9515,12 +9515,14 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Define versioned TargetRef, NoteDocument, NoteRevision, CommentThread, CommentEntry, author/Profile identity, visibility, tombstone, attachment, mention, reaction, and provenance contracts without conflating Notes, Comments, Board Messages, or Agent Chat."
+    done = true
 
   [[mission.task]]
     title = "Build a schema-versioned native store and lossless migration from project scratchpads, Campaign/Mission comments, and activity comments; preserve original identities and meanings, quarantine corruption, and refuse older-writer field loss."
 
   [[mission.task]]
     title = "Define the capability-negotiated Adapter interface for note/comment read, create, edit, delete, reply, reactions, mentions, attachments, permissions, webhooks, cursors, offline behavior, and private resources."
+    done = true
 
   [[mission.task]]
     title = "Implement binding, cursor, inbox, durable outbox, idempotency, retry/backoff, rate-limit, deletion-tombstone, and per-Profile credential resolution with a dry-run preview for every outbound mapping."
@@ -9536,6 +9538,14 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Prove the seam with Local Markdown plus a deterministic adversarial fake adapter before any SaaS wave; expose CLI JSON and Swift contracts without provider branches in Notes, Comments, Roadmap, Plan, notifications, or mobile UI."
+
+  [[mission.comment]]
+    text = "2026-09-27 foundation slice. Trigger: provider waves need one reviewed mapping contract before adapters can branch. Evidence: native scratchpad Notes, activity comments, roadmap comments, and Board Messages have incompatible identities and semantics; the Planning Sync contract also proved deterministic approval-bound previews are a useful seam. Mechanism: no collaboration-native type system or evidence-bound capability/loss preview existed, so an adapter could conflate Notes with Comments or silently drop audience/content features. Change: internal/collabsync now defines schema-versioned Note/Comment/target/author/provenance records; explicitly excludes Board Messages and Agent Chat; defines a capability-negotiated Adapter boundary; and emits deterministic operation-specific previews with blocking/advisory loss, content-free egress context, and tamper-detecting digests. Effect: focused race tests pass; full Go/e2e verification remains before commit. Confidence: contract behavior is test-proven; store, migration, outbox, conflicts, privacy enforcement, conformance adapters, and UI remain open and are not claimed."
+    at = "2026-09-28T02:15:24Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 verification update. Proven: go test -race ./internal/collabsync, go vet ./internal/collabsync, and go test ./... all pass; the last command includes the black-box test/e2e suite. Preview tests pin stable ordering and digest across reordered mentions/attachments, operation-specific reaction/reply/resolution writes, required-versus-advisory loss, value coercion, Profile binding, content-free privacy inputs, future-schema refusal, and blocked/tampered push refusal. Unknown/unbuilt: native persistence/migration, runtime outbox/pull/conflict/privacy enforcement, reference adapters, and all product surfaces remain Tasks 2 and 4-8."
+    at = "2026-09-28T02:16:44Z"
 
 [[mission]]
   id = "m-2fc6d03d"
