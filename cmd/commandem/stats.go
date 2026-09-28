@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
-	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
-	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/providerparity"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
@@ -22,9 +21,10 @@ import (
 type statsEvidence string
 
 const (
-	statsReported  statsEvidence = "reported"
-	statsEstimated statsEvidence = "estimated"
-	statsUnknown   statsEvidence = "unknown"
+	statsReported    statsEvidence = "reported"
+	statsEstimated   statsEvidence = "estimated"
+	statsUnknown     statsEvidence = "unknown"
+	statsUnavailable statsEvidence = "unavailable"
 )
 
 // statsQuantity never serializes an absent measurement as zero. Estimated is
@@ -177,7 +177,6 @@ func printCostStats(q statsQuantity) {
 
 func collectProviderStats(project, workingDir string) []providerProjectStats {
 	rows := make(map[string]*providerProjectStats)
-	receiptsByOwner := make(map[string][]agents.Receipt)
 	key := func(provider, profile string) string { return provider + "\x00" + profile }
 	add := func(provider, profile string, archive statsArchive, gaps ...string) {
 		id := providerparity.Identity{Provider: provider, Profile: profile}
@@ -212,69 +211,26 @@ func collectProviderStats(project, workingDir string) []providerProjectStats {
 		add("local", agentaccount.DefaultName, archive, gap)
 	}
 
-	receipts, receiptErr := agents.RecentReceipts(0)
-	for _, receipt := range receipts {
-		if receipt.Project != project {
-			continue
-		}
-		provider := strings.ToLower(strings.TrimSpace(receipt.Agent))
-		if !statsProvider(provider) {
-			provider = "unknown"
-		}
-		profile := strings.TrimSpace(receipt.Account)
-		if profile == "" {
-			profile = "unknown"
-		}
-		row := rows[key(provider, profile)]
+	accountingRows := collectProviderRunAccounting(project, time.Time{})
+	for _, accounting := range accountingRows {
+		owner := key(accounting.Identity.Provider, accounting.Identity.Profile)
+		row := rows[owner]
 		if row == nil {
-			add(provider, profile, statsArchive{Evidence: statsUnknown}, "No matching configured archive Profile.")
+			add(accounting.Identity.Provider, accounting.Identity.Profile,
+				statsArchive{Evidence: statsUnknown}, "No matching configured archive Profile.")
+			row = rows[owner]
 		}
-		owner := key(provider, profile)
-		receiptsByOwner[owner] = append(receiptsByOwner[owner], receipt)
+		row.Runs = accounting.Runs
+		row.Tokens = accounting.Tokens
+		row.Cost = accounting.Cost
+		row.Gaps = append(row.Gaps, accounting.Gaps...)
 	}
-	if receiptErr != nil {
-		for _, row := range rows {
-			row.Gaps = append(row.Gaps, "Run receipts unavailable: "+receiptErr.Error())
-		}
-	}
-
 	out := make([]providerProjectStats, 0, len(rows))
-	for owner, row := range rows {
-		// Reuse the receipt report's established accounting seam. In
-		// particular, historical zero-valued receipts remain UNKNOWN because
-		// those rows did not persist an observed-zero bit.
-		econ := receiptEconomics(receiptsByOwner[owner])
-		row.Runs = econ.Runs
-		row.Tokens.ReportedRuns = econ.TokenReportedRuns
-		row.Tokens.UnknownRuns = econ.TokenUnknownRuns
-		row.Tokens.Partial = econ.TokenReportedRuns > 0 && econ.TokenUnknownRuns > 0
-		if econ.TokenReportedRuns > 0 {
-			row.Tokens.Evidence = statsReported
-			row.Tokens.InputTokens = statsInt64Ptr(econ.InputTokens)
-			row.Tokens.OutputTokens = statsInt64Ptr(econ.OutputTokens)
+	for _, accounting := range accountingRows {
+		if row := rows[key(accounting.Identity.Provider, accounting.Identity.Profile)]; row != nil {
+			out = append(out, *row)
 		}
-		row.Cost.ReportedRuns = econ.CostReportedRuns
-		row.Cost.UnknownRuns = econ.CostUnknownRuns
-		row.Cost.Partial = econ.CostReportedRuns > 0 && econ.CostUnknownRuns > 0
-		if econ.CostReportedRuns > 0 {
-			row.Cost.Evidence = statsReported
-			row.Cost.USD = statsFloat64Ptr(econ.CostUSD)
-		}
-		out = append(out, *row)
 	}
-	sort.Slice(out, func(i, j int) bool {
-		pi, pj := statsProviderOrder(out[i].Identity.Provider), statsProviderOrder(out[j].Identity.Provider)
-		if pi != pj {
-			return pi < pj
-		}
-		if out[i].Identity.Profile == agentaccount.DefaultName {
-			return out[j].Identity.Profile != agentaccount.DefaultName
-		}
-		if out[j].Identity.Profile == agentaccount.DefaultName {
-			return false
-		}
-		return strings.ToLower(out[i].Identity.Profile) < strings.ToLower(out[j].Identity.Profile)
-	})
 	return out
 }
 

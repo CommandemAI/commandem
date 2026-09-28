@@ -26,18 +26,22 @@ import (
 // "context billed" reading it has always carried); only est_cost_usd changed
 // meaning, becoming correct.
 type costRow struct {
-	Name         string  `json:"name"`
-	Sessions     int     `json:"sessions"`
-	InputTokens  int64   `json:"input_tokens"`
-	OutputTokens int64   `json:"output_tokens"`
-	EstCostUSD   float64 `json:"est_cost_usd"`
+	Name            string                     `json:"name"`
+	Sessions        int                        `json:"sessions"`
+	InputTokens     int64                      `json:"input_tokens"`
+	OutputTokens    int64                      `json:"output_tokens"`
+	EstCostUSD      float64                    `json:"est_cost_usd"`
+	Providers       []providerRunAccounting    `json:"providers,omitempty"`
+	ArchiveAnalysis *archiveAccountingAnalysis `json:"archive_analysis,omitempty"`
 }
 
 type costReport struct {
-	Period   string    `json:"period,omitempty"`
-	Since    time.Time `json:"since,omitempty"`
-	Projects []costRow `json:"projects"`
-	Total    costRow   `json:"total"`
+	Period          string                    `json:"period,omitempty"`
+	Since           time.Time                 `json:"since,omitempty"`
+	Projects        []costRow                 `json:"projects"`
+	Total           costRow                   `json:"total"`
+	Providers       []providerRunAccounting   `json:"providers"`
+	ArchiveAnalysis archiveAccountingAnalysis `json:"archive_analysis"`
 }
 
 // rowFromTokens maps a tokens engine row into the frozen costRow shape.
@@ -85,8 +89,11 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 
 	// All projects mode -- one shared scan, mapped to the frozen shape.
 	projects := make([]tokens.Project, 0, len(configs))
+	var projectGaps []string
 	for _, c := range configs {
-		projects = append(projects, tokens.Project{Name: c.Name, WorkingDir: c.WorkingDir})
+		rows, gaps := claudeTokenProjects(c.Name, c.WorkingDir)
+		projects = append(projects, rows...)
+		projectGaps = append(projectGaps, gaps...)
 	}
 	tr := tokens.Build(projects, since)
 
@@ -95,14 +102,33 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 		rep.Period = period
 		rep.Since = since
 	}
-	for _, r := range tr.ByProject {
-		rep.Projects = append(rep.Projects, rowFromTokens(r))
+	legacyByProject := map[string]tokens.Row{}
+	for _, row := range tr.ByProject {
+		legacyByProject[row.Project] = row
+	}
+	for _, config := range configs {
+		row := costRow{Name: config.Name}
+		if legacy, ok := legacyByProject[config.Name]; ok {
+			row = rowFromTokens(legacy)
+		}
+		row.Providers = collectProviderRunAccounting(config.Name, since)
+		projectSources := tokenSourcesForProject(tr.Sources, config.Name)
+		analysis := archiveAnalysis(projectSources, nil)
+		row.ArchiveAnalysis = &analysis
+		if row.Sessions > 0 || providerAccountingHasRuns(row.Providers) || analysis.TokenEvidence == statsUnknown {
+			rep.Projects = append(rep.Projects, row)
+		}
 	}
 	rep.Total = rowFromTokens(tr.Total)
 	rep.Total.Name = "" // total row carries no project name
+	rep.Providers = collectProviderRunAccounting("", since)
+	rep.ArchiveAnalysis = archiveAnalysis(tr.Sources, projectGaps)
 
 	sort.Slice(rep.Projects, func(i, j int) bool {
-		return rep.Projects[i].EstCostUSD > rep.Projects[j].EstCostUSD
+		if rep.Projects[i].EstCostUSD != rep.Projects[j].EstCostUSD {
+			return rep.Projects[i].EstCostUSD > rep.Projects[j].EstCostUSD
+		}
+		return strings.ToLower(rep.Projects[i].Name) < strings.ToLower(rep.Projects[j].Name)
 	})
 
 	if jsonOut {
@@ -119,17 +145,31 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 	// erodes trust. What actually matters for a quota plan is WHICH project/task
 	// burns the most, i.e. the relative share; the dollar rides along, abbreviated
 	// and clearly caveated.
-	fmt.Printf("Claude usage share (%s)\n\n", span)
-	if len(rep.Projects) == 0 {
-		fmt.Println("  No Claude sessions found.")
+	renderProviderCosts(rep.Providers, "", period)
+	fmt.Printf("Claude archive list-price share (%s)\n\n", span)
+	if rep.ArchiveAnalysis.Partial {
+		fmt.Println("  Coverage is partial; unreadable Profile/project sources are excluded.")
+		for _, gap := range rep.ArchiveAnalysis.Gaps {
+			fmt.Printf("  note: %s\n", gap)
+		}
+		fmt.Println()
+	}
+	archiveRows := make([]costRow, 0, len(rep.Projects))
+	for _, row := range rep.Projects {
+		if row.Sessions > 0 && row.ArchiveAnalysis != nil && row.ArchiveAnalysis.TokenEvidence == statsReported {
+			archiveRows = append(archiveRows, row)
+		}
+	}
+	if len(archiveRows) == 0 {
+		fmt.Println("  No Claude archive usage found.")
 		return 0
 	}
 	total := rep.Total.EstCostUSD
 	maxShare := 0.0
 	if total > 0 {
-		maxShare = rep.Projects[0].EstCostUSD / total * 100 // sorted desc, so [0] is largest
+		maxShare = archiveRows[0].EstCostUSD / total * 100 // sorted desc, so [0] is largest
 	}
-	for _, p := range rep.Projects {
+	for _, p := range archiveRows {
 		share := 0.0
 		if total > 0 {
 			share = p.EstCostUSD / total * 100
@@ -142,8 +182,9 @@ func cmdCost(cmd *cobra.Command, args []string) int {
 	fmt.Printf("  Total: %s tokens across %d sessions  (~%s vs list)\n",
 		humanTokens(rep.Total.InputTokens+rep.Total.OutputTokens), rep.Total.Sessions, abbrevUSD(total))
 	fmt.Println()
-	fmt.Println("  Share = each project's portion of the burn. On a flat-rate plan the $ is")
-	fmt.Println("  an estimate vs LIST pricing (relative analysis, NOT your bill).")
+	fmt.Println("  Share = each project's portion of the Claude archive estimate. On a")
+	fmt.Println("  flat-rate plan the $ is list-price analysis, NOT your provider bill.")
+	fmt.Println("  Provider/Profile rows above are separate receipt-reported run evidence.")
 	fmt.Println("  `tokens` has the by-session / by-model breakdown.")
 	return 0
 }
@@ -197,9 +238,13 @@ func cmdCostSingle(pattern string, since time.Time, period string, jsonOut bool)
 	if p == nil {
 		return code
 	}
-	tr := tokens.Build([]tokens.Project{{Name: p.Name, WorkingDir: p.WorkingDir}}, since)
+	projects, projectGaps := claudeTokenProjects(p.Name, p.WorkingDir)
+	tr := tokens.Build(projects, since)
 	row := rowFromTokens(tr.Total)
 	row.Name = p.Name
+	row.Providers = collectProviderRunAccounting(p.Name, since)
+	analysis := archiveAnalysis(tr.Sources, projectGaps)
+	row.ArchiveAnalysis = &analysis
 
 	if jsonOut {
 		return emitJSON(row)
@@ -209,13 +254,81 @@ func cmdCostSingle(pattern string, since time.Time, period string, jsonOut bool)
 	if period != "" {
 		span = "last " + period
 	}
-	fmt.Printf("Claude usage for %s (%s)\n\n", p.Name, span)
+	renderProviderCosts(row.Providers, p.Name, period)
+	fmt.Printf("Claude archive list-price analysis for %s (%s)\n\n", p.Name, span)
+	if analysis.TokenEvidence != statsReported {
+		fmt.Printf("  Token evidence %s; a list-price estimate is unavailable.\n", analysis.TokenEvidence)
+		for _, gap := range analysis.Gaps {
+			fmt.Printf("  note: %s\n", gap)
+		}
+		return 0
+	}
+	if analysis.Partial {
+		fmt.Println("  Coverage is partial; unreadable Profile sources are excluded.")
+		for _, gap := range analysis.Gaps {
+			fmt.Printf("  note: %s\n", gap)
+		}
+		fmt.Println()
+	}
 	fmt.Printf("  sessions        %d\n", row.Sessions)
 	fmt.Printf("  tokens          %s  (input incl. cache %s, output %s)\n",
 		humanTokens(row.InputTokens+row.OutputTokens), commifyInt64(row.InputTokens), commifyInt64(row.OutputTokens))
 	fmt.Printf("  est. vs list    ~%s\n", abbrevUSD(row.EstCostUSD))
 	fmt.Println()
-	fmt.Println("  On a flat-rate plan the $ is an estimate vs LIST pricing, not your bill.")
+	fmt.Println("  The archive $ is an estimate vs LIST pricing, not your provider bill.")
+	fmt.Println("  Provider/Profile rows above are separate receipt-reported run evidence.")
 	fmt.Printf("  `tokens %s` has the by-session / by-model breakdown.\n", p.Name)
 	return 0
+}
+
+func tokenSourcesForProject(sources []tokens.Source, project string) []tokens.Source {
+	var out []tokens.Source
+	for _, source := range sources {
+		if source.Project == project {
+			out = append(out, source)
+		}
+	}
+	return out
+}
+
+func providerAccountingHasRuns(rows []providerRunAccounting) bool {
+	for _, row := range rows {
+		if row.Runs > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func renderProviderCosts(rows []providerRunAccounting, scope, period string) {
+	span := "all time"
+	if period != "" {
+		span = "last " + period
+	}
+	title := "Provider/Profile reported run cost"
+	if scope != "" {
+		title += " for " + scope
+	}
+	fmt.Printf("%s (%s)\n\n", title, span)
+	shown := 0
+	for _, row := range rows {
+		if row.Runs == 0 {
+			continue
+		}
+		shown++
+		owner := row.Identity.Provider + "@" + row.Identity.Profile
+		if row.Cost.USD == nil {
+			fmt.Printf("  %-28s cost not reported · %d run(s)\n", owner, row.Runs)
+			continue
+		}
+		suffix := "reported"
+		if row.Cost.Partial {
+			suffix = fmt.Sprintf("reported; %d run(s) unknown", row.Cost.UnknownRuns)
+		}
+		fmt.Printf("  %-28s $%10.4f · %s\n", owner, *row.Cost.USD, suffix)
+	}
+	if shown == 0 {
+		fmt.Println("  No finished runs with provider-reported cost telemetry.")
+	}
+	fmt.Println()
 }

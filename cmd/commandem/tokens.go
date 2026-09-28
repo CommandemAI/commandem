@@ -3,13 +3,31 @@ package main
 import (
 	"fmt"
 	"os"
+	"sort"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/tokens"
 )
+
+type archiveAccountingAnalysis struct {
+	Provider      string        `json:"provider"`
+	Profiles      []string      `json:"profiles"`
+	TokenEvidence statsEvidence `json:"token_evidence"`
+	CostEvidence  statsEvidence `json:"cost_evidence"`
+	Partial       bool          `json:"partial,omitempty"`
+	Gaps          []string      `json:"gaps,omitempty"`
+}
+
+type tokenCLIReport struct {
+	tokens.Report
+	Providers []providerRunAccounting   `json:"providers"`
+	Analysis  archiveAccountingAnalysis `json:"archive_analysis"`
+}
 
 // cmdTokens is the token-usage analysis verb: token spend by project, by
 // session (task), by model, and overall, with cache-aware per-model cost.
@@ -48,13 +66,14 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 
 	// Resolve the scan set: one project (if a pattern is given) or all.
 	var projects []tokens.Project
+	var projectGaps []string
 	scope := ""
 	if len(args) == 1 {
 		p, code := resolveProject(args[0])
 		if p == nil {
 			return code
 		}
-		projects = []tokens.Project{{Name: p.Name, WorkingDir: p.WorkingDir}}
+		projects, projectGaps = claudeTokenProjects(p.Name, p.WorkingDir)
 		scope = p.Name
 		// A single project defaults to its by-session breakdown (the useful
 		// "which task cost what" view); --by-model still overrides.
@@ -63,37 +82,147 @@ func cmdTokens(cmd *cobra.Command, args []string) int {
 		}
 	} else {
 		for _, c := range configs {
-			projects = append(projects, tokens.Project{Name: c.Name, WorkingDir: c.WorkingDir})
+			rows, gaps := claudeTokenProjects(c.Name, c.WorkingDir)
+			projects = append(projects, rows...)
+			projectGaps = append(projectGaps, gaps...)
 		}
 	}
 
 	rep := tokens.Build(projects, since)
 	rep.Period = period
+	analysis := archiveAnalysis(rep.Sources, projectGaps)
+	providerRows := collectProviderRunAccounting(scope, since)
 
 	if jsonOut {
-		return emitJSON(rep)
+		return emitJSON(tokenCLIReport{Report: rep, Providers: providerRows, Analysis: analysis})
 	}
 
-	renderTokens(rep, scope, period, top, bySession, byModel)
+	renderProviderTokens(providerRows, scope, period)
+	renderTokens(rep, analysis, scope, period, top, bySession, byModel)
 	return 0
 }
 
-// renderTokens prints the human view. Default is the by-project rollup; flags
-// switch to the by-session (task) or by-model breakdown.
-func renderTokens(rep tokens.Report, scope, period string, top int, bySession, byModel bool) {
+func claudeTokenProjects(name, workingDir string) ([]tokens.Project, []string) {
+	profiles, err := agentaccount.StorageProfiles("claude")
+	if err != nil {
+		return nil, []string{"Claude Profile inventory unavailable: " + err.Error()}
+	}
+	rows := make([]tokens.Project, 0, len(profiles))
+	for _, profile := range profiles {
+		rows = append(rows, tokens.Project{
+			Name: name, WorkingDir: workingDir, Provider: "claude",
+			Profile: profile.Name, Home: profile.Home,
+		})
+	}
+	return rows, nil
+}
+
+func archiveAnalysis(sources []tokens.Source, initialGaps []string) archiveAccountingAnalysis {
+	analysis := archiveAccountingAnalysis{
+		Provider: "claude", TokenEvidence: statsUnavailable,
+		CostEvidence: statsUnavailable, Gaps: append([]string(nil), initialGaps...),
+	}
+	profiles := map[string]bool{}
+	reported := 0
+	for _, source := range sources {
+		if source.Profile != "" {
+			profiles[source.Profile] = true
+		}
+		if source.Evidence == string(statsReported) {
+			reported++
+		} else {
+			analysis.Partial = true
+		}
+		if source.Partial {
+			analysis.Partial = true
+		}
+		if source.Gap != "" {
+			analysis.Gaps = append(analysis.Gaps,
+				fmt.Sprintf("%s@%s/%s: %s", source.Provider, source.Profile, source.Project, source.Gap))
+		}
+	}
+	for profile := range profiles {
+		analysis.Profiles = append(analysis.Profiles, profile)
+	}
+	sortStringsFold(analysis.Profiles)
+	if reported > 0 {
+		analysis.TokenEvidence = statsReported
+		analysis.CostEvidence = statsEstimated
+		analysis.Partial = analysis.Partial || reported < len(sources)
+	} else if len(sources) > 0 {
+		analysis.TokenEvidence = statsUnknown
+	}
+	return analysis
+}
+
+func sortStringsFold(values []string) {
+	sort.Slice(values, func(i, j int) bool { return strings.ToLower(values[i]) < strings.ToLower(values[j]) })
+}
+
+func renderProviderTokens(rows []providerRunAccounting, scope, period string) {
 	span := "all time"
 	if period != "" {
 		span = "last " + period
 	}
-	title := "Claude token usage"
+	title := "Provider/Profile run tokens"
+	if scope != "" {
+		title += " for " + scope
+	}
+	fmt.Printf("%s (%s)\n\n", title, span)
+	shown := 0
+	for _, row := range rows {
+		if row.Runs == 0 {
+			continue
+		}
+		shown++
+		owner := row.Identity.Provider + "@" + row.Identity.Profile
+		if row.Tokens.InputTokens == nil || row.Tokens.OutputTokens == nil {
+			fmt.Printf("  %-28s tokens not reported · %d run(s)\n", owner, row.Runs)
+			continue
+		}
+		total := *row.Tokens.InputTokens + *row.Tokens.OutputTokens
+		suffix := "reported"
+		if row.Tokens.Partial {
+			suffix = fmt.Sprintf("reported; %d run(s) unknown", row.Tokens.UnknownRuns)
+		}
+		fmt.Printf("  %-28s %10s tok · %s\n", owner, commifyInt64(total), suffix)
+	}
+	if shown == 0 {
+		fmt.Println("  No finished runs with provider-reported token telemetry.")
+	}
+	fmt.Println()
+}
+
+// renderTokens prints the human view. Default is the by-project rollup; flags
+// switch to the by-session (task) or by-model breakdown.
+func renderTokens(rep tokens.Report, analysis archiveAccountingAnalysis, scope, period string, top int, bySession, byModel bool) {
+	span := "all time"
+	if period != "" {
+		span = "last " + period
+	}
+	title := "Claude archive token analysis"
 	if scope != "" {
 		title += " for " + scope
 	}
 	fmt.Printf("%s (%s)\n\n", title, span)
 
-	if rep.Total.Turns == 0 {
-		fmt.Println("  No Claude token usage found.")
+	if analysis.TokenEvidence == statsUnavailable || analysis.TokenEvidence == statsUnknown {
+		fmt.Printf("  Token evidence %s; archive totals are not available.\n", analysis.TokenEvidence)
+		for _, gap := range analysis.Gaps {
+			fmt.Printf("  note: %s\n", gap)
+		}
 		return
+	}
+	if rep.Total.Turns == 0 {
+		fmt.Println("  No reported Claude archive token usage found.")
+		return
+	}
+	if analysis.Partial {
+		fmt.Println("  Coverage is partial; unreadable Profile/project sources are excluded.")
+		for _, gap := range analysis.Gaps {
+			fmt.Printf("  note: %s\n", gap)
+		}
+		fmt.Println()
 	}
 
 	switch {
@@ -110,8 +239,11 @@ func renderTokens(rep tokens.Report, scope, period string, top int, bySession, b
 		}
 		for _, r := range rows {
 			label := r.Label
+			if r.Profile != "" {
+				label = r.Profile + ": " + label
+			}
 			if scope == "" {
-				label = r.Project + ": " + r.Label
+				label = r.Project + ": " + label
 			}
 			printTokenRow(clip(label, 40), r)
 		}
@@ -130,7 +262,8 @@ func renderTokens(rep tokens.Report, scope, period string, top int, bySession, b
 	fmt.Printf("  Total: $%.2f  %s tokens  %d sessions  %d turns  (%.0f%% from cache)\n",
 		t.CostUSD, commifyInt64(t.Usage.Total()), t.Sessions, t.Turns, t.CacheHitRate()*100)
 	fmt.Println()
-	fmt.Println("  (estimate vs published list pricing, cache-aware + per-model;")
+	fmt.Println("  (tokens reported by Claude archives; cost estimated vs published list pricing,")
+	fmt.Println("   cache-aware + per-model; this is separate from provider-reported run cost;")
 	fmt.Println("   on a flat-rate plan actual spend differs -- use it for relative analysis)")
 }
 

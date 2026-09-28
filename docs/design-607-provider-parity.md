@@ -5,8 +5,8 @@ mission_id: m-8b34bb13
 # Provider parity: one history, intelligence, privacy, and continuity layer
 
 Status: executable design; Slice 1, the bounded History portion of Slice 2,
-provider-neutral Trace/Replay, the first provider-neutral Stats slice, and
-provider-neutral Memory/prompt suggestions are implemented.
+provider-neutral Trace/Replay, Stats/tokens/cost, and provider-neutral
+Memory/prompt suggestions are implemented.
 
 ## Causal chain
 
@@ -147,18 +147,29 @@ inspector tests, and the inspected 1040-by-680 Replay snapshot establish the
 reader, compatibility, and presentation claims. The remaining Mission work
 does not reopen Trace/Replay.
 
-The first accounting slice makes `commandem stats` and its native pane
-provider/Profile-aware. Archive inventory and finished-run economics remain
+The accounting slice makes `commandem stats`, standalone `tokens` and `cost`,
+the native Stats pane, and Home Spend provider/Profile-aware. Archive inventory
+and finished-run economics remain
 separate evidence: Claude, Codex, Gemini, and local readers own session/message
 counts, while the existing receipt economics seam owns reported token and cost
 totals. A missing or historical zero-valued receipt stays `unknown` because it
 does not prove an observed zero; mixed coverage is visibly partial. Codex and
 Gemini bounded readers propagate truncated archive counts as partial. The
 legacy Claude JSON field remains additive compatibility for older app/CLI
-pairs, but the current pane renders the provider rows. This slice does not
-claim Task 4 complete: the standalone `tokens` and `cost` commands still expose
-Claude transcript analytics and must migrate to the same provider/Profile
-contract without erasing their explicitly estimated legacy detail.
+pairs, and the frozen `tokens`/`cost` fields remain additive compatibility for
+scripts and the Home widget.
+
+One shared receipt seam now supplies exact provider/Profile run measurements to
+all three commands. Reported token and cost totals are never mixed with the
+Claude archive analysis: archive tokens are labelled provider-reported evidence
+and their cache-aware list-price projection is labelled `estimated`, not an
+invoice. Claude archive scans enumerate default and named Profiles explicitly,
+so a launching `CLAUDE_CONFIG_DIR` cannot silently reassign ownership; duplicate
+native session ids remain distinct. An unreadable source makes the aggregate
+partial or unknown, and a structurally absent analysis is `unavailable`. The
+native Spend widget consumes the new provider rows first, including partial and
+unknown cost, then labels its historical by-model rows as Claude archive
+list-price estimates. Non-Claude prices are never synthesized.
 
 ### Memory and prompt-suggestion slice
 
@@ -187,12 +198,11 @@ now consumes the neutral inventory, while `commandem remember --import` mines
 the same inventory. Local supports only its real default storage namespace;
 named-local remains explicitly unavailable in the parity contract.
 
-1. Make Stats, tokens, and cost provider/Profile-aware.
-2. Negotiate rich actions rather than hiding or silently ignoring them.
-3. Verify Incognito/Strict retention provider by provider and fail closed.
-4. Generalize queued continuity and owned-session recovery without adding a
+1. Negotiate rich actions rather than hiding or silently ignoring them.
+2. Verify Incognito/Strict retention provider by provider and fail closed.
+3. Generalize queued continuity and owned-session recovery without adding a
    second restart path.
-5. Complete trustworthy usage/quota reporting and the multi-account release
+4. Complete trustworthy usage/quota reporting and the multi-account release
    gate, including negative privacy and continuity cases.
 
 ## Non-goals

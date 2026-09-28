@@ -1406,13 +1406,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("yes", false, "With --plugin approve: skip the confirmation prompt.")
 			}, cmdRegistry),
 		leafCobra("cost [flags] [<pattern>]",
-			"Estimated Claude cost per project from transcript token counts (see `tokens` for the by-task/by-model breakdown).",
+			"Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdCost),
 		withProjectCompletion(leafCobra("tokens [flags] [<pattern>]",
-			"Token usage + cache-aware cost by project, session (task), and model (see `cost` for the per-project dollar rollup).",
+			"Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.",
 			func(fs *pflag.FlagSet) {
 				fs.String("period", "", "Lookback period (e.g. 7d, 30d, 168h). Empty = all time.")
 				fs.Bool("by-session", false, "Break down by session (task); the default for a single project.")

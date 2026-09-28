@@ -509,6 +509,9 @@ struct HomeFleetFixture {
         MonitorsWidgetRow(project: "API Server", url: "https://api.example.test/health", status: "up", latency_ms: 42)
     ], deploys: [MonitorsWidgetDeploy(ts: "2026-09-18T21:00:00Z", project: "API Server", version: "v1.4", ok: true, duration_s: 12.5)])
     var spend = SpendWidgetEnvelope(by_model: [SpendWidgetRow(model: "sonnet", turns: 24, est_cost_usd: 1.25)],
+        providers: [SpendProviderRow(identity: .init(provider: "codex", profile: "work"), runs: 3,
+                                     cost: .init(evidence: "reported", usd: 0.42,
+                                                 reportedRuns: 2, unknownRuns: 1, partial: true))],
         by_role: [SpendWidgetRow(role: "worker", turns: 18, est_cost_usd: 0.85)])
     var inbox: [InboxWidgetRow] = [
         InboxWidgetRow(kind: "approval", urgency: 100, project: "API Server", title: "Run focused tests",
