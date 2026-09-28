@@ -1113,29 +1113,28 @@ type matrixSessionIdentity struct {
 // inventory. Feedback flags are operator judgments, but project/provider
 // identity is observed data and must never be accepted on trust from argv.
 func matrixPairIdentity(from, to string) (matrixSessionIdentity, matrixSessionIdentity, error) {
-	configs, err := registry.Load()
+	g, _, _, err := loadCombinedSessionGraph(false)
 	if err != nil {
 		return matrixSessionIdentity{}, matrixSessionIdentity{}, err
 	}
-	var data []sessiongraph.SessionData
-	for _, cfg := range configs {
-		projectData, _, _, _ := gatherSessionData(cfg)
-		data = append(data, projectData...)
-	}
-	return resolveMatrixPairIdentity(data, from, to)
+	return resolveMatrixPairIdentity(g.Nodes, from, to)
 }
 
-func resolveMatrixPairIdentity(data []sessiongraph.SessionData, from, to string) (matrixSessionIdentity, matrixSessionIdentity, error) {
+func resolveMatrixPairIdentity(nodes []sessiongraph.Node, from, to string) (matrixSessionIdentity, matrixSessionIdentity, error) {
 	if from == "" || to == "" || from == to {
 		return matrixSessionIdentity{}, matrixSessionIdentity{}, errors.New("matrix feedback needs two distinct session ids")
 	}
 	candidates := map[string]map[matrixSessionIdentity]bool{from: {}, to: {}}
-	for _, item := range data {
-		set, wanted := candidates[item.ID]
-		if !wanted || item.Project == "" || item.Source == "" {
+	for _, node := range nodes {
+		if node.Project == "" || node.Source == "" {
 			continue
 		}
-		set[matrixSessionIdentity{Project: item.Project, Provider: item.Source}] = true
+		identity := matrixSessionIdentity{Project: node.Project, Provider: node.Source}
+		for _, id := range []string{node.ID, node.ProviderSessionID()} {
+			if set, wanted := candidates[id]; wanted {
+				set[identity] = true
+			}
+		}
 	}
 	resolve := func(id string) (matrixSessionIdentity, error) {
 		set := candidates[id]
