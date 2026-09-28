@@ -127,10 +127,12 @@ provider/Profile/session identity and the three fidelity grades; explicit
 Replay limits render every degraded or unavailable area. A receipt row is only
 a join request: when its archive session cannot be opened, Replay emits no
 transcript events and records the failed source. The native Replay decoder is
-forward-compatible with this envelope and already renders the projected events
-and limits, but it does not yet expose the full fidelity report as a dedicated
-inspector. A native Trace surface also remains, so this slice does not promote
-the provider-parity capability rows or close Task 3.
+the only native event model: it renders the projected prompt, assistant, tool,
+and observed-result events while its bounded Transcript Trace inspector consumes
+the same envelope's provider/Profile/session identity, message/tool/result
+fidelity, gaps, and lookup limits. Archive failures render `TRACE UNAVAILABLE`
+without converting receipt metadata into transcript evidence. This closes the
+Trace/Replay presentation slice without adding a parallel transcript model.
 
 Causal record: the trigger was Replay's Claude-only archive reader and its
 implicit successful result for some unpaired tool calls. Four-provider fixtures
@@ -139,9 +141,10 @@ was selecting through provider-specific paths and representing absence too
 optimistically. The shared exact-owner loader now binds every archive lookup to
 the persisted provider/Profile/session tuple, projects only opened transcript
 evidence, and emits explicit message/tool/result fidelity limits. Focused and
-full Go tests, race, vet, native/Linux builds, and the native additive-decoder
-test establish the reader and compatibility claims; dedicated native fidelity
-inspection remains unimplemented and is not claimed.
+full Go tests, race, vet, native/Linux builds, six native decoder and bounded-
+inspector tests, and the inspected 1040-by-680 Replay snapshot establish the
+reader, compatibility, and presentation claims. The remaining Mission work
+starts with provider-neutral Stats/tokens/cost; it does not reopen Trace/Replay.
 
 1. Normalize Trace and Replay common events, with provider-specific tool/result
    fidelity and explicit gaps.
