@@ -1,7 +1,7 @@
 {
   "name": "Commandem",
   "short_name": "Commandem",
-  "description": "Mission control for running coding agents across many repos.",
+  "description": "A local-first command center for planning, dispatching, monitoring, and verifying coding agents.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
