@@ -9380,7 +9380,7 @@ unit_kind = "task"
   id = "m-46b2e9f5"
   design = "docs/design-606-matrix-batch-labeling.md"
   title = "Make Matrix labeling batchable and cross-provider coverage reachable"
-  status = "now"
+  status = "done"
   note = "Trigger: the owner asked to answer all five Matrix judgments at once. Evidence: the shipped sheet advances one pair per write, and the 234-node live graph had only three cross-provider similarity edges, making the 30-label cross-provider promotion gate unreachable. Mechanism: graph-edge admission and human-review sampling shared one threshold even though review must include informative negative examples. Change target: retain measured below-threshold cross-provider candidates outside the graph, expose a five-row Related/Unrelated/Skip sheet, and save only server-rebound judgments in one atomic batch. No review candidate becomes a retrieval edge or activates a learned model."
   issue = 0
   priority = 1
@@ -9388,13 +9388,21 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Retain a non-serialized measured cross-provider review pool without creating graph edges"
+    done = true
 
   [[mission.task]]
     title = "Validate server-derived candidate features and write each label batch atomically"
+    done = true
 
   [[mission.task]]
     title = "Ship the five-row Related, Unrelated, or Skip sheet with a cross-provider filter"
+    done = true
 
   [[mission.task]]
     title = "Verify the live queue, focused contracts, full suites, and visual snapshot"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-27 closed in 5a7860a7. Trigger/evidence: five owner judgments required five UI/write round trips, while the live 234-node Matrix exposed only three cross-provider similar edges and could never reach its 30-label coverage gate. Mechanism: human-review sampling incorrectly inherited retrieval edge admission. Change: retain meaningful measured below-threshold cross-provider pairs in a non-serialized review-only pool; disclose candidate source; add a cross-provider queue filter; rebind IDs to current server-derived features; validate and publish 1-40 judgments under one lock and atomic replacement; and replace the one-card sheet with five Related/Unrelated/Skip rows and one Save. Effect: the live read-only queue returns five cross-provider candidates without adding edges or changing the 10-label corpus; Skip advances locally and remains non-training/non-durable. Verification: full Go/e2e, vet, build, secret, roadmap, and workbench gates pass; the complete 1,777-test Swift gate passes with 32 intentional skips; all 177 visual snapshots rendered and the 820x720 Matrix sheet was inspected for clipping and legibility. Confidence: high for batching, atomicity, and gate reachability; candidate quality remains unmeasured and no learned model is active."
+    at = "2026-09-28T00:57:09Z"
 # <<< commandem roadmap <<<
