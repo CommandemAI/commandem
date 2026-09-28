@@ -4,8 +4,8 @@ mission_id: m-8b34bb13
 
 # Provider parity: one history, intelligence, privacy, and continuity layer
 
-Status: executable design; Slice 1 and the bounded History portion of Slice 2
-are implemented by the first provider-parity change.
+Status: executable design; Slice 1, the bounded History portion of Slice 2, and
+the provider-neutral Trace normalization foundation are implemented.
 
 ## Causal chain
 
@@ -110,6 +110,14 @@ invalidates all four provider caches. An empty successful inventory and a
 failed inventory have different copy.
 
 ## Remaining slices
+
+The Trace foundation is `internal/providertrace`. It normalizes common user and
+assistant events for all four provider identities and carries independent
+message, tool, and result fidelity plus explicit gaps. Claude's richer parser
+now records whether a tool result was actually observed, so a missing result
+cannot be serialized as a successful one. CLI/UI routing and Replay projection
+still remain in the first slice below; the foundation alone does not promote
+the provider-parity capability rows.
 
 1. Normalize Trace and Replay common events, with provider-specific tool/result
    fidelity and explicit gaps.

@@ -30,15 +30,16 @@ const maxEvents = 50000
 
 // Event is one entry in the timeline: a prompt you sent or a tool the agent ran.
 type Event struct {
-	Seq     int           `json:"seq"`
-	TS      time.Time     `json:"ts,omitempty"`
-	Role    string        `json:"role"`             // "user" | "assistant"
-	Kind    string        `json:"kind"`             // "prompt" | "assistant" | "tool"
-	Tool    string        `json:"tool,omitempty"`   // tool name when Kind=="tool"
-	Detail  string        `json:"detail,omitempty"` // prompt head, or the tool's key arg
-	IsError bool          `json:"is_error,omitempty"`
-	Dur     time.Duration `json:"-"`                // call -> result latency (tool events)
-	DurMS   int64         `json:"dur_ms,omitempty"` // same, JSON-friendly
+	Seq            int           `json:"seq"`
+	TS             time.Time     `json:"ts,omitempty"`
+	Role           string        `json:"role"`             // "user" | "assistant"
+	Kind           string        `json:"kind"`             // "prompt" | "assistant" | "tool"
+	Tool           string        `json:"tool,omitempty"`   // tool name when Kind=="tool"
+	Detail         string        `json:"detail,omitempty"` // prompt head, or the tool's key arg
+	ResultObserved bool          `json:"result_observed,omitempty"`
+	IsError        bool          `json:"is_error,omitempty"`
+	Dur            time.Duration `json:"-"`                // call -> result latency (tool events)
+	DurMS          int64         `json:"dur_ms,omitempty"` // same, JSON-friendly
 }
 
 // Trace is a parsed session: its events plus exact aggregate counts.
@@ -158,6 +159,7 @@ func parseReader(r io.Reader, id string) (Trace, error) {
 				if !ok || idx >= len(tr.Events) {
 					continue
 				}
+				tr.Events[idx].ResultObserved = true
 				if b.IsError {
 					tr.Events[idx].IsError = true
 					tr.Errors++
