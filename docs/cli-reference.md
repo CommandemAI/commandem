@@ -46,15 +46,23 @@ Full-text search across every project's Claude conversation transcripts (vs `sea
 | `--since` | Only sessions active within this window (Go duration, e.g. 168h). |
 | `--tag` | Restrict to projects with this tag. |
 
-### `commandem comment [<event-id> <text...>]`
+### `commandem comment [thread <project>|<event-id> <text...>]`
 
-Comment on an activity-feed event (LOCAL note; not a GitHub PR comment -- see `pr --comment`). Event ids come from `activity --json`.
+Comment on a durable local target thread, or on a legacy activity-feed event.
 
 | flag | meaning |
 |---|---|
+| `--add` | With `thread`: add a local comment with this body. |
+| `--body` | Replacement body for `thread --edit`. |
+| `--campaign-id` | With `thread`: target a durable c-xxxxxxxx Campaign id. |
+| `--delete` | With `thread`: tombstone this stable local comment id. |
+| `--edit` | With `thread`: edit this stable local comment id; requires --body. |
+| `--ensure` | With `thread`: create the empty canonical thread if absent. |
 | `--json` | Emit machine-readable JSON. |
 | `-n, --limit` | With --list: max comments to show. |
 | `--list` | List recent comments across the feed instead of adding one. |
+| `--mission-id` | With `thread`: target a durable m-xxxxxxxx Mission id. |
+| `--reply-to` | With `thread --add`: stable parent comment id. |
 
 ### `commandem complexity [--json] <task text...>`
 
@@ -209,12 +217,14 @@ Tail the most recent log file for a project.
 
 ### `commandem metrics`
 
-Report local, content-free lifecycle coverage for interactive product paths.
+Report local, content-free lifecycle coverage or read-only Plan/Week outcomes.
 
 | flag | meaning |
 |---|---|
 | `--family` | Limit coverage to approval, app, chat, mobile, notification, planning, suggestion, or voice. |
 | `--json` | Emit the versioned interaction-evidence report. |
+| `--planning` | Derive read-only Plan/Week outcomes for one project from committed roadmap history. |
+| `--week` | With --planning: ISO week YYYY-Www (default current week). |
 
 ### `commandem monitor [pattern]`
 
