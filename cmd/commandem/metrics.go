@@ -10,6 +10,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/interactionevents"
+	"github.com/Scarcrux/commandem/internal/planningoutcomes"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -27,6 +28,15 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 	family, _ := cmd.Flags().GetString("family")
+	planningProject, _ := cmd.Flags().GetString("planning")
+	week, _ := cmd.Flags().GetString("week")
+	if planningProject != "" {
+		if family != "" {
+			fmt.Fprintln(os.Stderr, "commandem: --planning and --family are mutually exclusive")
+			return 2
+		}
+		return cmdPlanningOutcomes(planningProject, week, flagBool(cmd, "json"))
+	}
 	if family != "" {
 		known := false
 		for _, candidate := range interactionevents.Families {
@@ -70,4 +80,58 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			a.TimeoutRate*100, a.ActionClassRecurrenceRate*100, a.DroppedEvents)
 	}
 	return 0
+}
+
+func cmdPlanningOutcomes(projectPattern, week string, asJSON bool) int {
+	cfg, code := resolveConfig(projectPattern)
+	if cfg == nil {
+		return code
+	}
+	if strings.TrimSpace(week) == "" {
+		week = isoWeekID(time.Now())
+	}
+	start, end, err := planningoutcomes.WeekBoundsIn(week, time.Local)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: metrics:", err)
+		return 2
+	}
+	snapshots, err := planningoutcomes.LoadGitHistory(cfg.WorkingDir, start, end)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: metrics: roadmap history unavailable:", err)
+		return 1
+	}
+	weekState, err := loadWeekState(week)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: metrics: Week state unavailable:", err)
+		return 1
+	}
+	commitments := make([]planningoutcomes.Commitment, 0, len(weekState.Committed))
+	for _, item := range weekState.Committed {
+		if item.Project == cfg.Name {
+			commitments = append(commitments, planningoutcomes.Commitment{Ref: item.Ref, RolledFrom: item.RolledFrom})
+		}
+	}
+	report := planningoutcomes.Project(cfg.Name, week, start, end, snapshots, commitments)
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(map[string]any{"planning_outcomes": report}); err != nil {
+			return 1
+		}
+		return 0
+	}
+	fmt.Printf("Plan & Week outcomes · %s · %s\n", report.Project, report.Week)
+	fmt.Printf("  current commitments %d · started %d · done %d · carryover %d · reprioritized %d\n", report.Counts.CommittedCurrent, report.Counts.Started, report.Counts.Done, report.Counts.Carryover, report.Counts.Reprioritized)
+	fmt.Printf("  evidence: %d committed roadmap snapshots; local only, no content upload\n", report.Snapshots)
+	keys := []string{"committed", "started", "done", "carryover", "reprioritization", "blocked", "elapsed"}
+	for _, key := range keys {
+		item := report.Availability[key]
+		fmt.Printf("  %-16s %s — %s\n", key, item.Status, item.Reason)
+	}
+	return 0
+}
+
+func flagBool(cmd *cobra.Command, name string) bool {
+	value, _ := cmd.Flags().GetBool(name)
+	return value
 }

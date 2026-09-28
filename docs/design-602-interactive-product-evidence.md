@@ -214,6 +214,32 @@ and done. Measure system usefulness at aggregate level, not individual worker
 productivity. Add mutation events only after a named product decision cannot be
 answered from the durable roadmap history.
 
+#### Implemented read-only projection (2026-09-27)
+
+`commandem metrics --planning <project> [--week YYYY-Www] [--json]` reads two
+existing local sources and writes nothing:
+
+- committed `commandem.toml` versions provide stable Mission-id transitions
+  into `now` and `done`, plus priority-field changes; and
+- the mode-0600 `weeks/<ISO-week>.json` snapshot provides current commitments
+  and explicit `rolled_from` carryover.
+
+The projector includes the last pre-week roadmap snapshot as a baseline, ignores
+uncommitted working-tree bytes, excludes historical Missions without durable
+ids, and emits only Mission ids—not titles, Notes, comments, task text, commit
+messages, authors, paths, or diffs. It does not upload content or rank workers,
+agents, providers, or projects.
+
+Availability is part of the result rather than a footnote. Started, done, and
+reprioritization are available only when both a baseline and in-window committed
+snapshot exist; id-less historical rows make them partial. Commitment is partial
+because an uncommit overwrites the Week snapshot, so only current durable
+commitments—not every commitment action—are reconstructable. Carryover is
+available from explicit `rolled_from`. Blocked and elapsed are unavailable:
+dependencies and ask states do not prove a blocked interval, and roadmap history
+contains no work-start/work-stop clock. No new mutation journal is justified by
+this slice.
+
 ## Privacy and integrity contract
 
 - Local only by default. No vendor telemetry endpoint and no silent upload.

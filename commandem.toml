@@ -9276,6 +9276,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Derive a minimal Plan and Week outcomes report from durable roadmap history before adding new writes"
+    done = true
 
   [[mission.task]]
     title = "Project interaction evidence into Replay and redacted diagnostic export; pass privacy, corruption, retention, and volume gates"
@@ -9303,6 +9304,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Task 3 live closure evidence after relaunch: commandem metrics --family chat --json reports chat observed with 209 unique events across 141 lifecycles, stages eligible, held, history, and provider_ready, producer macos_app, with 0 duplicate and 0 invalid rows. This proves the installed producer is writing the shared journal and the Go reader projects it. It does not yet claim submitted-to-first-output or completion latency coverage because those stages have not appeared in the sampled live corpus; the coverage report exposes that absence rather than inferring it."
     at = "2026-09-27T20:10:21Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 Task 5 complete (read-only Plan/Week outcomes): trigger: the Week/Plan surface needed outcomes before inventing a new analytics event stream. Evidence: committed commandem.toml history plus the existing local Week state reconstruct stable-id status/priority transitions and current/rolled commitments, but do not reconstruct removed commitments, blocked intervals, or elapsed work clocks. Mechanism/change: added a schema-versioned pure projection and commandem metrics --planning PROJECT [--week YYYY-Www] that reads committed Git snapshots and local Week state only, honors the operator local ISO-week boundary, emits Mission ids rather than titles/content, performs no writes/uploads, and makes each unsupported metric explicitly partial/unavailable; no worker ranking. Effect: a live 2026-W39 report over Commandem reconstructed 305 committed snapshots and reported 21 starts/44 completions with unavailable facts named. Confidence: focused adversarial Git/dirty-tree/timezone tests plus go test -race ./..., go test ./..., make e2e, go vet ./..., native build, and linux/amd64 build all passed."
+    at = "2026-09-28T03:17:40Z"
+
+  [[mission.comment]]
+    text = "2026-09-27 gate note for Task 5: one go test -race ./... attempt run concurrently with go test ./... hit internal/agents TestNativeAPIProviderToolLoopsUseSharedApprovalBoundary during TempDir cleanup (directory not empty); no planningoutcomes assertion failed. The convicted test then passed alone under -race, followed by a full standalone go test -race ./... pass. This is recorded as an unrelated concurrency-sensitive test observation, not evidence against the outcomes projector."
+    at = "2026-09-28T03:19:50Z"
 
 [[mission]]
   id = "m-3049b987"
