@@ -69,3 +69,27 @@ func TestEvaluateProjectBlocksCredentialAndWeakPosture(t *testing.T) {
 		t.Fatalf("declared category: %+v", declared)
 	}
 }
+
+func TestPrivacyModesFailClosedAndStrictStrengthensDecision(t *testing.T) {
+	if mode, err := ParseMode(""); err != nil || mode != ModeStandard {
+		t.Fatalf("empty mode = %q, %v", mode, err)
+	}
+	if _, err := ParseMode("optimistic"); err == nil {
+		t.Fatal("unknown privacy mode accepted")
+	}
+	decision := Decision{
+		Decision: DecisionAllow, Classification: ClassificationInternal,
+		ObservedPosture: StatusTrainingEligible, RequiredPosture: StatusUnknown,
+	}
+	strict, err := ApplyMode(decision, ModeStrict)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strict.Decision != DecisionBlock || strict.RequiredPosture != StatusAttestedNoTraining {
+		t.Fatalf("strict decision = %+v", strict)
+	}
+	incognito, err := ApplyMode(decision, ModeIncognito)
+	if err != nil || incognito != decision {
+		t.Fatalf("Incognito changed provider decision: %+v, %v", incognito, err)
+	}
+}

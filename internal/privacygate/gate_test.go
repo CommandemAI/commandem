@@ -98,6 +98,12 @@ func TestStrictPrivacyRequiresNoTrainingOrLocalPosture(t *testing.T) {
 	}
 }
 
+func TestUnknownPrivacyModeFailsClosedBeforeLaunch(t *testing.T) {
+	if _, err := Decide(Request{Provider: "local", PrivacyMode: "optimistic"}); err == nil || !strings.Contains(err.Error(), "invalid privacy mode") {
+		t.Fatalf("unknown privacy mode accepted: %v", err)
+	}
+}
+
 // 2026-09-24 mission 559: an unattended run's own APPROVED PLAN text quoted
 // this repo's commit-trailer convention ("Co-Authored-By: ... <noreply@
 // anthropic.com>"), and the local scan flagged that address as personal
