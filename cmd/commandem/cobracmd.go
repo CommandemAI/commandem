@@ -279,10 +279,14 @@ func subcommands() []*cobra.Command {
 				fs.String("kind", "note", "Message kind: note|handoff|status.")
 				fs.String("from", "", "Sender project (default: the project the cwd is in, else you).")
 			}, cmdTell)),
-		leafCobra("sync", "One-way push of current status to a sink (notion, linear). --dry-run.",
+		leafCobra("sync", "Sync status to notion/linear, or inspect and preflight provider-neutral planning sync.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
 				fs.String("api-key-file", "", "Path to API key file (linear target).")
+				fs.Bool("json", false, "Emit a versioned machine-readable JSON object.")
+				fs.String("preview", "", "With planning: build a deterministic projection from a request JSON file (`-` reads stdin).")
+				fs.String("prepare-apply", "", "With planning: verify approval and prepare apply (`-` reads stdin); no provider I/O.")
+				fs.String("prepare-pull", "", "With planning: validate and prepare pull (`-` reads stdin); no provider I/O.")
 			}, cmdSync),
 		leafCobra("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
 			func(fs *pflag.FlagSet) {

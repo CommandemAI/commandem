@@ -30,6 +30,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 )
 
@@ -147,6 +148,38 @@ func (c *cli) gitRepo(name string) string {
 		c.t.Fatalf("add %s exited %d: %s", name, code, stderr)
 	}
 	return dir
+}
+
+func TestPlanningSyncContract(t *testing.T) {
+	c := newCLI(t)
+	out, stderr, code := c.run("sync", "planning", "--json")
+	if code != 0 {
+		t.Fatalf("sync planning exit %d: %s", code, stderr)
+	}
+	if stderr != "" {
+		t.Fatalf("sync planning wrote stderr on success: %s", stderr)
+	}
+	var response struct {
+		SchemaVersion int                          `json:"schema_version"`
+		Action        planningsync.SurfaceAction   `json:"action"`
+		PlanningSync  planningsync.SurfaceSnapshot `json:"planning_sync"`
+	}
+	if err := json.Unmarshal([]byte(out), &response); err != nil {
+		t.Fatalf("decode sync planning JSON: %v\n%s", err, out)
+	}
+	if response.SchemaVersion != planningsync.SurfaceSchemaVersion || response.PlanningSync.Capability != "planning_sync" {
+		t.Fatalf("unexpected planning-sync identity: %#v", response)
+	}
+	if response.PlanningSync.Bindings == nil || response.PlanningSync.Health == nil || response.PlanningSync.Conflicts == nil || response.PlanningSync.Receipts == nil {
+		t.Fatalf("empty runtime collections decoded as nil: %#v", response.PlanningSync)
+	}
+	available := map[planningsync.SurfaceAction]bool{}
+	for _, item := range response.PlanningSync.Availability {
+		available[item.Action] = item.Available
+	}
+	if !available[planningsync.SurfacePreview] || available[planningsync.SurfaceApply] || available[planningsync.SurfacePull] {
+		t.Fatalf("pure contract overstated runtime availability: %#v", available)
+	}
 }
 
 func TestPrivacyScanUsesCurrentManifestAndDoesNotLeakMatches(t *testing.T) {

@@ -172,7 +172,7 @@ Channels & servers:
   pair                   Pair a phone with the web surface: print a QR + one-time code that mints a per-device revocable token.
   plugins                List installed plugins, or browse/install/publish community plugins via a registry.
   slack                  Post attention-bucket changes to Slack via Incoming Webhook.
-  sync                   One-way push of current status to a sink (notion, linear). --dry-run.
+  sync                   Sync status to notion/linear, or inspect and preflight provider-neutral planning sync.
   sync-state             Sync commandem state across machines via iCloud Drive.
   triggers               Declarative reactions to attention events (notify/slack/enqueue; dry-run unless --watch).
   web                    Serve a mobile-responsive web dashboard for project status and dispatch.

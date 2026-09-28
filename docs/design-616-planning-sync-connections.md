@@ -319,6 +319,28 @@ capability/type. Conflicts show local value, remote value, base revision,
 mapping version, proposed resolutions, and the consequence of each choice.
 Receipts link to Replay and exact provider operations without storing secrets.
 
+### Provider-neutral command and wire contract
+
+`commandem sync planning --json` is the versioned consumer boundary for CLI,
+desktop, web, and mobile. Its snapshot uses non-null arrays for bindings,
+previews, operations, health, conflicts, and receipts, and carries an explicit
+availability record for every operation. The first pure slice exposes:
+
+- `--preview <file|->`, which validates a schema-versioned source, binding,
+  capability descriptor, and operation and emits the deterministic projection;
+- `--prepare-apply <file|->`, which recomputes and verifies a separately
+  supplied approval digest before emitting an immutable prepared operation;
+- `--prepare-pull <file|->`, which validates the binding, inbound direction,
+  mapping version, and resolved Profile before emitting a prepared operation.
+
+These are bounded JSON preflights, not a temporary synchronization engine.
+They make no provider request and persist no binding, queue item, conflict, or
+receipt. Until Mission 609's shared Connections store and runtime are attached,
+the contract reports bindings, apply, pull, health, conflicts, and receipts as
+unavailable with a reason; apply and pull are preflight-only. This prevents the
+CLI or a UI decoder from turning a green pure projection into a false live-sync
+claim, and gives the later runtime one stable provider-neutral seam to fill.
+
 ### Search, Matrix, and context
 
 Permitted synchronized planning objects are indexed with local and remote
