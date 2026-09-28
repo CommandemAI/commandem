@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Verify the built static site before deployment.
+
+This is intentionally dependency-free. It proves the build contains the
+release-facing pages and assets, catches local broken links, and protects the
+current product vocabulary from regressing to the retired IA.
+"""
+
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import urlparse
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+DIST = ROOT / "dist"
+REQUIRED = {
+    "index.html", "gallery.html", "playground.html", "storefront.html",
+    "privacy.html", "security.html", "404.html", "_redirects", "_headers",
+    "sitemap.xml", "robots.txt", "manifest.webmanifest",
+}
+
+
+class References(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.refs = []
+
+    def handle_starttag(self, tag, attrs):
+        values = dict(attrs)
+        for key in ("href", "src"):
+            if key in values:
+                self.refs.append(values[key])
+        if "srcset" in values:
+            self.refs.extend(item.strip().split()[0]
+                             for item in values["srcset"].split(","))
+
+
+def local_target(page: Path, ref: str):
+    parsed = urlparse(ref)
+    if parsed.scheme or parsed.netloc or ref.startswith(("#", "mailto:")):
+        return None
+    clean = parsed.path
+    if not clean:
+        return None
+    if clean.startswith("/"):
+        clean = clean[1:]
+        base = DIST
+    else:
+        base = page.parent
+    target = (base / clean).resolve()
+    if clean.endswith("/"):
+        target /= "index.html"
+    return target
+
+
+def main():
+    errors = []
+    missing = sorted(REQUIRED - {p.name for p in DIST.iterdir()}) if DIST.is_dir() else sorted(REQUIRED)
+    if missing:
+        errors.append("missing build outputs: " + ", ".join(missing))
+
+    for page in sorted(DIST.glob("*.html")):
+        parser = References()
+        parser.feed(page.read_text())
+        for ref in parser.refs:
+            target = local_target(page, ref)
+            if target is not None and not target.exists():
+                errors.append(f"{page.name}: broken local reference {ref}")
+
+    homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
+    required_copy = ["Command + proof", "Plan", "Monitor", "Experiments", "Replay", "Profiles + privacy"]
+    for phrase in required_copy:
+        if phrase not in homepage:
+            errors.append(f"homepage missing current product language: {phrase}")
+    for retired in ("Session graph", "No hosted backend, no telemetry", "Commandem never sees your code"):
+        if retired in homepage:
+            errors.append(f"homepage contains retired or overbroad claim: {retired}")
+    if 'rel="canonical"' not in homepage:
+        errors.append("homepage has no canonical URL")
+    redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
+    if "/*            /404.html          404" not in redirects:
+        errors.append("unknown routes do not have an explicit 404 contract")
+    headers = (DIST / "_headers").read_text() if (DIST / "_headers").is_file() else ""
+    for header in ("Content-Security-Policy", "Strict-Transport-Security", "Permissions-Policy"):
+        if header not in headers:
+            errors.append(f"deployment headers missing {header}")
+
+    if errors:
+        print("site verification failed:", file=sys.stderr)
+        for error in errors:
+            print("- " + error, file=sys.stderr)
+        return 1
+    print(f"site verification passed: {len(list(DIST.glob('*.html')))} pages, local references intact")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

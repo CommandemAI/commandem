@@ -1,3 +1,7 @@
-# Cloudflare Pages redirects. Explicit 301s for removed pages.
-# (The /playground 301 was removed 2026-09-11: the orchestration
-#  playground is a live page again -- gallery/playground.html.)
+# Cloudflare Pages routes. Keep unknown paths honest: they are 404s, not the homepage.
+/gallery      /gallery.html      200
+/playground   /playground.html   200
+/storefront   /storefront.html   200
+/privacy      /privacy.html      200
+/security     /security.html     200
+/*            /404.html          404
