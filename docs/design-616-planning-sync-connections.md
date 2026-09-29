@@ -515,6 +515,63 @@ rather than attributing private repository evidence to an arbitrary requested
 Profile. Per-Profile credential routing remains a later Connections slice; this
 read seam does not silently claim that it switched `gh` accounts.
 
+#### Task 3 source-projection audit and first slice
+
+Trigger: the shared Planning preview accepted a provider-neutral
+`PlanningObject`, but every executable fixture constructed that object by hand.
+A real roadmap Mission therefore could not reach the common preview even though
+the bespoke GitHub bridge continued to write a narrower subset directly.
+
+Evidence from the shipped paths:
+
+| Authored Mission state | Bespoke GitHub issue/checklist bridge | Shared Planning state before this slice |
+|---|---|---|
+| title, status, due | issue title, status footer, close state, and sync fingerprint | canonical fields existed, but no Mission source adapter populated them |
+| tasks | managed issue-body checklist with pending/done/ask/skip markers | Task kind existed, but `MissionTask` had no durable id |
+| note/description | deliberately not reconciled | field existed, but only hand-built fixtures populated it |
+| planned start/end, priority, estimate, design | not reconciled | fields existed, but only hand-built fixtures populated them |
+| dependencies | not reconciled | typed relations existed, but only hand-built fixtures populated them |
+| Campaign parent | not reconciled | parent existed, but no title-to-durable-Campaign resolution path populated it |
+| linked GitHub Issue | repository-local number plus `sync_hash`/`synced_at` | the reviewed `githublegacy` binding migration preserved it; the common projection preview did not surface the per-object remote id |
+
+Mechanism: the canonical schema and the roadmap schema had no conversion
+boundary. Reusing the old GitHub fingerprint would also have been incorrect:
+that fingerprint intentionally excludes note, planning dates, priority,
+estimate, design, and dependencies. Converting a Mission's display number or a
+task's title/position into an object id would make insert, reorder, or rename
+silently retarget remote state.
+
+Change: `internal/planningsync/roadmapsource` now creates an immutable Mission
+source revision from its durable `m-xxxxxxxx` identity; title, note, status,
+due, planned dates, priority, estimate, and design; an exactly resolved durable
+Campaign parent; and sorted typed dependency relations. Its content revision is
+canonical and independent of map insertion or dependency order. Deferred task
+titles/order/states participate in that revision without appearing in omission
+metadata, so a reviewed preview becomes stale when its hidden checklist changes.
+It refuses a
+missing Mission id, `Project#N` dependency, missing/ambiguous Campaign, duplicate
+dependency, and self-dependency. Authored tasks and an existing Issue link are
+returned as content-free named omissions: tasks need real durable identities,
+while the Issue stays owned by the repository-scoped reviewed binding migration.
+The existing GitHub reconciler and its app-wins fingerprint are unchanged.
+
+Effect and evidence: deterministic tests project all representable fields into
+the ordinary provider-neutral preview with no losses, retain source identity and
+revision, sort dependency relations, round-trip the source envelope through
+JSON, bind a deferred task-state change into a new source revision, disclose
+task/remote-binding omissions without task text or Issue number,
+and prove that neither a 1-based Mission position nor `Project#N` can become a
+durable common identity. This is an additive source seam; it performs no provider
+request and makes no roadmap write.
+
+Confidence and remaining Task 3 work: high for the pure Mission field and
+dependency projection. Task 3 remains partial. Roadmap tasks still need durable
+ids and a reviewed managed-block/child-object mapping; the common review surface
+still needs the migrated per-object remote identity; and the live GitHub adapter
+must consume this source through discovered write capabilities before the
+bespoke issue/checklist path can be retired. No claim is made about GitHub write
+parity or a live remote round trip.
+
 Campaign mapping is an explicit choice among Local only, one discovered
 Milestone, or one discovered linked Project. The choice binds the Campaign id,
 remote kind/id, account/Profile, repository, private posture, capability
