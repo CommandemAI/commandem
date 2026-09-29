@@ -22,13 +22,10 @@ type ApplyOptions struct {
 	Credential collabsync.CredentialReference `json:"credential"`
 }
 
-// RemoteObjectState retains the exact legacy issue identity independently of
-// the future field projection selected by the GitHub adapter.
-type RemoteObjectState struct {
-	Source     planningsync.ObjectRef `json:"source"`
-	RemoteKind string                 `json:"remote_kind"`
-	RemoteID   string                 `json:"remote_id"`
-}
+// RemoteObjectState remains as a source-compatible name for callers of the
+// migration package. The durable shape is now part of the common Planning
+// binding so every review surface can display and digest the exact target.
+type RemoteObjectState = planningsync.RemoteObjectRef
 
 // LegacyState is the lossless migration payload. CurrentLocalRevision is the
 // Mission fingerprint and therefore includes authored task markers as well as
@@ -46,8 +43,7 @@ type LegacyState struct {
 // legacy reconciliation stamps as capability-owned extensions.
 type StoredContract struct {
 	planningsync.Binding
-	RemoteObject RemoteObjectState `json:"remote_object"`
-	Legacy       LegacyState       `json:"legacy"`
+	Legacy LegacyState `json:"legacy"`
 }
 
 type ApplyReport struct {
@@ -80,6 +76,9 @@ func ExistingBindings(bindings []collabsync.CapabilityBinding, project, reposito
 			return nil, fmt.Errorf("existing GitHub planning binding %q has inconsistent envelope identity", binding.ID)
 		}
 		remote := contract.RemoteObject
+		if remote == nil {
+			return nil, fmt.Errorf("existing GitHub planning binding %q has no reviewable legacy object identity", binding.ID)
+		}
 		if remote.Source.Project != binding.LocalProject || remote.Source.Kind != planningsync.KindMission || strings.TrimSpace(remote.Source.ID) == "" || remote.RemoteKind != RemoteKindIssue || strings.TrimSpace(remote.RemoteID) == "" {
 			return nil, fmt.Errorf("existing GitHub planning binding %q has no reviewable legacy object identity", binding.ID)
 		}
@@ -185,7 +184,8 @@ func storedBinding(plan Plan, seed Seed, options ApplyOptions) (collabsync.Capab
 	binding := planningsync.Binding{
 		ID: seed.BindingID, Connection: options.Connection, LocalProject: plan.Project,
 		RemoteContainer: plan.RemoteContainer, Direction: planningsync.DirectionBidirectional,
-		Authority: planningsync.AuthorityLocalPrimary,
+		Authority:    planningsync.AuthorityLocalPrimary,
+		RemoteObject: &planningsync.RemoteObjectRef{Source: seed.Source, RemoteKind: seed.RemoteKind, RemoteID: seed.RemoteID},
 		Mapping: planningsync.MappingProfile{Version: MappingVersion, Kinds: map[planningsync.ObjectKind]planningsync.KindMapping{
 			planningsync.KindMission: {RemoteKind: RemoteKindIssue, ProjectionMode: planningsync.ProjectionObject},
 		}},
@@ -194,9 +194,8 @@ func storedBinding(plan Plan, seed Seed, options ApplyOptions) (collabsync.Capab
 		return collabsync.CapabilityBinding{}, err
 	}
 	contract, err := json.Marshal(StoredContract{
-		Binding:      binding,
-		RemoteObject: RemoteObjectState{Source: seed.Source, RemoteKind: seed.RemoteKind, RemoteID: seed.RemoteID},
-		Legacy:       LegacyState{SyncHash: seed.LegacySyncHash, SyncedAt: seed.LegacySyncedAt, CurrentLocalRevision: seed.CurrentLocalRevision, NeedsReconcile: seed.NeedsReconcile, ConflictPolicy: ConflictPolicy},
+		Binding: binding,
+		Legacy:  LegacyState{SyncHash: seed.LegacySyncHash, SyncedAt: seed.LegacySyncedAt, CurrentLocalRevision: seed.CurrentLocalRevision, NeedsReconcile: seed.NeedsReconcile, ConflictPolicy: ConflictPolicy},
 	})
 	if err != nil {
 		return collabsync.CapabilityBinding{}, err
@@ -219,7 +218,7 @@ func existingIdentities(bindings []collabsync.CapabilityBinding, plan Plan) (map
 			continue
 		}
 		var contract StoredContract
-		if err := json.Unmarshal(binding.Contract, &contract); err != nil || strings.TrimSpace(contract.RemoteObject.RemoteID) == "" {
+		if err := json.Unmarshal(binding.Contract, &contract); err != nil || contract.RemoteObject == nil || strings.TrimSpace(contract.RemoteObject.RemoteID) == "" {
 			return nil, nil, fmt.Errorf("existing GitHub planning binding %q has no reviewable legacy object identity", binding.ID)
 		}
 		if contract.ID != binding.ID || contract.LocalProject != binding.LocalProject || contract.RemoteContainer != binding.RemoteContainer || contract.Connection.Provider != binding.Provider || contract.Connection.Account != binding.Account || contract.Connection.Profile != binding.Profile {

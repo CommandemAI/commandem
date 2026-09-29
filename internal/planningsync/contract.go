@@ -124,6 +124,17 @@ type PlanningObject struct {
 	Relations []Relation       `json:"relations,omitempty"`
 }
 
+// RemoteObjectRef is an already-bound provider object. It is optional because
+// create previews do not have a remote identity yet. When present, Source is
+// the exact local object that owns the provider-scoped RemoteKind/RemoteID;
+// this prevents a repository-local issue number from being reused for another
+// Mission or silently applied to one of its Tasks.
+type RemoteObjectRef struct {
+	Source     ObjectRef `json:"source"`
+	RemoteKind string    `json:"remote_kind"`
+	RemoteID   string    `json:"remote_id"`
+}
+
 // ConnectionRef points at an already-authorized Connections account. It holds
 // no credentials.
 type ConnectionRef struct {
@@ -177,13 +188,14 @@ type MappingProfile struct {
 // Binding selects a connection, remote container, direction, authority, and
 // mapping. Operational cursor/revision state belongs to the shared sync store.
 type Binding struct {
-	ID              string         `json:"id"`
-	Connection      ConnectionRef  `json:"connection"`
-	LocalProject    string         `json:"local_project"`
-	RemoteContainer string         `json:"remote_container"`
-	Direction       Direction      `json:"direction"`
-	Authority       AuthorityMode  `json:"authority"`
-	Mapping         MappingProfile `json:"mapping"`
+	ID              string           `json:"id"`
+	Connection      ConnectionRef    `json:"connection"`
+	LocalProject    string           `json:"local_project"`
+	RemoteContainer string           `json:"remote_container"`
+	Direction       Direction        `json:"direction"`
+	Authority       AuthorityMode    `json:"authority"`
+	Mapping         MappingProfile   `json:"mapping"`
+	RemoteObject    *RemoteObjectRef `json:"remote_object,omitempty"`
 }
 
 // FieldWrite is one exact provider property write shown in the preview.
@@ -236,6 +248,7 @@ type Preview struct {
 	SourceRevision     string                `json:"source_revision"`
 	Operation          Operation             `json:"operation"`
 	RemoteKind         string                `json:"remote_kind"`
+	RemoteObject       *RemoteObjectRef      `json:"remote_object,omitempty"`
 	ProjectionMode     ProjectionMode        `json:"projection_mode"`
 	Container          *ObjectRef            `json:"container,omitempty"`
 	ContainerField     string                `json:"container_field,omitempty"`
@@ -302,6 +315,17 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 	if !containsOperation(capability.Operations, operation) {
 		return Preview{}, fmt.Errorf("operation %q is not advertised for %s as %q", operation, source.Ref.Kind, mapping.RemoteKind)
 	}
+	if binding.RemoteObject != nil {
+		if operation == OperationCreate {
+			return Preview{}, fmt.Errorf("binding %q already owns remote %s %q; create is refused", binding.ID, binding.RemoteObject.RemoteKind, binding.RemoteObject.RemoteID)
+		}
+		if binding.RemoteObject.Source != source.Ref {
+			return Preview{}, fmt.Errorf("binding %q remote object belongs to %s/%s, not source %s/%s", binding.ID, binding.RemoteObject.Source.Kind, binding.RemoteObject.Source.ID, source.Ref.Kind, source.Ref.ID)
+		}
+		if binding.RemoteObject.RemoteKind != mapping.RemoteKind {
+			return Preview{}, fmt.Errorf("binding %q remote object kind %q does not match mapped kind %q", binding.ID, binding.RemoteObject.RemoteKind, mapping.RemoteKind)
+		}
+	}
 
 	preview := Preview{
 		BindingID:          binding.ID,
@@ -310,6 +334,7 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 		SourceRevision:     source.Revision,
 		Operation:          operation,
 		RemoteKind:         mapping.RemoteKind,
+		RemoteObject:       cloneRemoteObject(binding.RemoteObject),
 		ProjectionMode:     mapping.ProjectionMode,
 		ContainerField:     mapping.ContainerField,
 		RemoteContainer:    binding.RemoteContainer,
@@ -484,6 +509,25 @@ func ValidateBinding(binding Binding) error {
 	if len(binding.Mapping.Kinds) == 0 {
 		return fmt.Errorf("mapping must contain at least one kind")
 	}
+	if binding.RemoteObject != nil {
+		remote := binding.RemoteObject
+		if strings.TrimSpace(remote.Source.Project) == "" || !validKind(remote.Source.Kind) || strings.TrimSpace(remote.Source.ID) == "" {
+			return fmt.Errorf("bound remote object requires a valid source identity")
+		}
+		if remote.Source.Project != binding.LocalProject {
+			return fmt.Errorf("bound remote object project %q does not match binding project %q", remote.Source.Project, binding.LocalProject)
+		}
+		if strings.TrimSpace(remote.RemoteKind) == "" || strings.TrimSpace(remote.RemoteID) == "" {
+			return fmt.Errorf("bound remote object kind and id are required")
+		}
+		mapping, ok := binding.Mapping.Kinds[remote.Source.Kind]
+		if !ok {
+			return fmt.Errorf("bound remote object source kind %q has no mapping", remote.Source.Kind)
+		}
+		if mapping.RemoteKind != remote.RemoteKind {
+			return fmt.Errorf("bound remote object kind %q does not match mapped kind %q", remote.RemoteKind, mapping.RemoteKind)
+		}
+	}
 	for kind, mapping := range binding.Mapping.Kinds {
 		if !validKind(kind) {
 			return fmt.Errorf("mapping contains invalid kind %q", kind)
@@ -540,6 +584,14 @@ func ValidateBinding(binding Binding) error {
 		}
 	}
 	return nil
+}
+
+func cloneRemoteObject(remote *RemoteObjectRef) *RemoteObjectRef {
+	if remote == nil {
+		return nil
+	}
+	copy := *remote
+	return &copy
 }
 
 // ValidateCapabilities refuses internally contradictory adapter descriptors

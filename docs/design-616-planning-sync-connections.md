@@ -661,6 +661,48 @@ in the common review, GitHub needs write-scoped capability evidence and a live
 private-repository round trip, and the bespoke checklist reconciler remains the
 only executable remote path until those gates pass.
 
+#### Task 3 migrated remote identity in common review
+
+Trigger: the lossless GitHub migration stored the repository-scoped Issue
+number and owning Mission in a provider extension, but the common Planning
+runtime decoded only the embedded `Binding`. A review could therefore show the
+repository, source Mission, fields, account, and Profile while omitting the
+exact existing Issue it would update.
+
+Evidence and mechanism: the bytes were not lost in storage. `StoredContract`
+retained `remote_object`, while unmarshalling the same JSON into the generic
+`Binding` ignored that provider-only field. `PreviewProjection`, privacy review,
+operation drafts, and runtime snapshots consequently had no target identity to
+display or digest. Allowing an adapter to recover the Issue after approval
+would let provider code retarget a reviewed operation without changing its
+approval proof.
+
+Change: `RemoteObjectRef` is now an optional part of the provider-neutral
+binding. It binds the full durable local source to an opaque remote kind/id
+inside the already-selected remote container. The migrated GitHub JSON shape is
+unchanged: prior `remote_object` bytes decode into the common field, and new
+migration writes use the same top-level key. Projection requires an update
+source to match that exact local owner and mapped remote kind, refuses `create`
+when a remote object is already owned, copies the identity into the preview and
+privacy review, and includes it in both digests. Prepared/queued operations and
+binding snapshots expose the same content-safe target. The existing
+`BindingRecord.remote_id` compatibility field is populated from it.
+
+Effect and evidence: an offline end-to-end fixture migrates Mission
+`m-1234abcd` to Issue `42`, decodes it through the common binding, projects the
+roadmap source, saves and consumes the exact reviewed envelope, and observes
+Issue `42` in both binding and operation snapshots. Separate cases refuse a
+different Mission and a duplicate create before adapter execution. Existing
+migration replay and collision tests remain green, including the opaque legacy
+contract refusal. No GitHub command, credential, network request, or provider
+write is used by this slice.
+
+Confidence and remaining work: high for preserving and approval-binding an
+already migrated remote identity through the common runtime. Task 3 remains
+open because GitHub write capability is still `unknown`; no real adapter push
+or private-repository round trip has been claimed, and the bespoke reconciler
+remains the only executable GitHub write path until that explicit gate passes.
+
 Campaign mapping is an explicit choice among Local only, one discovered
 Milestone, or one discovered linked Project. The choice binds the Campaign id,
 remote kind/id, account/Profile, repository, private posture, capability

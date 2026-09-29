@@ -58,16 +58,17 @@ const (
 // shared Connections runtime. Preparing a draft performs no provider I/O and
 // writes no state.
 type OperationDraft struct {
-	SchemaVersion   int             `json:"schema_version"`
-	Action          SurfaceAction   `json:"action"`
-	Status          OperationStatus `json:"status"`
-	BindingID       string          `json:"binding_id"`
-	Connection      ConnectionRef   `json:"connection"`
-	Source          *ObjectRef      `json:"source,omitempty"`
-	SourceRevision  string          `json:"source_revision,omitempty"`
-	PreviewDigest   string          `json:"preview_digest,omitempty"`
-	RemoteContainer string          `json:"remote_container"`
-	MappingVersion  string          `json:"mapping_version"`
+	SchemaVersion   int              `json:"schema_version"`
+	Action          SurfaceAction    `json:"action"`
+	Status          OperationStatus  `json:"status"`
+	BindingID       string           `json:"binding_id"`
+	Connection      ConnectionRef    `json:"connection"`
+	Source          *ObjectRef       `json:"source,omitempty"`
+	SourceRevision  string           `json:"source_revision,omitempty"`
+	PreviewDigest   string           `json:"preview_digest,omitempty"`
+	RemoteContainer string           `json:"remote_container"`
+	RemoteObject    *RemoteObjectRef `json:"remote_object,omitempty"`
+	MappingVersion  string           `json:"mapping_version"`
 }
 
 // PreviewRequest is the CLI/UI input for the pure projection planner.
@@ -224,6 +225,7 @@ func PrepareApply(preview Preview, approvedDigest string) (OperationDraft, error
 		SourceRevision:  preview.SourceRevision,
 		PreviewDigest:   preview.Digest,
 		RemoteContainer: preview.RemoteContainer,
+		RemoteObject:    cloneRemoteObject(preview.RemoteObject),
 		MappingVersion:  preview.MappingVersion,
 	}, nil
 }
@@ -244,6 +246,7 @@ func PreparePull(binding Binding) (OperationDraft, error) {
 		BindingID:       binding.ID,
 		Connection:      binding.Connection,
 		RemoteContainer: binding.RemoteContainer,
+		RemoteObject:    cloneRemoteObject(binding.RemoteObject),
 		MappingVersion:  binding.Mapping.Version,
 	}, nil
 }
