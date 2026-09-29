@@ -6,15 +6,86 @@ import UniformTypeIdentifiers
 // flagged-turn retry) and image attachment plumbing (drop / paste / picker).
 // Split verbatim from CommandemChatPane.swift; pure code motion.
 extension ChatPaneView {
-    /// Prepare a reviewable context capsule, then move to a genuinely fresh
-    /// target-provider lane. Nothing is sent until the user presses Send.
+    /// Ask the provider-neutral transition contract for a bounded Matrix
+    /// preview before changing pane identity. The provider is not changed and
+    /// no context is sent while retrieval/review is pending.
     func beginAgentHandoff(to targetAgent: String) {
         guard targetAgent != chatAgent else { return }
-        let handoff = CrossAgentHandoff.make(
-            messages: chat.messages, project: project, sourceAgent: chatAgent,
-            sourceSession: chat.sessionID, targetAgent: targetAgent)
-        pendingAgentHandoff = handoff
-        chatAgent = targetAgent
+        let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        let targetAccount = AgentAccountPrefs.supports(targetAgent)
+            ? AgentAccountPrefs.account(agent: targetAgent, for: project, preferenceKey: base)
+            : "default"
+        let sourceSession = chat.sessionID ?? effectiveResume ?? ""
+        let request = MatrixBridgePreview.Request(
+            project: project,
+            sourceProvider: chatAgent,
+            sourceAccount: agentAccount,
+            sourceModel: chatModel,
+            sourceEffort: chatEffort,
+            sourceSession: sourceSession,
+            targetProvider: targetAgent,
+            targetAccount: targetAccount,
+            targetModel: ChatModelPrefs.model(for: project, agent: targetAgent),
+            targetEffort: ChatEffortPrefs.effort(for: project, agent: targetAgent),
+            workbench: chatWorkbench,
+            privacy: privacyMode)
+        guard !sourceSession.isEmpty else {
+            matrixBridgePreview = .blocked(
+                request, message: "This chat has no indexed session yet. Start clean is still available.")
+            return
+        }
+        matrixBridgePreview = .loading(request)
+        Task { @MainActor in
+            let result = await MatrixBridgePreview.load(
+                commandemPath: model.commandemPath, request: request)
+            guard matrixBridgePreview?.request == request else { return }
+            switch result {
+            case .success(let pending): matrixBridgePreview = pending
+            case .failure(let failure):
+                matrixBridgePreview = .blocked(request, message: failure.message)
+            }
+        }
+    }
+
+    func toggleMatrixBridgeSelection(_ id: String) {
+        matrixBridgePreview?.toggleSelection(id)
+    }
+
+    func toggleMatrixBridgeExpanded(_ id: String) {
+        matrixBridgePreview?.toggleExpanded(id)
+    }
+
+    func continueWithMatrixBridge() {
+        guard var pending = matrixBridgePreview, case .ready = pending.phase else { return }
+        pending.phase = .sealing
+        matrixBridgePreview = pending
+        Task { @MainActor in
+            let result = await MatrixBridgePreview.seal(
+                commandemPath: model.commandemPath, pending: pending)
+            guard matrixBridgePreview?.request == pending.request else { return }
+            switch result {
+            case .success(let sealed):
+                applyMatrixTransition(pending.request, capsule: sealed.payload)
+            case .failure(let failure):
+                var failed = pending
+                failed.phase = .blocked(failure.message)
+                matrixBridgePreview = failed
+            }
+        }
+    }
+
+    /// Zero context crosses this boundary. This remains available even when
+    /// Matrix is missing or stale, so the safe escape is always one click.
+    func startMatrixTransitionClean() {
+        guard let pending = matrixBridgePreview else { return }
+        applyMatrixTransition(pending.request, capsule: "")
+    }
+
+    private func applyMatrixTransition(_ request: MatrixBridgePreview.Request,
+                                       capsule: String) {
+        pendingAgentHandoff = request.handoff(capsule: capsule)
+        matrixBridgePreview = nil
+        chatAgent = request.targetProvider
     }
 
     // Switch to the fallback model and re-ask the flagged prompt. Setting

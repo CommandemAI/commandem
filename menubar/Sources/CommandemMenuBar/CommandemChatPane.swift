@@ -121,6 +121,10 @@ struct ChatPaneView: View {
     // Set only by the explicit Agent-menu handoff action. A normal provider
     // switch continues restoring that provider's isolated session lane.
     @State var pendingAgentHandoff: CrossAgentHandoff.Pending?
+    // The reviewed Matrix bridge stays local to this pane until the user
+    // either seals selected sources into an editable draft or chooses Start
+    // clean. It is never persisted with the normal composer draft.
+    @State var matrixBridgePreview: MatrixBridgePreview.Pending?
     // Bumped whenever something LOADS the composer (an option chip, a
     // "copy to composer"). ComposerField focuses on any focusKey CHANGE,
     // so folding this into the key makes a tap leave the caret in the
@@ -1329,9 +1333,12 @@ struct ChatPaneView: View {
             pendingAgentAccountClearsOverride = false
             cancelHeldBurstPreview(keepSeparate: false)
             if let handoff = pendingAgentHandoff, handoff.targetAgent == newAgent {
-                agentAccount = AgentAccountPrefs.supports(newAgent)
+                agentAccount = handoff.targetAccount ?? (AgentAccountPrefs.supports(newAgent)
                     ? AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
-                    : "default"
+                    : "default")
+                if let targetModel = handoff.targetModel { chatModel = targetModel }
+                if let targetEffort = handoff.targetEffort { chatEffort = targetEffort }
+                if let targetWorkbench = handoff.targetWorkbench { chatWorkbench = targetWorkbench }
                 pick = .fresh
                 // The target provider may already have a live `.fresh` proxy in
                 // this pane's registry slot. Make the handoff a distinct chat
@@ -1341,12 +1348,15 @@ struct ChatPaneView: View {
                 composerFocusNonce &+= 1
                 let source = ChatAgentPrefs.label(handoff.sourceAgent)
                 let target = ChatAgentPrefs.label(newAgent)
-                model.flash("Prepared a local \(source) → \(target) handoff. Review it, then Send.")
+                model.flash(handoff.capsule.isEmpty
+                    ? "Started a fresh \(target) chat with no prior context."
+                    : "Prepared reviewed Matrix context from \(source) → \(target). Review it, then Send.")
                 return
             }
             // A second provider choice before the handoff process starts is a
             // cancellation; never let stale source metadata ride a later switch.
             pendingAgentHandoff = nil
+            matrixBridgePreview = nil
             guard AgentAccountPrefs.supports(newAgent) else { agentAccount = "default"; return }
             agentAccount = AgentAccountPrefs.account(agent: newAgent, for: project, preferenceKey: base)
             pick = ChatPickPrefs.pick(
@@ -1422,6 +1432,7 @@ struct ChatPaneView: View {
             // (each project visit starts with collapsed tools).
             draftSaveTask?.cancel()
             pendingAgentHandoff = nil
+            matrixBridgePreview = nil
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
             cancelHeldBurstPreview(keepSeparate: false)
