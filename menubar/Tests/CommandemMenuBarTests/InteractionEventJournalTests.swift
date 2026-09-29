@@ -118,6 +118,20 @@ final class InteractionEventJournalTests: XCTestCase {
             source: "plan", privacyMode: "unknown").line())
     }
 
+    func testVoiceEvidenceIsContentFreeAndCategorical() throws {
+        let row = VoiceInteractionEvidence.row(
+            id: "voice-1", stage: "executed", source: "command", surface: "composer",
+            outcome: "succeeded", action: "queue", privacyMode: .standard)
+        let line = try XCTUnwrap(row.line())
+        XCTAssertTrue(line.contains(#""family":"voice""#))
+        XCTAssertTrue(line.contains(#""action_class":"queue""#))
+        XCTAssertFalse(line.contains("transcript"))
+        XCTAssertFalse(line.contains("microphone_name"))
+        XCTAssertNil(VoiceInteractionEvidence.row(
+            id: "voice-2", stage: "executed", source: "command", surface: "composer",
+            outcome: "succeeded", action: "private command", privacyMode: .standard).line())
+    }
+
     func testHistoryCountsAndMonotonicLatencyRoundTrip() throws {
         let row = InteractionEventRecord(eventID: "session-1", stage: "history_reconciled",
             outcome: "merged", elapsedMS: 42, sessionID: "session-1",

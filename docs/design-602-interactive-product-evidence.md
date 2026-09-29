@@ -213,8 +213,27 @@ presentations, opens, actions, clears, suppressions, failures, and action/source
 groups. Notification title, body, project, reference, URL, and policy pattern are
 excluded. Project privacy mode is resolved before append, and Strict or Incognito
 writes no row. This slice does not claim background-banner presentation,
-expiration, time-to-action, stale/duplicate rate, or voice coverage; those require
-additional observable seams and remain open.
+expiration, time-to-action, or stale/duplicate rate; those require additional
+observable notification seams and remain open.
+
+#### Voice lifecycle foundation
+
+The macOS voice path now emits one content-free lifecycle across microphone and
+speech authorization, on-device capture, recognition, wake-phrase matching,
+deterministic or local-Apple mapping, visible command preview, explicit manual
+or spoken confirmation, command result, and system speech playback. Capture and
+command stages retain one random local evidence ID; each playback is bound to
+the exact `AVSpeechUtterance` instance so a late cancellation callback cannot
+complete or cancel a newer utterance. Funnel rates join those identities rather
+than divide unrelated aggregate counts.
+
+The allowlist contains only fixed surfaces, sources, outcomes, failure classes,
+and command kinds. Raw audio, transcript or command text, project and microphone
+names, speech voice identifiers, and provider content are excluded. Project
+privacy mode is resolved before append, and Strict or Incognito writes no row.
+This slice does not claim acoustic quality, word accuracy, or user intent; the
+observable result classes measure product reliability without retaining the
+material that was spoken.
 
 ### App responsiveness
 

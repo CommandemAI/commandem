@@ -428,6 +428,7 @@ extension ChatPaneView {
             VoiceInputButton(draft: $draft,
                              spokenLoopArmed: $spokenTurnLoop,
                              listenTrigger: $spokenListenTrigger,
+                             project: project,
                              commandemPath: model.commandemPath) {
                 model.openSettings(.audio)
             }

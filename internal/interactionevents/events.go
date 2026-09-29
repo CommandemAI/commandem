@@ -154,6 +154,11 @@ func (e Event) Validate() error {
 			return err
 		}
 	}
+	if e.Family == "voice" {
+		if err := validateVoiceEvent(e); err != nil {
+			return err
+		}
+	}
 	for name, value := range map[string]string{
 		"event_id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass, "reason": e.Reason,
 		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
@@ -403,6 +408,7 @@ type Report struct {
 	Approvals      *ApprovalMetrics     `json:"approvals,omitempty"`
 	Notifications  *NotificationMetrics `json:"notifications,omitempty"`
 	Suggestions    *SuggestionMetrics   `json:"suggestions,omitempty"`
+	Voice          *VoiceMetrics        `json:"voice,omitempty"`
 }
 
 type ReadLimits struct {
@@ -503,6 +509,9 @@ func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Re
 	}
 	if familyFilter == "" || familyFilter == "suggestion" {
 		report.Suggestions = buildSuggestionMetrics(byFamily["suggestion"])
+	}
+	if familyFilter == "" || familyFilter == "voice" {
+		report.Voice = buildVoiceMetrics(byFamily["voice"])
 	}
 	return report
 }
