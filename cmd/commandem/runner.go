@@ -839,6 +839,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	var executeTurn autopilot.TurnFunc
 	var executeFailover *dispatchFailover
+	reviewedRelay := reviewedRelayHooksForRun(run)
 	if len(remainingFallbacks) > 0 {
 		var failoverWindow, failoverSource string
 		executeTurn, executeFailover = withOrderedFailover(binding, remainingFallbacks, makeExecuteTurn,
@@ -853,9 +854,9 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				run.QuotaWindow, run.LimitAction, run.LimitRuleSource = failoverWindow, string(limitpolicy.Failover), failoverSource
 				run.FailoverHistory = append(run.FailoverHistory, transition)
 				return store.PutRun(run)
-			}, logFailover)
+			}, logFailover, reviewedRelay)
 	} else {
-		executeTurn, executeFailover = withDeclaredFailover(binding, makeExecuteTurn, persistFailover, logFailover)
+		executeTurn, executeFailover = withDeclaredFailover(binding, makeExecuteTurn, persistFailover, logFailover, reviewedRelay)
 	}
 	executeTurn = withQuotaWait(executeTurn, limitRule, quotaWaitHooks{
 		ShouldStop: func() bool { return agents.StopRequested() || runHalted(run.RunID) },

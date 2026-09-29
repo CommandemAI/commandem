@@ -225,6 +225,39 @@ therefore remains open for provider-level acceptance signaling, and Task 3
 still owns producing the durable reviewed relay that activates this optional
 path in production.
 
+### Implemented reviewed-relay authorization (2026-09-29)
+
+`commandem transition review --arm-run <run-id>` is now the explicit producer
+for that optional path. Arming is refused unless the named durable run already
+has a prepared near-limit route and the review binds its exact project,
+workspace, provider, Profile, model, current native source session, fresh
+destination, limit-rule revision, and source/destination signal revisions.
+Start clean remains a valid transition review but cannot arm a Matrix relay.
+
+The selected payload and its complete review evidence live only in a private
+mode-0600 record under a mode-0700 support directory. Runs, receipts, and logs
+receive only revisions and categorical state. A second explicit review may
+replace an armed record, while a delivered record is immutable. Delivery marks
+the exact review revision used at preparation time, so replacing a review
+while a provider request is in flight cannot attribute acceptance to the new
+payload.
+
+The unattended runner's execution failover now reads this record at the
+existing request boundary. No record preserves the existing `task_only`
+request exactly. An exact record is revalidated against the current Matrix
+files and current privacy proofs before any destination process starts; a
+changed run, route, source session, signal, Matrix revision, privacy proof, or
+payload fails with `context review required` rather than silently downgrading
+to task-only. A matching record supplies the existing delivery hook and is
+marked single-use only after `SealDelivery` has persisted provider acceptance.
+
+This slice proves explicit durable authorization and production activation for
+runner execution. Task 3 remains open because a stale review currently stops
+the run with a recoverable error instead of moving it into the planned
+`awaiting_context_review` state with selectable actions. Other unattended
+entry points also remain task-only until they adopt the same exact-run review
+surface; no silent automatic resume or transcript transfer is claimed.
+
 A2A carries content-free coordination and durable references. Matrix carries
 the reviewed context payload. Neither channel may claim the other delivered
 content.

@@ -11,9 +11,12 @@ import (
 	"reflect"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
@@ -42,12 +45,21 @@ type transitionReviewResult struct {
 	SchemaVersion int                           `json:"schema_version"`
 	Evidence      transitionReviewEvidence      `json:"evidence"`
 	Reviewed      transitionplan.ReviewedBridge `json:"reviewed"`
+	Armed         *transitionRelayArmSummary    `json:"armed,omitempty"`
+}
+
+type transitionRelayArmSummary struct {
+	RunID             string `json:"run_id"`
+	ReviewRevision    string `json:"review_revision"`
+	LimitRuleRevision string `json:"limit_rule_revision"`
+	Status            string `json:"status"`
 }
 
 func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 	path, _ := cmd.Flags().GetString("preview-file")
 	selected, _ := cmd.Flags().GetStringSlice("select")
 	startClean, _ := cmd.Flags().GetBool("start-clean")
+	armRun, _ := cmd.Flags().GetString("arm-run")
 	if strings.TrimSpace(path) == "" {
 		return transitionReviewInputError(jsonOut, "preview_file_required")
 	}
@@ -79,6 +91,20 @@ func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 	result := transitionReviewResult{SchemaVersion: transitionplan.BridgeSchemaVersion,
 		Evidence: transitionReviewEvidence{Plan: preview.Plan, Preview: preview.Preview, Review: review, Current: current},
 		Reviewed: reviewed}
+	if strings.TrimSpace(armRun) != "" {
+		if reviewed.Status != "ready" {
+			return emitTransitionRelayArmError(jsonOut, "review_not_ready", "the reviewed bridge is not ready")
+		}
+		if startClean || reviewed.Payload == "" {
+			return emitTransitionRelayArmError(jsonOut, "review_payload_required", "Start clean cannot arm a Matrix quota relay")
+		}
+		armed, armErr := armReviewedQuotaRelay(strings.TrimSpace(armRun), result.Evidence, reviewed)
+		if armErr != nil {
+			return emitTransitionRelayArmError(jsonOut, "relay_arm_failed", armErr.Error())
+		}
+		result.Armed = &transitionRelayArmSummary{RunID: armed.RunID, ReviewRevision: armed.ReviewRevision,
+			LimitRuleRevision: armed.LimitRuleRevision, Status: armed.Status}
+	}
 	if jsonOut {
 		_ = emitJSON(result)
 	} else if reviewed.Status == "ready" {
@@ -88,6 +114,9 @@ func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 			fmt.Printf("Transition %s reviewed · %d bytes · ~%d tokens · %s\n",
 				preview.Plan.TransitionID, reviewed.PayloadBytes, reviewed.TokenEstimate, reviewed.PayloadRevision)
 		}
+		if result.Armed != nil {
+			fmt.Printf("  Armed one reviewed quota relay for run %s · %s\n", result.Armed.RunID, result.Armed.ReviewRevision)
+		}
 	} else if reviewed.Error != nil {
 		fmt.Fprintf(os.Stderr, "commandem: transition review: %s\n", reviewed.Error.Code)
 	}
@@ -95,6 +124,68 @@ func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 		return 1
 	}
 	return 0
+}
+
+func armReviewedQuotaRelay(runID string, evidence transitionReviewEvidence, reviewed transitionplan.ReviewedBridge) (continuationrelay.ReviewedRelay, error) {
+	store, err := agents.LoadStore()
+	if err != nil {
+		return continuationrelay.ReviewedRelay{}, fmt.Errorf("load run store: %w", err)
+	}
+	run := store.GetRun(runID)
+	if run == nil {
+		return continuationrelay.ReviewedRelay{}, errors.New("run does not exist")
+	}
+	near := run.NearLimitRoute
+	if near == nil || near.State != "prepared" && near.State != "ready_to_failover" {
+		return continuationrelay.ReviewedRelay{}, errors.New("run has no prepared quota route")
+	}
+	if run.LimitRuleRevision == "" || near.RuleRevision != run.LimitRuleRevision {
+		return continuationrelay.ReviewedRelay{}, errors.New("prepared quota route does not match the run's limit rule")
+	}
+	if evidence.Plan.Source == nil {
+		return continuationrelay.ReviewedRelay{}, errors.New("review has no exact source identity")
+	}
+	source, destination := *evidence.Plan.Source, evidence.Plan.Destination
+	if run.Project != source.ProjectID || run.Project != destination.ProjectID || source.Workspace != destination.Workspace {
+		return continuationrelay.ReviewedRelay{}, errors.New("review does not stay within the run's project and workspace")
+	}
+	if run.SessionID == "" || source.Session.Kind != "native" || source.Session.NativeSessionID != run.SessionID {
+		return continuationrelay.ReviewedRelay{}, errors.New("review does not bind the run's current native session")
+	}
+	if destination.Session.Kind != "fresh" || destination.Session.NativeSessionID != "" || destination.Session.MatrixNodeID != "" {
+		return continuationrelay.ReviewedRelay{}, errors.New("review destination is not a fresh session")
+	}
+	if identityDispatchName(source) != near.SourceIdentity || identityDispatchName(destination) != near.DestinationIdentity {
+		return continuationrelay.ReviewedRelay{}, errors.New("review identities do not match the prepared quota route")
+	}
+	if identityDispatchName(source) != failoverIdentity(roleRow{Agent: run.Agent, Account: run.Account, Model: run.Model}) {
+		return continuationrelay.ReviewedRelay{}, errors.New("review source does not match the run's active provider identity")
+	}
+	record := continuationrelay.ReviewedRelay{SchemaVersion: continuationrelay.SchemaVersion,
+		RunID: run.RunID, LimitRuleRevision: run.LimitRuleRevision,
+		SourceSignalRevision: near.SourceSignalRevision, DestinationSignalRevision: near.DestinationSignalRevision,
+		Evidence: continuationrelay.BridgeEvidence{Plan: evidence.Plan, Preview: evidence.Preview,
+			Review: evidence.Review, Current: evidence.Current},
+		Reviewed: reviewed, Status: continuationrelay.ReviewedRelayArmed, ArmedAt: time.Now().UTC()}
+	return continuationrelay.WriteReviewedRelay(record)
+}
+
+func identityDispatchName(identity transitionplan.Identity) string {
+	model := identity.RequestedModel
+	if model == "" {
+		model = identity.ResolvedModel
+	}
+	return failoverIdentity(roleRow{Agent: identity.Provider, Account: identity.Account, Model: model})
+}
+
+func emitTransitionRelayArmError(jsonOut bool, code, message string) int {
+	if jsonOut {
+		_ = emitJSON(map[string]any{"schema_version": transitionplan.BridgeSchemaVersion,
+			"error": map[string]any{"code": code, "message": message}})
+	} else {
+		fmt.Fprintln(os.Stderr, "commandem: transition review:", message)
+	}
+	return 1
 }
 
 func transitionReviewInputError(jsonOut bool, code string) int {

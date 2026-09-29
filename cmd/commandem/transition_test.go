@@ -12,6 +12,8 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/transitionplan"
@@ -203,6 +205,45 @@ func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
 		reviewed.Evidence.Review.SelectedIDs[0] != result.Preview.Items[0].CandidateID {
 		t.Fatalf("reviewed bridge = %+v", reviewed)
 	}
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	source := *reviewed.Evidence.Plan.Source
+	destination := reviewed.Evidence.Plan.Destination
+	run := &agents.AgentRun{RunID: "relay-run", Project: "P", Agent: source.Provider, Account: source.Account,
+		Model: source.RequestedModel, SessionID: source.Session.NativeSessionID, Phase: agents.Executing,
+		LimitRuleRevision: "sha256:rule", NearLimitRoute: &agents.NearLimitRoute{State: "prepared",
+			SourceIdentity: identityDispatchName(source), DestinationIdentity: identityDispatchName(destination),
+			SourceSignalRevision: "sha256:source-signal", DestinationSignalRevision: "sha256:destination-signal",
+			RuleRevision: "sha256:rule"}}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath,
+		"--select", result.Preview.Items[0].CandidateID, "--arm-run", run.RunID)
+	if code != 0 {
+		t.Fatalf("arm review code=%d output=%s", code, output)
+	}
+	var armed transitionReviewResult
+	if err := json.Unmarshal([]byte(output), &armed); err != nil || armed.Armed == nil ||
+		armed.Armed.RunID != run.RunID || armed.Armed.Status != continuationrelay.ReviewedRelayArmed {
+		t.Fatalf("armed review = %+v err=%v output=%s", armed, err, output)
+	}
+	persistedReview, err := continuationrelay.ReadReviewedRelay(run.RunID)
+	if err != nil || persistedReview.ReviewRevision != armed.Armed.ReviewRevision ||
+		persistedReview.Reviewed.Payload != reviewed.Reviewed.Payload {
+		t.Fatalf("persisted review = %+v err=%v", persistedReview, err)
+	}
+	from := roleRow{Agent: source.Provider, Account: source.Account, Model: source.RequestedModel}
+	to := roleRow{Agent: destination.Provider, Account: destination.Account, Model: destination.RequestedModel}
+	transition := failoverTransition(from, to, "quota_exhausted")
+	stampTaskOnlyRelay(&transition, run.SessionID, "")
+	prepared, err := prepareReviewedRelayForRun(run, persistedReview, transition, from, to)
+	if err != nil || prepared == nil || prepared.Bridge.PayloadRevision != persistedReview.Reviewed.PayloadRevision ||
+		prepared.Route.ContextState != continuationrelay.StateReviewed {
+		t.Fatalf("prepared relay = %+v err=%v", prepared, err)
+	}
 	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath, "--start-clean")
 	if code != 0 {
 		t.Fatalf("start clean review code=%d output=%s", code, output)
@@ -210,6 +251,11 @@ func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
 	var clean transitionReviewResult
 	if err := json.Unmarshal([]byte(output), &clean); err != nil || clean.Reviewed.Status != "ready" || clean.Reviewed.Payload != "" || !clean.Evidence.Review.StartClean {
 		t.Fatalf("start clean review = %+v err=%v output=%s", clean, err, output)
+	}
+	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath,
+		"--start-clean", "--arm-run", run.RunID)
+	if code != 1 || !strings.Contains(output, "review_payload_required") {
+		t.Fatalf("armed start clean code=%d output=%s", code, output)
 	}
 
 	if err := os.WriteFile(path, append([]byte(transcript), []byte("tampered\n")...), 0o600); err != nil {
@@ -219,6 +265,10 @@ func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
 		"--select", result.Preview.Items[0].CandidateID)
 	if code != 1 || !strings.Contains(output, "source_identity_changed") {
 		t.Fatalf("stale review code=%d output=%s", code, output)
+	}
+	if prepared, err := prepareReviewedRelayForRun(run, persistedReview, transition, from, to); err == nil || prepared != nil ||
+		!strings.Contains(err.Error(), "context review required") {
+		t.Fatalf("stale armed relay prepared=%+v err=%v", prepared, err)
 	}
 	code, output = execVerb(t, "transition", "preview", "--json",
 		"--from-project", "P", "--from-provider", "codex", "--from-session", "s1", "--from-node", node,
