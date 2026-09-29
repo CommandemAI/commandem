@@ -160,3 +160,28 @@ func TestNotificationOpenLatencyUsesLatestSubmissionAndExactIdentity(t *testing.
 		t.Fatalf("open latency should join the latest exact submission: %+v", metrics)
 	}
 }
+
+func TestNotificationStalenessKeepsEveryAcceptedAttempt(t *testing.T) {
+	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
+	at := func(event Event, stamp time.Time) Event {
+		event.ObservedAt = stamp
+		return event
+	}
+	first := notificationEvent("n1", "submitted", "plan", "native", "")
+	first.Attempt = 1
+	first.Outcome = "accepted"
+	replacement := first
+	replacement.Attempt = 2
+	opened := notificationEvent("n1", "opened", "plan", "native", "default")
+	opened.Attempt = 2
+
+	metrics := buildNotificationMetrics([]Event{
+		at(first, now.Add(-25*time.Hour)),
+		at(replacement, now.Add(-2*time.Minute)),
+		at(opened, now.Add(-time.Minute)),
+	}, now)
+	if metrics.NativeSubmissions != 2 || metrics.StaleSubmissions != 1 ||
+		metrics.StaleSubmissionRate != 0.5 {
+		t.Fatalf("a newer resolved duplicate must not erase an older unresolved attempt: %+v", metrics)
+	}
+}

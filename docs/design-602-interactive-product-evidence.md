@@ -226,7 +226,10 @@ submission-to-open and presentation-to-action p50/p95 latency, and accepted
 native submissions still lacking an observed open/action/clear after 24 hours.
 That last field is named stale/unresolved: absence of a response cannot prove OS
 expiration or distinguish every system/user removal route. osascript attempts
-are excluded from this native-staleness denominator. Notification title, body,
+are excluded from this native-staleness denominator. The denominator is scoped
+to `(notification_id, attempt)`: a later duplicate request cannot replace an
+older accepted attempt or use its own resolution to hide that older unresolved
+attempt. Notification title, body,
 project, reference, URL, and policy pattern are excluded. Project privacy mode is
 resolved before append, and Strict or Incognito writes no row. Background-banner
 visibility and OS expiration remain unclaimed because no callback proves them.

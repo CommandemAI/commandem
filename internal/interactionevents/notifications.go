@@ -75,11 +75,6 @@ type NotificationMetrics struct {
 
 const notificationStaleAfter = 24 * time.Hour
 
-type notificationSubmission struct {
-	key string
-	at  time.Time
-}
-
 func notificationAttemptKey(event Event) string {
 	return fmt.Sprintf("%s\x00%d", event.NotificationID, event.Attempt)
 }
@@ -95,7 +90,7 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 	openedIDs := map[string]bool{}
 	actedIDs := map[string]bool{}
 	latestSubmitted := map[string]time.Time{}
-	latestNativeSubmitted := map[string]notificationSubmission{}
+	acceptedNativeSubmissions := map[string]time.Time{}
 	latestPresented := map[string]time.Time{}
 	latestTerminal := map[string]time.Time{}
 	openedLatencyIDs := map[string]bool{}
@@ -129,9 +124,7 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 			submittedIDs[event.NotificationID] = true
 			latestSubmitted[attemptKey] = event.ObservedAt
 			if event.Surface == "native" && event.Outcome == "accepted" {
-				latestNativeSubmitted[event.NotificationID] = notificationSubmission{
-					key: attemptKey, at: event.ObservedAt,
-				}
+				acceptedNativeSubmissions[attemptKey] = event.ObservedAt
 			}
 		case "presented":
 			metrics.Presented++
@@ -163,10 +156,10 @@ func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetric
 			metrics.Failed++
 		}
 	}
-	metrics.NativeSubmissions = len(latestNativeSubmitted)
-	for _, submitted := range latestNativeSubmitted {
-		terminal, resolved := latestTerminal[submitted.key]
-		if !submitted.at.After(now.Add(-notificationStaleAfter)) && (!resolved || terminal.Before(submitted.at)) {
+	metrics.NativeSubmissions = len(acceptedNativeSubmissions)
+	for attemptKey, submittedAt := range acceptedNativeSubmissions {
+		terminal, resolved := latestTerminal[attemptKey]
+		if !submittedAt.After(now.Add(-notificationStaleAfter)) && (!resolved || terminal.Before(submittedAt)) {
 			metrics.StaleSubmissions++
 		}
 	}
