@@ -1158,7 +1158,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdRepos),
 		withProjectCompletion(leafCobra("stalled [flags] [<pattern>]",
-			"List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.",
+			"List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("outcomes", false, "Print the auto-continue outcome log instead (one line per continuation sent).")

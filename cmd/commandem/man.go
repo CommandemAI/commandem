@@ -209,7 +209,10 @@ func buildMarkdownRef(root *cobra.Command) string {
 			writeVerbMarkdown(&b, c)
 		}
 	}
-	return b.String()
+	// Generated references should end with one newline, not an extra blank
+	// line. Besides keeping diffs quiet, this makes `git diff --check` a valid
+	// gate immediately after `make cli-docs`.
+	return strings.TrimRight(b.String(), "\n") + "\n"
 }
 
 func visibleVerb(c *cobra.Command) bool {

@@ -10,11 +10,12 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/rules"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 )
 
-// StalledSession is one stuck Claude session surfaced by `commandem stalled`: a
+// StalledSession is one stuck provider session surfaced by `commandem stalled`: a
 // session that went quiet and may need a push. `owned` is the honest capability
 // boundary -- commandem can nudge (auto-continue) a session it spawned, but an
 // external raw-claude/IDE session is adopt/open only (it holds no stdin handle
@@ -33,10 +34,14 @@ type StalledSession struct {
 	// nothing moved). Additive; a non-claude row leaves it empty.
 	State string `json:"state,omitempty"`
 	// Source is which agent produced the session: "claude" (default, omitted for
-	// back-compat) | "codex" | "gemini". A non-claude session is ALWAYS external
+	// back-compat) | "codex" | "gemini" | "local". A non-claude session is ALWAYS external
 	// (adopt-only): commandem folds it into the ONE attention view but can't
 	// nudge it (no owned stdin handle across the agent boundary).
 	Source string `json:"source,omitempty"`
+	// Account is the non-secret provider Profile that owns the archive. It is
+	// required for named Profiles because adopting a native id through another
+	// credential root may open a different conversation.
+	Account string `json:"account,omitempty"`
 }
 
 func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession {
@@ -77,7 +82,8 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 	return out
 }
 
-// collectStalledAgents folds NON-CLAUDE agent sessions (codex, gemini) into the
+// collectStalledAgents folds NON-CLAUDE agent sessions (codex, gemini, local)
+// and every configured provider Profile into the
 // stalled view -- the "one attention view across agents" step of absorbing the
 // vendor surfaces. Each corpus is indexed once with bounded reads, then each
 // project's newest activity is looked up and flagged when it has gone quiet
@@ -85,22 +91,45 @@ func collectStalled(snap *snapshot.Snapshot, st *State, now time.Time) []Stalled
 // (adopt) it via `commandem chat --agent`, never nudge it. Best-effort: a read
 // error or an unparseable session is skipped, never fatal.
 func collectStalledAgents(snap *snapshot.Snapshot, st *State, now time.Time) []StalledSession {
-	codexRoot, geminiRoot := stalledRoots()
-	return collectStalledAgentsAt(snap, st, now, codexRoot, geminiRoot, filepath.WalkDir)
+	profiles := []stalledProfileIndex{}
+	for _, provider := range []string{"codex", "gemini"} {
+		for _, profile := range sessionProfiles(provider) {
+			root := filepath.Join(profile.Home, "sessions")
+			if provider == "gemini" {
+				root = filepath.Join(profile.Home, ".gemini")
+			}
+			profiles = append(profiles, stalledProfileIndex{
+				Source: provider, Account: profile.Name,
+				Index: indexStalledCorpus(root, provider, now, filepath.WalkDir),
+			})
+		}
+	}
+	out := collectStalledProfileIndexes(snap, st, now, rules.MinStallWindow(), profiles)
+	return append(out, collectStalledLocal(snap, st, now, rules.MinStallWindow())...)
 }
 
 func collectStalledAgentsAt(snap *snapshot.Snapshot, st *State, now time.Time, codexRoot, geminiRoot string, walk func(string, fs.WalkDirFunc) error) []StalledSession {
-	return collectStalledAgentsIndexed(snap, st, now, rules.MinStallWindow(),
-		indexStalledCorpus(codexRoot, "codex", now, walk),
-		indexStalledCorpus(geminiRoot, "gemini", now, walk))
+	return collectStalledProfileIndexes(snap, st, now, rules.MinStallWindow(), []stalledProfileIndex{
+		{Source: "codex", Account: "default", Index: indexStalledCorpus(codexRoot, "codex", now, walk)},
+		{Source: "gemini", Account: "default", Index: indexStalledCorpus(geminiRoot, "gemini", now, walk)},
+	})
 }
 
 func collectStalledAgentsIndexed(snap *snapshot.Snapshot, st *State, now time.Time, minIdle time.Duration, codexIndex, geminiIndex stalledIndex) []StalledSession {
+	return collectStalledProfileIndexes(snap, st, now, minIdle, []stalledProfileIndex{
+		{Source: "codex", Account: "default", Index: codexIndex},
+		{Source: "gemini", Account: "default", Index: geminiIndex},
+	})
+}
+
+type stalledProfileIndex struct {
+	Source  string
+	Account string
+	Index   stalledIndex
+}
+
+func collectStalledProfileIndexes(snap *snapshot.Snapshot, st *State, now time.Time, minIdle time.Duration, profiles []stalledProfileIndex) []StalledSession {
 	out := []StalledSession{}
-	readers := []struct {
-		name  string
-		index stalledIndex
-	}{{"codex", codexIndex}, {"gemini", geminiIndex}}
 	for _, p := range snap.Projects {
 		if p.WorkingDir == "" {
 			continue
@@ -108,8 +137,8 @@ func collectStalledAgentsIndexed(snap *snapshot.Snapshot, st *State, now time.Ti
 		if muted, _ := isMuted(p, st, now); muted {
 			continue
 		}
-		for _, r := range readers {
-			latest, ok := r.index[filepath.Clean(p.WorkingDir)]
+		for _, profile := range profiles {
+			latest, ok := profile.Index[filepath.Clean(p.WorkingDir)]
 			if !ok {
 				continue
 			}
@@ -122,15 +151,50 @@ func collectStalledAgentsIndexed(snap *snapshot.Snapshot, st *State, now time.Ti
 				Project:     p.Name,
 				Owned:       false,
 				Role:        "idle",
-				Source:      r.name,
+				Source:      profile.Source,
+				Account:     profile.Account,
 				IdleSeconds: int(idle.Seconds()),
 				Idle:        formatDuration(idle),
 				SessionID:   id,
-				Suggestion:  fmt.Sprintf("adopt with `commandem chat %s --agent %s`", p.Name, r.name),
+				Suggestion:  stalledAdoptSuggestion(p.Name, profile.Source, profile.Account),
 			})
 		}
 	}
 	return out
+}
+
+func collectStalledLocal(snap *snapshot.Snapshot, st *State, now time.Time, minIdle time.Duration) []StalledSession {
+	out := []StalledSession{}
+	for _, p := range snap.Projects {
+		if p.WorkingDir == "" {
+			continue
+		}
+		if muted, _ := isMuted(p, st, now); muted {
+			continue
+		}
+		sessions, err := localchat.ListSessionInfo(p.WorkingDir)
+		if err != nil || len(sessions) == 0 {
+			continue
+		}
+		latest := sessions[0]
+		idle := now.Sub(latest.LastActivity)
+		if idle < minIdle || idle > stalledAgentMaxAge {
+			continue
+		}
+		out = append(out, StalledSession{
+			Project: p.Name, Owned: false, Role: "idle", Source: "local", Account: "default",
+			IdleSeconds: int(idle.Seconds()), Idle: formatDuration(idle), SessionID: latest.ID,
+			Suggestion: stalledAdoptSuggestion(p.Name, "local", "default"),
+		})
+	}
+	return out
+}
+
+func stalledAdoptSuggestion(project, source, account string) string {
+	if account != "" && account != "default" {
+		return fmt.Sprintf("adopt with `commandem chat %s --agent %s --account %s`", project, source, account)
+	}
+	return fmt.Sprintf("adopt with `commandem chat %s --agent %s`", project, source)
 }
 
 func cmdStalled(cmd *cobra.Command, args []string) int {
@@ -151,7 +215,7 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 	}
 	now := time.Now()
 	sessions := collectStalled(snap, st, now)
-	// Fold in codex/gemini sessions (the cross-agent attention view). Appended
+	// Fold in codex/gemini/local sessions (the cross-agent attention view). Appended
 	// after the claude ones so owned/nudge-able sessions read first.
 	sessions = append(sessions, collectStalledAgents(snap, st, now)...)
 
@@ -187,6 +251,9 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 		if agent == "" {
 			agent = "claude"
 		}
+		if s.Account != "" && s.Account != "default" {
+			agent += "/" + s.Account
+		}
 		// The two non-parked states read distinctly: one is waiting on the
 		// AGENT, the other on nobody at all.
 		state := s.State
@@ -198,9 +265,9 @@ func cmdStalled(cmd *cobra.Command, args []string) int {
 		case "":
 			state = "idle"
 		}
-		fmt.Printf("  %-20s %-7s %-8s %-16s idle %-6s %s\n", s.Project, agent, owner, state, s.Idle, s.Suggestion)
+		fmt.Printf("  %-20s %-18s %-8s %-16s idle %-6s %s\n", s.Project, agent, owner, state, s.Idle, s.Suggestion)
 	}
-	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one: `commandem chat <project>` (add `--agent codex|gemini` for those).")
+	fmt.Println("\nNudge an owned one: `commandem nudge <project>`. Adopt an external one with the row's provider and Profile: `commandem chat <project> --agent <agent> [--account <profile>]`.")
 	return 0
 }
 

@@ -310,6 +310,33 @@ the stateless restart. This proves queued resume-in-place and relaunch recovery
 decisions. Interactive owned-session continuation and provider-neutral stalled
 detection remain open parts of Task 8.
 
+### Profile-aware stalled-session slice
+
+The stalled-session view now enumerates every configured Codex and Gemini
+storage Profile rather than only the process's inherited default root. Each
+row preserves the non-secret Profile name and its adoption command carries
+the exact `--account` when it is named. Commandem-owned local-model history is
+also included as an adopt-only `local/default` row. Claude's existing owned
+session path remains the only nudge-capable path; archive discovery alone never
+claims a live stdin handle.
+
+The trigger was Task 8's remaining provider-neutral stalled-detection gap.
+Source inspection showed the cross-agent index had hard-coded exactly one
+`CODEX_HOME` and one `GEMINI_CLI_HOME`, even though History, Matrix, Trace, and
+Stats already enumerate all configured storage Profiles. It also omitted the
+local adapter despite Commandem owning that history. The mechanism was a
+two-root helper that discarded Profile identity before classification.
+
+The change reuses the same deduplicated storage-Profile inventory as the other
+provider-neutral readers, builds one bounded index per provider/Profile, and
+keeps the existing idle-age and mute gates. Local history uses its bounded
+newest-first metadata reader per registered project. Deterministic fixtures
+cover multiple Profiles for the same project, exact Profile adoption, local
+adopt-only behavior, and both sides of the idle window. Antigravity remains
+honestly unavailable to background detection because it exposes neither a
+readable archive nor a Commandem-owned activity record. Interactive owned-
+session continuation remains open in Task 8.
+
 1. Negotiate rich actions rather than hiding or silently ignoring them.
 2. Generalize queued continuity and owned-session recovery without adding a
    second restart path.

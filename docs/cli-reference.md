@@ -46,9 +46,9 @@ Full-text search across every project's Claude conversation transcripts (vs `sea
 | `--since` | Only sessions active within this window (Go duration, e.g. 168h). |
 | `--tag` | Restrict to projects with this tag. |
 
-### `commandem comment [thread <project>|<event-id> <text...>]`
+### `commandem comment [thread <project>|destination [project]|<event-id> <text...>]`
 
-Comment on a durable local target thread, or on a legacy activity-feed event.
+Comment on a durable local target thread, configure its destination default, or comment on a legacy activity-feed event.
 
 | flag | meaning |
 |---|---|
@@ -57,6 +57,8 @@ Comment on a durable local target thread, or on a legacy activity-feed event.
 | `--campaign-id` | With `thread`: target a durable c-xxxxxxxx Campaign id. |
 | `--counts` | With `thread <project>`: emit content-free Project/Campaign/Mission comment counts in one read. |
 | `--delete` | With `thread`: tombstone this stable local comment id. |
+| `--destination-clear` | With `destination [project]`: clear the project override, or the global default when no project is supplied. |
+| `--destination-set` | With `destination [project]`: set local_only, local_and_tracker, or tracker_only (no project sets the global default). |
 | `--edit` | With `thread`: edit this stable local comment id; requires --body. |
 | `--ensure` | With `thread`: create the empty canonical thread if absent. |
 | `--json` | Emit machine-readable JSON. |
@@ -227,6 +229,7 @@ Report local, content-free lifecycle coverage, export a redacted diagnostic bund
 | `--json` | Emit the versioned interaction-evidence report. |
 | `--max-events` | With --export: maximum newest events to include (1-20000). |
 | `--planning` | Derive read-only Plan/Week outcomes for one project from committed roadmap history. |
+| `--verify-installed` | Check whether the exact installed app release has launch, ready, and first-usable field evidence without opening it. |
 | `--week` | With --planning: ISO week YYYY-Www (default current week). |
 
 ### `commandem monitor [pattern]`
@@ -383,7 +386,7 @@ List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --
 
 ### `commandem stalled [flags] [<pattern>]`
 
-List stuck Claude sessions (idle mid-task, or a chat left waiting on you); owned ones can `commandem nudge`, external ones adopt via `commandem chat`.
+List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.
 
 | flag | meaning |
 |---|---|
@@ -512,18 +515,18 @@ Mute a project from the attention bucket until its state changes.
 
 ### `commandem announce [--all|--group G|--tag T|<pattern>] "<message>"`
 
-Stage an operator note for asynchronous delivery into LIVE chat sessions (the missing third broadcast: exec=repos, orchestrate=new runs, announce=OPEN conversations). A successful staging command prints each record ID; it does not claim delivery. Use `commandem announce --history` to inspect the app watcher's durable `delivered`, `drafted`, `skipped`, or `expired` outcome without retaining message text.
+Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.
 
 | flag | meaning |
 |---|---|
 | `--all` | Announce to every registered project (in the active workspace). |
-| `--draft` | Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it. Addressed notes include this flag in their generated reply command, so replies survive when the sender's lane is not live. |
+| `--draft` | Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it. |
 | `--dry-run` | List the target projects; stage nothing. |
 | `--from` | Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set. |
 | `--group` | Announce to every project in this group. |
-| `--history` | List recent durable app-side outcomes; takes no project or message. |
-| `-n` | With `--history`, limit the newest results (0 means all retained receipts). |
-| `--json` | Emit staging or history results as JSON (machine mode; no interactive confirm). |
+| `--history` | Show durable delivered/drafted/skipped/expired outcomes; stage nothing. |
+| `--json` | Emit the staged records as JSON (machine mode; no interactive confirm). |
+| `-n, --n` | With --history: maximum recent outcomes (0 = all). |
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
 | `--tag` | Announce to every project with this tag. |
@@ -1300,9 +1303,9 @@ Post a note to another project on the message board (pull-based; never triggers 
 | `--from` | Sender project (default: the project the cwd is in, else you). |
 | `--kind` | Message kind: note|handoff|status. |
 
-### `commandem transition [plan|preview|review|feedback|feedback-status] [flags]`
+### `commandem transition [plan|preview|review|handback|feedback|feedback-status] [flags]`
 
-Resolve a provider-neutral chat transition, review a Matrix bridge, or record delivered-bridge outcome feedback.
+Resolve a provider-neutral chat transition, review a Matrix bridge, offer a reviewed quota handback, or record delivered-bridge outcome feedback.
 
 | flag | meaning |
 |---|---|
@@ -1333,6 +1336,7 @@ Resolve a provider-neutral chat transition, review a Matrix bridge, or record de
 | `--rating` | With feedback: useful, distracting, or stale. Dismissal is not a rating. |
 | `--reason` | model_change|effort_change|agent_change|account_change|project_change|loadout_change|explicit_handoff|recovery|fresh_chat. |
 | `--request` | Read a versioned TransitionPlan request from this JSON file, or - for stdin. |
+| `--run` | With handback: exact quota-relayed run to inspect after reset. |
 | `--select` | With review: exact candidate id to include (repeatable). |
 | `--start-clean` | With review: approve a fresh session with no Matrix payload. |
 | `--to-account` | Destination provider Profile (empty = default). |
@@ -1593,6 +1597,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--add-campaign` | Add a Campaign with this title. |
 | `--add-comment` | Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items. |
 | `--add-task` | With --set N: add a checklist task to Mission N. |
+| `--apply` | With --migrate-task-ids: write the exact deterministic backfill preview. |
 | `--approve-design` | Approve the current design body (owner only, with --set N). |
 | `--board` | With no project: emit every Mission as kanban cards (the board data). |
 | `--campaign-title` | New Campaign title (with --set-campaign). |
@@ -1603,6 +1608,7 @@ Show or edit a project's roadmap: its Campaigns and the Missions that support th
 | `--estimate` | With --set/--add: shared coarse estimate (XS|S|M|L|XL); empty clears it. |
 | `--force` | Allow moving to now with an unapproved design; records a comment. |
 | `--json` | Emit the roadmap (Campaigns + Missions) as JSON. |
+| `--migrate-task-ids` | Preview durable ID backfill for legacy tasks; no write unless --apply. |
 | `--model` | With --suggest: LLM provider (claude|gemini|openai|local|auto). |
 | `--move` | Move Mission N (1-indexed)... |
 | `--note` | Mission note (with --add/--set). |
@@ -1806,14 +1812,21 @@ Post attention-bucket changes to Slack via Incoming Webhook.
 
 ### `commandem sync`
 
-Sync status to notion/linear, or inspect and preflight provider-neutral planning sync.
+Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.
 
 | flag | meaning |
 |---|---|
 | `--api-key-file` | Path to API key file (linear target). |
+| `--apply-migration` | With --migrate-github: atomically import the previewed identities into local shared state; never contacts GitHub. |
+| `--connection-account` | With GitHub migration/discovery: Connection account identity. |
+| `--connection-profile` | With GitHub migration/discovery: Connection Profile identity. |
+| `--credential-ref` | With --migrate-github: optional environment-variable or keychain:item reference; never a secret value. |
+| `--discover-github` | With planning: read GitHub Issues, Milestones, and linked Projects capabilities for one project. |
 | `--dry-run` | Print intended upserts; make no API calls. |
 | `--enqueue-review` | With planning: atomically consume a durable review into the shared outbox (`-` reads stdin). |
+| `--github-repository` | With --migrate-github or --discover-github: exact owner/repo (required). |
 | `--json` | Emit a versioned machine-readable JSON object. |
+| `--migrate-github` | With planning: preview migration of one project's shipped Mission-to-Issue links into shared bindings. |
 | `--prepare-apply` | With planning: verify approval and prepare apply (`-` reads stdin); no provider I/O. |
 | `--prepare-pull` | With planning: validate and prepare pull (`-` reads stdin); no provider I/O. |
 | `--preview` | With planning: build a deterministic projection from a request JSON file (`-` reads stdin). |

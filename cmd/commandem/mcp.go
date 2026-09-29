@@ -356,7 +356,7 @@ func mcpBuiltinToolDefinitions() []mcpToolDef {
 		},
 		{
 			Name:        "commandem_stalled",
-			Description: "Stuck agent sessions across projects: a chat left waiting on you past a window, or a session gone quiet mid-task (claude + codex + gemini). Each is labeled owned (nudge-able) vs external (adopt-only). Answers \"which conversations are stalled\". Equivalent to `commandem stalled --json`.",
+			Description: "Stuck agent sessions across projects and configured Profiles: a chat left waiting on you past a window, or a session gone quiet mid-task (claude + codex + gemini + local). Each is labeled owned (nudge-able) vs external (adopt-only). Answers \"which conversations are stalled\". Equivalent to `commandem stalled --json`.",
 			InputSchema: map[string]any{
 				"type": "object",
 				"properties": map[string]any{
@@ -1032,7 +1032,7 @@ func mcpToolTokens(rawArgs json.RawMessage) mcpToolResult {
 	return mcpTextResult(string(b))
 }
 
-// mcpToolStalled lists stuck agent sessions (claude + codex + gemini) that need
+// mcpToolStalled lists stuck agent sessions (claude + codex + gemini + local) that need
 // a push or have gone quiet mid-task, each labeled owned vs external. Read-only;
 // mirrors `commandem stalled --json` (reusing collectStalled + the cross-agent
 // fold-in). Always cross-project.
