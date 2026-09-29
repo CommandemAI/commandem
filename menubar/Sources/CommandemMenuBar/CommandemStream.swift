@@ -604,6 +604,7 @@ func attentionReasonFromSnapshot(projects: [CommandemProject],
         switch AgentPhase(rawValue: phase) {
         case .planned: return "agent plan ready for review"
         case .awaitingApproval: return "agent awaiting approval"
+        case .awaitingContextReview: return "quota continuation awaiting context decision"
         case .failed: return "agent run failed"
         default: break
         }

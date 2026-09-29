@@ -332,13 +332,15 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 			severity = "critical"
 		case agents.Killed:
 			severity = "warning"
-		case agents.AwaitingApproval, agents.Planned:
+		case agents.AwaitingApproval, agents.AwaitingContextReview, agents.Planned:
 			severity = "warning"
 		case agents.Done, agents.Executed:
 			severity = "healthy"
 		}
 		evidence := "queue phase " + string(run.Phase)
-		if run.Reason == "quota_exhausted" || run.Phase == agents.WaitingQuota {
+		if run.Phase == agents.AwaitingContextReview && run.ContextReview != nil {
+			evidence = "quota continuation paused for context review: " + run.ContextReview.SourceIdentity + " -> " + run.ContextReview.DestinationIdentity + "; " + run.ContextReview.Reason
+		} else if run.Reason == "quota_exhausted" || run.Phase == agents.WaitingQuota {
 			severity = "critical"
 			if run.Phase == agents.WaitingQuota {
 				severity = "warning"
@@ -411,6 +413,8 @@ func observeRunActions(run *agents.AgentRun) []string {
 		}
 	case agents.AwaitingApproval, agents.Planned:
 		actions = append(actions, "approve", "stop")
+	case agents.AwaitingContextReview:
+		actions = append(actions, "context-task-only", "context-reviewed", "context-cancel")
 	case agents.Queued, agents.Planning, agents.Executing, agents.Running, agents.WaitingQuota:
 		actions = append(actions, "stop")
 	}

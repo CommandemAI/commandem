@@ -485,6 +485,7 @@ func subcommands() []*cobra.Command {
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Execute every awaiting-approval AgentRun.")
 				fs.String("run", "", "Execute exactly this AgentRun id.")
+				fs.String("context", "", "For an awaiting context review: task_only | reviewed_matrix | cancel.")
 				fs.Bool("force", false, "Execute even if the project's checks are failing.")
 				fs.Bool("in-place", false, "Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock).")
 			}, cmdApprove)),

@@ -11,6 +11,7 @@ import (
 	"bytes"
 	"crypto/rand"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -52,6 +53,36 @@ func Create(repoDir, label, uniq string) (*Worktree, error) {
 	if _, err := git(repoDir, "worktree", "add", "-b", branch, dir, "HEAD"); err != nil {
 		_ = os.RemoveAll(dir)
 		return nil, fmt.Errorf("git worktree add: %w", err)
+	}
+	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: strings.TrimSpace(base)}, nil
+}
+
+// Resume checks out an existing isolated run branch into a fresh temporary
+// worktree. A context-review pause commits and removes its first checkout so
+// the branch survives app relaunches without leaving a temp directory as the
+// authority. The merge base remains the diff baseline for final review.
+func Resume(repoDir, branch string) (*Worktree, error) {
+	branch = strings.TrimSpace(branch)
+	if !isGitRepo(repoDir) || branch == "" {
+		return nil, errors.New("resume worktree requires a repository and branch")
+	}
+	if _, err := git(repoDir, "check-ref-format", "--branch", branch); err != nil {
+		return nil, fmt.Errorf("invalid worktree branch: %w", err)
+	}
+	if _, err := git(repoDir, "rev-parse", "--verify", "refs/heads/"+branch); err != nil {
+		return nil, fmt.Errorf("worktree branch no longer exists: %w", err)
+	}
+	base, err := git(repoDir, "merge-base", "HEAD", branch)
+	if err != nil {
+		return nil, fmt.Errorf("worktree branch has no merge base: %w", err)
+	}
+	dir, err := os.MkdirTemp("", "polaris-wt-")
+	if err != nil {
+		return nil, err
+	}
+	if _, err := git(repoDir, "worktree", "add", dir, branch); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, fmt.Errorf("git worktree add existing branch: %w", err)
 	}
 	return &Worktree{Repo: repoDir, Dir: dir, Branch: branch, base: strings.TrimSpace(base)}, nil
 }

@@ -121,6 +121,26 @@ final class CommandemMonitorTests: XCTestCase {
         XCTAssertTrue(CommandemMonitor.actionPlans(for: targetless, snoozeDuration: "24h").isEmpty)
     }
 
+    func testContextReviewActionsRequireExactRunAndCarryExplicitDecision() throws {
+        let signal = CommandemMonitor.Signal(
+            id: "run:review", source: "runs", kind: "agent-run", state: "awaiting_context_review",
+            severity: "warning", summary: "Context review required", evidence: "Exact bridge changed",
+            observedAt: "2026-09-29T12:00:00Z", freshUntil: "2026-09-30T12:00:00Z", project: "Commandem",
+            agent: "codex", provider: "codex", account: "backup", node: nil, correlationKey: nil,
+            references: [.init(kind: "run", id: "review", url: nil)],
+            actions: ["context-task-only", "context-reviewed", "context-cancel"])
+        let plans = CommandemMonitor.actionPlans(for: signal, snoozeDuration: "24h")
+        let actions: [CommandemMonitor.ActionID] = plans.map { $0.action }
+        XCTAssertEqual(actions, [.contextTaskOnly, .contextReviewed, .contextCancel])
+        let effects: [CommandemMonitor.ActionEffect] = plans.map { $0.effect }
+        XCTAssertEqual(effects, [
+            .command(["approve", "--run", "review", "--context", "task_only"]),
+            .command(["approve", "--run", "review", "--context", "reviewed_matrix"]),
+            .command(["approve", "--run", "review", "--context", "cancel"]),
+        ])
+        XCTAssertEqual(plans.map { $0.destructive }, [false, false, true])
+    }
+
     func testSourceRoutesPreferExactObjectsOverProjectFallback() throws {
         let snapshot = try JSONDecoder().decode(CommandemMonitor.Snapshot.self,
                                                 from: Data(observeJSON.utf8))

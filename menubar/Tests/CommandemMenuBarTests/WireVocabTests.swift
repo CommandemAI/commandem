@@ -67,6 +67,8 @@ final class WireVocabTests: XCTestCase {
         XCTAssertFalse(AgentPhase.matches("done", AgentPhase.inFlight))
         XCTAssertTrue(AgentPhase.matches("done", AgentPhase.terminal))
         XCTAssertTrue(AgentPhase.matches("awaiting-approval", AgentPhase.needsApproval))
+        XCTAssertTrue(AgentPhase.matches("awaiting_context_review", AgentPhase.needsContextReview))
+        XCTAssertFalse(AgentPhase.matches("awaiting_context_review", AgentPhase.needsApproval))
         // The underscore-typo regression: an unknown raw string (here the
         // wrong "awaiting_approval" spelling) decodes to no case, so it
         // matches nothing instead of silently passing.

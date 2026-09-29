@@ -318,6 +318,8 @@ func AgentTag(p project.Project) string {
 		return "  <agent: queued>"
 	case agents.Planned, agents.AwaitingApproval:
 		return "  <agent: plan awaiting approval>"
+	case agents.AwaitingContextReview:
+		return "  <agent: quota context awaiting review>"
 	case agents.Executed, agents.Done:
 		return "  <agent: executed>"
 	case agents.Failed:
@@ -368,7 +370,7 @@ func Urgency(p project.Project) int {
 		return 75
 	case budgetExceeded(p):
 		return 72 // configured project ceiling reached; intervene before provider quota
-	case phaseIs(p, agents.Planned, agents.AwaitingApproval):
+	case phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.AwaitingContextReview):
 		return 70 // an agent plan awaiting your approval
 	case phaseIs(p, agents.Killed):
 		return 65 // a killed run to review
@@ -558,7 +560,7 @@ func baseBucket(p project.Project) string {
 	// agent signal: a plan you asked for (ask) or the runner produced
 	// is waiting on your approve — among the most actionable states.
 	// A killed run also needs you (review the partial diff).
-	if phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.Killed) {
+	if phaseIs(p, agents.Planned, agents.AwaitingApproval, agents.AwaitingContextReview, agents.Killed) {
 		return BucketAttention
 	}
 	// An agent workbench with commits to land needs the user regardless of
@@ -631,6 +633,9 @@ func Suggest(p project.Project) string {
 	if budgetExceeded(p) {
 		return fmt.Sprintf("tracked weekly tokens reached %d%% of the project budget - pause or raise budget_tokens_week after review",
 			p.TokenBudget.Percent)
+	}
+	if phaseIs(p, agents.AwaitingContextReview) {
+		return fmt.Sprintf("choose task-only, reviewed Matrix context, or cancel for run %s", p.Agent.RunID)
 	}
 	if phaseIs(p, agents.Planned, agents.AwaitingApproval) {
 		return fmt.Sprintf("review the agent plan, then `commandem approve %s`", p.Name)
