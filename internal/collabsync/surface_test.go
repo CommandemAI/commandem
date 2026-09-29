@@ -38,8 +38,8 @@ func TestCollaborationContractSnapshotIsProviderNeutralAndArrayStable(t *testing
 	if local.Status != AdapterReference || local.Network || local.TestOnly || local.Credential != "none" || fake.Status != AdapterTestOnly || fake.Network || !fake.TestOnly {
 		t.Fatalf("adapter inventory local=%+v fake=%+v", local, fake)
 	}
-	if len(snapshot.Open) != 2 || snapshot.Open[0].Name != "product_write_actions" || snapshot.Open[1].Name != "live_provider_round_trip" {
-		t.Fatalf("open gaps must name the read-only product boundary and live-provider evidence: %+v", snapshot.Open)
+	if len(snapshot.Open) != 2 || snapshot.Open[0].Name != "desktop_write_actions" || snapshot.Open[1].Name != "live_provider_round_trip" {
+		t.Fatalf("open gaps must name the desktop write boundary and live-provider evidence: %+v", snapshot.Open)
 	}
 	for _, gap := range snapshot.Open {
 		if gap.Name == "swift_contract" {

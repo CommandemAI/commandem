@@ -15,9 +15,9 @@ mission_ids:
 Status: implementation underway; the native taxonomy, provider-neutral
 contract, native store, durable shared operations runtime, outbound
 privacy/receipt gate, deterministic adapter conformance, product destination
-review/defaults, Local Markdown reference adapter, and provider-neutral CLI
-read contract plus read-only Swift product catalog are implemented; external
-adapters remain open
+review/defaults, Local Markdown reference adapter, provider-neutral CLI read
+contract, read-only Swift product catalog, and reviewed Local Markdown CLI
+write action are implemented; desktop writes and external adapters remain open
 
 ## Trigger and evidence
 
@@ -418,7 +418,7 @@ absence, and hostile account/symlink refusal. Contract tests pin non-null JSON
 arrays, capability honesty, content-free projections, test-only labeling, and
 zero-write empty inspection. This is deterministic local evidence only.
 Filesystem watching, immutable file revision history, collaborator ACLs,
-product write actions, legacy-user migration, and any live network provider
+desktop write actions, legacy-user migration, and any live network provider
 remain open; Task 8 is therefore not marked complete.
 
 ### Swift read-only adapter catalog (Mission 609 Task 8 partial)
@@ -444,8 +444,9 @@ conformance, and limitation claims directly from that payload. Planning Sync
 and the local Comments composer open the same panel. Load or decode failures
 clear prior data and render
 Unavailable; the panel has no binding, provider-write, or watcher action. The
-CLI open-gap contract retires `swift_contract` and now explicitly names
-`product_write_actions`, keeping that missing behavior authoritative.
+At that slice, the CLI open-gap contract retired `swift_contract` and named
+`product_write_actions`; the reviewed CLI write below narrows that open gap to
+`desktop_write_actions`.
 
 Effect and confidence: the deterministic fixture and semantic snapshot prove
 that Local Markdown appears as Reference, on this Mac, without credentials,
@@ -456,8 +457,43 @@ failure behavior. The snapshot XCTest and post-rebase full deterministic
 snapshot harness passed; the inspected 760 by 760 PNG was nonblank (86,114
 bytes), unclipped, and showed the read-only/disabled-refresh state. Focused Go
 contract tests and their race-enabled rerun passed. Confidence is high for
-read-only desktop consumption only. Binding setup, write requests, filesystem
-watching, live providers, and relaunch field evidence remain open.
+read-only desktop consumption only. Desktop binding setup and write requests,
+filesystem watching, live providers, and relaunch field evidence remain open.
+
+### Reviewed Local Markdown CLI write (Mission 609 Task 8 partial)
+
+Trigger and evidence: the Local Markdown adapter and shared outbox could already
+perform a safe write in package tests, but every product surface stopped at
+read-only inspection. There was no user-invokable path that required the exact
+preview and privacy decision before creating a binding or touching a Markdown
+file.
+
+Mechanism and change: `commandem sync collaboration
+--preview-local-markdown REQUEST --json` now emits a content-bearing,
+schema-versioned review plan without creating the operations store or the
+destination directory. Product-owned defaults fix the adapter, mapping,
+destination visibility, local provider posture, and local-filesystem retention;
+the caller cannot weaken those fields. `--apply-local-markdown PLAN
+--approve-digest DIGEST` recomputes the complete request, projection, privacy
+review, and normalized destination, rejects changed bytes or a different
+digest before mutation, then saves the credential-free binding, consumes the
+review through the existing durable outbox, and runs the Local Markdown adapter.
+The result and ordinary `sync collaboration` inspection contain only stable
+identities, digests, state, and provider revision. Delivery failures retain the
+outbox operation, failure code, and degraded health for repair instead of
+disappearing behind an exit code.
+
+Effect and confidence: focused tests prove preview and rejected approval create
+no store or destination, an exact approved Comment reaches ordinary mode-0600
+Markdown through the reviewed outbox, replay is idempotent, changed plan bytes
+fail before persistence, and a hostile symlink produces visible durable retry
+state without altering its target. The CLI end-to-end test repeats preview,
+missing-approval refusal, apply, and artifact verification through the Cobra
+surface. Go package/CLI tests and the four Swift contract/presentation tests
+pass. This is a deterministic local write claim, not a live-provider or desktop
+write claim. The authoritative open gap is now `desktop_write_actions`;
+filesystem watching, legacy-user migration, conflict resolution UI, live
+providers, and installed-app field evidence remain open.
 
 ### Conflicts
 
