@@ -82,7 +82,8 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		response.Action, response.LocalMarkdownWrite = collabsync.SurfaceApply, &result
 		return printCollaborationSyncResponse(response, jsonOutput)
 	}
-	snapshot, err := collabsync.LoadCollaborationSurface(collabsync.DefaultOperationsStore(), time.Now().UTC())
+	snapshot, err := collabsync.LoadCollaborationSurfaceWithWatchHealth(
+		collabsync.DefaultOperationsStore(), collabsync.DefaultLocalMarkdownWatchHealthStore(), time.Now().UTC())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: inspect collaboration sync runtime:", err)
 		return 1

@@ -106,15 +106,18 @@ type SurfaceInboxRecord struct {
 }
 
 type SurfaceHealthRecord struct {
-	BindingID        string `json:"binding_id"`
-	State            string `json:"state"`
-	Queued           int    `json:"queued"`
-	Retrying         int    `json:"retrying"`
-	Failed           int    `json:"failed"`
-	PendingInbox     int    `json:"pending_inbox"`
-	PendingConflicts int    `json:"pending_conflicts"`
-	RateLimitedUntil string `json:"rate_limited_until,omitempty"`
-	UpdatedAt        string `json:"updated_at"`
+	BindingID                   string `json:"binding_id"`
+	State                       string `json:"state"`
+	Queued                      int    `json:"queued"`
+	Retrying                    int    `json:"retrying"`
+	Failed                      int    `json:"failed"`
+	PendingInbox                int    `json:"pending_inbox"`
+	PendingConflicts            int    `json:"pending_conflicts"`
+	RateLimitedUntil            string `json:"rate_limited_until,omitempty"`
+	UpdatedAt                   string `json:"updated_at"`
+	WatcherState                string `json:"watcher_state,omitempty"`
+	WatcherLastReconciliationAt string `json:"watcher_last_reconciliation_at,omitempty"`
+	WatcherFailureCode          string `json:"watcher_failure_code,omitempty"`
 }
 
 type SurfaceConflictRecord struct {
@@ -199,7 +202,7 @@ func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
 				Network: false, TestOnly: false, Credential: "none",
 				Conformance:  "reviewed outbox plus typed pull round trip",
 				Capabilities: LocalMarkdownCapabilities(),
-				Limitations:  []string{"polling only", "current Markdown plus tombstones; no immutable remote revision history", "filesystem-owner permissions only"},
+				Limitations:  []string{"event-driven while commandem daemon is running", "current Markdown plus tombstones; no immutable remote revision history", "filesystem-owner permissions only"},
 			},
 			{
 				ID: "adversarial_fake", Label: "Adversarial fake", Status: AdapterTestOnly,
@@ -299,6 +302,77 @@ func LoadCollaborationSurface(store *OperationsStore, now time.Time) (Collaborat
 		return CollaborationSurfaceSnapshot{}, err
 	}
 	return CollaborationSurfaceFromState(state, now)
+}
+
+// LoadCollaborationSurfaceWithWatchHealth adds the daemon-owned watcher state
+// to the existing provider-neutral read model. Watcher-health corruption never
+// erases the collaboration catalog: configured Local Markdown pull bindings
+// surface a fixed degraded code instead, without returning paths or accounts.
+func LoadCollaborationSurfaceWithWatchHealth(store *OperationsStore, healthStore *LocalMarkdownWatchHealthStore, now time.Time) (CollaborationSurfaceSnapshot, error) {
+	if store == nil {
+		return CollaborationSurfaceSnapshot{}, errors.New("collaboration operations store is required")
+	}
+	state, _, err := InspectOperationsState(store)
+	if err != nil {
+		return CollaborationSurfaceSnapshot{}, err
+	}
+	snapshot, err := CollaborationSurfaceFromState(state, now)
+	if err != nil {
+		return CollaborationSurfaceSnapshot{}, err
+	}
+	records := map[string]LocalMarkdownWatchHealth{}
+	healthUnavailable := healthStore == nil
+	if healthStore != nil {
+		records, err = healthStore.Load()
+		healthUnavailable = err != nil
+	}
+	mergeLocalMarkdownWatchHealth(&snapshot, state, records, healthUnavailable, now)
+	return snapshot, nil
+}
+
+func mergeLocalMarkdownWatchHealth(snapshot *CollaborationSurfaceSnapshot, state OperationsState, records map[string]LocalMarkdownWatchHealth, unavailable bool, now time.Time) {
+	bindings := map[string]CapabilityBinding{}
+	for _, binding := range state.CapabilityBindings {
+		if binding.Capability == CollaborationCapability && binding.Provider == LocalMarkdownProvider && binding.PullEnabled {
+			bindings[binding.ID] = binding
+		}
+	}
+	for i := range snapshot.Health {
+		health := &snapshot.Health[i]
+		if _, ok := bindings[health.BindingID]; !ok {
+			continue
+		}
+		collaborationState := health.State
+		health.WatcherState = string(LocalMarkdownWatchDegraded)
+		if health.State == "healthy" {
+			health.State = "degraded"
+		}
+		if unavailable {
+			health.WatcherFailureCode = "watcher_health_unavailable"
+			continue
+		}
+		record, ok := records[health.BindingID]
+		if !ok {
+			health.WatcherFailureCode = "watcher_not_started"
+			continue
+		}
+		health.WatcherLastReconciliationAt = record.LastReconciliationAt
+		switch record.State {
+		case LocalMarkdownWatchRunning:
+			updated, err := time.Parse(time.RFC3339Nano, record.UpdatedAt)
+			if err != nil || now.Sub(updated) > localMarkdownWatchStaleAfter {
+				health.WatcherFailureCode = "watcher_stale"
+				continue
+			}
+			health.WatcherState = string(LocalMarkdownWatchRunning)
+			health.WatcherFailureCode = ""
+			health.State = collaborationState
+		case LocalMarkdownWatchDegraded:
+			health.WatcherFailureCode = record.FailureCode
+		case LocalMarkdownWatchStopped:
+			health.WatcherFailureCode = "watcher_stopped"
+		}
+	}
 }
 
 func sourceRefFromPreview(preview Preview) SurfaceSourceRef {

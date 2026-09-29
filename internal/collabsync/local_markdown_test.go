@@ -207,6 +207,15 @@ func TestLocalMarkdownCapabilitiesAreTruthfulAndComplete(t *testing.T) {
 	if caps.Provider != LocalMarkdownProvider || caps.Resources[ArtifactNote].Operations[OperationReply].Support != "" || caps.Resources[ArtifactComment].Features[FeaturePrivateResources].Support != SupportSupported {
 		t.Fatalf("capabilities=%+v", caps)
 	}
+	for kind, resource := range caps.Resources {
+		if resource.Features[FeatureWatchers].Support != SupportSupported {
+			t.Fatalf("%s watcher capability=%+v", kind, resource.Features[FeatureWatchers])
+		}
+		webhooks := resource.Features[FeatureWebhooks]
+		if webhooks.Support != SupportUnsupported || strings.Contains(webhooks.Reason, "poll") {
+			t.Fatalf("%s webhook capability=%+v", kind, webhooks)
+		}
+	}
 	if err := ValidateBinding(Binding{ID: "local", Connection: ConnectionRef{Provider: LocalMarkdownProvider, Account: "folder", Profile: "focused"}, LocalProjectID: "project", RemoteContainer: "/tmp/folder", Direction: DirectionBoth, Authority: AuthorityLocalPrimary, Mapping: LocalMarkdownMapping()}); err != nil {
 		t.Fatal(err)
 	}
