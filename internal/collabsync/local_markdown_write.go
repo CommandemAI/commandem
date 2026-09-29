@@ -152,12 +152,19 @@ func ApplyLocalMarkdownWrite(ctx context.Context, store *OperationsStore, plan L
 		Mapping:         LocalMarkdownMapping(),
 	}
 	caps := LocalMarkdownCapabilities()
-	if err := store.SaveBinding(binding, CredentialReference{Profile: plan.Request.Profile}, caps.EvidenceRevision); err != nil {
-		return LocalMarkdownWriteResult{}, fmt.Errorf("save Local Markdown binding: %w", err)
-	}
-	queued, created, err := store.EnqueueReviewed(plan.Preview, caps.EvidenceRevision, plan.Review, approvedDigest)
+	queued, replayed, err := existingLocalMarkdownWrite(store, plan)
 	if err != nil {
-		return LocalMarkdownWriteResult{}, fmt.Errorf("enqueue reviewed Local Markdown write: %w", err)
+		return LocalMarkdownWriteResult{}, err
+	}
+	created := false
+	if !replayed {
+		if err := store.SaveBinding(binding, CredentialReference{Profile: plan.Request.Profile}, caps.EvidenceRevision); err != nil {
+			return LocalMarkdownWriteResult{}, fmt.Errorf("save Local Markdown binding: %w", err)
+		}
+		queued, created, err = store.EnqueueReviewed(plan.Preview, caps.EvidenceRevision, plan.Review, approvedDigest)
+		if err != nil {
+			return LocalMarkdownWriteResult{}, fmt.Errorf("enqueue reviewed Local Markdown write: %w", err)
+		}
 	}
 	if queued.State != DeliveryDone {
 		if _, found, pushErr := store.RunNextCapabilityPush(ctx, CollaborationCapability, adapter, RetryPolicy{}); pushErr != nil {
@@ -181,4 +188,33 @@ func ApplyLocalMarkdownWrite(ctx context.Context, store *OperationsStore, plan L
 		return result, nil
 	}
 	return LocalMarkdownWriteResult{}, fmt.Errorf("Local Markdown operation %s disappeared from the durable outbox", queued.ID)
+}
+
+// existingLocalMarkdownWrite recognizes an exact reviewed replay before
+// SaveBinding. Without this ordering, replaying an old already-delivered plan
+// after an intentional binding retarget would silently retarget the current
+// folder back to the historical destination even though no provider mutation
+// was replayed.
+func existingLocalMarkdownWrite(store *OperationsStore, plan LocalMarkdownWritePlan) (OutboxOperation, bool, error) {
+	state, _, err := store.Load()
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	review := CapabilityReview{Capability: CollaborationCapability, BindingID: plan.Preview.BindingID, ApprovalDigest: plan.Review.Digest}
+	wantID := capabilityOperationIdentity(review)
+	payload, err := json.Marshal(plan.Preview)
+	if err != nil {
+		return OutboxOperation{}, false, err
+	}
+	for _, operation := range state.CapabilityOutbox {
+		if operation.ID != wantID {
+			continue
+		}
+		if operation.Capability != CollaborationCapability || operation.BindingID != plan.Preview.BindingID || operation.PreviewDigest != plan.Preview.Digest || operation.ReviewDigest != plan.Review.Digest || operation.PayloadDigest != rawDigest(payload) {
+			return OutboxOperation{}, false, errors.New("Local Markdown reviewed operation identity collision")
+		}
+		converted, err := outboxOperationFromCapability(operation)
+		return converted, true, err
+	}
+	return OutboxOperation{}, false, nil
 }
