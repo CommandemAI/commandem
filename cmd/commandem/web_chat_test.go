@@ -23,6 +23,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/approvals"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/reseed"
 )
 
 func TestReadTranscriptMessages(t *testing.T) {
@@ -67,6 +68,33 @@ func TestReadTranscriptMessages(t *testing.T) {
 	}
 	if msgs[1].TS.IsZero() {
 		t.Errorf("timestamp not parsed: %+v", msgs[1])
+	}
+}
+
+func TestReadTranscriptHidesLeadingRecoveredContextSeed(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "seeded.jsonl")
+	seed := reseed.Compose("- keep the hard floor", "", "")
+	var lines []string
+	for _, text := range []string{seed + "Both", seed} {
+		line, err := json.Marshal(map[string]any{
+			"type":    "user",
+			"message": map[string]any{"role": "user", "content": text},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, string(line))
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	snapshot, err := readClaudeTranscriptSnapshot(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(snapshot.Messages) != 1 || snapshot.Messages[0].Text != "Both" {
+		t.Fatalf("visible history = %+v, want only the actual user remainder", snapshot.Messages)
 	}
 }
 

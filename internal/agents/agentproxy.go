@@ -20,10 +20,26 @@ import (
 	"github.com/Scarcrux/commandem/internal/geminibin"
 	"github.com/Scarcrux/commandem/internal/incognito"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/sessiongraph"
 	"github.com/Scarcrux/commandem/internal/sources/codex"
 	"github.com/Scarcrux/commandem/internal/sources/gemini"
 )
+
+// historicalDisplayEvent removes only Commandem's complete, leading
+// compaction seed from a replayed user message. The provider still retains the
+// seed in its canonical transcript and context; this is a display projection.
+// Seed-only turns produce no user bubble. Live events and every other role are
+// byte-for-byte unchanged.
+func historicalDisplayEvent(event ChatEvent) (ChatEvent, bool) {
+	if event.Historical && event.Event == "message" && strings.EqualFold(event.Role, "user") {
+		event.Text = reseed.StripLeadingGeneratedSeed(event.Text)
+		if strings.TrimSpace(event.Text) == "" {
+			return ChatEvent{}, false
+		}
+	}
+	return event, true
+}
 
 type sessionHandoffRecorder struct {
 	once        sync.Once
@@ -237,7 +253,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Codex transcript could not be loaded locally. Your next message will still resume the saved thread; any resume failure will be reported."})
 		} else {
 			for _, m := range history.Messages {
-				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true})
+				event, visible := historicalDisplayEvent(ChatEvent{
+					Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+				})
+				if visible {
+					emit(event)
+				}
 			}
 			if history.Truncated {
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the Codex transcript. The complete conversation remains in Codex."})
@@ -251,7 +272,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Gemini transcript could not be loaded locally. The next message will still request the saved session; resume failures will be reported."})
 		} else {
 			for _, m := range h.Messages {
-				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true})
+				event, visible := historicalDisplayEvent(ChatEvent{
+					Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+				})
+				if visible {
+					emit(event)
+				}
 			}
 			if h.Truncated {
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded Gemini transcript. The complete conversation remains in Gemini."})
@@ -266,7 +292,12 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 			emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Local session record could not be loaded. The next message starts from the saved id; a resume failure will be reported."})
 		} else {
 			for _, m := range h.Messages {
-				emit(ChatEvent{Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true})
+				event, visible := historicalDisplayEvent(ChatEvent{
+					Event: "message", Ts: nowRFC(), Role: m.Role, Text: m.Text, Historical: true,
+				})
+				if visible {
+					emit(event)
+				}
 			}
 			if h.Truncated {
 				emit(ChatEvent{Event: "notice", Ts: nowRFC(), Text: "Showing a bounded tail of the local session. The complete record stays in the commandem support directory."})

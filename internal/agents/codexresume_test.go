@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/reseed"
 )
 
 func TestCodexResumeReplaysBeforeReadyWithoutVendorTurn(t *testing.T) {
@@ -19,7 +21,10 @@ func TestCodexResumeReplaysBeforeReadyWithoutVendorTurn(t *testing.T) {
 		t.Fatal(err)
 	}
 	meta, _ := json.Marshal(map[string]any{"type": "session_meta", "payload": map[string]string{"id": "saved-thread", "cwd": root}})
-	data := string(meta) + "\n" + `{"type":"event_msg","payload":{"type":"user_message","message":"previous prompt"}}` + "\n" + `{"type":"event_msg","payload":{"type":"agent_message","message":"previous answer"}}` + "\n"
+	seededPrompt, _ := json.Marshal(map[string]any{"type": "event_msg", "payload": map[string]string{
+		"type": "user_message", "message": reseed.Compose("- keep the hard floor", "", "") + "previous prompt",
+	}})
+	data := string(meta) + "\n" + string(seededPrompt) + "\n" + `{"type":"event_msg","payload":{"type":"agent_message","message":"previous answer"}}` + "\n"
 	if err := os.WriteFile(filepath.Join(dir, "rollout-date-saved-thread.jsonl"), []byte(data), 0600); err != nil {
 		t.Fatal(err)
 	}

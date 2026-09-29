@@ -113,3 +113,36 @@ after the app chooses delivered/drafted/skipped without a durable outcome
 receipt, so the sender and recipient cannot distinguish those states later.
 That delivery-observability gap belongs to the addressed-announce Mission, not
 this transcript reconciliation fix.
+
+## Follow-up: generated recovery seeds stay out of visible history
+
+Trigger: the owner's 02:58 screenshot showed a giant right-aligned blue user
+bubble beginning with the exact `reseed.Compose` header and ending at
+`--- END RECOVERED CONTEXT ---`. The compact `Restored N fact(s)…` system note
+was also present and already conveyed the intended visible fact.
+
+Evidence and mechanism: Commandem deliberately prepends that generated block
+to the next provider turn after compaction, but provider transcripts persist the
+combined seed and user text. Codex, Gemini, and local resume replay copied their
+history messages verbatim in `agentproxy.go`; Claude remapped the same persisted
+user record in `replayHistory`. The Swift reconcile path then correctly treated
+the resulting historical event as an ordinary user message. Alignment only made
+the leak conspicuous; the missing display projection was the cause.
+
+Change: `internal/reseed` now owns an exact framing parser shared by every
+history surface. It removes only a leading block with one of Commandem's exact
+generated headers and a complete closing delimiter, preserving the actual user
+suffix byte-for-byte. Embedded, incomplete, and user-authored lookalikes remain
+unchanged. Desktop Claude, Codex, Gemini, and local replay apply that parser only
+to historical user events; the web transcript projection does the same. A
+seed-only record produces no user bubble. Canonical provider history and model
+context remain untouched, and the compact `Restored N fact(s)…` system note
+still renders.
+
+Effect and confidence: the exact Compose fixture now replays as only `Both`,
+and a seed-only fixture produces no visible row. Focused tests cover the shared
+parser, Codex desktop resume, Claude desktop replay, and the web Claude
+transcript. Confidence is high for the observed generated formats and all four
+readable providers. This deliberately does not attempt fuzzy Markdown cleanup
+or modify live user turns, tier routing, replay reconciliation, or transcript
+storage.

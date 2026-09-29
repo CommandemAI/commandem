@@ -18,6 +18,8 @@ import (
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
+	"github.com/Scarcrux/commandem/internal/reseed"
+	"github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
 func TestCaptureClaudeContextUsesConversationOwnerAndResumeSession(t *testing.T) {
@@ -876,6 +878,41 @@ func TestMapClaudeEventReplaysThinkingBlocks(t *testing.T) {
 	}
 	if evs[ti].Text != "weigh the options" {
 		t.Fatalf("thinking text = %q", evs[ti].Text)
+	}
+}
+
+func TestClaudeReplayHidesLeadingRecoveredContextSeed(t *testing.T) {
+	configDir := t.TempDir()
+	workingDir := "/fixture/project"
+	const sessionID = "seeded-replay"
+	dir := filepath.Join(configDir, "projects", claude.EncodePath(workingDir))
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	seed := reseed.Compose("- keep the hard floor", "", "")
+	var lines []string
+	for _, row := range []struct{ typ, role, text string }{
+		{"user", "user", seed + "Both"},
+		{"user", "user", seed},
+		{"assistant", "assistant", "Done."},
+	} {
+		line, err := json.Marshal(map[string]any{
+			"type": row.typ, "message": map[string]any{"role": row.role, "content": row.text},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines = append(lines, string(line))
+	}
+	if err := os.WriteFile(filepath.Join(dir, sessionID+".jsonl"),
+		[]byte(strings.Join(lines, "\n")+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	events := replayHistory(configDir, workingDir, sessionID)
+	if len(events) != 2 || events[0].Role != "user" || events[0].Text != "Both" ||
+		events[1].Role != "assistant" || events[1].Text != "Done." {
+		t.Fatalf("visible replay = %+v, want user remainder plus assistant answer", events)
 	}
 }
 

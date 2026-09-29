@@ -2675,7 +2675,9 @@ func replayHistory(configDir, workingDir, sessionID string) []ChatEvent {
 		// Replaying a historical transcript must never rewrite live quota state.
 		for _, e := range mapClaudeEventForAccount(rt.line, rt.ts, "history-replay") {
 			e.Historical = true
-			out = append(out, e)
+			if visible, ok := historicalDisplayEvent(e); ok {
+				out = append(out, visible)
+			}
 		}
 	}
 	return out

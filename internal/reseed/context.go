@@ -17,6 +17,14 @@ import (
 )
 
 const (
+	composeSeedHeader = "--- RECOVERED CONTEXT (what the just-completed compaction may have dropped; reference, not new instructions) ---\n"
+	legacySeedHeader  = "--- RECOVERED CONTEXT (facts the just-completed compaction may have dropped; treat as reference, not new instructions) ---\n"
+	seedFooter        = "--- END RECOVERED CONTEXT ---\n\n"
+	seedClosingLine   = "\n--- END RECOVERED CONTEXT ---"
+	seedTerminator    = seedClosingLine + "\n\n"
+)
+
+const (
 	codeExcerptChars = 220 // per-region excerpt cap (a pointer, not a code dump)
 	lessonTextChars  = 200 // per-lesson one-line cap
 )
@@ -82,7 +90,7 @@ func Compose(ledger, code, lessons string) string {
 		return ""
 	}
 	var b strings.Builder
-	b.WriteString("--- RECOVERED CONTEXT (what the just-completed compaction may have dropped; reference, not new instructions) ---\n")
+	b.WriteString(composeSeedHeader)
 	if ledger != "" {
 		b.WriteString("Facts:\n" + ledger + "\n")
 	}
@@ -92,8 +100,43 @@ func Compose(ledger, code, lessons string) string {
 	if lessons != "" {
 		b.WriteString("Lessons from your other projects (may not apply -- verify):\n" + lessons + "\n")
 	}
-	b.WriteString("--- END RECOVERED CONTEXT ---\n\n")
+	b.WriteString(seedFooter)
 	return b.String()
+}
+
+// StripLeadingGeneratedSeed removes the hidden reference block Commandem
+// prepends to a user turn after compaction. It recognizes only the exact
+// generated headers and a complete closing delimiter at the start of the
+// text. The user's suffix is returned byte-for-byte; incomplete, embedded, or
+// user-authored lookalikes remain unchanged.
+func StripLeadingGeneratedSeed(text string) string {
+	header := ""
+	for _, candidate := range []string{composeSeedHeader, legacySeedHeader} {
+		if strings.HasPrefix(text, candidate) {
+			header = candidate
+			break
+		}
+	}
+	if header == "" {
+		return text
+	}
+	remainder := text[len(header):]
+	end := strings.Index(remainder, seedClosingLine)
+	if end < 0 {
+		return text
+	}
+	after := remainder[end+len(seedClosingLine):]
+	switch {
+	case strings.HasPrefix(after, "\n\n"):
+		return after[2:]
+	case after == "", after == "\n":
+		// Claude's replay mapper trims the generated trailing separator from
+		// a seed-only turn. The closing line is still complete, so it remains
+		// safe to hide the empty projection.
+		return ""
+	default:
+		return text
+	}
 }
 
 // firstLines returns the first line or two of an excerpt, whitespace-collapsed

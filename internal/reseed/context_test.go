@@ -33,6 +33,34 @@ func TestComposeSections(t *testing.T) {
 	}
 }
 
+func TestStripLeadingGeneratedSeed(t *testing.T) {
+	seed := Compose("- keep the hard floor", "- internal/agents/chat.go:2628-2680", "")
+	turn := seed + "Both"
+	if got := StripLeadingGeneratedSeed(turn); got != "Both" {
+		t.Fatalf("stripped composed turn = %q, want actual user remainder", got)
+	}
+	if got := StripLeadingGeneratedSeed(seed); got != "" {
+		t.Fatalf("seed-only turn = %q, want no visible user content", got)
+	}
+	if got := StripLeadingGeneratedSeed(strings.TrimSpace(seed)); got != "" {
+		t.Fatalf("trimmed seed-only replay = %q, want no visible user content", got)
+	}
+
+	// The generated block must be both leading and complete. Similar user text
+	// and a torn persisted block remain byte-for-byte visible rather than being
+	// broadly rewritten by a Markdown or delimiter heuristic.
+	incomplete := strings.TrimSuffix(seed, "--- END RECOVERED CONTEXT ---\n\n") + "Both"
+	for _, text := range []string{
+		"Please quote this:\n" + turn,
+		incomplete,
+		"--- RECOVERED CONTEXT ---\nuser-authored note\n--- END RECOVERED CONTEXT ---\n\nBoth",
+	} {
+		if got := StripLeadingGeneratedSeed(text); got != text {
+			t.Fatalf("non-generated text changed:\n got %q\nwant %q", got, text)
+		}
+	}
+}
+
 func TestClipAndOneLine(t *testing.T) {
 	if got := oneLine("  multi\n  line\ttext ", 100); got != "multi line text" {
 		t.Errorf("oneLine collapse = %q", got)

@@ -21,6 +21,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
+	"github.com/Scarcrux/commandem/internal/reseed"
 	"github.com/Scarcrux/commandem/internal/secrets"
 	"github.com/Scarcrux/commandem/internal/sources/claude"
 	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
@@ -180,6 +181,16 @@ type webChatSnapshot struct {
 	Effort   string
 }
 
+func visibleWebHistoryText(role, text string) (string, bool) {
+	if strings.EqualFold(role, "user") {
+		text = reseed.StripLeadingGeneratedSeed(text)
+		if strings.TrimSpace(text) == "" {
+			return "", false
+		}
+	}
+	return text, true
+}
+
 func (s *webServer) handleSessionMessages(w http.ResponseWriter, r *http.Request) {
 	p, code := resolveProject(r.URL.Query().Get("project"))
 	if code != 0 {
@@ -284,6 +295,10 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 			return webChatSnapshot{}, err
 		}
 		for _, m := range h.Messages {
+			text, visible := visibleWebHistoryText(m.Role, m.Text)
+			if !visible {
+				continue
+			}
 			details := make([]webChatDetail, 0, len(m.Details))
 			for _, detail := range m.Details {
 				text, _ := secrets.Redact(detail.Text)
@@ -294,7 +309,7 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 					FilePath: detail.FilePath, Failed: detail.Failed,
 				})
 			}
-			out = append(out, webChatMessage{Role: m.Role, Text: m.Text, Details: details})
+			out = append(out, webChatMessage{Role: m.Role, Text: text, Details: details})
 		}
 		return webChatSnapshot{Messages: boundWebChatMessages(out), Model: h.Model, Effort: h.Effort}, nil
 	case "gemini":
@@ -303,7 +318,9 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 			return webChatSnapshot{}, err
 		}
 		for _, m := range h.Messages {
-			out = append(out, webChatMessage{Role: m.Role, Text: m.Text})
+			if text, visible := visibleWebHistoryText(m.Role, m.Text); visible {
+				out = append(out, webChatMessage{Role: m.Role, Text: text})
+			}
 		}
 	case "local":
 		h, err := localchat.ReadHistory(workingDir, id)
@@ -311,11 +328,15 @@ func webSnapshotFor(provider, workingDir, id string) (webChatSnapshot, error) {
 			return webChatSnapshot{}, err
 		}
 		for _, m := range h.Messages {
+			text, visible := visibleWebHistoryText(m.Role, m.Text)
+			if !visible {
+				continue
+			}
 			var ts time.Time
 			if m.TS != "" {
 				ts, _ = time.Parse(time.RFC3339, m.TS)
 			}
-			out = append(out, webChatMessage{Role: m.Role, Text: m.Text, TS: ts})
+			out = append(out, webChatMessage{Role: m.Role, Text: text, TS: ts})
 		}
 	default:
 		return webChatSnapshot{}, fmt.Errorf("provider %q does not expose readable local transcripts", provider)
@@ -592,7 +613,7 @@ func readClaudeTranscriptSnapshot(path string) (webChatSnapshot, error) {
 			}
 			appendAssistant(text, details, line.Ts)
 		case "user":
-			if strings.TrimSpace(text) != "" {
+			if text, visible := visibleWebHistoryText(role, text); visible {
 				out = append(out, webChatMessage{Role: "user", Text: text, TS: line.Ts})
 			}
 		}
