@@ -51,3 +51,18 @@ func TestTransitionFeedbackUsesDeliveredManifestAndSeparateLedger(t *testing.T) 
 		t.Fatalf("status exit=%d stderr=%s out=%s", code, stderr, out)
 	}
 }
+
+func TestTransitionDeliverRequiresAVersionedRequestBoundaryArtifact(t *testing.T) {
+	c := newCLI(t)
+	out, stderr, code := c.run("transition", "deliver", "--json")
+	if code != 2 || stderr != "" || !strings.Contains(out, `"code": "delivery_file_required"`) {
+		t.Fatalf("missing delivery artifact exit=%d stderr=%q out=%q", code, stderr, out)
+	}
+
+	secret := "private-reviewed-payload"
+	out, stderr, code = c.runStdin(secret, "transition", "deliver", "--json", "--delivery-file", "-")
+	if code != 2 || stderr != "" || !strings.Contains(out, `"code": "delivery_invalid"`) ||
+		strings.Contains(out, secret) {
+		t.Fatalf("malformed delivery artifact exit=%d stderr=%q out=%q", code, stderr, out)
+	}
+}

@@ -25,8 +25,8 @@ import (
 )
 
 func cmdTransition(cmd *cobra.Command, args []string) int {
-	if len(args) > 1 || len(args) == 1 && args[0] != "plan" && args[0] != "preview" && args[0] != "review" && args[0] != "handback" && args[0] != "feedback" && args[0] != "feedback-status" {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem transition [plan|preview|review|handback|feedback|feedback-status] [flags]")
+	if len(args) > 1 || len(args) == 1 && args[0] != "plan" && args[0] != "preview" && args[0] != "review" && args[0] != "deliver" && args[0] != "handback" && args[0] != "feedback" && args[0] != "feedback-status" {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]")
 		return 2
 	}
 	action := "plan"
@@ -43,6 +43,9 @@ func cmdTransition(cmd *cobra.Command, args []string) int {
 	}
 	if action == "review" {
 		return cmdTransitionReview(cmd, jsonOut, privacyAcknowledged)
+	}
+	if action == "deliver" {
+		return cmdTransitionDeliver(cmd, jsonOut)
 	}
 	requestPath, _ := cmd.Flags().GetString("request")
 	var request transitionplan.Request
