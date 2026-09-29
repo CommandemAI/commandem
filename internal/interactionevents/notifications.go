@@ -3,11 +3,13 @@ package interactionevents
 import (
 	"errors"
 	"fmt"
+	"sort"
+	"time"
 )
 
 var (
 	notificationStageSet = stringSet([]string{
-		"suppressed", "submitted", "presented", "opened", "acted", "cleared", "failed",
+		"requested", "suppressed", "submitted", "presented", "opened", "acted", "cleared", "failed",
 	})
 	notificationSourceSet = stringSet([]string{
 		"update", "approval", "plan", "fleet", "attention", "killed", "review",
@@ -41,24 +43,48 @@ func validateNotificationEvent(event Event) error {
 	if event.Stage == "acted" && event.ActionClass == "" {
 		return errors.New("acted notification event requires action_class")
 	}
+	if event.Stage == "requested" && event.Attempt < 1 {
+		return errors.New("requested notification event requires a positive attempt")
+	}
 	return nil
 }
 
 type NotificationMetrics struct {
-	Suppressed           int            `json:"suppressed"`
-	Submitted            int            `json:"submitted"`
-	Presented            int            `json:"presented"`
-	Opened               int            `json:"opened"`
-	Acted                int            `json:"acted"`
-	Cleared              int            `json:"cleared"`
-	Failed               int            `json:"failed"`
-	SubmissionToOpenRate float64        `json:"submission_to_open_rate"`
-	PresentationToAction float64        `json:"presentation_to_action_rate"`
-	Actions              map[string]int `json:"actions"`
-	Sources              map[string]int `json:"sources"`
+	Requests              int            `json:"requests"`
+	DuplicateRequests     int            `json:"duplicate_requests"`
+	DuplicateRequestRate  float64        `json:"duplicate_request_rate"`
+	Suppressed            int            `json:"suppressed"`
+	Submitted             int            `json:"submitted"`
+	NativeSubmissions     int            `json:"native_submissions"`
+	StaleSubmissions      int            `json:"stale_submissions"`
+	StaleSubmissionRate   float64        `json:"stale_submission_rate"`
+	Presented             int            `json:"presented"`
+	Opened                int            `json:"opened"`
+	Acted                 int            `json:"acted"`
+	Cleared               int            `json:"cleared"`
+	Failed                int            `json:"failed"`
+	SubmissionToOpenRate  float64        `json:"submission_to_open_rate"`
+	PresentationToAction  float64        `json:"presentation_to_action_rate"`
+	SubmissionToOpenP50   int64          `json:"submission_to_open_p50_ms"`
+	SubmissionToOpenP95   int64          `json:"submission_to_open_p95_ms"`
+	PresentationActionP50 int64          `json:"presentation_to_action_p50_ms"`
+	PresentationActionP95 int64          `json:"presentation_to_action_p95_ms"`
+	Actions               map[string]int `json:"actions"`
+	Sources               map[string]int `json:"sources"`
 }
 
-func buildNotificationMetrics(events []Event) *NotificationMetrics {
+const notificationStaleAfter = 24 * time.Hour
+
+type notificationSubmission struct {
+	key string
+	at  time.Time
+}
+
+func notificationAttemptKey(event Event) string {
+	return fmt.Sprintf("%s\x00%d", event.NotificationID, event.Attempt)
+}
+
+func buildNotificationMetrics(events []Event, now time.Time) *NotificationMetrics {
 	if len(events) == 0 {
 		return nil
 	}
@@ -68,8 +94,20 @@ func buildNotificationMetrics(events []Event) *NotificationMetrics {
 	presentedIDs := map[string]bool{}
 	openedIDs := map[string]bool{}
 	actedIDs := map[string]bool{}
+	latestSubmitted := map[string]time.Time{}
+	latestNativeSubmitted := map[string]notificationSubmission{}
+	latestPresented := map[string]time.Time{}
+	latestTerminal := map[string]time.Time{}
+	openedLatencyIDs := map[string]bool{}
+	actedLatencyIDs := map[string]bool{}
+	var submissionToOpen []int64
+	var presentationToAction []int64
 	for _, event := range events {
+		attemptKey := notificationAttemptKey(event)
 		key := event.NotificationID + "\x00" + event.Stage
+		if event.Attempt > 0 {
+			key += fmt.Sprintf("\x00%d", event.Attempt)
+		}
 		if event.Stage == "acted" {
 			key += "\x00" + event.ActionClass
 		}
@@ -79,26 +117,64 @@ func buildNotificationMetrics(events []Event) *NotificationMetrics {
 		seen[key] = true
 		metrics.Sources[event.Source]++
 		switch event.Stage {
+		case "requested":
+			metrics.Requests++
+			if event.Attempt > 1 {
+				metrics.DuplicateRequests++
+			}
 		case "suppressed":
 			metrics.Suppressed++
 		case "submitted":
 			metrics.Submitted++
 			submittedIDs[event.NotificationID] = true
+			latestSubmitted[attemptKey] = event.ObservedAt
+			if event.Surface == "native" && event.Outcome == "accepted" {
+				latestNativeSubmitted[event.NotificationID] = notificationSubmission{
+					key: attemptKey, at: event.ObservedAt,
+				}
+			}
 		case "presented":
 			metrics.Presented++
 			presentedIDs[event.NotificationID] = true
+			latestPresented[attemptKey] = event.ObservedAt
 		case "opened":
 			metrics.Opened++
 			openedIDs[event.NotificationID] = true
+			latestTerminal[attemptKey] = event.ObservedAt
+			if start, ok := latestSubmitted[attemptKey]; ok &&
+				!openedLatencyIDs[attemptKey] && !event.ObservedAt.Before(start) {
+				openedLatencyIDs[attemptKey] = true
+				submissionToOpen = append(submissionToOpen, event.ObservedAt.Sub(start).Milliseconds())
+			}
 		case "acted":
 			metrics.Acted++
 			actedIDs[event.NotificationID] = true
 			metrics.Actions[event.ActionClass]++
+			latestTerminal[attemptKey] = event.ObservedAt
+			if start, ok := latestPresented[attemptKey]; ok &&
+				!actedLatencyIDs[attemptKey] && !event.ObservedAt.Before(start) {
+				actedLatencyIDs[attemptKey] = true
+				presentationToAction = append(presentationToAction, event.ObservedAt.Sub(start).Milliseconds())
+			}
 		case "cleared":
 			metrics.Cleared++
+			latestTerminal[attemptKey] = event.ObservedAt
 		case "failed":
 			metrics.Failed++
 		}
+	}
+	metrics.NativeSubmissions = len(latestNativeSubmitted)
+	for _, submitted := range latestNativeSubmitted {
+		terminal, resolved := latestTerminal[submitted.key]
+		if !submitted.at.After(now.Add(-notificationStaleAfter)) && (!resolved || terminal.Before(submitted.at)) {
+			metrics.StaleSubmissions++
+		}
+	}
+	if metrics.Requests > 0 {
+		metrics.DuplicateRequestRate = float64(metrics.DuplicateRequests) / float64(metrics.Requests)
+	}
+	if metrics.NativeSubmissions > 0 {
+		metrics.StaleSubmissionRate = float64(metrics.StaleSubmissions) / float64(metrics.NativeSubmissions)
 	}
 	if metrics.Submitted > 0 {
 		openedSubmissions := 0
@@ -118,5 +194,11 @@ func buildNotificationMetrics(events []Event) *NotificationMetrics {
 		}
 		metrics.PresentationToAction = float64(actedPresentations) / float64(len(presentedIDs))
 	}
+	sort.Slice(submissionToOpen, func(i, j int) bool { return submissionToOpen[i] < submissionToOpen[j] })
+	sort.Slice(presentationToAction, func(i, j int) bool { return presentationToAction[i] < presentationToAction[j] })
+	metrics.SubmissionToOpenP50 = percentile(submissionToOpen, 50)
+	metrics.SubmissionToOpenP95 = percentile(submissionToOpen, 95)
+	metrics.PresentationActionP50 = percentile(presentationToAction, 50)
+	metrics.PresentationActionP95 = percentile(presentationToAction, 95)
 	return metrics
 }

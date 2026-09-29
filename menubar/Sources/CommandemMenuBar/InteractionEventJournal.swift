@@ -202,7 +202,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
             }
         }
         if family == "notification" {
-            let stages = ["suppressed", "submitted", "presented", "opened", "acted",
+            let stages = ["requested", "suppressed", "submitted", "presented", "opened", "acted",
                           "cleared", "failed"]
             let sources = ["update", "approval", "plan", "fleet", "attention", "killed",
                            "review", "run", "message", "blocked", "system"]
@@ -215,6 +215,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
                   surface.map(surfaces.contains) == true else { return false }
             if let action_class, !actions.contains(action_class) { return false }
             if stage == "acted" && action_class == nil { return false }
+            if stage == "requested" && attempt < 1 { return false }
         }
         if family == "voice" {
             let stages = ["authorization", "capture_started", "recognized", "cancelled",

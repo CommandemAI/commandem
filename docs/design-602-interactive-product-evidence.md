@@ -201,20 +201,35 @@ audio, transcript text, spoken command text, or notification body.
 The macOS producer now hashes the stable notification/observation identity before
 writing and records only a fixed kind, surface, stage, action class, outcome, and
 failure class. Native delivery records `submitted` only after UserNotifications
-accepts the request; the osascript fallback records an attempted submission. It
-does not call either one “delivered.” `presented` is observed only for a
-foreground native banner or an in-app row that remains rendered for 400
-milliseconds. Native activation records `opened`; in-app buttons record one of a
-bounded set of actions; Clear All and board mark-read record `cleared`, with a
-separate acknowledgement failure if the durable source rejects the mutation.
+accepts the request; the osascript fallback records an attempted submission. A
+one-shot check 400 milliseconds after native acceptance records `presented` only
+when UserNotifications returns the exact request in its delivered Notification
+Center set. This proves Notification Center availability, not background-banner
+visibility. Foreground delegate presentation and an in-app row that remains
+rendered for 400 milliseconds are the other observed presentation seams. Native
+activation records `opened`; a registered custom-dismiss category records a
+user clearing the native notification as `acted/dismiss`; in-app buttons record
+one of a bounded set of actions. Clear All and board mark-read record `cleared`,
+with a separate acknowledgement failure if the durable source rejects the
+mutation.
+
+Every native post invocation also records a numbered `requested` attempt in an
+app-lifetime, 2,048-identity bounded counter. Repeating the same hashed identity
+produces attempt 2+, so duplicate-request rate measures product requests rather
+than guessing that macOS displayed two banners. Private-retention requests never
+enter the counter and therefore cannot affect a later Standard-mode ordinal.
 
 `commandem metrics --family notification` reports submissions, observed
 presentations, opens, actions, clears, suppressions, failures, and action/source
-groups. Notification title, body, project, reference, URL, and policy pattern are
-excluded. Project privacy mode is resolved before append, and Strict or Incognito
-writes no row. This slice does not claim background-banner presentation,
-expiration, time-to-action, or stale/duplicate rate; those require additional
-observable notification seams and remain open.
+groups. It now also reports duplicate request attempts, exact identity+attempt
+submission-to-open and presentation-to-action p50/p95 latency, and accepted
+native submissions still lacking an observed open/action/clear after 24 hours.
+That last field is named stale/unresolved: absence of a response cannot prove OS
+expiration or distinguish every system/user removal route. osascript attempts
+are excluded from this native-staleness denominator. Notification title, body,
+project, reference, URL, and policy pattern are excluded. Project privacy mode is
+resolved before append, and Strict or Incognito writes no row. Background-banner
+visibility and OS expiration remain unclaimed because no callback proves them.
 
 #### Voice lifecycle foundation
 

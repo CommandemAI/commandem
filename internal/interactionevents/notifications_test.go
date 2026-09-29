@@ -36,6 +36,18 @@ func TestNotificationContractRejectsUnknownOrUnboundEvidence(t *testing.T) {
 	}
 }
 
+func TestNotificationRequestedRequiresPositiveAttempt(t *testing.T) {
+	requested := notificationEvent("notification-1", "requested", "plan", "native", "")
+	requested.Attempt = 1
+	if err := requested.Validate(); err != nil {
+		t.Fatalf("valid requested notification: %v", err)
+	}
+	requested.Attempt = 0
+	if err := requested.Validate(); err == nil {
+		t.Fatal("expected missing attempt to fail validation")
+	}
+}
+
 func TestNotificationMetricsKeepSubmissionDistinctFromObservedPresentation(t *testing.T) {
 	events := []Event{
 		notificationEvent("n1", "submitted", "plan", "native", ""),
@@ -47,7 +59,7 @@ func TestNotificationMetricsKeepSubmissionDistinctFromObservedPresentation(t *te
 		notificationEvent("n3", "suppressed", "review", "native", ""),
 		notificationEvent("n4", "cleared", "run", "notification_center", "clear_all"),
 	}
-	metrics := buildNotificationMetrics(events)
+	metrics := buildNotificationMetrics(events, time.Unix(20, 0))
 	if metrics == nil {
 		t.Fatal("missing notification metrics")
 	}
@@ -74,11 +86,77 @@ func TestNotificationMetricsRatesRequireJoinedLifecycleEvidence(t *testing.T) {
 		notificationEvent("orphan-action", "acted", "system", "notification_center", "settings"),
 	}
 
-	metrics := buildNotificationMetrics(events)
+	metrics := buildNotificationMetrics(events, time.Unix(20, 0))
 	if metrics.SubmissionToOpenRate != 0.5 {
 		t.Fatalf("orphan open inflated submission rate: %+v", metrics)
 	}
 	if metrics.PresentationToAction != 1 {
 		t.Fatalf("orphan action inflated presentation rate: %+v", metrics)
+	}
+}
+
+func TestNotificationMetricsMeasureAttemptsLatencyAndStaleNativeSubmissions(t *testing.T) {
+	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
+	at := func(event Event, stamp time.Time) Event {
+		event.ObservedAt = stamp
+		return event
+	}
+	request1 := notificationEvent("n1", "requested", "plan", "native", "")
+	request1.Attempt = 1
+	request2 := notificationEvent("n1", "requested", "plan", "native", "")
+	request2.Attempt = 2
+	submitted := notificationEvent("n1", "submitted", "plan", "native", "")
+	submitted.Outcome = "accepted"
+	presented := notificationEvent("n1", "presented", "plan", "notification_center", "")
+	acted := notificationEvent("n1", "acted", "plan", "notification_center", "approve")
+	stale := notificationEvent("stale", "submitted", "message", "native", "")
+	stale.Outcome = "accepted"
+	fallback := notificationEvent("fallback", "submitted", "message", "osascript", "")
+	fallback.Outcome = "attempted"
+
+	metrics := buildNotificationMetrics([]Event{
+		at(request1, now.Add(-2*time.Hour)),
+		at(request2, now.Add(-90*time.Minute)),
+		at(submitted, now.Add(-time.Minute)),
+		at(presented, now.Add(-50*time.Second)),
+		at(acted, now.Add(-20*time.Second)),
+		at(stale, now.Add(-25*time.Hour)),
+		at(fallback, now.Add(-26*time.Hour)),
+	}, now)
+
+	if metrics.Requests != 2 || metrics.DuplicateRequests != 1 || metrics.DuplicateRequestRate != 0.5 {
+		t.Fatalf("duplicate request metrics=%+v", metrics)
+	}
+	if metrics.PresentationActionP50 != 30_000 || metrics.PresentationActionP95 != 30_000 {
+		t.Fatalf("action latency metrics=%+v", metrics)
+	}
+	if metrics.NativeSubmissions != 2 || metrics.StaleSubmissions != 1 || metrics.StaleSubmissionRate != 0.5 {
+		t.Fatalf("stale native metrics=%+v", metrics)
+	}
+}
+
+func TestNotificationOpenLatencyUsesLatestSubmissionAndExactIdentity(t *testing.T) {
+	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
+	at := func(event Event, stamp time.Time) Event {
+		event.ObservedAt = stamp
+		return event
+	}
+	first := notificationEvent("n1", "submitted", "plan", "native", "")
+	first.Attempt = 1
+	first.Outcome = "accepted"
+	replacement := first
+	replacement.Attempt = 2
+	opened := notificationEvent("n1", "opened", "plan", "native", "default")
+	opened.Attempt = 2
+	orphan := notificationEvent("orphan", "opened", "plan", "native", "default")
+
+	metrics := buildNotificationMetrics([]Event{
+		at(first, now.Add(-10*time.Minute)),
+		at(replacement, now.Add(-2*time.Minute)),
+		at(opened, now.Add(-time.Minute)),
+		at(orphan, now),
+	}, now)
+	if metrics.SubmissionToOpenP50 != 60_000 || metrics.SubmissionToOpenP95 != 60_000 {
+		t.Fatalf("open latency should join the latest exact submission: %+v", metrics)
 	}
 }

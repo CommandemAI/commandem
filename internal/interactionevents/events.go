@@ -515,7 +515,7 @@ func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Re
 		report.Approvals = buildApprovalMetrics(byFamily["approval"])
 	}
 	if familyFilter == "" || familyFilter == "notification" {
-		report.Notifications = buildNotificationMetrics(byFamily["notification"])
+		report.Notifications = buildNotificationMetrics(byFamily["notification"], now)
 	}
 	if familyFilter == "" || familyFilter == "suggestion" {
 		report.Suggestions = buildSuggestionMetrics(byFamily["suggestion"])
