@@ -2,10 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
@@ -78,5 +80,179 @@ func TestUsageAccountClaude(t *testing.T) {
 	}
 	if work.Real == nil || work.Real.FiveHour == nil || work.Real.FiveHour.UsedPercentage != 90 {
 		t.Fatalf("work report read the wrong profile's cache: %+v", work.Real)
+	}
+}
+
+func TestUsageRefreshRunsInsideSelectedClaudeProfile(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("HOME", home)
+	profile, err := agentaccount.Add("claude", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	captured := filepath.Join(t.TempDir(), "claude-config-dir")
+	fake := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\n" +
+		"printf '%s' \"${CLAUDE_CONFIG_DIR:-}\" > \"${COMMANDEM_TEST_USAGE_ENV}\"\n" +
+		"printf '%s\\n' '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed_warning\",\"resetsAt\":4102444800,\"rateLimitType\":\"seven_day\",\"unifiedWindows\":{\"five_hour\":{\"utilization\":0.91,\"resetsAt\":4102444800}}}}'\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+	t.Setenv("COMMANDEM_TEST_USAGE_ENV", captured)
+	t.Setenv("CLAUDE_CONFIG_DIR", profile.Home)
+
+	// Omit --account: the inherited managed home must resolve back to "work"
+	// instead of spending that Profile and writing its evidence as default.
+	code, output := execVerb(t, "usage", "--refresh", "--json")
+	if code != 0 {
+		t.Fatalf("named refresh = exit %d: %s", code, output)
+	}
+	gotHome, err := os.ReadFile(captured)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(gotHome) != profile.RuntimeHome("claude") {
+		t.Fatalf("probe CLAUDE_CONFIG_DIR = %q, want %q", gotHome, profile.RuntimeHome("claude"))
+	}
+	if _, err := os.Stat(agents.ClaudeRealUsagePath("work")); err != nil {
+		t.Fatalf("named refresh wrote no named cache: %v", err)
+	}
+	if _, err := os.Stat(agents.ClaudeRealUsagePath(agentaccount.DefaultName)); !os.IsNotExist(err) {
+		t.Fatalf("named refresh contaminated default cache: %v", err)
+	}
+	if !strings.Contains(output, `"account": "work"`) {
+		t.Fatalf("inherited named refresh was not attributed to work: %s", output)
+	}
+
+	// Explicit "default" still preserves CLAUDE_CONFIG_DIR. It therefore has
+	// to resolve to the registered Profile behind that inherited home instead
+	// of relabeling the same credentials as the provider default.
+	code, output = execVerb(t, "usage", "--account", "default", "--json")
+	if code != 0 || !strings.Contains(output, `"account": "work"`) {
+		t.Fatalf("explicit default did not follow inherited work Profile = exit %d: %s", code, output)
+	}
+}
+
+func TestUsageRefreshRefusesUnmanagedInheritedClaudeHome(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(home, "unregistered-claude"))
+	marker := filepath.Join(t.TempDir(), "spawned")
+	fake := filepath.Join(t.TempDir(), "claude")
+	if err := os.WriteFile(fake, []byte("#!/bin/sh\ntouch \"$COMMANDEM_TEST_USAGE_MARKER\"\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+	t.Setenv("COMMANDEM_TEST_USAGE_MARKER", marker)
+
+	code, output := execVerb(t, "usage", "--refresh", "--json")
+	if code != 2 || !strings.Contains(output, "unregistered Claude home") {
+		t.Fatalf("unmanaged refresh = exit %d: %s", code, output)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("unmanaged refresh spawned a provider: %v", err)
+	}
+	code, output = execVerb(t, "usage", "--account", "default", "--refresh", "--json")
+	if code != 2 || !strings.Contains(output, "unregistered Claude home") {
+		t.Fatalf("explicit-default unmanaged refresh = exit %d: %s", code, output)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("explicit-default unmanaged refresh spawned a provider: %v", err)
+	}
+
+	code, output = execVerb(t, "usage", "--json")
+	if code != 0 || !strings.Contains(output, `"account_state": "unmanaged_environment"`) {
+		t.Fatalf("unmanaged read lacks explicit state = exit %d: %s", code, output)
+	}
+	code, output = execVerb(t, "usage")
+	if code != 0 || !strings.Contains(output, "CLAUDE_CONFIG_DIR is not a registered Profile") {
+		t.Fatalf("unmanaged text read lacks actionable state = exit %d: %s", code, output)
+	}
+}
+
+func TestUsageProbeShellQuote(t *testing.T) {
+	got := usageProbeShellQuote("/tmp/Command'em/bin")
+	want := `'` + `/tmp/Command'"'"'em/bin` + `'`
+	if got != want {
+		t.Fatalf("usageProbeShellQuote() = %q, want %q", got, want)
+	}
+}
+
+func TestNamedClaudePTYFallbackInjectsStatuslineAndPollsNamedCache(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	t.Setenv("HOME", home)
+	profile, err := agentaccount.Add("claude", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	markers := t.TempDir()
+	envCapture := filepath.Join(markers, "env")
+	settingsCapture := filepath.Join(markers, "settings")
+	ready := filepath.Join(markers, "ready")
+	fake := filepath.Join(t.TempDir(), "claude")
+	script := `#!/bin/sh
+printf '%s' "${CLAUDE_CONFIG_DIR:-}" > "${COMMANDEM_TEST_USAGE_ENV}"
+settings=''
+previous=''
+for argument in "$@"; do
+  if [ "$previous" = '--settings' ]; then settings="$argument"; fi
+  previous="$argument"
+done
+if [ -n "$settings" ]; then cat "$settings" > "${COMMANDEM_TEST_USAGE_SETTINGS}"; fi
+touch "${COMMANDEM_TEST_USAGE_READY}"
+sleep 30
+`
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+	t.Setenv("COMMANDEM_TEST_USAGE_ENV", envCapture)
+	t.Setenv("COMMANDEM_TEST_USAGE_SETTINGS", settingsCapture)
+	t.Setenv("COMMANDEM_TEST_USAGE_READY", ready)
+
+	oldTrust, oldPrompt, oldPoll := usageProbeTrustDelay, usageProbePromptDelay, usageProbePollEvery
+	usageProbeTrustDelay, usageProbePromptDelay, usageProbePollEvery = 0, 0, 10*time.Millisecond
+	t.Cleanup(func() {
+		usageProbeTrustDelay, usageProbePromptDelay, usageProbePollEvery = oldTrust, oldPrompt, oldPoll
+	})
+
+	cacheResult := make(chan error, 1)
+	go func() {
+		deadline := time.Now().Add(2 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, statErr := os.Stat(ready); statErr == nil {
+				in := statusLineInput{RateLimits: json.RawMessage(`{"five_hour":{"used_percentage":42}}`)}
+				cacheResult <- writeClaudeUsageCacheForAccount(in, "work")
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		cacheResult <- fmt.Errorf("PTY fake did not start")
+	}()
+
+	got, err := refreshClaudeUsageForAccount(3*time.Second, "work", profile.RuntimeHome("claude"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-cacheResult; err != nil {
+		t.Fatal(err)
+	}
+	if got.FiveHour == nil || got.FiveHour.UsedPercentage != 42 {
+		t.Fatalf("PTY fallback cache = %+v", got)
+	}
+	if selected, err := os.ReadFile(envCapture); err != nil || string(selected) != profile.Home {
+		t.Fatalf("PTY CLAUDE_CONFIG_DIR = %q, %v; want %q", selected, err, profile.Home)
+	}
+	settings, err := os.ReadFile(settingsCapture)
+	if err != nil || !strings.Contains(string(settings), `"statusLine"`) ||
+		!strings.Contains(string(settings), ` statusline`) {
+		t.Fatalf("injected settings missing statusLine: %v %s", err, settings)
+	}
+	if _, err := os.Stat(agents.ClaudeRealUsagePath(agentaccount.DefaultName)); !os.IsNotExist(err) {
+		t.Fatalf("named PTY fallback contaminated default cache: %v", err)
 	}
 }

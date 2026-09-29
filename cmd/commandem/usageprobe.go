@@ -30,15 +30,24 @@ package main
 // five_hour + seven_day used_percentage into claude_usage.json.
 
 import (
+	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/support"
+)
+
+var (
+	usageProbeTrustDelay  = 5 * time.Second
+	usageProbePromptDelay = 3 * time.Second
+	usageProbePollEvery   = time.Second
 )
 
 // pctOf is the nil-safe used_percentage of a harvested window.
@@ -65,6 +74,13 @@ func usageProbeDir() string { return filepath.Join(support.Dir(), "usage-probe")
 // (a system PTY allocator -- dep-free) because the statusLine renders only when
 // claude believes it is on a terminal.
 func refreshClaudeUsage(timeout time.Duration) (*claudeRealUsage, error) {
+	return refreshClaudeUsageForAccount(timeout, "default", "")
+}
+
+// refreshClaudeUsageForAccount is the legacy PTY fallback for one exact
+// Profile. The headless harvester is preferred; this path still must preserve
+// Profile identity when an older Claude CLI omits unifiedWindows.
+func refreshClaudeUsageForAccount(timeout time.Duration, account, agentHome string) (*claudeRealUsage, error) {
 	probe := usageProbeDir()
 	if err := os.MkdirAll(probe, 0o755); err != nil {
 		return nil, fmt.Errorf("probe dir: %w", err)
@@ -73,15 +89,48 @@ func refreshClaudeUsage(timeout time.Duration) (*claudeRealUsage, error) {
 	// The captured_at we must BEAT to know the harvest is fresh (not a stale
 	// prior cache).
 	before := ""
-	if u := loadClaudeRealUsage(); u != nil {
+	if u := loadClaudeRealUsageForAccount(account); u != nil {
 		before = u.CapturedAt
 	}
 
 	// `script -q /dev/null claude ...`: script gives claude a PTY and copies our
 	// stdin into it. --model haiku keeps the forced turn as cheap as possible.
+	claudePath := claudebin.Path()
+	if claudePath == "" {
+		return nil, fmt.Errorf("spawn claude: %s", claudebin.NotFoundMsg)
+	}
+	// A newly-created Profile has no settings yet. Supply the statusLine for
+	// this probe explicitly so the fallback does not depend on a preconfigured
+	// profile-local settings.json. Claude merges --settings for this process.
+	self, err := os.Executable()
+	if err != nil {
+		return nil, fmt.Errorf("resolve commandem for statusline: %w", err)
+	}
+	settings, err := os.CreateTemp(probe, "statusline-settings-*.json")
+	if err != nil {
+		return nil, fmt.Errorf("create probe settings: %w", err)
+	}
+	settingsPath := settings.Name()
+	defer os.Remove(settingsPath)
+	payload := struct {
+		StatusLine struct {
+			Type    string `json:"type"`
+			Command string `json:"command"`
+		} `json:"statusLine"`
+	}{}
+	payload.StatusLine.Type = "command"
+	payload.StatusLine.Command = usageProbeShellQuote(self) + " statusline"
+	if err := json.NewEncoder(settings).Encode(payload); err != nil {
+		_ = settings.Close()
+		return nil, fmt.Errorf("write probe settings: %w", err)
+	}
+	if err := settings.Close(); err != nil {
+		return nil, fmt.Errorf("close probe settings: %w", err)
+	}
 	cmd := exec.Command("/usr/bin/script", "-q", "/dev/null",
-		"claude", "--model", "haiku")
+		claudePath, "--model", "haiku", "--settings", settingsPath)
 	cmd.Dir = probe
+	cmd.Env = claudebin.CleanEnvAt(agentHome)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	cmd.Stdout = io.Discard
 	cmd.Stderr = io.Discard
@@ -100,20 +149,20 @@ func refreshClaudeUsage(timeout time.Duration) (*claudeRealUsage, error) {
 	// response -- which is what makes claude re-render the statusLine WITH
 	// rate_limits. stdin stays open; we stop the group once harvested.
 	go func() {
-		time.Sleep(5 * time.Second)
+		time.Sleep(usageProbeTrustDelay)
 		_, _ = io.WriteString(stdin, "\r")
-		time.Sleep(3 * time.Second)
+		time.Sleep(usageProbePromptDelay)
 		_, _ = io.WriteString(stdin, "reply with only the word ok\r")
 	}()
 
 	// Poll the cache for a fresh capture; stop as soon as it lands.
 	deadline := time.Now().Add(timeout)
-	ticker := time.NewTicker(time.Second)
+	ticker := time.NewTicker(usageProbePollEvery)
 	defer ticker.Stop()
 	var got *claudeRealUsage
 	for time.Now().Before(deadline) {
 		<-ticker.C
-		if u := loadClaudeRealUsage(); u != nil && u.CapturedAt != before {
+		if u := loadClaudeRealUsageForAccount(account); u != nil && u.CapturedAt != before {
 			got = u
 			break
 		}
@@ -130,4 +179,8 @@ func refreshClaudeUsage(timeout time.Duration) (*claudeRealUsage, error) {
 			timeout)
 	}
 	return got, nil
+}
+
+func usageProbeShellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 }

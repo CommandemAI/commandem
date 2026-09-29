@@ -72,6 +72,60 @@ This reuses Mission 600's `BridgePreview`, `BridgeReview`, and prospective
 manifest. It does not introduce another transcript summarizer or a second
 privacy gate.
 
+## Near-limit routing
+
+Exhaustion and approaching a limit are different triggers. Exhaustion is a
+typed provider refusal and can apply the existing `wait | failover | queue |
+stop` rule. A warning may prepare a route, but it must never interrupt an
+in-flight turn or guess that a different Profile has capacity.
+
+Only provider/Profile-bound evidence is eligible for routing:
+
+- Codex's account `rateLimits/read` result, read under the selected
+  `CODEX_HOME` without a model turn;
+- Claude's `unifiedWindows` or categorical provider warning, captured from a
+  turn launched under the exact selected `CLAUDE_CONFIG_DIR`;
+- a future adapter with the same exact identity, observation time, window,
+  utilization/reset, and provenance contract.
+
+The generic Claude rate-limit log, transcript/token estimates, presentation
+proxies, stale observations, passed reset times, and telemetry without a
+Profile identity are never routing evidence. Gemini and other providers with
+no trustworthy account-level signal remain `unknown`.
+
+The planned near-limit rule is separate from exhaustion policy:
+
+```toml
+[limits.near]
+action = "prepare"                  # ignore | notify | prepare | failover
+max_signal_age = "2m"
+destination_max_used_pct = 80
+
+[limits.near.thresholds]
+five_hour = 90
+seven_day = 95
+
+[limits.handback]
+mode = "offer"                      # off | offer | auto
+max_signal_age = "2m"
+```
+
+`prepare` is the safe default: it freezes the declared destination, quota
+signal revision, and prospective context review while the current turn
+finishes. `failover` may start only at the next stable turn boundary. The
+declared `[limits].failover` chain remains the authorization boundary; Matrix,
+GNN scoring, or A2A may not discover or authorize a credential. A destination
+is eligible for proactive routing only when fresh Profile-bound evidence says
+its applicable windows are below `destination_max_used_pct`. Unknown links are
+not tried proactively and remain available to the confirmed-exhaustion path.
+
+Reset time makes a handback eligible; it does not prove availability. `auto`
+may act only between turns when the work is unfinished, the original Profile
+has a fresh available signal, and a new reviewed reverse bridge still matches
+privacy and source revisions. Otherwise the handback remains offered. The
+return always starts a fresh session and never jumps into the old native
+session.
+
 ## Delivery boundary
 
 The fallback always starts a fresh native session. The exact reviewed payload

@@ -102,7 +102,7 @@ Inspect the bounded, redacted context manifest captured at one model-request bou
 
 ### `commandem cost [flags] [<pattern>]`
 
-Estimated Claude cost per project from transcript token counts (see `tokens` for the by-task/by-model breakdown).
+Provider/Profile reported run cost plus separately labelled Claude transcript list-price estimates.
 
 | flag | meaning |
 |---|---|
@@ -442,7 +442,7 @@ Estimated time per project from git commit clustering.
 
 ### `commandem tokens [flags] [<pattern>]`
 
-Token usage + cache-aware cost by project, session (task), and model (see `cost` for the per-project dollar rollup).
+Provider/Profile reported run tokens plus Claude archive session/model analysis with estimated list-price cost.
 
 | flag | meaning |
 |---|---|
@@ -480,12 +480,12 @@ Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report g
 
 | flag | meaning |
 |---|---|
-| `--account` | With --agent codex: named Codex account profile (empty = default). |
+| `--account` | Named Claude or Codex Profile (empty = inherited/default identity). |
 | `--agent` | Usage provider: claude or codex (read-only live account quota). |
 | `--analysis` | Show the weekly claude activity breakdown (from stats-cache.json). |
 | `--fleet` | Read local subscription windows and observed spend across providers (no probes). |
 | `--json` | Emit machine-readable JSON. |
-| `--refresh` | Harvest EXACT usage % now: run one brief interactive claude turn (Haiku) in a probe dir so its statusLine reports rate_limits (the only way to get exact % -- statusLine is terminal-only). Spends a tiny turn. |
+| `--refresh` | Harvest exact Claude usage now. Normally spends one minimal headless Haiku turn; older Claude builds may require a second PTY turn. |
 | `--refresh-estimate` | With --fleet: recompute the 7-day transcript estimate now instead of the 30-minute cache. |
 
 ### `commandem week`

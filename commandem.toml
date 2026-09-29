@@ -9467,6 +9467,13 @@ unit_kind = "task"
   [[mission.task]]
     title = "Verify same-provider Profile, Claude-to-Codex, Codex-to-Codex, privacy refusal, stale source, relaunch, and no-silent-transfer cases"
 
+  [[mission.task]]
+    title = "Normalize fresh provider/Profile quota signals and repair named-Claude refresh attribution"
+    done = true
+
+  [[mission.task]]
+    title = "Stage near-limit routes only at stable turn boundaries using fresh destination headroom"
+
   [[mission.comment]]
     text = "2026-09-27 Task 1 landed as 853ef1d1. Trigger/evidence: ordered quota failover already changes declared provider/Profile identity, but mid-run fallback sends only the original task and the context-loss disclosure existed only in the live log; no return state existed. Change: added a pure continuationrelay contract and editable design that bind the typed quota/reset/rule plus exact source and fresh destination identities, distinguish task_only loss, Start clean, missing review, exact reviewed Matrix payload, stale/privacy-changed evidence, and a fresh reviewed handback target after reset. The resolver reuses Mission 600 BridgePreview/Review/manifest evidence rather than adding a summarizer or gate; provider spawn, durable stamping, and delivery remain later tasks. Effect: quota continuity can now be represented honestly before lifecycle mutation. Verification: tests prove undeclared/cross-workspace/native-id refusal, durable task-only loss, unknown-reset handback refusal, reviewed payload revision binding, stale evidence pause, and Start clean; full Go/e2e, vet, native/Linux builds, race tests, and commit gates pass. Confidence: high for the pure contract; zero claim of live relay or delivery yet."
     at = "2026-09-27T22:27:59Z"
@@ -9474,6 +9481,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Task 2 landed as 951e4703. Trigger/evidence: quota failover could start a fresh fallback session after a mid-run provider limit, but native context loss existed only in stderr and persistence callbacks ran before the destination session id was known. Mechanism: provider-native session ids cannot cross Profile/provider boundaries, while the pre-spawn safety write necessarily precedes fallback acceptance. Change: extended the existing FailoverTransition with a stable relay id, source/destination sessions, task-only context state/reason, reset-based handback state, and merged finalized evidence back into every autopilot, runner, approve, orchestrate, and conduct run without dropping earlier transitions. Runs and receipts carry the same fields; Replay emits an observed quota_relay event and flags legacy unknowns; Monitor evidence states when context was not transferred and when handback becomes eligible. Effect: the existing task-only route is visibly lossy and reconstructable instead of appearing seamless. Verification: actual autopilot receipt paths, receipt round-trip, mid-run fallback, ordered failover, Replay, and Monitor fixtures pass; full Go/e2e, vet, Linux build, focused race, secret scan, and workbench gates pass. Confidence: high for durable task-only disclosure; reviewed Matrix delivery and actual return execution remain Tasks 3-5."
     at = "2026-09-27T22:37:17Z"
+
+  [[mission.comment]]
+    text = "2026-09-28 Task 7 complete. Trigger/evidence: an omitted --account could inherit a named CLAUDE_CONFIG_DIR and spend that Profile while writing exact quota evidence to the default cache; categorical rate-limit output without unifiedWindows could suppress the PTY fallback; and new Profiles lacked the statusLine setting the fallback assumed. Mechanism/change: usage now resolves the credential root to a registered Claude Profile before probing, scopes cache and refresh cooldown to that Profile, refuses unmanaged inherited roots with explicit JSON/text state, accepts headless success only after a fresh usable atomic cache replacement, and injects a temporary 0600 statusLine setting into the selected Profile PTY fallback. The CLI contract now discloses that refresh normally spends one minimal headless Haiku turn and older builds may require a second PTY turn. Effect: the identity billed, displayed, cached, and considered for future routing is the same registered Profile; categorical-only evidence falls through rather than reading as exact usage. Verification: focused identity/fallback/privacy tests, full go test ./..., go vet ./..., native and linux/amd64 builds, focused race tests, generated CLI reference, and independent landing review passed. Confidence: high for Profile attribution and fresh exact evidence. Automatic near-limit relay remains unimplemented and explicit in Task 8."
+    at = "2026-09-29T02:24:55Z"
 
 [[mission]]
   id = "m-b2bdfd4c"

@@ -2,8 +2,10 @@ package agents
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -86,6 +88,24 @@ func TestRateLimitEventWithoutUnifiedWindowsWritesNothing(t *testing.T) {
 	}
 	if _, err := os.Stat(realUsagePath()); !os.IsNotExist(err) {
 		t.Errorf("wrote a usage cache with no windows to write (err=%v)", err)
+	}
+}
+
+func TestHarvestRealUsageRejectsCategoricalEventWithoutFreshCache(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	fake := filepath.Join(t.TempDir(), "claude")
+	script := "#!/bin/sh\n" +
+		"printf '%s\\n' '{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"allowed\",\"resetsAt\":4102444800,\"rateLimitType\":\"seven_day\"}}'\n"
+	if err := os.WriteFile(fake, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("COMMANDEM_CLAUDE_BIN", fake)
+	err := HarvestRealUsageForAccount(context.Background(), time.Second, "work", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "no fresh usable unifiedWindows cache") {
+		t.Fatalf("categorical-only refresh error = %v", err)
+	}
+	if _, err := os.Stat(ClaudeRealUsagePath("work")); !os.IsNotExist(err) {
+		t.Fatalf("categorical event wrote or reused a named cache: %v", err)
 	}
 }
 

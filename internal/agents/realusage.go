@@ -139,9 +139,25 @@ func PersistRealUsageForAccount(windows map[string]RateWindowUsage, account stri
 // on a rate_limit_event, so this function deliberately owns no shape knowledge
 // of its own and cannot drift from the other two harvest paths.
 func HarvestRealUsage(ctx context.Context, timeout time.Duration) error {
+	return HarvestRealUsageForAccount(ctx, timeout, "default", "")
+}
+
+// HarvestRealUsageForAccount refreshes one exact Claude Profile's cache. The
+// Profile name owns attribution while agentHome owns authentication/runtime
+// isolation; callers must resolve both through agentaccount before invoking it.
+// Keeping them explicit prevents a named Profile probe from spending against
+// the inherited/default login and then writing that result under the requested
+// Profile label.
+func HarvestRealUsageForAccount(ctx context.Context, timeout time.Duration, account, agentHome string) error {
 	if timeout <= 0 {
 		timeout = 45 * time.Second
 	}
+	account = strings.TrimSpace(account)
+	if account == "" {
+		account = "default"
+	}
+	cachePath := ClaudeRealUsagePath(account)
+	beforeInfo, _ := os.Stat(cachePath)
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
@@ -156,7 +172,7 @@ func HarvestRealUsage(ctx context.Context, timeout time.Duration) error {
 		"--system-prompt", "Reply with one character.",
 	}
 	cmd := exec.CommandContext(ctx, claudebin.Path(), args...)
-	cmd.Env = claudeEnv()
+	cmd.Env = claudebin.CleanEnvAt(agentHome)
 	cmd.Stdin = nil
 	out, err := cmd.Output()
 	if err != nil && len(out) == 0 {
@@ -168,9 +184,9 @@ func HarvestRealUsage(ctx context.Context, timeout time.Duration) error {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
-		// mapClaudeEvent persists usage as a side effect of parsing the
+		// mapClaudeEventForAccount persists usage as a side effect of parsing the
 		// rate_limit_event; we only need to know one arrived.
-		for _, ev := range mapClaudeEvent(line, before) {
+		for _, ev := range mapClaudeEventForAccount(line, before, account) {
 			if ev.Event == "ratelimit" {
 				found = true
 			}
@@ -178,6 +194,12 @@ func HarvestRealUsage(ctx context.Context, timeout time.Duration) error {
 	}
 	if !found {
 		return fmt.Errorf("usage probe: no rate_limit_event in %d bytes of output", len(out))
+	}
+	afterInfo, statErr := os.Stat(cachePath)
+	_, _, usable := LoadRealUsage(account)
+	fresh := beforeInfo == nil || (afterInfo != nil && !os.SameFile(beforeInfo, afterInfo))
+	if statErr != nil || !usable || !fresh {
+		return fmt.Errorf("usage probe: rate_limit_event carried no fresh usable unifiedWindows cache")
 	}
 	return nil
 }
