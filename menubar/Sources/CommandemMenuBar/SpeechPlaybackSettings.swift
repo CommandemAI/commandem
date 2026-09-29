@@ -53,21 +53,39 @@ enum SpeechText {
 /// Owns only the short Settings preview. Agent-response playback can reuse the
 /// same persisted voice/rate/volume without keeping a synthesizer alive in the
 /// Settings view hierarchy.
+enum SpeechPlaybackCallbackFence {
+    static func belongsToCurrent(_ callback: AVSpeechUtterance,
+                                 current: AVSpeechUtterance?) -> Bool {
+        current === callback
+    }
+}
+
 @MainActor
 final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthesizerDelegate {
+    private struct PlaybackRun {
+        let evidenceID: String
+        let project: String?
+        let surface: String
+        let action: String
+        let startedAt: ContinuousClock.Instant
+        let onFinish: (() -> Void)?
+    }
+
     static let shared = SpeechPlaybackController()
     @Published private(set) var isSpeaking = false
     @Published private(set) var isPaused = false
     @Published private(set) var spokenPreview = ""
     private let synthesizer = AVSpeechSynthesizer()
-    private var onFinish: (() -> Void)?
+    private var runs: [ObjectIdentifier: PlaybackRun] = [:]
+    private var currentUtterance: AVSpeechUtterance?
 
     override init() {
         super.init()
         synthesizer.delegate = self
     }
 
-    func speak(_ text: String, onFinish: (() -> Void)? = nil) {
+    func speak(_ text: String, project: String? = nil, surface: String = "response",
+               action: String = "read_aloud", onFinish: (() -> Void)? = nil) {
         let defaults = UserDefaults.standard
         speak(text,
               voiceID: defaults.string(forKey: SpeechPlaybackPrefs.voiceKey) ?? "",
@@ -75,10 +93,13 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
                     ?? SpeechPlaybackPrefs.defaultRate,
               volume: defaults.object(forKey: SpeechPlaybackPrefs.volumeKey) as? Double
                       ?? SpeechPlaybackPrefs.defaultVolume,
+              project: project, surface: surface, action: action,
               onFinish: onFinish)
     }
 
     func speak(_ text: String, voiceID: String, rate: Double, volume: Double,
+               project: String? = nil, surface: String = "response",
+               action: String = "read_aloud",
                onFinish: (() -> Void)? = nil) {
         stop()
         let spoken = SpeechText.plainText(from: text)
@@ -93,10 +114,17 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
         }
         utterance.rate = Float(rate)
         utterance.volume = Float(volume)
-        self.onFinish = onFinish
+        let run = PlaybackRun(
+            evidenceID: VoiceInteractionEvidence.newID(), project: project,
+            surface: surface, action: action, startedAt: .now, onFinish: onFinish)
+        runs[ObjectIdentifier(utterance)] = run
+        currentUtterance = utterance
         spokenPreview = spoken
         isPaused = false
         isSpeaking = true
+        VoiceInteractionEvidence.record(
+            id: run.evidenceID, stage: "playback_started", source: "playback", surface: surface,
+            outcome: "started", action: action, project: project)
         synthesizer.speak(utterance)
     }
 
@@ -112,7 +140,10 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
     }
 
     func stop() {
-        onFinish = nil
+        if let utterance = currentUtterance {
+            _ = finishEvidence(for: utterance, stage: "playback_cancelled", outcome: "cancelled")
+            currentUtterance = nil
+        }
         if synthesizer.isSpeaking {
             synthesizer.stopSpeaking(at: .immediate)
         }
@@ -125,22 +156,32 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
                                        didFinish utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let completion = self.onFinish
-            self.onFinish = nil
-            self.isSpeaking = false
-            self.isPaused = false
-            self.spokenPreview = ""
-            completion?()
+            let completion = self.finishEvidence(
+                for: utterance, stage: "playback_completed", outcome: "completed")
+            if SpeechPlaybackCallbackFence.belongsToCurrent(
+                utterance, current: self.currentUtterance) {
+                self.currentUtterance = nil
+                self.isSpeaking = false
+                self.isPaused = false
+                self.spokenPreview = ""
+                completion?()
+            }
         }
     }
 
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
                                        didCancel utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in
-            self?.onFinish = nil
-            self?.isSpeaking = false
-            self?.isPaused = false
-            self?.spokenPreview = ""
+            guard let self else { return }
+            _ = self.finishEvidence(
+                for: utterance, stage: "playback_cancelled", outcome: "cancelled")
+            if SpeechPlaybackCallbackFence.belongsToCurrent(
+                utterance, current: self.currentUtterance) {
+                self.currentUtterance = nil
+                self.isSpeaking = false
+                self.isPaused = false
+                self.spokenPreview = ""
+            }
         }
     }
 
@@ -152,6 +193,18 @@ final class SpeechPlaybackController: NSObject, ObservableObject, AVSpeechSynthe
     nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer,
                                        didContinue utterance: AVSpeechUtterance) {
         Task { @MainActor [weak self] in self?.isPaused = false }
+    }
+
+    @discardableResult
+    private func finishEvidence(for utterance: AVSpeechUtterance,
+                                stage: String, outcome: String) -> (() -> Void)? {
+        guard let run = runs.removeValue(forKey: ObjectIdentifier(utterance)) else { return nil }
+        VoiceInteractionEvidence.record(
+            id: run.evidenceID, stage: stage, source: "playback", surface: run.surface,
+            outcome: outcome, action: run.action,
+            elapsedMS: VoiceInteractionEvidence.elapsedMS(since: run.startedAt),
+            project: run.project)
+        return run.onFinish
     }
 }
 
@@ -231,6 +284,7 @@ struct SpeechPlaybackControlBar: View {
 /// history and intermediate autonomous turns are never unexpectedly spoken.
 struct ChatSpeechTurnDriver: View {
     let chat: CommandemChat
+    let project: String
     @Binding var loopArmed: Bool
     let onListen: () -> Void
     @AppStorage(SpeechPlaybackPrefs.autoReadKey) private var autoRead = false
@@ -244,7 +298,9 @@ struct ChatSpeechTurnDriver: View {
                     text: chat.completedResponseText,
                     autoRead: autoRead,
                     loopArmed: loopArmed) else { return }
-                SpeechPlaybackController.shared.speak(plan.speech) {
+                SpeechPlaybackController.shared.speak(
+                    plan.speech, project: project, surface: "response",
+                    action: plan.listenAfterPlayback ? "spoken_loop" : "auto_read") {
                     if plan.listenAfterPlayback, loopArmed { onListen() }
                 }
             }
@@ -352,6 +408,7 @@ struct SpeechPlaybackSettingsSection: View {
     }
 
     private func preview() {
-        player.speak(previewText, voiceID: voiceID, rate: rate, volume: volume)
+        player.speak(previewText, voiceID: voiceID, rate: rate, volume: volume,
+                     surface: "settings", action: "settings_preview")
     }
 }

@@ -152,7 +152,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     }
 
     private var isValid: Bool {
-        guard schema_version == 1, ["chat", "notification", "suggestion"].contains(family),
+        guard schema_version == 1, ["chat", "notification", "suggestion", "voice"].contains(family),
               redaction == "content-free",
               attempt >= 0, !event_id.isEmpty, !stage.isEmpty,
               elapsed_ms.map({ $0 >= 0 }) ?? true,
@@ -206,6 +206,32 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
                   surface.map(surfaces.contains) == true else { return false }
             if let action_class, !actions.contains(action_class) { return false }
             if stage == "acted" && action_class == nil { return false }
+        }
+        if family == "voice" {
+            let stages = ["authorization", "capture_started", "recognized", "cancelled",
+                          "wake_checked", "mapped", "previewed", "decision", "executed",
+                          "playback_started", "playback_completed", "playback_cancelled", "failed"]
+            let sources = ["microphone", "speech_recognizer", "deterministic", "apple_model",
+                           "preview", "command", "playback", "manual", "spoken"]
+            let surfaces = ["composer", "confirmation", "response", "settings"]
+            let outcomes = ["requested", "granted", "denied", "unavailable", "started",
+                            "completed", "partial", "empty", "cancelled", "matched",
+                            "unmatched", "mapped", "missed", "shown", "confirmed",
+                            "unrecognized", "succeeded", "failed"]
+            let actions = ["attention", "queue", "projectStatus", "openProject",
+                           "snoozeProject", "stopEverything", "read_aloud", "auto_read",
+                           "spoken_loop", "settings_preview", "confirmation_prompt",
+                           "command_result"]
+            let failures = ["microphone_denied", "speech_denied", "recognizer_unavailable",
+                            "on_device_unavailable", "input_route", "input_format",
+                            "engine_start", "recognition", "command"]
+            guard stages.contains(stage), source.map(sources.contains) == true,
+                  surface.map(surfaces.contains) == true,
+                  outcome.map(outcomes.contains) == true else { return false }
+            if let action_class, !actions.contains(action_class) { return false }
+            if let failure_class, !failures.contains(failure_class) { return false }
+            if stage == "failed" && failure_class == nil { return false }
+            if stage == "executed" && action_class == nil { return false }
         }
         return true
     }

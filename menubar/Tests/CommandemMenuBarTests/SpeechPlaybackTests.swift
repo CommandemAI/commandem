@@ -1,3 +1,4 @@
+import AVFoundation
 import XCTest
 @testable import CommandemMenuBar
 
@@ -24,6 +25,15 @@ final class SpeechPlaybackTests: XCTestCase {
         XCTAssertEqual(paused.status, "Reading paused")
         XCTAssertEqual(paused.toggleTitle, "Resume")
         XCTAssertEqual(paused.toggleSymbol, "play.fill")
+    }
+
+    func testLatePlaybackCallbackCannotOwnNewUtterance() {
+        let old = AVSpeechUtterance(string: "old")
+        let current = AVSpeechUtterance(string: "current")
+
+        XCTAssertFalse(SpeechPlaybackCallbackFence.belongsToCurrent(old, current: current))
+        XCTAssertTrue(SpeechPlaybackCallbackFence.belongsToCurrent(current, current: current))
+        XCTAssertFalse(SpeechPlaybackCallbackFence.belongsToCurrent(old, current: nil))
     }
 
     func testCompletedResponsePlanRespectsAutoReadAndSpokenLoop() {

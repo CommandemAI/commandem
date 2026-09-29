@@ -122,6 +122,13 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			s.Insertions, s.Sent, s.ImpressionToSendRate*100,
 			s.GenerationLatencyP50MS, s.GenerationLatencyP95MS)
 	}
+	if report.Voice != nil {
+		v := report.Voice
+		fmt.Printf("Voice funnel: %d captures · %d recognized · %d wake matches · %d previews · %d confirmed · %d executed · %d playback starts · %d completed · %d cancelled · %d failures · %.1f%% recognition · %.1f%% preview-to-execution\n",
+			v.Captures, v.Recognized, v.WakeMatched, v.Previews, v.Confirmed, v.Executed,
+			v.PlaybackStarted, v.PlaybackCompleted, v.PlaybackCancelled, v.Failures,
+			v.RecognitionRate*100, v.PreviewToExecution*100)
+	}
 	return 0
 }
 

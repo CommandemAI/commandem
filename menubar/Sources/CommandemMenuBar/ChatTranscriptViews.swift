@@ -1880,7 +1880,8 @@ extension ChatPaneView {
                 ShareContent.present(text)
             },
             readAloud: { text in
-                SpeechPlaybackController.shared.speak(text)
+                SpeechPlaybackController.shared.speak(
+                    text, project: project, surface: "response", action: "read_aloud")
             },
             openImage: { url in
                 model.openImageRequest = url

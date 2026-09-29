@@ -916,7 +916,7 @@ struct ChatPaneView: View {
             }
 
             Divider()
-            ChatSpeechTurnDriver(chat: chat, loopArmed: $spokenTurnLoop) {
+            ChatSpeechTurnDriver(chat: chat, project: project, loopArmed: $spokenTurnLoop) {
                 spokenListenTrigger &+= 1
             }
             SpeechPlaybackControlBar()

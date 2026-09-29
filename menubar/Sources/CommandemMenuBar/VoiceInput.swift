@@ -82,10 +82,14 @@ final class VoiceInput: ObservableObject {
     private let engine = AVAudioEngine()
     private var tapInstalled = false
     private var finalizer = VoiceCaptureFinalizer()
-    private var onFinal: ((String) -> Void)?
+    private var onFinal: ((String, String) -> Void)?
     private var finishFallback: Task<Void, Never>?
     private var silenceEndpoint: Task<Void, Never>?
     private var captureGeneration = 0
+    private var evidenceID = ""
+    private var evidenceProject: String?
+    private var evidenceSurface = "composer"
+    private var captureStartedAt: ContinuousClock.Instant?
 
     /// True when dictation can run at all (recognizer present + supported).
     var available: Bool { recognizer?.isAvailable ?? false }
@@ -93,11 +97,15 @@ final class VoiceInput: ObservableObject {
     /// start asks permission (once), then streams mic audio into the
     /// recognizer, publishing partial text as it goes. onFinal receives the
     /// best transcription when the user stops.
-    func start(onFinal: @escaping (String) -> Void) {
+    func start(project: String? = nil, surface: String = "composer",
+               onFinal: @escaping (String, String) -> Void) {
         guard !listening, !finishing else { return }
         cancel()
         captureGeneration += 1
         let generation = captureGeneration
+        evidenceID = VoiceInteractionEvidence.newID()
+        evidenceProject = project
+        evidenceSurface = surface
         self.onFinal = onFinal
         finalizer.reset()
         partial = ""
@@ -112,21 +120,30 @@ final class VoiceInput: ObservableObject {
                 guard let self else { return }
                 guard self.captureGeneration == generation else { return }
                 guard micOK else {
+                    self.record(stage: "authorization", source: "microphone",
+                                outcome: "denied", failureClass: nil, attempt: 1)
                     self.error = "Microphone access denied. Enable it in System Settings > Privacy & Security > Microphone."
                     Self.logger.error("Microphone authorization denied")
                     self.releasePendingCallback()
                     return
                 }
+                self.record(stage: "authorization", source: "microphone",
+                            outcome: "granted", attempt: 1)
                 Self.logger.info("Microphone authorization granted")
                 SFSpeechRecognizer.requestAuthorization { status in
                     Task { @MainActor in
                         guard self.captureGeneration == generation else { return }
                         guard status == .authorized else {
+                            self.record(stage: "authorization", source: "speech_recognizer",
+                                        outcome: status == .denied ? "denied" : "unavailable",
+                                        attempt: 2)
                             self.error = "Speech recognition not authorized (System Settings > Privacy & Security > Speech Recognition)."
                             Self.logger.error("Speech authorization unavailable: \(String(describing: status), privacy: .public)")
                             self.releasePendingCallback()
                             return
                         }
+                        self.record(stage: "authorization", source: "speech_recognizer",
+                                    outcome: "granted", attempt: 2)
                         self.begin(generation: generation)
                     }
                 }
@@ -136,6 +153,7 @@ final class VoiceInput: ObservableObject {
 
     private func begin(generation: Int) {
         guard let recognizer, recognizer.isAvailable else {
+            recordFailure("recognizer_unavailable", source: "speech_recognizer")
             error = "Speech recognition unavailable for \(Locale.current.identifier)."
             Self.logger.error("Speech recognizer unavailable")
             releasePendingCallback()
@@ -148,6 +166,7 @@ final class VoiceInput: ObservableObject {
         if recognizer.supportsOnDeviceRecognition {
             req.requiresOnDeviceRecognition = true
         } else {
+            recordFailure("on_device_unavailable", source: "speech_recognizer")
             error = "On-device dictation isn't available for this locale; not using cloud recognition."
             Self.logger.error("On-device recognition unsupported for current locale")
             releasePendingCallback()
@@ -160,6 +179,7 @@ final class VoiceInput: ObservableObject {
         do {
             try MicDevices.applyPreferred(to: engine)
         } catch {
+            recordFailure("input_route", source: "microphone")
             self.error = error.localizedDescription
             Self.logger.error("Input routing failed: \(error.localizedDescription, privacy: .public)")
             releasePendingCallback()
@@ -174,6 +194,7 @@ final class VoiceInput: ObservableObject {
         // A missing/misconfigured input device reports a 0 sample rate; installing
         // a tap on it yields no audio. Fail LOUD instead of silently.
         guard format.sampleRate > 0, format.channelCount > 0 else {
+            recordFailure("input_format", source: "microphone")
             error = "No usable microphone input. Pick a device in Settings ▸ Audio ▸ Input & dictation, or check System Settings ▸ Sound ▸ Input."
             Self.logger.error("Input format is unusable: rate=\(format.sampleRate, privacy: .public) channels=\(format.channelCount, privacy: .public)")
             releasePendingCallback()
@@ -195,6 +216,7 @@ final class VoiceInput: ObservableObject {
             engine.prepare()
             try engine.start()
         } catch {
+            recordFailure("engine_start", source: "microphone")
             self.error = "Microphone unavailable: \(error.localizedDescription)"
             removeTap()
             Self.logger.error("Audio engine start failed: \(error.localizedDescription, privacy: .public)")
@@ -202,6 +224,8 @@ final class VoiceInput: ObservableObject {
             return
         }
         listening = true
+        captureStartedAt = .now
+        record(stage: "capture_started", source: "microphone", outcome: "started")
         Self.logger.info("Capture started: rate=\(format.sampleRate, privacy: .public) channels=\(format.channelCount, privacy: .public)")
         task = recognizer.recognitionTask(with: req) { [weak self] result, err in
             Task { @MainActor in
@@ -212,14 +236,15 @@ final class VoiceInput: ObservableObject {
                     self.finalizer.updatePartial(self.partial)
                     if result.isFinal {
                         Self.logger.info("Final transcript received: characters=\(self.partial.count, privacy: .public)")
-                        self.resolve(self.finalizer.final(self.partial))
+                        self.resolve(self.finalizer.final(self.partial), recognizedOutcome: "completed")
                     } else if VoiceCaptureEndpoint.shouldArm(for: self.partial, isFinal: false) {
                         self.armSilenceEndpoint(generation: generation)
                     }
                 }
                 if let err {
                     Self.logger.error("Recognition ended with error: \(err.localizedDescription, privacy: .public)")
-                    self.resolve(self.finalizer.failed("Speech recognition failed: \(err.localizedDescription)"))
+                    self.resolve(self.finalizer.failed("Speech recognition failed: \(err.localizedDescription)"),
+                                 recognizedOutcome: "partial")
                 }
             }
         }
@@ -244,12 +269,16 @@ final class VoiceInput: ObservableObject {
             guard !Task.isCancelled, let self else { return }
             guard self.captureGeneration == generation else { return }
             Self.logger.notice("Final recognition callback timed out; using best partial")
-            self.resolve(self.finalizer.timedOut())
+            self.resolve(self.finalizer.timedOut(), recognizedOutcome: "partial")
         }
     }
 
     /// Discards an in-flight capture (for teardown or a fresh start).
     func cancel() {
+        let wasActive = onFinal != nil || listening || finishing
+        if wasActive, !evidenceID.isEmpty {
+            record(stage: "cancelled", source: "microphone", outcome: "cancelled")
+        }
         captureGeneration += 1
         silenceEndpoint?.cancel()
         silenceEndpoint = nil
@@ -263,6 +292,9 @@ final class VoiceInput: ObservableObject {
         onFinal = nil
         listening = false
         finishing = false
+        evidenceID = ""
+        evidenceProject = nil
+        captureStartedAt = nil
     }
 
     private func releasePendingCallback() {
@@ -270,6 +302,9 @@ final class VoiceInput: ObservableObject {
         silenceEndpoint = nil
         onFinal = nil
         request = nil
+        evidenceID = ""
+        evidenceProject = nil
+        captureStartedAt = nil
     }
 
     /// Each new partial pushes the endpoint forward. Once speech has begun and
@@ -297,15 +332,20 @@ final class VoiceInput: ObservableObject {
         tapInstalled = false
     }
 
-    private func resolve(_ outcome: VoiceCaptureOutcome) {
+    private func resolve(_ outcome: VoiceCaptureOutcome, recognizedOutcome: String) {
         switch outcome {
         case .none:
             return
         case .deliver(let text):
             let callback = onFinal
+            let id = evidenceID
+            record(stage: "recognized", source: "speech_recognizer",
+                   outcome: recognizedOutcome,
+                   elapsedMS: VoiceInteractionEvidence.elapsedMS(since: captureStartedAt))
             cleanupRecognition()
-            callback?(text)
+            callback?(text, id)
         case .fail(let message):
+            recordFailure("recognition", source: "speech_recognizer")
             error = message
             cleanupRecognition()
         }
@@ -325,6 +365,25 @@ final class VoiceInput: ObservableObject {
         onFinal = nil
         listening = false
         finishing = false
+        evidenceID = ""
+        evidenceProject = nil
+        captureStartedAt = nil
+    }
+
+    private func record(stage: String, source: String, outcome: String,
+                        failureClass: String? = nil, attempt: Int = 1,
+                        elapsedMS: Int64? = nil) {
+        guard !evidenceID.isEmpty else { return }
+        VoiceInteractionEvidence.record(
+            id: evidenceID, stage: stage, source: source, surface: evidenceSurface,
+            outcome: outcome, failureClass: failureClass, attempt: attempt,
+            elapsedMS: elapsedMS, project: evidenceProject)
+    }
+
+    private func recordFailure(_ failureClass: String, source: String) {
+        record(stage: "failed", source: source, outcome: "failed",
+               failureClass: failureClass,
+               elapsedMS: VoiceInteractionEvidence.elapsedMS(since: captureStartedAt))
     }
 }
 
@@ -387,10 +446,17 @@ struct VoiceCaptureButtonLabel: View {
     }
 }
 
+private struct PendingVoiceCommand: Identifiable {
+    let command: VoiceCommand
+    let evidenceID: String
+    var id: String { evidenceID }
+}
+
 struct VoiceInputButton: View {
     @Binding var draft: String
     @Binding var spokenLoopArmed: Bool
     @Binding var listenTrigger: Int
+    let project: String
     let commandemPath: String?
     let openDictationSettings: () -> Void
     @StateObject private var voice = VoiceInput()
@@ -400,7 +466,7 @@ struct VoiceInputButton: View {
     /// Draft text at the moment dictation started, so partials append rather
     /// than replace what you already typed.
     @State private var base = ""
-    @State private var pendingCommand: VoiceCommand?
+    @State private var pendingCommand: PendingVoiceCommand?
     @State private var mapping = false
 
     var body: some View {
@@ -438,8 +504,9 @@ struct VoiceInputButton: View {
                     .accessibilityLabel("Dictation: \(statusText)")
             }
         }
-        .popover(item: $pendingCommand) { command in
-            VoiceCommandPreview(command: command, commandemPath: commandemPath,
+        .popover(item: $pendingCommand) { pending in
+            VoiceCommandPreview(command: pending.command, evidenceID: pending.evidenceID,
+                                project: project, commandemPath: commandemPath,
                                 handsFreeConfirmation: handsFreeConfirmation,
                                 onDismiss: { pendingCommand = nil })
         }
@@ -539,22 +606,40 @@ struct VoiceInputButton: View {
     private func beginDictation() {
         guard !voice.listening, !voice.finishing else { return }
         base = draft.isEmpty ? "" : draft + " "
-        voice.start { final in
+        voice.start(project: project, surface: "composer") { final, evidenceID in
             guard let request = VoiceCommand.explicitRequest(
                 in: final, agentName: AgentIdentityPrefs.name) else {
+                VoiceInteractionEvidence.record(
+                    id: evidenceID, stage: "wake_checked", source: "deterministic",
+                    surface: "composer", outcome: "unmatched", project: project)
                 draft = SpokenTurnFlow.draftText(base: base, transcript: final)
                 return
             }
+            VoiceInteractionEvidence.record(
+                id: evidenceID, stage: "wake_checked", source: "deterministic",
+                surface: "composer", outcome: "matched", project: project)
             if let command = VoiceCommand.parse(request) {
-                pendingCommand = command
+                VoiceInteractionEvidence.record(
+                    id: evidenceID, stage: "mapped", source: "deterministic",
+                    surface: "composer", outcome: "mapped", action: command.kind.rawValue,
+                    project: project)
+                pendingCommand = PendingVoiceCommand(command: command, evidenceID: evidenceID)
             } else {
                 let prefix = base
                 mapping = true
                 Task {
                     if let command = await VoiceCommand.mapWithApple(
                         request, commandemPath: commandemPath) {
-                        pendingCommand = command
+                        VoiceInteractionEvidence.record(
+                            id: evidenceID, stage: "mapped", source: "apple_model",
+                            surface: "composer", outcome: "mapped",
+                            action: command.kind.rawValue, project: project)
+                        pendingCommand = PendingVoiceCommand(
+                            command: command, evidenceID: evidenceID)
                     } else {
+                        VoiceInteractionEvidence.record(
+                            id: evidenceID, stage: "mapped", source: "apple_model",
+                            surface: "composer", outcome: "missed", project: project)
                         draft = SpokenTurnFlow.draftText(base: prefix, transcript: final)
                     }
                     mapping = false
@@ -578,6 +663,8 @@ struct VoiceInputButton: View {
 // confirmation phrase rather than a short "yes".
 struct VoiceCommandPreview: View {
     let command: VoiceCommand
+    let evidenceID: String
+    let project: String?
     let commandemPath: String?
     let handsFreeConfirmation: Bool
     let autoStartConfirmation: Bool
@@ -590,10 +677,14 @@ struct VoiceCommandPreview: View {
     @State private var confirmationStatus = ""
     @State private var confirmationAttempts = 0
     @State private var active = false
+    @State private var terminalDecisionRecorded = false
 
-    init(command: VoiceCommand, commandemPath: String?, handsFreeConfirmation: Bool,
+    init(command: VoiceCommand, evidenceID: String = VoiceInteractionEvidence.newID(),
+         project: String? = nil, commandemPath: String?, handsFreeConfirmation: Bool,
          autoStartConfirmation: Bool = true, onDismiss: @escaping () -> Void) {
         self.command = command
+        self.evidenceID = evidenceID
+        self.project = project
         self.commandemPath = commandemPath
         self.handsFreeConfirmation = handsFreeConfirmation
         self.autoStartConfirmation = autoStartConfirmation
@@ -645,11 +736,11 @@ struct VoiceCommandPreview: View {
             }
 
             HStack {
-                Button(result.isEmpty ? "Cancel" : "Done", action: dismiss)
+                Button(result.isEmpty ? "Cancel" : "Done") { dismiss() }
                 Spacer()
                 if result.isEmpty {
                     Button(role: command.destructive ? .destructive : nil) {
-                        run()
+                        run(decisionSource: "manual")
                     } label: {
                         if running { ProgressView().controlSize(.small) }
                         else { Text(command.destructive ? "Stop everything" : "Run") }
@@ -663,29 +754,49 @@ struct VoiceCommandPreview: View {
         .frame(width: 390)
         .onAppear {
             active = true
+            VoiceInteractionEvidence.record(
+                id: evidenceID, stage: "previewed", source: "preview",
+                surface: "composer", outcome: "shown", action: command.kind.rawValue,
+                project: project)
             if handsFreeConfirmation, autoStartConfirmation { repeatAndListen() }
         }
         .onDisappear {
+            if result.isEmpty, !running, !terminalDecisionRecorded {
+                recordDecision(outcome: "cancelled", source: "manual")
+            }
             active = false
             confirmationVoice.cancel()
             speaker.stop()
         }
     }
 
-    private func run() {
+    private func run(decisionSource: String) {
         guard !running else { return }
+        recordDecision(outcome: "confirmed", source: decisionSource)
         confirmationVoice.cancel()
         speaker.stop()
         running = true
         Task {
+            let startedAt = ContinuousClock.now
             let response = await CommandemExec.capture(commandemPath: commandemPath,
                                                        command.arguments)
+            VoiceInteractionEvidence.record(
+                id: evidenceID, stage: "executed", source: "command", surface: "composer",
+                outcome: response.ok ? "succeeded" : "failed", action: command.kind.rawValue,
+                elapsedMS: VoiceInteractionEvidence.elapsedMS(since: startedAt), project: project)
+            if !response.ok {
+                VoiceInteractionEvidence.record(
+                    id: evidenceID, stage: "failed", source: "command", surface: "composer",
+                    outcome: "failed", action: command.kind.rawValue,
+                    failureClass: "command", project: project)
+            }
             succeeded = response.ok
             result = response.combined.isEmpty
                 ? (response.ok ? "Completed." : "Command failed with exit \(response.exitCode).")
                 : response.combined
             running = false
-            speaker.speak(response.ok ? "Command completed." : "Command failed.")
+            speaker.speak(response.ok ? "Command completed." : "Command failed.",
+                          project: project, surface: "confirmation", action: "command_result")
         }
     }
 
@@ -707,7 +818,8 @@ struct VoiceCommandPreview: View {
         guard active, !running, result.isEmpty else { return }
         confirmationVoice.cancel()
         confirmationStatus = ""
-        speaker.speak(command.spokenConfirmationPrompt) {
+        speaker.speak(command.spokenConfirmationPrompt, project: project,
+                      surface: "confirmation", action: "confirmation_prompt") {
             Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard active, !running, result.isEmpty else { return }
@@ -720,20 +832,26 @@ struct VoiceCommandPreview: View {
         confirmationStatus = command.destructive
             ? "Listening for the full confirmation phrase…"
             : "Listening for run or cancel…"
-        confirmationVoice.start { transcript in
+        confirmationVoice.start(project: project, surface: "confirmation") { transcript, _ in
             guard active, !running, result.isEmpty else { return }
             switch VoiceCommand.confirmation(in: transcript, for: command) {
             case .execute:
-                run()
+                run(decisionSource: "spoken")
             case .cancel:
-                dismiss()
+                recordDecision(outcome: "cancelled", source: "spoken")
+                dismiss(recordDecision: false)
             case nil:
                 confirmationAttempts += 1
+                VoiceInteractionEvidence.record(
+                    id: evidenceID, stage: "decision", source: "spoken", surface: "confirmation",
+                    outcome: "unrecognized", action: command.kind.rawValue,
+                    attempt: confirmationAttempts, project: project)
                 confirmationStatus = "I heard “\(transcript)”, not run or cancel."
                 if confirmationAttempts < 2 {
                     speaker.speak(command.destructive
                                   ? "Please say confirm stop everything, or cancel."
-                                  : "Please say run, or cancel.") {
+                                  : "Please say run, or cancel.", project: project,
+                                  surface: "confirmation", action: "confirmation_prompt") {
                         Task { @MainActor in
                             try? await Task.sleep(nanoseconds: 250_000_000)
                             guard active, !running, result.isEmpty else { return }
@@ -745,10 +863,24 @@ struct VoiceCommandPreview: View {
         }
     }
 
-    private func dismiss() {
+    private func dismiss(recordDecision shouldRecord: Bool = true) {
+        if shouldRecord, result.isEmpty, !running, !terminalDecisionRecorded {
+            recordDecision(outcome: "cancelled", source: "manual")
+        }
         active = false
         confirmationVoice.cancel()
         speaker.stop()
         onDismiss()
+    }
+
+    private func recordDecision(outcome: String, source: String) {
+        if outcome == "confirmed" || outcome == "cancelled" {
+            guard !terminalDecisionRecorded else { return }
+            terminalDecisionRecorded = true
+        }
+        VoiceInteractionEvidence.record(
+            id: evidenceID, stage: "decision", source: source, surface: "confirmation",
+            outcome: outcome, action: command.kind.rawValue,
+            attempt: max(1, confirmationAttempts + 1), project: project)
     }
 }
