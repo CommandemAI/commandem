@@ -10178,6 +10178,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Inventory the shipped Mission-to-Issue behavior and migrate issue IDs, sync hashes, timestamps, task markers, private-repository auth, and app-wins history without duplicate issues or lost state."
+    done = true
 
   [[mission.task]]
     title = "Implement GitHub capability discovery and explicit Campaign mapping to Milestones and/or Projects; never imply Projects support when only Issues/Milestones are configured."
@@ -10201,6 +10202,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-28 Task 1 migration-store seam (partial; commit ec089f6e). Trigger: the pure githublegacy planner could preserve legacy identities but had no atomic path into the shared schema-v4 store. Evidence: focused adversarial tests reproduce duplicate-issue, source, account, and stamp drift hazards. Mechanism: a read/check/write split could race or overwrite an existing binding. Change: added a store-locked exact-import transaction and githublegacy ApplyPlan; each binding retains the resolved repository plus issue id, sync hash/time, task-bearing Mission fingerprint, non-secret account/Profile credential reference, reconcile bit, and explicit commandem_app_wins policy. Effect: exact replay is byte-identical; duplicate remote/source ownership, opaque prior GitHub state, and account/stamp drift fail the entire batch with zero partial bindings; no GitHub write occurs. Verification: focused githublegacy/collabsync tests, full go test ./... (including e2e), explicit test/e2e, race on collabsync+planningsync, go vet ./..., and Linux amd64 build all pass. Confidence: local migration application is proven; Task 1 remains open because live opt-in private-repository auth and no-duplicate/no-loss round-trip evidence is deliberately not claimed."
     at = "2026-09-28T05:57:14Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 1 complete across f8ee11e5, fd39b25a, ec089f6e, and 8bb061b4. Trigger/evidence: the shipped roadmap bridge stored only repository-local Issue numbers plus sync_hash/synced_at, while the shared Planning runtime could otherwise forget that ownership or create a duplicate Issue. Mechanism: legacy identity was not executable through the shared binding store, and its repository scope, exact existing owner, and app-wins reconciliation history were outside the migration boundary. Change: added a deterministic dry-run-first GitHub migration that requires explicit owner/repo, inventories every Mission, preserves durable Mission/Issue identity, task markers, local fingerprint, legacy stamp/time, and commandem_app_wins policy, then atomically imports local bindings only behind --apply-migration. Cross-repository source drift, cross-project Issue ownership, opaque contracts, duplicate identities, future schemas, and changed account/Profile/stamps fail closed. Preview uses a no-lock/no-quarantine/no-rewrite state inspector and makes no migration write or GitHub request; exact apply replay is byte-stable. Effect/evidence: current private Commandem preview reports 627 explicit unlinked skips, 0 creates, 0 conflicts, and no write; linked/adversarial fixtures prove one binding, exact replay, blocked collisions, invalid repository refusal, and unchanged corrupt bytes. Full go test ./..., uncached e2e, go vet ./..., native build, and linux/amd64 build pass. Confidence: high for lossless local migration. Campaign capability discovery, field projection, live private-repository API parity, comments, and retiring the bespoke sync remain Tasks 2-5."
+    at = "2026-09-29T06:23:57Z"
 
 [[mission]]
   id = "m-afb52f79"
