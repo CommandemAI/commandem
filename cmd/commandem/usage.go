@@ -636,7 +636,10 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// Current rolling window from claude's own telemetry (phase 1's
 	// persisted resets_at). When known, the same single pass that
 	// computes all-time also sums consumption since the window start.
-	win, haveWin := agents.LatestWindow()
+	win, haveWin := agents.RateWindow{}, false
+	if claudeAccount == agentaccount.DefaultName {
+		win, haveWin = agents.LatestWindow()
+	}
 	since := time.Time{}
 	if haveWin {
 		since = win.Start
@@ -649,8 +652,12 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 
 	// BOTH windows as traffic lights (5h + 7d), the live headless signal.
 	// Sorted so the session (five_hour) precedes the weekly (seven_day).
+	latestWindows := map[string]agents.RateWindow{}
+	if claudeAccount == agentaccount.DefaultName {
+		latestWindows = agents.LatestWindows()
+	}
 	for _, t := range []string{"five_hour", "seven_day"} {
-		if w, ok := agents.LatestWindows()[t]; ok {
+		if w, ok := latestWindows[t]; ok {
 			rep.Windows = append(rep.Windows, windowLight{
 				Type: w.Type, Status: w.Status, Overage: w.Overage,
 				ResetsAt: w.ResetsAt.UTC().Format(time.RFC3339),
@@ -673,7 +680,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	for i, c := range configs {
 		i, c := i, c
 		g.Go(func() error {
-			st, w, aerr := claude.AggregateWithWindow(c.WorkingDir, since)
+			st, w, aerr := claude.AggregateWithWindowAt(claudeAccountHome, c.WorkingDir, since)
 			ur[i] = ures{name: c.Name, st: st, w: w, err: aerr}
 			return nil
 		})
@@ -704,7 +711,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	}
 	// Empirical headroom estimate (phase 3) - only when there's a
 	// current window AND at least one overage-flip was ever observed.
-	if rep.Window != nil {
+	if rep.Window != nil && claudeAccount == agentaccount.DefaultName {
 		if est := estimateQuota(configs); est.Samples > 0 {
 			rep.Window.Estimate = &est
 			if est.MedianOut > 0 {
@@ -736,7 +743,7 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// behind its in-app /usage). Always attached for --json; printed in text
 	// mode only with --analysis. A missing cache is silent; a real read
 	// error is surfaced but non-fatal.
-	if sc, scErr := claude.LoadStatsCache(); scErr != nil {
+	if sc, scErr := claude.LoadStatsCacheAt(claudeAccountHome); scErr != nil {
 		fmt.Fprintf(os.Stderr, "commandem: warning: could not read claude stats-cache (%v)\n", scErr)
 	} else {
 		rep.Activity = buildActivityReport(sc)

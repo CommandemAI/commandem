@@ -1009,6 +1009,17 @@ func AggregateWithWindow(workingDir string, since time.Time) (all, window Stats,
 	return AggregateWindowRange(workingDir, since, time.Time{})
 }
 
+// AggregateWithWindowAt binds transcript accounting to one explicit Claude
+// Profile root. Usage and quota surfaces must not combine a named Profile's
+// allowance with the inherited default Profile's transcript history.
+func AggregateWithWindowAt(configDir, workingDir string, since time.Time) (all, window Stats, err error) {
+	dir, ok := sessionDirAt(configDir, workingDir)
+	if !ok {
+		return Stats{}, Stats{}, nil
+	}
+	return AggregateWindowFrom(dir, since, time.Time{})
+}
+
 // AggregateWindowRange is AggregateWithWindow with an upper bound:
 // the window counts messages in [since, until]. until.IsZero() means
 // open-ended (up to now). Used by the phase-3 estimator to measure

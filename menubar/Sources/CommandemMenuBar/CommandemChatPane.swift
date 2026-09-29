@@ -213,11 +213,10 @@ struct ChatPaneView: View {
     @State var spokenListenTrigger = 0
     @State private var workbenchInfo: CommandemWorkbench.Info?
     @State private var workbenchBusy = false
-    // GLOBAL Claude usage (commandem usage --json sums across all registered
-    // projects -- it takes no project arg) backing the color-coded quota
-    // ring in the composer bar. The ring shows global quota because that is
-    // the only smooth percentage obtainable; refreshed opportunistically on
-    // project switch and whenever a rate-limit event arrives mid/post-turn.
+    // Profile-scoped Claude usage (commandem usage --account sums that
+    // Profile's history across registered projects) backing the quota chips.
+    // Refreshed on identity changes and whenever that live chat reports a
+    // rate-limit event.
     @State var usage: CommandemUsage.Report?
     // In-flight handle for the rate-limit-driven usage refresh, so a new
     // fetch cancels the previous one (no last-writer-wins on stale data).
@@ -1279,15 +1278,16 @@ struct ChatPaneView: View {
         }
         .task(id: "usage|\(project)|\(chatAgent)|\(agentAccount)") {
             guard chatAgent == "claude" else { usage = nil; return }
-            guard agentAccount == "default" else { usage = nil; return }
+            usage = nil
             // Seed the composer usage ring (estimate). The live color
             // escalation comes from chat.rateLimit, refreshed below.
-            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath)
+            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
+                                                     account: agentAccount)
             guard !Task.isCancelled else { return }
             usage = report
         }
         .onChange(of: chat.rateLimit) { _ in
-            guard chatAgent == "claude", agentAccount == "default" else { return }
+            guard chatAgent == "claude" else { return }
             // A real rate-limit event just arrived (mid/post-turn) - the
             // estimate has likely moved too, so re-pull it. Cancel any
             // in-flight fetch first so two rapid distinct events can't
@@ -1295,7 +1295,8 @@ struct ChatPaneView: View {
             usageFetchTask?.cancel()
             usageFetchTask = Task {
                 // Usage actually moved -> bypass the TTL cache.
-                let report = await CommandemUsage.fetch(commandemPath: model.commandemPath, force: true)
+                let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
+                                                         account: agentAccount, force: true)
                 guard !Task.isCancelled else { return }
                 usage = report
             }

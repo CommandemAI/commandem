@@ -58,16 +58,22 @@ struct UsageView: View {
     private let codexPreview: CodexQuotaReport?
     @Environment(\.dismiss) private var dismiss
     @State private var provider: String
+    @State private var account: String
+    @State private var accounts: [AgentAccountProfiles.Account]
     @State private var report: CommandemUsage.Report?
     @State private var loading = true
     @State private var reload = 0
     @State private var seg = 0  // 0 = local (commandem), 1 = claude.ai live
 
     init(model: CommandemModel, initialProvider: String = "claude",
+         initialAccount: String = "default",
          codexPreview: CodexQuotaReport? = nil) {
         self.model = model
         self.codexPreview = codexPreview
         _provider = State(initialValue: Self.normalizedProvider(initialProvider))
+        let selected = initialAccount.isEmpty ? "default" : initialAccount
+        _account = State(initialValue: selected)
+        _accounts = State(initialValue: [.init(name: selected, managed: false)])
     }
 
     static func normalizedProvider(_ provider: String) -> String {
@@ -88,6 +94,18 @@ struct UsageView: View {
                     }
                 }
                 .pickerStyle(.segmented).labelsHidden().frame(width: 440)
+                if AgentAccountProfiles.supports(provider),
+                   provider != "claude" || seg == 0 {
+                    Picker("Profile", selection: $account) {
+                        ForEach(accounts) { profile in
+                            Text(profile.name == "default" ? "Default Profile" : profile.name)
+                                .tag(profile.name)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 150)
+                    .help("Usage is scoped to this (ChatAgentPrefs.label(provider)) Profile")
+                }
                 if provider == "claude" {
                     Picker("Source", selection: $seg) {
                         Text("Local").tag(0)
@@ -101,9 +119,10 @@ struct UsageView: View {
             .padding()
             Divider()
             if provider == "codex" {
-                CodexUsagePane(commandemPath: model.commandemPath, previewReport: codexPreview)
+                CodexUsagePane(commandemPath: model.commandemPath, account: account,
+                               previewReport: codexPreview)
             } else if provider != "claude" {
-                ProviderUsageUnavailable(provider: provider)
+                ProviderUsageUnavailable(provider: provider, account: account)
             } else if seg == 1 {
                 ClaudeUsagePane()
             } else if loading {
@@ -218,12 +237,26 @@ struct UsageView: View {
             }
         }
         .frame(minWidth: 920, idealWidth: 920, minHeight: 700, idealHeight: 700)
-        .task(id: "\(provider)|\(reload)") {
+        .onChange(of: provider) { _, selectedProvider in
+            account = AgentAccountPrefs.supports(selectedProvider)
+                ? AgentAccountPrefs.global(agent: selectedProvider) : "default"
+            accounts = [.init(name: account, managed: false)]
+        }
+        .task(id: "profiles|\(provider)") {
+            guard AgentAccountProfiles.supports(provider) else { return }
+            await AgentAccountProfiles.refresh(provider, commandemPath: model.commandemPath)
+            let loaded = AgentAccountProfiles.accounts(for: provider)
+            guard !Task.isCancelled else { return }
+            accounts = loaded.contains(where: { $0.name == account })
+                ? loaded : loaded + [.init(name: account, managed: false)]
+        }
+        .task(id: "\(provider)|\(account)|\(reload)") {
             guard provider == "claude" else { return }
             loading = true
             // A Retry (reload > 0) forces past the fetch cache in case the first
             // attempt cached a miss.
-            report = await CommandemUsage.fetch(commandemPath: model.commandemPath, force: reload > 0)
+            report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
+                                                 account: account, force: reload > 0)
             loading = false
         }
     }
@@ -266,13 +299,16 @@ struct UsageView: View {
 
 struct CodexUsagePane: View {
     let commandemPath: String?
+    let account: String
     private let isPreview: Bool
     @State private var report: CodexQuotaReport?
     @State private var loading = true
     @State private var reload = 0
 
-    init(commandemPath: String?, previewReport: CodexQuotaReport? = nil) {
+    init(commandemPath: String?, account: String = "default",
+         previewReport: CodexQuotaReport? = nil) {
         self.commandemPath = commandemPath
+        self.account = account
         isPreview = previewReport != nil
         _report = State(initialValue: previewReport)
         _loading = State(initialValue: previewReport == nil)
@@ -283,7 +319,8 @@ struct CodexUsagePane: View {
         let windows = report?.presentationWindows(now: now) ?? []
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Text("Codex subscription quota").font(.headline)
+                Text(account == "default" ? "Codex subscription quota" : "Codex quota · \(account)")
+                    .font(.headline)
                 Text("Live account windows reported by Codex. These percentages are subscription allowance, separate from a conversation's context-token meter.")
                     .font(.caption).foregroundStyle(.secondary)
                 if loading {
@@ -312,10 +349,11 @@ struct CodexUsagePane: View {
             .padding()
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .task(id: reload) {
+        .task(id: "\(account)|\(reload)") {
             guard !isPreview else { return }
             loading = true
-            report = await CodexQuotaReader.shared.fetch(path: commandemPath, force: reload > 0)
+            report = await CodexQuotaReader.shared.fetch(path: commandemPath,
+                                                         account: account, force: reload > 0)
             loading = false
         }
     }
@@ -333,6 +371,7 @@ struct CodexUsagePane: View {
 
 struct ProviderUsageUnavailable: View {
     let provider: String
+    var account: String = "default"
 
     static func description(for provider: String) -> String {
         switch provider {
@@ -353,7 +392,10 @@ struct ProviderUsageUnavailable: View {
             VStack(spacing: 10) {
                 Image(systemName: provider == "local" ? "desktopcomputer" : "chart.bar")
                     .font(.largeTitle).foregroundStyle(.secondary)
-                Text("\(ChatAgentPrefs.label(provider)) usage unavailable").font(.title3)
+                Text(account == "default"
+                     ? "\(ChatAgentPrefs.label(provider)) usage unavailable"
+                     : "\(ChatAgentPrefs.label(provider)) · \(account) usage unavailable")
+                    .font(.title3)
                 Text(Self.description(for: provider))
                     .font(.callout).foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

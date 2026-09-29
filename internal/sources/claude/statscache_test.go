@@ -1,6 +1,7 @@
 package claude
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,6 +35,7 @@ func writeStatsCache(t *testing.T, body string) {
 	t.Helper()
 	home := t.TempDir()
 	t.Setenv("HOME", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	dir := filepath.Join(home, ".claude")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
@@ -60,9 +62,47 @@ func TestLoadStatsCache(t *testing.T) {
 	}
 }
 
+func TestLoadStatsCacheAtUsesSelectedProfile(t *testing.T) {
+	defaultRoot, namedRoot := t.TempDir(), t.TempDir()
+	for root, sessions := range map[string]int{defaultRoot: 3, namedRoot: 9} {
+		body := fmt.Sprintf(`{"version":2,"totalSessions":%d}`, sessions)
+		if err := os.WriteFile(filepath.Join(root, "stats-cache.json"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	def, err := LoadStatsCacheAt(defaultRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	named, err := LoadStatsCacheAt(namedRoot)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if def.TotalSessions != 3 || named.TotalSessions != 9 {
+		t.Fatalf("profile activity crossed: default=%+v named=%+v", def, named)
+	}
+}
+
+func TestLoadStatsCacheUsesEnvironmentProfileRoot(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	if err := os.WriteFile(filepath.Join(root, "stats-cache.json"),
+		[]byte(`{"version":2,"totalSessions":12}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	sc, err := LoadStatsCache()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sc == nil || sc.TotalSessions != 12 {
+		t.Fatalf("environment Profile cache = %+v, want 12 sessions", sc)
+	}
+}
+
 func TestLoadStatsCacheMissingAndCorrupt(t *testing.T) {
 	// Missing file -> (nil, nil): claude never ran here, not an error.
 	t.Setenv("HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 	if sc, err := LoadStatsCache(); err != nil || sc != nil {
 		t.Errorf("missing cache: got (%v, %v), want (nil, nil)", sc, err)
 	}
