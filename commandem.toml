@@ -9395,6 +9395,10 @@ unit_kind = "task"
     text = "2026-09-29 Task 5 request-boundary slice. Trigger: reviewed Matrix context was visible/editable for a fresh destination but remained prospective; no durable seam proved the exact reviewed bytes crossed a real provider request before selected entries became delivered. Evidence: a focused transport probe separated payload append, FileHandle write attempt/success, and child stdin receipt; the initial Python fixture failed only at child receipt, while the repository shell read loop received the exact request. Mechanism/change: retain the versioned review artifact in memory, append its canonical payload exactly once to the first owner-edited request, join successful stdin write with the same-generation fresh provider session event in either order, then have transition deliver rerender current evidence and atomically bind exact request bytes, payload revision, provider/Profile/model/effort, owner, real session, local turn, sequence, and write time. Identical retries reuse one manifest; changed retries, source-session reuse, route drift, stale evidence, duplicate payloads, and occupied turns fail closed. A stop after bytes cross records content-free unresolved evidence and consumes the bridge so a later generation cannot resend or falsely bind it. Start clean and existing pendingResend/ready/restart paths are unchanged; bridge/request content never enters the interaction journal. Effect: selected prospective entries become delivered only after the proven request boundary; delayed session identity seals deterministically, while missing identity remains unresolved without duplication. Verification on rebased current main: focused Go seal/CLI tests pass; 5 MatrixBridgeDeliveryTests pass, covering exact-once edits, already-known and delayed sessions, write-layer probes, and stop/restart after write. Confidence: high for local request-boundary identity/idempotency; cross-provider live and relaunch gates remain Task 7."
     at = "2026-09-29T15:57:22Z"
 
+  [[mission.comment]]
+    text = "2026-09-29 Post-delivery Matrix feedback prompt landed as 430a7eab: Useful / Distracting / Stale offered only after a verified transition-deliver receipt and a completed provider turn, saved through transition feedback and accepted only on an exact confirming reply, retryable on failure, content-free. Built by a Codex sub-agent that hit its usage limit before its final test run; rebased, verified (MatrixBridgeFeedbackTests + delivery suite + full menubar suite), extended with chip-slot height checks, and committed by Claude. Snapshot 00h checked."
+    at = "2026-09-29T19:54:53Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
@@ -10004,6 +10008,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 8 watcher lifecycle installed evidence. Exact snapshot 3f2b1292 is installed as build 2886: main, origin/main, the detached build tree, the Swift install marker, and the Go install marker all match. The installed app executable is byte-identical to the packaged snapshot; deep/strict codesign, persistent signing identity, and universal architecture checks pass; the installed CLI reports v1.1.0-2886-g3f2b1292; the repository remains PRIVATE. Confidence: high for build delivery. An installed daemon field run against a real configured folder remains open, alongside migration/conflict UI, mobile parity, and live providers."
     at = "2026-09-29T16:38:05Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Codex's watcher_field_evidence sub-agent was cut off by its usage limit mid-field-run; its uncommitted fix was verified and landed by Claude as 59415d10: binding retarget allowed after terminal delivery (refused only while an operation or review is pending, cursors reset), stale-pending validation, and an old reviewed replay no longer silently retargets the binding. Three new tests red without the fix, green with it; race and vet clean. Still open: the real configured-folder daemon field run (the sub-agent's final live retarget run never completed)."
+    at = "2026-09-29T19:54:52Z"
 
 [[mission]]
   id = "m-2fc6d03d"
