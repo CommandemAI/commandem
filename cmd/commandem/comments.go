@@ -98,7 +98,11 @@ func cmdLocalComments(cmd *cobra.Command, args []string) int {
 	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	if jsonOut {
-		return emitJSON(map[string]any{"local_comments": view})
+		payload := map[string]any{"local_comments": view, "comment_destinations": collabsync.DestinationPlans()}
+		if destination, _, destinationErr := collabsync.DefaultDestinationDefaultsStore().Resolve(cfg.Name); destinationErr == nil {
+			payload["comment_destination"] = destination
+		}
+		return emitJSON(payload)
 	}
 	if view.Recovery.QuarantinedPath != "" {
 		fmt.Printf("Recovered an invalid local comment store; original preserved at %s.\n", view.Recovery.QuarantinedPath)
@@ -114,6 +118,70 @@ func cmdLocalComments(cmd *cobra.Command, args []string) int {
 		}
 		fmt.Printf("%s  %s\n", comment.ID, comment.Body)
 	}
+	return 0
+}
+
+func cmdCommentDestination(cmd *cobra.Command, args []string) int {
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem comment destination [project] [--set local_only|local_and_tracker|tracker_only|--clear] [--json]")
+		return 2
+	}
+	project := ""
+	if len(args) == 1 {
+		cfg, code := resolveConfig(args[0])
+		if cfg == nil {
+			return code
+		}
+		project = cfg.Name
+	}
+	setMode, clear := strings.TrimSpace(flagString(cmd, "destination-set")), false
+	clear, _ = cmd.Flags().GetBool("destination-clear")
+	if setMode != "" && clear {
+		fmt.Fprintln(os.Stderr, "commandem: comment destination: choose --set or --clear, not both")
+		return 2
+	}
+	store := collabsync.DefaultDestinationDefaultsStore()
+	if setMode != "" {
+		mode := collabsync.DestinationMode(setMode)
+		if _, err := collabsync.PlanDestination(mode); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: comment destination:", err)
+			return 2
+		}
+		var err error
+		if project == "" {
+			err = store.SetGlobal(mode)
+		} else {
+			err = store.SetProject(project, mode)
+		}
+		if err != nil {
+			return reportLocalCommentError(err)
+		}
+	} else if clear {
+		var err error
+		if project == "" {
+			err = store.ClearGlobal()
+		} else {
+			err = store.ClearProject(project)
+		}
+		if err != nil {
+			return reportLocalCommentError(err)
+		}
+	}
+	resolution, recovery, err := store.Resolve(project)
+	if err != nil {
+		return reportLocalCommentError(err)
+	}
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if jsonOut {
+		return emitJSON(map[string]any{"comment_destination": resolution, "comment_destinations": collabsync.DestinationPlans(), "recovery": recovery})
+	}
+	scope := "built-in"
+	if resolution.Source == collabsync.DestinationSourceGlobal {
+		scope = "global default"
+	} else if resolution.Source == collabsync.DestinationSourceProject {
+		scope = "project default"
+	}
+	fmt.Printf("%s (%s)\n", resolution.Mode, scope)
 	return 0
 }
 
