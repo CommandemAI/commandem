@@ -452,6 +452,13 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		hooks := autopilot.Hooks{ShouldStop: func() bool {
 			return agents.StopRequested() || (rec != nil && runHalted(rec.RunID))
 		}}
+		if fallbacks := orderedByTask[st.ID]; limitRule.Near.Action != limitpolicy.NearIgnore &&
+			(limitRule.Near.Action == limitpolicy.NearNotify || len(fallbacks) > 0) {
+			hooks.StableBoundary = func(_ autopilot.TurnBoundary) {
+				active, remaining := currentNearLimitRows(turnBinding, fallbacks, failover)
+				stageNearLimitRoute(ctx, limitRule, active, remaining, rec, runStore, logFailover, time.Now().UTC())
+			}
+		}
 		// P4: re-seed context a mid-run compaction drops (per isolated worktree).
 		orchSeeder := reseed.NewHeadlessSeeder(w.Dir, cfg.Name)
 		hooks.Reseed = func(sessionID string) string { return orchSeeder.SeedForNextTurn(ctx, sessionID) }
@@ -536,6 +543,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 		agentVal, effortVal := agentName, effort
 		var limitFailover []string
 		var failoverHistory []agents.FailoverTransition
+		var nearLimitRoute *agents.NearLimitRoute
 		var limitAction, limitSource, limitRevision, quotaWindow string
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
@@ -543,6 +551,7 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			limitFailover, failoverHistory = recorded.LimitFailover, recorded.FailoverHistory
 			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
 			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
+			nearLimitRoute = recorded.NearLimitRoute
 		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:            string(roles.Worker),
@@ -550,8 +559,9 @@ func cmdOrchestrate(cmd *cobra.Command, args []string) int {
 			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
 			LimitFailover: limitFailover, FailoverHistory: failoverHistory, LimitAction: limitAction,
 			LimitRuleSource: limitSource, LimitRuleRevision: limitRevision, QuotaWindow: quotaWindow,
-			MCPTools: agents.MCPToolsForSession(r.SessionID),
-			Project:  cfg.Name, Task: r.Task, Kind: "orchestrate", Model: modelName,
+			NearLimitRoute: nearLimitRoute,
+			MCPTools:       agents.MCPToolsForSession(r.SessionID),
+			Project:        cfg.Name, Task: r.Task, Kind: "orchestrate", Model: modelName,
 			Agent: agentVal, Effort: effortVal,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,
@@ -1117,6 +1127,13 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			// (`commandem kill --run <id>` marks it Killed) -- the surgical
 			// per-run brake.
 			hooks := autopilot.Hooks{ShouldStop: shouldStop}
+			if fallbacks := limitFallbacks[st.ID]; limitRule.Near.Action != limitpolicy.NearIgnore &&
+				(limitRule.Near.Action == limitpolicy.NearNotify || len(fallbacks) > 0) {
+				hooks.StableBoundary = func(_ autopilot.TurnBoundary) {
+					active, remaining := currentNearLimitRows(turnBinding, fallbacks, failover)
+					stageNearLimitRoute(ctx, limitRule, active, remaining, rec, runStore, logFailover, time.Now().UTC())
+				}
+			}
 			// P4: re-seed context a mid-run compaction drops (per worktree).
 			wSeeder := reseed.NewHeadlessSeeder(w.Dir, p.Name)
 			hooks.Reseed = func(sessionID string) string { return wSeeder.SeedForNextTurn(ctx, sessionID) }
@@ -1220,6 +1237,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 		agentVal, effortVal := bindings[r.ID].Agent, bindings[r.ID].Effort
 		var limitFailover []string
 		var failoverHistory []agents.FailoverTransition
+		var nearLimitRoute *agents.NearLimitRoute
 		var limitAction, limitSource, limitRevision, quotaWindow string
 		if recorded := runStore.GetRun(r.RunID); recorded != nil {
 			modelName = recorded.Model
@@ -1228,6 +1246,7 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			failoverHistory = recorded.FailoverHistory
 			limitAction, limitSource = recorded.LimitAction, recorded.LimitRuleSource
 			limitRevision, quotaWindow = recorded.LimitRuleRevision, recorded.QuotaWindow
+			nearLimitRoute = recorded.NearLimitRoute
 		}
 		if rerr := agents.AppendReceipt(agents.Receipt{
 			Role:            string(roles.Worker),
@@ -1235,8 +1254,9 @@ func runAcrossProjects(ctx context.Context, assignments []projectAssignment, o a
 			FallbackAccount: r.FallbackAccount, FailoverFrom: r.FailoverFrom, QuotaResetAt: r.QuotaResetAt,
 			LimitFailover: limitFailover, FailoverHistory: failoverHistory, LimitAction: limitAction,
 			LimitRuleSource: limitSource, LimitRuleRevision: limitRevision, QuotaWindow: quotaWindow,
-			MCPTools: agents.MCPToolsForSession(r.SessionID),
-			Project:  p.Name, Task: r.Task, Kind: o.kind, Model: modelName,
+			NearLimitRoute: nearLimitRoute,
+			MCPTools:       agents.MCPToolsForSession(r.SessionID),
+			Project:        p.Name, Task: r.Task, Kind: o.kind, Model: modelName,
 			Agent: agentVal, Effort: effortVal,
 			Reason: r.Reason, Turns: r.Turns, CostUSD: r.CostUSD, Branch: r.Branch, DiffStat: r.DiffStat,
 			Graded: r.Graded, GradeDetail: r.GradeDetail,

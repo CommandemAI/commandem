@@ -49,6 +49,9 @@ func TestSavePreferencesRoundTripsLimitsAndPreservesUnknownTable(t *testing.T) {
 	p := Preferences{Limits: LimitsConfig{
 		OnExhausted: "failover", WaitMax: "3h", Failover: []string{"model:small"},
 		Then: "queue", Notify: &noNotify, Windows: map[string]string{"seven_day": "wait"},
+		Near: NearLimitsConfig{Action: "prepare", MaxSignalAge: "90s", DestinationMaxUsedPct: 75,
+			Thresholds: map[string]int{"five_hour": 88, "seven_day": 93}},
+		Handback: HandbackConfig{Mode: "offer", MaxSignalAge: "3m"},
 	}}
 	if err := SavePreferences(p); err != nil {
 		t.Fatal(err)
@@ -61,7 +64,8 @@ func TestSavePreferencesRoundTripsLimitsAndPreservesUnknownTable(t *testing.T) {
 		t.Fatalf("limits mismatch: got %+v want %+v", got.Limits, p.Limits)
 	}
 	raw, _ := os.ReadFile(SettingsPath())
-	if !strings.Contains(string(raw), "[future]\nkeep = 7") || !strings.Contains(string(raw), "[limits.windows]") {
+	if !strings.Contains(string(raw), "[future]\nkeep = 7") || !strings.Contains(string(raw), "[limits.windows]") ||
+		!strings.Contains(string(raw), "[limits.near.thresholds]") || !strings.Contains(string(raw), "[limits.handback]") {
 		t.Fatalf("settings tables not preserved:\n%s", raw)
 	}
 }

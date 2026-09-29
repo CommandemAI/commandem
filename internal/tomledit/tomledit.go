@@ -245,6 +245,36 @@ func SetStringMapInSection(lines []string, section string, want, have map[string
 	return lines
 }
 
+// SetIntMapInSection is the numeric counterpart to SetStringMapInSection.
+// It edits only known entries so future keys and comments remain intact.
+func SetIntMapInSection(lines []string, section string, want, have map[string]int, managedPrefix string) []string {
+	keys := make(map[string]struct{}, len(want)+len(have))
+	for key := range want {
+		keys[key] = struct{}{}
+	}
+	for key := range have {
+		keys[key] = struct{}{}
+	}
+	ordered := make([]string, 0, len(keys))
+	for key := range keys {
+		ordered = append(ordered, key)
+	}
+	sort.Strings(ordered)
+	for _, key := range ordered {
+		wantValue, wantOK := want[key]
+		haveValue, haveOK := have[key]
+		if wantOK && haveOK && wantValue == haveValue {
+			continue
+		}
+		if !wantOK {
+			lines = RemoveKeyInSection(lines, section, key, managedPrefix)
+			continue
+		}
+		lines = SetKeyInSection(lines, section, key, strconv.Itoa(wantValue), managedPrefix)
+	}
+	return lines
+}
+
 // stringValueComment keeps an inline comment when replacing a string binding.
 // Hashes inside basic/literal strings are part of the model, not comments.
 func stringValueComment(line string) string {

@@ -73,7 +73,27 @@ func TestReceiptQuotaRelayRoundTrip(t *testing.T) {
 		HandbackAfter: "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
 	}
 	if err := AppendReceipt(Receipt{Project: "p", RunID: "run-relay", Reason: "verified",
-		FailoverHistory: []FailoverTransition{transition}}); err != nil {
+		FailoverHistory: []FailoverTransition{transition}, NearLimitRoute: &NearLimitRoute{
+			Action: "prepare", State: "prepared", Reason: "fresh_destination_headroom",
+			Window: "five_hour", UsedPct: 92, SourceIdentity: "claude@work",
+			SourceSignalRevision: "sha256:source", DestinationIdentity: "codex@personal",
+			DestinationSignalRevision: "sha256:destination", RuleRevision: "sha256:rule",
+			PreparedAt: time.Date(2026, 9, 28, 0, 30, 0, 0, time.UTC),
+			SourceSignal: NearLimitSignalSnapshot{
+				Identity: "claude@work", Revision: "sha256:source", Provenance: "claude_profile_event", Bound: true,
+				ObservedAt: time.Date(2026, 9, 28, 0, 29, 0, 0, time.UTC),
+				Windows: map[string]NearLimitWindowSnapshot{
+					"five_hour": {UsedPct: 92, ResetAt: time.Date(2026, 9, 28, 1, 0, 0, 0, time.UTC)},
+				},
+			},
+			DestinationSignal: &NearLimitSignalSnapshot{
+				Identity: "codex@personal", Revision: "sha256:destination", Provenance: "codex_account_rpc", Bound: true,
+				ObservedAt: time.Date(2026, 9, 28, 0, 29, 30, 0, time.UTC),
+				Windows: map[string]NearLimitWindowSnapshot{
+					"five_hour": {UsedPct: 20, ResetAt: time.Date(2026, 9, 28, 1, 0, 0, 0, time.UTC)},
+				},
+			},
+		}}); err != nil {
 		t.Fatal(err)
 	}
 	got, err := RecentReceipts(1)
@@ -85,6 +105,14 @@ func TestReceiptQuotaRelayRoundTrip(t *testing.T) {
 		relay.SourceSessionID != "source-session" || relay.DestinationSessionID != "destination-session" ||
 		relay.HandbackAfter != "2026-09-28T01:00:00Z" || relay.HandbackState != "eligible_after_reset" {
 		t.Fatalf("quota relay evidence did not round-trip: %+v", relay)
+	}
+	if got[0].NearLimitRoute == nil || got[0].NearLimitRoute.DestinationIdentity != "codex@personal" ||
+		got[0].NearLimitRoute.SourceSignalRevision != "sha256:source" ||
+		got[0].NearLimitRoute.SourceSignal.Provenance != "claude_profile_event" ||
+		got[0].NearLimitRoute.SourceSignal.Windows["five_hour"].ResetAt.IsZero() ||
+		got[0].NearLimitRoute.DestinationSignal == nil ||
+		got[0].NearLimitRoute.DestinationSignal.Windows["five_hour"].UsedPct != 20 {
+		t.Fatalf("near-limit preparation did not round-trip: %+v", got[0].NearLimitRoute)
 	}
 }
 

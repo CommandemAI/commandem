@@ -120,6 +120,42 @@ func queuedReady(run *AgentRun, now time.Time) bool {
 // dequeued it, false for a human `commandem ask`. PID is the commandem
 // worker process executing it (the kill switch / crash reconciler
 // target); 0 while queued.
+// NearLimitRoute is a content-free preparation record written only between
+// provider turns. It freezes the rule and exact source/destination signals;
+// it does not claim a provider switch or context delivery occurred.
+type NearLimitRoute struct {
+	Action                    string                   `json:"action"`
+	State                     string                   `json:"state"`
+	Reason                    string                   `json:"reason"`
+	Window                    string                   `json:"window,omitempty"`
+	UsedPct                   float64                  `json:"used_pct,omitempty"`
+	SourceIdentity            string                   `json:"source_identity,omitempty"`
+	SourceSignalRevision      string                   `json:"source_signal_revision,omitempty"`
+	DestinationIdentity       string                   `json:"destination_identity,omitempty"`
+	DestinationSignalRevision string                   `json:"destination_signal_revision,omitempty"`
+	RuleRevision              string                   `json:"rule_revision"`
+	PreparedAt                time.Time                `json:"prepared_at"`
+	SourceSignal              NearLimitSignalSnapshot  `json:"source_signal"`
+	DestinationSignal         *NearLimitSignalSnapshot `json:"destination_signal,omitempty"`
+}
+
+// NearLimitSignalSnapshot freezes the bounded, content-free provider evidence
+// that justified a preparation decision. It is intentionally independent of
+// provider payloads so receipts remain portable and auditable.
+type NearLimitSignalSnapshot struct {
+	Identity   string                             `json:"identity"`
+	Revision   string                             `json:"revision"`
+	Provenance string                             `json:"provenance"`
+	Bound      bool                               `json:"bound"`
+	ObservedAt time.Time                          `json:"observed_at"`
+	Windows    map[string]NearLimitWindowSnapshot `json:"windows"`
+}
+
+type NearLimitWindowSnapshot struct {
+	UsedPct float64   `json:"used_pct"`
+	ResetAt time.Time `json:"reset_at"`
+}
+
 type AgentRun struct {
 	Agent string `json:"agent,omitempty"`
 	// Account is the non-secret named provider Profile selected for this run.
@@ -143,6 +179,7 @@ type AgentRun struct {
 	LimitAction       string               `json:"limit_action,omitempty"`
 	LimitRuleSource   string               `json:"limit_rule_source,omitempty"`
 	LimitRuleRevision string               `json:"limit_rule_revision,omitempty"`
+	NearLimitRoute    *NearLimitRoute      `json:"near_limit_route,omitempty"`
 	WaitingUntil      string               `json:"waiting_until,omitempty"`
 	// Requeued records why a run went BACK to Queued after its worker died
 	// while parked for a provider reset (reconcileStale). Additive.

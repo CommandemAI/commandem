@@ -15,13 +15,33 @@
     },
     "sources": {
       "failover": "project",
+      "handback.max_signal_age": "built-in",
+      "handback.mode": "built-in",
+      "near.action": "built-in",
+      "near.destination_max_used_pct": "built-in",
+      "near.max_signal_age": "built-in",
+      "near.thresholds.five_hour": "built-in",
+      "near.thresholds.seven_day": "built-in",
       "notify": "project",
       "on_exhausted": "project",
       "then": "project",
       "wait_max": "project",
       "windows.seven_day": "project"
     },
-    "revision": "sha256:52b330c198f8799af7fa09d159415c6db75e662e57e06bd100744935496f001e"
+    "near": {
+      "action": "prepare",
+      "max_signal_age": "2m",
+      "destination_max_used_pct": 80,
+      "thresholds": {
+        "five_hour": 90,
+        "seven_day": 95
+      }
+    },
+    "handback": {
+      "mode": "offer",
+      "max_signal_age": "2m"
+    },
+    "revision": "sha256:2dae73b8de9541273599f0019efb803433d361e0e76bfc3b601555d49536fda3"
   },
   "simulation": {
     "window": "five_hour",

@@ -152,6 +152,10 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 	fmt.Printf("  wait max      %-9s  (%s)\n", rule.WaitMax, rule.Sources["wait_max"])
 	fmt.Printf("  then          %-9s  (%s)\n", rule.Then, rule.Sources["then"])
 	fmt.Printf("  notify        %-9t  (%s)\n", rule.Notify, rule.Sources["notify"])
+	fmt.Printf("  near limit    %-9s  (%s)\n", rule.Near.Action, rule.Sources["near.action"])
+	fmt.Printf("  signal max    %-9s  (%s)\n", rule.Near.MaxSignalAge, rule.Sources["near.max_signal_age"])
+	fmt.Printf("  destination   <=%d%% used  (%s)\n", rule.Near.DestinationMaxUsedPct, rule.Sources["near.destination_max_used_pct"])
+	fmt.Printf("  handback      %-9s  (%s; fresh <= %s)\n", rule.Handback.Mode, rule.Sources["handback.mode"], rule.Handback.MaxSignalAge)
 	if len(rule.Failover) > 0 {
 		fmt.Printf("  failover      %s  (%s)\n", strings.Join(rule.Failover, " -> "), rule.Sources["failover"])
 	}
@@ -163,6 +167,14 @@ func cmdLimits(cmd *cobra.Command, args []string) int {
 	for _, window := range windows {
 		action := rule.Windows[window]
 		fmt.Printf("  %-13s %-9s  (%s)\n", window, action, rule.Sources["windows."+window])
+	}
+	nearWindows := make([]string, 0, len(rule.Near.Thresholds))
+	for window := range rule.Near.Thresholds {
+		nearWindows = append(nearWindows, window)
+	}
+	sort.Strings(nearWindows)
+	for _, window := range nearWindows {
+		fmt.Printf("  near %-8s >=%d%%  (%s)\n", window, rule.Near.Thresholds[window], rule.Sources["near.thresholds."+window])
 	}
 	fmt.Println("  revision      " + rule.Revision)
 	if result.Simulation != nil {
