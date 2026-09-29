@@ -93,6 +93,31 @@ func TestLegacyOperationsMigrateToOneCapabilityRuntime(t *testing.T) {
 	}
 }
 
+func TestSchemaV4CapabilityRecordsUpgradeWithoutFabricatedPrivacyAudit(t *testing.T) {
+	store, _, _, review := newCapabilityFixture(t, true, false)
+	saved, _, err := store.SaveCapabilityReview(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := store.ConsumeCapabilityReview(review.Capability, saved.ID, saved.ApprovalDigest); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.SchemaVersion = 4
+	writeOperationsFixture(t, store.Path(), state)
+
+	upgraded, report, err := store.Load()
+	if err != nil || report.QuarantinedPath != "" || upgraded.SchemaVersion != OperationsStoreSchemaVersion {
+		t.Fatalf("schema-v4 upgrade: state=%+v report=%+v err=%v", upgraded, report, err)
+	}
+	if len(upgraded.CapabilityReviews) != 1 || len(upgraded.CapabilityOutbox) != 1 || upgraded.CapabilityReviews[0].Audit != nil || upgraded.CapabilityOutbox[0].Audit != nil {
+		t.Fatalf("schema-v4 audit was fabricated or records lost: %+v", upgraded)
+	}
+}
+
 func TestLegacyMigrationRejectsAmbiguousMixedBindingWithoutRewrite(t *testing.T) {
 	legacy, binding, _ := legacyOperationsFixture(t)
 	drifted := legacy.Bindings[0]
