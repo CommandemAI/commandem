@@ -18,6 +18,7 @@ func sealedDeliveryFixture(t *testing.T) DeliveryResolution {
 		SchemaVersion: SchemaVersion, RelayID: planned.Route.RelayID,
 		TransitionID: planned.Route.TransitionID, PayloadRevision: planned.Route.PayloadRevision,
 		RunID: "run:fallback", DestinationSessionID: "codex-session-2", TurnSequence: 3,
+		WrittenAt:  time.Date(2026, 9, 29, 2, 59, 59, 0, time.UTC),
 		AcceptedAt: time.Date(2026, 9, 29, 3, 0, 0, 0, time.UTC), Accepted: true,
 	})
 }

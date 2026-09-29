@@ -14,6 +14,7 @@ func TestSealDeliveryPromotesOnlySelectedEntriesAfterAcceptance(t *testing.T) {
 	acceptance := DeliveryAcceptance{SchemaVersion: SchemaVersion, RelayID: planned.Route.RelayID,
 		TransitionID: planned.Route.TransitionID, PayloadRevision: planned.Route.PayloadRevision,
 		RunID: "run:fallback", DestinationSessionID: "codex-session-2", TurnSequence: 3,
+		WrittenAt:  time.Date(2026, 9, 29, 2, 29, 59, 0, time.UTC),
 		AcceptedAt: time.Date(2026, 9, 29, 2, 30, 0, 0, time.UTC), Accepted: true}
 
 	sealed := SealDelivery(planned.Route, *planned.Bridge, acceptance)
@@ -47,6 +48,7 @@ func TestSealDeliveryLeavesRejectedOrFailedSpawnProspective(t *testing.T) {
 	acceptance := DeliveryAcceptance{SchemaVersion: SchemaVersion, RelayID: planned.Route.RelayID,
 		TransitionID: planned.Route.TransitionID, PayloadRevision: planned.Route.PayloadRevision,
 		RunID: "run:fallback", DestinationSessionID: "codex-session-2", TurnSequence: 3,
+		WrittenAt:  time.Date(2026, 9, 29, 2, 29, 59, 0, time.UTC),
 		AcceptedAt: time.Date(2026, 9, 29, 2, 30, 0, 0, time.UTC)}
 
 	failed := SealDelivery(planned.Route, *planned.Bridge, acceptance)
@@ -65,6 +67,7 @@ func TestSealDeliveryRejectsChangedEvidenceAndNativeSessionReuse(t *testing.T) {
 	base := DeliveryAcceptance{SchemaVersion: SchemaVersion, RelayID: planned.Route.RelayID,
 		TransitionID: planned.Route.TransitionID, PayloadRevision: planned.Route.PayloadRevision,
 		RunID: "run:fallback", DestinationSessionID: "codex-session-2", TurnSequence: 3,
+		WrittenAt:  time.Date(2026, 9, 29, 2, 29, 59, 0, time.UTC),
 		AcceptedAt: time.Date(2026, 9, 29, 2, 30, 0, 0, time.UTC), Accepted: true}
 
 	tests := []struct {
@@ -73,6 +76,8 @@ func TestSealDeliveryRejectsChangedEvidenceAndNativeSessionReuse(t *testing.T) {
 		code   string
 	}{
 		{"relay", func(a *DeliveryAcceptance) { a.RelayID = "relay:other" }, "relay_delivery_identity_changed"},
+		{"write missing", func(a *DeliveryAcceptance) { a.WrittenAt = time.Time{} }, "relay_delivery_write_unproven"},
+		{"write after acceptance", func(a *DeliveryAcceptance) { a.WrittenAt = a.AcceptedAt.Add(time.Second) }, "relay_delivery_write_unproven"},
 		{"payload", func(a *DeliveryAcceptance) { a.PayloadRevision = "sha256:other" }, "relay_delivery_evidence_invalid"},
 		{"session", func(a *DeliveryAcceptance) { a.DestinationSessionID = planned.Route.Source.Session.NativeSessionID }, "relay_delivery_session_reused"},
 	}
@@ -97,6 +102,7 @@ func TestSealDeliveryRejectsChangedPayloadAndManifestDestination(t *testing.T) {
 	acceptance := DeliveryAcceptance{SchemaVersion: SchemaVersion, RelayID: planned.Route.RelayID,
 		TransitionID: planned.Route.TransitionID, PayloadRevision: planned.Route.PayloadRevision,
 		RunID: "run:fallback", DestinationSessionID: "codex-session-2", TurnSequence: 3,
+		WrittenAt:  time.Date(2026, 9, 29, 2, 29, 59, 0, time.UTC),
 		AcceptedAt: time.Date(2026, 9, 29, 2, 30, 0, 0, time.UTC), Accepted: true}
 
 	changedPayload := *planned.Bridge
@@ -124,6 +130,7 @@ func TestSealDeliveryIsDeterministicForSameAcceptance(t *testing.T) {
 	acceptance := DeliveryAcceptance{SchemaVersion: SchemaVersion, RelayID: planned.Route.RelayID,
 		TransitionID: planned.Route.TransitionID, PayloadRevision: planned.Route.PayloadRevision,
 		RunID: "run:fallback", DestinationSessionID: "codex-session-2", TurnSequence: 3,
+		WrittenAt:  time.Date(2026, 9, 29, 2, 29, 59, 0, time.UTC),
 		AcceptedAt: time.Date(2026, 9, 29, 2, 30, 0, 0, time.UTC), Accepted: true}
 	first := SealDelivery(planned.Route, *planned.Bridge, acceptance)
 	second := SealDelivery(planned.Route, *planned.Bridge, acceptance)

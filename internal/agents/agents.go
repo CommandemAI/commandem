@@ -1337,6 +1337,12 @@ func runClaudeTurnLockedAt(ctx context.Context, workingDir, task, mode, model, e
 		stdout.Close()
 		return "", "", 0, fmt.Errorf("claude (%s) start: %w", mode, serr)
 	}
+	if werr := ProviderRequestWritten(turnCtx); werr != nil {
+		cancelTurn()
+		_ = stdout.Close()
+		_ = cmd.Wait()
+		return "", "", 0, fmt.Errorf("claude (%s) record provider request write: %w", mode, werr)
+	}
 
 	// Start the memory watchdog if a limit is configured.
 	if memLimitMB > 0 {

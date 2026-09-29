@@ -275,6 +275,8 @@ type FailoverTransition struct {
 	PlanRevision         string `json:"plan_revision,omitempty"`
 	PreviewRevision      string `json:"preview_revision,omitempty"`
 	PayloadRevision      string `json:"payload_revision,omitempty"`
+	ReviewRevision       string `json:"review_revision,omitempty"`
+	RequestWrittenAt     string `json:"request_written_at,omitempty"`
 	ManifestID           string `json:"manifest_id,omitempty"`
 	HandbackAfter        string `json:"handback_after,omitempty"`
 	HandbackState        string `json:"handback_state,omitempty"`
