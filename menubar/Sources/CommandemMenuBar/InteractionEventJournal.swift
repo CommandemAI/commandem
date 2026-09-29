@@ -47,6 +47,9 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     var scorer_version: String?
     var edit_distance_bucket: String?
     var rating: String?
+    var app_version: String?
+    var app_build: String?
+    var app_revision: String?
     var producer: String = "macos_app"
     var size_bucket: String?
     var output_bucket: String?
@@ -84,6 +87,8 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
          generationPath: String? = nil, cacheState: String? = nil,
          scorer: String? = nil, scorerVersion: String? = nil,
          editDistanceBucket: String? = nil, rating: String? = nil,
+         appVersion: String? = nil, appBuild: String? = nil,
+         appRevision: String? = nil,
          rank: Int? = nil, candidateCount: Int? = nil,
          inputTokens: Int64? = nil, outputTokens: Int64? = nil,
          costMicros: Int64? = nil, tokensKnown: Bool? = nil,
@@ -130,6 +135,9 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
         self.scorer_version = scorerVersion
         self.edit_distance_bucket = editDistanceBucket
         self.rating = rating
+        self.app_version = appVersion
+        self.app_build = appBuild
+        self.app_revision = appRevision
         self.rank = rank
         self.candidate_count = candidateCount
         self.input_tokens = inputTokens
@@ -152,7 +160,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
     }
 
     private var isValid: Bool {
-        guard schema_version == 1, ["chat", "notification", "suggestion", "voice"].contains(family),
+        guard schema_version == 1, ["app", "chat", "notification", "suggestion", "voice"].contains(family),
               redaction == "content-free",
               attempt >= 0, !event_id.isEmpty, !stage.isEmpty,
               elapsed_ms.map({ $0 >= 0 }) ?? true,
@@ -170,6 +178,7 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
                       impression_id, evidence_id, suggestion_family,
                       generation_path, cache_state, scorer, scorer_version,
                       edit_distance_bucket, rating,
+                      app_version, app_build, app_revision,
                       producer, size_bucket, output_bucket].compactMap { $0 }
         guard tokens.allSatisfy({ !$0.isEmpty && $0.utf8.count <= 256 &&
             $0.rangeOfCharacter(from: .whitespacesAndNewlines) == nil }
@@ -233,6 +242,24 @@ struct InteractionEventRecord: Codable, Equatable, Sendable {
             if stage == "failed" && failure_class == nil { return false }
             if stage == "executed" && action_class == nil { return false }
         }
+        if family == "app" {
+            let stages = ["launched", "launch_ready", "first_usable",
+                          "project_switch_started", "pane_load_started", "pane_ready",
+                          "pressure_started", "pressure_recovered",
+                          "termination_requested", "terminated", "recovered"]
+            let sources = ["process", "project_switch", "pane_load",
+                           "memory_pressure", "thermal_pressure", "launch_marker"]
+            let surfaces = ["app", "chat", "files", "search", "log", "activity",
+                            "history", "graph", "diff", "shell", "config", "stats",
+                            "actions", "roadmap", "board", "notes", "links"]
+            let outcomes = ["started", "ready", "graceful", "abnormal_previous",
+                            "warning", "critical", "serious", "nominal", "recovered"]
+            guard stages.contains(stage), source.map(sources.contains) == true,
+                  surface.map(surfaces.contains) == true,
+                  outcome.map(outcomes.contains) == true,
+                  app_version?.isEmpty == false, app_build?.isEmpty == false,
+                  app_revision?.isEmpty == false else { return false }
+        }
         return true
     }
 
@@ -270,6 +297,10 @@ enum InteractionEventJournal {
     }
 
     static func flushForTesting() { queue.sync {} }
+    /// Termination is the one lifecycle boundary where best-effort queued
+    /// writes would otherwise be lost with the process. Call only after the
+    /// final row is enqueued; ordinary interactions never wait on this queue.
+    static func flushForTermination() { queue.sync {} }
     static func resetForTesting() { queue.sync { seenByPath = [:]; saltByPath = [:] } }
 
     private static func pseudonym(account: String?, target: URL) -> String? {

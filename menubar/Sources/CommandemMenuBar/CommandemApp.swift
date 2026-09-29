@@ -488,6 +488,7 @@ struct CommandemApp: App {
         // open chat. Only the lock holder can be sure no other instance owns
         // the ledger's entries.
         if InstanceGuard.isPrimary {
+            AppResponsivenessEvidence.start()
             ChatProcessLedger.reconcileOrphansFromPreviousLaunch()
         }
         LiveSoak.prepareHomeWidgets()

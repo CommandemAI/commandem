@@ -84,6 +84,9 @@ type Event struct {
 	ScorerVersion   string     `json:"scorer_version,omitempty"`
 	EditBucket      string     `json:"edit_distance_bucket,omitempty"`
 	Rating          string     `json:"rating,omitempty"`
+	AppVersion      string     `json:"app_version,omitempty"`
+	AppBuild        string     `json:"app_build,omitempty"`
+	AppRevision     string     `json:"app_revision,omitempty"`
 	DroppedCount    int        `json:"dropped_count,omitempty"`
 	Producer        string     `json:"producer"`
 	SizeBucket      string     `json:"size_bucket,omitempty"`
@@ -159,6 +162,11 @@ func (e Event) Validate() error {
 			return err
 		}
 	}
+	if e.Family == "app" {
+		if err := validateAppEvent(e); err != nil {
+			return err
+		}
+	}
 	for name, value := range map[string]string{
 		"event_id": e.ID, "stage": e.Stage, "outcome": e.Outcome, "failure_class": e.FailureClass, "reason": e.Reason,
 		"parent_event_id": e.ParentID, "run_id": e.RunID, "project_id": e.ProjectID, "session_id": e.SessionID,
@@ -169,6 +177,7 @@ func (e Event) Validate() error {
 		"surface": e.Surface, "source": e.Source, "scope": e.Scope, "action_class": e.ActionClass, "privacy_mode": e.PrivacyMode,
 		"suggestion_family": e.SuggestionKind, "generation_path": e.GenerationPath, "cache_state": e.CacheState,
 		"scorer": e.Scorer, "scorer_version": e.ScorerVersion, "edit_distance_bucket": e.EditBucket, "rating": e.Rating,
+		"app_version": e.AppVersion, "app_build": e.AppBuild, "app_revision": e.AppRevision,
 		"producer": e.Producer, "size_bucket": e.SizeBucket, "output_bucket": e.OutputBucket,
 	} {
 		if len(value) > 256 {
@@ -409,6 +418,7 @@ type Report struct {
 	Notifications  *NotificationMetrics `json:"notifications,omitempty"`
 	Suggestions    *SuggestionMetrics   `json:"suggestions,omitempty"`
 	Voice          *VoiceMetrics        `json:"voice,omitempty"`
+	App            *AppMetrics          `json:"app,omitempty"`
 }
 
 type ReadLimits struct {
@@ -512,6 +522,9 @@ func BuildReportFromCorpus(corpus Corpus, now time.Time, familyFilter string) Re
 	}
 	if familyFilter == "" || familyFilter == "voice" {
 		report.Voice = buildVoiceMetrics(byFamily["voice"])
+	}
+	if familyFilter == "" || familyFilter == "app" {
+		report.App = buildAppMetrics(byFamily["app"])
 	}
 	return report
 }
@@ -646,6 +659,9 @@ func redactForExport(event Event, salt []byte) Event {
 	event.ScorerVersion = safe(event.ScorerVersion)
 	event.EditBucket = safe(event.EditBucket)
 	event.Rating = safe(event.Rating)
+	event.AppVersion = safe(event.AppVersion)
+	event.AppBuild = safe(event.AppBuild)
+	event.AppRevision = safe(event.AppRevision)
 	event.Producer = safe(event.Producer)
 	event.SizeBucket = safe(event.SizeBucket)
 	event.OutputBucket = safe(event.OutputBucket)
