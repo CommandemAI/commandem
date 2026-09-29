@@ -55,6 +55,67 @@ func TestCapabilityReviewConsumptionIsAtomicIdempotentAndStaleSafe(t *testing.T)
 	}
 }
 
+func TestCapabilityBindingCanDriftAfterTerminalDeliveryWithoutRewritingHistory(t *testing.T) {
+	store, _, binding, review := newCapabilityFixture(t, true, true)
+	saved, _, err := store.SaveCapabilityReview(review)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, _, err := store.ConsumeCapabilityReview("planning", saved.ID, saved.ApprovalDigest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	adapter := &fakeCapabilityAdapter{result: CapabilityPushResult{RemoteID: "remote-old", RemoteRevision: "r1", NextCursor: "push-old"}}
+	if _, found, err := store.RunNextCapabilityPush(context.Background(), "planning", adapter, RetryPolicy{}); err != nil || !found {
+		t.Fatalf("complete old delivery: found=%v err=%v", found, err)
+	}
+	adapter.page = CapabilityPullPage{NextCursor: "pull-old", Complete: true}
+	if _, err := store.RunCapabilityPullPage(context.Background(), "planning", binding.ID, 10, adapter); err != nil {
+		t.Fatal(err)
+	}
+
+	drifted := binding
+	drifted.RemoteContainer = "private-board-new"
+	drifted.Contract = json.RawMessage(`{"id":"planning-main","private":true,"container":"new"}`)
+	if err := store.SaveCapabilityBinding(drifted); err != nil {
+		t.Fatalf("terminal history blocked binding drift: %v", err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatalf("drifted state no longer validates: %v", err)
+	}
+	current := state.CapabilityBindings[0]
+	if current.ContractDigest == binding.ContractDigest || current.RemoteContainer != drifted.RemoteContainer {
+		t.Fatalf("current binding was not replaced: %+v", current)
+	}
+	if len(state.CapabilityReviews) != 1 || state.CapabilityReviews[0].BindingDigest != binding.ContractDigest || state.CapabilityReviews[0].State != CapabilityReviewConsumed {
+		t.Fatalf("historical review was rewritten: %+v", state.CapabilityReviews)
+	}
+	if len(state.CapabilityOutbox) != 1 || state.CapabilityOutbox[0].ID != op.ID || state.CapabilityOutbox[0].BindingDigest != binding.ContractDigest || state.CapabilityOutbox[0].State != DeliveryDone {
+		t.Fatalf("historical operation was rewritten: %+v", state.CapabilityOutbox)
+	}
+	checkpoint := checkpointFor(state, capabilityCheckpointID("planning", binding.ID))
+	if checkpoint.PullCursor != "" || checkpoint.PushCursor != "" || !checkpoint.RateLimitedUntil.IsZero() {
+		t.Fatalf("drift retained provider-specific checkpoint: %+v", checkpoint)
+	}
+}
+
+func TestCapabilityBindingDriftRefusesPendingReviewBeforeMutation(t *testing.T) {
+	store, _, binding, review := newCapabilityFixture(t, true, true)
+	if _, _, err := store.SaveCapabilityReview(review); err != nil {
+		t.Fatal(err)
+	}
+	drifted := binding
+	drifted.Contract = json.RawMessage(`{"id":"planning-main","private":false}`)
+	if err := store.SaveCapabilityBinding(drifted); err == nil || !strings.Contains(err.Error(), "pending capability review") {
+		t.Fatalf("binding drift with pending review error=%v", err)
+	}
+	state, _, err := store.Load()
+	if err != nil || state.CapabilityBindings[0].ContractDigest != binding.ContractDigest || state.CapabilityReviews[0].State != CapabilityReviewPending {
+		t.Fatalf("refused drift mutated state: state=%+v err=%v", state, err)
+	}
+}
+
 func TestCapabilityCrashReplayRateLimitAndReceiptsUseSharedEngine(t *testing.T) {
 	store, clock, _, review := newCapabilityFixture(t, true, false)
 	saved, _, _ := store.SaveCapabilityReview(review)
