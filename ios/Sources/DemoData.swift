@@ -117,21 +117,44 @@ enum DemoData {
         ],
         active: 2, missionsDone: 53, missionsTotal: 67,
         missions: [
-            RoadmapMission(project: "commandem", index: 434,
+            RoadmapMission(project: "commandem", durableID: "m-43443443", index: 434,
                         title: "Mobile usefulness hardening", status: "now",
                         note: "Make pair-once remote control dependable and give phone decisions enough evidence.",
                         issue: nil, tasksDone: 3, tasksTotal: 5, due: nil,
                         lastComment: "Approval inbox and Fleet diff review are live.", lastCommentAt: nil),
-            RoadmapMission(project: "beacon", index: 12,
+            RoadmapMission(project: "beacon", durableID: "m-12121212", index: 12,
                         title: "Repair flaky nightly alerts", status: "now",
                         note: "Pin the failing schedule and prove the retry path.",
                         issue: 42, tasksDone: 1, tasksTotal: 3, due: "2026-09-18",
                         lastComment: nil, lastCommentAt: nil),
-            RoadmapMission(project: "commandem", index: 136,
+            RoadmapMission(project: "commandem", durableID: "m-13613613", index: 136,
                         title: "CapBroker app-enforced floors", status: "next",
                         note: nil, issue: nil, tasksDone: nil, tasksTotal: nil,
                         due: nil, lastComment: nil, lastCommentAt: nil),
+        ],
+        campaigns: [
+            RoadmapCampaign(project: "commandem", durableID: "c-43443443", index: 1,
+                            title: "Dependable mobile control", status: "now",
+                            why: "Carry useful project context away from the Mac.", due: nil,
+                            missionsDone: 3, missionsTotal: 5),
         ])
+
+    static func localComments(kind: String, projectID: String, objectID: String) -> LocalCommentsResponse {
+        let target = LocalCommentTarget(kind: kind, projectID: projectID, objectID: objectID,
+                                        displayPath: "\(projectID) / Demo")
+        return LocalCommentsResponse(
+            conversationKind: "local_comment", source: "local_store",
+            localComments: LocalCommentThreadView(
+                exists: true,
+                thread: LocalCommentThread(id: "thread-demo", target: target, visibility: "project"),
+                comments: [
+                    LocalCommentEntry(id: "comment-demo", threadID: "thread-demo", parentID: nil,
+                                      revision: "revision-demo", body: "Local planning context stays with this target.",
+                                      author: LocalCommentAuthor(kind: "human", id: "demo-owner", displayName: "Paired device"),
+                                      createdAt: "2026-09-29T12:00:00Z", editedAt: nil, tombstone: nil,
+                                      provenance: LocalCommentProvenance(origin: "local", provider: nil)),
+                ]), posted: nil, total: 1, truncated: false)
+    }
 
     static func conductPlan(goal: String) -> [ConductAssign] {
         [

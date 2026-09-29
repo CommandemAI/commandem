@@ -148,6 +148,8 @@ func TestWebAuthRequired(t *testing.T) {
 		{"GET", "/api/project"},
 		{"GET", "/api/queue"},
 		{"GET", "/api/roadmap"},
+		{"GET", "/api/comments"},
+		{"POST", "/api/comments"},
 		{"GET", "/api/planning-sync"},
 		{"GET", "/api/themes"},
 		{"GET", "/api/approvals"},

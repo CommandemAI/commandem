@@ -314,6 +314,10 @@ func (s *webServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.handleQueue(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/roadmap":
 		s.handleRoadmap(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/comments":
+		s.handleLocalComments(w, r)
+	case r.Method == http.MethodPost && r.URL.Path == "/api/comments":
+		s.handleAddLocalComment(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/planning-sync":
 		s.handlePlanningSync(w, r)
 	case r.Method == http.MethodGet && r.URL.Path == "/api/groups":
@@ -617,9 +621,35 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 	if rows == nil {
 		rows = []roadmap.RollupRow{}
 	}
-	cards := roadmap.Board() // the kanban cards for the web board view
+	cards, campaigns := roadmap.BoardData() // durable targets for mobile drill-downs
 	if cards == nil {
 		cards = []roadmap.MissionCard{}
+	}
+	if campaigns == nil {
+		campaigns = []roadmap.CampaignCard{}
+	}
+	// Campaign drill-down needs stable identity and display metadata, not the
+	// host filesystem path carried by the desktop board card.
+	type mobileCampaign struct {
+		Project           string `json:"project"`
+		ID                string `json:"id,omitempty"`
+		Index             int    `json:"index"`
+		Title             string `json:"title"`
+		Status            string `json:"status"`
+		Why               string `json:"why,omitempty"`
+		Due               string `json:"due,omitempty"`
+		MissionsDone      int    `json:"missions_done,omitempty"`
+		MissionsTotal     int    `json:"missions_total,omitempty"`
+		LocalCommentCount int    `json:"local_comment_count,omitempty"`
+	}
+	mobileCampaigns := make([]mobileCampaign, 0, len(campaigns))
+	for _, campaign := range campaigns {
+		mobileCampaigns = append(mobileCampaigns, mobileCampaign{
+			Project: campaign.Project, ID: campaign.ID, Index: campaign.Index,
+			Title: campaign.Title, Status: campaign.Status, Why: campaign.Why, Due: campaign.Due,
+			MissionsDone: campaign.MissionsDone, MissionsTotal: campaign.MissionsTotal,
+			LocalCommentCount: campaign.LocalCommentCount,
+		})
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(map[string]any{
@@ -628,6 +658,7 @@ func (s *webServer) handleRoadmap(w http.ResponseWriter, _ *http.Request) {
 		"missions_done":  done,
 		"missions_total": total,
 		"missions":       cards,
+		"campaigns":      mobileCampaigns,
 	})
 }
 

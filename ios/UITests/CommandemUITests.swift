@@ -117,4 +117,32 @@ final class CommandemUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Reachable"].exists || app.images["Reachable"].exists)
         XCTAssertTrue(app.staticTexts["Unreachable"].exists || app.images["Unreachable"].exists)
     }
+
+    func testRoadmapMissionOpensLocalCommentWithoutAgentOrBoardSemantics() {
+        app.launchEnvironment["COMMANDEM_IOS_TAB"] = "roadmap"
+        app.launch()
+
+        let mission = app.staticTexts["Mobile usefulness hardening"].firstMatch
+        XCTAssertTrue(mission.waitForExistence(timeout: 5))
+        mission.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["comments.local.thread"].waitForExistence(timeout: 5))
+        let explanation = app.staticTexts["comments.local.explanation"]
+        XCTAssertTrue(explanation.label.contains("does not message an agent"))
+        XCTAssertTrue(explanation.label.contains("Board"))
+
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "mobile-local-comment-thread"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+
+        let draft = app.textFields["comments.local.draft"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 2))
+        draft.tap()
+        draft.typeText("local phone note")
+        let post = app.buttons["comments.local.post"]
+        XCTAssertTrue(post.isEnabled)
+        post.tap()
+        XCTAssertEqual(draft.value as? String, "Comment")
+    }
 }

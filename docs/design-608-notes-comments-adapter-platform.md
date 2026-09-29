@@ -985,6 +985,49 @@ search/Matrix/context provenance, migrations, docs, and release evidence.
 
 ## Acceptance evidence
 
+### Mobile local-thread parity slice (Task 9 partial, 2026-09-29)
+
+**Trigger and evidence.** The paired iOS client rendered roadmap summaries and
+could write Agent Chat, but it could not read or post the native Local Comment
+thread. Campaign identities were also absent from its roadmap payload. That
+made “continue work remotely” mean starting a provider turn even when the
+operator intended durable planning context.
+
+**Mechanism.** `NativeStore` already enforced stable Project, Campaign, and
+Mission targets, immutable revisions, local provenance, and a mode-0600 file.
+The gap was the authenticated HTTP adapter and mobile presentation: no route
+re-resolved a phone-supplied target against the registry, and no mobile view
+named the conversation taxonomy before writing.
+
+**Bounded contract.** `GET /api/comments` accepts `kind`, `project_id`, and
+`object_id`; `POST /api/comments` accepts those identity fields plus `body` and
+an optional `parent_id`. Both re-resolve the exact registered target. Project
+objects self-identify; Campaigns and Missions require `c-xxxxxxxx` and
+`m-xxxxxxxx` identities present in the current manifest. The read remains
+compatible with the existing authenticated static dashboard token. Mutation
+requires a revocable paired-device token and assigns a server-owned,
+privacy-safe human author id. Responses say `conversation_kind=local_comment`
+and `source=local_store`; they never imply a Board Message, Agent Chat turn, or
+external delivery.
+
+New bodies are limited to 4096 UTF-8 bytes. The mobile projection returns the
+newest 100 current entries, the total/truncation state, and no immutable
+revision bodies. The phone clears its draft only after a server-confirmed 201;
+network, authentication, and validation errors preserve it for retry. This
+slice does not invoke a forge, read provider credentials, or mirror externally.
+
+**Effect and confidence.** Focused Go tests prove all three target kinds,
+paired-write/static-read authorization, author/provenance, orphan/index/Agent
+Chat rejection, request bounds, and omitted revision bodies. Twenty-five API
+tests and fifteen model tests pass under the Xcode toolchain. A focused iPhone
+18 Pro / iOS 27.2 UI test passes; its retained screenshot was inspected and
+shows the Local Comment and agent/Board disclosure, history, composer, byte
+limit, and Post action without clipping. Confidence is high for the additive
+contract and simulator behavior. Task 9 remains open until a signed physical
+device completes a paired read/post/read round trip and the migration and
+private-repository fixtures pass. Full Go, race, vet, native/Linux build, e2e,
+iOS logic, and focused simulator UI gates passed without flake.
+
 ### Native contract
 
 - Existing project scratchpads and Campaign/Mission/activity comments migrate

@@ -54,7 +54,8 @@ struct RoadmapView: View {
                                 NavigationLink {
                                     ProjectRoadmapView(
                                         project: project,
-                                        missions: roadmap.missions.filter { $0.project == project.project })
+                                        missions: roadmap.missions.filter { $0.project == project.project },
+                                        campaigns: roadmap.campaigns.filter { $0.project == project.project })
                                 } label: {
                                     RoadmapProjectRow(project: project)
                                 }
@@ -94,7 +95,18 @@ struct RoadmapView: View {
         let missions = roadmap.missions.filter { $0.status == status }
         if !missions.isEmpty {
             Section("\(title) (\(missions.count))") {
-                ForEach(missions) { RoadmapMissionRow(mission: $0, showProject: true) }
+                ForEach(missions) { mission in
+                    if let durableID = mission.durableID {
+                        NavigationLink {
+                            LocalCommentsView(kind: "mission", projectID: mission.project,
+                                              objectID: durableID, title: mission.title)
+                        } label: {
+                            RoadmapMissionRow(mission: mission, showProject: true)
+                        }
+                    } else {
+                        RoadmapMissionRow(mission: mission, showProject: true)
+                    }
+                }
             }
         }
     }
@@ -218,15 +230,51 @@ private struct RoadmapProjectRow: View {
 private struct ProjectRoadmapView: View {
     let project: RoadmapProject
     let missions: [RoadmapMission]
+    let campaigns: [RoadmapCampaign]
 
     var body: some View {
         List {
             Section("Progress") { RoadmapProjectRow(project: project) }
+            Section("Local Comments") {
+                NavigationLink {
+                    LocalCommentsView(kind: "project", projectID: project.project,
+                                      objectID: project.project, title: project.project)
+                } label: {
+                    Label("Project thread", systemImage: "text.bubble")
+                }
+            }
+            if !campaigns.isEmpty {
+                Section("Campaigns") {
+                    ForEach(campaigns) { campaign in
+                        if let durableID = campaign.durableID {
+                            NavigationLink {
+                                LocalCommentsView(kind: "campaign", projectID: campaign.project,
+                                                  objectID: durableID, title: campaign.title)
+                            } label: {
+                                RoadmapCampaignRow(campaign: campaign)
+                            }
+                        } else {
+                            RoadmapCampaignRow(campaign: campaign)
+                        }
+                    }
+                }
+            }
             ForEach(["now", "next", "later", "done"], id: \.self) { status in
                 let matching = missions.filter { $0.status == status }
                 if !matching.isEmpty {
                     Section(status.capitalized) {
-                        ForEach(matching) { RoadmapMissionRow(mission: $0, showProject: false) }
+                        ForEach(matching) { mission in
+                            if let durableID = mission.durableID {
+                                NavigationLink {
+                                    LocalCommentsView(kind: "mission", projectID: mission.project,
+                                                      objectID: durableID, title: mission.title)
+                                } label: {
+                                    RoadmapMissionRow(mission: mission, showProject: false)
+                                }
+                            } else {
+                                RoadmapMissionRow(mission: mission, showProject: false)
+                            }
+                        }
                     }
                 }
             }
@@ -234,6 +282,114 @@ private struct ProjectRoadmapView: View {
         .mobileThemedScrollableBackground()
         .navigationTitle(project.project)
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private struct RoadmapCampaignRow: View {
+    let campaign: RoadmapCampaign
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(campaign.title).fontWeight(.medium)
+            Text("\(campaign.missionsDone ?? 0)/\(campaign.missionsTotal ?? 0) missions · \(campaign.status)")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+    }
+}
+
+private struct LocalCommentsView: View {
+    @EnvironmentObject var api: CommandemAPI
+    let kind: String
+    let projectID: String
+    let objectID: String
+    let title: String
+
+    @State private var response: LocalCommentsResponse?
+    @State private var draft = ""
+    @State private var loading = true
+    @State private var posting = false
+    @State private var error: String?
+
+    var body: some View {
+        List {
+            Section {
+                Label("Local Comment", systemImage: "text.bubble").fontWeight(.semibold)
+                Text("Planning discussion stored on your Mac. This does not message an agent or post to the Board.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("comments.local.explanation")
+            }
+            Section("Thread") {
+                if loading && response == nil {
+                    ProgressView("Loading comments…")
+                } else if let comments = response?.localComments.comments, !comments.isEmpty {
+                    ForEach(comments) { comment in
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(comment.tombstone == true ? "[deleted]" : comment.body)
+                                .foregroundStyle(comment.tombstone == true ? .secondary : .primary)
+                            Text("\(comment.author.displayName ?? "Local author") · \(comment.provenance.origin.capitalized)")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    if response?.truncated == true {
+                        Text("Showing the newest \(comments.count) of \(response?.total ?? comments.count) comments.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("No local comments yet.").foregroundStyle(.secondary)
+                }
+            }
+            Section("Add a local comment") {
+                TextField("Comment", text: $draft, axis: .vertical)
+                    .lineLimit(2...6)
+                    .accessibilityIdentifier("comments.local.draft")
+                HStack {
+                    Text("\(draft.utf8.count) / 4096 bytes")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(posting ? "Posting…" : "Post") { Task { await post() } }
+                        .disabled(posting || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf8.count > 4096)
+                        .accessibilityIdentifier("comments.local.post")
+                }
+                if let error {
+                    Text(error).font(.caption).foregroundStyle(.red)
+                    Text("Your draft is still here. Retry when this Mac is reachable.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .mobileThemedScrollableBackground()
+        .accessibilityIdentifier("comments.local.thread")
+        .navigationTitle(title)
+        .navigationBarTitleDisplayMode(.inline)
+        .refreshable { await load() }
+        .task { await load() }
+    }
+
+    private func load() async {
+        if response == nil { loading = true }
+        do {
+            response = try await api.localComments(kind: kind, projectID: projectID, objectID: objectID)
+            error = nil
+        } catch {
+            if response == nil { self.error = error.localizedDescription }
+        }
+        loading = false
+    }
+
+    private func post() async {
+        let outgoing = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !outgoing.isEmpty else { return }
+        posting = true
+        do {
+            response = try await api.addLocalComment(kind: kind, projectID: projectID,
+                                                     objectID: objectID, body: outgoing)
+            draft = "" // only a server-confirmed durable write consumes the draft
+            error = nil
+        } catch {
+            self.error = error.localizedDescription // draft intentionally retained
+        }
+        posting = false
     }
 }
 

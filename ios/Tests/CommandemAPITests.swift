@@ -313,17 +313,60 @@ final class CommandemAPITests: XCTestCase {
     }
 
     func testRoadmapDecodesRollupAndMissions() async throws {
-        StubURLProtocol.reset(body: #"{"projects":[{"project":"commandem","now":"Mobile hardening","missions_done":3,"missions_total":5}],"active":1,"missions_done":3,"missions_total":5,"missions":[{"project":"commandem","working_dir":"/tmp/project","index":434,"title":"Mobile hardening","status":"now","tasks_done":3,"tasks_total":5,"last_comment":"shipped one rung"}]}"#)
+        StubURLProtocol.reset(body: #"{"projects":[{"project":"commandem","now":"Mobile hardening","missions_done":3,"missions_total":5}],"active":1,"missions_done":3,"missions_total":5,"missions":[{"project":"commandem","working_dir":"/tmp/project","id":"m-deadbeef","index":434,"title":"Mobile hardening","status":"now","tasks_done":3,"tasks_total":5,"last_comment":"shipped one rung"}],"campaigns":[{"project":"commandem","id":"c-cafebabe","index":1,"title":"Mobile","status":"now","missions_done":3,"missions_total":5}]}"#)
         let api = freshAPI()
         let roadmap = try await api.roadmap()
         XCTAssertEqual(roadmap.active, 1)
         XCTAssertEqual(roadmap.projects[0].now, "Mobile hardening")
         XCTAssertEqual(roadmap.missions[0].index, 434)
+        XCTAssertEqual(roadmap.missions[0].durableID, "m-deadbeef")
         XCTAssertEqual(roadmap.missions[0].lastComment, "shipped one rung")
+        XCTAssertEqual(roadmap.campaigns[0].durableID, "c-cafebabe")
         let request = StubURLProtocol.captured[0].request
         XCTAssertEqual(request.url?.path, "/api/roadmap")
         XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),
                        "Bearer test-token-test-token-test-token-xx")
+    }
+
+    func testLocalCommentsUseDurableTargetAndExplicitConversationTaxonomy() async throws {
+        let response = #"{"conversation_kind":"local_comment","source":"local_store","local_comments":{"exists":true,"thread":{"id":"thread-1","target":{"kind":"mission","project_id":"commandem","object_id":"m-deadbeef","display_path":"commandem / Mobile"},"visibility":"project"},"comments":[{"id":"comment-1","thread_id":"thread-1","revision":"revision-1","body":"proof","author":{"kind":"human","id":"paired-device-1234","display_name":"Paired device"},"created_at":"2026-09-29T12:00:00Z","provenance":{"origin":"local"}}]}}"#
+        StubURLProtocol.reset(body: response)
+        let api = freshAPI()
+        let thread = try await api.localComments(kind: "mission", projectID: "command em", objectID: "m-deadbeef")
+        XCTAssertEqual(thread.conversationKind, "local_comment")
+        XCTAssertEqual(thread.source, "local_store")
+        XCTAssertEqual(thread.localComments.comments.first?.author.displayName, "Paired device")
+        XCTAssertEqual(thread.localComments.comments.first?.provenance.origin, "local")
+        let request = StubURLProtocol.captured[0].request
+        let items = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems
+        XCTAssertEqual(items?.first(where: { $0.name == "project_id" })?.value, "command em")
+        XCTAssertEqual(items?.first(where: { $0.name == "object_id" })?.value, "m-deadbeef")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"),
+                       "Bearer test-token-test-token-test-token-xx")
+
+        StubURLProtocol.reset(status: 201, body: response)
+        _ = try await api.addLocalComment(kind: "mission", projectID: "commandem",
+                                          objectID: "m-deadbeef", body: "keep this draft")
+        let post = StubURLProtocol.captured[0]
+        XCTAssertEqual(post.request.url?.path, "/api/comments")
+        XCTAssertEqual(post.request.httpMethod, "POST")
+        let body = try JSONSerialization.jsonObject(with: post.body) as! [String: String]
+        XCTAssertEqual(body["kind"], "mission")
+        XCTAssertEqual(body["project_id"], "commandem")
+        XCTAssertEqual(body["object_id"], "m-deadbeef")
+        XCTAssertEqual(body["body"], "keep this draft")
+    }
+
+    func testLocalCommentPostSurfacesServerError() async {
+        StubURLProtocol.reset(status: 403, body: #"{"error":"paired device token required"}"#)
+        let api = freshAPI()
+        do {
+            _ = try await api.addLocalComment(kind: "project", projectID: "commandem",
+                                              objectID: "commandem", body: "still in composer")
+            XCTFail("expected paired-device rejection")
+        } catch {
+            XCTAssertEqual(error.localizedDescription, "paired device token required")
+        }
     }
 
     func testThemesUseAuthenticatedReadOnlyCatalogAndRefreshCache() async throws {
