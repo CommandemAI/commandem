@@ -499,6 +499,38 @@ instead of overwriting a binding. This migration-specific CLI is a temporary
 compatibility entry into the shared Planning runtime, not a GitHub-only queue
 or projection path.
 
+GitHub discovery is read-only and evidence graded. The repository GraphQL
+query reports whether Issues are enabled and returns only Projects V2 linked
+to that repository with at least read permission; the REST query returns at
+most 100 open or closed repository Milestones. Read success marks only `read`
+supported. Create, update, delete, transition, and link operations remain
+`unknown` until a write-scoped adapter fixture proves them. A failed Projects
+query therefore produces no Project destination instead of treating
+Milestones as evidence that Projects exist.
+
+The current adapter resolves authentication through the active `gh` CLI
+identity and records both that authenticated login and the selected Commandem
+account/Profile label. It refuses discovery when the login cannot be resolved,
+rather than attributing private repository evidence to an arbitrary requested
+Profile. Per-Profile credential routing remains a later Connections slice; this
+read seam does not silently claim that it switched `gh` accounts.
+
+Campaign mapping is an explicit choice among Local only, one discovered
+Milestone, or one discovered linked Project. The choice binds the Campaign id,
+remote kind/id, account/Profile, repository, private posture, capability
+limits, and exact discovery digest. A changed or invented destination is
+refused before any binding or provider mutation. The first live private-repo
+probe on 2026-09-29 observed Issues, Milestones, and linked-Projects read
+surfaces, with zero Milestones and zero linked Projects; Local only was the
+only honest destination. It did not test write scope.
+
+Official contract sources checked 2026-09-29:
+
+- [GitHub REST Milestones](https://docs.github.com/en/rest/issues/milestones)
+- [GitHub GraphQL Projects schema](https://docs.github.com/en/graphql/reference/projects)
+- [GitHub repository `projectsV2`](https://docs.github.com/en/graphql/reference/repos)
+- [Using the API to manage Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)
+
 ### Slice C: hierarchy/schema contrasts (Missions 618-620)
 
 - Jira proves configurable workflow and hierarchy.

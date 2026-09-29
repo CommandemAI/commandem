@@ -292,10 +292,11 @@ func subcommands() []*cobra.Command {
 				fs.String("save-review", "", "With planning: persist an exact approved outbound review (`-` reads stdin).")
 				fs.String("enqueue-review", "", "With planning: atomically consume a durable review into the shared outbox (`-` reads stdin).")
 				fs.String("migrate-github", "", "With planning: preview migration of one project's shipped Mission-to-Issue links into shared bindings.")
-				fs.String("github-repository", "", "With --migrate-github: exact owner/repo containing the legacy Issue numbers (required).")
+				fs.String("discover-github", "", "With planning: read GitHub Issues, Milestones, and linked Projects capabilities for one project.")
+				fs.String("github-repository", "", "With --migrate-github or --discover-github: exact owner/repo (required).")
 				fs.Bool("apply-migration", false, "With --migrate-github: atomically import the previewed identities into local shared state; never contacts GitHub.")
-				fs.String("connection-account", "default", "With --migrate-github: GitHub Connection account identity.")
-				fs.String("connection-profile", "default", "With --migrate-github: GitHub Connection Profile identity.")
+				fs.String("connection-account", "default", "With GitHub migration/discovery: Connection account identity.")
+				fs.String("connection-profile", "default", "With GitHub migration/discovery: Connection Profile identity.")
 				fs.String("credential-ref", "", "With --migrate-github: optional environment-variable or keychain:item reference; never a secret value.")
 			}, cmdSync),
 		leafCobra("slack", "Post attention-bucket changes to Slack via Incoming Webhook.",
