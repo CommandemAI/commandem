@@ -31,6 +31,7 @@ type ConformanceDriver interface {
 	QueuePull(expectedCursor string, page CapabilityPullPage, failure error)
 	PullRequests() []CapabilityPullRequest
 	PushCount() int
+	PushMutationCount() int
 }
 
 type ConformanceClock interface {
@@ -100,16 +101,22 @@ type fakePullStep struct {
 // binding identity, malformed or tampered previews, unsupported private
 // resources, and idempotency-key reuse with different bytes.
 type AdversarialFakeAdapter struct {
-	mu           sync.Mutex
-	Capabilities Capabilities
-	pushes       map[string]string
-	pushCount    int
-	pullSteps    []fakePullStep
-	pullRequests []CapabilityPullRequest
+	mu            sync.Mutex
+	Capabilities  Capabilities
+	pushes        map[string]fakePush
+	pushCount     int
+	pushMutations int
+	pullSteps     []fakePullStep
+	pullRequests  []CapabilityPullRequest
+}
+
+type fakePush struct {
+	payloadDigest string
+	result        CapabilityPushResult
 }
 
 func NewAdversarialFakeAdapter(capabilities Capabilities) *AdversarialFakeAdapter {
-	return &AdversarialFakeAdapter{Capabilities: capabilities, pushes: map[string]string{}}
+	return &AdversarialFakeAdapter{Capabilities: capabilities, pushes: map[string]fakePush{}}
 }
 
 // AdversarialFakeCapabilities is the fixed descriptor used by the built-in
@@ -196,13 +203,18 @@ func (a *AdversarialFakeAdapter) PushCapability(_ context.Context, request Capab
 	digest := hex.EncodeToString(payloadDigest[:])
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	if previous, exists := a.pushes[request.IdempotencyKey]; exists && previous != digest {
-		return CapabilityPushResult{}, conformanceDeliveryError("idempotency_collision", "idempotency key was reused for different bytes")
-	}
-	a.pushes[request.IdempotencyKey] = digest
 	a.pushCount++
+	if previous, exists := a.pushes[request.IdempotencyKey]; exists {
+		if previous.payloadDigest != digest {
+			return CapabilityPushResult{}, conformanceDeliveryError("idempotency_collision", "idempotency key was reused for different bytes")
+		}
+		return previous.result, nil
+	}
 	identity := sha256.Sum256([]byte(request.IdempotencyKey))
-	return CapabilityPushResult{RemoteID: "fake-" + hex.EncodeToString(identity[:8]), RemoteRevision: "remote:" + preview.SourceRevision}, nil
+	result := CapabilityPushResult{RemoteID: "fake-" + hex.EncodeToString(identity[:8]), RemoteRevision: "remote:" + preview.SourceRevision}
+	a.pushes[request.IdempotencyKey] = fakePush{payloadDigest: digest, result: result}
+	a.pushMutations++
+	return result, nil
 }
 
 func (a *AdversarialFakeAdapter) PullCapability(_ context.Context, request CapabilityPullRequest) (CapabilityPullPage, error) {
@@ -238,6 +250,15 @@ func (a *AdversarialFakeAdapter) PushCount() int {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.pushCount
+}
+
+// PushMutationCount reports logical remote mutations, distinct from transport
+// attempts. Replaying the same idempotency key and exact bytes increments the
+// request count but returns the original result without another mutation.
+func (a *AdversarialFakeAdapter) PushMutationCount() int {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.pushMutations
 }
 
 type rateLimitOnceAdapter struct {
@@ -332,6 +353,51 @@ func RunConformance(ctx context.Context, fixture ConformanceFixture) Conformance
 	state, _, _ = fixture.Store.Load()
 	replayOK := replayErr == nil && !replayCreated && replayed.ID == firstOperation.ID && fixture.Adapter.PushCount() == pushesBeforeReplay && conformanceOperationCount(state, firstOperation.ID) == 1
 	report.add("duplicate_delivery_reuses_operation_without_provider_replay", replayOK, conformanceErrorDetail(replayErr, "duplicate enqueue changed operation identity or replayed provider delivery"))
+
+	// Exercise the harder duplicate-delivery boundary: the provider accepts a
+	// request, then the process dies before CompleteCapabilityPush persists the
+	// result. Lease recovery must resend the exact idempotency key and bytes,
+	// while the adapter produces one logical remote mutation and the runtime
+	// records the original provider identity on the second attempt.
+	crashSource := commentSource
+	crashSource.ID += "-crash-replay"
+	crashSource.Revision += ":crash-replay"
+	crashOperation, _, crashErr := enqueueConformanceSource(fixture.Store, crashSource, fixture.Binding.ID, discovered, OperationCreate, conformancePrivacyInput(crashSource.Visibility, privateCapability))
+	crashPolicy := RetryPolicy{MaxAttempts: 3, BaseDelay: time.Second, MaxDelay: time.Second, Lease: time.Second}
+	requestsBeforeCrash := fixture.Adapter.PushCount()
+	mutationsBeforeCrash := fixture.Adapter.PushMutationCount()
+	var acceptedResult CapabilityPushResult
+	if crashErr == nil {
+		var claimed CapabilityOperation
+		var found bool
+		claimed, found, crashErr = fixture.Store.ClaimCapabilityDue(CollaborationCapability, crashPolicy)
+		if crashErr == nil && (!found || claimed.ID != crashOperation.ID) {
+			crashErr = errors.New("crash-replay operation was not claimed")
+		}
+		if crashErr == nil {
+			var crashState OperationsState
+			crashState, _, crashErr = fixture.Store.Load()
+			binding, ok := capabilityBinding(crashState, CollaborationCapability, claimed.BindingID)
+			if crashErr == nil && !ok {
+				crashErr = errors.New("crash-replay binding was not found")
+			}
+			if crashErr == nil {
+				acceptedResult, crashErr = fixture.Adapter.PushCapability(ctx, CapabilityPushRequest{Binding: binding, Payload: append(json.RawMessage(nil), claimed.Payload...), PreviewDigest: claimed.PreviewDigest, ReviewDigest: claimed.ReviewDigest, IdempotencyKey: claimed.IdempotencyKey})
+			}
+		}
+	}
+	if crashErr == nil {
+		fixture.Clock.Advance(crashPolicy.Lease + time.Nanosecond)
+		var found bool
+		_, found, crashErr = fixture.Store.RunNextCapabilityPush(ctx, CollaborationCapability, fixture.Adapter, crashPolicy)
+		if crashErr == nil && !found {
+			crashErr = errors.New("expired crash-replay lease was not recovered")
+		}
+	}
+	crashState, _, crashLoadErr := fixture.Store.Load()
+	durableCrash := conformanceOperationFor(crashState, crashOperation.ID)
+	crashReplayOK := crashErr == nil && crashLoadErr == nil && durableCrash != nil && durableCrash.State == DeliveryDone && durableCrash.Attempts == 2 && durableCrash.IdempotencyKey == crashOperation.IdempotencyKey && durableCrash.Result != nil && *durableCrash.Result == acceptedResult && fixture.Adapter.PushCount() == requestsBeforeCrash+2 && fixture.Adapter.PushMutationCount() == mutationsBeforeCrash+1
+	report.add("accepted_write_crash_replay_is_exactly_once_logical_mutation", crashReplayOK, conformanceFirstError(crashErr, crashLoadErr, "accepted write replay changed provider identity or produced another logical mutation"))
 
 	retrySource := commentSource
 	retrySource.ID += "-retry"
