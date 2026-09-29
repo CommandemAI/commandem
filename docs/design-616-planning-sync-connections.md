@@ -747,6 +747,57 @@ network write, or live private-repository round trip exists. The bespoke
 app-wins bridge therefore remains the only production GitHub write path and is
 not retired by this slice.
 
+#### Task 3 concrete GitHub CLI runner behind the disabled gate
+
+Trigger: the reviewed adapter stopped at an inert `MutationRunner`. That proved
+the shared envelope but not the exact `gh` argv/stdin boundary which would
+eventually update the already-owned private Issue. Enabling discovery at that
+point would still have left the active login, private repository, Issue node
+identity, managed-block surgery, and provider failure classification implicit.
+
+Evidence and mechanism: the command boundary could otherwise inherit whichever
+`gh` account happened to be active, accept a public or retargeted repository,
+or return a different Issue after the reviewed bytes were approved. A crash
+after GitHub accepted a PATCH but before the shared receipt was saved also
+needed a provider-visible replay marker. Managed Tasks add a distinct risk: a
+single reviewed Task operation cannot reconstruct the bespoke whole-Mission
+task list without reading unreviewed sibling state.
+
+Change: `CLIMutationRunner` accepts an injected argv/stdin executor and one
+non-secret Connection identity: account label, Profile label, and expected
+GitHub login. It supports `update` only. Before mutation it verifies the active
+login, the exact private repository with Issues enabled, and the exact existing
+Issue number/node id; Pull Requests, public repositories, create/delete,
+relations, malformed markers, target drift, and unsupported fields fail closed.
+Mission title/state and Task fields become deterministic JSON sent to `gh api
+--method PATCH ... --input -`. Task writes replace one opaque-identity bounded
+managed block while preserving all surrounding body bytes; they do not touch
+the shipped whole-Mission task block. A source-bound hash of the stable
+idempotency key lets crash replay observe prior acceptance without a second
+PATCH. Results expose only Issue id plus node/revision identity, and CLI stderr
+is reduced to content-free transient, rate-limit, authentication, permission,
+missing-target, validation, or server failure codes.
+
+Effect and evidence: injected fixtures pin every argv and exact stdin JSON for
+an existing private Mission Issue and a managed Task block, verify that prose
+survives block replacement, and prove an accepted replay performs no PATCH.
+Negative fixtures stop wrong Connection/Profile/login, public repositories,
+create/delete, parent retargeting, and invalid CLI outcomes without leaking
+provider output. Focused package tests, focused race, focused vet, and diff
+checks pass, as do full Go tests and vet, native arm64 and linux/amd64 builds,
+and the uncached end-to-end suite with one expected environment-dependent
+route skip. The first compile exposed two unused imports in the new file; they
+were removed before the green runs.
+
+Confidence and limit: high for the offline command contract and content-free
+classification. No constructor references this runner in production, ordinary
+discovery still reports GitHub writes as `unknown`, no credential or live
+network call was used, and the bespoke app-wins path is unchanged. A real
+private-repository write-scope probe, concurrent remote-edit policy (GitHub's
+Issue PATCH has no reviewed revision precondition here), per-Profile `gh`
+configuration routing, and migration from the bespoke whole-Mission task block
+remain gates before this runner can be enabled or that path retired.
+
 Campaign mapping is an explicit choice among Local only, one discovered
 Milestone, or one discovered linked Project. The choice binds the Campaign id,
 remote kind/id, account/Profile, repository, private posture, capability
