@@ -61,6 +61,11 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// stage-1 read-only document (what the flag shipped with).
     var actions: ChatRowActions?
     var canRetry: Bool = false
+    /// Threaded straight into TranscriptDoc.ActionPolicy.canRewind -- see its
+    /// doc comment. Defaults true so existing callers (tests, previews) are
+    /// unaffected; the live pane passes the real per-agent/privacy-mode
+    /// capability check.
+    var canRewind: Bool = true
     /// "Show N earlier messages" -- the escape hatch the clamp requires. nil
     /// when there is nothing hidden.
     /// The BUDGETED window size: how many of `messages` to paint before the
@@ -511,7 +516,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
             offset = out.length
         }
         let policy = actions == nil ? nil : TranscriptDoc.ActionPolicy(
-            canRetry: canRetry,
+            canRetry: canRetry, canRewind: canRewind,
             expanded: c.expanded, expandedTools: c.expandedTools,
             expandedRuns: c.expandedRuns)
         let built = TranscriptDoc.buildWithRanges(painted, style: style,
@@ -572,6 +577,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
         key ^= (actions == nil ? 0 : 4)
         key ^= (ChatAppearancePrefs.showSender ? 8 : 0)
         key ^= (ChatAppearancePrefs.showTimestamp ? 16 : 0)
+        key ^= (canRewind ? 32 : 0)
         guard c.key != key else { return }
         c.key = key
 
