@@ -407,9 +407,9 @@ extension RoadmapView {
                 out.append(run("  Comments \(count)", small, .controlAccentColor,
                                link: glanceLink("localcommentmission", idx)))
             }
-            out.append(run("  Chat", small, .tertiaryLabelColor,
+            out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
                            link: glanceLink("chat", idx)))
-            out.append(run("  Tracker\u{2197}", small, .tertiaryLabelColor,
+            out.append(run("  \(ConversationLanguage.tracker)\u{2197}", small, .tertiaryLabelColor,
                            link: glanceLink("promote", idx)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor, after: 3,
                            link: glanceLink("rmmission", idx)))
@@ -1930,11 +1930,11 @@ struct RoadmapView: View {
             if total > 0 {
                 out.append(run("   \(done)/\(total)", small, .tertiaryLabelColor))
             }
-            // Comment-count badge, same vocabulary the mission rows use, so the
-            // thread is discoverable from the list rather than only inside the
-            // detail sheet.
+            // Embedded manifest comments are immutable roadmap history. Give
+            // them history language so they cannot be mistaken for the native,
+            // editable Comments thread beside them.
             if let cs = m.comments, !cs.isEmpty {
-                out.append(run("  \u{1F5E8} \(cs.count)", small, .tertiaryLabelColor,
+                out.append(run("  History \(cs.count)", small, .tertiaryLabelColor,
                                link: glanceLink("mdetail", mi)))
             }
             if let id = m.stableID {
@@ -1942,7 +1942,7 @@ struct RoadmapView: View {
                 out.append(run("  Comments \(count)", small, .controlAccentColor,
                                link: glanceLink("localcommentcampaign", mi)))
             }
-            out.append(run("  Chat", small, .tertiaryLabelColor,
+            out.append(run("  \(ConversationLanguage.workInChat)", small, .tertiaryLabelColor,
                            link: glanceLink("mchat", mi)))
             out.append(run("  \u{00D7}", small, .tertiaryLabelColor,
                            link: glanceLink("mrm", mi)))
@@ -2040,7 +2040,7 @@ struct RoadmapView: View {
                     Text("\(done)/\(total)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary)
                 }
                 rowActionButton("Work on this campaign in \(project)'s chat",
-                                "bubble.left.and.text.bubble.right") {
+                                ConversationLanguage.workInChatIcon) {
                     sendToChat(campaignPrompt(m))
                 }
                 rowActionButton("Remove this campaign (its missions become unaligned, not deleted)",
@@ -2549,7 +2549,7 @@ struct RoadmapView: View {
                         Button {
                             Task { await syncIssues() }
                         } label: {
-                            Label("Sync GitHub issues", systemImage: "arrow.triangle.2.circlepath")
+                            Label("Sync tracker issues", systemImage: "arrow.triangle.2.circlepath")
                         }
                         .buttonStyle(.borderless).font(.caption).disabled(busy)
                         Text(syncStatus.isEmpty ? Self.syncSummary(missions) : syncStatus)
@@ -2615,8 +2615,8 @@ struct RoadmapView: View {
                 }
                 if let pro = pendingPromoteMission, pro < missions.count {
                     HStack(spacing: Space.sm) {
-                        Text("Create a GitHub issue for #\(pro + 1)?").font(.caption)
-                        Button("Create issue") {
+                        Text("Create a tracker issue for #\(pro + 1)?").font(.caption)
+                        Button("Create tracker issue") {
                             let i = pro
                             pendingPromoteMission = nil
                             Task { await promote(i) }
@@ -3036,7 +3036,7 @@ struct RoadmapView: View {
             // embedded in commandem.toml and remain a distinct migration source.
             if let cs = idx < missions.count ? missions[idx].comments : nil, !cs.isEmpty {
                 HStack(spacing: 2) {
-                    Image(systemName: "text.bubble.fill")
+                    Image(systemName: ConversationLanguage.roadmapHistoryIcon)
                     Text("\(cs.count)").monospacedDigit()
                 }
                 .font(.caption2.weight(.medium))
@@ -3057,7 +3057,7 @@ struct RoadmapView: View {
                     .help(Self.missionSyncHelp(missions[idx]))
             }
             rowActionButton("Work on this mission in \(project)'s chat",
-                            "bubble.left.and.text.bubble.right") {
+                            ConversationLanguage.workInChatIcon) {
                 sendToChat(missionPrompt(idx))
             }
             rowActionButton("Move up", "chevron.up", disabled: busy || idx == 0) {
@@ -3253,7 +3253,8 @@ struct RoadmapView: View {
         let comments = missions[idx].comments ?? []
         VStack(alignment: .leading, spacing: 3) {
             if !comments.isEmpty {
-                Text("Roadmap history").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                Text(ConversationLanguage.roadmapHistory)
+                    .font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                 // Cap the painted count; a mission with a long thread shows the
                 // most recent, oldest elided (a read cap, like the note cap).
                 let cap = 12
@@ -3265,7 +3266,8 @@ struct RoadmapView: View {
                 ForEach(shown.indices, id: \.self) { i in
                     let c = shown[i]
                     HStack(alignment: .top, spacing: 6) {
-                        Image(systemName: "text.bubble").font(.caption2).foregroundStyle(.tertiary)
+                        Image(systemName: ConversationLanguage.roadmapHistoryIcon)
+                            .font(.caption2).foregroundStyle(.tertiary)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(c.text).font(.caption)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -3784,9 +3786,9 @@ struct RoadmapView: View {
     static func missionSyncHelp(_ mission: RoadmapMission) -> String {
         guard let issue = mission.issue, issue > 0 else { return "" }
         guard let stamp = mission.synced_at, !stamp.isEmpty else {
-            return "GitHub issue #\(issue) has not completed a sync yet"
+            return "Tracker issue #\(issue) has not completed a sync yet"
         }
-        return "GitHub issue #\(issue) last completed a sync at \(stamp)"
+        return "Tracker issue #\(issue) last completed a sync at \(stamp)"
     }
 
     private static func shortSyncStamp(_ stamp: String) -> String {
@@ -4309,7 +4311,8 @@ struct RoadmapNextActionRow: View, Equatable {
             }
             Spacer(minLength: Space.sm)
             Button { onWork(nextAction) } label: {
-                Label("Work on it", systemImage: "bubble.left.and.text.bubble.right")
+                Label(ConversationLanguage.workInChat,
+                      systemImage: ConversationLanguage.workInChatIcon)
             }
             .buttonStyle(.borderedProminent).controlSize(.small)
             .help("Tee this up in \(project)'s chat composer to review and send")

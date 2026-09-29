@@ -313,7 +313,7 @@ final class LocalCommentThreadModel: ObservableObject {
               let envelope = try? JSONDecoder().decode(LocalCommentThreadEnvelope.self, from: data)
         else {
             let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
-            error = detail.isEmpty ? "Local comments could not be updated." : detail
+            error = detail.isEmpty ? "Comments could not be updated." : detail
             return false
         }
         comments = envelope.localComments.comments
@@ -379,15 +379,15 @@ struct LocalCommentButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
-                Image(systemName: "text.bubble")
+                Image(systemName: ConversationLanguage.commentsIcon)
                 if count > 0 { Text("\(count)").monospacedDigit() }
             }
         }
         .buttonStyle(.borderless)
         .help(count == 0
-              ? "Open local comments for \(targetLabel)"
-              : "Open \(count) local comment\(count == 1 ? "" : "s") for \(targetLabel)")
-        .accessibilityLabel("Local comments for \(targetLabel), \(count)")
+              ? "Open Comments for \(targetLabel)"
+              : "Open \(count) comment\(count == 1 ? "" : "s") for \(targetLabel)")
+        .accessibilityLabel("Comments for \(targetLabel), \(count)")
     }
 }
 
@@ -407,7 +407,8 @@ struct LocalCommentThreadSheet: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Label("Local comments", systemImage: "text.bubble")
+                    Label(ConversationLanguage.comments,
+                          systemImage: ConversationLanguage.commentsIcon)
                         .font(.headline)
                     Text(model.target.contextLabel).font(.caption).foregroundStyle(.secondary)
                     Text("Stored locally · does not start agent chat · does not write to a tracker")
@@ -422,12 +423,12 @@ struct LocalCommentThreadSheet: View {
 
             Group {
                 if model.loading {
-                    ProgressView("Loading local comments…")
+                    ProgressView("Loading comments…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if model.comments.isEmpty {
                     ContentUnavailableCompat(
-                        title: "No local comments yet",
-                        systemImage: "text.bubble",
+                        title: "No comments yet",
+                        systemImage: ConversationLanguage.commentsIcon,
                         description: "Start a durable discussion attached to this \(model.target.kind.rawValue).")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
@@ -454,7 +455,7 @@ struct LocalCommentThreadSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 HStack {
-                    Text(model.editingID == nil ? "New local comment" : "Edit local comment")
+                    Text(model.editingID == nil ? "New comment" : "Edit comment")
                         .font(.caption.weight(.semibold))
                     Spacer()
                     if model.editingID != nil {
@@ -466,7 +467,7 @@ struct LocalCommentThreadSheet: View {
                     .frame(minHeight: 62, maxHeight: 100)
                     .overlay(RoundedRectangle(cornerRadius: Radius.sm)
                         .strokeBorder(Color.secondary.opacity(0.25)))
-                    .accessibilityLabel(model.editingID == nil ? "New local comment" : "Edited local comment")
+                    .accessibilityLabel(model.editingID == nil ? "New comment" : "Edited comment")
                 HStack {
                     Text("Draft is preserved · ⌘↩ to save")
                         .font(.caption2).foregroundStyle(.tertiary)

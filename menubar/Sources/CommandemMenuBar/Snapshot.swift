@@ -1262,6 +1262,22 @@ enum Snapshot {
             RoadmapView(project: "Commandem", model: m, preview: rmPreview)
         }
 
+        // Board Messages are addressed project-to-project handoffs, visually
+        // separate from native Comments and agent Chat. Mount the real pane with
+        // a deterministic thread so its label, transport icon, and composer are
+        // all reviewable without reading the user's local board.
+        trace("21o-board-messages")
+        shot("21o-board-messages", into: dir, size: CGSize(width: 640, height: 430)) {
+            BoardPaneView(project: "Commandem", model: m, previewMessages: [
+                .init(id: "board-1", from: "Beacon", to: "Commandem",
+                      kind: "handoff", body: "Release monitor is green; continue the rollout here.",
+                      at: "2026-09-29T14:30:00Z", read: false),
+                .init(id: "board-2", from: "Commandem", to: "Beacon",
+                      body: "Acknowledged. The next verification stays local.",
+                      at: "2026-09-29T14:24:00Z", read: true),
+            ])
+        }
+
         // Native local comments are deliberately distinct from roadmap history,
         // tracker actions, and agent chat. Exercise the real bounded sheet with
         // deterministic data so history actions, context, and composer stay

@@ -512,6 +512,40 @@ the full snapshot harness is inspected for clipping. This closes the desktop
 surface gap in Task 3. Mobile parity remains Task 9, destination policy remains
 Task 6, and the product-wide icon/copy audit remains Task 4.
 
+### Collaboration language and icon audit (Task 4)
+
+Trigger and evidence: the new entry points made the existing naming collision
+visible across one workflow. Native thread controls alternated between
+**Comments** and **Local comments**; immutable embedded roadmap events used the
+same single speech bubble; Roadmap rows shortened the agent action to **Chat**;
+and addressed project handoffs appeared under the generic **Messages** heading.
+Notes described a scratchpad without stating that it was private. Generic
+tracker actions also named GitHub even though provider selection belongs to the
+adapter layer.
+
+Mechanism: those surfaces evolved independently and encoded their labels and
+SF Symbols beside each view. A single bubble could therefore mean an editable
+local thread, immutable history, or an agent conversation, while provider
+implementation detail leaked into product-level actions.
+
+Change and effect: `ConversationLanguage` now defines the provider-neutral
+product vocabulary and a distinct scan shape for each concept: **Comments**
+uses one text bubble, **Roadmap history** uses the history clock, **Work in
+Chat** uses two conversation bubbles, **Board Messages** use a paper plane,
+**Private Notes** use the note document, and **Tracker** uses a link. Roadmap,
+Plan board, Home, Board, thread-sheet, and Notes copy consumes that vocabulary.
+The Home mode retains its legacy raw value for `SceneStorage`, changing only
+its displayed name. True chat transcript controls and provider-specific review
+workflows keep their established language because their context is already
+unambiguous.
+
+Confidence: a focused invariant test protects icon distinction, generic label
+neutrality, and the persisted Home mode value. Deterministic Roadmap, Board
+Message, local Comments, Home, and private Notes snapshots exercise the real
+surfaces; the snapshot run is inspected for density and clipping. This closes
+the desktop language audit. It does not claim mobile parity (Task 9) or adapter
+destination behavior (Tasks 5-8).
+
 ## Full adapter catalog
 
 This is a committed implementation catalog, not a claim that these providers

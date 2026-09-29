@@ -27,6 +27,9 @@ struct HomeCommandBar: View {
         case announce = "Announce to chats"
         case message = "Message a project"
         var id: String { rawValue }
+        var displayName: String {
+            self == .message ? ConversationLanguage.workInChat : rawValue
+        }
     }
     // ONE scope vocabulary, one order, everywhere (review C3: All|Group vs
     // Group|All projects vs a Tag that existed in one surface only).
@@ -107,7 +110,7 @@ struct HomeCommandBar: View {
                 Spacer()
             }
             Picker("", selection: $mode) {
-                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
+                ForEach(Mode.allCases) { Text($0.displayName).tag($0) }
             }
             .pickerStyle(.segmented).labelsHidden()
 
@@ -234,7 +237,7 @@ struct HomeCommandBar: View {
 
     private var modeIcon: String {
         switch mode {
-        case .message: return "bubble.left.and.text.bubble.right"
+        case .message: return ConversationLanguage.workInChatIcon
         case .goal: return "flag.checkered"
         case .command: return "terminal"
         case .queue: return "tray.and.arrow.down"
@@ -243,7 +246,7 @@ struct HomeCommandBar: View {
     }
     private var placeholder: String {
         switch mode {
-        case .message: return "message to send to the project's chat"
+        case .message: return "work request for the project's chat"
         case .goal: return "goal for the fleet, e.g. add a CI badge and fix lint"
         case .command: return "shell command, e.g. git status -s"
         case .queue: return "task to stage, e.g. bump deps and run tests"
@@ -252,7 +255,7 @@ struct HomeCommandBar: View {
     }
     private var sendLabel: String {
         switch mode {
-        case .message: return "Send"
+        case .message: return "Send to Chat"
         case .goal: return "Plan fleet"
         case .command: return "Run"
         case .queue: return "Queue"
@@ -1289,8 +1292,9 @@ struct HomeFleetFeed: View {
         let unread = boardMessages.filter { !$0.read }.count
         return VStack(alignment: .leading, spacing: Space.sm) {
             HStack(spacing: 6) {
-                Image(systemName: "envelope").foregroundStyle(.secondary)
-                Text("Messages").font(.subheadline.weight(.semibold))
+                Image(systemName: ConversationLanguage.boardMessageIcon)
+                    .foregroundStyle(.secondary)
+                Text(ConversationLanguage.boardMessages).font(.subheadline.weight(.semibold))
                 if unread > 0 {
                     Text("\(unread) unread").font(.caption).foregroundStyle(Color.accentColor)
                 } else {
