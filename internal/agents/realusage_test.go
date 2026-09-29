@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 )
 
 // The REAL headless wire shape, captured from claude 2.1.263 on 2026-09-08.
@@ -29,6 +31,7 @@ const headlessRateLimitEvent = `{"type":"rate_limit_event","rate_limit_info":{` 
 // headlessly.
 func TestHeadlessRateLimitEventPersistsRealUsage(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 
 	evs := mapClaudeEvent([]byte(headlessRateLimitEvent), time.Now())
 	if len(evs) != 1 || evs[0].Event != "ratelimit" {
@@ -43,6 +46,7 @@ func TestHeadlessRateLimitEventPersistsRealUsage(t *testing.T) {
 		SchemaVersion int    `json:"schema_version"`
 		CapturedAt    string `json:"captured_at"`
 		Source        string `json:"source"`
+		Profile       string `json:"profile"`
 		RateLimits    map[string]struct {
 			UsedPercentage int   `json:"used_percentage"`
 			ResetsAt       int64 `json:"resets_at"`
@@ -59,6 +63,9 @@ func TestHeadlessRateLimitEventPersistsRealUsage(t *testing.T) {
 	}
 	if got.Source != "chat-proxy" {
 		t.Errorf("source = %q, want chat-proxy (provenance of a headless capture)", got.Source)
+	}
+	if got.Profile != "default" {
+		t.Errorf("profile = %q, want default", got.Profile)
 	}
 	// utilization is 0..1 on the wire; the cache contract is 0..100, because
 	// that is what `commandem statusline` writes and every reader already
@@ -80,6 +87,7 @@ func TestHeadlessRateLimitEventPersistsRealUsage(t *testing.T) {
 // must NOT write a cache -- an empty write would blank good numbers.
 func TestRateLimitEventWithoutUnifiedWindowsWritesNothing(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
 
 	evs := mapClaudeEvent([]byte(`{"type":"rate_limit_event","rate_limit_info":`+
 		`{"status":"allowed","resetsAt":1788894000,"rateLimitType":"seven_day"}}`), time.Now())
@@ -111,6 +119,9 @@ func TestHarvestRealUsageRejectsCategoricalEventWithoutFreshCache(t *testing.T) 
 
 func TestNamedClaudeAccountPersistsSeparately(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if _, err := agentaccount.Add("claude", "second"); err != nil {
+		t.Fatal(err)
+	}
 	_ = mapClaudeEventForAccount([]byte(headlessRateLimitEvent), time.Now(), "second")
 	if _, err := os.Stat(realUsagePath()); !os.IsNotExist(err) {
 		t.Fatalf("named profile contaminated default usage cache: %v", err)
@@ -128,6 +139,9 @@ func TestNamedClaudeAccountPersistsSeparately(t *testing.T) {
 
 func TestHeadlessParserAttributesUsageToSelectedAccount(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	if _, err := agentaccount.Add("claude", "work"); err != nil {
+		t.Fatal(err)
+	}
 	_, _, _, _, _, err := parseAgentRunForAccount(
 		strings.NewReader(headlessRateLimitEvent+"\n"), "p", "work", nil)
 	if err != nil {
@@ -136,6 +150,33 @@ func TestHeadlessParserAttributesUsageToSelectedAccount(t *testing.T) {
 	b, err := os.ReadFile(ClaudeRealUsagePath("work"))
 	if err != nil || !bytes.Contains(b, []byte(`"used_percentage": 97`)) {
 		t.Fatalf("selected account usage was not preserved: %v %s", err, b)
+	}
+}
+
+func TestBoundRealUsageRejectsLegacyOrMismatchedCache(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	windows := map[string]RateWindowUsage{"five_hour": {UsedPercentage: 20, ResetsAt: time.Now().Add(time.Hour).Unix()}}
+	PersistRealUsageForAccount(windows, "default")
+	if _, _, ok := LoadBoundRealUsage("default"); !ok {
+		t.Fatal("fresh profile-bound default cache was rejected")
+	}
+	path := ClaudeRealUsagePath("default")
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload map[string]any
+	if err := json.Unmarshal(b, &payload); err != nil {
+		t.Fatal(err)
+	}
+	delete(payload, "profile")
+	b, _ = json.Marshal(payload)
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := LoadBoundRealUsage("default"); ok {
+		t.Fatal("legacy cache without Profile binding became routing evidence")
 	}
 }
 

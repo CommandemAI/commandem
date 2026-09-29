@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/support"
 )
 
 func TestPrivacyManifestFieldsRoundTripPreservesUnknownTables(t *testing.T) {
@@ -65,6 +67,9 @@ status = "next"
 	f.Limits.Then = "queue"
 	f.Limits.Notify = &noNotify
 	f.Limits.Windows = map[string]string{"seven_day": "wait"}
+	f.Limits.Near = support.NearLimitsConfig{Action: "prepare", MaxSignalAge: "90s", DestinationMaxUsedPct: 75,
+		Thresholds: map[string]int{"five_hour": 88, "seven_day": 93}}
+	f.Limits.Handback = support.HandbackConfig{Mode: "offer", MaxSignalAge: "3m"}
 	if err := WriteManifestFields(dir, f); err != nil {
 		t.Fatal(err)
 	}
@@ -72,11 +77,13 @@ status = "next"
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Limits.OnExhausted != "failover" || len(got.Limits.Failover) != 2 || got.Limits.Windows["seven_day"] != "wait" {
+	if got.Limits.OnExhausted != "failover" || len(got.Limits.Failover) != 2 || got.Limits.Windows["seven_day"] != "wait" ||
+		got.Limits.Near.Thresholds["five_hour"] != 88 || got.Limits.Handback.Mode != "offer" {
 		t.Fatalf("limits did not round-trip: %+v", got.Limits)
 	}
 	raw, _ := os.ReadFile(ManifestPath(dir))
-	if !strings.Contains(string(raw), `id = "m-keep"`) || !strings.Contains(string(raw), "[limits.windows]") {
+	if !strings.Contains(string(raw), `id = "m-keep"`) || !strings.Contains(string(raw), "[limits.windows]") ||
+		!strings.Contains(string(raw), "[limits.near.thresholds]") || !strings.Contains(string(raw), "[limits.handback]") {
 		t.Fatalf("roadmap or limits lost:\n%s", raw)
 	}
 }

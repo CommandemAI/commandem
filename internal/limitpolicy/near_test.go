@@ -1,0 +1,117 @@
+package limitpolicy
+
+import (
+	"testing"
+	"time"
+
+	"github.com/Scarcrux/commandem/internal/support"
+)
+
+func nearRule(t *testing.T, action string) Resolved {
+	t.Helper()
+	r, err := Resolve(support.LimitsConfig{}, support.LimitsConfig{
+		Failover: []string{"account:spare"},
+		Near:     support.NearLimitsConfig{Action: action},
+	}, Session{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestEvaluateNearPreparesOnlyWithFreshBoundHeadroom(t *testing.T) {
+	now := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
+	signal := func(identity, revision string, five, seven float64) UsageSignal {
+		return UsageSignal{Identity: identity, Revision: revision, Provenance: "provider_rpc", Bound: true,
+			ObservedAt: now.Add(-time.Minute), Windows: map[string]UsageWindow{
+				"five_hour": {UsedPct: five, ResetAt: now.Add(time.Hour)},
+				"seven_day": {UsedPct: seven, ResetAt: now.Add(24 * time.Hour)},
+			}}
+	}
+	rule := nearRule(t, "prepare")
+	got := EvaluateNear(rule, signal("claude@primary", "src-1", 92, 70),
+		[]UsageSignal{signal("codex@spare", "dst-1", 20, 40)}, now)
+	if got.State != "prepared" || got.Window != "five_hour" || got.DestinationIdentity != "codex@spare" {
+		t.Fatalf("decision = %+v", got)
+	}
+
+	stale := signal("codex@spare", "dst-old", 20, 40)
+	stale.ObservedAt = now.Add(-3 * time.Minute)
+	got = EvaluateNear(rule, signal("claude@primary", "src-2", 92, 70), []UsageSignal{stale}, now)
+	if got.State != "unavailable" || got.Reason != "destination_headroom_unknown" {
+		t.Fatalf("stale destination = %+v", got)
+	}
+
+	unbound := signal("claude@primary", "src-3", 99, 99)
+	unbound.Bound = false
+	got = EvaluateNear(rule, unbound, []UsageSignal{signal("codex@spare", "dst-2", 20, 40)}, now)
+	if got.Reason != "source_unbound" || got.DestinationIdentity != "" {
+		t.Fatalf("aggregate source = %+v", got)
+	}
+}
+
+func TestEvaluateNearDoesNotRouteUnknownOrUsedDestination(t *testing.T) {
+	now := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
+	source := UsageSignal{Identity: "claude@primary", Revision: "src", Provenance: "provider_event", Bound: true,
+		ObservedAt: now, Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 95, ResetAt: now.Add(time.Hour)},
+			"seven_day": {UsedPct: 96, ResetAt: now.Add(time.Hour)},
+		}}
+	used := UsageSignal{Identity: "codex@busy", Revision: "busy", Provenance: "provider_rpc", Bound: true,
+		ObservedAt: now, Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 10, ResetAt: now.Add(time.Hour)},
+			"seven_day": {UsedPct: 81, ResetAt: now.Add(time.Hour)},
+		}}
+	unknownWeekly := UsageSignal{Identity: "codex@unknown", Revision: "unknown", Provenance: "provider_rpc", Bound: true,
+		ObservedAt: now, Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 10, ResetAt: now.Add(time.Hour)},
+		}}
+	got := EvaluateNear(nearRule(t, "failover"), source, []UsageSignal{used, unknownWeekly}, now)
+	if got.State != "unavailable" || got.Reason != "destination_headroom_unknown" {
+		t.Fatalf("decision = %+v", got)
+	}
+}
+
+func TestEvaluateNearNotifyNeedsNoDestinationAndElapsedEvidenceIsIgnored(t *testing.T) {
+	now := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
+	source := UsageSignal{Identity: "claude@primary", Revision: "src", Provenance: "provider_event", Bound: true,
+		ObservedAt: now, Windows: map[string]UsageWindow{
+			"five_hour": {UsedPct: 99, ResetAt: now.Add(time.Hour)},
+			"seven_day": {UsedPct: 20, ResetAt: now.Add(time.Hour)},
+		}}
+	got := EvaluateNear(nearRule(t, "notify"), source, nil, now)
+	if got.State != "notify" || got.Reason != "source_near_limit" {
+		t.Fatalf("notify = %+v", got)
+	}
+	source.Windows["five_hour"] = UsageWindow{UsedPct: 99, ResetAt: now.Add(-time.Second)}
+	got = EvaluateNear(nearRule(t, "prepare"), source, nil, now)
+	if got.State != "below_threshold" {
+		t.Fatalf("elapsed source window = %+v", got)
+	}
+}
+
+func TestEvaluateNearRejectsMissingResetEvidence(t *testing.T) {
+	now := time.Date(2026, 9, 28, 12, 0, 0, 0, time.UTC)
+	signal := func(identity, revision string, fiveReset, sevenReset time.Time) UsageSignal {
+		return UsageSignal{Identity: identity, Revision: revision, Provenance: "provider_rpc", Bound: true,
+			ObservedAt: now, Windows: map[string]UsageWindow{
+				"five_hour": {UsedPct: 99, ResetAt: fiveReset},
+				"seven_day": {UsedPct: 20, ResetAt: sevenReset},
+			}}
+	}
+	rule := nearRule(t, "prepare")
+	sourceMissingReset := signal("claude@primary", "src", time.Time{}, now.Add(24*time.Hour))
+	got := EvaluateNear(rule, sourceMissingReset, []UsageSignal{
+		signal("codex@spare", "dst", now.Add(time.Hour), now.Add(24*time.Hour)),
+	}, now)
+	if got.State != "below_threshold" || got.SourceSignalRevision != "" {
+		t.Fatalf("missing source reset became routing evidence: %+v", got)
+	}
+
+	source := signal("claude@primary", "src-2", now.Add(time.Hour), now.Add(24*time.Hour))
+	destinationMissingReset := signal("codex@spare", "dst-2", now.Add(time.Hour), time.Time{})
+	got = EvaluateNear(rule, source, []UsageSignal{destinationMissingReset}, now)
+	if got.State != "unavailable" || got.DestinationSignalRevision != "" {
+		t.Fatalf("missing destination reset became headroom evidence: %+v", got)
+	}
+}

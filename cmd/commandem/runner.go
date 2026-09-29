@@ -699,6 +699,12 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			binding.fallbackHome = ""
 		}
 	}
+	if autoExec && perr == nil && limitRule.Near.Action != limitpolicy.NearIgnore &&
+		(limitRule.Near.Action == limitpolicy.NearNotify || len(orderedFallbacks) > 0) {
+		active, remaining := currentNearLimitRows(primaryBinding, orderedFallbacks, planFailover)
+		stageNearLimitRoute(ctx, limitRule, active, remaining, run, store,
+			func(message string) { logf("run %s: %s", run.RunID, message) }, time.Now().UTC())
+	}
 	escalated := false
 	if run.SessionID == "" {
 		if question := autopilot.EscalationQuestion(out); question != "" && perr == nil && binding.Role != roles.Super {
@@ -757,7 +763,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-			Project: cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
+			NearLimitRoute: run.NearLimitRoute,
+			Project:        cfg.Name, Task: run.Task, Kind: "runner", Model: run.Model,
 			Agent: run.Agent, Effort: run.Effort,
 			Reason: run.Reason, RunID: run.RunID,
 		})
@@ -915,7 +922,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory,
 			QuotaWindow: run.QuotaWindow, LimitAction: run.LimitAction,
 			LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-			Reason: run.Reason, DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
+			NearLimitRoute: run.NearLimitRoute,
+			Reason:         run.Reason, DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 		})
 		return true
 	}
@@ -944,7 +952,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				Kind: "runner", Model: run.Model, Agent: run.Agent, Effort: run.Effort, Reason: run.Reason, DurationS: durS, CostUSD: execCost,
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-				RunID: run.RunID, SessionID: sessionID, Gate: gateResult})
+				NearLimitRoute: run.NearLimitRoute,
+				RunID:          run.RunID, SessionID: sessionID, Gate: gateResult})
 			return true
 		}
 		logf("run %s: gate %s passed %d claim(s)", run.RunID, result.ContractID, len(result.Claims))
@@ -970,7 +979,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 				Agent: run.Agent, Effort: run.Effort,
 				LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 				LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-				Reason: "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
+				NearLimitRoute: run.NearLimitRoute,
+				Reason:         "verify-failed", DurationS: durS, CostUSD: execCost, RunID: run.RunID, SessionID: sessionID,
 			})
 			return true
 		}
@@ -1004,7 +1014,8 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		FallbackAccount: run.FallbackAccount, FailoverFrom: run.FailoverFrom, QuotaResetAt: run.QuotaResetAt,
 		LimitFailover: run.LimitFailover, FailoverHistory: run.FailoverHistory, QuotaWindow: run.QuotaWindow,
 		LimitAction: run.LimitAction, LimitRuleSource: run.LimitRuleSource, LimitRuleRevision: run.LimitRuleRevision,
-		Branch: run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
+		NearLimitRoute: run.NearLimitRoute,
+		Branch:         run.WorktreeBranch, DiffStat: runDiffStat, RunID: run.RunID, SessionID: sessionID,
 		Gate: gateResult,
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)

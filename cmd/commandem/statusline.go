@@ -54,11 +54,12 @@ type statusLineInput struct {
 }
 
 // ClaudeUsageCacheVersion is the on-disk schema for claude_usage.json.
-const claudeUsageCacheVersion = 1
+const claudeUsageCacheVersion = 2
 
 type claudeUsageCache struct {
 	SchemaVersion int             `json:"schema_version"`
 	CapturedAt    string          `json:"captured_at"` // RFC3339 UTC
+	Profile       string          `json:"profile"`
 	Model         string          `json:"model,omitempty"`
 	RateLimits    json.RawMessage `json:"rate_limits,omitempty"`
 }
@@ -74,27 +75,13 @@ func claudeUsageCachePathForAccount(account string) string {
 }
 
 // currentClaudeUsageAccount maps Claude's selected config root back to a
-// Commandem profile name. An unregistered inherited root remains "default";
-// no credential contents are inspected.
+// Commandem profile name. An unregistered inherited root remains explicitly
+// unbound so it cannot contaminate the shared default quota cache.
 func currentClaudeUsageAccount() string {
-	home := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR"))
-	if home == "" {
-		return agentaccount.DefaultName
+	if account, ok := agents.ResolveClaudeUsageAccount(agentaccount.DefaultName, os.Getenv("CLAUDE_CONFIG_DIR")); ok {
+		return account
 	}
-	profiles, err := agentaccount.List("claude")
-	if err != nil {
-		return agentaccount.DefaultName
-	}
-	home = filepath.Clean(home)
-	for _, profile := range profiles {
-		// List derives the inherited profile from CLAUDE_CONFIG_DIR, so while a
-		// named process is running both "default" and that named registry entry
-		// can resolve to the same path. Prefer the explicit managed identity.
-		if profile.Name != agentaccount.DefaultName && filepath.Clean(profile.Home) == home {
-			return profile.Name
-		}
-	}
-	return agentaccount.DefaultName
+	return accountSourceEnv
 }
 
 func cmdStatusline(args []string) int {
@@ -127,7 +114,7 @@ func cmdStatusline(args []string) int {
 	// API response, get rate_limits).
 	hasRL := len(in.RateLimits) > 0 && string(in.RateLimits) != "null"
 	if hasRL {
-		_ = writeClaudeUsageCacheForAccount(in, currentClaudeUsageAccount())
+		cacheClaudeStatusLineUsage(in)
 	}
 	// ALWAYS record that we were CALLED, separately from whether usage was
 	// in the payload.
@@ -143,6 +130,12 @@ func cmdStatusline(args []string) int {
 
 	fmt.Println(formatStatusLine(in))
 	return 0
+}
+
+func cacheClaudeStatusLineUsage(in statusLineInput) {
+	if account := currentClaudeUsageAccount(); account != accountSourceEnv {
+		_ = writeClaudeUsageCacheForAccount(in, account)
+	}
 }
 
 // statusLineSeen is the invocation trace: proof of life for the provider,
@@ -195,6 +188,11 @@ func writeClaudeUsageCache(in statusLineInput) error {
 }
 
 func writeClaudeUsageCacheForAccount(in statusLineInput, account string) error {
+	resolved, ok := agents.ResolveClaudeUsageAccount(account, os.Getenv("CLAUDE_CONFIG_DIR"))
+	if !ok {
+		return fmt.Errorf("Claude usage cache identity is not a registered Profile")
+	}
+	account = resolved
 	model := in.Model.DisplayName
 	if model == "" {
 		model = in.Model.ID
@@ -202,6 +200,7 @@ func writeClaudeUsageCacheForAccount(in statusLineInput, account string) error {
 	c := claudeUsageCache{
 		SchemaVersion: claudeUsageCacheVersion,
 		CapturedAt:    time.Now().UTC().Format(time.RFC3339),
+		Profile:       account,
 		Model:         model,
 		RateLimits:    in.RateLimits,
 	}

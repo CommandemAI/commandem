@@ -431,3 +431,34 @@ func TestBothPromptsAdvertiseTheAbortChannel(t *testing.T) {
 		}
 	}
 }
+
+func TestStableBoundaryRunsOnlyBetweenUnfinishedTurns(t *testing.T) {
+	var calls []TurnBoundary
+	turns := 0
+	turn := func(_ context.Context, _ string, _ string) (string, string, float64, error) {
+		turns++
+		if turns == 1 {
+			return "still working", "session-1", 0, nil
+		}
+		return Sentinel, "session-1", 0, nil
+	}
+	out := Run(context.Background(), Config{Goal: "g", MaxTurns: 3}, turn, Hooks{
+		StableBoundary: func(boundary TurnBoundary) { calls = append(calls, boundary) },
+	})
+	if out.Reason != "sentinel" || len(calls) != 1 || calls[0].Turns != 1 || calls[0].SessionID != "session-1" {
+		t.Fatalf("out=%+v boundaries=%+v", out, calls)
+	}
+}
+
+func TestStableBoundaryDoesNotRunAfterTerminalFirstTurn(t *testing.T) {
+	called := false
+	turn := func(_ context.Context, _ string, _ string) (string, string, float64, error) {
+		return Sentinel, "session-1", 0, nil
+	}
+	Run(context.Background(), Config{Goal: "g", MaxTurns: 2}, turn, Hooks{
+		StableBoundary: func(TurnBoundary) { called = true },
+	})
+	if called {
+		t.Fatal("stable boundary ran after terminal first turn")
+	}
+}

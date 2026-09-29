@@ -15,7 +15,7 @@ func TestLimitsSetWritesValidatedGlobalRule(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer input.Close()
-	if _, err := input.WriteString(`{"on_exhausted":"failover","wait_max":"2h","failover":["model:small","account:personal"],"then":"queue","notify":false,"windows":{"seven_day":"wait"}}`); err != nil {
+	if _, err := input.WriteString(`{"on_exhausted":"failover","wait_max":"2h","failover":["model:small","account:personal"],"then":"queue","notify":false,"windows":{"seven_day":"wait"},"near":{"action":"prepare","max_signal_age":"90s","destination_max_used_pct":75,"thresholds":{"five_hour":88,"seven_day":93}},"handback":{"mode":"offer","max_signal_age":"3m"}}`); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := input.Seek(0, 0); err != nil {
@@ -33,11 +33,13 @@ func TestLimitsSetWritesValidatedGlobalRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prefs.Limits.OnExhausted != "failover" || prefs.Limits.Then != "queue" || len(prefs.Limits.Failover) != 2 || prefs.Limits.Notify == nil || *prefs.Limits.Notify {
+	if prefs.Limits.OnExhausted != "failover" || prefs.Limits.Then != "queue" || len(prefs.Limits.Failover) != 2 || prefs.Limits.Notify == nil || *prefs.Limits.Notify ||
+		prefs.Limits.Near.Thresholds["five_hour"] != 88 || prefs.Limits.Handback.MaxSignalAge != "3m" {
 		t.Fatalf("limits did not round-trip: %+v", prefs.Limits)
 	}
 	raw, _ := os.ReadFile(support.SettingsPath())
-	for _, fragment := range []string{"[limits]", `on_exhausted = "failover"`, "[limits.windows]", `seven_day = "wait"`} {
+	for _, fragment := range []string{"[limits]", `on_exhausted = "failover"`, "[limits.windows]", `seven_day = "wait"`,
+		"[limits.near]", `destination_max_used_pct = 75`, "[limits.near.thresholds]", "[limits.handback]"} {
 		if !strings.Contains(string(raw), fragment) {
 			t.Fatalf("settings missing %q:\n%s", fragment, raw)
 		}

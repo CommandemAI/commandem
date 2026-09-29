@@ -185,7 +185,7 @@ Unified review inbox: ONE urgency-ranked list of everything fleet-wide that need
 
 ### `commandem limits [test|set] [<project>]`
 
-Show the effective quota-limit rule and each field's source, simulate a quota window, or set the all-project/project rule from JSON on stdin.
+Show exhaustion, near-limit preparation, and handback rules with each field's source; simulate a quota window or set scoped JSON on stdin.
 
 | flag | meaning |
 |---|---|

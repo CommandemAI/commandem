@@ -23,6 +23,23 @@ const (
 	Stop     Action = "stop"
 )
 
+type NearAction string
+
+const (
+	NearIgnore   NearAction = "ignore"
+	NearNotify   NearAction = "notify"
+	NearPrepare  NearAction = "prepare"
+	NearFailover NearAction = "failover"
+)
+
+type HandbackMode string
+
+const (
+	HandbackOff   HandbackMode = "off"
+	HandbackOffer HandbackMode = "offer"
+	HandbackAuto  HandbackMode = "auto"
+)
+
 type Window string
 
 const (
@@ -54,7 +71,21 @@ type Resolved struct {
 	Notify      bool              `json:"notify"`
 	Windows     map[string]Action `json:"windows"`
 	Sources     map[string]string `json:"sources"`
+	Near        NearResolved      `json:"near"`
+	Handback    HandbackResolved  `json:"handback"`
 	Revision    string            `json:"revision"`
+}
+
+type NearResolved struct {
+	Action                NearAction     `json:"action"`
+	MaxSignalAge          string         `json:"max_signal_age"`
+	DestinationMaxUsedPct int            `json:"destination_max_used_pct"`
+	Thresholds            map[string]int `json:"thresholds"`
+}
+
+type HandbackResolved struct {
+	Mode         HandbackMode `json:"mode"`
+	MaxSignalAge string       `json:"max_signal_age"`
 }
 
 func Resolve(global, project support.LimitsConfig, session Session) (Resolved, error) {
@@ -67,8 +98,14 @@ func Resolve(global, project support.LimitsConfig, session Session) (Resolved, e
 		OnExhausted: Wait, WaitMax: "6h", Then: Stop, Notify: true,
 		Failover: []string{}, Windows: map[string]Action{}, Sources: map[string]string{
 			"on_exhausted": "built-in", "wait_max": "built-in", "failover": "built-in",
-			"then": "built-in", "notify": "built-in",
+			"then": "built-in", "notify": "built-in", "near.action": "built-in",
+			"near.max_signal_age": "built-in", "near.destination_max_used_pct": "built-in",
+			"near.thresholds.five_hour": "built-in", "near.thresholds.seven_day": "built-in",
+			"handback.mode": "built-in", "handback.max_signal_age": "built-in",
 		},
+		Near: NearResolved{Action: NearPrepare, MaxSignalAge: "2m", DestinationMaxUsedPct: 80,
+			Thresholds: map[string]int{string(FiveHour): 90, string(SevenDay): 95}},
+		Handback: HandbackResolved{Mode: HandbackOffer, MaxSignalAge: "2m"},
 	}
 	apply := func(c support.LimitsConfig, source string) {
 		if c.OnExhausted != "" {
@@ -95,6 +132,31 @@ func Resolve(global, project support.LimitsConfig, session Session) (Resolved, e
 			r.Windows[normalizeWindow(window)] = Action(action)
 			r.Sources["windows."+normalizeWindow(window)] = source
 		}
+		if c.Near.Action != "" {
+			r.Near.Action = NearAction(c.Near.Action)
+			r.Sources["near.action"] = source
+		}
+		if c.Near.MaxSignalAge != "" {
+			r.Near.MaxSignalAge = c.Near.MaxSignalAge
+			r.Sources["near.max_signal_age"] = source
+		}
+		if c.Near.DestinationMaxUsedPct != 0 {
+			r.Near.DestinationMaxUsedPct = c.Near.DestinationMaxUsedPct
+			r.Sources["near.destination_max_used_pct"] = source
+		}
+		for window, threshold := range c.Near.Thresholds {
+			key := normalizeWindow(window)
+			r.Near.Thresholds[key] = threshold
+			r.Sources["near.thresholds."+key] = source
+		}
+		if c.Handback.Mode != "" {
+			r.Handback.Mode = HandbackMode(c.Handback.Mode)
+			r.Sources["handback.mode"] = source
+		}
+		if c.Handback.MaxSignalAge != "" {
+			r.Handback.MaxSignalAge = c.Handback.MaxSignalAge
+			r.Sources["handback.max_signal_age"] = source
+		}
 	}
 	apply(global, "all")
 	apply(project, "project")
@@ -118,14 +180,16 @@ func Resolve(global, project support.LimitsConfig, session Session) (Resolved, e
 		return Resolved{}, err
 	}
 	b, _ := json.Marshal(struct {
-		On      Action
-		Wait    string
-		Fail    []string
-		Then    Action
-		Notify  bool
-		Windows map[string]Action
-		Sources map[string]string
-	}{r.OnExhausted, r.WaitMax, r.Failover, r.Then, r.Notify, r.Windows, r.Sources})
+		On       Action
+		Wait     string
+		Fail     []string
+		Then     Action
+		Notify   bool
+		Windows  map[string]Action
+		Near     NearResolved
+		Handback HandbackResolved
+		Sources  map[string]string
+	}{r.OnExhausted, r.WaitMax, r.Failover, r.Then, r.Notify, r.Windows, r.Near, r.Handback, r.Sources})
 	sum := sha256.Sum256(b)
 	r.Revision = "sha256:" + hex.EncodeToString(sum[:])
 	return r, nil
@@ -194,6 +258,29 @@ func (r Resolved) Validate() error {
 			return err
 		}
 	}
+	if !validNearAction(r.Near.Action) {
+		return fmt.Errorf("limits.near.action must be ignore|notify|prepare|failover, got %q", r.Near.Action)
+	}
+	if d, err := time.ParseDuration(r.Near.MaxSignalAge); err != nil || d <= 0 {
+		return fmt.Errorf("limits.near.max_signal_age must be a positive Go duration, got %q", r.Near.MaxSignalAge)
+	}
+	if r.Near.DestinationMaxUsedPct < 1 || r.Near.DestinationMaxUsedPct > 100 {
+		return fmt.Errorf("limits.near.destination_max_used_pct must be 1-100, got %d", r.Near.DestinationMaxUsedPct)
+	}
+	for window, threshold := range r.Near.Thresholds {
+		if !validWindow(window) {
+			return fmt.Errorf("unknown limits.near threshold window %q", window)
+		}
+		if threshold < 1 || threshold > 100 {
+			return fmt.Errorf("limits.near.thresholds.%s must be 1-100, got %d", window, threshold)
+		}
+	}
+	if r.Handback.Mode != HandbackOff && r.Handback.Mode != HandbackOffer && r.Handback.Mode != HandbackAuto {
+		return fmt.Errorf("limits.handback.mode must be off|offer|auto, got %q", r.Handback.Mode)
+	}
+	if d, err := time.ParseDuration(r.Handback.MaxSignalAge); err != nil || d <= 0 {
+		return fmt.Errorf("limits.handback.max_signal_age must be a positive Go duration, got %q", r.Handback.MaxSignalAge)
+	}
 	return nil
 }
 
@@ -206,6 +293,14 @@ func (r Resolved) ActionFor(window Window) (Action, string) {
 }
 
 func (r Resolved) WaitDuration() time.Duration { d, _ := time.ParseDuration(r.WaitMax); return d }
+func (r Resolved) NearSignalAge() time.Duration {
+	d, _ := time.ParseDuration(r.Near.MaxSignalAge)
+	return d
+}
+func (r Resolved) HandbackSignalAge() time.Duration {
+	d, _ := time.ParseDuration(r.Handback.MaxSignalAge)
+	return d
+}
 
 func ValidateLink(link string) error {
 	parts := strings.SplitN(strings.TrimSpace(link), ":", 2)
@@ -220,6 +315,9 @@ func ValidateLink(link string) error {
 }
 
 func validAction(a Action) bool { return a == Wait || a == Failover || a == Queue || a == Stop }
+func validNearAction(a NearAction) bool {
+	return a == NearIgnore || a == NearNotify || a == NearPrepare || a == NearFailover
+}
 func validWindow(w string) bool {
 	return w == string(FiveHour) || w == string(SevenDay) || w == string(Daily) || w == string(Unknown)
 }

@@ -126,6 +126,46 @@ privacy and source revisions. Otherwise the handback remains offered. The
 return always starts a fresh session and never jumps into the old native
 session.
 
+### Implemented near-limit staging (2026-09-28)
+
+The scoped rule and preparation boundary are now executable. Global and
+project `limits` tables resolve `near` and `handback` field by field with the
+same frozen revision as exhaustion policy. Built-ins are `prepare`, a two-minute
+signal age, destination use at or below 80%, five-hour preparation at 90%,
+seven-day preparation at 95%, and handback `offer`.
+
+`autopilot`, `orchestrate`, `conduct`, and the runner plan-to-execution boundary
+evaluate the rule only after a successful unfinished turn and before another
+provider request. Claude evidence comes from the exact Profile's captured
+`unifiedWindows`; Codex evidence comes from `account/rateLimits/read` under the
+exact `CODEX_HOME`. Aggregate/unregistered identities, stale observations,
+elapsed or missing reset times, missing applicable destination windows, and
+model-only links fail closed. An explicit `default` is re-bound to a registered
+Profile when the inherited provider root selects one; an unmanaged inherited
+root remains unbound. Claude's routing-grade cache records its exact Profile;
+legacy, mismatched, and unmanaged status-line caches remain display-only or are
+refused rather than being relabeled `default`. The first eligible identity is
+selected in the already-declared failover order; Matrix/GNN never supplies a
+credential.
+
+Each observation pass has one six-second deadline rather than one timeout per
+chain link. Fresh exact-Profile signals are reused within the configured signal
+age, concurrent misses for the same Profile are coalesced, delayed successful
+reads compare against their bounded completion time, and destination reads stop
+at the first eligible declared link. `notify`
+still runs without a failover chain because it needs only source evidence;
+`prepare` and `failover` require a declared destination.
+
+The durable run and receipt store normalized content-free source and destination
+snapshots: identity, bound state, provenance, observation time, every applicable
+window's utilization and reset time, exact signal revisions, rule revision,
+state, and preparation time. This is enough to replay why a route was staged
+without consulting mutable provider caches. `prepare` and `failover` both stop
+at staging here: no identity switch and no context delivery is claimed. Tasks
+3-5 remain the execution boundary that must obtain/revalidate a reviewed bridge,
+deliver it with the fresh provider request, and offer a separately reviewed
+return relay.
+
 ## Delivery boundary
 
 The fallback always starts a fresh native session. The exact reviewed payload

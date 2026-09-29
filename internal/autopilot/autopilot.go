@@ -151,6 +151,11 @@ type Hooks struct {
 	Log        func(string) // progress line per turn
 	GoalMet    func() bool  // external goal-check (--until); nil = never
 	ShouldStop func() bool  // kill-switch poll (agents.StopRequested); nil = never
+	// StableBoundary observes an unfinished run immediately before its next
+	// provider turn. It is never called during a turn, before turn one, or
+	// after a terminal/verified result. Quota preparation uses this seam so a
+	// warning cannot interrupt an in-flight provider request.
+	StableBoundary func(TurnBoundary)
 	// Steer drains mid-run notes for this run and returns READY-FORMED prompt
 	// blocks to append to the next turn (phase 381). The loop is agnostic to
 	// provenance: the caller applies the [operator] marker to human steer notes
@@ -179,6 +184,11 @@ type Hooks struct {
 	// compact). Injected so the loop stays pure; nil = off. The unattended analog
 	// of the chat proxy's re-seed.
 	Reseed func(sessionID string) string
+}
+
+type TurnBoundary struct {
+	Turns     int
+	SessionID string
 }
 
 // Outcome reports why the loop stopped.
@@ -250,6 +260,9 @@ func Run(ctx context.Context, cfg Config, turn TurnFunc, h Hooks) (out Outcome) 
 		if cfg.MaxBudgetUSD > 0 && out.CostUSD >= cfg.MaxBudgetUSD {
 			out.Reason = "budget"
 			return out
+		}
+		if out.Turns > 0 && h.StableBoundary != nil {
+			h.StableBoundary(TurnBoundary{Turns: out.Turns, SessionID: session})
 		}
 
 		task := cont

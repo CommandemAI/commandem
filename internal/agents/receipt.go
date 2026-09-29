@@ -57,6 +57,7 @@ type Receipt struct {
 	LimitAction       string                   `json:"limit_action,omitempty"`
 	LimitRuleSource   string                   `json:"limit_rule_source,omitempty"`
 	LimitRuleRevision string                   `json:"limit_rule_revision,omitempty"`
+	NearLimitRoute    *NearLimitRoute          `json:"near_limit_route,omitempty"`
 	Gate              *gatecontract.GateResult `json:"gate,omitempty"`
 	Evaluations       []EvaluationReceipt      `json:"evaluations,omitempty"`
 	// ProtectedFiles are run-directory-relative paths mechanically denied

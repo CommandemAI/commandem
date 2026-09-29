@@ -3,10 +3,12 @@ package main
 import (
 	"encoding/json"
 	"fmt"
-	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 )
 
 func TestLoadClaudeRealUsageDropsStaleWindow(t *testing.T) {
@@ -78,6 +80,19 @@ func TestClaudeUsageCacheFollowsNamedProfile(t *testing.T) {
 	}
 	if got := loadClaudeRealUsageForAccount("team"); got == nil || got.FiveHour == nil || got.FiveHour.UsedPercentage != 42 {
 		t.Fatalf("named statusline usage missing: %+v", got)
+	}
+}
+
+func TestClaudeUsageCacheRejectsUnmanagedConfigRoot(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	t.Setenv("CLAUDE_CONFIG_DIR", filepath.Join(t.TempDir(), "unmanaged"))
+	if got := currentClaudeUsageAccount(); got != accountSourceEnv {
+		t.Fatalf("unmanaged root account=%q want %q", got, accountSourceEnv)
+	}
+	in := statusLineInput{RateLimits: json.RawMessage(`{"five_hour":{"used_percentage":42}}`)}
+	cacheClaudeStatusLineUsage(in)
+	if _, err := os.Stat(claudeUsageCachePath()); !os.IsNotExist(err) {
+		t.Fatalf("unmanaged root wrote default cache: %v", err)
 	}
 }
 

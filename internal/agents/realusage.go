@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/claudebin"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
@@ -28,7 +29,7 @@ type RateWindowUsage struct {
 // realUsageCacheVersion mirrors cmd/commandem's claudeUsageCacheVersion. The
 // two writers must agree; a reader tolerates a future version by ignoring
 // unknown keys (the additive-only state contract).
-const realUsageCacheVersion = 1
+const realUsageCacheVersion = 2
 
 // realUsagePath is the cache `commandem statusline` also writes. Shared here
 // as a named helper so the writer and its test can never disagree about which
@@ -54,19 +55,87 @@ func ClaudeRealUsagePath(account string) string {
 // PersistRealUsageForAccount / `commandem statusline` write). ok=false when
 // absent or unreadable; usage telemetry never fails a caller.
 func LoadRealUsage(account string) (windows map[string]RateWindowUsage, capturedAt time.Time, ok bool) {
+	windows, capturedAt, _, ok = loadRealUsagePayload(account)
+	return windows, capturedAt, ok
+}
+
+// LoadBoundRealUsage is the routing-grade reader. Legacy caches remain useful
+// for display, but cannot authorize a Profile route because they do not prove
+// which credential root wrote the shared default file.
+func LoadBoundRealUsage(account string) (windows map[string]RateWindowUsage, capturedAt time.Time, ok bool) {
+	windows, capturedAt, profile, ok := loadRealUsagePayload(account)
+	if !ok || !strings.EqualFold(strings.TrimSpace(profile), normalizedClaudeUsageAccount(account)) {
+		return nil, time.Time{}, false
+	}
+	return windows, capturedAt, true
+}
+
+func loadRealUsagePayload(account string) (windows map[string]RateWindowUsage, capturedAt time.Time, profile string, ok bool) {
 	data, err := os.ReadFile(ClaudeRealUsagePath(account))
 	if err != nil {
-		return nil, time.Time{}, false
+		return nil, time.Time{}, "", false
 	}
 	var payload struct {
 		CapturedAt string                     `json:"captured_at"`
+		Profile    string                     `json:"profile"`
 		RateLimits map[string]RateWindowUsage `json:"rate_limits"`
 	}
 	if err := json.Unmarshal(data, &payload); err != nil || len(payload.RateLimits) == 0 {
-		return nil, time.Time{}, false
+		return nil, time.Time{}, "", false
 	}
 	capturedAt, _ = time.Parse(time.RFC3339, payload.CapturedAt)
-	return payload.RateLimits, capturedAt, true
+	return payload.RateLimits, capturedAt, payload.Profile, true
+}
+
+func normalizedClaudeUsageAccount(account string) string {
+	account = strings.TrimSpace(account)
+	if account == "" {
+		return agentaccount.DefaultName
+	}
+	return account
+}
+
+// ResolveClaudeUsageAccount binds a cache writer to a registered Profile.
+// An empty home is the inherited physical default only when the provider env
+// is also empty. A non-empty unmanaged home is never relabeled as default.
+func ResolveClaudeUsageAccount(account, agentHome string) (string, bool) {
+	account = normalizedClaudeUsageAccount(account)
+	providedHome := strings.TrimSpace(agentHome)
+	if !strings.EqualFold(account, agentaccount.DefaultName) {
+		profile, err := agentaccount.Resolve("claude", account)
+		if err != nil || (providedHome != "" && !sameUsageHome(profile.Home, providedHome)) {
+			return "", false
+		}
+		return profile.Name, true
+	}
+	agentHome = providedHome
+	if agentHome == "" {
+		agentHome = strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR"))
+	}
+	if agentHome == "" {
+		return agentaccount.DefaultName, true
+	}
+	profiles, err := agentaccount.List("claude")
+	if err != nil {
+		return "", false
+	}
+	for _, profile := range profiles {
+		if !strings.EqualFold(profile.Name, agentaccount.DefaultName) && sameUsageHome(profile.Home, agentHome) {
+			return profile.Name, true
+		}
+	}
+	return "", false
+}
+
+func sameUsageHome(a, b string) bool {
+	a, b = filepath.Clean(strings.TrimSpace(a)), filepath.Clean(strings.TrimSpace(b))
+	if resolved, err := filepath.EvalSymlinks(a); err == nil {
+		a = resolved
+	}
+	if resolved, err := filepath.EvalSymlinks(b); err == nil {
+		b = resolved
+	}
+	return a == b
 }
 
 // PersistRealUsage writes the harvested per-window utilization to
@@ -93,6 +162,10 @@ func PersistRealUsageForAccount(windows map[string]RateWindowUsage, account stri
 	if len(windows) == 0 {
 		return
 	}
+	account, bound := ResolveClaudeUsageAccount(account, "")
+	if !bound {
+		return
+	}
 	rl, err := json.Marshal(windows)
 	if err != nil {
 		return
@@ -101,6 +174,7 @@ func PersistRealUsageForAccount(windows map[string]RateWindowUsage, account stri
 		SchemaVersion int             `json:"schema_version"`
 		CapturedAt    string          `json:"captured_at"`
 		Source        string          `json:"source,omitempty"`
+		Profile       string          `json:"profile"`
 		RateLimits    json.RawMessage `json:"rate_limits,omitempty"`
 	}{
 		SchemaVersion: realUsageCacheVersion,
@@ -109,6 +183,7 @@ func PersistRealUsageForAccount(windows map[string]RateWindowUsage, account stri
 		// this empty, so a reader can tell a headless capture from an
 		// interactive one without guessing.
 		Source:     "chat-proxy",
+		Profile:    account,
 		RateLimits: rl,
 	}
 	data, err := json.MarshalIndent(payload, "", "  ")

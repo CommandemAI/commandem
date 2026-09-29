@@ -3,8 +3,14 @@ Limits · golden-fixture
   wait max      2h         (project)
   then          queue      (project)
   notify        false      (project)
+  near limit    prepare    (built-in)
+  signal max    2m         (built-in)
+  destination   <=80% used  (built-in)
+  handback      offer      (built-in; fresh <= 2m)
   failover      account:work -> agent:codex@work  (project)
   seven_day     wait       (project)
-  revision      sha256:52b330c198f8799af7fa09d159415c6db75e662e57e06bd100744935496f001e
+  near five_hour >=90%  (built-in)
+  near seven_day >=95%  (built-in)
+  revision      sha256:2dae73b8de9541273599f0019efb803433d361e0e76bfc3b601555d49536fda3
 
   seven_day window -> wait (project rule) up to 2h; then queue

@@ -757,6 +757,18 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		},
 		Log: func(message string) { fmt.Printf("commandem: autopilot: %s\n", message) },
 	})
+	// Near-limit policy observes only the pure loop's stable boundary: after a
+	// successful unfinished turn and before the next provider request. It
+	// freezes fresh evidence and the declared destination on the run record;
+	// context review/delivery remains Mission 603's separate relay boundary.
+	if rec != nil && agentStore != nil && limitRule.Near.Action != limitpolicy.NearIgnore &&
+		(limitRule.Near.Action == limitpolicy.NearNotify || len(orderedFallbacks) > 0) {
+		hooks.StableBoundary = func(_ autopilot.TurnBoundary) {
+			active, remaining := currentNearLimitRows(turnBinding, orderedFallbacks, failover)
+			stageNearLimitRoute(ctx, limitRule, active, remaining, rec, agentStore,
+				func(message string) { fmt.Printf("commandem: autopilot: %s.\n", message) }, time.Now().UTC())
+		}
+	}
 
 	// --cap (phase 136): mint hard-floor grants via a live human ceremony at
 	// SPAWN, start the per-run broker, and export its socket into the env the
@@ -973,6 +985,10 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: warning: the verify gate PASSED but the run "+
 			"produced no changes -- a vacuous pass (the gate does not assert the deliverable).")
 	}
+	var preparedNearLimit *agents.NearLimitRoute
+	if rec != nil {
+		preparedNearLimit = rec.NearLimitRoute
+	}
 	if rerr := agents.AppendReceipt(agents.Receipt{
 		RunID:           steerRunID(),
 		Role:            string(roles.Worker),
@@ -994,6 +1010,7 @@ func cmdAutopilot(cmd *cobra.Command, args []string) int {
 		LimitAction:       recLimitAction(rec),
 		LimitRuleSource:   recLimitSource(rec, limitRule),
 		LimitRuleRevision: limitRule.Revision,
+		NearLimitRoute:    preparedNearLimit,
 		MCPTools:          agents.MCPToolsForSession(out.SessionID),
 		Evaluations:       append([]agents.EvaluationReceipt(nil), evaluationReceipts...),
 		ProtectedFiles:    append([]string(nil), protectedReceiptPaths...),
