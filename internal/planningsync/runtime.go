@@ -178,7 +178,7 @@ func (r *Runtime) EnqueueOutbound(request EnqueueReviewRequest) (collabsync.Capa
 }
 
 func reviewMatchesPreview(review OutboundReview, preview Preview) error {
-	if review.BindingID != preview.BindingID || review.Source != preview.Source || review.SourceRevision != preview.SourceRevision || review.Operation != preview.Operation || review.PreviewDigest != preview.Digest || review.Audience.Provider != preview.Connection.Provider || review.Audience.Account != preview.Connection.Account || review.Audience.Profile != preview.Connection.Profile || review.Audience.RemoteContainer != preview.RemoteContainer || review.Direction != preview.Direction || review.Authority != preview.Authority || review.MappingVersion != preview.MappingVersion || review.CapabilityEvidence != preview.CapabilityEvidence || review.PrivateResources != preview.PrivateResources {
+	if review.BindingID != preview.BindingID || review.Source != preview.Source || review.SourceRevision != preview.SourceRevision || review.Operation != preview.Operation || !sameRemoteObject(review.RemoteObject, preview.RemoteObject) || review.PreviewDigest != preview.Digest || review.Audience.Provider != preview.Connection.Provider || review.Audience.Account != preview.Connection.Account || review.Audience.Profile != preview.Connection.Profile || review.Audience.RemoteContainer != preview.RemoteContainer || review.Direction != preview.Direction || review.Authority != preview.Authority || review.MappingVersion != preview.MappingVersion || review.CapabilityEvidence != preview.CapabilityEvidence || review.PrivateResources != preview.PrivateResources {
 		return errors.New("outbound review identity does not match the planning preview")
 	}
 	if !sameFieldWrites(review.Writes, preview.Writes) {
@@ -188,6 +188,13 @@ func reviewMatchesPreview(review OutboundReview, preview Preview) error {
 		return errors.New("outbound review relation writes do not match the planning preview")
 	}
 	return nil
+}
+
+func sameRemoteObject(left, right *RemoteObjectRef) bool {
+	if left == nil || right == nil {
+		return left == nil && right == nil
+	}
+	return *left == *right
 }
 
 func sameFieldWrites(left, right []FieldWrite) bool {
@@ -231,7 +238,11 @@ func (r *Runtime) Snapshot() (SurfaceSnapshot, error) {
 		if err := json.Unmarshal(stored.Contract, &binding); err != nil {
 			return SurfaceSnapshot{}, fmt.Errorf("decode durable planning binding %q: %w", stored.ID, err)
 		}
-		snapshot.Bindings = append(snapshot.Bindings, BindingRecord{Binding: binding, Enabled: true})
+		record := BindingRecord{Binding: binding, Enabled: true}
+		if binding.RemoteObject != nil {
+			record.RemoteID = binding.RemoteObject.RemoteID
+		}
+		snapshot.Bindings = append(snapshot.Bindings, record)
 	}
 	for _, stored := range state.CapabilityOutbox {
 		if stored.Capability != RuntimeCapability {
@@ -251,7 +262,7 @@ func (r *Runtime) Snapshot() (SurfaceSnapshot, error) {
 			status = OperationFailed
 		}
 		source := envelope.Preview.Source
-		snapshot.Operations = append(snapshot.Operations, OperationDraft{SchemaVersion: SurfaceSchemaVersion, Action: SurfaceApply, Status: status, BindingID: stored.BindingID, Connection: envelope.Preview.Connection, Source: &source, SourceRevision: envelope.Preview.SourceRevision, PreviewDigest: stored.PreviewDigest, RemoteContainer: envelope.Preview.RemoteContainer, MappingVersion: envelope.Preview.MappingVersion})
+		snapshot.Operations = append(snapshot.Operations, OperationDraft{SchemaVersion: SurfaceSchemaVersion, Action: SurfaceApply, Status: status, BindingID: stored.BindingID, Connection: envelope.Preview.Connection, Source: &source, SourceRevision: envelope.Preview.SourceRevision, PreviewDigest: stored.PreviewDigest, RemoteContainer: envelope.Preview.RemoteContainer, RemoteObject: cloneRemoteObject(envelope.Preview.RemoteObject), MappingVersion: envelope.Preview.MappingVersion})
 	}
 	health, err := r.Operations.CapabilityHealth(RuntimeCapability)
 	if err != nil {
