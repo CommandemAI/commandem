@@ -93,6 +93,13 @@ func TestThreadCountsAreContentFreeDeterministicAndExcludeTombstones(t *testing.
 	if bytes.Contains(encoded, []byte("sensitive")) || bytes.Contains(encoded, []byte("kept")) {
 		t.Fatalf("count projection leaked bodies: %s", encoded)
 	}
+	all, _, err := store.ThreadCountsAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(all) != 3 || all[0].Target.ProjectID != "Demo" || all[2].Target.ProjectID != "Other" {
+		t.Fatalf("fleet counts are not deterministic by project and target: %+v", all)
+	}
 }
 
 func TestProjectThreadIsNotAnActivityEventAlias(t *testing.T) {

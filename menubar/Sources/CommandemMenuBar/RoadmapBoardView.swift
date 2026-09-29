@@ -104,13 +104,18 @@ struct RoadmapBoardView: View {
         return cards.first { $0.id == selectedCardID }
     }
     private func commentTarget(_ card: CommandemRoadmapBoard.Mission) -> LocalCommentTarget? {
-        guard let id = card.missionID else { return nil }
-        return LocalCommentTarget(kind: .mission, project: card.project, objectID: id,
-                                  title: card.title)
+        .mission(card)
     }
     private func commentCount(_ card: CommandemRoadmapBoard.Mission) -> Int {
         guard let target = commentTarget(card) else { return 0 }
         return localCommentCounts[card.project]?[target] ?? 0
+    }
+    private func commentTarget(_ hit: CommandemRoadmapBoard.SearchHit) -> LocalCommentTarget? {
+        .searchHit(hit)
+    }
+    private func commentCount(_ hit: CommandemRoadmapBoard.SearchHit) -> Int {
+        guard let target = commentTarget(hit) else { return 0 }
+        return localCommentCounts[hit.project]?[target] ?? 0
     }
     private var searchHits: [CommandemRoadmapBoard.SearchHit] {
         CommandemRoadmapBoard.search(cards: cards, campaigns: campaigns, query: searchText)
@@ -509,32 +514,41 @@ struct RoadmapBoardView: View {
                         // bounded-scroller: at most eight compact search results
                         VStack(alignment: .leading, spacing: 1) {
                             ForEach(Array(visible.enumerated()), id: \.element.id) { idx, hit in
-                            Button { open(hit) } label: {
-                                HStack(spacing: Space.sm) {
-                                    Image(systemName: hit.kind == .mission ? "checklist" : "flag.checkered")
-                                        .foregroundStyle(statusColor(hit.status))
-                                        .frame(width: 15)
-                                    Text(hit.project).font(.caption).foregroundStyle(.secondary)
-                                        .frame(width: 130, alignment: .leading)
-                                        .lineLimit(1)
-                                    Text(hit.address).font(.caption.monospacedDigit())
-                                        .foregroundStyle(.tertiary).frame(width: 36, alignment: .leading)
-                                    Text(hit.title).font(.callout).lineLimit(1)
-                                    Spacer()
-                                    Image(systemName: "arrow.right").font(.caption2)
-                                        .foregroundStyle(.tertiary)
+                                HStack(spacing: Space.xs) {
+                                    Button { open(hit) } label: {
+                                        HStack(spacing: Space.sm) {
+                                            Image(systemName: hit.kind == .mission ? "checklist" : "flag.checkered")
+                                                .foregroundStyle(statusColor(hit.status))
+                                                .frame(width: 15)
+                                            Text(hit.project).font(.caption).foregroundStyle(.secondary)
+                                                .frame(width: 130, alignment: .leading)
+                                                .lineLimit(1)
+                                            Text(hit.address).font(.caption.monospacedDigit())
+                                                .foregroundStyle(.tertiary)
+                                                .frame(width: 36, alignment: .leading)
+                                            Text(hit.title).font(.callout).lineLimit(1)
+                                            Spacer()
+                                            Image(systemName: "arrow.right").font(.caption2)
+                                                .foregroundStyle(.tertiary)
+                                        }
+                                        .contentShape(Rectangle())
+                                        .padding(.horizontal, Space.sm)
+                                        .padding(.vertical, 5)
+                                        .background(idx == searchSelection
+                                            ? Color.accentColor.opacity(0.14) : Color.clear)
+                                        .cornerRadius(Radius.sm)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .onHover { inside in if inside { searchSelection = idx } }
+                                    .accessibilityLabel("Open \(hit.project) \(hit.address), \(hit.title)")
+                                    .id(hit.id)
+                                    if commentTarget(hit) != nil {
+                                        LocalCommentButton(count: commentCount(hit), targetLabel: hit.title) {
+                                            localCommentTarget = commentTarget(hit)
+                                        }
+                                        .padding(.trailing, Space.xs)
+                                    }
                                 }
-                                .contentShape(Rectangle())
-                                .padding(.horizontal, Space.sm)
-                                .padding(.vertical, 5)
-                                .background(idx == searchSelection
-                                    ? Color.accentColor.opacity(0.14) : Color.clear)
-                                .cornerRadius(Radius.sm)
-                            }
-                            .buttonStyle(.plain)
-                            .onHover { inside in if inside { searchSelection = idx } }
-                            .accessibilityLabel("Open \(hit.project) \(hit.address), \(hit.title)")
-                            .id(hit.id)
                             }
                         }
                     }
@@ -1273,10 +1287,13 @@ struct RoadmapBoardView: View {
         for card in loaded {
             if let t = byProject[card.project]?[card.index] { next[card.id] = t }
         }
+        let loadedCampaigns = plan?.campaigns ?? fallback?.campaigns ?? []
         // One content-free count read per visible project, not one subprocess
-        // per card. A failed project retains its last successful badges while
-        // the Plan snapshot remains usable.
-        let commentProjects = Set(loaded.map(\.project))
+        // per card. Include Campaign-only projects so Plan search never loses
+        // their badges. A failed project retains its last successful badges
+        // while the Plan snapshot remains usable.
+        let commentProjects = CommandemRoadmapBoard.commentProjects(
+            missions: loaded, campaigns: loadedCampaigns)
         var nextCommentCounts = localCommentCounts.filter { commentProjects.contains($0.key) }
         await withTaskGroup(of: (String, LocalCommentCountIndex?).self) { group in
             for project in commentProjects {
@@ -1297,7 +1314,6 @@ struct RoadmapBoardView: View {
         if loaded != canonicalCards { canonicalCards = loaded }
         let displayed = scenarioEnabled ? scenario.projecting(loaded) : loaded
         if displayed != cards { cards = displayed; recomputeColumns() }
-        let loadedCampaigns = plan?.campaigns ?? fallback?.campaigns ?? []
         if loadedCampaigns != campaigns { campaigns = loadedCampaigns }
         let nextCommitted = Set((plan?.committed ?? []).filter { $0.missing != true }.map(\.ref))
         if committedRefs != nextCommitted { committedRefs = nextCommitted; recomputeColumns() }

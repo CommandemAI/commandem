@@ -109,6 +109,23 @@ func (s *NativeStore) ThreadCounts(projectID string) ([]ThreadCount, LoadReport,
 	if projectID == "" {
 		return nil, LoadReport{}, fmt.Errorf("project id is required")
 	}
+	all, recovery, err := s.ThreadCountsAll()
+	if err != nil {
+		return nil, recovery, err
+	}
+	result := all[:0]
+	for _, count := range all {
+		if count.Target.ProjectID == projectID {
+			result = append(result, count)
+		}
+	}
+	return result, recovery, nil
+}
+
+// ThreadCountsAll returns one content-free projection for the whole native
+// collaboration store. Cross-project surfaces use it to avoid one store load
+// per project while retaining the exact stable target identities.
+func (s *NativeStore) ThreadCountsAll() ([]ThreadCount, LoadReport, error) {
 	state, recovery, err := s.Load()
 	if err != nil {
 		return nil, recovery, err
@@ -116,9 +133,6 @@ func (s *NativeStore) ThreadCounts(projectID string) ([]ThreadCount, LoadReport,
 	counts := make(map[string]int)
 	targets := make(map[string]TargetRef)
 	for _, thread := range state.Threads {
-		if thread.Target.ProjectID != projectID {
-			continue
-		}
 		if err := ValidateStableTargetIdentity(thread.Target); err != nil {
 			return nil, recovery, fmt.Errorf("thread %q: %w", thread.ID, err)
 		}
@@ -137,6 +151,9 @@ func (s *NativeStore) ThreadCounts(projectID string) ([]ThreadCount, LoadReport,
 		result = append(result, ThreadCount{Target: target, Count: counts[threadID]})
 	}
 	sort.Slice(result, func(i, j int) bool {
+		if result[i].Target.ProjectID != result[j].Target.ProjectID {
+			return result[i].Target.ProjectID < result[j].Target.ProjectID
+		}
 		if result[i].Target.Kind != result[j].Target.Kind {
 			return result[i].Target.Kind < result[j].Target.Kind
 		}

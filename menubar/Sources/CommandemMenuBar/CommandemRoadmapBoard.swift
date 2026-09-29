@@ -31,9 +31,10 @@ enum CommandemRoadmapBoard {
         var gateID: String? = nil
         var gateReadiness: String? = nil
         // Newest mission-thread comment (additive, mission 289): feeds the home
-        // "Recent notes" strip. Optional so an older CLI decodes fine.
+        // "Recent roadmap history" strip. Optional so an older CLI decodes fine.
         var lastComment: String? = nil
         var lastCommentAt: String? = nil
+        var localCommentCount: Int? = nil
 
         var id: String { "\(project)\t\(missionID ?? String(index))" }
         var ref: String { missionID.map { "\(project)@\($0)" } ?? "\(project)#\(index)" }
@@ -53,12 +54,14 @@ enum CommandemRoadmapBoard {
             case gateReadiness = "gate_readiness"
             case lastComment = "last_comment"
             case lastCommentAt = "last_comment_at"
+            case localCommentCount = "local_comment_count"
         }
     }
 
     struct Campaign: Decodable, Identifiable, Hashable {
         let project: String
         let workingDir: String
+        var campaignID: String? = nil
         let index: Int
         let title: String
         let status: String
@@ -66,14 +69,17 @@ enum CommandemRoadmapBoard {
         let due: String?
         let missionsDone: Int?
         let missionsTotal: Int?
+        var localCommentCount: Int = 0
 
-        var id: String { "\(project)\tcampaign\t\(index)" }
+        var id: String { "\(project)\tcampaign\t\(campaignID ?? String(index))" }
 
-        init(project: String, workingDir: String, index: Int, title: String,
+        init(project: String, workingDir: String, campaignID: String? = nil,
+             index: Int, title: String,
              status: String, why: String?, due: String?, missionsDone: Int?,
-             missionsTotal: Int?) {
+             missionsTotal: Int?, localCommentCount: Int = 0) {
             self.project = project
             self.workingDir = workingDir
+            self.campaignID = campaignID
             self.index = index
             self.title = title
             self.status = status
@@ -81,21 +87,25 @@ enum CommandemRoadmapBoard {
             self.due = due
             self.missionsDone = missionsDone
             self.missionsTotal = missionsTotal
+            self.localCommentCount = localCommentCount
         }
 
         enum CodingKeys: String, CodingKey {
             case project, index, title, status, why, due
+            case campaignID = "id"
             case workingDir = "working_dir"
             case missionsDone = "missions_done"
             case missionsTotal = "missions_total"
             case legacyMissionsDone = "phases_done"
             case legacyMissionsTotal = "phases_total"
+            case localCommentCount = "local_comment_count"
         }
 
         init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             project = try c.decode(String.self, forKey: .project)
             workingDir = try c.decode(String.self, forKey: .workingDir)
+            campaignID = try c.decodeIfPresent(String.self, forKey: .campaignID)
             index = try c.decode(Int.self, forKey: .index)
             title = try c.decode(String.self, forKey: .title)
             status = try c.decode(String.self, forKey: .status)
@@ -105,6 +115,7 @@ enum CommandemRoadmapBoard {
                 ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsDone)
             missionsTotal = try c.decodeIfPresent(Int.self, forKey: .missionsTotal)
                 ?? c.decodeIfPresent(Int.self, forKey: .legacyMissionsTotal)
+            localCommentCount = try c.decodeIfPresent(Int.self, forKey: .localCommentCount) ?? 0
         }
     }
 
@@ -328,8 +339,11 @@ enum CommandemRoadmapBoard {
         let status: String
         let detail: String?
         var missionID: String? = nil
+        var campaignID: String? = nil
 
-        var id: String { "\(project)\t\(kind.rawValue)\t\(missionID ?? String(index))" }
+        var id: String {
+            "\(project)\t\(kind.rawValue)\t\(missionID ?? campaignID ?? String(index))"
+        }
         var address: String { kind == .mission ? "#\(index)" : "C\(index)" }
         var roadmapRef: TranscriptDoc.RoadmapRef {
             kind == .mission
@@ -465,7 +479,8 @@ enum CommandemRoadmapBoard {
         }
         hits += campaigns.map {
             SearchHit(kind: .campaign, project: $0.project, index: $0.index,
-                      title: $0.title, status: $0.status, detail: $0.why)
+                      title: $0.title, status: $0.status, detail: $0.why,
+                      campaignID: $0.campaignID)
         }
         func matches(_ hit: SearchHit) -> Bool {
             let haystack = [
@@ -495,6 +510,10 @@ enum CommandemRoadmapBoard {
             if $0.kind != $1.kind { return $0.kind == .campaign }
             return $0.index > $1.index
         }
+    }
+
+    static func commentProjects(missions: [Mission], campaigns: [Campaign]) -> Set<String> {
+        Set(missions.map(\.project)).union(campaigns.map(\.project))
     }
 
     static func loadSnapshotIfAvailable(commandemPath: String?) async -> Snapshot? {
@@ -548,7 +567,8 @@ enum CommandemRoadmapBoard {
                            plannedEnd: mission.plannedEnd, dependsOn: mission.dependsOn,
                            dependencyIssues: mission.dependencyIssues,
                            lastComment: mission.lastComment,
-                           lastCommentAt: mission.lastCommentAt)
+                           lastCommentAt: mission.lastCommentAt,
+                           localCommentCount: mission.localCommentCount)
         }
     }
 
