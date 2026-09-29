@@ -74,6 +74,9 @@ func TestProjectMissionIsDeterministicAndJSONRoundTrips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(raw), `"tasks":[]`) || !strings.Contains(string(raw), `"omissions":[]`) {
+		t.Fatalf("projection arrays are not explicit empty lists: %s", raw)
+	}
 	var decoded MissionProjection
 	if err := json.Unmarshal(raw, &decoded); err != nil {
 		t.Fatal(err)
@@ -108,7 +111,7 @@ func TestProjectMissionRevisionBindsDeferredTaskContent(t *testing.T) {
 	}
 }
 
-func TestProjectMissionDistinguishesTaskIdentityFromTaskMapping(t *testing.T) {
+func TestProjectMissionProjectsIdentifiedTasksAndOmitsOnlyLegacyIdentity(t *testing.T) {
 	mission := registry.Mission{
 		Id: "m-1234abcd", Title: "Stable", Status: "next",
 		Tasks: []registry.MissionTask{{Id: "t-11111111", Title: "Ready"}, {Title: "Legacy"}},
@@ -117,8 +120,80 @@ func TestProjectMissionDistinguishesTaskIdentityFromTaskMapping(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(projection.Omissions) != 2 || projection.Omissions[0].Kind != OmissionTaskIdentity || projection.Omissions[0].Count != 1 || projection.Omissions[1].Kind != OmissionTaskMapping || projection.Omissions[1].Count != 1 {
+	if len(projection.Omissions) != 1 || projection.Omissions[0].Kind != OmissionTaskIdentity || projection.Omissions[0].Count != 1 {
 		t.Fatalf("task omissions = %+v", projection.Omissions)
+	}
+	if len(projection.Tasks) != 1 || projection.Tasks[0].Ref.ID != "t-11111111" {
+		t.Fatalf("identified task sources = %+v", projection.Tasks)
+	}
+}
+
+func TestIdentifiedTasksProjectThroughReviewedManagedBlockOrChildObject(t *testing.T) {
+	mission := registry.Mission{
+		Id: "m-1234abcd", Title: "Stable", Status: "next",
+		Tasks: []registry.MissionTask{
+			{Id: "t-11111111", Title: "Review mapping"},
+			{Id: "t-22222222", Title: "Preserve state", State: registry.TaskStateAsk},
+		},
+	}
+	projection, err := ProjectMission("Commandem", mission, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projection.Tasks) != 2 || len(projection.Omissions) != 0 {
+		t.Fatalf("projected tasks=%+v omissions=%+v", projection.Tasks, projection.Omissions)
+	}
+	first := projection.Tasks[0]
+	if first.Parent == nil || first.Parent.ID != mission.Id || first.Fields[planningsync.FieldTitle] != mission.Tasks[0].Title || first.Fields[planningsync.FieldStatus] != registry.TaskStatePending || first.Fields[planningsync.FieldOrder] != "1" || !strings.HasPrefix(first.Revision, "sha256:") {
+		t.Fatalf("first task source = %+v", first)
+	}
+	if projection.Tasks[1].Fields[planningsync.FieldStatus] != registry.TaskStateAsk || projection.Tasks[1].Fields[planningsync.FieldOrder] != "2" {
+		t.Fatalf("second task source = %+v", projection.Tasks[1])
+	}
+
+	managedBinding, managedCaps := taskProjectionFixture(planningsync.ProjectionManagedBlock)
+	managed, err := planningsync.PreviewProjection(first, managedBinding, managedCaps, planningsync.OperationUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if managed.ProjectionMode != planningsync.ProjectionManagedBlock || managed.Container == nil || managed.Container.ID != mission.Id || managed.ContainerField != "body" || len(managed.Writes) != 3 || managed.Blocked {
+		t.Fatalf("managed-block review = %+v", managed)
+	}
+
+	childBinding, childCaps := taskProjectionFixture(planningsync.ProjectionObject)
+	child, err := planningsync.PreviewProjection(first, childBinding, childCaps, planningsync.OperationUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if child.ProjectionMode != planningsync.ProjectionObject || child.Container != nil || child.ContainerField != "" || len(child.Writes) != 4 || child.Blocked {
+		t.Fatalf("child-object review = %+v", child)
+	}
+	foundParent := false
+	for _, write := range child.Writes {
+		if write.LocalField == planningsync.FieldParent && write.Value == mission.Id {
+			foundParent = true
+		}
+	}
+	if !foundParent {
+		t.Fatalf("child parent write = %+v", child.Writes)
+	}
+	if child.Digest == managed.Digest {
+		t.Fatal("managed-block and child-object choices shared an approval digest")
+	}
+
+	changed := mission
+	changed.Tasks = append([]registry.MissionTask(nil), mission.Tasks...)
+	changed.Tasks[0].Done = true
+	changedProjection, err := ProjectMission("Commandem", changed, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changedPreview, err := planningsync.PreviewProjection(changedProjection.Tasks[0], managedBinding, managedCaps, planningsync.OperationUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if changedPreview.SourceRevision == managed.SourceRevision || changedPreview.Digest == managed.Digest {
+		t.Fatal("task state change did not stale its reviewed projection")
 	}
 }
 
@@ -180,4 +255,40 @@ func completeCapabilities() planningsync.Capabilities {
 			PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported},
 		},
 	}}
+}
+
+func taskProjectionFixture(mode planningsync.ProjectionMode) (planningsync.Binding, planningsync.Capabilities) {
+	containerField := ""
+	remoteKind := "sub_issue"
+	fields := map[planningsync.Field]string{
+		planningsync.FieldTitle: "title", planningsync.FieldStatus: "state", planningsync.FieldOrder: "position",
+	}
+	writable := []string{"title", "state", "position", "parent_issue"}
+	supportsParent := true
+	if mode == planningsync.ProjectionManagedBlock {
+		containerField = "body"
+		remoteKind = "issue"
+		fields = map[planningsync.Field]string{
+			planningsync.FieldTitle: "checklist_label", planningsync.FieldStatus: "checked", planningsync.FieldOrder: "checklist_order",
+		}
+		writable = []string{"body", "checklist_label", "checked", "checklist_order"}
+		supportsParent = false
+	} else {
+		fields[planningsync.FieldParent] = "parent_issue"
+	}
+	binding := planningsync.Binding{
+		ID: "github-task-review", Connection: planningsync.ConnectionRef{Provider: "github", Account: "account", Profile: "profile"},
+		LocalProject: "Commandem", RemoteContainer: "owner/repo", Direction: planningsync.DirectionBidirectional,
+		Authority: planningsync.AuthorityLocalPrimary,
+		Mapping: planningsync.MappingProfile{Version: "github-task-v1", Kinds: map[planningsync.ObjectKind]planningsync.KindMapping{
+			planningsync.KindTask: {RemoteKind: remoteKind, ProjectionMode: mode, ContainerField: containerField, Fields: fields},
+		}},
+	}
+	caps := planningsync.Capabilities{Provider: "github", EvidenceRevision: "reviewed-fixture", Kinds: map[planningsync.ObjectKind]planningsync.KindCapability{
+		planningsync.KindTask: {
+			RemoteKinds: []string{remoteKind}, ProjectionModes: []planningsync.ProjectionMode{mode}, Operations: []planningsync.Operation{planningsync.OperationUpdate},
+			WritableFields: writable, SupportsParent: supportsParent, PrivateResources: collabsync.Capability{Support: collabsync.SupportSupported},
+		},
+	}}
+	return binding, caps
 }

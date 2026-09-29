@@ -613,10 +613,53 @@ was run on Commandem: the live 618-task roadmap remains unchanged until an owner
 reviews and applies that separate repository diff.
 
 Confidence: high for local identity assignment and compatibility fixtures.
-Task 3 remains open for projecting identified tasks through a reviewed
-managed-block/child-object mapping, surfacing migrated remote object identity in
-the common review, and consuming the source through a live write-capable GitHub
-adapter.
+Task 3 remains open for surfacing migrated remote object identity in the common
+review and consuming the source through a live write-capable GitHub adapter.
+
+#### Task 3 reviewed Task projection
+
+Trigger: durable `t-xxxxxxxx` identities existed, but `ProjectMission` still
+reported every identified task as a `task_mapping` omission. A caller therefore
+could not present the task through the same reviewed `PreviewProjection` used by
+Missions, even when a saved mapping and evidence-bound capability descriptor
+had already selected an issue-body checklist or child object.
+
+Evidence and mechanism: the common contract already modeled both shapes.
+`managed_block` binds the parent Mission and exact container field into its
+approval digest; an `object` mapping projects the parent as an ordinary reviewed
+field when the provider advertises child support. The missing data was the
+immutable Task source: durable Task ref, Mission parent, title, effective
+pending/done/ask/skip state, authored order, and a revision that changes with
+any of those values. Keeping that data only inside the Mission revision made a
+Task mapping impossible to review or approve independently.
+
+Change: the roadmap source projection now emits an ordered, non-null `tasks`
+array containing one canonical `PlanningObject` for each identified task.
+Legacy tasks without ids remain content-free `task_identity` omissions and are
+never assigned an identity during projection. Each Task uses its stored durable
+id, its durable Mission parent, title, effective state, one-based authored
+order, and its own canonical revision. The common planner can then review the
+same source through a saved `managed_block` mapping targeting an issue body or
+through an `object` mapping whose reviewed parent field creates a child object.
+The representation, container, container field, writes, source revision,
+account/Profile, and capability evidence remain covered by the existing
+approval digest.
+
+Effect and evidence: focused tests prove mixed legacy/identified roadmaps emit
+only the real identity omission; identified task sources survive JSON shape,
+retain Mission parent and order, and represent ask/done state honestly. A
+GitHub-shaped managed-block fixture produces three reviewed writes inside the
+Mission issue body, while a child-object fixture produces a reviewed parent
+write. Their approval digests differ, and changing task state changes both the
+source revision and digest. This slice makes no provider request, advertises no
+GitHub write capability, and does not migrate Commandem's live roadmap.
+
+Confidence: high for the pure Task source and representation review because it
+reuses the already conformance-tested common projection contract. Task 3
+remains partial: the migrated per-Mission Issue identity still needs to appear
+in the common review, GitHub needs write-scoped capability evidence and a live
+private-repository round trip, and the bespoke checklist reconciler remains the
+only executable remote path until those gates pass.
 
 Campaign mapping is an explicit choice among Local only, one discovered
 Milestone, or one discovered linked Project. The choice binds the Campaign id,
