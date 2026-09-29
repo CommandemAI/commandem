@@ -351,7 +351,10 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 			"to_model": transition.ToModel, "reason": transition.Reason, "relay_id": transition.RelayID,
 			"source_session_id": transition.SourceSessionID, "destination_session_id": transition.DestinationSessionID,
 			"context_policy": transition.ContextPolicy, "context_state": transition.ContextState,
-			"context_reason": transition.ContextReason, "handback_after": transition.HandbackAfter,
+			"context_reason": transition.ContextReason, "transition_id": transition.TransitionID,
+			"plan_revision": transition.PlanRevision, "preview_revision": transition.PreviewRevision,
+			"payload_revision": transition.PayloadRevision, "manifest_id": transition.ManifestID,
+			"handback_after": transition.HandbackAfter,
 			"handback_state": transition.HandbackState}
 		summary := "identity failover " + transition.FromAgent + "/" + transition.FromAccount + " -> " + transition.ToAgent + "/" + transition.ToAccount
 		if transition.ContextState == "not_transferred" {
