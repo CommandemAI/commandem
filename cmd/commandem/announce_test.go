@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Scarcrux/commandem/internal/announce"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -179,5 +180,44 @@ func TestAnnounceAgentAddressing(t *testing.T) {
 
 	if code, _ := execVerb(t, "announce", "repoA", "self", "--to", "claude", "--json"); code != 2 {
 		t.Fatalf("addressing the sender itself: exit %d, want 2", code)
+	}
+}
+
+func TestAnnounceHistoryShowsDurableOutcomeWithoutMessage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	r := announce.Receipt{
+		ID: "announce-1", Project: "repoA", Outcome: announce.OutcomeSkipped,
+		StagedAt: time.Unix(1000, 0).UTC(), ResolvedAt: time.Unix(1001, 0).UTC(),
+		To: "claude", From: "codex", Reason: announce.ReasonNoMatchingLiveLane,
+	}
+	if err := announce.WriteReceipt(r); err != nil {
+		t.Fatal(err)
+	}
+	code, out := execVerb(t, "announce", "--history", "--json")
+	if code != 0 {
+		t.Fatalf("history exit %d\n%s", code, out)
+	}
+	var envelope struct {
+		SchemaVersion int                `json:"schema_version"`
+		Receipts      []announce.Receipt `json:"receipts"`
+	}
+	if err := json.Unmarshal([]byte(out), &envelope); err != nil {
+		t.Fatalf("history json: %v\n%s", err, out)
+	}
+	if envelope.SchemaVersion != announce.ReceiptSchemaVersion || len(envelope.Receipts) != 1 {
+		t.Fatalf("history envelope = %+v", envelope)
+	}
+	if envelope.Receipts[0].Outcome != announce.OutcomeSkipped || envelope.Receipts[0].To != "claude" {
+		t.Fatalf("receipt = %+v", envelope.Receipts[0])
+	}
+	if strings.Contains(out, "status?") || strings.Contains(out, `"message"`) || strings.Contains(out, `"options"`) {
+		t.Fatalf("history leaked message-shaped content: %s", out)
+	}
+}
+
+func TestAnnounceHistoryTakesNoProjectOrMessage(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	if code, _ := execVerb(t, "announce", "repoA", "--history"); code != 2 {
+		t.Fatalf("history with positional arg exit = %d, want 2", code)
 	}
 }

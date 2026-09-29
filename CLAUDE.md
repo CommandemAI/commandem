@@ -662,8 +662,13 @@ section above or in `commandem <verb> -h`.
   "<msg>"` STAGES the note to the cross-process `internal/announce` store;
   the menubar app's watcher drains it and delivers "[operator] <msg>" into
   each LIVE session as the next turn (the documented-safe mid-turn stdin
-  write-through), tees a non-live project's note into `pendingDraft` with
-  `--draft` else skips it. Each live delivery SPENDS A TURN, so it confirms
+  write-through), saves a non-live project's note as a visible pending card
+  with `--draft`, else skips it. Staging prints a correlation ID, not a
+  delivery claim; the watcher writes a content-free durable outcome receipt
+  (`delivered|drafted|skipped|expired`) and `announce --history [-n] [--json]`
+  inspects it. Addressed notes generate reply commands with `--draft`, so a
+  reply sends when its target lane is live and becomes a visible pending card
+  when that lane is not live. Each live delivery SPENDS A TURN, so it confirms
   once (targeted-count upper bound, since the app resolves live-vs-non-live)
   unless `--yes`; `--json`/`--dry-run` machine/preview. Refused for
   plugin/unattended-agent invocations (it steers live human sessions) and

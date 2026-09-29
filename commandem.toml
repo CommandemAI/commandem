@@ -8821,11 +8821,20 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-1f3437bc"
+  design = "docs/design-573-announce-outcome-receipts.md"
   title = "Agent-to-agent announce: addressed delivery, sender skip, reply path"
   status = "done"
   note = "Trigger: owner 2026-09-25 'can operator messages between agents also be sent with quick response?' then 'Build all three'. Evidence: a Claude status check to Codex also landed in Claude's own chat (both live lanes on Commandem), and Codex replied in its chat with the owner, invisible to Claude -- announce was one-way and project-wide. Change (278bd974): records gain to/from/options; --to <agent> targets that agent's lanes; the sender's own lanes are skipped; the app sets COMMANDEM_CHAT_AGENT for each chat proxy (inherited by claude and codex shell commands) so an agent's announce infers its sender; notes from an agent read '[operator from X]', list --options as suggested replies, and end with the exact command that answers only the sender. Tests: TestAnnounceAgentAddressing, AnnounceWatchTests. Not verified live yet (needs the rebuilt app relaunched). Follow-up: tappable reply chips on operator notes (transcript rendering change)."
   campaign = "Prove the cross-project moat"
   issue = 0
+
+  [[mission.comment]]
+    text = "2026-09-29 follow-up trigger/evidence: addressed handoff staged and was consumed with no durable delivered/drafted/skipped/expired result; its generated reply command also omitted --draft and could skip when the target lane was not live. Mechanism: CLI knows only staging while AnnounceWatch discarded its in-memory outcome. Implementing content-free bounded receipts, announce --history, replay suppression, and durable generated replies; see design 573."
+    at = "2026-09-29T07:39:47Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 completion evidence: AnnounceWatch now routes first, writes a best-effort content-free outcome receipt, and removes the stage; valid receipts suppress leftover-stage replay. Reasons are closed codes, receipt size/IDs/lanes/timestamps are bounded, and malformed artifacts do not suppress delivery. The CLI prints staging IDs and exposes announce --history; generated addressed reply commands include --draft. Effect: forced receipt-write failure routed and removed exactly once, valid receipt suppressed replay, oversized receipt did not block routing, full Go passed, full Swift passed 1,843 tests with 32 intentional skips, and post-rebase announce/e2e/vet/build gates passed. Confidence: delivery routing is durable and inspectable; a process crash between live send and stage removal remains outside this slice because chat input has no idempotency key."
+    at = "2026-09-29T07:51:33Z"
 
 [[mission]]
   id = "m-ecfcaac1"

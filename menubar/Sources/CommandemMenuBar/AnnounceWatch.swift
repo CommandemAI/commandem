@@ -16,21 +16,25 @@ import Foundation
 //   - non-live + --draft -> teed into the project's pendingDraft (picked up
 //     next time its chat opens), reusing the same hand-off the roadmap /
 //     Discover "work on it in chat" buttons use.
-//   - non-live, no --draft -> dropped (the CLI already disclosed the skip).
+//   - non-live, no --draft -> skipped.
 //
-// Each record is delivered ONCE, then the file is removed (idempotent, the
-// approvals-registry pattern). Off-main by construction (the freeze doctrine,
+// After routing, the watcher writes a content-free durable outcome receipt and
+// removes the stage. Receipt failure is logged but cannot block delivery or
+// retain a stage that would replay. A valid receipt also suppresses delivery
+// if a prior successful tick left its stage behind. Off-main by construction,
 // ProgressWatch's pattern): the directory read + JSON decode + file unlink run
 // on a background Task, and only the delivery hops to the (MainActor)
 // ChatRegistry -- so the poll never touches the render path, not even a stat.
 enum AnnounceWatch {
     private static var task: Task<Void, Never>?
 
+    nonisolated(unsafe) static var dirOverride: URL?
+
     // Test seam: capture delivery outcomes instead of relying on live chats.
     @MainActor static var sink: ((String) -> Void)?
 
     static var dir: URL {
-        ThemeStore.supportDir.appendingPathComponent("announce", isDirectory: true)
+        dirOverride ?? ThemeStore.supportDir.appendingPathComponent("announce", isDirectory: true)
     }
 
     // A note staged while the app was DOWN must not fire much later as a
@@ -68,8 +72,25 @@ enum AnnounceWatch {
                   !rec.id.isEmpty else {
                 continue
             }
-            await MainActor.run { deliver(rec) }
-            try? fm.removeItem(at: url) // delivered once
+            // A receipt from a prior tick means the outcome is already
+            // durable. A leftover staging file can be removed without
+            // replaying the note.
+            if AnnounceReceiptStore.hasValidReceipt(id: rec.id) {
+                try? fm.removeItem(at: url)
+                continue
+            }
+            let resolution = await MainActor.run { deliverResolved(rec) }
+            // Receipt persistence is intentionally best-effort and happens
+            // AFTER routing. A full/read-only disk must never block a live
+            // operator note or turn it into a duplicate retry.
+            do {
+                try AnnounceReceiptStore.write(
+                    AnnounceReceiptStore.receipt(for: rec, resolution: resolution))
+            } catch {
+                NSLog("commandem-announce: outcome receipt failed for %@: %@",
+                      rec.id, error.localizedDescription)
+            }
+            try? fm.removeItem(at: url) // routed once, including skip/expiry
         }
     }
 
@@ -90,7 +111,7 @@ enum AnnounceWatch {
             text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
         }
         if !from.isEmpty {
-            text += "\n\n(To reply to \(from) only: commandem announce \(rec.project) --to \(from) --yes \"<your reply>\")"
+            text += "\n\n(To reply to \(from) only: commandem announce \(rec.project) --to \(from) --draft --yes \"<your reply>\")"
         }
         return text
     }
@@ -104,7 +125,31 @@ enum AnnounceWatch {
         return true
     }
 
-    enum Outcome: String { case delivered, drafted, skipped, expired }
+    enum Outcome: String, Codable { case delivered, drafted, skipped, expired }
+
+    struct Resolution: Equatable {
+        let outcome: Outcome
+        let matchingLanes: Int
+        let reason: AnnounceReceiptReason
+    }
+
+    static func resolution(_ rec: AnnounceRecord, liveLaneCount: Int,
+                           now: Date = Date()) -> Resolution {
+        if let created = rec.createdDate, now.timeIntervalSince(created) > ttl {
+            return Resolution(outcome: .expired, matchingLanes: liveLaneCount,
+                              reason: .deliveryWindowExpired)
+        }
+        if liveLaneCount > 0 {
+            return Resolution(outcome: .delivered, matchingLanes: liveLaneCount,
+                              reason: .liveLaneAccepted)
+        }
+        if rec.draft ?? false {
+            return Resolution(outcome: .drafted, matchingLanes: 0,
+                              reason: .pendingNoteSaved)
+        }
+        return Resolution(outcome: .skipped, matchingLanes: 0,
+                          reason: .noMatchingLiveLane)
+    }
 
     /// A staged note for a lane that was not live when it arrived, shown as a
     /// labeled card in that lane's pane (PendingAnnounceCard) instead of being
@@ -126,11 +171,7 @@ enum AnnounceWatch {
     // plan is the PURE routing decision (no side effects), so every branch is
     // unit-testable without a claude process.
     static func plan(_ rec: AnnounceRecord, live: Bool, now: Date = Date()) -> Outcome {
-        if let created = rec.createdDate, now.timeIntervalSince(created) > ttl {
-            return .expired
-        }
-        if live { return .delivered }
-        return (rec.draft ?? false) ? .drafted : .skipped
+        resolution(rec, liveLaneCount: live ? 1 : 0, now: now).outcome
     }
 
     // deliver resolves liveness against the real ChatRegistry and performs the
@@ -138,15 +179,21 @@ enum AnnounceWatch {
     @discardableResult
     @MainActor
     static func deliver(_ rec: AnnounceRecord, now: Date = Date()) -> Outcome {
+        deliverResolved(rec, now: now).outcome
+    }
+
+    @discardableResult
+    @MainActor
+    static func deliverResolved(_ rec: AnnounceRecord, now: Date = Date()) -> Resolution {
         let reg = ChatRegistry.shared
         // Every running lane for the project (both panes, every agent), not
         // just the pane's preferred agent -- see runningChats(for:).
         let running = reg.runningChats(for: rec.project).filter {
             accepts(agent: $0.registryAgent, to: rec.to, from: rec.from)
         }
-        let outcome = plan(rec, live: !running.isEmpty, now: now)
+        let result = resolution(rec, liveLaneCount: running.count, now: now)
         let text = composed(rec)
-        switch outcome {
+        switch result.outcome {
         case .delivered:
             for chat in running { chat.send(text) }
             sink?("delivered:\(rec.project)")
@@ -165,7 +212,7 @@ enum AnnounceWatch {
         case .expired:
             sink?("expired:\(rec.project)")
         }
-        return outcome
+        return result
     }
 }
 

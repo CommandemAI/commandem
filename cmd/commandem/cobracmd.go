@@ -420,16 +420,18 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit per-project results as JSON.")
 			}, cmdExec),
 		withLong(leafCobra("announce [--all|--group G|--tag T|<pattern>] \"<message>\"",
-			"Broadcast an operator note into LIVE chat sessions (the missing third broadcast: exec=repos, orchestrate=new runs, announce=OPEN conversations).",
+			"Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("all", false, "Announce to every registered project (in the active workspace).")
 				fs.String("group", "", "Announce to every project in this group.")
 				fs.String("tag", "", "Announce to every project with this tag.")
 				fs.String("projects", "", "Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here).")
-				fs.Bool("draft", false, "Tee the note into a NON-LIVE project's composer (pendingDraft) for next open, instead of skipping it.")
+				fs.Bool("draft", false, "Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it.")
 				fs.Bool("dry-run", false, "List the target projects; stage nothing.")
 				fs.Bool("yes", false, "Skip the cost/blast-radius confirmation.")
 				fs.Bool("json", false, "Emit the staged records as JSON (machine mode; no interactive confirm).")
+				fs.Bool("history", false, "Show durable delivered/drafted/skipped/expired outcomes; stage nothing.")
+				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
 				fs.String("to", "", "Deliver only to the project's chat lanes running this agent (claude, codex, gemini, ...).")
 				fs.String("from", "", "Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
@@ -440,8 +442,12 @@ func subcommands() []*cobra.Command {
 				"It STAGES the note (executing nothing); the menubar app delivers it to\n"+
 				"each LIVE chat as the next turn via the documented-safe mid-turn stdin\n"+
 				"write-through, marked \"[operator] ...\" so the agent treats it as your\n"+
-				"instruction, not conversation. A non-live project is skipped (with a\n"+
-				"count), or --draft tees the note into its composer for next open.\n\n"+
+				"instruction, not conversation. A non-live project is skipped, or --draft\n"+
+				"saves a visible pending-note card for next open. Addressed notes include\n"+
+				"--draft in their generated reply command so a reply survives a non-live\n"+
+				"target lane. The\n"+
+				"watcher records each delivered/drafted/skipped/expired result; inspect\n"+
+				"them with `commandem announce --history` (or --history --json).\n\n"+
 				"Each live delivery SPENDS A TURN in that session, so a run confirms once\n"+
 				"(showing the targeted count -- the app resolves the live/non-live split)\n"+
 				"unless --yes; --json is machine mode.\n\n"+

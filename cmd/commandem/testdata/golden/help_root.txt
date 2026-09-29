@@ -68,7 +68,7 @@ Status & observation:
 
 Dispatch:
   ack                    Mute a project from the attention bucket until its state changes.
-  announce               Broadcast an operator note into LIVE chat sessions (the missing third broadcast: exec=repos, orchestrate=new runs, announce=OPEN conversations).
+  announce               Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.
   approve                Execute the plan a prior `ask` stored, or runner-awaiting runs.
   ask                    Run a headless claude agent in --mode plan (dry-run) by default.
   chat                   Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).

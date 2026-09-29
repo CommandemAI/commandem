@@ -39,6 +39,21 @@ import (
 //
 // It is deliberately NOT for hook/infra changes that self-teach at the gate.
 func cmdAnnounce(cmd *cobra.Command, args []string) int {
+	history, _ := cmd.Flags().GetBool("history")
+	historyN, _ := cmd.Flags().GetInt("n")
+	jsonOut, _ := cmd.Flags().GetBool("json")
+	if history {
+		if len(args) != 0 {
+			fmt.Fprintln(os.Stderr, "commandem: announce --history does not take a project or message.")
+			return 2
+		}
+		if historyN < 0 {
+			fmt.Fprintln(os.Stderr, "commandem: announce --history -n must be zero or greater.")
+			return 2
+		}
+		return showAnnounceHistory(historyN, jsonOut)
+	}
+
 	all, _ := cmd.Flags().GetBool("all")
 	group, _ := cmd.Flags().GetString("group")
 	tag, _ := cmd.Flags().GetString("tag")
@@ -46,7 +61,6 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	draft, _ := cmd.Flags().GetBool("draft")
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	yes, _ := cmd.Flags().GetBool("yes")
-	jsonOut, _ := cmd.Flags().GetBool("json")
 	to, _ := cmd.Flags().GetString("to")
 	from, _ := cmd.Flags().GetString("from")
 	optionsRaw, _ := cmd.Flags().GetString("options")
@@ -159,11 +173,49 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 		})
 	}
 	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))
+	for i, id := range ids {
+		fmt.Printf("  %s  %s\n", projects[i].Name, id)
+	}
 	fmt.Println("The menubar app delivers it to each LIVE chat as the next turn (marked \"[operator]\").")
 	if draft {
 		fmt.Println("A non-live project gets the note as a draft, picked up next time its chat opens.")
 	} else {
 		fmt.Println("A non-live project is skipped (add --draft to tee it into the composer for next open).")
+	}
+	fmt.Println("Delivery is asynchronous. Inspect the durable outcome with `commandem announce --history`.")
+	return 0
+}
+
+// showAnnounceHistory is the cross-process inspection seam: staging happens in
+// the CLI, but only the app can resolve matching live lanes. Its receipts make
+// that later decision visible without retaining the message body.
+func showAnnounceHistory(limit int, jsonOut bool) int {
+	receipts, err := announce.ListReceipts(limit)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read announce receipts: %v\n", err)
+		return 1
+	}
+	if receipts == nil {
+		receipts = []announce.Receipt{}
+	}
+	if jsonOut {
+		return emitJSON(map[string]any{
+			"schema_version": announce.ReceiptSchemaVersion,
+			"receipts":       receipts,
+		})
+	}
+	if len(receipts) == 0 {
+		fmt.Println("No announce outcome receipts recorded yet.")
+		return 0
+	}
+	fmt.Println("Recent announce outcomes:")
+	for _, r := range receipts {
+		target := ""
+		if r.To != "" {
+			target = " to=" + r.To
+		}
+		fmt.Printf("  %s  %-9s  %s%s  id=%s\n", r.ResolvedAt.Format(time.RFC3339), r.Outcome, r.Project, target, r.ID)
+		fmt.Printf("    %s\n", announce.ReceiptSummary(r))
 	}
 	return 0
 }
