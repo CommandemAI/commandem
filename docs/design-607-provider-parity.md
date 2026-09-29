@@ -222,11 +222,45 @@ The evidence is deliberately capability-specific. It proves preview/launch
 decision parity and fail-closed behavior, but it does not claim that an
 unsupported provider gained an ephemeral implementation.
 
+### Profile-scoped usage slice
+
+Usage identity is the same `(provider, Profile)` tuple used by History and
+Stats. The desktop Usage sheet exposes that Profile directly for Claude,
+Codex, and Gemini. Claude's local report and exact refresh run with the
+selected Profile root; Codex's read-only account RPC uses the same selected
+Profile. Gemini remains visibly unavailable because its adapter has no
+trustworthy subscription-window source. Local has no subscription quota and
+Antigravity has no registered multi-Profile contract, so neither is presented
+as a measured zero.
+
+The trigger was the named-Claude composer deliberately hiding exact quota even
+though the CLI already cached exact values per Profile. Review then found a
+more serious attribution mismatch: the report could pair a named Profile's
+quota cache with transcript totals and `stats-cache.json` from the inherited
+default Claude root. Global live-window observations could cross the same
+boundary. The mechanism was a Profile-aware quota resolver feeding legacy
+default-root accounting readers.
+
+The accounting readers now accept the resolved Profile root explicitly.
+Default-process live windows and their empirical estimate are never copied
+into a named report; only that Profile's harvested exact windows are shown.
+The desktop cache is keyed by Profile, identity changes trigger a fresh read,
+and the manual refresh names and charges the selected Profile. The global
+fleet widget remains the deliberately aggregated view across Profiles.
+
+Deterministic fixtures keep two Claude roots with different transcripts and
+activity totals and assert that they never cross. Swift tests pin the exact
+CLI account arguments and named-Profile unavailable presentation. The visual
+catalog includes a named Profile state so the identity control and disclosure
+remain reviewable. This proves local routing and presentation; it does not
+claim telemetry a provider does not expose or perform unapproved live refresh
+turns.
+
 1. Negotiate rich actions rather than hiding or silently ignoring them.
 2. Generalize queued continuity and owned-session recovery without adding a
    second restart path.
-3. Complete trustworthy usage/quota reporting and the multi-account release
-   gate, including negative privacy and continuity cases.
+3. Run the multi-account release gate, including negative privacy and
+   continuity cases.
 
 ## Non-goals
 

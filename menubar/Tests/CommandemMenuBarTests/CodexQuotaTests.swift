@@ -79,6 +79,10 @@ final class CodexQuotaTests: XCTestCase {
         XCTAssertTrue(ProviderUsageUnavailable.description(for: "gemini").contains("does not expose"))
         XCTAssertTrue(ProviderUsageUnavailable.description(for: "antigravity").contains("does not currently expose"))
         XCTAssertTrue(ProviderUsageUnavailable.description(for: "local").contains("no subscription quota"))
+        XCTAssertEqual(CommandemUsage.arguments(account: "work"),
+                       ["usage", "--agent", "claude", "--account", "work", "--json"])
+        XCTAssertEqual(CommandemUsage.arguments(account: "work", refresh: true),
+                       ["usage", "--agent", "claude", "--account", "work", "--refresh", "--json"])
     }
 
     func testHeaderCodexUsagePaneRenders() throws {
@@ -90,5 +94,15 @@ final class CodexQuotaTests: XCTestCase {
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
         view.cacheDisplay(in: view.bounds, to: bitmap)
         XCTAssertGreaterThan(try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).count, 1_000)
+    }
+
+    func testNamedProfileUsagePaneRendersSelectedIdentity() throws {
+        let view = NSHostingView(rootView: ProviderUsageUnavailable(provider: "gemini", account: "team"))
+        view.frame = NSRect(x: 0, y: 0, width: 640, height: 360)
+        view.layoutSubtreeIfNeeded()
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        XCTAssertGreaterThan(try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).count,
+                             1_000)
     }
 }

@@ -16,8 +16,6 @@ final class AgentCopyGuardTests: XCTestCase {
         ("ChatComposerViews.swift", "Claude quota. "), // Accessibility text for the Claude-only quota chip.
         ("ChatComposerViews.swift", "Claude subscription quota"), // Claude subscription popover title.
         ("ChatComposerViews.swift", "another Claude session is not counted here."), // Limits of the Claude quota accounting.
-        ("ChatComposerViews.swift", "Claude does not expose an account-addressable quota command"), // Claude-specific reason named-profile percentages are hidden.
-        ("ChatComposerViews.swift", "Cached percentages are hidden for named profiles because Claude"), // Claude-specific named-profile quota disclosure.
         ("ChatComposerViews.swift", "Claude"), // Provider name passed to the Claude quota formatter.
         ("ChatPrefs.swift", "Claude's default"), // Claude model/effort defaults, not other providers' tiers.
         ("CommandemManifestForm.swift", "Counts Claude transcripts plus token-reporting agent runs"), // The budget's measured scope is specifically Claude's stable transcript archive; other providers contribute through receipts.
@@ -44,7 +42,6 @@ final class AgentCopyGuardTests: XCTestCase {
         ("PolicySettingsPane.swift", "claude"), // Literal executable title in the command denylist.
         ("PolicySettingsPane.swift", "Spawn a nested claude"), // Literal denied executable, not the selected agent.
         ("ProviderAccountView.swift", "View Claude usage…"), // Only rendered in the Claude account branch.
-        ("ProviderAccountView.swift", "Claude quota percentages are unavailable per named profile"), // Only rendered for a named Claude account.
         ("SaturatePanel.swift", "Turn your unused weekly Claude allowance"), // Saturate sizes work against Claude weekly subscription headroom.
         ("SettingsWindow.swift", "Claude Desktop"), // The specific third-party MCP client, not a coding-agent label.
         ("SettingsWindow.swift", "propagated into every project's CLAUDE.md."), // Actual brief destination file.

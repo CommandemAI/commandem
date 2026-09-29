@@ -174,12 +174,12 @@ struct ProviderAccountView: View {
                     CodexQuotaIndicator(commandemPath: commandemPath, inputTokens: 0,
                                         outputTokens: 0, tokensReported: false,
                                         account: selectedAccount)
-                } else if provider == "claude", selectedAccount == "default" {
-                    Button("View Claude usage…") { showUsage = true }
-                        .sheet(isPresented: $showUsage) { UsageView(model: model) }
                 } else if provider == "claude" {
-                    Text("Claude quota percentages are unavailable per named profile; live limit status appears after that profile runs a turn.")
-                        .font(.caption).foregroundStyle(.secondary)
+                    Button("View Claude usage…") { showUsage = true }
+                        .sheet(isPresented: $showUsage) {
+                            UsageView(model: model, initialProvider: "claude",
+                                      initialAccount: selectedAccount)
+                        }
                 }
             }
         }.padding(20).frame(width: terminalID == nil ? 600 : (provider == "antigravity" ? 900 : 760))

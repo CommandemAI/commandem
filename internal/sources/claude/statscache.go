@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -46,6 +47,25 @@ type ModelUsage struct {
 
 // StatsCachePath is ~/.claude/stats-cache.json.
 func StatsCachePath() (string, error) {
+	return StatsCachePathAt("")
+}
+
+// StatsCachePathAt resolves Claude's activity cache inside one explicit
+// Profile root. An empty root preserves the native default/environment
+// behavior used by existing callers.
+func StatsCachePathAt(configDir string) (string, error) {
+	if strings.TrimSpace(configDir) != "" {
+		if !filepath.IsAbs(configDir) {
+			return "", errors.New("CLAUDE_CONFIG_DIR must be absolute")
+		}
+		return filepath.Join(filepath.Clean(configDir), "stats-cache.json"), nil
+	}
+	if configured := strings.TrimSpace(os.Getenv("CLAUDE_CONFIG_DIR")); configured != "" {
+		if !filepath.IsAbs(configured) {
+			return "", errors.New("CLAUDE_CONFIG_DIR must be absolute")
+		}
+		return filepath.Join(filepath.Clean(configured), "stats-cache.json"), nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
@@ -57,7 +77,13 @@ func StatsCachePath() (string, error) {
 // is absent (claude never ran here) so callers can simply skip the section;
 // a read or parse failure is returned so it can be surfaced, not hidden.
 func LoadStatsCache() (*StatsCache, error) {
-	p, err := StatsCachePath()
+	return LoadStatsCacheAt("")
+}
+
+// LoadStatsCacheAt reads the activity cache for one Profile without mutating
+// process-wide environment state.
+func LoadStatsCacheAt(configDir string) (*StatsCache, error) {
+	p, err := StatsCachePathAt(configDir)
 	if err != nil {
 		return nil, err
 	}

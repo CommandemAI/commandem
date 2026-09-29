@@ -700,6 +700,9 @@ enum Snapshot {
         shot("06c-usage-antigravity", into: dir, size: CGSize(width: 960, height: 720)) {
             UsageView(model: m, initialProvider: "antigravity")
         }
+        shot("06d-usage-named-profile", into: dir, size: CGSize(width: 960, height: 720)) {
+            UsageView(model: m, initialProvider: "gemini", initialAccount: "team")
+        }
         let weekFixture = try! JSONDecoder().decode(CommandemWeek.Snapshot.self, from: Data(#"""
         {
           "schema_version":1,"week":"2026-W38","generated_at":"2026-09-19T12:00:00Z",

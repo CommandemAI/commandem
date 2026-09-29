@@ -9642,6 +9642,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Extend quota and usage reporting to every provider that exposes trustworthy telemetry, including named Profiles; render unavailable and unreported separately and keep provider-specific refresh behavior honest."
+    done = true
 
   [[mission.task]]
     title = "Run the release parity gate: CLI/e2e and Swift tests, provider-switch/resume fixtures, privacy and continuity negative cases, Stats/Trace accounting checks, visual snapshots, documentation cleanup, and a live multi-account smoke without spending unapproved provider turns."
@@ -9685,6 +9686,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 — Task 7 complete. Trigger/evidence: the composer preview always evaluated Standard even when Strict was selected and omitted adapter retention capability, while privacy evaluate omitted the opaque-workspace input used at launch; it could therefore display allow before launch blocked. Mechanism/change: one scan now returns independent Standard, Incognito, and Strict decisions plus launch-equivalent workspace scope, provider-specific retention evidence, and explicit unknowns, so a blocked Strict selection cannot disable recovery to Standard. The CLI exits 3 and the composer disables unsupported nonstandard modes. Claude remains the only verified multi-turn Incognito adapter. Codex --ephemeral is single-turn under the resume-per-turn adapter, Gemini has no verified no-history multi-turn mode, and Local persists JSONL; all three fail closed. Strict also enforces no-training/local posture. Verification: focused privacy/e2e tests, 11 Swift WorkModes tests, full Go/e2e, vet, native/Linux builds, and focused race passed. One parallel full Go run hit the existing internal/agents temporary-directory cleanup race; its exact test passed 5/5 in isolation and the quiet full rerun passed. Confidence: high for preview/launch parity, per-mode recovery, and fail-closed behavior; no unsupported provider was promoted."
     at = "2026-09-29T04:38:15Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 9 complete. Trigger/evidence: named Claude Profiles hid exact quota in the composer even though exact caches were already Profile-aware; code review then reproduced a deeper mismatch where a named quota cache could be paired with default-root transcript totals, stats-cache activity, and process-global live windows. Mechanism: Profile-aware quota resolution fed legacy default-root readers, while the desktop usage cache and refresh path had no Profile key. Change: bind Claude transcript and activity readers to the resolved Profile root; refuse to copy default live-window or empirical evidence into named reports; key desktop fetches by Profile; route Claude refresh and Codex quota RPC through the selected Profile; expose a Profile picker; and preserve explicit unavailable copy for Gemini, Antigravity, and local. Effect: two-root fixtures prove transcript and activity isolation, Swift tests pin exact account arguments and unavailable states, and the inspected 960x720 named-Gemini Usage render is clear and unclipped. Verification: focused Go and 12 Swift tests, full Go/e2e, vet, native/Linux builds, and all 183 snapshots passed; the commit hook will repeat the full Swift gate. Confidence: high for local identity routing and presentation; no unapproved provider refresh turn was spent and no telemetry is claimed where providers expose none."
+    at = "2026-09-29T05:10:40Z"
 
 [[mission]]
   id = "m-bc37d675"
