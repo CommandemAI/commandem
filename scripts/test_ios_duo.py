@@ -12,21 +12,35 @@ SPEC.loader.exec_module(ios_duo)
 
 
 class RuntimeSelectionTests(unittest.TestCase):
+    @staticmethod
+    def supports_duo(**values):
+        return {
+            "supportedDeviceTypes": [{"identifier": ios_duo.DEVICE_TYPE}],
+            **values,
+        }
+
     def test_rejects_runtime_below_device_minimum(self):
         runtimes = [
-            {"platform": "iOS", "version": "26.5", "identifier": "old"},
-            {"platform": "watchOS", "version": "27.1", "identifier": "watch"},
+            self.supports_duo(platform="iOS", version="26.5", identifier="old"),
+            self.supports_duo(platform="watchOS", version="27.1", identifier="watch"),
         ]
         self.assertEqual(ios_duo.compatible_runtimes(runtimes, "27.1"), [])
 
     def test_selects_lowest_compatible_available_ios_runtime(self):
         runtimes = [
-            {"platform": "iOS", "version": "28.0", "identifier": "future"},
-            {"platform": "iOS", "version": "27.1", "identifier": "duo"},
-            {"platform": "iOS", "version": "27.2", "identifier": "offline", "isAvailable": False},
+            self.supports_duo(platform="iOS", version="28.0", identifier="future"),
+            self.supports_duo(platform="iOS", version="27.1", identifier="duo"),
+            self.supports_duo(platform="iOS", version="27.2", identifier="offline", isAvailable=False),
         ]
         selected = ios_duo.compatible_runtimes(runtimes, "27.1")
         self.assertEqual([item["identifier"] for item in selected], ["duo", "future"])
+
+    def test_rejects_new_enough_runtime_that_omits_duo_support(self):
+        runtimes = [{
+            "platform": "iOS", "version": "27.2", "identifier": "ordinary-only",
+            "supportedDeviceTypes": [{"identifier": "ordinary-phone"}],
+        }]
+        self.assertEqual(ios_duo.compatible_runtimes(runtimes, "27.1"), [])
 
     def test_matches_only_a_duo_device_in_the_selected_runtime(self):
         devices = {

@@ -50,7 +50,13 @@ def compatible_runtimes(runtimes: list[dict[str, Any]], minimum: str) -> list[di
         [runtime for runtime in runtimes
          if runtime.get("platform") == "iOS"
          and runtime.get("isAvailable", True)
-         and version_tuple(str(runtime.get("version", "0"))) >= floor],
+         and version_tuple(str(runtime.get("version", "0"))) >= floor
+         # A new-enough runtime is not necessarily built for every device
+         # profile exposed by CoreSimulator. Treat the runtime's declared
+         # support list as authoritative so status cannot claim Ready and then
+         # fail with SimError 403 during create.
+         and any(device.get("identifier") == DEVICE_TYPE
+                 for device in runtime.get("supportedDeviceTypes", []))],
         key=lambda runtime: version_tuple(str(runtime.get("version", "0"))),
     )
 
@@ -161,8 +167,9 @@ def require_ready() -> dict[str, Any]:
     selected = status["selected"]
     installed = ", ".join(selected["installed_ios_runtimes"]) or "none"
     raise DuoError(
-        f"iPhone Duo requires iOS {selected['minimum_runtime']} or newer; "
-        f"installed simulator runtimes: {installed}. The device profile alone cannot boot."
+        f"iPhone Duo requires iOS {selected['minimum_runtime']} or newer and a runtime "
+        f"that explicitly supports the Duo device type; installed simulator runtimes: "
+        f"{installed}. The device profile and version number alone cannot boot."
     )
 
 
@@ -269,7 +276,7 @@ def human_status(status: dict[str, Any]) -> None:
     installed = ", ".join(selected["installed_ios_runtimes"]) or "none"
     print(f"Installed iOS runtimes: {installed}")
     print(f"Ready: {selected['runtime']['name']}" if status["ready"]
-          else "Blocked: no compatible iPhone Duo runtime is installed")
+          else "Blocked: no installed runtime advertises iPhone Duo support")
 
 
 def main() -> int:

@@ -103,6 +103,14 @@ preflight correctly exits 2 with the observed blocker: Duo needs iOS 27.1 or
 newer, while the installed runtimes are iOS 18.2 and 26.5. This is readiness
 evidence, not device or pose evidence, so the Mission remains open.
 
+A later Xcode 27.2 probe installed the 8.19 GB iOS 27.2 runtime and convicted a
+second compatibility dimension: CoreSimulator's runtime metadata does not list
+the iPhone Duo among that runtime's `supportedDeviceTypes`, and `simctl create`
+returns `SimError 403: Incompatible device` despite the version satisfying the
+profile's 27.1 minimum. The harness now requires both the minimum version and
+the runtime's explicit device-support declaration. This keeps `status` aligned
+with `prepare`; it still does not count as pose evidence.
+
 ## Sources
 
 - [Get ready for iPhone Duo](https://developer.apple.com/iphone-duo/)
