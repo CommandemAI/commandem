@@ -74,3 +74,20 @@ func TestMemoryParityTracksProviderProfileCoverage(t *testing.T) {
 		t.Fatalf("named local Memory = %+v, %v; want unavailable", got, err)
 	}
 }
+
+func TestIncognitoParityNamesEachProviderMechanism(t *testing.T) {
+	contract := Baseline()
+	for _, provider := range Providers {
+		got, err := contract.Resolve(Incognito, Identity{Provider: provider, Profile: "default"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if provider == "claude" {
+			if got.Level != Supported || !strings.Contains(got.Detail, "purge") {
+				t.Fatalf("claude Incognito = %+v", got)
+			}
+		} else if got.Level != Unavailable || got.Evidence == "" {
+			t.Fatalf("%s Incognito = %+v, want evidenced unavailable", provider, got)
+		}
+	}
+}

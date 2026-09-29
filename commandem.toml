@@ -9627,6 +9627,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Verify and implement provider-aware Incognito and Strict retention for each adapter that exposes a real ephemeral mechanism; fail closed with evidence links and explicit provider/workspace unknowns where no such mechanism exists."
+    done = true
 
   [[mission.task]]
     title = "Generalize queued-session resume-in-place, relaunch recovery, stalled detection, and owned-session continuation to resumable non-Claude adapters; record explicit restart/adopt-only reasons and never silently discard continuity."
@@ -9672,6 +9673,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-28 — Task 4 complete in 44d9b72d. Trigger/evidence: standalone tokens and cost still scanned only the launching Claude archive after Stats gained provider/Profile ownership, while legacy receipts can omit telemetry and named Profiles can reuse the same native session id. Mechanism: three reporting surfaces owned separate aggregation paths; tokens/cost inherited CLAUDE_CONFIG_DIR and represented missing measurements through zero-valued legacy fields. Change: one receipt-backed provider/Profile accounting seam now supplies Stats, tokens, and cost; standalone commands explicitly enumerate Claude Profiles, keep exact session ownership, expose reported, estimated, unknown, unavailable, and partial evidence additively without breaking frozen JSON fields; Home Spend consumes provider rows first and labels Claude archive list-price analysis separately. Effect: adversarial fixtures prove Codex default/work isolation, same-id Claude Profile separation, partial receipts, period filtering, Gemini tokens with unknown cost, no synthesized non-Claude prices, and exact Stats/standalone agreement. Verification: focused accounting and Spend tests; full Go/e2e, go vet, go build; complete 1,789-test Swift gate with 32 intentional skips; provider-copy guard; commit gate and workbench landing passed. One initial full Go run exposed an unrelated temporary-directory cleanup race in internal/agents; its unchanged rerun passed and is not attributed to this slice. Confidence: high for provider/Profile accounting parity and native consumption; Tasks 6-10 remain open."
     at = "2026-09-28T04:39:54Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 — Task 7 complete. Trigger/evidence: the composer preview always evaluated Standard even when Strict was selected and omitted adapter retention capability, while privacy evaluate omitted the opaque-workspace input used at launch; it could therefore display allow before launch blocked. Mechanism/change: one scan now returns independent Standard, Incognito, and Strict decisions plus launch-equivalent workspace scope, provider-specific retention evidence, and explicit unknowns, so a blocked Strict selection cannot disable recovery to Standard. The CLI exits 3 and the composer disables unsupported nonstandard modes. Claude remains the only verified multi-turn Incognito adapter. Codex --ephemeral is single-turn under the resume-per-turn adapter, Gemini has no verified no-history multi-turn mode, and Local persists JSONL; all three fail closed. Strict also enforces no-training/local posture. Verification: focused privacy/e2e tests, 11 Swift WorkModes tests, full Go/e2e, vet, native/Linux builds, and focused race passed. One parallel full Go run hit the existing internal/agents temporary-directory cleanup race; its exact test passed 5/5 in isolation and the quiet full rerun passed. Confidence: high for preview/launch parity, per-mode recovery, and fail-closed behavior; no unsupported provider was promoted."
+    at = "2026-09-29T04:38:15Z"
 
 [[mission]]
   id = "m-bc37d675"

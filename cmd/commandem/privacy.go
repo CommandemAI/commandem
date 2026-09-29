@@ -8,21 +8,26 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agentaccount"
+	"github.com/Scarcrux/commandem/internal/incognito"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 type privacyCLIResult struct {
-	SchemaVersion int                       `json:"schema_version"`
-	Project       string                    `json:"project"`
-	Policy        privacydata.ProjectPolicy `json:"policy"`
-	Agent         string                    `json:"agent,omitempty"`
-	Account       string                    `json:"account,omitempty"`
-	Scope         string                    `json:"scope,omitempty"`
-	Posture       *privacydata.Posture      `json:"posture,omitempty"`
-	Scan          *privacydata.ScanResult   `json:"scan,omitempty"`
-	Decision      *privacydata.Decision     `json:"decision,omitempty"`
+	SchemaVersion int                             `json:"schema_version"`
+	Project       string                          `json:"project"`
+	Policy        privacydata.ProjectPolicy       `json:"policy"`
+	Agent         string                          `json:"agent,omitempty"`
+	Account       string                          `json:"account,omitempty"`
+	Scope         string                          `json:"scope,omitempty"`
+	Posture       *privacydata.Posture            `json:"posture,omitempty"`
+	Scan          *privacydata.ScanResult         `json:"scan,omitempty"`
+	Decision      *privacydata.Decision           `json:"decision,omitempty"`
+	ModeDecisions map[string]privacydata.Decision `json:"mode_decisions,omitempty"`
+	PrivacyMode   string                          `json:"privacy_mode,omitempty"`
+	Retention     *incognito.Support              `json:"retention,omitempty"`
+	Unknowns      []string                        `json:"unknowns,omitempty"`
 }
 
 func cmdPrivacy(cmd *cobra.Command, args []string) int {
@@ -64,6 +69,12 @@ func cmdPrivacy(cmd *cobra.Command, args []string) int {
 		account = agentaccount.DefaultName
 	}
 	if mode == "evaluate" {
+		privacyMode, _ := cmd.Flags().GetString("mode")
+		parsedMode, err := privacydata.ParseMode(privacyMode)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
+			return 2
+		}
 		// The preview calls the SAME decision function the launch seam calls.
 		// Previously it ran its own unbounded workspace walk while the gate
 		// scanned only the prompt, so `evaluate` could report block on a project
@@ -72,23 +83,51 @@ func cmdPrivacy(cmd *cobra.Command, args []string) int {
 			fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
 			return 2
 		}
+		opaqueWorkspace := agent != "local"
 		decided, err := privacygate.Decide(privacygate.Request{
-			Project:    cfg.Name,
-			WorkingDir: cfg.WorkingDir,
-			Provider:   agent,
-			Account:    account,
+			Project:         cfg.Name,
+			WorkingDir:      cfg.WorkingDir,
+			Provider:        agent,
+			Account:         account,
+			PrivacyMode:     string(privacydata.ModeStandard),
+			OpaqueWorkspace: opaqueWorkspace,
 		})
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", err)
 			return 1
 		}
 		scan := decided.Scan
-		decision := decided.Decision
+		result.ModeDecisions = make(map[string]privacydata.Decision, 3)
+		for _, candidate := range []privacydata.Mode{privacydata.ModeStandard, privacydata.ModeIncognito, privacydata.ModeStrict} {
+			candidateDecision, applyErr := privacydata.ApplyMode(decided.Decision, candidate)
+			if applyErr != nil {
+				fmt.Fprintln(os.Stderr, "commandem: privacy evaluate:", applyErr)
+				return 2
+			}
+			result.ModeDecisions[string(candidate)] = candidateDecision
+		}
+		decision := result.ModeDecisions[string(parsedMode)]
 		posture := decided.Posture
 		result.Scan, result.Decision, result.Posture = &scan, &decision, &posture
 		result.Agent, result.Account, result.Scope = agent, decided.Account, string(decided.Scope)
+		result.PrivacyMode = string(parsedMode)
+		retention := incognito.ProviderSupport(agent)
+		result.Retention = &retention
+		if posture.Status == privacydata.StatusUnknown {
+			result.Unknowns = append(result.Unknowns, "provider_data_use_unknown")
+		}
+		if opaqueWorkspace {
+			result.Unknowns = append(result.Unknowns, "provider_native_workspace_reads_not_fully_observable")
+		}
+		if scan.Truncated {
+			result.Unknowns = append(result.Unknowns, "workspace_scan_truncated_at_cap")
+		}
+		retentionBlocked := parsedMode != privacydata.ModeStandard && retention.Level != "supported"
+		if retentionBlocked {
+			result.Unknowns = append(result.Unknowns, "provider_ephemeral_retention_unverified")
+		}
 		code = printPrivacyResult(result, jsonOut)
-		if code == 0 && decision.Decision == privacydata.DecisionBlock {
+		if code == 0 && (decision.Decision == privacydata.DecisionBlock || retentionBlocked) {
 			return 3
 		}
 		return code
@@ -137,9 +176,15 @@ func printPrivacyResult(result privacyCLIResult, jsonOut bool) int {
 		}
 	}
 	if result.Decision != nil {
-		fmt.Printf("\nDecision · %s (scope %s)\n", result.Decision.Decision, result.Scope)
+		fmt.Printf("\nDecision · %s (scope %s, mode %s)\n", result.Decision.Decision, result.Scope, result.PrivacyMode)
 		fmt.Printf("  Profile         %s/%s (%s)\n", result.Agent, result.Account, result.Decision.ObservedPosture)
 		fmt.Printf("  Why             %s\n", result.Decision.Reason)
+	}
+	if result.Retention != nil {
+		fmt.Printf("  Retention       %s · %s\n", result.Retention.Level, result.Retention.Reason)
+	}
+	if len(result.Unknowns) > 0 {
+		fmt.Printf("  Unknowns        %s\n", strings.Join(result.Unknowns, ", "))
 	}
 	return 0
 }

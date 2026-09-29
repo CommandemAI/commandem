@@ -75,7 +75,7 @@ func Baseline() Contract {
 		d, n := same(Degraded, "Run receipts are provider-aware, but Replay is not a complete provider transcript trace.", "cmd/commandem/replay_test.go")
 		claims = append(claims, claim(Replay, provider, d, n))
 	}
-	for _, surface := range []Surface{Images, Compact, ForkRewind, QuickAnswer, Incognito} {
+	for _, surface := range []Surface{Images, Compact, ForkRewind, QuickAnswer} {
 		for _, provider := range Providers {
 			if provider == "claude" {
 				d, n := same(Supported, "The Claude adapter advertises and tests this action.", "menubar/Tests/CommandemMenuBarTests")
@@ -85,6 +85,21 @@ func Baseline() Contract {
 				claims = append(claims, claim(surface, provider, d, n))
 			}
 		}
+	}
+	for _, provider := range Providers {
+		var d, n Support
+		switch provider {
+		case "claude":
+			d, n = same(Supported, "The adapter disables provider session persistence, isolates Commandem artifacts, and verifies purge on exit or crash recovery.", "internal/agents/chat_test.go")
+		case "codex":
+			d, n = same(Unavailable, "Codex --ephemeral is single-turn in the resume-per-turn adapter; no verified resumable ephemeral conversation exists.", "internal/incognito/incognito_test.go")
+		case "gemini":
+			d, n = same(Unavailable, "The installed Gemini adapter exposes no verified no-history multi-turn mode.", "internal/incognito/incognito_test.go")
+		default:
+			d = support(Unavailable, "The local adapter persists Commandem-owned JSONL to carry multi-turn context.", "internal/incognito/incognito_test.go")
+			n = support(Unavailable, "Local chat has neither an ephemeral adapter nor a named-Profile namespace.", "internal/incognito/incognito_test.go")
+		}
+		claims = append(claims, claim(Incognito, provider, d, n))
 	}
 	for _, provider := range Providers {
 		level := Degraded

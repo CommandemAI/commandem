@@ -198,11 +198,34 @@ now consumes the neutral inventory, while `commandem remember --import` mines
 the same inventory. Local supports only its real default storage namespace;
 named-local remains explicitly unavailable in the parity contract.
 
+### Provider retention and Strict preflight slice
+
+The composer now previews the same selected privacy mode and workspace scope
+that launch enforces. Its decision keeps provider data-use posture separate
+from adapter retention capability, names unresolved provider/workspace
+unknowns, and fails closed before a user submits text. The CLI returns exit 3
+when either dimension blocks; the mode menu disables unsupported nonstandard
+modes while preserving the evidence in help text.
+
+Claude is the only adapter with verified multi-turn Incognito retention: its
+native `--no-session-persistence` flag is combined with Commandem's isolated
+state and purge lifecycle. Codex `exec --ephemeral` does not establish the same
+contract because Commandem's adapter resumes a provider thread on each turn,
+and an ephemeral single turn cannot provide a resumable thread. Gemini has no
+verified no-history multi-turn mode. Local maintains Commandem JSONL history to
+provide multi-turn context. Those three adapters therefore report Incognito
+and Strict retention as unavailable instead of silently degrading. Strict also
+requires a verified no-training or local-provider posture; retention support
+alone never satisfies it.
+
+The evidence is deliberately capability-specific. It proves preview/launch
+decision parity and fail-closed behavior, but it does not claim that an
+unsupported provider gained an ephemeral implementation.
+
 1. Negotiate rich actions rather than hiding or silently ignoring them.
-2. Verify Incognito/Strict retention provider by provider and fail closed.
-3. Generalize queued continuity and owned-session recovery without adding a
+2. Generalize queued continuity and owned-session recovery without adding a
    second restart path.
-4. Complete trustworthy usage/quota reporting and the multi-account release
+3. Complete trustworthy usage/quota reporting and the multi-account release
    gate, including negative privacy and continuity cases.
 
 ## Non-goals

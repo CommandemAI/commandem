@@ -10,6 +10,25 @@ struct PrivacyPreflight: Equatable {
     let posture: String
     let decision: String
     let reason: String
+    let retentionLevel: String
+    let retentionReason: String
+    let unknowns: [String]
+    let modeDecisions: [String: String]
+
+    init(classification: String, account: String, posture: String,
+         decision: String, reason: String, retentionLevel: String = "unknown",
+         retentionReason: String = "Retention capability was not reported by this Commandem build.",
+         unknowns: [String] = [], modeDecisions: [String: String] = [:]) {
+        self.classification = classification
+        self.account = account
+        self.posture = posture
+        self.decision = decision
+        self.reason = reason
+        self.retentionLevel = retentionLevel
+        self.retentionReason = retentionReason
+        self.unknowns = unknowns
+        self.modeDecisions = modeDecisions
+    }
 
     var compactLabel: String {
         [classification, account, posture]
@@ -28,14 +47,33 @@ struct PrivacyPreflight: Equatable {
             .joined(separator: " · ")
     }
 
+    func toolbarLabel(for mode: PrivacyMode) -> String {
+        allows(mode) ? toolbarLabel : "Privacy: Blocked"
+    }
+
     var allowsLaunch: Bool { decision == "allow" }
 
+    func allows(_ mode: PrivacyMode) -> Bool {
+        let modeAllows = (modeDecisions[mode.rawValue] ?? decision) == "allow"
+        return modeAllows && (mode == .standard || retentionLevel == "supported")
+    }
+
+    func explanation(for mode: PrivacyMode) -> String {
+        var parts = [reason]
+        if mode.usesEphemeralRetention { parts.append(retentionReason) }
+        if !unknowns.isEmpty {
+            parts.append("Unknown: " + unknowns.map(Self.display).joined(separator: ", ") + ".")
+        }
+        return parts.joined(separator: " ")
+    }
+
     static func fetch(commandemPath: String?, project: String,
-                      agent: String, account: String) async -> PrivacyPreflight? {
+                      agent: String, account: String,
+                      privacyMode: PrivacyMode = .standard) async -> PrivacyPreflight? {
         let result = await CommandemExec.capture(
             commandemPath: commandemPath,
             ["privacy", "evaluate", project, "--agent", agent,
-             "--account", account, "--json"],
+             "--account", account, "--mode", privacyMode.rawValue, "--json"],
             timeout: 20)
         // A privacy refusal intentionally exits 3 while still returning the
         // complete content-free JSON decision on stdout.
@@ -50,7 +88,13 @@ struct PrivacyPreflight: Equatable {
             account: payload.account.isEmpty ? account : payload.account,
             posture: posture.status,
             decision: decision.decision,
-            reason: decision.reason)
+            reason: decision.reason,
+            retentionLevel: payload.retention?.level
+                ?? (agent == "claude" ? "supported" : "unsupported"),
+            retentionReason: payload.retention?.reason
+                ?? "Retention capability was not reported by the installed Commandem CLI.",
+            unknowns: payload.unknowns ?? [],
+            modeDecisions: payload.modeDecisions?.mapValues(\.decision) ?? [:])
     }
 
     private static func display(_ raw: String) -> String {
@@ -65,11 +109,23 @@ struct PrivacyPreflight: Equatable {
         let account: String
         let posture: Posture?
         let decision: Decision?
+        let retention: Retention?
+        let unknowns: [String]?
+        let modeDecisions: [String: Decision]?
+
+        enum CodingKeys: String, CodingKey {
+            case policy, account, posture, decision, retention, unknowns
+            case modeDecisions = "mode_decisions"
+        }
     }
     private struct Policy: Decodable { let classification: String }
     private struct Posture: Decodable { let status: String }
     private struct Decision: Decodable {
         let decision: String
+        let reason: String
+    }
+    private struct Retention: Decodable {
+        let level: String
         let reason: String
     }
 }

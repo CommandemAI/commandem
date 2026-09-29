@@ -20,6 +20,39 @@ final class WorkModesTests: XCTestCase {
                        "the header must not repeat the neighboring Profile")
     }
 
+    func testPrivacyPreflightCombinesDataUseAndRetentionCapability() {
+        let unsupported = PrivacyPreflight(
+            classification: "internal", account: "default",
+            posture: "unknown", decision: "allow", reason: "policy allows",
+            retentionLevel: "unsupported",
+            retentionReason: "no verified ephemeral conversation",
+            unknowns: ["provider_ephemeral_retention_unverified"],
+            modeDecisions: ["standard": "allow", "incognito": "allow", "strict": "block"])
+        XCTAssertTrue(unsupported.allows(.standard))
+        XCTAssertFalse(unsupported.allows(.incognito))
+        XCTAssertFalse(unsupported.allows(.strict))
+        XCTAssertEqual(unsupported.toolbarLabel(for: .incognito), "Privacy: Blocked")
+        XCTAssertTrue(unsupported.explanation(for: .incognito).contains("no verified ephemeral conversation"))
+
+        let supported = PrivacyPreflight(
+            classification: "internal", account: "default",
+            posture: "attested_no_training", decision: "allow", reason: "policy allows",
+            retentionLevel: "supported", retentionReason: "verified purge",
+            modeDecisions: ["standard": "allow", "incognito": "allow", "strict": "allow"])
+        XCTAssertTrue(supported.allows(.strict))
+        XCTAssertEqual(supported.toolbarLabel(for: .strict), "Internal · Attested No Training")
+
+        let blockedStrict = PrivacyPreflight(
+            classification: "internal", account: "default",
+            posture: "training_eligible", decision: "block",
+            reason: "Strict Privacy requires a no-training Profile",
+            retentionLevel: "supported", retentionReason: "verified purge",
+            modeDecisions: ["standard": "allow", "incognito": "allow", "strict": "block"])
+        XCTAssertTrue(blockedStrict.allows(.standard),
+                      "a blocked Strict selection must not trap the user outside Standard")
+        XCTAssertFalse(blockedStrict.allows(.strict))
+    }
+
     func testBuiltInLoadoutsAreCompleteAndUnique() {
         let modes = WorkModeStore.builtIns
         XCTAssertEqual(Set(modes.map(\.id)).count, modes.count)

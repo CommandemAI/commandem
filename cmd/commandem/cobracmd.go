@@ -1320,6 +1320,7 @@ func subcommands() []*cobra.Command {
 				fs.Int64("max-mb", 20, "Maximum total MiB to inspect.")
 				fs.String("agent", "", "With evaluate: provider (defaults to project preference, then claude).")
 				fs.String("account", "", "With evaluate: named Profile (default: inherited default Profile).")
+				fs.String("mode", "standard", "With evaluate: privacy mode to preview (standard|incognito|strict).")
 			}, cmdPrivacy)),
 		withProjectCompletion(leafCobra("reviews [flags] [<pattern>]",
 			"Show GitHub PRs awaiting your review across all (or one) registered project(s).",

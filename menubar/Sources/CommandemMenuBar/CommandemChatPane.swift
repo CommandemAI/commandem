@@ -436,7 +436,7 @@ struct ChatPaneView: View {
     }
 
     private var privacyHeaderControl: some View {
-        DeferredMenu(title: privacyPreflight?.toolbarLabel ?? "Privacy: \(privacyMode.label)",
+        DeferredMenu(title: privacyPreflight?.toolbarLabel(for: privacyMode) ?? "Privacy: \(privacyMode.label)",
                      accessibilityLabel: "Privacy preflight",
                      contextItems: {
                          [.init(title: "Privacy Settings…") {
@@ -447,16 +447,17 @@ struct ChatPaneView: View {
                 DeferredMenu.Item(
                     title: candidate.label,
                     checked: candidate == privacyMode,
-                    disabled: chat.busy || !candidate.isSupported(agent: chatAgent)) {
+                    disabled: chat.busy || !(privacyPreflight?.allows(candidate)
+                        ?? candidate.isSupported(agent: chatAgent))) {
                         setPrivacyMode(candidate)
                     }
             }
         }
         .font(.caption2)
         .fixedSize()
-        .foregroundStyle(privacyPreflight?.allowsLaunch == false ? Color.orange : Color.secondary)
+        .foregroundStyle(privacyPreflight?.allows(privacyMode) == false ? Color.orange : Color.secondary)
         .help((privacyPreflight.map {
-            "Privacy preflight: \($0.compactLabel). \($0.reason)"
+            "Privacy preflight: \($0.compactLabel). \($0.explanation(for: privacyMode))"
         } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
     }
 
@@ -1268,10 +1269,10 @@ struct ChatPaneView: View {
                                                       account: agentAccount)
             }
         }
-        .task(id: "privacy-preflight|\(project)|\(chatAgent)|\(agentAccount)|\(model.commandemPath ?? "")") {
+        .task(id: "privacy-preflight|\(project)|\(chatAgent)|\(agentAccount)|\(privacyMode.rawValue)|\(model.commandemPath ?? "")") {
             privacyPreflight = await PrivacyPreflight.fetch(
                 commandemPath: model.commandemPath, project: project,
-                agent: chatAgent, account: agentAccount)
+                agent: chatAgent, account: agentAccount, privacyMode: privacyMode)
         }
         .task(id: "workbench|\(project)|\(chatAgent)") {
             await refreshWorkbench()
