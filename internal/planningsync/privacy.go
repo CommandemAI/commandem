@@ -71,6 +71,7 @@ type OutboundReview struct {
 	Source             ObjectRef             `json:"source"`
 	SourceRevision     string                `json:"source_revision"`
 	Operation          Operation             `json:"operation"`
+	RemoteObject       *RemoteObjectRef      `json:"remote_object,omitempty"`
 	PreviewDigest      string                `json:"preview_digest"`
 	Audience           OutboundAudience      `json:"audience"`
 	Direction          Direction             `json:"direction"`
@@ -128,6 +129,7 @@ func ReviewOutbound(preview Preview, input PrivacyReviewInput) (OutboundReview, 
 		SyncPosture:   posture, PrivacyMode: mode,
 		BindingID: preview.BindingID, Source: preview.Source,
 		SourceRevision: preview.SourceRevision, Operation: preview.Operation,
+		RemoteObject:  cloneRemoteObject(preview.RemoteObject),
 		PreviewDigest: preview.Digest,
 		Audience: OutboundAudience{
 			Provider: preview.Connection.Provider, Account: preview.Connection.Account,
