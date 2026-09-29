@@ -14,9 +14,10 @@ mission_ids:
 
 Status: implementation underway; the native taxonomy, provider-neutral
 contract, native store, durable shared operations runtime, outbound
-privacy/receipt gate, deterministic adapter conformance, and product destination
-review/defaults are implemented, while reference adapters and external adapters
-remain open
+privacy/receipt gate, deterministic adapter conformance, product destination
+review/defaults, Local Markdown reference adapter, and provider-neutral CLI
+read contract are implemented; the Swift contract and external adapters remain
+open
 
 ## Trigger and evidence
 
@@ -377,9 +378,48 @@ JSON and cross-account no-write refusal; provenance-stable Comment merge; and
 durable non-last-write-wins Note conflict evidence. Tests also prove an
 untruthful discovery fixture fails before creating state. The report retains
 one explicit open gap for each real provider's opt-in private-resource,
-credential-revocation, and API round trip. Local Markdown, CLI/Swift contracts,
-live providers, product UI, conflict resolution, and user-state migration are
-not claimed here and remain Task 8 or later Missions.
+credential-revocation, and API round trip. At the Task 7 boundary, Local
+Markdown, CLI/Swift contracts, live providers, product UI, conflict resolution,
+and user-state migration were not claimed and remained Task 8 or later work.
+
+### Local Markdown reference and CLI read contract (Mission 609 Task 8 partial)
+
+Trigger and evidence: the shared runtime and adversarial fake proved delivery
+policy, but the first non-test adapter and consumer wire shape were still
+hypothetical. A filesystem adapter also cannot honestly claim immutable remote
+history, collaborator ACLs, or webhooks merely because Markdown can represent
+the canonical fields.
+
+Mechanism and change: `LocalMarkdownAdapter` consumes the same exact reviewed
+`CapabilityPushRequest` and produces the same typed `CapabilityPullPage` as
+every future provider. Each artifact is ordinary Markdown with a stable JSON
+object inside YAML-compatible frontmatter. Stable hashed remote ids survive
+human renames. A locked mode-0600 sidecar retains only binding/object identity,
+semantic digests, monotonic cursors, idempotency proofs, and content-free
+tombstone metadata; bodies, titles, filenames, mention/attachment details,
+credential references, and idempotency keys are absent. Pushes are atomic and
+mode 0600. Pull scans are bounded, refuse symlinks/path escape/cross-account
+provenance, detect direct edits and missing-file deletion, page by durable
+sequence, and feed the typed provenance validator before cursor commit.
+
+The additive schema-v1 `CollaborationSurfaceSnapshot` exposes adapters,
+bindings, content-free operation/inbox identities, health, conflicts,
+receipts, and tombstones through `commandem sync collaboration --json`.
+Capabilities distinguish the network-free Local Markdown reference from the
+test-only adversarial fake. The CLI uses the read-only operations inspector, so
+an empty, legacy, invalid, or future store is never migrated, quarantined, or
+rewritten by inspection.
+
+Effect and confidence: focused race tests drive a reviewed Comment through the
+real shared outbox into a Markdown file and back through typed pull; they prove
+portable field preservation, stable rename identity, direct-edit detection,
+exact replay, deletion tombstones, private sidecar mode, content/credential
+absence, and hostile account/symlink refusal. Contract tests pin non-null JSON
+arrays, capability honesty, content-free projections, test-only labeling, and
+zero-write empty inspection. This is deterministic local evidence only.
+Filesystem watching, immutable file revision history, collaborator ACLs,
+Swift decoding, product destination UI, legacy-user migration, and any live
+network provider remain open; Task 8 is therefore not marked complete.
 
 ### Conflicts
 

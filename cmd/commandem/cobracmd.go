@@ -280,7 +280,7 @@ func subcommands() []*cobra.Command {
 				fs.String("kind", "note", "Message kind: note|handoff|status.")
 				fs.String("from", "", "Sender project (default: the project the cwd is in, else you).")
 			}, cmdTell)),
-		leafCobra("sync", "Sync status to notion/linear, or inspect and preflight provider-neutral planning sync.",
+		leafCobra("sync", "Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("dry-run", false, "Print intended upserts; make no API calls.")
 				fs.String("api-key-file", "", "Path to API key file (linear target).")

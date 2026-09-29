@@ -112,6 +112,51 @@ func NewAdversarialFakeAdapter(capabilities Capabilities) *AdversarialFakeAdapte
 	return &AdversarialFakeAdapter{Capabilities: capabilities, pushes: map[string]string{}}
 }
 
+// AdversarialFakeCapabilities is the fixed descriptor used by the built-in
+// network-free reference fixture and provider-neutral catalog. Individual
+// negative tests may deliberately construct narrower or dishonest variants.
+func AdversarialFakeCapabilities() Capabilities {
+	supported := Capability{Support: SupportSupported}
+	fields := func(names ...string) map[string]FieldCapability {
+		out := make(map[string]FieldCapability, len(names))
+		for _, name := range names {
+			out[name] = FieldCapability{Capability: supported}
+		}
+		return out
+	}
+	operations := func(values ...Operation) map[Operation]Capability {
+		out := make(map[Operation]Capability, len(values))
+		for _, operation := range values {
+			out[operation] = supported
+		}
+		return out
+	}
+	features := func(values ...Feature) map[Feature]Capability {
+		out := make(map[Feature]Capability, len(values))
+		for _, feature := range values {
+			out[feature] = supported
+		}
+		return out
+	}
+	return Capabilities{
+		SchemaVersion: SchemaVersion, Provider: "adversarial_fake", EvidenceRevision: "adversarial-fake/v1",
+		Resources: map[ArtifactKind]ResourceCapability{
+			ArtifactNote: {
+				RemoteKinds: []string{"fake_note"},
+				Operations:  operations(OperationRead, OperationCreate, OperationEdit, OperationDelete),
+				Fields:      fields("title", "body", "visibility", "mentions", "attachments"),
+				Features:    features(FeatureRevisionHistory, FeaturePreconditions, FeatureMentions, FeatureAttachments, FeaturePermissions, FeatureCursors, FeatureOfflineWrites, FeaturePrivateResources, FeatureIdempotency, FeatureTombstones),
+			},
+			ArtifactComment: {
+				RemoteKinds: []string{"fake_comment"},
+				Operations:  operations(OperationRead, OperationCreate, OperationEdit, OperationDelete, OperationReply, OperationReact, OperationResolve),
+				Fields:      fields("body", "visibility", "parent", "mentions", "attachments", "reactions", "resolved"),
+				Features:    features(FeatureReactions, FeatureMentions, FeatureAttachments, FeaturePermissions, FeatureCursors, FeatureOfflineWrites, FeaturePrivateResources, FeatureIdempotency, FeatureTombstones),
+			},
+		},
+	}
+}
+
 func (a *AdversarialFakeAdapter) Describe(_ context.Context, connection ConnectionRef) (Capabilities, error) {
 	if a == nil {
 		return Capabilities{}, errors.New("adversarial collaboration adapter is required")

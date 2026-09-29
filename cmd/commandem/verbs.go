@@ -1911,7 +1911,7 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 
 	if len(args) < 1 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync <notion|linear|planning> [flags]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync <notion|linear|planning|collaboration> [flags]")
 		return 2
 	}
 	target := args[0]
@@ -1922,8 +1922,10 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 		return cmdLinearSync(args[1:])
 	case "planning":
 		return cmdPlanningSync(cmd, args[1:])
+	case "collaboration":
+		return cmdCollaborationSync(cmd, args[1:])
 	default:
-		fmt.Fprintf(os.Stderr, "commandem: unknown sync target %q (supported: notion, linear, planning)\n", target)
+		fmt.Fprintf(os.Stderr, "commandem: unknown sync target %q (supported: notion, linear, planning, collaboration)\n", target)
 		return 2
 	}
 
