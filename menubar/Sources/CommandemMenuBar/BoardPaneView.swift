@@ -10,6 +10,7 @@ import SwiftUI
 struct BoardPaneView: View {
     let project: String
     let model: CommandemModel
+    var previewMessages: [CommandemBoard.Message]? = nil
 
     @State private var messages: [CommandemBoard.Message] = []
     @State private var loading = true
@@ -39,6 +40,13 @@ struct BoardPaneView: View {
             composer
         }
         .task(id: "\(project)|\(reload)") {
+            if let previewMessages {
+                messages = previewMessages
+                loading = false
+                failed = false
+                if recipient.isEmpty { recipient = recipients.first ?? "all" }
+                return
+            }
             if reload == 0 { loading = messages.isEmpty }
             let fetched = await CommandemBoard.list(
                 commandemPath: model.commandemPath, project: project)
@@ -62,11 +70,11 @@ struct BoardPaneView: View {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if messages.isEmpty {
             ContentUnavailableCompat(
-                title: failed ? "Board unavailable" : "No messages yet",
-                systemImage: "bubble.left.and.bubble.right",
+                title: failed ? "Board unavailable" : "No Board Messages yet",
+                systemImage: ConversationLanguage.boardMessageIcon,
                 description: failed
                     ? "Could not read the board."
-                    : "Notes other projects send \(project) show here. Post one below.")
+                    : "Board Messages other projects send \(project) show here. Post one below.")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             let doc = Self.boardDocText(messages, me: project)
@@ -92,7 +100,9 @@ struct BoardPaneView: View {
             && !recipient.isEmpty
         VStack(spacing: Space.sm) {
             HStack(spacing: Space.sm) {
-                Text("To").font(.caption).foregroundStyle(.secondary)
+                Label("Board Message", systemImage: ConversationLanguage.boardMessageIcon)
+                    .font(.caption).foregroundStyle(.secondary)
+                Text("to").font(.caption).foregroundStyle(.secondary)
                 Picker("", selection: $recipient) {
                     ForEach(recipients, id: \.self) { r in
                         Text(r == "all" ? "all projects" : r).tag(r)
@@ -108,7 +118,7 @@ struct BoardPaneView: View {
                 Spacer()
             }
             HStack(alignment: .bottom, spacing: Space.sm) {
-                TextField("Message \(recipient == "all" ? "the fleet" : recipient)…",
+                TextField("Addressed handoff to \(recipient == "all" ? "the fleet" : recipient)…",
                           text: $draft, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...5)
@@ -128,7 +138,7 @@ struct BoardPaneView: View {
             commandemPath: model.commandemPath,
             from: project, to: recipient, kind: kind, message: msg)
         draft = ""
-        model.flash("Posted to \(recipient)")
+        model.flash("Board Message posted to \(recipient)")
         // Give the append a beat, then reload the thread.
         Task {
             try? await Task.sleep(nanoseconds: 250_000_000)

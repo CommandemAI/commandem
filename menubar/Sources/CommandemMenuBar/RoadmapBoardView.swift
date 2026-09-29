@@ -1015,8 +1015,10 @@ struct RoadmapBoardView: View {
                 Divider()
                 if let target = commentTarget(card) {
                     Button { localCommentTarget = target } label: {
-                        Label(commentCount(card) == 0 ? "Local comments" : "Local comments \(commentCount(card))",
-                              systemImage: "text.bubble")
+                        Label(commentCount(card) == 0
+                              ? ConversationLanguage.comments
+                              : "\(ConversationLanguage.comments) \(commentCount(card))",
+                              systemImage: ConversationLanguage.commentsIcon)
                     }
                     .buttonStyle(.bordered)
                     .help("Durable local discussion; no agent or tracker write")
@@ -1357,7 +1359,9 @@ struct RoadmapBoardView: View {
     private func promote(_ card: CommandemRoadmapBoard.Mission) async {
         working = true
         let ok = await CommandemRoadmapBoard.promote(commandemPath: model.commandemPath, card: card)
-        model.flash(ok ? "Created a GitHub issue from \(card.title)" : "Couldn't create the issue (is gh authed?)")
+        model.flash(ok
+                    ? "Created a tracker issue from \(card.title)"
+                    : "Couldn't create the tracker issue. Check tracker authentication.")
         if ok { await refresh() }
         working = false
     }
@@ -1665,14 +1669,16 @@ private struct BoardColumn: View {
                             .contextMenu {
                                 // Context-menu builders are eager in SwiftUI;
                                 // a text row avoids repeated SF Symbol a11y work.
-                                Button("Local comments") { onComment(card) }
+                                Button(ConversationLanguage.comments) { onComment(card) }
                                 Divider()
                                 if (card.issue ?? 0) == 0 {
                                     Button { onPromote(card) } label: {
-                                        Label("Promote to GitHub issue", systemImage: "arrow.up.forward.app")
+                                        Label("Create tracker issue",
+                                              systemImage: ConversationLanguage.trackerIcon)
                                     }
                                 } else {
-                                    Label("Linked to issue #\(card.issue ?? 0)", systemImage: "link")
+                                    Label("Linked tracker #\(card.issue ?? 0)",
+                                          systemImage: ConversationLanguage.trackerIcon)
                                 }
                             }
                     }
@@ -1745,10 +1751,10 @@ private struct BoardCard: View {
                         .help("\(card.tasksDone ?? 0) of \(total) tasks done")
                 }
                 if let issue = card.issue, issue > 0 {
-                    Label("#\(issue)", systemImage: "link")
+                    Label("#\(issue)", systemImage: ConversationLanguage.trackerIcon)
                         .font(.caption2).foregroundStyle(StatusPalette.info)
                         .lineLimit(1).fixedSize()
-                        .help("Linked to GitHub issue #\(issue)")
+                        .help("Linked tracker issue #\(issue)")
                 }
                 LocalCommentButton(count: commentCount, targetLabel: card.title,
                                    action: onComment)
