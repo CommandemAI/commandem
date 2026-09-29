@@ -30,6 +30,15 @@ type roadmapDocInfo struct {
 	Content string `json:"content"` // markdown (capped)
 }
 
+const taskIDMigrationSchemaVersion = 1
+
+type taskIDMigrationResponse struct {
+	SchemaVersion int                           `json:"schema_version"`
+	Action        string                        `json:"action"`
+	Project       string                        `json:"project"`
+	Report        registry.TaskIDBackfillReport `json:"report"`
+}
+
 // findRoadmapDoc resolves a project's markdown roadmap: an explicit configured
 // path (roadmap_doc) first, then the conventions ROADMAP.md / docs/ROADMAP.md.
 // Returns nil when none exists.
@@ -161,6 +170,47 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 	yes, _ := cmd.Flags().GetBool("yes")
 	why, _ := cmd.Flags().GetString("why")
 	supports, _ := cmd.Flags().GetString("supports")
+	migrateTaskIDs, _ := cmd.Flags().GetBool("migrate-task-ids")
+	applyMigration, _ := cmd.Flags().GetBool("apply")
+	if applyMigration && !migrateTaskIDs {
+		fmt.Fprintln(os.Stderr, "commandem: --apply requires --migrate-task-ids")
+		return 2
+	}
+	if migrateTaskIDs {
+		if strings.TrimSpace(args[0]) != cfg.Name {
+			fmt.Fprintf(os.Stderr, "commandem: --migrate-task-ids requires the exact project name %q, not a fuzzy pattern\n", cfg.Name)
+			return 2
+		}
+		if roadmapOrdinaryMutationRequested(cmd) {
+			fmt.Fprintln(os.Stderr, "commandem: --migrate-task-ids cannot be combined with another roadmap mutation")
+			return 2
+		}
+		planned := append([]registry.Mission(nil), missions...)
+		for i := range planned {
+			planned[i].Tasks = append([]registry.MissionTask(nil), missions[i].Tasks...)
+		}
+		report, err := registry.BackfillTaskIDs(planned)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: task-id migration: %v\n", err)
+			return 1
+		}
+		action := "preview"
+		if applyMigration {
+			if report.TaskCount > 0 {
+				if err := registry.WriteRoadmap(wd, registry.Roadmap{Campaigns: campaigns, Missions: planned}); err != nil {
+					fmt.Fprintf(os.Stderr, "commandem: task-id migration: %v\n", err)
+					return 1
+				}
+			}
+			action = "apply"
+		}
+		response := taskIDMigrationResponse{SchemaVersion: taskIDMigrationSchemaVersion, Action: action, Project: cfg.Name, Report: report}
+		if jsonOut {
+			return emitJSON(response)
+		}
+		printTaskIDMigration(response)
+		return 0
+	}
 
 	// GitHub issue interop: promote a mission to an issue, sync app-side edits
 	// through to the linked issues (app wins), or pull GitHub-side state back.
@@ -445,6 +495,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 			}
 			missions[i].Tasks = append(missions[i].Tasks[:rmTask-1], missions[i].Tasks[rmTask:]...)
 		}
+		if taskMutationRequested(cmd) {
+			if _, err := registry.BackfillTaskIDs(missions, i); err != nil {
+				fmt.Fprintf(os.Stderr, "commandem: assign task ids: %v\n", err)
+				return 1
+			}
+		}
 		mutated = true
 	case rmIdx > 0:
 		i := rmIdx - 1
@@ -562,6 +618,12 @@ func cmdRoadmap(cmd *cobra.Command, args []string) int {
 }
 
 func roadmapMutationRequested(cmd *cobra.Command) bool {
+	migrateTaskIDs, _ := cmd.Flags().GetBool("migrate-task-ids")
+	applyMigration, _ := cmd.Flags().GetBool("apply")
+	return migrateTaskIDs && applyMigration || roadmapOrdinaryMutationRequested(cmd)
+}
+
+func roadmapOrdinaryMutationRequested(cmd *cobra.Command) bool {
 	for _, name := range []string{
 		"add", "set", "rm", "move", "to", "status", "note", "title",
 		"add-task", "toggle-task", "cycle-task", "task-state", "rm-task",
@@ -577,6 +639,28 @@ func roadmapMutationRequested(cmd *cobra.Command) bool {
 		}
 	}
 	return false
+}
+
+func taskMutationRequested(cmd *cobra.Command) bool {
+	for _, name := range []string{"add-task", "toggle-task", "cycle-task", "task-state", "rm-task"} {
+		if cmd.Flags().Changed(name) {
+			return true
+		}
+	}
+	return false
+}
+
+func printTaskIDMigration(response taskIDMigrationResponse) {
+	fmt.Printf("Task ID migration %s for %s: %d task(s) across %d Mission(s), digest %s.\n",
+		response.Action, response.Project, response.Report.TaskCount, response.Report.MissionCount, response.Report.Digest)
+	for _, assignment := range response.Report.Assignments {
+		fmt.Printf("  Mission %d %s, task %d -> %s\n", assignment.MissionIndex, assignment.MissionID, assignment.TaskIndex, assignment.TaskID)
+	}
+	if response.Action == "preview" {
+		fmt.Println("Preview only; no file or provider was changed. Re-run with --apply to persist this exact deterministic backfill.")
+		return
+	}
+	fmt.Println("Task identities written locally; no provider request was made.")
 }
 
 func applyMissionPlanningFlags(cmd *cobra.Command, mission *registry.Mission) error {
