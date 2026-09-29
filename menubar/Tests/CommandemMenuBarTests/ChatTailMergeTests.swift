@@ -143,4 +143,30 @@ final class ChatLateHistoricalReplayTests: XCTestCase {
         c.testAppendHistorical(M(role: "user", text: "fresh-replay-row"))
         XCTAssertEqual(c.testHistoryBufferCount, 1, "a new generation must buffer replay normally")
     }
+
+    func testHistoricalControlRowsStayBufferedUntilReady() {
+        // 2026-09-29 live trace: a tier restart began with 92 kept rows but
+        // KEPT-ON-CONTINUE saw 165 before ready. Historical thinking and card
+        // events called flushHistory() while replay was still arriving, which
+        // appended old rows after the authoritative live tail. The pane then
+        // appeared to lose its newest answer because it was displaced by the
+        // replayed rows even though Claude's raw session retained it.
+        let c = CommandemChat()
+        let live = rows(3, "live")
+        c.testSetMessages(live)
+        c.setSessionIDForTesting("sess-live")
+        c.testPrepareForStart(resume: "sess-live", fork: false)
+
+        c.handle(Data(#"{"event":"message","role":"user","text":"old replay","historical":true}"#.utf8))
+        c.handle(Data(#"{"event":"thinking","text":"old thought","historical":true}"#.utf8))
+        c.handle(Data(#"{"event":"confirm","confirm_id":"old-confirm","historical":true}"#.utf8))
+        c.handle(Data(#"{"event":"plan","text":"old plan","historical":true}"#.utf8))
+
+        XCTAssertEqual(c.messages.map(\.text), live.map(\.text),
+                       "historical control rows must not leak into the live transcript before ready")
+        c.handle(Data(#"{"event":"ready"}"#.utf8))
+        XCTAssertEqual(c.messages.map(\.text), live.map(\.text),
+                       "same-session restart keeps the authoritative live transcript")
+        XCTAssertEqual(c.testHistoryBufferCount, 0)
+    }
 }

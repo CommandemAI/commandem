@@ -3534,18 +3534,23 @@ final class CommandemChat {
             // whole ChatPaneView at the raw token rate (~45/s, a measured render
             // storm), bypassing scheduleRender's coalescing entirely.
             if loading { loading = false }
-            flushHistory()
             if ev.historical ?? false {
                 // A resumed session replays its thinking blocks (whole, one
-                // event per block, never a token stream): keep them in the
-                // record like any other turn content.
+                // event per block, never a token stream): keep them buffered
+                // like every other historical row until `ready` reconciles the
+                // replay. Flushing here grew a 92-row live preload to 165 rows
+                // before ready on 2026-09-29, appending old replay after the
+                // live tail and making the newest answer appear to disappear.
                 if let t = ev.text, !t.isEmpty {
                     appendHistory(ChatMessage(role: "thinking",
                                               text: readableThinkingText(t),
                                               timestamp: parseEventTS(ev.ts),
                                               historical: true))
                 }
-            } else if let t = ev.text { appendThinking(t); scheduleRender(); noteFirstOutput() }
+            } else {
+                flushHistory()
+                if let t = ev.text { appendThinking(t); scheduleRender(); noteFirstOutput() }
+            }
         case "delta":
             if loading { loading = false }
             flushHistory()
@@ -3685,7 +3690,6 @@ final class CommandemChat {
                 images: ev.images ?? [],
                 historical: ev.historical ?? false)
         case "confirm":
-            flushHistory()
             // Only pop the approval card for a LIVE confirm. A REPLAYED
             // (historical) confirm -- e.g. switching projects resumes the
             // session and the transcript replays a past elevated-tool approval
@@ -3693,6 +3697,7 @@ final class CommandemChat {
             // approval prompt keeps reappearing every time I switch projects".
             // Mirrors the same guard the `plan` case already applies.
             if ev.historical != true, let id = ev.confirmID, !id.isEmpty {
+                flushHistory()
                 pendingConfirm = PendingConfirm(
                     id: id,
                     tool: ev.tool ?? "tool",
@@ -3707,7 +3712,6 @@ final class CommandemChat {
         case "confirm_resolved":
             if pendingConfirm?.id == ev.confirmID { pendingConfirm = nil }
         case "plan":
-            flushHistory()
             // Only surface a LIVE plan card. A REPLAYED (historical) ExitPlanMode
             // -- e.g. when switching to "Full auto" restarts + resumes the session
             // (chatKey includes mode) and the transcript replays the last plan --
@@ -3715,6 +3719,7 @@ final class CommandemChat {
             // full auto presented a plan again".
             if ev.historical != true,
                let p = ev.text, !p.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                flushHistory()
                 pendingPlan = p
             }
         case "usage":

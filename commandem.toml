@@ -8790,6 +8790,10 @@ unit_kind = "task"
     text = "2026-09-29 HANDOFF (owner decision): implementation assigned to Codex. Spec is docs/design-571-tier-route-restart-drops-live-buffer.md (3af56892): commitLive() before stop() in routeTierTurn's restart branch, RED-first repro test with two seams, existing restart suites unchanged, full menubar swift test. Codex owns CommandemChat.swift until this lands. Claude is out of weekly quota until Tue 15:00 ET."
     at = "2026-09-29T06:57:12Z"
 
+  [[mission.comment]]
+    text = "2026-09-29 CORRECTION + IMPLEMENTATION. The prior commitLive hypothesis was refuted before code change: stop() has already called commitLive() since ff0b5e04, so routeTierTurn already had that ordering guarantee. Raw Claude JSONL proves the switched Sonnet turn retained the preceding 4,844-character analysis and immediately began both selected experiments; a later screenshot question was queued and absorbed mid-turn, so provider memory survived the model change. The visible-pane mechanism was historical control-event leakage: during same-session replay, thinking/confirm/plan called flushHistory() before ready, growing the authoritative preload from 92 rows to 165 and appending old replay after the newest live answer. A RED-first decoded-event test reproduced live3 becoming live3+old replay/thought; the fix keeps historical control rows buffered and inert until ready while preserving live cards/thinking. Focused restart suites pass; full Swift suite result will be recorded with the landed commit. The original 14-second double restart remains open and unconvicted."
+    at = "2026-09-29T07:13:04Z"
+
 [[mission]]
   id = "m-1a90564b"
   design = "docs/design-model-capacity-recovery.md"
