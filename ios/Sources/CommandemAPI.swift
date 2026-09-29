@@ -231,6 +231,44 @@ final class CommandemAPI: ObservableObject {
         return try await get("/api/roadmap")
     }
 
+    func localComments(kind: String, projectID: String, objectID: String) async throws -> LocalCommentsResponse {
+        if demo { return DemoData.localComments(kind: kind, projectID: projectID, objectID: objectID) }
+        var components = URLComponents(string: normalizedBase + "/api/comments")
+        components?.queryItems = [
+            URLQueryItem(name: "kind", value: kind),
+            URLQueryItem(name: "project_id", value: projectID),
+            URLQueryItem(name: "object_id", value: objectID),
+        ]
+        guard let address = components?.url?.absoluteString else { throw APIError.badURL }
+        return try await getAbsolute(address)
+    }
+
+    func addLocalComment(kind: String, projectID: String, objectID: String,
+                         body: String) async throws -> LocalCommentsResponse {
+        if demo { return DemoData.localComments(kind: kind, projectID: projectID, objectID: objectID) }
+        guard let url = URL(string: normalizedBase + "/api/comments") else { throw APIError.badURL }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 15
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "kind": kind, "project_id": projectID, "object_id": objectID, "body": body,
+        ])
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.message("No response from the server.")
+        }
+        guard http.statusCode == 201 else {
+            if let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+               let message = object["error"] as? String {
+                throw APIError.message(message)
+            }
+            throw APIError.status(http.statusCode)
+        }
+        return try JSONDecoder().decode(LocalCommentsResponse.self, from: data)
+    }
+
     func planningSync() async throws -> PlanningSyncEnvelope {
         if demo { return try PlanningSyncEnvelope.decode(Data(DemoData.planningSyncJSON.utf8)) }
         return try await get("/api/planning-sync")

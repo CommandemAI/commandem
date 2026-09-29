@@ -110,6 +110,7 @@ extension RoadmapProject {
 
 struct RoadmapMission: Codable, Identifiable, Hashable {
     let project: String
+    let durableID: String?
     let index: Int
     let title: String
     let status: String
@@ -121,14 +122,34 @@ struct RoadmapMission: Codable, Identifiable, Hashable {
     let lastComment: String?
     let lastCommentAt: String?
 
-    var id: String { "\(project)\u{1f}\(index)" }
+    var id: String { "\(project)\u{1f}\(durableID ?? String(index))" }
 
     enum CodingKeys: String, CodingKey {
-        case project, index, title, status, note, issue, due
+        case project, durableID = "id", index, title, status, note, issue, due
         case tasksDone = "tasks_done"
         case tasksTotal = "tasks_total"
         case lastComment = "last_comment"
         case lastCommentAt = "last_comment_at"
+    }
+}
+
+struct RoadmapCampaign: Codable, Identifiable, Hashable {
+    let project: String
+    let durableID: String?
+    let index: Int
+    let title: String
+    let status: String
+    let why: String?
+    let due: String?
+    let missionsDone: Int?
+    let missionsTotal: Int?
+
+    var id: String { "\(project)\u{1f}\(durableID ?? String(index))" }
+
+    enum CodingKeys: String, CodingKey {
+        case project, durableID = "id", index, title, status, why, due
+        case missionsDone = "missions_done"
+        case missionsTotal = "missions_total"
     }
 }
 
@@ -138,12 +159,13 @@ struct RoadmapResponse: Codable, Equatable {
     let missionsDone: Int
     let missionsTotal: Int
     let missions: [RoadmapMission]
+    let campaigns: [RoadmapCampaign]
 
 }
 
 extension RoadmapResponse {
     private enum CodingKeys: String, CodingKey {
-        case projects, active, missions
+        case projects, active, missions, campaigns
         case legacyMissions = "cards" // legacy server compatibility
         case missionsDone = "missions_done", missionsTotal = "missions_total"
         case legacyMissionsDone = "phases_done", legacyMissionsTotal = "phases_total"
@@ -159,6 +181,7 @@ extension RoadmapResponse {
             ?? c.decode(Int.self, forKey: .legacyMissionsTotal)
         missions = try c.decodeIfPresent([RoadmapMission].self, forKey: .missions)
             ?? c.decodeIfPresent([RoadmapMission].self, forKey: .legacyMissions) ?? []
+        campaigns = try c.decodeIfPresent([RoadmapCampaign].self, forKey: .campaigns) ?? []
     }
 
     func encode(to encoder: Encoder) throws {
@@ -168,6 +191,88 @@ extension RoadmapResponse {
         try c.encode(missionsDone, forKey: .missionsDone)
         try c.encode(missionsTotal, forKey: .missionsTotal)
         try c.encode(missions, forKey: .missions)
+        try c.encode(campaigns, forKey: .campaigns)
+    }
+}
+
+// Local Comments are durable discussion threads attached only to planning
+// objects. Their wire shape deliberately differs from Board Messages and
+// Agent Chat so the mobile UI cannot accidentally imply delivery to an agent.
+struct LocalCommentTarget: Codable, Hashable {
+    let kind: String
+    let projectID: String
+    let objectID: String
+    let displayPath: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind
+        case projectID = "project_id"
+        case objectID = "object_id"
+        case displayPath = "display_path"
+    }
+}
+
+struct LocalCommentAuthor: Codable, Hashable {
+    let kind: String
+    let id: String
+    let displayName: String?
+
+    enum CodingKeys: String, CodingKey {
+        case kind, id
+        case displayName = "display_name"
+    }
+}
+
+struct LocalCommentProvenance: Codable, Hashable {
+    let origin: String
+    let provider: String?
+}
+
+struct LocalCommentEntry: Codable, Identifiable, Hashable {
+    let id: String
+    let threadID: String
+    let parentID: String?
+    let revision: String
+    let body: String
+    let author: LocalCommentAuthor
+    let createdAt: String
+    let editedAt: String?
+    let tombstone: Bool?
+    let provenance: LocalCommentProvenance
+
+    enum CodingKeys: String, CodingKey {
+        case id, revision, body, author, tombstone, provenance
+        case threadID = "thread_id"
+        case parentID = "parent_id"
+        case createdAt = "created_at"
+        case editedAt = "edited_at"
+    }
+}
+
+struct LocalCommentThread: Codable, Hashable {
+    let id: String
+    let target: LocalCommentTarget
+    let visibility: String
+}
+
+struct LocalCommentThreadView: Codable, Hashable {
+    let exists: Bool
+    let thread: LocalCommentThread
+    let comments: [LocalCommentEntry]
+}
+
+struct LocalCommentsResponse: Codable, Hashable {
+    let conversationKind: String
+    let source: String
+    let localComments: LocalCommentThreadView
+    let posted: LocalCommentEntry?
+    let total: Int?
+    let truncated: Bool?
+
+    enum CodingKeys: String, CodingKey {
+        case source, posted, total, truncated
+        case conversationKind = "conversation_kind"
+        case localComments = "local_comments"
     }
 }
 

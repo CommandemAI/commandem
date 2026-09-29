@@ -62,6 +62,10 @@ Assistant / Plex apps), so reviewers evaluate it via demo mode + review notes.
   receipts with a branch open the server-redacted, size-capped change diff.
 - **Roadmaps**: the Roadmap tab shows fleet progress, Now/Next work, task and
   due metadata, recent Mission notes, and per-project Mission drill-downs.
+- **Local Comments**: Project, Campaign, and Mission rows open their durable
+  local thread. Posts require the phone's revocable paired-device credential,
+  stay in Commandem's mode-0600 local store, and never become a Board Message,
+  agent turn, or external-tracker write. A failed post leaves the draft intact.
 
 The server-side read, streaming-turn, deduplication, and decision contracts are
 covered by hermetic Go integration tests using a fake Claude process. The iOS
