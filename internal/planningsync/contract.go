@@ -316,11 +316,19 @@ func PreviewProjection(source PlanningObject, binding Binding, caps Capabilities
 		return Preview{}, fmt.Errorf("operation %q is not advertised for %s as %q", operation, source.Ref.Kind, mapping.RemoteKind)
 	}
 	if binding.RemoteObject != nil {
-		if operation == OperationCreate {
+		// An object projection owns its own remote object. An embedded
+		// projection (property/managed block) mutates its exact parent remote
+		// object. Keeping both cases in the reviewed RemoteObjectRef prevents a
+		// provider adapter from resolving a title or local ordinal after review.
+		target := source.Ref
+		if mapping.ProjectionMode != ProjectionObject {
+			target = *source.Parent
+		}
+		if operation == OperationCreate && mapping.ProjectionMode == ProjectionObject {
 			return Preview{}, fmt.Errorf("binding %q already owns remote %s %q; create is refused", binding.ID, binding.RemoteObject.RemoteKind, binding.RemoteObject.RemoteID)
 		}
-		if binding.RemoteObject.Source != source.Ref {
-			return Preview{}, fmt.Errorf("binding %q remote object belongs to %s/%s, not source %s/%s", binding.ID, binding.RemoteObject.Source.Kind, binding.RemoteObject.Source.ID, source.Ref.Kind, source.Ref.ID)
+		if binding.RemoteObject.Source != target {
+			return Preview{}, fmt.Errorf("binding %q remote object belongs to %s/%s, not target %s/%s", binding.ID, binding.RemoteObject.Source.Kind, binding.RemoteObject.Source.ID, target.Kind, target.ID)
 		}
 		if binding.RemoteObject.RemoteKind != mapping.RemoteKind {
 			return Preview{}, fmt.Errorf("binding %q remote object kind %q does not match mapped kind %q", binding.ID, binding.RemoteObject.RemoteKind, mapping.RemoteKind)

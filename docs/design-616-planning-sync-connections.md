@@ -703,6 +703,50 @@ open because GitHub write capability is still `unknown`; no real adapter push
 or private-repository round trip has been claimed, and the bespoke reconciler
 remains the only executable GitHub write path until that explicit gate passes.
 
+#### Task 3 reviewed adapter consumption fixture
+
+Trigger: the common runtime could persist, approve, enqueue, lease, and receipt
+an exact Planning envelope, but GitHub stopped at read-only discovery. No
+GitHub adapter consumed the durable envelope, so the provider boundary had not
+proved that it could preserve the reviewed Mission/Task target, account,
+Profile, mapped writes, and idempotency identity.
+
+Evidence and mechanism: the shared `CapabilityPushRequest` already contains
+the durable binding, opaque reviewed payload, preview/review digests, and stable
+idempotency key. The missing seam was intentionally below that runtime. A
+second targeting gap appeared for managed Task rows: an object projection owns
+its remote object, while a managed-block projection writes inside its parent's
+remote object. Treating both as source-owned made the migrated Mission Issue
+unusable as a Task container and invited a post-review parent lookup.
+
+Change: `githubadapter.Adapter` now revalidates the exact reviewed envelope and
+durable GitHub binding before handing one typed `MutationRequest` to an injected
+runner. Object projections target their own reviewed `RemoteObjectRef`;
+property/managed-block projections target the exact reviewed parent remote
+object. The runner receives only provider/account/Profile labels, repository,
+remote identity, reviewed writes/relations, proof digests, and idempotency key;
+it receives no credential value or credential reference. Results contain only
+remote id/revision. The adapter requires explicit write-capable evidence,
+preserves `local_primary` app-wins authority, classifies retryable versus
+permanent failures, rejects a reused idempotency key with different reviewed
+bytes before transport, and rejects a result that changes the bound remote id.
+
+Effect and evidence: deterministic fixtures execute one reviewed Mission
+update and one reviewed Task managed-block update through an inert runner. They
+also prove that Mission retargeting, Task parent retargeting, duplicate object
+create, read-only/unknown write evidence, idempotency collisions, mapping drift,
+and result retargeting never become provider mutations. Receipts retain only
+digests, status, remote id/revision, and content-free failure codes. Focused
+tests and race tests, full Go tests, full vet, native and Linux builds, and the
+uncached e2e suite pass.
+
+Confidence and limit: high for consumption of the exact shared envelope by an
+injected GitHub-shaped transport. Production discovery still advertises write
+operations as `unknown`; no concrete `gh` mutation runner, credential change,
+network write, or live private-repository round trip exists. The bespoke
+app-wins bridge therefore remains the only production GitHub write path and is
+not retired by this slice.
+
 Campaign mapping is an explicit choice among Local only, one discovered
 Milestone, or one discovered linked Project. The choice binds the Campaign id,
 remote kind/id, account/Profile, repository, private posture, capability

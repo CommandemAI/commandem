@@ -31,6 +31,32 @@ type ReviewedEnvelope struct {
 	Review        OutboundReview `json:"review"`
 }
 
+// ValidateReviewedEnvelope is the provider-adapter boundary for the exact
+// bytes persisted by the shared operations runtime. It revalidates both the
+// projection self-digest and the larger human/privacy review proof; adapters
+// must not re-project local source state after approval.
+func ValidateReviewedEnvelope(envelope ReviewedEnvelope, previewDigest, reviewDigest string) error {
+	if err := ValidateSurfaceSchema(envelope.SchemaVersion); err != nil {
+		return err
+	}
+	if err := ValidatePreviewIntegrity(envelope.Preview); err != nil {
+		return err
+	}
+	if envelope.Preview.Digest != previewDigest {
+		return errors.New("durable preview digest does not match reviewed planning payload")
+	}
+	if !envelope.Review.Allowed {
+		return errors.New("reviewed planning payload is denied")
+	}
+	if err := VerifyOutboundApproval(envelope.Review, reviewDigest); err != nil {
+		return err
+	}
+	if err := reviewMatchesPreview(envelope.Review, envelope.Preview); err != nil {
+		return err
+	}
+	return nil
+}
+
 type SaveReviewRequest struct {
 	SchemaVersion  int            `json:"schema_version"`
 	Preview        Preview        `json:"preview"`
