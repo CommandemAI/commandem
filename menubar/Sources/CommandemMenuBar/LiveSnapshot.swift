@@ -14,6 +14,7 @@ enum WindowSelfCapture {
         case invalidBounds
         case bitmapUnavailable
         case encodingFailed
+        case incompleteViewHierarchy(opaqueFraction: Double)
 
         var errorDescription: String? {
             switch self {
@@ -22,6 +23,8 @@ enum WindowSelfCapture {
             case .invalidBounds: "The Commandem window has no drawable area."
             case .bitmapUnavailable: "Commandem couldn't allocate a diagnostic bitmap."
             case .encodingFailed: "Commandem couldn't encode the diagnostic image."
+            case .incompleteViewHierarchy(let fraction):
+                "Commandem's view-only capture omitted composited surfaces (\(Int(fraction * 100))% captured). Use macOS Window Capture for a faithful image."
             }
         }
     }
@@ -36,7 +39,15 @@ enum WindowSelfCapture {
         }
         let directory = supportDirectory.appendingPathComponent("diagnostics", isDirectory: true)
         let destination = directory.appendingPathComponent("window-latest.png")
-        try capture(window: window, to: destination)
+        do {
+            try capture(window: window, to: destination)
+        } catch {
+            // `latest` must never point at an older partial capture after a
+            // failed request; that stale file caused the false report this
+            // contract now rejects.
+            try? FileManager.default.removeItem(at: destination)
+            throw error
+        }
         return destination
     }
 
@@ -50,6 +61,16 @@ enum WindowSelfCapture {
         }
         bitmap.size = bounds.size
         view.cacheDisplay(in: bounds, to: bitmap)
+        // SwiftUI/AppKit controls are frequently hosted in Core Animation
+        // surfaces that `cacheDisplay` cannot composite. Saving that partial
+        // bitmap made normal panes look like huge black and white blocks and
+        // turned the diagnostic itself into a false visual-artifact report.
+        // A Commandem content window is opaque; reject a sparse render rather
+        // than presenting it as the pixels the user saw.
+        let fraction = opaqueSampleFraction(bitmap)
+        guard fraction >= 0.80 else {
+            throw CaptureError.incompleteViewHierarchy(opaqueFraction: fraction)
+        }
         guard let png = bitmap.representation(using: .png, properties: [:]) else {
             throw CaptureError.encodingFailed
         }
@@ -61,6 +82,30 @@ enum WindowSelfCapture {
             attributes: [.posixPermissions: 0o700])
         try png.write(to: destination, options: .atomic)
         try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+    }
+
+    /// Cheap completeness signal for the fixed diagnostic route. A grid keeps
+    /// this independent of bitmap storage layout and catches missing hosted
+    /// surfaces without inspecting or persisting any visible content.
+    static func opaqueSampleFraction(_ bitmap: NSBitmapImageRep) -> Double {
+        guard bitmap.pixelsWide > 0, bitmap.pixelsHigh > 0 else { return 0 }
+        let columns = min(24, bitmap.pixelsWide)
+        let rows = min(18, bitmap.pixelsHigh)
+        var opaque = 0
+        var sampled = 0
+        for column in 0..<columns {
+            let x = min(bitmap.pixelsWide - 1,
+                        ((column * 2 + 1) * bitmap.pixelsWide) / (columns * 2))
+            for row in 0..<rows {
+                let y = min(bitmap.pixelsHigh - 1,
+                            ((row * 2 + 1) * bitmap.pixelsHigh) / (rows * 2))
+                sampled += 1
+                if (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) >= 0.95 {
+                    opaque += 1
+                }
+            }
+        }
+        return sampled == 0 ? 0 : Double(opaque) / Double(sampled)
     }
 }
 
