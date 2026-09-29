@@ -16,8 +16,9 @@
 //   - APP: a background watcher (AnnounceWatch) polls this directory. Per
 //     record, if that project's chat is LIVE it delivers the note as the
 //     next turn via the existing write-through ("[operator] ..."); if not
-//     live it tees the note into pendingDraft when Draft is set, else drops
-//     it. Each record is delivered ONCE, then removed (idempotent).
+//     live it tees the note into pendingDraft when Draft is set, else skips
+//     it. It writes a content-free outcome receipt, then removes the record.
+//     A valid receipt suppresses replay if a staging file survives cleanup.
 //
 // Like internal/approvals it is a DIRECTORY of one-file-per-record
 // (announce/<id>.json), not a single shared file: the CLI creates each and
