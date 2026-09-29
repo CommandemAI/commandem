@@ -318,8 +318,7 @@ struct ChatSuggestionBar: View {
             Image(systemName: "sparkles")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(spacing: 6) {
+            ChipScrollRow {
                     ForEach(Array(suggestions.enumerated()), id: \.element.id) { index, s in
                         Button {
                             recordEvidence(stage: "inserted", suggestion: s, rank: index + 1)
@@ -334,8 +333,6 @@ struct ChatSuggestionBar: View {
                                 recordEvidence(stage: "impressed", suggestion: s, rank: index + 1)
                             }
                     }
-                }
-                .padding(.vertical, 1)
             }
             Button { Task { await load(query: query, generate: true) } } label: {
                 if generating {
@@ -514,6 +511,27 @@ struct ChatReply: Decodable, Identifiable, Hashable {
     var isDraft: Bool { insert != nil }
 }
 
+/// The horizontal chip scroller both chip bars share (suggestions and smart
+/// replies), extracted so its sizing is pinned by one test.
+///
+/// A horizontal ScrollView is flexible on BOTH axes, so unpinned it competed
+/// with the greedy transcript for the pane's leftover height and was handed a
+/// large share: one row of chips centered in a tall empty band (2026-09-29
+/// field report; ChipRowHeightTests measured 1000pt taken when 1000pt was
+/// offered). fixedSize on the vertical axis makes the row answer with its
+/// content height regardless of the offer; it still scrolls horizontally.
+struct ChipScrollRow<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 6) { content }
+                .padding(.vertical, 1)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 struct ChatReplyBar: View {
     let replies: [ChatReply]
     var project: String = ""
@@ -532,8 +550,7 @@ struct ChatReplyBar: View {
                 Image(systemName: "arrowshape.turn.up.left")
                     .font(.caption2)
                     .foregroundStyle(StatusPalette.info)
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: 6) {
+                ChipScrollRow {
                         ForEach(Array(replies.enumerated()), id: \.element.id) { index, r in
                             Button {
                                 record(stage: "inserted", reply: r, rank: index + 1)
@@ -547,8 +564,6 @@ struct ChatReplyBar: View {
                                     record(stage: "impressed", reply: r, rank: index + 1)
                                 }
                         }
-                    }
-                    .padding(.vertical, 1)
                 }
             }
             .padding(.horizontal, Space.md)

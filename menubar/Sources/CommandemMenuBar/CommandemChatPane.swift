@@ -1015,6 +1015,10 @@ struct ChatPaneView: View {
                     }
                     .padding(.horizontal, Space.sm)
                 }
+                // Same class as ChipScrollRow (ChipRowHeightTests): an unpinned
+                // horizontal ScrollView takes vertical space it is offered, so
+                // attaching an image would open an empty band in the pane.
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
             }
             // Always-visible 'claude is replying' indicator. The
