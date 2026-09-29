@@ -66,6 +66,38 @@ Ordinary navigation must stay unsurprising:
   cannot be resumed through another account, and any cross-account evidence is
   disclosed as a bridge rather than represented as native history.
 
+### Tier-routing context repair (2026-09-29)
+
+Trigger: a one-word response such as `Both`, selected from the assistant's
+machine-readable options, was classified as a standalone trivial task and
+could restart an Opus/super conversation on Sonnet/worker even though the
+choice continued the preceding complex request.
+
+Evidence: the local deterministic estimator reports `Both` as `trivial`
+(score 0) and the reproduced preceding routing-regression request as `hard`
+(score 9, deep-work plus defect wording). The options renderer loads only the
+selected label into the composer, while `routeTierTurn` supplied only that
+draft to `commandem complexity`; neither layer retained the structured-choice
+relationship for routing.
+
+Mechanism and change: the routing policy now recognizes an exact selection
+from the latest assistant `options` or `options-multi` fence. For that proven
+case only, it also estimates the immediately preceding user turn and uses the
+stronger of the draft and prior tiers. The prior input is local-only and capped
+at 4,096 characters. Edited or undeclared replies and ordinary short answers
+remain draft-only. A content-free `TIER-CONTEXT` trace records the provenance,
+draft/prior/effective tiers, and character counts without recording either
+text.
+
+Effect and boundary: a structured `Both` following a hard request stays on the
+super role; a genuinely simple option following a simple request may still
+demote. The provider receives the user's original reply unchanged. This
+changes neither replay nor start/restart transcript handling from Mission 571.
+Focused policy tests cover single choice, multi-choice, undeclared text, and
+monotonic tier selection. Confidence is high for latest-assistant structured
+choices; options selected from older assistant turns and free-form semantic
+continuations still lack durable provenance and remain future evidence work.
+
 ## Canonical transition plan
 
 Introduce one provider-neutral `TransitionPlan` value at the Commandem layer.

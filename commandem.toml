@@ -9369,6 +9369,14 @@ unit_kind = "task"
     text = "2026-09-28 live suggestion producers landed in bf833dc8. Trigger: starter/generated/smart-reply chips had no provider-neutral visibility evidence. Evidence: the Swift surfaces exposed only a raw-text legacy accept for starter ranking and no smart-reply events. Mechanism: request-level eligible/generated rows now bind latency, cache state, candidate count, provider/Profile/model/privacy; candidate impressions require 400 ms visible and insertions bind stable content-free IDs and one-based rank. Effect: real starter, generated-prompt, and smart-reply funnel evidence now reaches the shared journal; 1,803 Swift tests and 180 snapshots passed. Confidence: proven through focused schema/privacy tests, the full suite, and visual inspection of 25-smart-replies. Limits: send/edit/dismiss/rating stages and model-effort, prompt-quality, Matrix-context, transition families remain open; smart-reply generation cost/latency remains explicitly unknown."
     at = "2026-09-28T23:38:33Z"
 
+  [[mission.comment]]
+    text = "2026-09-29 tier-context slice implemented in isolated workbench. Trigger/evidence: a structured option reply such as “Both” was flattened to plain draft text; deterministic complexity scored it trivial (0) while the preceding reproduced routing-regression request scored hard (9), causing an avoidable super→worker restart. Mechanism/change: exact selections from the latest options/options-multi fence now retain the immediately preceding user turn’s bounded local complexity, and routing uses the stronger tier; ordinary or edited short replies remain draft-only. A content-free TIER-CONTEXT trace records source and draft/prior/effective tiers. Focused policy tests pass 7/7; broader verification and review remain before landing. Mission 571 replay/start/restart transcript code is untouched."
+    at = "2026-09-29T08:14:17Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 tier-context verification complete in isolated workbench. Effect: exact latest-assistant options/options-multi selections now combine draft complexity with the bounded immediately preceding user turn and keep the stronger tier; ordinary and edited replies stay draft-only, and context-estimator failure fails closed on super. Evidence: 8 focused routing tests pass, related tier/restart/merge tests pass (22 run, 1 environment-gated skip), full Swift suite passes 1,851 tests with 32 declared skips, and go test ./... passes. Confidence: high for latest structured options and unchanged Mission 571 transcript lifecycle; older-option and free-form continuation provenance remain explicitly out of scope. Review is pending; this workbench is intentionally unlanded and unpushed."
+    at = "2026-09-29T08:22:28Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"

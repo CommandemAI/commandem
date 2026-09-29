@@ -2231,6 +2231,7 @@ final class CommandemChat {
                 draft = "@super " + question
             }
             let floor = roles.super_floor ?? "hard"
+            let classification = self.tierClassificationInput(for: draft)
             var tier = "hard"
             if self.tierSuperSession && floor != "off", self.tierEstimateDraft == draft,
                let estimate = self.tierEstimate {
@@ -2243,6 +2244,30 @@ final class CommandemChat {
                 }
                 if estimate.ok, let bytes = estimate.output.data(using: .utf8),
                    let parsed = try? JSONDecoder().decode(ComplexityEstimate.self, from: bytes) { tier = parsed.tier }
+            }
+            if self.tierSuperSession && floor != "off",
+               classification.source == .structuredOption,
+               let priorUser = classification.priorUser {
+                let draftTier = tier
+                var priorTier = "unknown"
+                let prior = await CommandemExec.capture(
+                    commandemPath: path, ["complexity", "--json", "--", priorUser])
+                guard self.generation == gen else {
+                    self.carryAcrossRestart(draft, images: images, wire: wire,
+                                            roadmapRef: roadmapRef, force: force)
+                    return
+                }
+                if prior.ok, let bytes = prior.output.data(using: .utf8),
+                   let parsed = try? JSONDecoder().decode(ComplexityEstimate.self, from: bytes) {
+                    priorTier = parsed.tier
+                }
+                // Missing context evidence must not authorize a downgrade.
+                // `unknown` ranks with hard and therefore keeps the super role.
+                tier = ChatTierRouting.effectiveTier(draft: draftTier, prior: priorTier)
+                // Content-free causal evidence for the exact branch: the log
+                // states provenance, both judgments, and the resulting tier,
+                // but never records the option or prior prompt text.
+                ChatTrace.note("TIER-CONTEXT \(self.traceProject) source=\(classification.source.rawValue) draft=\(draftTier) prior=\(priorTier) effective=\(tier) draft_chars=\(draft.count) prior_chars=\(priorUser.count)")
             }
             let targetRole = ChatTierRouting.decide(model: self.tierSuperSession ? "super" : "current", tier: tier, floor: floor, draft: draft)
             guard !self.busy, targetRole == "super" || targetRole == "worker" else {
@@ -2325,6 +2350,20 @@ final class CommandemChat {
                        workbench: args.workbench, noSeed: args.noSeed,
                        privacyMode: args.privacyMode)
         }
+    }
+
+    /// Finds the assistant choice surface and the user turn that established
+    /// its meaning. This reads live transcript state only; it does not mutate,
+    /// replay, start, stop, or restart a session.
+    func tierClassificationInput(for draft: String) -> ChatTierRouting.ClassificationInput {
+        guard let assistantIndex = messages.lastIndex(where: { $0.role == "assistant" }) else {
+            return ChatTierRouting.classificationInput(
+                draft: draft, assistant: nil, priorUser: nil)
+        }
+        let assistant = messages[assistantIndex].text
+        let priorUser = messages[..<assistantIndex].last(where: { $0.role == "user" })?.text
+        return ChatTierRouting.classificationInput(
+            draft: draft, assistant: assistant, priorUser: priorUser)
     }
 
     // `wire`, when set, is the text actually sent to claude while the transcript
