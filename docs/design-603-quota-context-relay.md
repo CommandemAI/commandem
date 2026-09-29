@@ -435,8 +435,38 @@ Hermetic tests cover:
 The end-to-end gate uses fake providers whose source and destination know
 different sentinel facts. The destination may use a source-only fact only in
 the reviewed-bridge arm; the task-only arm must report it unavailable. The
-return arm similarly proves the original provider sees fallback-only evidence
-only after the handback bridge. No paid provider call is required.
+reverse-route arm proves a fresh original-provider session and a distinct
+second manifest, while the Task 5 slice tests prove that its source excludes
+the initial forward request and contains only later fallback work. No paid
+provider call is required.
+
+### Deterministic verification matrix (2026-09-29)
+
+Task 6 is now one named hermetic gate instead of an inference from scattered
+unit tests. `TestMission603DeterministicVerificationMatrix` drives the same
+review, seal, store, and handback contracts with synthetic identities;
+`TestMission603ProviderSentinelMatrix` and
+`TestMission603DeliveryUncertaintyMatrix` drive the production failover
+boundary with fake `TurnFunc` providers.
+
+| Required case | Deterministic evidence | Proven result |
+| --- | --- | --- |
+| same-provider Profile | Claude `work` -> fresh Claude `spare` reviewed route and seal | different Profiles are explicit identities and never reuse the source native session |
+| Claude-to-Codex | Claude `work` -> fresh Codex `backup` reviewed route and seal | the exact reviewed payload can be attributed to a fresh cross-provider session |
+| Codex-to-Codex | Codex `primary` -> fresh Codex `backup` reviewed route and seal | account handoff retains the Profile boundary even within one provider |
+| privacy refusal | current source privacy proof changes to `block` after review | the route returns to `awaiting_review`, emits no payload or manifest, and starts no provider |
+| stale source | the selected source revision changes after review | the route returns to `awaiting_review`, emits no payload or manifest, and starts no provider |
+| relaunch | sealed route+manifest is atomically re-read; an uncertain resolution is refused by the delivery store | only sealed evidence can repair a run after relaunch |
+| delivery uncertainty | the fake destination reports request-written then EOF with no native session | exactly one destination call occurs; state remains `delivery_uncertain` with no manifest/session, and relaunch does not upgrade or retry it |
+| no silent transfer | a source-only sentinel is withheld from task-only fallback and delivered only in the reviewed arm | task-only stays byte-for-byte task-only; reviewed context is opt-in and receipted |
+| reverse handback | a sealed forward route produces a fresh original-identity reverse route and a second reviewed seal | reverse delivery uses the fallback native session as source, creates a fresh destination session, and has a distinct manifest |
+
+This matrix uses no live provider or quota. It proves Commandem's deterministic
+request and evidence boundaries, including the provider adapter's explicit
+request-written hook and returned fresh-session acceptance signal. It does not
+prove vendor service availability, remote API acknowledgement before a native
+session exists, or empirical task quality. Those remain external runtime facts;
+the ambiguous transport case deliberately remains `delivery_uncertain`.
 
 ## Claim boundary
 

@@ -9479,7 +9479,7 @@ unit_kind = "task"
   id = "m-3049b987"
   design = "docs/design-603-quota-context-relay.md"
   title = "Preserve context across quota failover and offer reversible handback"
-  status = "now"
+  status = "done"
   note = "Trigger: the owner wants a Claude or Codex run nearing/exhausting quota to continue through a declared alternate provider/Profile and later return, without losing the work another agent already did. Evidence: ordered failover is real and receipted, but a mid-run switch starts the fallback from the original task text; the only disclosure of lost provider-session context is a transient log, and no handback contract exists. Mechanism: provider-native session ids are not portable, while the failover seam predates the reviewed Matrix bridge. Change: make the loss explicit in durable evidence, pause or use an exact pre-reviewed bounded Matrix/A2A relay, bind source/destination identities and privacy, and offer a fresh reviewed return bridge after reset rather than pretending the original session contains fallback work. Effect target: declared quota routing continues with reconstructable context provenance, zero silent identity/context switches, and reversible handback verified across provider and same-provider/Profile pairs."
   campaign = "Prove the cross-project moat"
   issue = 0
@@ -9509,6 +9509,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Verify same-provider Profile, Claude-to-Codex, Codex-to-Codex, privacy refusal, stale source, relaunch, and no-silent-transfer cases"
+    done = true
 
   [[mission.task]]
     title = "Normalize fresh provider/Profile quota signals and repair named-Claude refresh attribution"
@@ -9557,6 +9558,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 5 reviewed handback offer complete. Trigger/evidence: a forward reviewed relay could return a fresh fallback session, but elapsed reset time alone did not prove the original Profile was usable, and replaying the fallback transcript would resend the initial task plus forward bridge the original provider already knew. Mechanism/change: transition handback --run now requires the sealed forward delivery, immutable delivered review, unfinished work at a stable boundary, the same frozen limit-rule revision, a fresh exact-Profile post-reset signal for the same window with headroom, a current Matrix index, and unchanged privacy/source evidence. It builds a fresh reverse Matrix review from only the fallback session turns after its initial user request, with no neighbors; persists a content-free 0600 offer binding forward manifest/reset signal/fallback session/unseen-work and reverse plan/preview revisions; and never starts a provider. Forward delivery_uncertain, completed work, active turns, stale transcripts, changed routes/rules/privacy, missing reset evidence, and empty post-request work fail closed. Verification: full go test ./..., full go test -race ./..., vet, native and linux/amd64 builds, golden help, exact filter/privacy/store tests, and diff checks pass. Confidence: high for the relaunch-safe review offer and exclusion boundary. Reverse provider send/acceptance is not claimed; it must later reuse Task 4s explicit write/uncertainty/seal contract, while Task 6 still owns the cross-provider end-to-end matrix."
     at = "2026-09-29T06:20:24Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 6 and Mission complete. Trigger/evidence: identity routing, privacy/staleness refusal, relaunch recovery, uncertainty, and no-silent-transfer behavior were individually tested but not one auditable cross-provider gate; that made the Mission claim depend on readers correlating scattered fixtures. Mechanism/change: added a provider-independent Mission 603 matrix covering Claude work to Claude spare, Claude to Codex, Codex primary to Codex backup, changed privacy proof, changed source revision, sealed delivery reload, post-write EOF with exactly one fallback call and no relaunch upgrade, task-only versus reviewed source-only sentinel visibility, and a fresh reverse route with a distinct second manifest. All identities, quota events, provider writes, sessions, and manifests are synthetic; no live turn or quota was spent. Effect: the required route/refusal cases now fail as one named release gate, and the editable design maps each claim to its evidence. Verification: focused matrix passes repeatedly and under race; full go test ./... including e2e, go vet ./..., native build, linux/amd64 build, and diff checks pass. Confidence: high for Commandems deterministic request/evidence boundaries and explicit uncertainty. This does not prove vendor availability, remote acknowledgement before a native session exists, merged provider histories, or task-quality gains; those remain outside the Mission claim."
+    at = "2026-09-29T07:09:56Z"
 
 [[mission]]
   id = "m-b2bdfd4c"
