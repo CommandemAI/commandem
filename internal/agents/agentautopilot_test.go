@@ -67,6 +67,19 @@ func TestUnattendedTurn_ReturnsAssistantTextSessionAndCost(t *testing.T) {
 	}
 }
 
+func TestUnattendedTurnReportsRequestWriteAfterChildStart(t *testing.T) {
+	calls := 0
+	ctx := WithProviderRequestWriteHook(context.Background(), func() error {
+		calls++
+		return nil
+	})
+	f := &fakeTurnAgent{script: `printf '%s\n' '{"T":"result","Sid":"s-write"}'`}
+	_, sid, _, err := UnattendedTurn(ctx, f, "p", t.TempDir(), "", "", "exact payload", "")
+	if err != nil || sid != "s-write" || calls != 1 {
+		t.Fatalf("session=%q calls=%d err=%v", sid, calls, err)
+	}
+}
+
 func TestUnattendedTurn_NeverHandsTheAgentFullAccess(t *testing.T) {
 	f := &fakeTurnAgent{script: `printf '%s\n' '{"T":"result","Sid":"s"}'`}
 	if _, _, _, err := UnattendedTurn(context.Background(), f, "p", t.TempDir(), "", "", "x", ""); err != nil {

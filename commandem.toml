@@ -9489,6 +9489,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Deliver the reviewed relay at the fallback request boundary and record the prospective manifest as delivered only after send"
+    done = true
 
   [[mission.task]]
     title = "After reset, offer a fresh reviewed handback bridge carrying only fallback work the original provider has not seen"
@@ -9535,6 +9536,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 3 complete for runner execution. Trigger/evidence: an exact armed relay that became stale stopped as a generic failure, and a relaunch could not safely retry the exhausted source because its native session may be scoped to the removed disposable checkout. Mechanism/change: added durable awaiting_context_review state with content-free reason, frozen route, and exact review revision; the CLI, Monitor, and Agents surfaces expose atomic Continue task only, Transfer reviewed context, and Cancel actions. Before parking, the runner commits partial work to its isolated branch and removes the checkout; relaunch resumes that branch, validates the frozen source/destination route, reconstructs the typed quota transition without re-calling the exhausted source, and enters the existing fallback boundary. Reviewed transfer revalidates the exact single-use artifact; task_only remains the default and bypasses absent/stale context; cancel launches no provider. Effect: stale reviewed evidence is recoverable and explicit without silent transfer or lost partial work. Verification: full Go/e2e, vet, native/Linux builds, focused race tests, and the complete 1,834-test Swift suite with 32 intentional skips pass; tests cover route/revision drift, atomic concurrent choice, relaunch branch preservation, source-provider skip, fallback dispatch, cancel, rules/attention, and the three UI commands. Confidence: high for runner Task 3 and relaunch recovery. Task 4 still owns the post-write/pre-return unknown window; Task 5 owns reviewed handback."
     at = "2026-09-29T05:41:16Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 4 complete for unattended runner and approved-run fallback paths. Trigger/evidence: the reviewed payload already reached the fallback TurnFunc, but the only acceptance signal was its eventual native session; a child process could start with the exact request and fail before returning that session, leaving the review silently retryable and risking duplicate context. Mechanism/change: a context-scoped, idempotent provider hook now fires immediately after successful CLI Start. The failover persists delivery_uncertain before Start, stamps the exact review revision and request_written_at after Start, restores reviewed only for a known pre-start failure, and requires both write proof and a fresh destination session before SealDelivery promotes the manifest and spends the review. EOF/cancellation/missing-session or evidence-write failure after Start remains delivery_uncertain, parks for explicit review, and never retries silently. Replay and Monitor expose only content-free route/revision/time evidence; the payload stays in the private 0600 review record. Verification: focused pre-write/post-write/session/relaunch/provider-hook tests, full Go/e2e, go vet, native and linux/amd64 builds, and focused race tests pass. Confidence: high for Commandem-to-provider-child write proof and native-session acceptance. The CLI-start signal is not a remote TCP acknowledgement, so post-write/pre-session outcomes remain explicitly unknown by design. Task 5 still owns reviewed reverse handback."
+    at = "2026-09-29T06:01:51Z"
 
 [[mission]]
   id = "m-b2bdfd4c"

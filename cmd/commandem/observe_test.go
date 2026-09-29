@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
 )
@@ -314,13 +315,19 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 				ContextPolicy: "task_only", ContextState: "not_transferred",
 				ContextReason: "provider_session_not_portable", HandbackAfter: "2026-09-23T14:30:00Z",
 				HandbackState: "eligible_after_reset"}}},
+		{RunID: "uncertain", Project: "P", Task: "third", Agent: "codex", Account: "backup",
+			FailoverFrom: "claude/opus@work", Phase: agents.Failed, Reason: "error", EnqueuedAt: now,
+			FailoverHistory: []agents.FailoverTransition{{FromAgent: "claude", FromAccount: "work",
+				ToAgent: "codex", ToAccount: "backup", Reason: "quota_exhausted",
+				ContextPolicy: "reviewed_matrix", ContextState: continuationrelay.StateDeliveryUncertain,
+				ContextReason: "provider_request_written_acceptance_unknown"}}},
 	} {
 		if err := store.PutRun(run); err != nil {
 			t.Fatal(err)
 		}
 	}
 	signals, err := collectRunSignals(context.Background(), now)
-	if err != nil || len(signals) != 2 {
+	if err != nil || len(signals) != 3 {
 		t.Fatalf("signals = %+v, err = %v", signals, err)
 	}
 	byID := map[string]observeSignal{}
@@ -336,6 +343,11 @@ func TestObserveSurfacesQuotaExhaustionAndDeclaredFailover(t *testing.T) {
 		!strings.Contains(got.Evidence, "source session context was not transferred") ||
 		!strings.Contains(got.Evidence, "handback eligible after 2026-09-23T14:30:00Z") {
 		t.Fatalf("failover signal = %+v", got)
+	}
+	if got := byID["run:uncertain"]; got.Severity != "warning" ||
+		!strings.Contains(got.Evidence, "request was written") ||
+		!strings.Contains(got.Evidence, "acceptance is unknown") {
+		t.Fatalf("uncertain relay signal = %+v", got)
 	}
 }
 

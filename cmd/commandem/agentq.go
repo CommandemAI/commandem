@@ -247,10 +247,15 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 		logSwitch := func(message string) { fmt.Fprintf(os.Stderr, "commandem: run %s: %s\n", r.RunID, message) }
 		var turn autopilot.TurnFunc
 		var failover *dispatchFailover
+		persistRelayState := func(transition agents.FailoverTransition) error {
+			r.FailoverHistory = finalizeFailoverHistory(r.FailoverHistory, []agents.FailoverTransition{transition})
+			return store.PutRun(r)
+		}
+		reviewedRelay := reviewedRelayHooksForRun(r, persistRelayState)
 		if len(orderedFallbacks) > 0 {
-			turn, failover = withOrderedFailover(binding, orderedFallbacks, makeTurn, nil, persistSwitch, logSwitch, reviewedRelayHooksForRun(r))
+			turn, failover = withOrderedFailover(binding, orderedFallbacks, makeTurn, nil, persistSwitch, logSwitch, reviewedRelay)
 		} else {
-			turn, failover = withDeclaredFailover(binding, makeTurn, persistSwitch, logSwitch, reviewedRelayHooksForRun(r))
+			turn, failover = withDeclaredFailover(binding, makeTurn, persistSwitch, logSwitch, reviewedRelay)
 		}
 		execTask, execResume := approvedPlanTask(r.Task, agents.ResolveStoredPlan(r.Plan, os.ReadFile)), ""
 		if r.SessionID != "" && (r.ContextReview == nil || r.ContextReview.State != "resolved") {

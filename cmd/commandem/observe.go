@@ -28,6 +28,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/approvals"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/health"
@@ -363,6 +364,8 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 					if latest.HandbackAfter != "" {
 						evidence += "; handback eligible after " + latest.HandbackAfter
 					}
+				} else if latest.ContextState == continuationrelay.StateDeliveryUncertain {
+					evidence += "; reviewed context request was written but destination acceptance is unknown"
 				}
 			}
 			if run.QuotaResetAt != "" {

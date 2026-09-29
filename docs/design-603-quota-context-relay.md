@@ -219,12 +219,10 @@ record, revalidates both identities, and repairs the run projection before
 making another provider request.
 
 This closes the persistence/relaunch seam after a destination session is
-observed. It does not claim proof for a process killed after writing to a
-provider but before the current `TurnFunc` returns its session id: that
-interface exposes completion, not a separate request-accepted callback. Task 4
-therefore remains open for provider-level acceptance signaling, and Task 3
-still owns producing the durable reviewed relay that activates this optional
-path in production.
+observed. The initially shipped boundary did not yet distinguish a process
+that failed before receiving the request from one that failed after receiving
+it but before returning a session id. The request-write boundary below closes
+that gap.
 
 ### Implemented reviewed-relay authorization (2026-09-29)
 
@@ -299,13 +297,47 @@ injection, destination request, `SealDelivery`, and single-use marking; only
 the declared destination provider is started. This is a replay of observed
 domain evidence, not a fabricated second refusal.
 
+### Implemented provider request-write boundary (2026-09-29)
+
+Task 4 now distinguishes three outcomes at the existing fallback request:
+
+1. Before starting the destination CLI, the exact reviewed transition is
+   persisted as `delivery_uncertain` with reason
+   `provider_request_dispatching`. A crash can therefore never erase the fact
+   that a write may have begun.
+2. Immediately after the provider-owned child accepts the exact argv/stdin
+   request, the adapter fires one idempotent context-scoped hook. The run
+   records `request_written_at`, the exact review revision, and
+   `provider_request_written_acceptance_unknown`. A known process-start failure
+   before this hook restores `reviewed`, preserving safe retryability.
+3. `SealDelivery` now requires that write timestamp as well as a fresh native
+   destination session. Only then does it promote selected manifest entries to
+   `delivered`, persist the route and manifest together, and spend the exact
+   review. A write followed by EOF, cancellation, missing session, or evidence
+   persistence failure stays `delivery_uncertain`, enters the explicit context
+   review pause, and never retries silently.
+
+The hook is additive to the provider-neutral unattended path: Claude's
+stream-json turn and every resume-per-turn CLI adapter call it after successful
+process start; callers without a relay hook retain their previous behavior.
+The CLI-start signal proves the exact request crossed Commandem's process
+boundary, not that a remote API acknowledged it. The fresh provider session is
+the acceptance evidence. That distinction is why post-write/pre-session
+failures remain unknown rather than being labeled delivered or retryable.
+
+Runs, receipts, Replay, and Monitor retain only content-free join evidence:
+relay/transition/plan/preview/payload/review revisions, request-write time,
+provider/Profile identities, context state, and eventual manifest/session ids.
+The reviewed payload remains only in the private 0600 authorization record.
+Task 4 is complete for the unattended runner and approved-run fallback paths;
+Task 5 remains the separately reviewed reverse handback after reset.
+
 Focused tests prove atomic decisions, exact-revision replacement refusal,
 source/destination route refusal, source-provider skip, task-only disclosure,
 private reviewed delivery reuse, project blocking, partial-branch survival,
 and app action command shape. Task 3 is complete for runner execution. Task 4
-retains the provider-interface uncertainty for a process killed after provider
-write but before `TurnFunc` returns a destination session, and Task 5 still
-owns reversible handback.
+keeps post-write/pre-session ambiguity as an explicit state rather than a
+delivered or retryable claim. Task 5 still owns reversible handback.
 
 A2A carries content-free coordination and durable references. Matrix carries
 the reviewed context payload. Neither channel may claim the other delivered
@@ -333,7 +365,7 @@ ledger. Initial fields are content-free:
 - `relay_id`, `source_session_id`, `destination_session_id`;
 - `context_policy`, `context_state`, and categorical `context_reason`;
 - `transition_id`, `plan_revision`, `preview_revision`, `payload_revision`,
-  and `manifest_id` when known;
+  `review_revision`, `request_written_at`, and `manifest_id` when known;
 - `handback_after`, `handback_state`, and an optional `handback_relay_id`.
 
 Runs, receipts, Replay, Monitor, and queue JSON project the same values. Legacy

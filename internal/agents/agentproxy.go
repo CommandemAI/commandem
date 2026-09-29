@@ -585,6 +585,12 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 	if err := cmd.Start(); err != nil {
 		return "", err
 	}
+	if err := ProviderRequestWritten(ctx); err != nil {
+		_ = cmd.Cancel()
+		_ = stdout.Close()
+		_ = cmd.Wait()
+		return "", fmt.Errorf("%s: record provider request write: %w", agent.Name(), err)
+	}
 
 	sessionID := resumeID
 	announcedID := ""

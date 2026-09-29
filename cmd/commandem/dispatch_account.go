@@ -322,10 +322,11 @@ type dispatchFailover struct {
 }
 
 type reviewedRelayDispatch struct {
-	Route        continuationrelay.Route
-	Bridge       transitionplan.ReviewedBridge
-	RunID        string
-	TurnSequence int
+	Route          continuationrelay.Route
+	Bridge         transitionplan.ReviewedBridge
+	RunID          string
+	TurnSequence   int
+	ReviewRevision string
 }
 
 // relayDeliveryHooks are optional because task-only failover remains the
@@ -333,10 +334,16 @@ type reviewedRelayDispatch struct {
 // is durable; Task 4 observes the same provider TurnFunc boundary without
 // creating a second spawn or retry path.
 type relayDeliveryHooks struct {
-	Prepare  func(agents.FailoverTransition, roleRow, roleRow) (*reviewedRelayDispatch, error)
-	Persist  func(continuationrelay.DeliveryResolution) error
-	OnSealed func(agents.FailoverTransition) error
-	Now      func() time.Time
+	Prepare     func(agents.FailoverTransition, roleRow, roleRow) (*reviewedRelayDispatch, error)
+	Persist     func(continuationrelay.DeliveryResolution) error
+	OnState     func(agents.FailoverTransition) error
+	OnUncertain func(agents.FailoverTransition) error
+	OnSealed    func(agents.FailoverTransition) error
+	Now         func() time.Time
+}
+
+type relayWriteObservation struct {
+	written bool
 }
 
 func failoverIdentity(row roleRow) string {
@@ -412,10 +419,49 @@ func applyRelayRoute(transition *agents.FailoverTransition, route continuationre
 	transition.PlanRevision = route.PlanRevision
 	transition.PreviewRevision = route.PreviewRevision
 	transition.PayloadRevision = route.PayloadRevision
+	transition.ReviewRevision = route.ReviewRevision
+	transition.RequestWrittenAt = route.RequestWrittenAt
 	transition.ManifestID = route.ManifestID
 	transition.DestinationSessionID = route.DestinationSessionID
 	transition.HandbackAfter = route.Handback.EligibleAt
 	transition.HandbackState = route.Handback.State
+}
+
+func markRelayDispatching(transition agents.FailoverTransition, prepared *reviewedRelayDispatch) agents.FailoverTransition {
+	if prepared == nil {
+		return transition
+	}
+	transition.ContextState = continuationrelay.StateDeliveryUncertain
+	transition.ContextReason = "provider_request_dispatching"
+	transition.ReviewRevision = prepared.ReviewRevision
+	transition.RequestWrittenAt = ""
+	return transition
+}
+
+func relayNow(hooks *relayDeliveryHooks) time.Time {
+	now := time.Now().UTC()
+	if hooks != nil && hooks.Now != nil {
+		now = hooks.Now().UTC()
+	}
+	return now
+}
+
+func observeRelayWrite(ctx context.Context, transition *agents.FailoverTransition,
+	observation *relayWriteObservation, hooks *relayDeliveryHooks,
+) context.Context {
+	if transition == nil || observation == nil {
+		return ctx
+	}
+	return agents.WithProviderRequestWriteHook(ctx, func() error {
+		observation.written = true
+		transition.ContextState = continuationrelay.StateDeliveryUncertain
+		transition.ContextReason = "provider_request_written_acceptance_unknown"
+		transition.RequestWrittenAt = relayNow(hooks).Format(time.RFC3339Nano)
+		if hooks != nil && hooks.OnState != nil {
+			return hooks.OnState(*transition)
+		}
+		return nil
+	})
 }
 
 // recoverDeliveredRelayHistory repairs the narrow crash window after the
@@ -428,7 +474,8 @@ func recoverDeliveredRelayHistory(project string, history []agents.FailoverTrans
 	for i := range out {
 		transition := &out[i]
 		if transition.RelayID == "" || transition.ContextPolicy != continuationrelay.PolicyReviewedMatrix ||
-			transition.ContextState != continuationrelay.StateReviewed || transition.ManifestID != "" {
+			(transition.ContextState != continuationrelay.StateReviewed &&
+				transition.ContextState != continuationrelay.StateDeliveryUncertain) || transition.ManifestID != "" {
 			continue
 		}
 		record, err := continuationrelay.ReadDelivery(transition.RelayID)
@@ -471,33 +518,61 @@ func prepareRelayDispatch(transition agents.FailoverTransition, from, to roleRow
 	}
 	if route.Status != "ready" || route.ContextPolicy != continuationrelay.PolicyReviewedMatrix ||
 		route.ContextState != continuationrelay.StateReviewed || prepared.Bridge.Status != "ready" ||
-		prepared.Bridge.Payload == "" || prepared.RunID == "" || prepared.TurnSequence < 1 {
+		prepared.Bridge.Payload == "" || prepared.RunID == "" || prepared.TurnSequence < 1 || prepared.ReviewRevision == "" {
 		return nil, transition, errors.New("reviewed relay is not ready for provider delivery")
 	}
 	applyRelayRoute(&transition, route)
+	transition.ReviewRevision = prepared.ReviewRevision
 	return prepared, transition, nil
 }
 
 func sealRelayDispatch(prepared *reviewedRelayDispatch, transition agents.FailoverTransition,
-	sessionID string, providerErr error, hooks *relayDeliveryHooks) (agents.FailoverTransition, error) {
+	sessionID string, providerErr error, observation *relayWriteObservation, hooks *relayDeliveryHooks) (agents.FailoverTransition, error) {
 	if prepared == nil {
 		return transition, nil
 	}
-	if sessionID == "" {
+	if observation == nil || !observation.written {
 		if providerErr != nil {
+			// Process start failed before the adapter observed a write. Restore the
+			// reviewed state so an explicit retry cannot be mistaken for a duplicate.
+			applyRelayRoute(&transition, prepared.Route)
+			transition.ReviewRevision = prepared.ReviewRevision
+			transition.RequestWrittenAt = ""
+			if hooks != nil && hooks.OnState != nil {
+				if err := hooks.OnState(transition); err != nil {
+					return transition, fmt.Errorf("persist reviewed relay pre-write failure: %w", err)
+				}
+			}
 			return transition, nil
 		}
-		return transition, errors.New("reviewed relay destination did not report a native session")
+		transition.ContextState = continuationrelay.StateDeliveryUncertain
+		transition.ContextReason = "provider_request_boundary_unobserved"
+	} else if sessionID == "" {
+		transition.ContextState = continuationrelay.StateDeliveryUncertain
+		transition.ContextReason = "provider_request_written_acceptance_unknown"
 	}
-	now := time.Now().UTC()
-	if hooks != nil && hooks.Now != nil {
-		now = hooks.Now().UTC()
+	if sessionID == "" || observation == nil || !observation.written {
+		if hooks != nil && hooks.OnState != nil {
+			if err := hooks.OnState(transition); err != nil {
+				return transition, fmt.Errorf("persist uncertain reviewed relay delivery: %w", err)
+			}
+		}
+		if hooks != nil && hooks.OnUncertain != nil {
+			if err := hooks.OnUncertain(transition); err != nil {
+				return transition, err
+			}
+		}
+		return transition, errors.New("reviewed relay delivery is uncertain after provider request write")
 	}
-	sealed := continuationrelay.SealDelivery(prepared.Route, prepared.Bridge, continuationrelay.DeliveryAcceptance{
+	now := relayNow(hooks)
+	providerBoundRoute := prepared.Route
+	providerBoundRoute.ReviewRevision = transition.ReviewRevision
+	providerBoundRoute.RequestWrittenAt = transition.RequestWrittenAt
+	sealed := continuationrelay.SealDelivery(providerBoundRoute, prepared.Bridge, continuationrelay.DeliveryAcceptance{
 		SchemaVersion: continuationrelay.SchemaVersion, RelayID: prepared.Route.RelayID,
 		TransitionID: prepared.Route.TransitionID, PayloadRevision: prepared.Route.PayloadRevision,
 		RunID: prepared.RunID, DestinationSessionID: sessionID, TurnSequence: prepared.TurnSequence,
-		AcceptedAt: now, Accepted: true,
+		WrittenAt: parseRelayWrittenAt(transition.RequestWrittenAt), AcceptedAt: now, Accepted: true,
 	})
 	if sealed.Error != nil {
 		return transition, fmt.Errorf("seal reviewed relay: %s", sealed.Error.Code)
@@ -519,6 +594,11 @@ func sealRelayDispatch(prepared *reviewedRelayDispatch, transition agents.Failov
 		}
 	}
 	return transition, nil
+}
+
+func parseRelayWrittenAt(raw string) time.Time {
+	parsed, _ := time.Parse(time.RFC3339Nano, raw)
+	return parsed
 }
 
 func relayTask(task string, prepared *reviewedRelayDispatch) string {
@@ -617,7 +697,7 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 			if prepareErr != nil {
 				return result, session, totalCost, fmt.Errorf("prepare reviewed relay: %w", prepareErr)
 			}
-			transition = reviewedTransition
+			transition = markRelayDispatching(reviewedTransition, prepared)
 			if onSwitch != nil {
 				if persistErr := onSwitch(activeRow, next, resetAt, transition); persistErr != nil {
 					return result, session, totalCost, fmt.Errorf("record declared failover: %w", persistErr)
@@ -633,12 +713,19 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 					strings.ReplaceAll(transitionReason, "_", " "), failoverIdentity(activeRow), failoverIdentity(next)))
 			}
 			activeRow, activeTurn = next, makeTurn(next)
-			result, session, cost, nextErr := activeTurn(ctx, relayTask(task, prepared), "")
+			var observation *relayWriteObservation
+			dispatchCtx := ctx
+			if prepared != nil {
+				observation = &relayWriteObservation{}
+				turnTransition := &state.History[len(state.History)-1]
+				dispatchCtx = observeRelayWrite(ctx, turnTransition, observation, relayHooks)
+			}
+			result, session, cost, nextErr := activeTurn(dispatchCtx, relayTask(task, prepared), "")
 			if session != "" {
 				state.History[len(state.History)-1].DestinationSessionID = session
 			}
 			totalCost += cost
-			sealedTransition, sealErr := sealRelayDispatch(prepared, state.History[len(state.History)-1], session, nextErr, relayHooks)
+			sealedTransition, sealErr := sealRelayDispatch(prepared, state.History[len(state.History)-1], session, nextErr, observation, relayHooks)
 			state.History[len(state.History)-1] = sealedTransition
 			if sealErr != nil {
 				return result, session, totalCost, sealErr
@@ -720,7 +807,7 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 		if prepareErr != nil {
 			return result, session, cost, fmt.Errorf("prepare reviewed relay: %w", prepareErr)
 		}
-		transition = reviewedTransition
+		transition = markRelayDispatching(reviewedTransition, prepared)
 		if onSwitch != nil {
 			if persistErr := onSwitch(row, fallback, resetAt, transition); persistErr != nil {
 				return result, session, cost, fmt.Errorf("record declared Profile failover: %w", persistErr)
@@ -734,11 +821,18 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 			logf(fmt.Sprintf("quota exhausted for Profile %s; retrying once with declared fallback %s", row.Account, fallback.Account))
 		}
 		active = makeTurn(fallback)
-		fallbackResult, fallbackSession, fallbackCost, fallbackErr := active(ctx, relayTask(task, prepared), "")
+		var observation *relayWriteObservation
+		dispatchCtx := ctx
+		if prepared != nil {
+			observation = &relayWriteObservation{}
+			turnTransition := &state.History[len(state.History)-1]
+			dispatchCtx = observeRelayWrite(ctx, turnTransition, observation, relayHooks)
+		}
+		fallbackResult, fallbackSession, fallbackCost, fallbackErr := active(dispatchCtx, relayTask(task, prepared), "")
 		if fallbackSession != "" {
 			state.History[len(state.History)-1].DestinationSessionID = fallbackSession
 		}
-		sealedTransition, sealErr := sealRelayDispatch(prepared, state.History[len(state.History)-1], fallbackSession, fallbackErr, relayHooks)
+		sealedTransition, sealErr := sealRelayDispatch(prepared, state.History[len(state.History)-1], fallbackSession, fallbackErr, observation, relayHooks)
 		state.History[len(state.History)-1] = sealedTransition
 		if sealErr != nil {
 			return fallbackResult, fallbackSession, cost + fallbackCost, sealErr

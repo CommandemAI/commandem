@@ -22,6 +22,7 @@ type DeliveryAcceptance struct {
 	RunID                string    `json:"run_id"`
 	DestinationSessionID string    `json:"destination_session_id"`
 	TurnSequence         int       `json:"turn_sequence"`
+	WrittenAt            time.Time `json:"written_at"`
 	AcceptedAt           time.Time `json:"accepted_at"`
 	Accepted             bool      `json:"accepted"`
 }
@@ -52,6 +53,9 @@ func SealDelivery(route Route, bridge transitionplan.ReviewedBridge, acceptance 
 	}
 	if !acceptance.Accepted {
 		return blocked("relay_delivery_not_accepted", "destination provider request was not accepted")
+	}
+	if acceptance.WrittenAt.IsZero() || acceptance.WrittenAt.After(acceptance.AcceptedAt) {
+		return blocked("relay_delivery_write_unproven", "provider request write evidence is missing or after acceptance")
 	}
 	if acceptance.TransitionID != route.TransitionID || acceptance.PayloadRevision != route.PayloadRevision ||
 		acceptance.RunID == "" || acceptance.DestinationSessionID == "" || acceptance.TurnSequence < 1 || acceptance.AcceptedAt.IsZero() {
@@ -91,6 +95,7 @@ func SealDelivery(route Route, bridge transitionplan.ReviewedBridge, acceptance 
 	}
 	route.ContextState = StateDelivered
 	route.ContextReason = "reviewed_matrix_bridge_accepted"
+	route.RequestWrittenAt = acceptance.WrittenAt.UTC().Format(time.RFC3339Nano)
 	route.DestinationSessionID = acceptance.DestinationSessionID
 	route.ManifestID = manifestID
 	return DeliveryResolution{Route: route, Manifest: &draft}

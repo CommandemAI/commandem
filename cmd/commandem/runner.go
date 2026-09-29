@@ -840,7 +840,10 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	}
 	var executeTurn autopilot.TurnFunc
 	var executeFailover *dispatchFailover
-	reviewedRelay := reviewedRelayHooksForRun(run)
+	reviewedRelay := reviewedRelayHooksForRun(run, func(transition agents.FailoverTransition) error {
+		run.FailoverHistory = finalizeFailoverHistory(run.FailoverHistory, []agents.FailoverTransition{transition})
+		return store.PutRun(run)
+	})
 	if len(remainingFallbacks) > 0 {
 		var failoverWindow, failoverSource string
 		executeTurn, executeFailover = withOrderedFailover(binding, remainingFallbacks, makeExecuteTurn,

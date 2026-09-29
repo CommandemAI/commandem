@@ -102,7 +102,7 @@ func applyContextReviewPause(run *agents.AgentRun, err error, now time.Time) boo
 // for this durable run. Absence preserves the shipped task-only path. Presence
 // with stale or mismatched evidence fails closed before the fallback provider
 // starts; it is never silently downgraded to task-only.
-func reviewedRelayHooksForRun(run *agents.AgentRun) relayDeliveryHooks {
+func reviewedRelayHooksForRun(run *agents.AgentRun, persistState ...func(agents.FailoverTransition) error) relayDeliveryHooks {
 	var preparedMu sync.Mutex
 	preparedRevisions := map[string]string{}
 	return relayDeliveryHooks{
@@ -147,6 +147,15 @@ func reviewedRelayHooksForRun(run *agents.AgentRun) relayDeliveryHooks {
 			}
 			_, err := continuationrelay.MarkReviewedRelayDelivered(run.RunID, transition.RelayID, revision)
 			return err
+		},
+		OnState: func(transition agents.FailoverTransition) error {
+			if len(persistState) > 0 && persistState[0] != nil {
+				return persistState[0](transition)
+			}
+			return nil
+		},
+		OnUncertain: func(transition agents.FailoverTransition) error {
+			return requireContextReview("provider request was written but destination acceptance is unknown", transition.ReviewRevision)
 		},
 	}
 }
@@ -200,5 +209,6 @@ func prepareReviewedRelayForRun(run *agents.AgentRun, record continuationrelay.R
 		return nil, requireContextReview("reviewed payload changed", record.ReviewRevision)
 	}
 	return &reviewedRelayDispatch{Route: resolution.Route, Bridge: *resolution.Bridge,
-		RunID: run.RunID, TurnSequence: contextmanifest.NextSequence(run.RunID)}, nil
+		RunID: run.RunID, TurnSequence: contextmanifest.NextSequence(run.RunID),
+		ReviewRevision: record.ReviewRevision}, nil
 }

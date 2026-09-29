@@ -10,6 +10,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
@@ -202,11 +203,12 @@ func TestBuildReplayProjectsQuotaRelayAndHandbackEvidence(t *testing.T) {
 		EndedAt: now.Add(2 * time.Second), FailoverFrom: "work", FailoverHistory: []agents.FailoverTransition{{
 			FromAgent: "codex", FromAccount: "work", ToAgent: "codex", ToAccount: "personal",
 			Reason: "quota_exhausted", RelayID: "relay:fixture", SourceSessionID: "source-session",
-			DestinationSessionID: "destination-session", ContextPolicy: "task_only",
-			ContextState: "not_transferred", ContextReason: "provider_session_not_portable",
-			TransitionID: "transition:fixture", PlanRevision: "sha256:plan", PreviewRevision: "sha256:preview",
-			PayloadRevision: "sha256:payload", ManifestID: "manifest:fixture",
-			HandbackAfter: "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
+			ContextPolicy: "reviewed_matrix", ContextState: continuationrelay.StateDeliveryUncertain,
+			ContextReason: "provider_request_written_acceptance_unknown",
+			TransitionID:  "transition:fixture", PlanRevision: "sha256:plan", PreviewRevision: "sha256:preview",
+			PayloadRevision: "sha256:payload", ReviewRevision: "sha256:review",
+			RequestWrittenAt: "2026-09-27T18:00:01Z",
+			HandbackAfter:    "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
 		}},
 	}
 	if err := store.PutRun(run); err != nil {
@@ -224,11 +226,12 @@ func TestBuildReplayProjectsQuotaRelayAndHandbackEvidence(t *testing.T) {
 		}
 	}
 	if relay.ID == "" || relay.Grade != "observed" ||
-		!strings.Contains(relay.Summary, "source session context not transferred") ||
-		relay.Detail["relay_id"] != "relay:fixture" || relay.Detail["context_policy"] != "task_only" ||
+		!strings.Contains(relay.Summary, "destination acceptance unknown") ||
+		relay.Detail["relay_id"] != "relay:fixture" || relay.Detail["context_policy"] != "reviewed_matrix" ||
 		relay.Detail["transition_id"] != "transition:fixture" || relay.Detail["plan_revision"] != "sha256:plan" ||
 		relay.Detail["preview_revision"] != "sha256:preview" || relay.Detail["payload_revision"] != "sha256:payload" ||
-		relay.Detail["manifest_id"] != "manifest:fixture" ||
+		relay.Detail["review_revision"] != "sha256:review" ||
+		relay.Detail["request_written_at"] != "2026-09-27T18:00:01Z" || relay.Detail["manifest_id"] != "" ||
 		relay.Detail["handback_after"] != "2026-09-28T01:00:00Z" ||
 		relay.Detail["handback_state"] != "eligible_after_reset" {
 		t.Fatalf("quota relay replay event = %+v", relay)

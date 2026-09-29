@@ -14,6 +14,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/a2a"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/contextmanifest"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/privacyreceipt"
 	"github.com/Scarcrux/commandem/internal/providerparity"
@@ -353,12 +354,15 @@ func buildReplay(_ context.Context, runID string, maxEvents int) (replaySnapshot
 			"context_policy": transition.ContextPolicy, "context_state": transition.ContextState,
 			"context_reason": transition.ContextReason, "transition_id": transition.TransitionID,
 			"plan_revision": transition.PlanRevision, "preview_revision": transition.PreviewRevision,
-			"payload_revision": transition.PayloadRevision, "manifest_id": transition.ManifestID,
+			"payload_revision": transition.PayloadRevision, "review_revision": transition.ReviewRevision,
+			"request_written_at": transition.RequestWrittenAt, "manifest_id": transition.ManifestID,
 			"handback_after": transition.HandbackAfter,
 			"handback_state": transition.HandbackState}
 		summary := "identity failover " + transition.FromAgent + "/" + transition.FromAccount + " -> " + transition.ToAgent + "/" + transition.ToAccount
 		if transition.ContextState == "not_transferred" {
 			summary += "; source session context not transferred"
+		} else if transition.ContextState == continuationrelay.StateDeliveryUncertain {
+			summary += "; reviewed context request written, destination acceptance unknown"
 		}
 		add(replayEvent{ID: fmt.Sprintf("run:%s:quota-relay:%d", runID, i+1), Source: "agents",
 			Kind: "quota_relay", Actor: "commandem", Parent: "run:" + runID + ":started",
