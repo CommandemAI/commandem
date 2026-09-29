@@ -573,7 +573,7 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
-		leafCobra("transition [plan|preview|review|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review a Matrix bridge, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
+		leafCobra("transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review or seal a Matrix bridge at a request boundary, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
 			func(fs *pflag.FlagSet) {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
@@ -605,6 +605,7 @@ func subcommands() []*cobra.Command {
 				fs.Int("max-tokens", transitionplan.DefaultMaxTokens, "Strict bridge token budget.")
 				fs.Int("max-item-bytes", transitionplan.DefaultMaxItemBytes, "Strict per-item bridge byte budget.")
 				fs.String("preview-file", "", "With review: saved transition preview JSON path, or - for stdin.")
+				fs.String("delivery-file", "", "With deliver: versioned request-boundary delivery JSON path, or - for stdin.")
 				fs.StringSlice("select", nil, "With review: exact candidate id to include (repeatable).")
 				fs.Bool("start-clean", false, "With review: approve a fresh session with no Matrix payload.")
 				fs.String("arm-run", "", "With review: durably arm this exact prepared run for one reviewed quota relay.")

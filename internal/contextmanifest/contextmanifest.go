@@ -100,11 +100,14 @@ type ContinuityEvidence struct {
 }
 
 type Manifest struct {
-	SchemaVersion int                  `json:"schema_version"`
-	CapturedAt    time.Time            `json:"captured_at"`
-	RunID         string               `json:"run_id,omitempty"`
-	SessionID     string               `json:"session_id,omitempty"`
-	TurnSeq       int                  `json:"turn_seq"`
+	SchemaVersion int       `json:"schema_version"`
+	CapturedAt    time.Time `json:"captured_at"`
+	RunID         string    `json:"run_id,omitempty"`
+	SessionID     string    `json:"session_id,omitempty"`
+	TurnSeq       int       `json:"turn_seq"`
+	// TurnID binds a request-boundary artifact to the app/provider turn that
+	// caused it. Older manifests have only TurnSeq and decode unchanged.
+	TurnID        string               `json:"turn_id,omitempty"`
 	Agent         string               `json:"agent"`
 	Model         string               `json:"model,omitempty"`
 	Effort        string               `json:"effort,omitempty"`

@@ -261,6 +261,45 @@ blocked-source explanation with the clean escape, app compilation, and a
 deterministic visual snapshot of the expanded review card. Confidence is high
 for the local preview/review boundary; live context delivery remains unclaimed.
 
+### Request-boundary delivery (Task 5, 2026-09-29)
+
+**Trigger and evidence.** Task 4 could produce and edit a reviewed bridge, but
+its context manifest remained prospective: no executable boundary proved that
+the reviewed bytes reached a fresh provider request. Marking it delivered at
+preview or launch time would make a failed write look successful, while simply
+retrying after an ambiguous write could send the same private context twice.
+
+**Mechanism and change.** The macOS app keeps the exact review artifact and
+canonical payload in memory, appends that payload exactly once to the user's
+editable first request, and consumes it only after the stdin write returns
+success. `transition deliver` then revalidates current Matrix and privacy
+evidence, rerenders the reviewed payload, requires byte-for-byte payload,
+revision, request, and prospective-manifest agreement, and atomically promotes
+only selected entries to delivered. The receipt binds the real destination
+provider/Profile/model/effort, provider session, local turn id, turn sequence,
+write time, request bytes, and transition revisions. The manifest writer is
+locked and idempotent: an identical retry returns the existing receipt, while
+a changed retry or an occupied session turn is refused.
+
+The request write and provider session event may arrive in either order. Their
+join is scoped to the chat generation that performed the write. If a request
+crosses stdin before a session id arrives, the app emits only a content-free
+`delivery_pending` row. A later session event seals it only in that same
+generation. Stop/restart before that event emits `delivery_unresolved`, drops
+the in-memory payload without rearming it, and therefore never resends
+ambiguous bytes or binds them to a later provider generation. Payload, review,
+request text, transcript text, and paths never enter the evidence journal;
+ephemeral privacy modes emit no row. Receipt encoding/write failures are also
+reported as unresolved after the request boundary rather than falsely marked
+delivered.
+
+Existing `pendingResend` / `ready` draining and chat restart decisions remain
+unchanged. Start clean carries no pending delivery. Focused proof covers exact
+payload-once composition, current-evidence revalidation, selected-only
+promotion, concurrent idempotence, delayed provider-session joining, and
+stop/restart after bytes cross. Confidence remains bounded by those focused
+tests until a live provider run records the resulting manifest.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may

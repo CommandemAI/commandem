@@ -1151,6 +1151,10 @@ struct ChatPaneView: View {
                                      account: agentAccount)
             chat.stop()
             chat.controlKey = chatKey
+            if let handoff = pendingAgentHandoff, handoff.targetAgent == chatAgent,
+               let delivery = handoff.matrixBridgeDelivery {
+                chat.armMatrixBridgeDelivery(delivery)
+            }
             chat.start(commandemPath: model.commandemPath, project: project,
                        mode: mode, resume: resumeTarget,
                        model: chatModel, effort: chatEffort, agent: chatAgent,
@@ -1176,6 +1180,10 @@ struct ChatPaneView: View {
         .onChange(of: model.commandemPath) { path in
             guard path != nil, chat.controlKey == chatKey,
                   chat.everStarted, !chat.isRunning else { return }
+            if let handoff = pendingAgentHandoff, handoff.targetAgent == chatAgent,
+               let delivery = handoff.matrixBridgeDelivery {
+                chat.armMatrixBridgeDelivery(delivery)
+            }
             chat.start(commandemPath: path, project: project,
                        mode: mode, resume: effectiveResume,
                        model: chatModel, effort: chatEffort, agent: chatAgent,

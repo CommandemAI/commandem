@@ -9309,6 +9309,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-7b8934a0"
     title = "Apply reviewed transitions at fresh-session startup without duplicating native history"
+    done = true
 
   [[mission.task]]
     id = "t-f6b03251"
@@ -9389,6 +9390,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 4 app surface completed. Trigger/evidence: provider-backed preview and review sealing existed only in the CLI, while the provider menu built an unrelated live-buffer capsule and changed agent identity before review. Mechanism/change: the app now snapshots exact source and destination provider/Profile/model/effort/session/workbench identity, resolves the typed transition preview before provider mutation, shows a bounded composer card with source reasons plus remove and local Open controls, and seals only the selected raw preview through transition review. Start clean remains one click when preview is loading, blocked, stale, or unavailable. Effect: reviewed canonical context enters only the editable draft of a distinct fresh target chat; preference races cannot redirect it because the reviewed destination tuple travels with the handoff. Nothing is sent, persisted as preview text, journaled, or marked delivered; Task 5 owns request-boundary delivery. Verification: 1,858 non-snapshot Swift tests plus the full visual snapshot catalog pass, full Go tests pass, and vet/native/Linux builds pass. Confidence: high for the local review boundary and identity snapshot; live delivery remains explicitly unclaimed."
     at = "2026-09-29T14:31:22Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 5 request-boundary slice. Trigger: reviewed Matrix context was visible/editable for a fresh destination but remained prospective; no durable seam proved the exact reviewed bytes crossed a real provider request before selected entries became delivered. Evidence: a focused transport probe separated payload append, FileHandle write attempt/success, and child stdin receipt; the initial Python fixture failed only at child receipt, while the repository shell read loop received the exact request. Mechanism/change: retain the versioned review artifact in memory, append its canonical payload exactly once to the first owner-edited request, join successful stdin write with the same-generation fresh provider session event in either order, then have transition deliver rerender current evidence and atomically bind exact request bytes, payload revision, provider/Profile/model/effort, owner, real session, local turn, sequence, and write time. Identical retries reuse one manifest; changed retries, source-session reuse, route drift, stale evidence, duplicate payloads, and occupied turns fail closed. A stop after bytes cross records content-free unresolved evidence and consumes the bridge so a later generation cannot resend or falsely bind it. Start clean and existing pendingResend/ready/restart paths are unchanged; bridge/request content never enters the interaction journal. Effect: selected prospective entries become delivered only after the proven request boundary; delayed session identity seals deterministically, while missing identity remains unresolved without duplication. Verification on rebased current main: focused Go seal/CLI tests pass; 5 MatrixBridgeDeliveryTests pass, covering exact-once edits, already-known and delayed sessions, write-layer probes, and stop/restart after write. Confidence: high for local request-boundary identity/idempotency; cross-provider live and relaunch gates remain Task 7."
+    at = "2026-09-29T15:57:22Z"
 
 [[mission]]
   id = "m-87a3f2a2"

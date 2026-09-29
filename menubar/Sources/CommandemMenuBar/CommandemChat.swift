@@ -1096,6 +1096,180 @@ final class CommandemChat {
     // mid-send (the "disappears after sending a message" beachball). Off the
     // main actor, a slow write can't hang the UI; serial keeps turn order.
     private let stdinQueue = DispatchQueue(label: "com.scarcrux.commandem.chat.stdin", qos: .userInitiated)
+
+    private enum MatrixBridgeWritePhase: Equatable { case armed, writing, written, sealing }
+    private struct MatrixBridgeWrite {
+      let pending: MatrixBridgeDelivery.Pending
+      var phase: MatrixBridgeWritePhase = .armed
+      var generation: Int?
+      var turnID = ""
+      var requestText = ""
+      var writtenAt: Date?
+    }
+    // Local-memory only. Review text is never copied into defaults, trace, or
+    // interaction evidence. It survives the fresh proxy's ready drain but is
+    // consumed by exactly one successful request write.
+    @ObservationIgnored private var matrixBridgeWrite: MatrixBridgeWrite?
+    /// Focused transport-test seam. Nil in production; content is never passed.
+    @ObservationIgnored var matrixBridgeWriteProbe: (@Sendable (String) -> Void)?
+
+    func armMatrixBridgeDelivery(_ pending: MatrixBridgeDelivery.Pending) {
+      matrixBridgeWrite = MatrixBridgeWrite(pending: pending)
+    }
+
+    private func matrixBridgeDestinationMatches() -> Bool {
+      guard let bridge = matrixBridgeWrite?.pending, let args = lastStartArgs else { return false }
+      return bridge.project == args.project && bridge.provider == args.agent
+        && (bridge.account.isEmpty ? "default" : bridge.account)
+          == (args.account.isEmpty ? "default" : args.account)
+        && bridge.model == args.model && bridge.effort == args.effort
+    }
+
+    private func beginMatrixBridgeWrite(_ request: String, turnID: UUID) -> String {
+      guard var bridge = matrixBridgeWrite, bridge.phase == .armed else { return request }
+      let exact = MatrixBridgeDelivery.requestText(
+        draft: request, payload: bridge.pending.payload)
+      bridge.phase = .writing
+      bridge.generation = generation
+      bridge.turnID = turnID.uuidString
+      bridge.requestText = exact
+      matrixBridgeWrite = bridge
+      matrixBridgeWriteProbe?("payload_appended")
+      return exact
+    }
+
+    private func resetMatrixBridgeWrite(_ turnID: UUID, generation writeGeneration: Int) {
+      guard var bridge = matrixBridgeWrite, bridge.phase == .writing,
+        bridge.generation == writeGeneration,
+        bridge.turnID == turnID.uuidString
+      else { return }
+      bridge.phase = .armed
+      bridge.generation = nil
+      bridge.turnID = ""
+      bridge.requestText = ""
+      matrixBridgeWrite = bridge
+    }
+
+    private func finishMatrixBridgeWrite(
+      _ turnID: UUID, writtenAt: Date,
+      generation writeGeneration: Int
+    ) {
+      guard var bridge = matrixBridgeWrite, bridge.phase == .writing,
+        bridge.generation == writeGeneration,
+        bridge.turnID == turnID.uuidString
+      else { return }
+      guard writeGeneration == generation else {
+        emitMatrixBridgeDeliveryState(
+          bridge, stage: "delivery_unresolved",
+          outcome: "unresolved",
+          reason: "generation_changed_after_write")
+        matrixBridgeWrite = nil
+        return
+      }
+      bridge.phase = .written
+      bridge.writtenAt = writtenAt
+      matrixBridgeWrite = bridge
+      if sessionID?.isEmpty != false {
+        emitMatrixBridgeDeliveryState(
+          bridge, stage: "delivery_pending",
+          outcome: "awaiting_session",
+          reason: "request_written")
+      }
+      sealMatrixBridgeIfReady()
+    }
+
+    private func sealMatrixBridgeIfReady() {
+      guard var bridge = matrixBridgeWrite, bridge.phase == .written,
+        bridge.generation == generation,
+        let writtenAt = bridge.writtenAt, let sessionID, !sessionID.isEmpty,
+        let args = lastStartArgs, let path = args.commandemPath
+      else { return }
+      let acceptance = MatrixBridgeDelivery.Acceptance(
+        project: args.project, provider: args.agent, account: args.account,
+        model: args.model, effort: args.effort, ownerID: contextOwnerID,
+        sessionID: sessionID, turnID: bridge.turnID,
+        requestText: bridge.requestText, writtenAt: writtenAt)
+      guard
+        let input = MatrixBridgeDelivery.input(
+          reviewArtifact: bridge.pending.reviewArtifact, acceptance: acceptance)
+      else {
+        emitMatrixBridgeDeliveryState(
+          bridge, stage: "delivery_unresolved",
+          outcome: "unresolved",
+          reason: "receipt_encoding_failed",
+          sessionID: sessionID)
+        matrixBridgeWrite = nil
+        lastError = "Matrix context was sent, but its delivery receipt could not be encoded."
+        return
+      }
+      bridge.phase = .sealing
+      // The exact provider session is now captured in `input`; consume the
+      // in-memory bridge before the asynchronous seal so a later restart or
+      // new transition cannot cause the request bytes to be sent again.
+      matrixBridgeWrite = nil
+      Task { @MainActor [weak self] in
+        let result = await CommandemExec.capture(
+          commandemPath: path,
+          ["transition", "deliver", "--json", "--delivery-file", "-"],
+          stdin: input, timeout: 20)
+        guard let self else { return }
+        if !result.ok {
+          self.emitMatrixBridgeDeliveryState(
+            bridge, stage: "delivery_unresolved", outcome: "unresolved",
+            reason: "receipt_write_failed", sessionID: sessionID)
+          self.lastError =
+            "Matrix context crossed the request boundary, but its delivery receipt was not saved."
+        }
+      }
+    }
+
+    /// Persist only lifecycle identity for a request whose reviewed bytes may
+    /// already have crossed stdin. The payload, request text, and review
+    /// artifact never enter this journal. A later provider-session event may
+    /// seal only while the same chat generation remains live.
+    private func emitMatrixBridgeDeliveryState(
+      _ bridge: MatrixBridgeWrite, stage: String, outcome: String, reason: String,
+      sessionID: String? = nil
+    ) {
+      let args = lastStartArgs
+      InteractionEventJournal.append(
+        InteractionEventRecord(
+          eventID: "matrix-delivery-\(bridge.turnID)", stage: stage,
+          outcome: outcome, reason: reason,
+          projectID: Self.evidenceToken(registryProject.isEmpty ? startedProject : registryProject),
+          sessionID: Self.evidenceToken(sessionID ?? ""), turnID: bridge.turnID,
+          transitionID: Self.evidenceToken(bridge.pending.transitionID),
+          provider: Self.evidenceToken(args?.agent ?? bridge.pending.provider),
+          accountID: Self.evidenceToken(args?.account ?? bridge.pending.account),
+          requestedModel: Self.evidenceToken(args?.model ?? bridge.pending.model),
+          requestedEffort: Self.evidenceToken(args?.effort ?? bridge.pending.effort),
+          surface: "chat", source: "matrix_bridge",
+          evidenceID: Self.evidenceToken(bridge.pending.payloadRevision)),
+        incognito: incognitoActive || args?.privacyMode.usesEphemeralRetention == true)
+    }
+
+    private func abandonMatrixBridgeWriteForStop() {
+      guard let bridge = matrixBridgeWrite else { return }
+      switch bridge.phase {
+      case .armed:
+        return
+      case .writing:
+        emitMatrixBridgeDeliveryState(
+          bridge, stage: "delivery_unresolved",
+          outcome: "unresolved",
+          reason: "request_boundary_unknown")
+        matrixBridgeWrite = nil
+      case .written:
+        emitMatrixBridgeDeliveryState(
+          bridge, stage: "delivery_unresolved",
+          outcome: "unresolved",
+          reason: "session_not_observed")
+        matrixBridgeWrite = nil
+      case .sealing:
+        // Sealing consumes matrixBridgeWrite before starting the CLI task.
+        matrixBridgeWrite = nil
+      }
+    }
     // Replayed transcript is buffered and applied as ONE batch on
     // "ready" (or first live content), so the view scrolls to the
     // bottom once instead of chasing every streamed historical line.
@@ -2481,6 +2655,10 @@ final class CommandemChat {
             busy = false
             return
         }
+        if !auto, matrixBridgeWrite?.phase == .armed, !matrixBridgeDestinationMatches() {
+            lastError = "The reviewed Matrix destination changed. Review the transition again before sending."
+            return
+        }
         // An auto-continue turn shows a compact marker (with the remaining
         // budget) instead of dumping the full nudge prompt into the transcript.
         let label: String
@@ -2506,6 +2684,8 @@ final class CommandemChat {
         // queued so the bubble shows it as held, not active.
         let wasBusy = busy
         let bubble = ChatMessage(role: "user", text: label, queued: wasBusy)
+        let providerRequestText = auto ? wireText : beginMatrixBridgeWrite(wireText, turnID: bubble.id)
+        let writeGeneration = generation
         messages.append(bubble)
         if wasBusy { noteTurnQueued(adoptTurnEvidence(bubble.id), outcome: "busy") } else { adoptTurnEvidence(bubble.id) }
         busy = true
@@ -2513,7 +2693,7 @@ final class CommandemChat {
         flaggedTurn = nil // ...and clears a prior flag banner
         clearSmartReplies() // a new turn supersedes the last turn's tap-replies
         thinkingBuf = ""; flushRender()
-        var payload: [String: Any] = ["text": wireText]
+        var payload: [String: Any] = ["text": providerRequestText]
         if !images.isEmpty { payload["images"] = images }
         if let roadmapRef, !roadmapRef.isEmpty { payload["roadmap_ref"] = roadmapRef }
         guard var data = try? JSONSerialization.data(withJSONObject: payload) else {
@@ -2522,6 +2702,7 @@ final class CommandemChat {
             // nothing sent). Mirror the write-failure handling below.
             lastError = "send failed: could not encode message"
             busy = false
+            resetMatrixBridgeWrite(bubble.id, generation: writeGeneration)
             return
         }
         data.append(0x0A)  // newline-delimited
@@ -2529,13 +2710,21 @@ final class CommandemChat {
         // Off the main actor (see stdinQueue): the write can block on a
         // multi-MB turn or a stalled proxy, which must never freeze the UI.
         let fh = stdin  // strong capture keeps the handle alive for the write
+        let bridgeWriteProbe = matrixBridgeWriteProbe
         stdinQueue.async {
+            bridgeWriteProbe?("write_attempted")
             do {
                 try fh.write(contentsOf: data)
+                bridgeWriteProbe?("write_succeeded")
+                Task { @MainActor [weak self] in
+                    self?.finishMatrixBridgeWrite(
+                        bubble.id, writtenAt: Date(), generation: writeGeneration)
+                }
             } catch {
                 Task { @MainActor [weak self] in
                     self?.lastError = "send failed: \(error.localizedDescription)"
                     self?.busy = false
+                    self?.resetMatrixBridgeWrite(bubble.id, generation: writeGeneration)
                 }
             }
         }
@@ -2865,6 +3054,10 @@ final class CommandemChat {
     }
 
     func stop() {
+        // An armed review may ride the existing stop/start that creates its
+        // fresh destination. Once bytes were written, however, a restart must
+        // never bind that old request to the new provider session.
+        abandonMatrixBridgeWriteForStop()
         noteTurnCancelled(reason: evidenceStopReason)
         evidenceStopReason = "user_stop"
         autoContinueQuotaResumeItem?.cancel()
@@ -3517,6 +3710,11 @@ final class CommandemChat {
                         controlKey = parts.joined(separator: "|")
                     }
                 }
+                // A fresh provider assigns its real session only after the
+                // first request starts. The stdin write and session event may
+                // arrive in either order; both call this idempotent join, and
+                // only their conjunction may persist delivered Matrix state.
+                sealMatrixBridgeIfReady()
             }
             if let sc = ev.slashCommands, !sc.isEmpty { slashCommands = sc }
             // The model claude RESOLVED for this session. Surfaced so the model
