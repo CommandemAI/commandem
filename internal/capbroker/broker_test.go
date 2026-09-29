@@ -2,6 +2,8 @@ package capbroker
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"net"
@@ -27,8 +29,9 @@ func TestBrokerLineageDeniesForeignCaller(t *testing.T) {
 	}
 	isolate(t)
 	marker := filepath.Join(t.TempDir(), "should-not-run")
-	g := &Grant{Pattern: marsh("touch", marker), RunID: "rl", Uses: 5}
-	b, err := New("rl", "P", t.TempDir(), []*Grant{g}, 999999) // non-ancestor supervisor
+	runID := testRunID(t, "rl")
+	g := &Grant{Pattern: marsh("touch", marker), RunID: runID, Uses: 5}
+	b, err := New(runID, "P", t.TempDir(), []*Grant{g}, 999999) // non-ancestor supervisor
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,13 +56,24 @@ func isolate(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
 }
 
+// testRunID keeps the production invariant that a run ID owns one socket while
+// preventing two independently executing copies of this package's tests from
+// unlinking each other's fixed-name socket. The absolute TempDir is unique
+// across test processes; hashing keeps the Unix socket path bounded.
+func testRunID(t *testing.T, prefix string) string {
+	t.Helper()
+	sum := sha256.Sum256([]byte(t.TempDir()))
+	return prefix + "-" + hex.EncodeToString(sum[:6])
+}
+
 // The broker's end-to-end: an authorized argv runs (mediated) and streams
 // output; an unauthorized one denies; the token gates; nothing persists.
 func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 	isolate(t)
 	// A grant for exactly `echo hello` (a harmless stand-in for a floor cmd).
-	g := &Grant{Pattern: marsh("echo", "hello"), RunID: "r1", Uses: 2, Factor: "passphrase"}
-	b, err := New("r1", "P", t.TempDir(), []*Grant{g}, os.Getpid()) // test process is its own supervisor -> lineage admits self
+	runID := testRunID(t, "r1")
+	g := &Grant{Pattern: marsh("echo", "hello"), RunID: runID, Uses: 2, Factor: "passphrase"}
+	b, err := New(runID, "P", t.TempDir(), []*Grant{g}, os.Getpid()) // test process is its own supervisor -> lineage admits self
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +113,8 @@ func TestBrokerAuthorizedExecAndDeny(t *testing.T) {
 
 func TestBrokerBadTokenDenies(t *testing.T) {
 	isolate(t)
-	b, _ := New("r2", "P", t.TempDir(), []*Grant{{Pattern: marsh("echo", "x"), RunID: "r2", Uses: 1}}, os.Getpid())
+	runID := testRunID(t, "r2")
+	b, _ := New(runID, "P", t.TempDir(), []*Grant{{Pattern: marsh("echo", "x"), RunID: runID, Uses: 1}}, os.Getpid())
 	defer b.Close()
 	t.Setenv("COMMANDEM_CAP_SOCK", b.sock)
 	t.Setenv("COMMANDEM_CAP_TOKEN", "not-the-token")
@@ -115,7 +130,8 @@ func TestBrokerBadTokenDenies(t *testing.T) {
 func TestBrokerNeverPersistsGrants(t *testing.T) {
 	isolate(t)
 	home := os.Getenv("COMMANDEM_HOME")
-	b, _ := New("r3", "P", t.TempDir(), []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: "r3", Uses: 5, Deadline: time.Now().Add(time.Hour)}}, os.Getpid())
+	runID := testRunID(t, "r3")
+	b, _ := New(runID, "P", t.TempDir(), []*Grant{{Pattern: marsh("aws", "s3", "sync", "a", "b"), RunID: runID, Uses: 5, Deadline: time.Now().Add(time.Hour)}}, os.Getpid())
 	b.Close()
 	// Walk the support dir; no file may contain the pattern's tokens.
 	found := false
@@ -140,7 +156,8 @@ func TestBrokerNeverPersistsGrants(t *testing.T) {
 
 func TestUngrantableExecPublishesNonAuthorizingApproval(t *testing.T) {
 	isolate(t)
-	b, err := New("run-page", "Commandem", t.TempDir(), nil, os.Getpid())
+	runID := testRunID(t, "run-page")
+	b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -160,7 +177,7 @@ func TestUngrantableExecPublishesNonAuthorizingApproval(t *testing.T) {
 		t.Fatalf("approval entries = %+v, %v", entries, err)
 	}
 	e := entries[0]
-	if e.Kind != "cap" || e.RunID != "run-page" || e.Project != "Commandem" ||
+	if e.Kind != "cap" || e.RunID != runID || e.Project != "Commandem" ||
 		e.ArgvHash == "" || e.ExpiresAt.IsZero() {
 		t.Fatalf("cap projection = %+v", e)
 	}
@@ -226,7 +243,8 @@ func sendBrokerDecision(t *testing.T, b *Broker, id, decision, nonce string) (bo
 func TestPendingAllowNeedsCeremonyThenMintsExactSingleUseGrant(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
-	b, err := New("run-allow", "Commandem", dir, nil, os.Getpid())
+	runID := testRunID(t, "run-allow")
+	b, err := New(runID, "Commandem", dir, nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -243,7 +261,7 @@ func TestPendingAllowNeedsCeremonyThenMintsExactSingleUseGrant(t *testing.T) {
 	ceremonies := 0
 	b.authorize = func(card Card) (*Grant, error) {
 		ceremonies++
-		if card.Pattern != strings.Join(argv, "\x00") || card.Uses != 1 || card.RunID != "run-allow" {
+		if card.Pattern != strings.Join(argv, "\x00") || card.Uses != 1 || card.RunID != runID {
 			t.Fatalf("ceremony card widened request: %+v", card)
 		}
 		return mkGrant(card, "touchid"), nil
@@ -279,7 +297,8 @@ func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			isolate(t)
-			b, err := New("run-"+tc.name, "Commandem", t.TempDir(), nil, os.Getpid())
+			runID := testRunID(t, "run-"+tc.name)
+			b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -319,7 +338,8 @@ func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
 
 func TestPendingDecisionExpiryFailsClosedAndRemovesCard(t *testing.T) {
 	isolate(t)
-	b, err := New("run-expire", "Commandem", t.TempDir(), nil, os.Getpid())
+	runID := testRunID(t, "run-expire")
+	b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -348,7 +368,8 @@ func TestPendingDecisionExpiryFailsClosedAndRemovesCard(t *testing.T) {
 
 func TestPendingPageCooldownBudgetAndExactRetry(t *testing.T) {
 	isolate(t)
-	b, err := New("run-budget", "Commandem", t.TempDir(), nil, os.Getpid())
+	runID := testRunID(t, "run-budget")
+	b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -400,11 +421,12 @@ func TestDriftExhaustsGrantAndRepagesImmediately(t *testing.T) {
 		t.Fatal(err)
 	}
 	argv := []string{"git", "push", "origin", "main"}
+	runID := testRunID(t, "run-drift")
 	g := &Grant{
-		Pattern: strings.Join(argv, "\x00"), RunID: "run-drift", WorkDir: dir,
+		Pattern: strings.Join(argv, "\x00"), RunID: runID, WorkDir: dir,
 		Uses: 1, Factor: "touchid", BoundConfigHashes: SampleInputs(dir, input),
 	}
-	b, err := New("run-drift", "Commandem", dir, []*Grant{g}, os.Getpid())
+	b, err := New(runID, "Commandem", dir, []*Grant{g}, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -433,6 +455,7 @@ func TestDriftExhaustsGrantAndRepagesImmediately(t *testing.T) {
 func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
+	runID := testRunID(t, "run-once")
 	remote := filepath.Join(t.TempDir(), "remote.git")
 	runGit := func(workdir string, args ...string) {
 		t.Helper()
@@ -450,7 +473,7 @@ func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 	runGit(dir, "-c", "user.name=Commandem Test", "-c", "user.email=test@users.noreply.github.com", "commit", "-qm", "proof")
 	runGit(t.TempDir(), "init", "--bare", "-q", remote)
 
-	b, err := New("run-once", "Commandem", dir, nil, os.Getpid())
+	b, err := New(runID, "Commandem", dir, nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -459,8 +482,12 @@ func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 		name, value, _ := strings.Cut(kv, "=")
 		t.Setenv(name, value)
 	}
-	now := time.Now()
-	b.now = func() time.Time { return now }
+	// The page cooldown is irrelevant to this one-use assertion. Disable it on
+	// this test broker instead of racing a mutable fake clock against the socket
+	// server's final audit event.
+	b.mu.Lock()
+	b.pageCooldown = 0
+	b.mu.Unlock()
 	argv := []string{"git", "push", remote, "HEAD:refs/heads/main"}
 	if _, err := Call(argv, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pending cap-") {
 		t.Fatalf("initial ungranted call = %v", err)
@@ -477,9 +504,8 @@ func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 	if exit, err := Call(argv, &out, &errw); err != nil || exit != 0 {
 		t.Fatalf("approved retry exit=%d err=%v stdout=%q stderr=%q", exit, err, out.String(), errw.String())
 	}
-	// Move beyond the anti-spam cooldown. A second execution cannot reuse the
-	// exhausted grant and returns to the approval path instead.
-	now = now.Add(defaultPageCooldown)
+	// A second execution cannot reuse the exhausted grant and returns to the
+	// approval path instead.
 	if _, err := Call(argv, &bytes.Buffer{}, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "pending cap-") {
 		t.Fatalf("second execution reused one-use grant: %v", err)
 	}
@@ -487,7 +513,8 @@ func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 
 func TestRoutingAndExecutionTokensAreNotInterchangeable(t *testing.T) {
 	isolate(t)
-	b, err := New("run-hostile", "Commandem", t.TempDir(), nil, os.Getpid())
+	runID := testRunID(t, "run-hostile")
+	b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
