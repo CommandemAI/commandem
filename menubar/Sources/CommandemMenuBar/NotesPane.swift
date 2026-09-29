@@ -21,9 +21,10 @@ struct NotesPaneView: View {
         VStack(spacing: 0) {
             if notes.isEmpty && loaded {
                 VStack(spacing: 8) {
-                    Image(systemName: "note.text").font(.largeTitle).foregroundStyle(.secondary)
-                    Text("No notes for \(project) yet.").foregroundStyle(.secondary)
-                    Text("A quick per-project scratchpad — decisions, TODOs, links.")
+                    Image(systemName: ConversationLanguage.privateNotesIcon)
+                        .font(.largeTitle).foregroundStyle(.secondary)
+                    Text("No private notes for \(project) yet.").foregroundStyle(.secondary)
+                    Text("A private per-project scratchpad — decisions, TODOs, links.")
                         .font(.caption).foregroundStyle(.tertiary)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -37,7 +38,7 @@ struct NotesPaneView: View {
             }
             Divider()
             HStack(spacing: 8) {
-                TextField("Add a note…", text: $draft, axis: .vertical)
+                TextField("Add a private note…", text: $draft, axis: .vertical)
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(1...4)
                     .onSubmit(add)
