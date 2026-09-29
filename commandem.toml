@@ -10380,7 +10380,7 @@ unit_kind = "task"
   design = "docs/design-627-capturable-main-window.md"
   title = "Make visual artifacts capturable from inside the app"
   status = "now"
-  note = "Trigger: the owner's artifact screenshot rendered nearly fully transparent. Evidence: its mean alpha was 0.00076563 and the matching live window reported kCGWindowSharingState=0, while older captures contained the full UI. Negative result: a focused AppKit probe proved assigning .readOnly cannot reliably restore a window after .none on the current OS, so that proposed fix was discarded. Mechanism: WindowServer capture is not a trustworthy evidence path for this live surface; app-owned cacheDisplay remains available. Change: add a fixed, private self-capture route that does not need Screen Recording or a shareable surface."
+  note = "Trigger: the owner reported major visual artifacts, but the first native window screenshot was nearly transparent. Evidence: after relaunch, a new native window screenshot showed the assembled UI normally; the app-owned cacheDisplay diagnostic then produced huge black/white blocks with only 21.1% opaque samples. Mechanism: cacheDisplay omits Core Animation-hosted SwiftUI surfaces and fabricated the apparent blocks; kCGWindowSharingState is legacy and did not predict the later successful native capture. Change: reject sparse self-captures before writing and report measured coverage with guidance to use macOS Window Capture. Confidence: high that the diagnostic blocks were false; the current native screenshot does not reproduce a remaining live artifact."
   issue = 0
   estimate = "XS"
 
@@ -10393,5 +10393,9 @@ unit_kind = "task"
     done = true
 
   [[mission.task]]
-    title = "Install, relaunch, and inspect a live app-owned capture"
+    title = "Reject partial app-owned captures instead of presenting false artifacts"
+    done = true
+
+  [[mission.task]]
+    title = "Reproduce any remaining live artifact in a faithful native capture"
 # <<< commandem roadmap <<<

@@ -9,6 +9,13 @@ import XCTest
 // wrong means a misleading glance surface.
 final class CommandemAppTests: XCTestCase {
 
+    private final class OpaqueTestView: NSView {
+        override func draw(_ dirtyRect: NSRect) {
+            NSColor.systemPurple.setFill()
+            dirtyRect.fill()
+        }
+    }
+
     func testWindowDiagnosticRouteMatchesOnlyCaptureURL() {
         XCTAssertTrue(WindowDiagnosticRoute.isCapture(
             URL(string: "commandem://diagnostics/capture-window")!))
@@ -26,9 +33,7 @@ final class CommandemAppTests: XCTestCase {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 160, height: 100),
             styleMask: [.titled], backing: .buffered, defer: false)
-        let view = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 100))
-        view.wantsLayer = true
-        view.layer?.backgroundColor = NSColor.systemPurple.cgColor
+        let view = OpaqueTestView(frame: NSRect(x: 0, y: 0, width: 160, height: 100))
         window.contentView = view
 
         let output = try WindowSelfCapture.captureLatest(window: window, supportDirectory: root)
@@ -37,6 +42,31 @@ final class CommandemAppTests: XCTestCase {
         XCTAssertGreaterThan(try Data(contentsOf: output).count, 100)
         let attributes = try FileManager.default.attributesOfItem(atPath: output.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    }
+
+    @MainActor
+    func testWindowSelfCaptureRejectsAnIncompleteViewHierarchy() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-window-capture-incomplete-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 160, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 100))
+        let stale = root.appendingPathComponent("diagnostics/window-latest.png")
+        try FileManager.default.createDirectory(
+            at: stale.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("stale".utf8).write(to: stale)
+
+        XCTAssertThrowsError(
+            try WindowSelfCapture.captureLatest(window: window, supportDirectory: root)
+        ) { error in
+            guard case WindowSelfCapture.CaptureError.incompleteViewHierarchy(let fraction) = error else {
+                return XCTFail("unexpected error: \(error)")
+            }
+            XCTAssertLessThan(fraction, 0.80)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stale.path))
     }
 
     // MARK: - summary(of:)

@@ -1,3 +1,8 @@
+---
+mission_id: m-b4c57825
+status: draft
+---
+
 # Mission 627 — Reliable visual diagnostics
 
 ## Trigger and evidence
@@ -20,13 +25,20 @@ OS. Apple also documents `.none` as a legacy constant that should not be used
 to hide captured content. A sharing-property assignment would therefore be a
 false fix.
 
-Add an app-owned `cacheDisplay` capture at
-`commandem://diagnostics/capture-window`. It writes one overwrite-only,
-mode-0600 PNG under the private support directory. This route records the
-actual view hierarchy without Screen Recording permission and without relying
-on the WindowServer sharing state. Relaunch still recreates a damaged surface;
-the diagnostic path makes any recurrence observable instead of presenting an
-empty screenshot as evidence.
+The first app-owned `cacheDisplay` capture at
+`commandem://diagnostics/capture-window` produced a second false signal: the
+API omitted Core Animation-hosted SwiftUI surfaces, leaving 21% opaque sample
+coverage and large black/white blocks even though a native window screenshot
+one minute earlier showed the assembled app normally. The mechanism is the
+documented limitation of this repository's view-only capture floor, not a live
+rendering failure.
+
+Keep the private route, but accept a view-only image only when its sampled
+content is at least 80% opaque. A sparse render now fails visibly and directs
+the operator to macOS Window Capture; it is never written as evidence. A valid
+PNG remains overwrite-only and mode `0600`. This preserves a permission-free
+diagnostic for simple AppKit windows without calling partial SwiftUI output a
+faithful screenshot.
 
 ## Verification and boundary
 
@@ -34,13 +46,16 @@ empty screenshot as evidence.
   window reported sharing state zero.
 - Proven negative result: the supported AppKit setter did not restore
   `.readOnly` after `.none`; that implementation was discarded.
-- Proven: the self-capture route wrote a content-bearing private PNG in a real
-  AppKit-window test and the file mode was `0600`.
-- Pending: installed-app relaunch and a live self-capture of the real assembled
-  window.
+- Proven negative result: the assembled-window self-capture was only 21%
+  opaque and visibly omitted composited surfaces. A native window capture at
+  00:07:53 was 86.7% opaque including its transparent shadow and showed no
+  matching blocks.
+- Proven: the route writes a complete AppKit bitmap with mode `0600`, rejects
+  an incomplete hierarchy before writing, and reports the measured coverage.
+- Pending: reproduce any remaining live artifact independently of the rejected
+  view-only image.
 
-This restores diagnostic evidence, not the WindowServer sharing flag. It does
-not yet prove the source of the visual artifacts the owner saw; diagnosis
-continues once a capture contains the actual rendered panes. The high
-cumulative host-constraint invalidation count is a separate lead and is not
-convicted by the transparent PNG.
+This prevents misleading diagnostic evidence; it does not restore the legacy
+WindowServer sharing flag. The current native screenshot does not reproduce a
+live pane artifact. The high cumulative host-constraint invalidation count is
+a separate performance lead and is not convicted by either false capture.
