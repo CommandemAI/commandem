@@ -3043,6 +3043,8 @@ struct CommandemWindowView: View {
                 // Per-switch latency probe: stamp the moment the switch
                 // lands; the transcript's first committed frame closes it.
                 SwitchProbe.begin(sel)
+                AppResponsivenessEvidence.beginProjectSwitch(
+                    project: sel, paneKey: sel)
                 // Recency history for the Ctrl-Tab project switcher (phase 165).
                 // O(1) splice on a plain (non-@Published) store -- recording a
                 // visit must NOT invalidate this body, per the render doctrine.
@@ -4467,6 +4469,8 @@ struct ProjectDetailView: View {
         // laying out, the report names the active tab (detail:chat / detail:diff
         // / ...) instead of just SwiftUI internals.
         let _ = RenderWatch.mark("detail:\(state.tab.rawValue)")
+        let _ = AppResponsivenessEvidence.markPaneBody(
+            project: project.name, paneKey: state.prefKey, pane: state.tab.rawValue)
         let activeChat = visibleChat
         return VStack(alignment: .leading, spacing: 0) {
             HStack {

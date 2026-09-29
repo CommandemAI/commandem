@@ -260,6 +260,43 @@ crashing path and compare a fix across builds. Prefer MetricKit/signposts and
 existing bounded logs where they provide the field; do not poll CPU or memory on
 every frame.
 
+#### Implemented responsiveness lifecycle foundation (2026-09-29)
+
+The primary macOS app now records one content-free `app` lifecycle attributed to
+the bundle's stamped semantic version, build ordinal, and Git revision. Startup
+records process launch, AppKit launch completion, and the first project pane
+whose render transaction commits. The existing project-selection and
+`ProjectViewState` tab seams start switch/load attempts; the existing detail-root
+render seam completes them on the next main-queue turn, so latency includes the
+layout transaction. Project names, paths, window identity, pane content, and
+freeze details never enter these rows. Started and ready counts remain separate,
+and latency includes only exact-ID joined pairs, so a missing completion cannot
+improve the cohort.
+
+Resource evidence is event-driven: Dispatch memory-pressure notifications and
+ProcessInfo thermal-state changes open and recover bounded episodes. There is no
+per-frame CPU or memory polling. `RenderWatch`, `SwitchProbe`,
+`render_storms.log`, and hang samples remain the detailed incident sources and
+are neither copied nor re-emitted.
+
+A mode-0600 launch marker is written only in Standard privacy mode. AppKit's
+termination callbacks mark a graceful exit and synchronously drain only the
+final queued lifecycle row. A later singleton owner that finds an unclosed prior
+marker records `recovered/abnormal_previous`, attributed to the affected prior
+build; the marker contains only random launch identity, release identity,
+timestamp, and the clean-exit bit. Global Strict and Incognito modes persist
+neither the marker nor app-family events; project/pane private modes suppress
+and discard their correlated pane evidence. Test/snapshot/soak processes are
+excluded.
+
+`commandem metrics --family app` groups release cohorts and reports started vs
+ready launches, project switches, pane loads, pressure episodes/recoveries,
+graceful terminations, abnormal recoveries, and p50/p95 joined latency. This
+foundation proves schema, privacy, exact joins, and compiled lifecycle wiring.
+It does not yet claim installed-build field observations, CPU utilization,
+MetricKit diagnostics, crash-stack attribution, or causal linkage from a
+pressure episode to a freeze; those require live post-release evidence.
+
 ### Planning outcomes
 
 Do not instrument every edit. Start with a small opt-in research projection from

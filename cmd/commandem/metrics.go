@@ -129,6 +129,19 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 			v.PlaybackStarted, v.PlaybackCompleted, v.PlaybackCancelled, v.Failures,
 			v.RecognitionRate*100, v.PreviewToExecution*100)
 	}
+	if report.App != nil {
+		for _, a := range report.App.Releases {
+			fmt.Printf("App %s (%s, %.8s): launches %d/%d ready (%d/%d ms) · first usable %d (p50/p95 %d/%d ms) · project switches %d/%d ready (%d/%d ms) · pane loads %d/%d ready (%d/%d ms) · pressure %d/%d recovered · graceful exits %d · abnormal recoveries %d\n",
+				a.Version, a.Build, a.Revision, a.Launches, a.LaunchReady,
+				a.LaunchReadyP50MS, a.LaunchReadyP95MS, a.FirstUsable,
+				a.FirstUsableP50MS, a.FirstUsableP95MS,
+				a.ProjectSwitchStarts, a.ProjectSwitchReady,
+				a.ProjectSwitchP50MS, a.ProjectSwitchP95MS,
+				a.PaneLoadStarts, a.PaneReady, a.PaneLoadP50MS, a.PaneLoadP95MS,
+				a.PressureEpisodes, a.PressureRecoveries,
+				a.GracefulTerminations, a.AbnormalRecoveries)
+		}
+	}
 	return 0
 }
 

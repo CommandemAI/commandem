@@ -1164,7 +1164,13 @@ final class ProjectViewState: ObservableObject {
     // the two panes don't share -- and persists it per project across relaunch.
     let prefKey: String
     @Published var tab: ProjectDetailView.Tab {
-        didSet { ChatTabPrefs.setTab(tab.rawValue, forKey: prefKey) }
+        didSet {
+            ChatTabPrefs.setTab(tab.rawValue, forKey: prefKey)
+            if tab != oldValue {
+                AppResponsivenessEvidence.beginPaneLoad(
+                    project: project, paneKey: prefKey, pane: tab.rawValue)
+            }
+        }
     }
     /// A roadmap row to focus once the Roadmap tab is showing -- set when a
     /// reference in chat ("mission 4", "#4.2", "C2") is clicked. The roadmap
@@ -1286,5 +1292,7 @@ final class ProjectViewState: ObservableObject {
             pk, agent: agent, account: account)
         self.chatPick = ChatPickPrefs.pick(for: sessionPref, agent: agent,
                                            fallback: pk == project ? .auto : .fresh)
+        AppResponsivenessEvidence.beginPaneLoad(
+            project: project, paneKey: pk, pane: tab.rawValue)
     }
 }
