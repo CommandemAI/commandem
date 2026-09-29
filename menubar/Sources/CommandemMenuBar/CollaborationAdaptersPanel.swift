@@ -63,7 +63,16 @@ struct CollaborationCatalogPresentation: Equatable {
         let limitations: [String]
     }
 
+    struct Watcher: Equatable, Identifiable {
+        let id: String
+        let state: String
+        let detail: String
+        let lastReconciliation: String
+        let healthy: Bool
+    }
+
     let adapters: [Adapter]
+    let watchers: [Watcher]
     let privacy: String
     let gaps: [CollaborationSyncGap]
     let excludedFixtureCount: Int
@@ -98,6 +107,18 @@ struct CollaborationCatalogPresentation: Equatable {
                 conformance: adapter.conformance,
                 limitations: adapter.limitations)
         }
+        watchers = snapshot.health.compactMap { health in
+            guard let watcherState = health.watcherState else { return nil }
+            let failure = health.watcherFailureCode?
+                .replacingOccurrences(of: "_", with: " ") ?? ""
+            return Watcher(
+                id: health.bindingID,
+                state: watcherState.capitalized,
+                detail: failure.isEmpty ? "Filesystem changes reconcile automatically" : failure,
+                lastReconciliation: health.watcherLastReconciliationAt
+                    ?? "No successful reconciliation yet",
+                healthy: watcherState == "running" && failure.isEmpty)
+        }
         gaps = snapshot.open
         excludedFixtureCount = snapshot.adapters.count - snapshot.productAdapters.count
     }
@@ -109,6 +130,9 @@ struct CollaborationCatalogPresentation: Equatable {
             ([adapter.name, adapter.status, adapter.location, adapter.credential,
               adapter.resources, adapter.privacy, adapter.evidence] + adapter.limitations)
                 .joined(separator: " | ")
+        }
+        rows += watchers.map {
+            "Watcher: \($0.id) | \($0.state) | \($0.detail) | \($0.lastReconciliation)"
         }
         rows += gaps.map { "Open: \($0.name) | \($0.reason)" }
         rows.append("Excluded fixtures: \(excludedFixtureCount)")
@@ -173,6 +197,9 @@ struct CollaborationAdaptersPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyPosture(presentation)
+                    if !presentation.watchers.isEmpty {
+                        watcherHealth(presentation.watchers)
+                    }
                     if presentation.adapters.isEmpty {
                         ContentUnavailableView(
                             "No product adapters available",
@@ -187,6 +214,33 @@ struct CollaborationAdaptersPanel: View {
                 .padding(16)
             }
         }
+    }
+
+    private func watcherHealth(_ watchers: [CollaborationCatalogPresentation.Watcher]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Folder watcher health", systemImage: "waveform.path.ecg").font(.headline)
+            ForEach(watchers) { watcher in
+                HStack(alignment: .top, spacing: 9) {
+                    Image(systemName: watcher.healthy
+                          ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                        .foregroundStyle(watcher.healthy ? Color.green : Color.orange)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(watcher.id).font(.caption.weight(.semibold).monospaced())
+                            Text(watcher.state).font(.caption2.weight(.semibold))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                                .background((watcher.healthy ? Color.green : Color.orange)
+                                    .opacity(0.12), in: Capsule())
+                        }
+                        Text(watcher.detail).font(.caption).foregroundStyle(.secondary)
+                        Text("Last reconciliation: \(watcher.lastReconciliation)")
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                }
+            }
+        }
+        .padding(12)
+        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func privacyPosture(_ presentation: CollaborationCatalogPresentation) -> some View {
@@ -253,7 +307,7 @@ struct CollaborationAdaptersPanel: View {
                 Text("Deterministic test fixtures are excluded from this product catalog.")
                     .font(.caption2).foregroundStyle(.tertiary)
             }
-            Text("This surface cannot create bindings, write providers, or watch folders.")
+            Text("This read-only surface cannot create bindings or write providers. The commandem daemon owns configured folder watchers.")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(12)

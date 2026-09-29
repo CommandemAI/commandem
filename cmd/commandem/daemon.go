@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/CommandemAI/commandem/internal/checks"
+	"github.com/CommandemAI/commandem/internal/collabsync"
 	"github.com/CommandemAI/commandem/internal/launchd"
 	"github.com/CommandemAI/commandem/internal/log"
 	"github.com/CommandemAI/commandem/internal/registry"
@@ -157,7 +158,14 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		return sched.Run(gctx, registry.Load)
 	})
 
-	// Subsystem 2: notification watcher (opt-in via --notify).
+	// Subsystem 2: Local Markdown collaboration watcher supervisor. The
+	// daemon's process lock makes this the single durable owner; with no
+	// configured pull bindings it stays idle and creates no filesystem watch.
+	watchManager := collabsync.NewLocalMarkdownWatchManager(
+		collabsync.DefaultOperationsStore(), collabsync.DefaultLocalMarkdownWatchHealthStore())
+	g.Go(func() error { return watchManager.Run(gctx) })
+
+	// Subsystem 3: notification watcher (opt-in via --notify).
 	if notify {
 		interval := notifyInterval
 		g.Go(func() error {
@@ -170,7 +178,7 @@ func cmdDaemon(cmd *cobra.Command, _ []string) int {
 		})
 	}
 
-	// Subsystem 3: web dashboard (opt-in via --web).
+	// Subsystem 4: web dashboard (opt-in via --web).
 	var httpSrv *http.Server
 	if web {
 		binPath, binErr := os.Executable()
