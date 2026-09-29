@@ -24,8 +24,8 @@ final class TranscriptDocActionsTests: XCTestCase {
         CommandemChat.ChatMessage(role: role, text: text)
     }
     private func policy(expanded: Set<UUID> = [], tools: Set<UUID> = [],
-                        retry: Bool = true) -> TranscriptDoc.ActionPolicy {
-        .init(canRetry: retry, expanded: expanded, expandedTools: tools)
+                        retry: Bool = true, rewind: Bool = true) -> TranscriptDoc.ActionPolicy {
+        .init(canRetry: retry, canRewind: rewind, expanded: expanded, expandedTools: tools)
     }
     private func links(_ s: NSAttributedString) -> [(String, UUID)] {
         var out: [(String, UUID)] = []
@@ -62,6 +62,27 @@ final class TranscriptDocActionsTests: XCTestCase {
         XCTAssertEqual(aa, ["copy", "reply", "retry"])
         XCTAssertFalse(aa.contains("regenerate"),
                        "Regenerate was removed on purpose -- do not re-add it to the action line")
+    }
+
+    /// 607.6: editAndRewind (ChatActions.swift) already degrades to a plain
+    /// resend for an agent without "fork" or an ephemeral privacy mode, but
+    /// the link used to say "Edit" regardless -- so the presentation implied
+    /// a session-branching rewind that silently never happened. The label
+    /// must disclose the degradation before the click, the same way Fork's
+    /// composer menu item already says "Fork unavailable for this agent".
+    func testEditLabelDisclosesWhenRewindWillDegradeToAResend() {
+        let u = msg("user", "do the thing")
+        let canRewindDoc = TranscriptDoc.actionLine(u, style: style, policy: policy(rewind: true))
+        let cannotRewindDoc = TranscriptDoc.actionLine(u, style: style, policy: policy(rewind: false))
+        XCTAssertTrue(canRewindDoc.string.contains("Edit"))
+        XCTAssertFalse(canRewindDoc.string.contains("Edit (resend)"))
+        XCTAssertTrue(cannotRewindDoc.string.contains("Edit (resend)"),
+                      "an agent without the fork capability must say up front that editing resends, not rewinds")
+        // The underlying action code never changes -- editAndRewind's own
+        // degrade-to-resend logic is the mechanism; only the label disclosing
+        // it up front is new. A dispatch-vocabulary rename must still catch
+        // this link the same as the "Edit" one.
+        XCTAssertEqual(links(cannotRewindDoc).map(\.0), ["copy", "reply", "edit", "resend"])
     }
 
     func testRetryFollowsThePolicyNotTheRole() {
