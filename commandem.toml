@@ -10681,4 +10681,34 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 complete. Trigger/evidence: TestPagedGrantExecutesOnceEndToEnd failed with denied: bad broker token or ErrNoBroker in roughly four of five concurrent isolated runs, while a single package copy passed. Mechanism: every socket-backed CapBroker test used a fixed run ID; SockPath correctly hashes only run identity, so separate go test processes unlinked and replaced the same Unix socket, then presented different per-broker routing tokens. The paged test also mutated a closure-backed fake clock while the socket goroutine could still emit its final audit event. Change: all socket-backed tests derive bounded process-unique run IDs from their private TempDir; the one-use test disables its irrelevant cooldown under the broker lock and uses the real clock. Production socket, token, grant, decision, and approval behavior is unchanged. Effect: 4 concurrent package workers x2 passed; focused count=5 and focused race count=5 passed; whole CapBroker count=10 and race count=3 passed. Full go test ./..., go vet ./..., make e2e, native build, and linux/amd64 build passed. Confidence: high for deterministic concurrent verification; this fixes the test harness collision, not a production CapBroker defect."
     at = "2026-09-29T14:10:29Z"
+
+[[mission]]
+  id = "m-47d99d55"
+  title = "Chat pane: suggestion chips open an empty band above the composer"
+  status = "done"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-09-29 FIXED (69c15acd). Trigger: owner screenshots 10:00 and 15:25 showed a large empty band in the chat pane whenever suggestion chips were visible (02:37 screenshot, no chips, no band); the complaint to Codex arrived after its usage lockout and was never handled. Mechanism measured: both chip bars used an unpinned horizontal ScrollView, flexible on both axes, so it competed with the greedy transcript for leftover height; ChipRowHeightTests showed 1000pt taken when 1000pt offered (red), content height regardless of offer after fixedSize(vertical:) on the shared ChipScrollRow (green). Pending-image strip had the same unpinned scroller, pinned without a dedicated test. Full menubar suite passed in the commit hook; app installed from the workbench. Assembled-window proof of the chip state awaits the owner's relaunch: make live-snapshots' scripted chat state has a composer draft, which hides chips. SEPARATE LATENT BUG found and ruled out as this cause: IsolatedHost.updateNSView reads fittingSize BEFORE reassigning rootView, and inner @Observable changes never re-measure, so the isolated composer keeps a stale (too tall) height after a long draft is sent. Not live today (commandem.isolateComposer is off), but it must be fixed before that flag is ever turned on."
+    at = "2026-09-29T19:41:23Z"
+
+[[mission]]
+  id = "m-d28c8846"
+  title = "Dependency vulnerability scanning across the fleet (OSV-Scanner, attention on critical/high)"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-09-29 design: docs/design-630-dependency-vulnerability-scanning.md. From the CodeRabbit comparison: the one CodeRabbit capability worth having that is a thin dispatch, not a platform. Fleet census: 49 real projects (13 Node, 10 Python, 2 Go, 2 Rust, 2 Swift); only govulncheck installed, covering 2. OSV-Scanner covers all but possibly Swift. Attention wiring modeled on monitor (ReasonMonitorDown), NOT health (health findings do not raise attention today). Reporting only; remediation stays an owner-staged enqueue."
+    at = "2026-09-29T19:41:23Z"
+
+[[mission]]
+  id = "m-6ef67b51"
+  title = "Language-server blast radius for structured review (gopls first)"
+  status = "next"
+  issue = 0
+
+  [[mission.comment]]
+    text = "2026-09-29 design: docs/design-631-language-server-blast-radius.md. Route to language servers (textDocument/references) instead of building a code graph. Pilot on Go (gopls installed), then TypeScript/Python by fleet coverage. Adds an omitempty Callers field per IntentGroup in review --structured. Lexical reachability only, stated as a floor, never as complete."
+    at = "2026-09-29T19:41:23Z"
 # <<< commandem roadmap <<<
