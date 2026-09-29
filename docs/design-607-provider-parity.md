@@ -281,6 +281,35 @@ remain reviewable. This proves local routing and presentation; it does not
 claim telemetry a provider does not expose or perform unapproved live refresh
 turns.
 
+### Queued relaunch recovery slice
+
+The runner now verifies a quota-queued native session against its exact
+provider, Profile root, project path, and session id before resuming. Claude,
+Codex, Gemini, and local archives use their existing exact-owner readers. A
+verified session resumes in its owning project path even when the runner was
+asked to create a worktree; a missing or cross-owned archive clears the stale
+id and restarts from the durable task instead of presenting a fresh provider
+thread as a resume. Stateless API profiles are also restarted because their
+adapter cannot own a resumable native id.
+
+Providers such as Antigravity that expose a native conversation id but no
+readable local archive remain explicitly adopt-only. The runner retains and
+attempts that id, logs that recovery is unverified, and persists the content-
+free `session_recovery` decision on the run. The three durable decisions are
+`resume_in_place`, `restart_missing_archive`, and
+`adopt_only_unverified_archive`.
+
+Causal record: the trigger was Task 8's Claude-only queued recovery guard.
+Source inspection proved that every non-Claude queued session bypassed archive
+ownership validation and that only Claude disabled worktree creation for a
+resume. The mechanism was a provider-name condition around an otherwise
+provider-neutral execution path. Exact-owner fixtures now cover Claude, Codex,
+Gemini, and local, including cross-project and cross-Profile negatives; an
+Antigravity fixture pins the adopt-only result and an API-profile negative pins
+the stateless restart. This proves queued resume-in-place and relaunch recovery
+decisions. Interactive owned-session continuation and provider-neutral stalled
+detection remain open parts of Task 8.
+
 1. Negotiate rich actions rather than hiding or silently ignoring them.
 2. Generalize queued continuity and owned-session recovery without adding a
    second restart path.

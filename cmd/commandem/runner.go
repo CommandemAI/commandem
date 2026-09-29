@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
@@ -20,11 +21,14 @@ import (
 	"github.com/Scarcrux/commandem/internal/gatecontract"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/policy"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roles"
 	claudesource "github.com/Scarcrux/commandem/internal/sources/claude"
+	codexsource "github.com/Scarcrux/commandem/internal/sources/codex"
+	geminisource "github.com/Scarcrux/commandem/internal/sources/gemini"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/worktree"
 )
@@ -390,12 +394,52 @@ func runnerExecuteClaimed(ctx context.Context, store *agents.Store, run *agents.
 	return runnerExecuteClaimedWithTurns(ctx, store, run, logf, autoExec, useWorktree, globalVerify, agents.Plan, agents.ExecuteTurn)
 }
 
-func queuedClaudeSessionAvailable(agent, accountHome, workingDir, sessionID string) bool {
-	if agent != "claude" || sessionID == "" {
-		return false
+type queuedSessionAvailability string
+
+const (
+	queuedSessionAvailable   queuedSessionAvailability = "available"
+	queuedSessionUnavailable queuedSessionAvailability = "unavailable"
+	queuedSessionAdoptOnly   queuedSessionAvailability = "adopt_only"
+)
+
+// queuedProviderSessionAvailability verifies a queued continuation against
+// the exact provider, Profile root, project path, and native session id. The
+// runner must not hand a provider an unverifiable stale id and then call a
+// fresh thread a resume. Providers without a readable local archive remain
+// adopt-only: their native id is retained, but Commandem does not claim that
+// relaunch recovery was verified.
+func queuedProviderSessionAvailability(agent, accountHome, workingDir, sessionID string) queuedSessionAvailability {
+	if sessionID == "" {
+		return queuedSessionUnavailable
 	}
-	_, ok := claudesource.SessionPathAt(accountHome, workingDir, sessionID)
-	return ok
+	agent = strings.ToLower(strings.TrimSpace(agent))
+	if strings.HasPrefix(agent, "api:") {
+		// API profiles are stateless across processes. Their adapter explicitly
+		// discards caller-supplied ids, so retaining one would claim continuity
+		// that cannot exist.
+		return queuedSessionUnavailable
+	}
+	switch agent {
+	case "claude":
+		if _, ok := claudesource.SessionPathAt(accountHome, workingDir, sessionID); ok {
+			return queuedSessionAvailable
+		}
+	case "codex":
+		if _, err := codexsource.ReadHistoryAt(accountHome, workingDir, sessionID); err == nil {
+			return queuedSessionAvailable
+		}
+	case "gemini":
+		if _, err := geminisource.ReadHistoryAt(accountHome, workingDir, sessionID); err == nil {
+			return queuedSessionAvailable
+		}
+	case "local":
+		if _, err := localchat.ReadHistory(workingDir, sessionID); err == nil {
+			return queuedSessionAvailable
+		}
+	default:
+		return queuedSessionAdoptOnly
+	}
+	return queuedSessionUnavailable
 }
 
 func runnerPlanningContext(ctx context.Context, agent string) context.Context {
@@ -602,7 +646,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		logf("run %s: persist dispatch identity failed: %v", run.RunID, err)
 		return false
 	}
-	// Claude transcripts are scoped to the working directory. A quota-queued
+	// Provider transcripts are scoped to the working directory. A quota-queued
 	// continuation can resume only from the directory that owns its transcript;
 	// moving it into a fresh runner worktree makes `--resume` unable to find the
 	// conversation. Resume in place when the durable session is addressable.
@@ -610,16 +654,22 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	// session id and restart from the durable task instead of looping forever on
 	// "No conversation found".
 	resumeInPlace := false
-	if autoExec && run.SessionID != "" && binding.Agent == "claude" {
-		if queuedClaudeSessionAvailable(binding.Agent, binding.accountHome, cfg.WorkingDir, run.SessionID) {
+	if autoExec && run.SessionID != "" {
+		switch queuedProviderSessionAvailability(binding.Agent, binding.accountHome, cfg.WorkingDir, run.SessionID) {
+		case queuedSessionAvailable:
 			resumeInPlace = true
-		} else {
-			logf("run %s: queued Claude session %s is unavailable at the project path; restarting from the durable task", run.RunID, shortID(run.SessionID))
+			run.SessionRecovery = "resume_in_place"
+		case queuedSessionUnavailable:
+			run.SessionRecovery = "restart_missing_archive"
+			logf("run %s: queued %s session %s is unavailable for the selected Profile and project path; restarting from the durable task", run.RunID, binding.Agent, shortID(run.SessionID))
 			run.SessionID = ""
-			if err := store.PutRun(run); err != nil {
-				logf("run %s: persist stale-session recovery failed: %v", run.RunID, err)
-				return false
-			}
+		case queuedSessionAdoptOnly:
+			run.SessionRecovery = "adopt_only_unverified_archive"
+			logf("run %s: queued %s session %s is adopt-only because the provider exposes no readable local archive; attempting the native id without claiming relaunch recovery", run.RunID, binding.Agent, shortID(run.SessionID))
+		}
+		if err := store.PutRun(run); err != nil {
+			logf("run %s: persist session recovery decision failed: %v", run.RunID, err)
+			return false
 		}
 	}
 	// --worktree: isolate the run in a throwaway git worktree so the agent
@@ -639,7 +689,7 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 		runDir = w.Dir
 		logf("run %s: isolated in %s (branch %s)", run.RunID, w.Dir, w.Branch)
 	} else if useWorktree && resumeInPlace {
-		logf("run %s: resuming queued Claude session in its owning project path", run.RunID)
+		logf("run %s: resuming queued %s session in its owning project path", run.RunID, binding.Agent)
 	}
 	logf("run %s: planning %q for %s", run.RunID, shorten(run.Task, 50), cfg.Name)
 

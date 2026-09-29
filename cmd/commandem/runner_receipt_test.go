@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,11 +11,13 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/registry"
 	claudesource "github.com/Scarcrux/commandem/internal/sources/claude"
 )
 
-func TestQueuedClaudeSessionAvailableIsProjectAndProfileScoped(t *testing.T) {
+func TestQueuedProviderSessionAvailabilityIsProjectAndProfileScoped(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
 	configDir := t.TempDir()
 	workingDir := t.TempDir()
 	sessionDir := filepath.Join(configDir, "projects", claudesource.EncodePath(workingDir))
@@ -24,13 +27,73 @@ func TestQueuedClaudeSessionAvailableIsProjectAndProfileScoped(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(sessionDir, "resume-me.jsonl"), []byte("{}\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !queuedClaudeSessionAvailable("claude", configDir, workingDir, "resume-me") {
-		t.Fatal("expected the selected Profile's project-scoped session to be resumable")
+	if got := queuedProviderSessionAvailability("claude", configDir, workingDir, "resume-me"); got != queuedSessionAvailable {
+		t.Fatalf("Claude availability = %q", got)
 	}
-	if queuedClaudeSessionAvailable("codex", configDir, workingDir, "resume-me") ||
-		queuedClaudeSessionAvailable("claude", configDir, t.TempDir(), "resume-me") ||
-		queuedClaudeSessionAvailable("claude", t.TempDir(), workingDir, "resume-me") {
-		t.Fatal("session availability escaped its provider, project, or Profile scope")
+	if got := queuedProviderSessionAvailability("claude", configDir, t.TempDir(), "resume-me"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-project Claude availability = %q", got)
+	}
+	if got := queuedProviderSessionAvailability("claude", t.TempDir(), workingDir, "resume-me"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-Profile Claude availability = %q", got)
+	}
+
+	codexHome := t.TempDir()
+	codexDir := filepath.Join(codexHome, "sessions", "2026", "09", "29")
+	if err := os.MkdirAll(codexDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	codexBody := `{"type":"session_meta","payload":{"id":"codex-owned","cwd":` + fmt.Sprintf("%q", workingDir) + `}}` + "\n" +
+		`{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"continue"}]}}` + "\n"
+	if err := os.WriteFile(filepath.Join(codexDir, "rollout-codex-owned.jsonl"), []byte(codexBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := queuedProviderSessionAvailability("codex", codexHome, workingDir, "codex-owned"); got != queuedSessionAvailable {
+		t.Fatalf("Codex availability = %q", got)
+	}
+	if got := queuedProviderSessionAvailability("codex", codexHome, t.TempDir(), "codex-owned"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-project Codex availability = %q", got)
+	}
+	if got := queuedProviderSessionAvailability("codex", t.TempDir(), workingDir, "codex-owned"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-Profile Codex availability = %q", got)
+	}
+
+	geminiHome := t.TempDir()
+	geminiDir := filepath.Join(geminiHome, ".gemini", "tmp", "fixture", "chats")
+	if err := os.MkdirAll(geminiDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(geminiDir), ".project_root"), []byte(workingDir), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	geminiBody := `{"sessionId":"gemini-owned","messages":[{"id":"u","type":"user","content":"continue"}]}`
+	if err := os.WriteFile(filepath.Join(geminiDir, "session-gemini-owned.json"), []byte(geminiBody), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := queuedProviderSessionAvailability("gemini", geminiHome, workingDir, "gemini-owned"); got != queuedSessionAvailable {
+		t.Fatalf("Gemini availability = %q", got)
+	}
+	if got := queuedProviderSessionAvailability("gemini", geminiHome, t.TempDir(), "gemini-owned"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-project Gemini availability = %q", got)
+	}
+	if got := queuedProviderSessionAvailability("gemini", t.TempDir(), workingDir, "gemini-owned"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-Profile Gemini availability = %q", got)
+	}
+
+	if err := localchat.Append(workingDir, "local-owned", "user", "continue"); err != nil {
+		t.Fatal(err)
+	}
+	if got := queuedProviderSessionAvailability("local", "", workingDir, "local-owned"); got != queuedSessionAvailable {
+		t.Fatalf("Local availability = %q", got)
+	}
+	if got := queuedProviderSessionAvailability("local", "", t.TempDir(), "local-owned"); got != queuedSessionUnavailable {
+		t.Fatalf("cross-project Local availability = %q", got)
+	}
+
+	if got := queuedProviderSessionAvailability("antigravity", "", workingDir, "conversation-id"); got != queuedSessionAdoptOnly {
+		t.Fatalf("Antigravity availability = %q, want explicit adopt-only", got)
+	}
+	if got := queuedProviderSessionAvailability("api:fixture", "", workingDir, "invented-id"); got != queuedSessionUnavailable {
+		t.Fatalf("stateless API availability = %q, want unavailable", got)
 	}
 }
 
