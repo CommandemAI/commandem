@@ -25,8 +25,30 @@ private struct SuggestionEvidenceBatch: Equatable {
     }
 }
 
-private enum ChatSuggestionEvidence {
-    static func record(batch: SuggestionEvidenceBatch, stage: String,
+// SuggestionSeed is the content-free binding an inserted chip leaves behind so
+// a LATER, disconnected event -- the composer's eventual send, an edit, or an
+// abandonment -- can still be correlated back to the suggestion that produced
+// it. It carries identity and generation context only, never the displayed
+// text or the sent text (those stay in the transient composer state and are
+// compared locally to derive a BUCKET, never persisted or transmitted).
+struct SuggestionSeed: Equatable {
+    var impressionID: String
+    var suggestionID: String
+    var family: String
+    var generationPath: String
+    var source: String
+    var project: String
+    var provider: String
+    var account: String
+    var model: String
+    var privacyMode: PrivacyMode
+    var rank: Int
+    var text: String
+    var insertedAt: Date = Date()
+}
+
+enum ChatSuggestionEvidence {
+    fileprivate static func record(batch: SuggestionEvidenceBatch, stage: String,
                        project: String, provider: String, account: String,
                        model: String, privacyMode: PrivacyMode,
                        suggestionID: String? = nil, sourceSession: String? = nil,
@@ -49,6 +71,57 @@ private enum ChatSuggestionEvidence {
             costMicros: batch.costKnown ? 0 : nil,
             tokensKnown: false, costKnown: batch.costKnown)
         InteractionEventJournal.append(row, incognito: privacyMode.usesEphemeralRetention)
+    }
+
+    // The send-path correlation seam (mission 600/602's remaining funnel
+    // stages): edited/sent/abandoned all bind back to the seed's impression,
+    // never re-deriving or storing the suggestion text itself. `editBucket`
+    // is a coarse category computed by the caller from LOCAL text only.
+    static func recordOutcome(seed: SuggestionSeed, stage: String,
+                              editBucket: String? = nil, rating: String? = nil) {
+        guard !seed.project.isEmpty else { return }
+        let row = InteractionEventRecord(
+            eventID: seed.impressionID, family: "suggestion", stage: stage,
+            projectID: projectToken(seed.project),
+            provider: seed.provider.isEmpty ? nil : seed.provider,
+            accountID: seed.account.isEmpty ? nil : seed.account,
+            model: seed.model.isEmpty ? nil : seed.model, surface: "chat",
+            source: seed.source, suggestionID: seed.suggestionID,
+            impressionID: seed.impressionID,
+            privacyMode: seed.privacyMode.rawValue, suggestionFamily: seed.family,
+            generationPath: seed.generationPath,
+            editDistanceBucket: editBucket, rating: rating,
+            rank: seed.rank)
+        InteractionEventJournal.append(row, incognito: seed.privacyMode.usesEphemeralRetention)
+    }
+
+    // Coarse, LOCAL-ONLY edit-distance bucketing (character-level Levenshtein
+    // ratio against the inserted text). Only the bucket label crosses into
+    // the journal; the two strings being compared never do.
+    static func editBucket(original: String, sent: String) -> String {
+        if original == sent { return "none" }
+        let a = Array(original), b = Array(sent)
+        guard !a.isEmpty else { return b.isEmpty ? "none" : "large" }
+        var previous = Array(0...b.count)
+        var current = [Int](repeating: 0, count: b.count + 1)
+        for i in 1...a.count {
+            current[0] = i
+            for j in 1...b.count {
+                current[j] = a[i - 1] == b[j - 1]
+                    ? previous[j - 1]
+                    : 1 + min(previous[j - 1], previous[j], current[j - 1])
+            }
+            swap(&previous, &current)
+        }
+        let distance = previous[b.count]
+        let ratio = Double(distance) / Double(max(a.count, 1))
+        switch ratio {
+        case ..<0.001: return "none"
+        case ..<0.10: return "tiny"
+        case ..<0.35: return "small"
+        case ..<0.70: return "medium"
+        default: return "large"
+        }
     }
 
     private static func projectToken(_ project: String) -> String? {
@@ -107,7 +180,10 @@ struct ChatSuggestionBar: View {
     // False during rewind/confirm etc. -> the bar hides (suggestions would be
     // noise there).
     let active: Bool
-    let onPick: (String) -> Void
+    // Second argument is the seed the caller should bind so a later send/edit/
+    // abandonment can be correlated back to this exact suggestion (mission
+    // 600/602's remaining funnel stages).
+    let onPick: (String, SuggestionSeed) -> Void
     // Surface a transient message (the explicit ✨ generate can fail; don't fail
     // silently on a user action).
     var onNotice: (String) -> Void = { _ in }
@@ -207,7 +283,7 @@ struct ChatSuggestionBar: View {
                         Button {
                             recordEvidence(stage: "inserted", suggestion: s, rank: index + 1)
                             recordAccept(s.text)
-                            onPick(s.text)
+                            onPick(s.text, seed(for: s, rank: index + 1))
                         } label: { chip(s) }
                             .buttonStyle(.plain)
                             .help(chipHelp(s))
@@ -270,6 +346,15 @@ struct ChatSuggestionBar: View {
             privacyMode: privacyMode, suggestionID: suggestion.metricID,
             sourceSession: suggestion.sessionId, evidenceID: suggestion.sessionId,
             rank: rank)
+    }
+
+    private func seed(for suggestion: ChatSuggestion, rank: Int) -> SuggestionSeed {
+        SuggestionSeed(impressionID: evidenceBatch.impressionID, suggestionID: suggestion.metricID,
+                       family: evidenceBatch.family, generationPath: evidenceBatch.generationPath,
+                       source: evidenceBatch.source, project: project,
+                       provider: suggestion.provider ?? provider,
+                       account: suggestion.profile ?? account, model: model,
+                       privacyMode: privacyMode, rank: rank, text: suggestion.text)
     }
 
     private func chipHelp(_ s: ChatSuggestion) -> String {
@@ -395,7 +480,7 @@ struct ChatReplyBar: View {
     var account: String = ""
     var model: String = ""
     var privacyMode: PrivacyMode = .standard
-    let onPick: (String) -> Void
+    let onPick: (String, SuggestionSeed) -> Void
     @State private var impressionID = UUID().uuidString.lowercased()
 
     var body: some View {
@@ -411,7 +496,7 @@ struct ChatReplyBar: View {
                         ForEach(Array(replies.enumerated()), id: \.element.id) { index, r in
                             Button {
                                 record(stage: "inserted", reply: r, rank: index + 1)
-                                onPick(r.loadText)
+                                onPick(r.loadText, seed(for: r, rank: index + 1))
                             } label: { chip(r.text) }
                                 .buttonStyle(.plain)
                                 .help(r.isDraft ? "Draft: \(r.text)" : "Reply: \(r.text)")
@@ -443,6 +528,14 @@ struct ChatReplyBar: View {
             batch: batch, stage: stage, project: project,
             provider: provider, account: account, model: model,
             privacyMode: privacyMode, suggestionID: reply.metricID, rank: rank)
+    }
+
+    private func seed(for reply: ChatReply, rank: Int) -> SuggestionSeed {
+        SuggestionSeed(impressionID: impressionID, suggestionID: reply.metricID,
+                       family: "smart_reply", generationPath: "unknown",
+                       source: "assistant_turn", project: project,
+                       provider: provider, account: account, model: model,
+                       privacyMode: privacyMode, rank: rank, text: reply.loadText)
     }
 
     private func chip(_ text: String) -> some View {

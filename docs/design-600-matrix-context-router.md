@@ -333,9 +333,17 @@ Strict and Incognito retention modes produce no persistent event. Smart replies
 truthfully leave their upstream generation path, latency, token use, and cost
 unknown because that producer does not yet expose those values.
 
-This live slice still does not claim complete outcome coverage. The send path
-must bind an inserted suggestion and derive edit, send, abandonment, and rating
-stages without introducing another chat restart or transcript lifecycle.
+The send path now binds an inserted suggestion and derives its outcome
+without a new chat restart or transcript lifecycle. A chip tap leaves a
+content-free seed on the chat. The next human send, @-mention send, or Quick
+Answer resolves it: an unchanged send records `sent`, and a changed send
+records `edited` with a locally computed edit-distance bucket, then `sent`.
+Picking another suggestion before sending, or closing the chat, records
+`abandoned`. Auto-continue turns never resolve a seed. The compared strings
+stay in memory; only the bucket label is written. Explicit rating is still
+missing because it needs its own control in the chat pane. Clearing the draft
+by hand without sending is not detected as abandonment until the next pick,
+send, or chat close.
 Model/effort, prompt-quality, Matrix-context, and transition suggestions also
 remain uninstrumented. The legacy raw-text starter acceptance log remains only
 as input to the current deterministic ranker; it is not counted as a successful

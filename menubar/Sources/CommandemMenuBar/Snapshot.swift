@@ -1728,7 +1728,7 @@ enum Snapshot {
                           ChatReply(text: "No", insert: nil),
                           ChatReply(text: "Yes, but ...", insert: "Yes, but "),
                           ChatReply(text: "Add the regression test first", insert: nil)],
-                onPick: { _ in })
+                onPick: { _, _ in })
                 .padding(.vertical, 10)
         }
 

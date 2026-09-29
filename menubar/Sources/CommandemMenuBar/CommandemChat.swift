@@ -891,6 +891,39 @@ final class CommandemChat {
     // picks it up; the pane clears it after loading it into the draft field.
     var pendingDraft: String? = nil
 
+    // The suggestion funnel's remaining stages (mission 600/602): a chip tap
+    // binds its seed here, and send()/bindSuggestionSeed() derive the
+    // sent/edited/abandoned outcome from it. Not @Published -- it is
+    // correlation bookkeeping, never rendered, and must be readable from the
+    // nonisolated deinit below to catch a project-switch/close abandonment.
+    @ObservationIgnored private var pendingSuggestionSeed: SuggestionSeed?
+
+    // Called by the composer when a suggestion/smart-reply chip is tapped. A
+    // still-pending PRIOR seed means the user picked again without sending the
+    // first -- that resolves as an abandonment before the new seed takes over.
+    func bindSuggestionSeed(_ seed: SuggestionSeed) {
+        if let prior = pendingSuggestionSeed, prior.impressionID != seed.impressionID {
+            ChatSuggestionEvidence.recordOutcome(seed: prior, stage: "abandoned")
+        }
+        pendingSuggestionSeed = seed
+    }
+
+    // Correlates a pending seed against the text actually sent: unedited ->
+    // "sent" only; edited -> both "edited" (with a local-only distance bucket)
+    // and "sent", since the funnel counts them independently. Consumes the
+    // seed so a later send never double-correlates it. Called from send()
+    // before any other state changes, so every path that reaches a real send
+    // (including a held/queued dispatch) is covered.
+    private func resolveSuggestionSeed(against sentText: String) {
+        guard let seed = pendingSuggestionSeed else { return }
+        pendingSuggestionSeed = nil
+        let bucket = ChatSuggestionEvidence.editBucket(original: seed.text, sent: sentText)
+        if bucket != "none" {
+            ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "edited", editBucket: bucket)
+        }
+        ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "sent")
+    }
+
     // Set when the user picked a different model/effort MID-SESSION: the switch
     // is applied LAZILY on the next send (restart resuming this session, then
     // deliver the message) instead of restarting the proxy the moment the
@@ -1142,6 +1175,9 @@ final class CommandemChat {
     // fields (safe from nonisolated deinit); the @Published state is
     // irrelevant once the object is being torn down.
     deinit {
+        if let seed = pendingSuggestionSeed {
+            ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "abandoned")
+        }
         try? stdoutRead?.close()
         readTask?.cancel()
         fallbackTask?.cancel()
@@ -2306,6 +2342,10 @@ final class CommandemChat {
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false) {
         if !tierRouted { beginTurnEvidence(auto: auto) }  // evidence only
+        if !tierRouted && !auto {
+            let sent = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !sent.isEmpty { resolveSuggestionSeed(against: sent) }
+        }
         if !tierRouted && !auto && !busy && quotaHold == nil && lastStartArgs != nil {
             routeTierTurn(text, images: images, wire: wire, roadmapRef: roadmapRef, force: force)
             return
@@ -2451,6 +2491,7 @@ final class CommandemChat {
             notice = "Mentioned provider turns are unavailable in (args.privacyMode.label); they would create a separate provider session."
             return false
         }
+        resolveSuggestionSeed(against: text.trimmingCharacters(in: .whitespacesAndNewlines))
         if agent == args.agent {
             guard connected, process?.isRunning == true else { return false }
             messages.append(ChatMessage(role: "system", text: "\(ChatAgentPrefs.label(agent)) · mentioned turn"))
@@ -2533,6 +2574,7 @@ final class CommandemChat {
             lastError = "chat session ended; reopen the chat to continue"
             return nil
         }
+        resolveSuggestionSeed(against: q)
         let sid = UUID().uuidString
         var m = ChatMessage(role: "sidecar", text: q)
         m.sidecarID = sid
