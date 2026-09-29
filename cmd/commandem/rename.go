@@ -9,6 +9,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/appprefs"
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/registry"
 )
 
@@ -118,6 +119,11 @@ func cmdRename(args []string) int {
 	if keys := appprefs.RenameProject(oldName, newName); len(keys) > 0 {
 		fmt.Printf("Migrated %d menubar preference(s): %s\n",
 			len(keys), strings.Join(keys, ", "))
+	}
+	if changed, err := collabsync.DefaultDestinationDefaultsStore().RenameProject(oldName, newName); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: renamed, but the project comment destination default was not migrated: %v\n", err)
+	} else if changed {
+		fmt.Println("Migrated the project comment destination default.")
 	}
 	return 0
 }

@@ -13,10 +13,10 @@ mission_ids:
 # Notes & Comments collaboration and adapter platform
 
 Status: implementation underway; the native taxonomy, provider-neutral
-contract, native store, durable shared operations runtime, and outbound
-privacy/receipt gate plus deterministic adapter conformance are implemented,
-while product destination UI, reference adapters, and external adapters remain
-open
+contract, native store, durable shared operations runtime, outbound
+privacy/receipt gate, deterministic adapter conformance, and product destination
+review/defaults are implemented, while reference adapters and external adapters
+remain open
 
 ## Trigger and evidence
 
@@ -492,6 +492,48 @@ External primary / Notion / Workspace / Page
 
 Changing destination, Profile, remote container, audience, or authority mode
 requires a preview. No comment click promotes a Mission or creates an issue.
+
+#### Destination intent and defaults (Task 6)
+
+Trigger and evidence: the bounded thread sheet always said that comments were
+local, so a user could not express mirror or external-primary intent before an
+adapter existed. The shared operations engine already required a reviewed
+privacy digest, but no product contract connected the three destination
+choices to its sync-posture and authority vocabulary.
+
+Mechanism: leaving destination semantics in provider UI would make GitHub or
+another first adapter define the product model. It would also make a default
+provider choice look like authorization to write, even though a binding,
+capability evidence, audience, retention, privacy decision, and exact preview
+must all remain current at approval time.
+
+Change and effect: the provider-neutral `DestinationMode` contract maps
+**Local only** to local-only posture and local persistence, **Local + linked
+tracker** to bound posture with local-primary authority, and **Linked tracker
+only** to bound posture with external-primary authority. Both external modes
+require a saved binding and outbound review. Selection itself explicitly
+cannot create a remote object, promote a Mission, or enqueue an operation.
+Global and per-project defaults live in a locked, atomically replaced,
+mode-0600 `collaboration-destinations.json`; project overrides win over the
+global default, which wins over the built-in Local-only default, and project
+rename carries the override. `commandem comment destination [project]` is the
+provider-neutral read/set/clear seam used by the desktop composer.
+
+The composer shows the effective source, lets each new comment choose a
+destination, and offers project/global default actions beside that choice.
+An external choice first opens a review of the exact retained draft, target,
+local-persistence behavior, authority, and pre-existing-link requirement. With
+no compatible binding/adapter, posting is visibly disabled and the draft is
+unchanged; no local or provider mutation runs. This is the honest Task 6 state
+until Task 7 supplies an adapter. Task 8 still owns local-first retry/failure
+atomicity and Task 9 owns CLI/mobile parity beyond the shared default seam.
+
+Confidence: the real Go plan/defaults and CLI paths have focused tests,
+including precedence, mode-0600 persistence, corruption quarantine,
+future-schema refusal, provider-name rejection, and rename. Swift tests prove
+that review precedes all mutation calls and preserves the exact draft. The
+composer and unavailable-adapter review are deterministic snapshots inspected
+for density and clipping.
 
 ### Operations
 

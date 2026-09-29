@@ -1306,6 +1306,24 @@ enum Snapshot {
                 commandemPath: nil, preview: commentPreview)
         }
 
+        // External destinations never jump from the composer into a provider
+        // write. The exact body, target, local-persistence posture, authority,
+        // and no-promotion boundary remain reviewable even when Task 7 has not
+        // supplied a compatible adapter yet.
+        trace("21p-comment-destination-review")
+        let destinationReviewPlan = CommentDestinationPlan(
+            mode: .localAndTracker, syncPosture: "bound", authority: "local_primary",
+            persistLocal: true, requiresBinding: true,
+            requiresOutboundReview: true, createsRemoteObject: false)
+        shot("21p-comment-destination-review", into: dir, size: CGSize(width: 560, height: 430)) {
+            CommentDestinationReviewSheet(
+                review: CommentDestinationReview(
+                    target: LocalCommentTarget(kind: .mission, project: "Commandem",
+                                               objectID: "m-snapshot", title: "Release evidence"),
+                    body: "Mirror this exact release decision only after the linked tracker audience and retention are reviewed.",
+                    plan: destinationReviewPlan), close: {})
+        }
+
         // The two remaining direct-entry surfaces from Mission 608 Task 3:
         // Home mission rows expose native counts without a per-project load,
         // while 03-detail above exercises the Project header control.
