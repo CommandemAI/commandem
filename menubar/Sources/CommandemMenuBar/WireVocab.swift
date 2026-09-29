@@ -18,6 +18,7 @@ enum AgentPhase: String, CaseIterable {
     case planning
     case planned
     case awaitingApproval = "awaiting-approval"
+    case awaitingContextReview = "awaiting_context_review"
     case executing
     case waitingQuota = "waiting_quota"
     case executed
@@ -28,6 +29,10 @@ enum AgentPhase: String, CaseIterable {
 
     /// Phases that need the user to act now (review a plan / approve).
     static let needsApproval: Set<AgentPhase> = [.planned, .awaitingApproval]
+
+    /// A quota relay is parked with three explicit choices; it must never be
+    /// rendered as a generic plan approval or as active provider work.
+    static let needsContextReview: Set<AgentPhase> = [.awaitingContextReview]
 
     /// Terminal phases: the run is over (review the diff / nothing more
     /// happens automatically).

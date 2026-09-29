@@ -39,6 +39,9 @@ enum CommandemAgentRuns {
         var isAwaitingApproval: Bool {
             AgentPhase.matches(phase, AgentPhase.needsApproval)
         }
+        var isAwaitingContextReview: Bool {
+            AgentPhase.matches(phase, AgentPhase.needsContextReview)
+        }
         // isInFlight gates the per-row Kill button: only runs that
         // are actively doing work can be killed (queued ones get
         // cancelled implicitly when the runner stops).

@@ -74,7 +74,7 @@ func TestGoVocabMatchesContract(t *testing.T) {
 
 	assertSetEqual(t, "agent_phases", []string{
 		string(agents.Queued), string(agents.Planning), string(agents.Planned),
-		string(agents.AwaitingApproval), string(agents.Executing), string(agents.Executed),
+		string(agents.AwaitingApproval), string(agents.AwaitingContextReview), string(agents.Executing), string(agents.Executed),
 		string(agents.Running), string(agents.WaitingQuota), string(agents.Done), string(agents.Failed), string(agents.Killed),
 	}, v.AgentPhases)
 

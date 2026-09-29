@@ -244,6 +244,22 @@ func TestTransitionPreviewReadsOnlyExactRevalidatedVisibleSource(t *testing.T) {
 		prepared.Route.ContextState != continuationrelay.StateReviewed {
 		t.Fatalf("prepared relay = %+v err=%v", prepared, err)
 	}
+	run.ContextReview = &agents.ContextReview{State: "resolved", Decision: agents.ContextDecisionReviewedMatrix,
+		DecisionReviewRevision: persistedReview.ReviewRevision}
+	hooks := reviewedRelayHooksForRun(run)
+	if prepared, err := hooks.Prepare(transition, from, to); err != nil || prepared == nil {
+		t.Fatalf("explicit reviewed decision prepared=%+v err=%v", prepared, err)
+	}
+	run.ContextReview.DecisionReviewRevision = "sha256:changed"
+	if prepared, err := hooks.Prepare(transition, from, to); err == nil || prepared != nil ||
+		!strings.Contains(err.Error(), "selected review changed") {
+		t.Fatalf("changed reviewed decision prepared=%+v err=%v", prepared, err)
+	}
+	run.ContextReview.Decision = agents.ContextDecisionTaskOnly
+	if prepared, err := hooks.Prepare(transition, from, to); err != nil || prepared != nil {
+		t.Fatalf("explicit task-only decision prepared=%+v err=%v", prepared, err)
+	}
+	run.ContextReview = nil
 	code, output = execVerb(t, "transition", "review", "--json", "--preview-file", previewPath, "--start-clean")
 	if code != 0 {
 		t.Fatalf("start clean review code=%d output=%s", code, output)

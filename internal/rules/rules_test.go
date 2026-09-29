@@ -117,6 +117,8 @@ func TestAgentTag(t *testing.T) {
 			"  <agent: queued>"},
 		{"awaiting-approval", project.Project{Agent: &project.AgentStatus{Phase: "awaiting-approval"}},
 			"  <agent: plan awaiting approval>"},
+		{"awaiting-context-review", project.Project{Agent: &project.AgentStatus{Phase: "awaiting_context_review"}},
+			"  <agent: quota context awaiting review>"},
 		{"done", project.Project{Agent: &project.AgentStatus{Phase: "done"}},
 			"  <agent: executed>"},
 		{"killed", project.Project{Agent: &project.AgentStatus{Phase: "killed"}},
@@ -620,12 +622,13 @@ func TestBucketRuntimePhases(t *testing.T) {
 		return project.Project{Name: "P", Agent: &project.AgentStatus{Phase: ph, Task: "t"}}
 	}
 	cases := map[string]string{
-		"awaiting-approval": "attention", // needs the human approve
-		"killed":            "attention", // review the partial diff
-		"queued":            "active",    // in motion, not actionable
-		"planning":          "active",
-		"executing":         "active",
-		"done":              "quiet", // terminal, like executed
+		"awaiting-approval":       "attention", // needs the human approve
+		"awaiting_context_review": "attention", // needs an explicit context choice
+		"killed":                  "attention", // review the partial diff
+		"queued":                  "active",    // in motion, not actionable
+		"planning":                "active",
+		"executing":               "active",
+		"done":                    "quiet", // terminal, like executed
 	}
 	for ph, want := range cases {
 		if got := Bucket(mk(ph)); got != want {
@@ -635,6 +638,9 @@ func TestBucketRuntimePhases(t *testing.T) {
 	// awaiting-approval suggests the approve action.
 	if s := Suggest(mk("awaiting-approval")); s == "" {
 		t.Error("awaiting-approval must yield a suggested action")
+	}
+	if s := Suggest(mk("awaiting_context_review")); !strings.Contains(s, "task-only") {
+		t.Errorf("context review suggestion = %q", s)
 	}
 	if s := Suggest(mk("killed")); s == "" {
 		t.Error("killed must yield a review suggestion")

@@ -66,7 +66,8 @@ three actions:
 
 1. send the bounded reviewed bridge;
 2. continue with task text only, with the loss disclosed;
-3. stop and wait for the original provider reset.
+3. cancel the paused run without another provider request; the original route
+   can be started again after reset as a separate operator action.
 
 This reuses Mission 600's `BridgePreview`, `BridgeReview`, and prospective
 manifest. It does not introduce another transcript summarizer or a second
@@ -251,12 +252,60 @@ payload fails with `context review required` rather than silently downgrading
 to task-only. A matching record supplies the existing delivery hook and is
 marked single-use only after `SealDelivery` has persisted provider acceptance.
 
-This slice proves explicit durable authorization and production activation for
-runner execution. Task 3 remains open because a stale review currently stops
-the run with a recoverable error instead of moving it into the planned
-`awaiting_context_review` state with selectable actions. Other unattended
-entry points also remain task-only until they adopt the same exact-run review
-surface; no silent automatic resume or transcript transfer is claimed.
+This slice proved explicit durable authorization and production activation for
+runner execution. Other unattended entry points remain task-only until they
+adopt the same exact-run review surface; no silent automatic resume or
+transcript transfer is claimed.
+
+### Implemented durable review pause and continuation (2026-09-29)
+
+An exact reviewed relay that is unreadable or no longer matches its route,
+source, Matrix, privacy, plan, preview, or payload now moves the run into the
+durable `awaiting_context_review` phase. The record contains only categorical
+reason, exact source/destination dispatch identities, native source session,
+review revision, and timestamps. The private reviewed payload stays in the
+mode-0600 relay store. A parked run owns no worker PID, blocks later runs for
+the same project from overtaking it, survives reconciliation unchanged, and is
+killable.
+
+The run-management boundary exposes exactly three decisions through
+`commandem approve --run <id> --context <decision>` and the corresponding
+Monitor and Agent Runs actions:
+
+- `task_only` records the explicit loss and continues without reading or
+  transferring the private artifact;
+- `reviewed_matrix` atomically binds the currently armed review revision and
+  revalidates it again before destination dispatch;
+- `cancel` terminates the run without starting a provider.
+
+Resolution is atomic, so two panes or CLI calls cannot choose different
+outcomes. The default remains task-only when no reviewed artifact exists, and
+a stale artifact never silently downgrades. A changed source or destination
+route parks again rather than following a new identity.
+
+The pause exposed a prerequisite in the prior disposable-worktree lifecycle:
+the source provider may have edited files before its quota refusal, but the
+old error path deleted that checkout. Commandem now commits partial work to
+the run's isolated branch before parking, removes only the temporary checkout,
+and resumes the same branch after relaunch. If checkpointing fails, the run
+fails visibly and retains the live checkout path instead of discarding work.
+
+Continuation also does not retry the already-exhausted source provider. A
+provider-native session can be scoped to the old worktree path and may be
+unresumable after relaunch. The approved action reconstructs the persisted,
+typed quota refusal and feeds it through the existing failover wrapper. That
+single path still owns transition persistence, optional reviewed payload
+injection, destination request, `SealDelivery`, and single-use marking; only
+the declared destination provider is started. This is a replay of observed
+domain evidence, not a fabricated second refusal.
+
+Focused tests prove atomic decisions, exact-revision replacement refusal,
+source/destination route refusal, source-provider skip, task-only disclosure,
+private reviewed delivery reuse, project blocking, partial-branch survival,
+and app action command shape. Task 3 is complete for runner execution. Task 4
+retains the provider-interface uncertainty for a process killed after provider
+write but before `TurnFunc` returns a destination session, and Task 5 still
+owns reversible handback.
 
 A2A carries content-free coordination and durable references. Matrix carries
 the reviewed context payload. Neither channel may claim the other delivered

@@ -16,6 +16,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/execsurface"
 	"github.com/Scarcrux/commandem/internal/fleet"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
@@ -34,7 +35,7 @@ import (
 // gate holds: only awaiting-approval runs are eligible - a queued or
 // already-executed run is refused, nothing executes that wasn't
 // planned and explicitly approved here.
-func approveRuns(all bool, runID string, inPlace bool) int {
+func approveRuns(all bool, runID string, inPlace bool, contextDecision string) int {
 	store, err := agents.LoadStore()
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
@@ -44,12 +45,45 @@ func approveRuns(all bool, runID string, inPlace bool) int {
 		fmt.Fprintf(os.Stderr, "commandem: reconcile warning: %v\n", rerr)
 	}
 
+	contextDecision = strings.ToLower(strings.TrimSpace(contextDecision))
+	if all && contextDecision != "" {
+		fmt.Fprintln(os.Stderr, "commandem: --context requires one exact --run; context review decisions are never bulk-applied.")
+		return 2
+	}
 	var targets []*agents.AgentRun
 	switch {
 	case runID != "":
 		r := store.GetRun(runID)
 		if r == nil {
 			fmt.Fprintf(os.Stderr, "commandem: no run %q.\n", runID)
+			return 1
+		}
+		if r.Phase == agents.AwaitingContextReview {
+			if contextDecision == "" {
+				fmt.Fprintf(os.Stderr, "commandem: run %s requires --context task_only, reviewed_matrix, or cancel.\n", runID)
+				return 2
+			}
+			reviewRevision := ""
+			if contextDecision == agents.ContextDecisionReviewedMatrix {
+				review, reviewErr := continuationrelay.ReadReviewedRelay(runID)
+				if reviewErr != nil || review.Status != continuationrelay.ReviewedRelayArmed {
+					fmt.Fprintf(os.Stderr, "commandem: run %s has no readable armed review; run `commandem transition review --arm-run %s ...` first.\n", runID, runID)
+					return 1
+				}
+				reviewRevision = review.ReviewRevision
+			}
+			resolved, resolveErr := store.ResolveContextReview(runID, contextDecision, reviewRevision, time.Now().UTC())
+			if resolveErr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: resolve context review: %v\n", resolveErr)
+				return 1
+			}
+			if contextDecision == agents.ContextDecisionCancel {
+				fmt.Printf("commandem: run %s cancelled at context review.\n", runID)
+				return 0
+			}
+			r = resolved
+		} else if contextDecision != "" {
+			fmt.Fprintf(os.Stderr, "commandem: run %s is %q, not awaiting_context_review; --context refused.\n", runID, r.Phase)
 			return 1
 		}
 		if r.Phase != agents.AwaitingApproval {
@@ -133,7 +167,13 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	runDir := cfg.WorkingDir
 	var wt *worktree.Worktree
 	if isolate {
-		w, werr := worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+		var w *worktree.Worktree
+		var werr error
+		if r.WorktreeBranch != "" {
+			w, werr = worktree.Resume(cfg.WorkingDir, r.WorktreeBranch)
+		} else {
+			w, werr = worktree.Create(cfg.WorkingDir, "approve-"+cfg.Name, time.Now().Format("20060102-150405"))
+		}
 		if werr != nil {
 			r.Phase = agents.Failed
 			r.Err = "isolated worktree: " + werr.Error() + " (retry with --in-place to run in the project directory)"
@@ -175,32 +215,53 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	}
 	var out, sessionID string
 	var cost float64
-	adapter, xerr := resolveAutopilotAgent(binding.Agent)
-	if xerr == nil && adapter != nil {
-		xerr = validateAgentFlags(binding.Agent, false, false, nil, nil, runVerificationFloor(r, ""), false)
+	makeTurn := func(active roleRow) autopilot.TurnFunc {
+		return func(ctx context.Context, task, resume string) (string, string, float64, error) {
+			adapter, err := resolveAutopilotAgent(active.Agent)
+			if err != nil {
+				return "", "", 0, err
+			}
+			if adapter != nil {
+				if err := validateAgentFlags(active.Agent, false, false, nil, nil, runVerificationFloor(r, ""), false); err != nil {
+					return "", "", 0, err
+				}
+				return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir,
+					active.Model, r.Effort, task, resume, active.Account, active.accountHome)
+			}
+			return agents.ExecuteTurnWithAccount(ctx, runDir, task, r.Mode, active.Model,
+				r.Effort, resolveMemLimit(cfg), active.Account, active.accountHome)
+		}
+	}
+	orderedFallbacks, xerr := resolveLimitFallbacks(binding, r.LimitFailover)
+	if xerr == nil {
+		makeTurn, xerr = contextReviewResumeFactory(r, binding, orderedFallbacks, makeTurn)
 	}
 	if xerr == nil {
-		turn, failover := withDeclaredFailover(binding,
-			func(active roleRow) autopilot.TurnFunc {
-				return func(ctx context.Context, task, resume string) (string, string, float64, error) {
-					if adapter == nil {
-						return agents.ExecuteTurnWithAccount(ctx, runDir, task, r.Mode, active.Model,
-							r.Effort, resolveMemLimit(cfg), active.Account, active.accountHome)
-					}
-					return agents.UnattendedTurnWithAccount(ctx, adapter, cfg.Name, runDir,
-						active.Model, r.Effort, task, resume, active.Account, active.accountHome)
-				}
-			},
-			func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
-				r.Account = fallback.Account
-				r.FailoverFrom = from.Account
-				r.QuotaResetAt = resetAt
-				r.FailoverHistory = append(r.FailoverHistory, transition)
-				return store.PutRun(r)
-			},
-			func(message string) { fmt.Fprintf(os.Stderr, "commandem: run %s: %s\n", r.RunID, message) })
-		out, sessionID, cost, xerr = turn(ctx, approvedPlanTask(r.Task, agents.ResolveStoredPlan(r.Plan, os.ReadFile)), "")
+		persistSwitch := func(from, fallback roleRow, resetAt string, transition agents.FailoverTransition) error {
+			r.Agent, r.Account, r.Model = fallback.Agent, fallback.Account, fallback.Model
+			r.FailoverFrom = failoverIdentity(from)
+			r.QuotaResetAt = resetAt
+			r.FailoverHistory = append(r.FailoverHistory, transition)
+			return store.PutRun(r)
+		}
+		logSwitch := func(message string) { fmt.Fprintf(os.Stderr, "commandem: run %s: %s\n", r.RunID, message) }
+		var turn autopilot.TurnFunc
+		var failover *dispatchFailover
+		if len(orderedFallbacks) > 0 {
+			turn, failover = withOrderedFailover(binding, orderedFallbacks, makeTurn, nil, persistSwitch, logSwitch, reviewedRelayHooksForRun(r))
+		} else {
+			turn, failover = withDeclaredFailover(binding, makeTurn, persistSwitch, logSwitch, reviewedRelayHooksForRun(r))
+		}
+		execTask, execResume := approvedPlanTask(r.Task, agents.ResolveStoredPlan(r.Plan, os.ReadFile)), ""
+		if r.SessionID != "" && (r.ContextReview == nil || r.ContextReview.State != "resolved") {
+			execTask, execResume = quotaResumePrompt, r.SessionID
+		}
+		out, sessionID, cost, xerr = turn(ctx, execTask, execResume)
+		if sessionID != "" {
+			r.SessionID = sessionID
+		}
 		r.Account = failover.Account
+		r.Agent, r.Model = failover.Agent, failover.Model
 		r.FailoverFrom = failover.FailoverFrom
 		r.QuotaResetAt = firstNonEmpty(r.QuotaResetAt, failover.QuotaResetAt)
 		r.FailoverHistory = finalizeFailoverHistory(r.FailoverHistory, failover.History)
@@ -233,6 +294,12 @@ func executeRun(ctx context.Context, store *agents.Store, r *agents.AgentRun, is
 	r.EndedAt = time.Now().UTC()
 	finishWorktree()
 	if xerr != nil {
+		if applyContextReviewPause(r, xerr, time.Now().UTC()) {
+			if err := store.PutRun(r); err != nil {
+				return fmt.Errorf("persist context review pause: %w", err)
+			}
+			return xerr
+		}
 		r.Phase = agents.Failed
 		r.Err = xerr.Error()
 		r.Reason = firstNonEmpty(gateFailureReason, "error")
@@ -636,6 +703,11 @@ func queueShowRun(runID string, jsonOut bool) int {
 	if shown.Err != "" {
 		fmt.Printf("\nerror: %s\n", shown.Err)
 	}
+	if shown.Phase == agents.AwaitingContextReview && shown.ContextReview != nil {
+		fmt.Printf("\ncontext review: %s -> %s (%s)\n", shown.ContextReview.SourceIdentity,
+			shown.ContextReview.DestinationIdentity, shown.ContextReview.Reason)
+		fmt.Printf("actions: commandem approve --run %s --context task_only|reviewed_matrix|cancel\n", shown.RunID)
+	}
 	return 0
 }
 
@@ -762,7 +834,7 @@ func queueOnce(jsonOut, prune bool) int {
 	// Group by phase, ordered queued -> in-flight -> terminal.
 	order := []agents.Phase{
 		agents.Queued, agents.Planning, agents.AwaitingApproval,
-		agents.Executing, agents.WaitingQuota, agents.Done, agents.Failed, agents.Killed,
+		agents.AwaitingContextReview, agents.Executing, agents.WaitingQuota, agents.Done, agents.Failed, agents.Killed,
 	}
 	byPhase := map[agents.Phase][]*agents.AgentRun{}
 	for _, r := range runs {

@@ -10,6 +10,7 @@
     "planning",
     "planned",
     "awaiting-approval",
+    "awaiting_context_review",
     "executing",
     "waiting_quota",
     "executed",

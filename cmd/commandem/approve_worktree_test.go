@@ -10,6 +10,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/gatecontract"
+	"github.com/Scarcrux/commandem/internal/worktree"
 )
 
 // approveFixture registers a git-backed project and a fake claude that
@@ -127,6 +128,54 @@ func TestApproveInPlaceStillRespectsTheProjectLock(t *testing.T) {
 	if err := executeRun(context.Background(), store, run, false); err == nil ||
 		!strings.Contains(err.Error(), "already running") {
 		t.Fatalf("in-place execute beside a held lock: err = %v", err)
+	}
+}
+
+func TestApproveResumesCheckpointedContextReviewBranch(t *testing.T) {
+	projectDir, _, _ := approveFixture(t)
+	checkpoint, err := worktree.Create(projectDir, "context-review", "fixture")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(checkpoint.Dir, "partial.txt"), []byte("source work\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := checkpoint.Commit("checkpoint source work"); err != nil || !changed {
+		t.Fatalf("checkpoint changed=%v err=%v", changed, err)
+	}
+	branch := checkpoint.Branch
+	if err := checkpoint.Remove(); err != nil {
+		t.Fatal(err)
+	}
+
+	store, err := agents.LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	run := &agents.AgentRun{RunID: "approve-resume-context", Project: "role-fixture", Task: "continue",
+		Plan: "preserve partial work", Phase: agents.AwaitingApproval, Mode: "acceptEdits", WorktreeBranch: branch,
+		Agent: "claude", Model: "source", LimitFailover: []string{"model:fallback"}}
+	binding := executionRole(runnerRole(*projectByName("role-fixture"), run, true))
+	binding, err = bindStoredDispatchAccount(binding, run.Account)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fallbacks, err := resolveLimitFallbacks(binding, run.LimitFailover)
+	if err != nil || len(fallbacks) != 1 {
+		t.Fatalf("fallbacks=%+v err=%v", fallbacks, err)
+	}
+	run.ContextReview = &agents.ContextReview{State: "resolved", Decision: agents.ContextDecisionTaskOnly,
+		SourceIdentity: failoverIdentity(binding), DestinationIdentity: failoverIdentity(fallbacks[0]),
+		SourceSessionID: "source-native"}
+	if err := store.PutRun(run); err != nil {
+		t.Fatal(err)
+	}
+	if err := executeRun(context.Background(), store, run, true); err != nil {
+		t.Fatalf("execute resumed context branch: %v", err)
+	}
+	show := exec.Command("git", "-C", projectDir, "show", run.WorktreeBranch+":partial.txt")
+	if output, err := show.CombinedOutput(); err != nil || string(output) != "source work\n" {
+		t.Fatalf("resumed branch lost partial work: %q err=%v", output, err)
 	}
 }
 

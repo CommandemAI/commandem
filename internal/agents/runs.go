@@ -180,6 +180,7 @@ type AgentRun struct {
 	LimitRuleSource   string               `json:"limit_rule_source,omitempty"`
 	LimitRuleRevision string               `json:"limit_rule_revision,omitempty"`
 	NearLimitRoute    *NearLimitRoute      `json:"near_limit_route,omitempty"`
+	ContextReview     *ContextReview       `json:"context_review,omitempty"`
 	WaitingUntil      string               `json:"waiting_until,omitempty"`
 	// Requeued records why a run went BACK to Queued after its worker died
 	// while parked for a provider reset (reconcileStale). Additive.
@@ -234,6 +235,23 @@ type AgentRun struct {
 	// agents.json (remote runs aren't PutRun'd). Additive/optional per the
 	// state-file evolution doctrine.
 	Node string `json:"node,omitempty"`
+}
+
+// ContextReview is the content-free durable pause between a quota refusal and
+// a destination request. The reviewed payload remains in continuationrelay's
+// private store; AgentRun records only the exact identities/revisions needed
+// to render and atomically resolve the owner's three choices.
+type ContextReview struct {
+	State                  string    `json:"state"`
+	Reason                 string    `json:"reason"`
+	ReviewRevision         string    `json:"review_revision,omitempty"`
+	Decision               string    `json:"decision,omitempty"`
+	DecisionReviewRevision string    `json:"decision_review_revision,omitempty"`
+	SourceIdentity         string    `json:"source_identity"`
+	DestinationIdentity    string    `json:"destination_identity"`
+	SourceSessionID        string    `json:"source_session_id"`
+	RequestedAt            time.Time `json:"requested_at"`
+	ResolvedAt             time.Time `json:"resolved_at,omitempty"`
 }
 
 // FailoverTransition is the non-secret identity change authorized at a turn
@@ -310,6 +328,61 @@ func (s *Store) PutRun(r *AgentRun) error {
 // duplicate-approval-banner rendering; not reproduced, only proven absent
 // of a guard before this fix.
 var ErrNotAwaitingApproval = errors.New("run is not awaiting approval")
+
+var ErrNotAwaitingContextReview = errors.New("run is not awaiting context review")
+
+const (
+	ContextDecisionTaskOnly       = "task_only"
+	ContextDecisionReviewedMatrix = "reviewed_matrix"
+	ContextDecisionCancel         = "cancel"
+)
+
+// ResolveContextReview atomically records one explicit owner decision. A
+// continuation becomes AwaitingApproval so the existing claim/spawn seam owns
+// execution; cancel is terminal. The caller must validate a reviewed artifact
+// before supplying its exact revision, and the execution boundary revalidates
+// it again to close the check/write race.
+func (s *Store) ResolveContextReview(runID, decision, reviewRevision string, now time.Time) (*AgentRun, error) {
+	var resolved *AgentRun
+	err := s.mutate(func() error {
+		cur := s.runs[runID]
+		if cur == nil {
+			return fmt.Errorf("%w: run %s is gone", ErrNotAwaitingContextReview, runID)
+		}
+		if cur.Phase != AwaitingContextReview || cur.ContextReview == nil || cur.ContextReview.State != "awaiting" {
+			return fmt.Errorf("%w: run %s is %s", ErrNotAwaitingContextReview, runID, cur.Phase)
+		}
+		switch decision {
+		case ContextDecisionTaskOnly:
+			reviewRevision = ""
+			cur.Phase = AwaitingApproval
+		case ContextDecisionReviewedMatrix:
+			if reviewRevision == "" {
+				return errors.New("reviewed Matrix decision requires an exact review revision")
+			}
+			cur.Phase = AwaitingApproval
+		case ContextDecisionCancel:
+			reviewRevision = ""
+			cur.Phase = Killed
+			cur.Reason = "context_review_cancelled"
+			cur.EndedAt = now.UTC()
+		default:
+			return fmt.Errorf("unsupported context review decision %q", decision)
+		}
+		cur.ContextReview.State = "resolved"
+		cur.ContextReview.Decision = decision
+		cur.ContextReview.DecisionReviewRevision = reviewRevision
+		cur.ContextReview.ResolvedAt = now.UTC()
+		cur.Err = ""
+		cur.PID, cur.ProcStarted = 0, ""
+		resolved = cur
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resolved, nil
+}
 
 // ClaimForApproval atomically transitions a run AwaitingApproval -> Executing
 // under the file flock, refusing (ErrNotAwaitingApproval) if the freshly-
@@ -396,7 +469,7 @@ func (s *Store) ClaimQueuedBatch(limit, pid int, procStarted string) ([]*AgentRu
 			if run.Phase == Queued {
 				queued = append(queued, run)
 			}
-			if run.Phase == Planning || run.Phase == Executing || run.Phase == WaitingQuota {
+			if run.Phase == Planning || run.Phase == Executing || run.Phase == WaitingQuota || run.Phase == AwaitingContextReview {
 				blockedProjects[run.Project] = struct{}{}
 			}
 		}

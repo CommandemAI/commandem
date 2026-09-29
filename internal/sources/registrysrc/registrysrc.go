@@ -95,11 +95,11 @@ func FetchWithConfigs(ctx context.Context) ([]project.Project, []registry.Projec
 }
 
 // runPriority ranks an AgentRun phase by how much it wants the user's
-// attention: awaiting-approval/killed (act now) > in-flight > queued >
+// attention: awaiting-approval/context-review/killed (act now) > in-flight > queued >
 // terminal. Higher wins. -1 = ignore (no run).
 func runPriority(p agents.Phase) int {
 	switch p {
-	case agents.AwaitingApproval, agents.Killed:
+	case agents.AwaitingApproval, agents.AwaitingContextReview, agents.Killed:
 		return 4
 	case agents.Planning, agents.Executing, agents.WaitingQuota:
 		return 3

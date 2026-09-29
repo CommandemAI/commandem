@@ -130,6 +130,39 @@ func TestRemoveKeepsBranch(t *testing.T) {
 	}
 }
 
+func TestResumeExistingRunBranchPreservesPartialWork(t *testing.T) {
+	repo := initRepo(t)
+	first, err := Create(repo, "paused", "z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(first.Dir, "partial.txt"), []byte("before review\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := first.Commit("checkpoint before context review"); err != nil || !changed {
+		t.Fatalf("checkpoint changed=%v err=%v", changed, err)
+	}
+	branch := first.Branch
+	if err := first.Remove(); err != nil {
+		t.Fatal(err)
+	}
+
+	resumed, err := Resume(repo, branch)
+	if err != nil {
+		t.Fatalf("Resume: %v", err)
+	}
+	t.Cleanup(func() { _ = resumed.Discard() })
+	if data, err := os.ReadFile(filepath.Join(resumed.Dir, "partial.txt")); err != nil || string(data) != "before review\n" {
+		t.Fatalf("resumed partial work = %q err=%v", data, err)
+	}
+	if changed, err := resumed.Commit("nothing new"); err != nil || changed {
+		t.Fatalf("resumed no-op changed=%v err=%v", changed, err)
+	}
+	if committed, err := resumed.HasCommits(); err != nil || !committed {
+		t.Fatalf("resumed branch HasCommits=%v err=%v", committed, err)
+	}
+}
+
 func TestCreateNonGitFails(t *testing.T) {
 	if _, err := Create(t.TempDir(), "x", "y"); err == nil {
 		t.Error("Create on a non-git dir should fail loudly")

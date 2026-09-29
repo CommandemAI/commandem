@@ -21,6 +21,9 @@ struct AgentsView: View {
     private var awaiting: [CommandemAgentRuns.Run] {
         runs.filter { $0.isAwaitingApproval }
     }
+    private var contextReview: [CommandemAgentRuns.Run] {
+        runs.filter { $0.isAwaitingContextReview }
+    }
     private var live: [CommandemAgentRuns.Run] {
         runs.filter { $0.isInFlight }
     }
@@ -53,6 +56,7 @@ struct AgentsView: View {
             // Summary row: counts per phase so the user has a one-line read.
             HStack(spacing: 14) {
                 summaryChip("Awaiting", awaiting.count, .orange)
+                summaryChip("Context review", contextReview.count, .orange)
                 summaryChip("Live", live.count, .blue)
                 summaryChip("Queued", queued.count, .secondary)
                 summaryChip("Terminal", terminal.count, .secondary)
@@ -100,6 +104,7 @@ struct AgentsView: View {
             } else {
                 List {
                     section("Awaiting your approval", awaiting)
+                    section("Awaiting context decision", contextReview)
                     section("In flight", live)
                     section("Queued", queued)
                     section("Recent (terminal)", terminal)
@@ -182,6 +187,29 @@ struct AgentsView: View {
                     .disabled(working || model.isApprovingAgentRun(
                         runID: r.runID, project: r.project))
                 }
+                if r.isAwaitingContextReview {
+                    Button("Task only") {
+                        Task { await runVerb(["approve", "--run", r.runID, "--context", "task_only"],
+                                             "Continuing (r.project) without provider-session context") }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(working)
+                    Button("Transfer reviewed") {
+                        Task { await runVerb(["approve", "--run", r.runID, "--context", "reviewed_matrix"],
+                                             "Transferring reviewed context for (r.project)") }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(working)
+                    Button("Cancel", role: .destructive) {
+                        Task { await runVerb(["approve", "--run", r.runID, "--context", "cancel"],
+                                             "Cancelled (r.project) context continuation") }
+                    }
+                    .buttonStyle(.bordered)
+                    .controlSize(.small)
+                    .disabled(working)
+                }
                 if r.isInFlight {
                     Button("Kill") {
                         Task { await runVerb(["kill", "--run", r.runID],
@@ -241,6 +269,9 @@ struct AgentsView: View {
         let awaitingApproval = runs.filter {
             AgentPhase.matches($0.phase, AgentPhase.needsApproval)
         }
+        let awaitingContext = runs.filter {
+            AgentPhase.matches($0.phase, AgentPhase.needsContextReview)
+        }
         let executing = runs.filter {
             AgentPhase.matches($0.phase, [.executing, .waitingQuota, .running])
         }
@@ -250,7 +281,7 @@ struct AgentsView: View {
         return [
             ("Queued", queued.count, phaseColor("queued")),
             ("Planning", planning.count, phaseColor("planning")),
-            ("Awaiting", awaitingApproval.count, phaseColor("awaiting-approval")),
+            ("Awaiting", awaitingApproval.count + awaitingContext.count, phaseColor("awaiting-approval")),
             ("Executing", executing.count, phaseColor("executing")),
             ("Done", done.count, phaseColor("done")),
         ]

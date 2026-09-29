@@ -477,6 +477,7 @@ func TestRunPriority(t *testing.T) {
 		want  int
 	}{
 		{agents.AwaitingApproval, 4},
+		{agents.AwaitingContextReview, 4},
 		{agents.Killed, 4},
 		{agents.Planning, 3},
 		{agents.Executing, 3},
