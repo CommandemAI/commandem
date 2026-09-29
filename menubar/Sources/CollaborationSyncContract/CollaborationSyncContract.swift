@@ -68,7 +68,8 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
     public let bindingCount: Int
     public let operationCount: Int
     public let inboxCount: Int
-    public let healthCount: Int
+    public let health: [CollaborationSyncHealth]
+    public var healthCount: Int { health.count }
     public let conflictCount: Int
     public let receiptCount: Int
     public let tombstoneCount: Int
@@ -101,7 +102,7 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
         bindingCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .bindings).count
         operationCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .operations).count
         inboxCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .inbox).count
-        healthCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .health).count
+        health = try values.decode([CollaborationSyncHealth].self, forKey: .health)
         conflictCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .conflicts).count
         receiptCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .receipts).count
         tombstoneCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .tombstones).count
@@ -140,6 +141,34 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
     /// Test fixtures are part of conformance evidence, never a product choice.
     public var productAdapters: [CollaborationAdapterRecord] {
         adapters.filter { !$0.testOnly && $0.status != .testOnly }
+    }
+}
+
+public struct CollaborationSyncHealth: Codable, Equatable, Identifiable, Sendable {
+    public var id: String { bindingID }
+    public let bindingID: String
+    public let state: String
+    public let queued: Int
+    public let retrying: Int
+    public let failed: Int
+    public let pendingInbox: Int
+    public let pendingConflicts: Int
+    public let rateLimitedUntil: String?
+    public let updatedAt: String
+    public let watcherState: String?
+    public let watcherLastReconciliationAt: String?
+    public let watcherFailureCode: String?
+
+    enum CodingKeys: String, CodingKey {
+        case state, queued, retrying, failed
+        case bindingID = "binding_id"
+        case pendingInbox = "pending_inbox"
+        case pendingConflicts = "pending_conflicts"
+        case rateLimitedUntil = "rate_limited_until"
+        case updatedAt = "updated_at"
+        case watcherState = "watcher_state"
+        case watcherLastReconciliationAt = "watcher_last_reconciliation_at"
+        case watcherFailureCode = "watcher_failure_code"
     }
 }
 

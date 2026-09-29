@@ -26,8 +26,13 @@ final class CollaborationSyncContractTests: XCTestCase {
         XCTAssertTrue(local.supportsComments)
         XCTAssertEqual(local.privateResourceSupport, .supported)
         XCTAssertEqual(local.capabilities.evidenceRevision, "local-markdown/v1")
+        XCTAssertTrue(local.capabilities.resources.values.allSatisfy {
+            $0.features["watchers"]?.support == .supported
+                && $0.features["webhooks"]?.support == .unsupported
+                && !($0.features["webhooks"]?.reason?.contains("poll") ?? false)
+        })
         XCTAssertEqual(local.limitations, [
-            "polling only",
+            "event-driven while commandem daemon is running",
             "current Markdown plus tombstones; no immutable remote revision history",
             "filesystem-owner permissions only",
         ])
@@ -88,12 +93,51 @@ final class CollaborationSyncContractTests: XCTestCase {
 
         XCTAssertEqual(presentation.snapshotText, """
         Privacy: Content-free catalog · Local only by default · Incognito does not persist or sync · Outbound review required
-        Local Markdown | Reference | On this Mac | No credentials | Notes + Comments | Private resources supported | local-markdown/v1 | polling only | current Markdown plus tombstones; no immutable remote revision history | filesystem-owner permissions only
+        Local Markdown | Reference | On this Mac | No credentials | Notes + Comments | Private resources supported | local-markdown/v1 | event-driven while commandem daemon is running | current Markdown plus tombstones; no immutable remote revision history | filesystem-owner permissions only
         Open: desktop_write_actions | the CLI has reviewed Local Markdown preview/apply; desktop binding setup and write actions remain unavailable
         Open: live_provider_round_trip | real providers require opt-in private-resource, credential-revocation, and API evidence
         Excluded fixtures: 1
         """)
         XCTAssertFalse(presentation.snapshotText.contains("Adversarial fake"))
+    }
+
+    func testPresentationSurfacesContentFreeWatcherHealth() throws {
+        var root = try object()
+        var snapshot = try XCTUnwrap(root["collaboration_sync"] as? [String: Any])
+        snapshot["health"] = [[
+            "binding_id": "local-docs",
+            "state": "degraded",
+            "queued": 0,
+            "retrying": 0,
+            "failed": 0,
+            "pending_inbox": 0,
+            "pending_conflicts": 0,
+            "updated_at": "2026-09-29T15:00:00Z",
+            "watcher_state": "degraded",
+            "watcher_last_reconciliation_at": "2026-09-29T14:59:58Z",
+            "watcher_failure_code": "pull_failed",
+        ]]
+        root["collaboration_sync"] = snapshot
+
+        let decoded = try XCTUnwrap(
+            CollaborationSyncEnvelope.decode(data(root)).collaborationSync)
+        let health = try XCTUnwrap(decoded.health.first)
+        XCTAssertEqual(health.bindingID, "local-docs")
+        XCTAssertEqual(health.watcherState, "degraded")
+        XCTAssertEqual(health.watcherFailureCode, "pull_failed")
+
+        let presentation = CollaborationCatalogPresentation(snapshot: decoded)
+        XCTAssertEqual(presentation.watchers, [
+            .init(
+                id: "local-docs", state: "Degraded", detail: "pull failed",
+                lastReconciliation: "2026-09-29T14:59:58Z", healthy: false),
+        ])
+        let watcherLine = presentation.snapshotText.split(separator: "\n")
+            .first { $0.hasPrefix("Watcher:") }
+        XCTAssertEqual(
+            String(watcherLine ?? ""),
+            "Watcher: local-docs | Degraded | pull failed | 2026-09-29T14:59:58Z")
+        XCTAssertFalse(watcherLine?.contains("/") ?? true)
     }
 
     @MainActor
