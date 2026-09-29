@@ -225,6 +225,42 @@ Its JSON result carries the plan/preview/review/current-evidence tuple, the
 canonical payload, and the prospective manifest needed by Task 5. It performs
 no provider launch and cannot mark any entry delivered.
 
+### In-app bridge review surface (Task 4, 2026-09-29)
+
+Trigger: the exact provider-backed preview and review-sealing commands were
+available only in the CLI, while the app's explicit “Continue this
+conversation with…” action still built an independent capsule from its live
+Swift message array and changed providers immediately. That bypassed Matrix
+candidate provenance, origin privacy proofs, source revision checks, and the
+reviewed selection contract.
+
+Mechanism and change: the provider-menu action now snapshots the exact source
+project/provider/Profile/native session/model/effort/workspace and intended
+destination identity, then calls `transition preview --json` before mutating
+the pane. A bounded in-composer card presents every considered source with its
+provider/Profile and selection reason. Included sources can be removed, and
+Open expands only the already redacted, Go-budgeted local preview text. The
+exact raw preview stays in memory and is passed to `transition review
+--preview-file -`; Swift cannot replace text or render order. Review failure or
+a missing/stale Matrix source stays visible instead of falling back to an
+undisclosed capsule. Start clean remains one click in every state.
+
+Effect and boundary: a successful review loads the canonical payload into the
+editable composer of a genuinely fresh target chat. It does not send the
+draft, start a provider turn, journal preview text, persist a review, or mark a
+manifest entry delivered. The reviewed destination Profile, model, effort,
+and workbench travel with the pending handoff so a preference change between
+preview and pane mutation cannot redirect reviewed context to another
+identity. Existing `pendingResend` / `ready` draining and all chat restart paths
+are unchanged. Task 5 still owns request-boundary delivery and delivered
+manifest promotion.
+
+Verification covers the exact native-to-Matrix identity hash and CLI argument
+tuple, default selection of only reviewable candidates, remove/open reducers,
+blocked-source explanation with the clean escape, app compilation, and a
+deterministic visual snapshot of the expanded review card. Confidence is high
+for the local preview/review boundary; live context delivery remains unclaimed.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may

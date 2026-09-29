@@ -9287,30 +9287,39 @@ unit_kind = "task"
   estimate = "XL"
 
   [[mission.task]]
+    id = "t-f8071221"
     title = "Instrument Matrix inventory, evidence, graph, learning, and serialization stages"
     done = true
 
   [[mission.task]]
+    id = "t-43affa11"
     title = "Build a provider-account Matrix index with canonical project and workbench deduplication"
     done = true
 
   [[mission.task]]
+    id = "t-69307392"
     title = "Define the provider-neutral TransitionPlan resolver and CLI JSON contract"
     done = true
 
   [[mission.task]]
+    id = "t-eec8e0c8"
     title = "Build the bounded visible Matrix bridge preview and context manifest"
+    done = true
 
   [[mission.task]]
+    id = "t-7b8934a0"
     title = "Apply reviewed transitions at fresh-session startup without duplicating native history"
 
   [[mission.task]]
+    id = "t-f6b03251"
     title = "Collect separate relationship and bridge-outcome feedback"
 
   [[mission.task]]
+    id = "t-9c2606ae"
     title = "Pass latency, identity, privacy, provider-pair, relaunch, and Cardem continuity gates"
 
   [[mission.task]]
+    id = "t-84694b34"
     title = "Unify provider-neutral chat suggestions and instrument eligible-to-impression-to-edit-to-send metrics"
 
   [[mission.comment]]
@@ -9376,6 +9385,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 tier-context verification complete in isolated workbench. Effect: exact latest-assistant options/options-multi selections now combine draft complexity with the bounded immediately preceding user turn and keep the stronger tier; ordinary and edited replies stay draft-only, and context-estimator failure fails closed on super. Evidence: 8 focused routing tests pass, related tier/restart/merge tests pass (22 run, 1 environment-gated skip), full Swift suite passes 1,851 tests with 32 declared skips, and go test ./... passes. Confidence: high for latest structured options and unchanged Mission 571 transcript lifecycle; older-option and free-form continuation provenance remain explicitly out of scope. Review is pending; this workbench is intentionally unlanded and unpushed."
     at = "2026-09-29T08:22:28Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 4 app surface completed. Trigger/evidence: provider-backed preview and review sealing existed only in the CLI, while the provider menu built an unrelated live-buffer capsule and changed agent identity before review. Mechanism/change: the app now snapshots exact source and destination provider/Profile/model/effort/session/workbench identity, resolves the typed transition preview before provider mutation, shows a bounded composer card with source reasons plus remove and local Open controls, and seals only the selected raw preview through transition review. Start clean remains one click when preview is loading, blocked, stale, or unavailable. Effect: reviewed canonical context enters only the editable draft of a distinct fresh target chat; preference races cannot redirect it because the reviewed destination tuple travels with the handoff. Nothing is sent, persisted as preview text, journaled, or marked delivered; Task 5 owns request-boundary delivery. Verification: 1,858 non-snapshot Swift tests plus the full visual snapshot catalog pass, full Go tests pass, and vet/native/Linux builds pass. Confidence: high for the local review boundary and identity snapshot; live delivery remains explicitly unclaimed."
+    at = "2026-09-29T14:31:22Z"
 
 [[mission]]
   id = "m-87a3f2a2"

@@ -17,6 +17,26 @@ enum CrossAgentHandoff {
         let sourceSession: String?
         let targetAgent: String
         let capsule: String
+        // Matrix reviews bind the exact destination identity. Legacy editable
+        // capsules leave these nil and retain the provider's saved choices.
+        let targetAccount: String?
+        let targetModel: String?
+        let targetEffort: String?
+        let targetWorkbench: Bool?
+
+        init(sourceAgent: String, sourceSession: String?, targetAgent: String,
+             capsule: String, targetAccount: String? = nil,
+             targetModel: String? = nil, targetEffort: String? = nil,
+             targetWorkbench: Bool? = nil) {
+            self.sourceAgent = sourceAgent
+            self.sourceSession = sourceSession
+            self.targetAgent = targetAgent
+            self.capsule = capsule
+            self.targetAccount = targetAccount
+            self.targetModel = targetModel
+            self.targetEffort = targetEffort
+            self.targetWorkbench = targetWorkbench
+        }
     }
 
     static func make(messages: [CommandemChat.ChatMessage], project: String,
