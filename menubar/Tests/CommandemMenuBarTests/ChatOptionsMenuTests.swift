@@ -5,6 +5,17 @@ import XCTest
 
 @MainActor
 final class ChatOptionsMenuTests: XCTestCase {
+    func testClaudeRichActionsFollowAdvertisedCapabilities() {
+        let chat = CommandemChat()
+        chat.handle(Data(#"{"event":"hello","provider":"claude","capabilities":["interrupt","images","compact","fork","quick_answer"]}"#.utf8))
+        for action in ["images", "compact", "fork", "quick_answer"] {
+            XCTAssertTrue(chat.supportsAction(action, agent: "claude"), action)
+        }
+        XCTAssertFalse(chat.supportsAction("unknown", agent: "claude"))
+        XCTAssertTrue(ChatPaneView.quickAnswerHelp(supported: true, provider: "Claude")
+            .contains("use plain Send"))
+    }
+
     func testAntigravitySignInHandoffAndCatalog() {
         XCTAssertEqual(ProviderAccountView.launchArguments("antigravity"), ["model", "--agent", "antigravity", "--sign-in", "--embedded"])
         XCTAssertEqual(ProviderAccountView.checkArguments("antigravity"), ["model", "--agent", "antigravity", "--json"])
@@ -57,6 +68,10 @@ final class ChatOptionsMenuTests: XCTestCase {
     func testGroupedMenuUsesExistingSettingsAndCapabilities() throws {
         let chat = CommandemChat()
         chat.handle(Data(#"{"event":"hello","provider":"antigravity","capabilities":["interrupt"]}"#.utf8))
+        XCTAssertFalse(chat.supportsAction("images", agent: "antigravity"))
+        XCTAssertFalse(chat.supportsAction("quick_answer", agent: "antigravity"))
+        XCTAssertEqual(ChatPaneView.quickAnswerHelp(supported: false, provider: "Antigravity"),
+                       "Quick Answer is unavailable for Antigravity. Use Send to queue the question for the running agent.")
         var mode = "default"
         let binding = Binding<String>(get: { mode }, set: { mode = $0 })
         let menu = ComposerCommandMenu(project: "menu-fixture", chat: chat,

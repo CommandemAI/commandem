@@ -1959,7 +1959,11 @@ func Chat(ctx context.Context, opts ChatOpts, in io.Reader, out io.Writer) (retE
 		// proxy's hello -- so the desktop's actual-provider attribution
 		// (395.1) covers every backend, and its silence means agreement.
 		Provider: "claude", Account: opts.Account,
-		Project: opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
+		// These names are the negotiated rich-action contract consumed by
+		// every client. Keep them explicit even though older desktop builds
+		// treated a missing Claude list as full legacy support.
+		Capabilities: []string{"interrupt", "images", "compact", "fork", "quick_answer"},
+		Project:      opts.Project, Resumed: opts.ResumeID, Incognito: opts.Incognito,
 		// ContinuityReason names why THIS spawn does not carry forward the
 		// prior turn's cache-eligible prefix (mission m-b78d462e task 2).
 		ContinuityReason: continuityWireValue(effectiveContinuityReason(opts)),

@@ -739,6 +739,11 @@ func TestIncognitoChatDisablesProviderPersistenceAndPurgesArtifacts(t *testing.T
 	if !strings.Contains(out.String(), `"incognito":true`) {
 		t.Fatalf("hello did not disclose Incognito: %s", out.String())
 	}
+	for _, capability := range []string{"interrupt", "images", "compact", "fork", "quick_answer"} {
+		if !strings.Contains(out.String(), `"`+capability+`"`) {
+			t.Fatalf("hello did not disclose %s capability: %s", capability, out.String())
+		}
+	}
 	incognitoRoot := filepath.Join(home, "support", "incognito")
 	if entries, err := os.ReadDir(incognitoRoot); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)

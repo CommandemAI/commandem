@@ -533,6 +533,7 @@ extension ChatPaneView {
     private var sidecarButton: some View {
         if chat.busy {
             let hasDraft = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            let supported = chat.supportsAction("quick_answer", agent: chatAgent)
             Button {
                 askOnSide()
             } label: {
@@ -552,21 +553,30 @@ extension ChatPaneView {
                     .contentShape(Rectangle())
             }
             .buttonStyle(HoverFillButtonStyle())
-            .foregroundStyle(hasDraft ? Color.accentColor : Color.secondary)
-            .disabled(!hasDraft || !chat.connected)
+            .foregroundStyle(hasDraft && supported ? Color.accentColor : Color.secondary)
+            .disabled(!hasDraft || !chat.connected || !supported)
             .accessibilityLabel("Quick Answer alongside the running task")
-            .help("Quick Answer \u{2014} answer this now, alongside the running task, with a separate "
-                  + "one-shot agent (same model). It does NOT interrupt the task and "
-                  + "the task will NOT see this message -- use plain Send to give the "
-                  + "running agent a follow-up instruction.")
+            .help(Self.quickAnswerHelp(supported: supported,
+                                       provider: ChatAgentPrefs.label(chatAgent)))
         }
+    }
+
+    static func quickAnswerHelp(supported: Bool, provider: String) -> String {
+        guard supported else {
+            return "Quick Answer is unavailable for \(provider). Use Send to queue the question for the running agent."
+        }
+        return "Quick Answer — answer this now, alongside the running task, with a separate "
+            + "one-shot agent (same model). It does NOT interrupt the task and "
+            + "the task will NOT see this message — use plain Send to give the "
+            + "running agent a follow-up instruction."
     }
 
     // The + attach button (clipboard image, else file picker; drag/paste
     // also work). Extracted so composerBox stays under the type-checker's
     // complexity budget.
     private var attachButton: some View {
-        Button {
+        let supported = chat.supportsAction("images", agent: chatAgent)
+        return Button {
             attachImage()
         } label: {
             Image(systemName: "plus")
@@ -582,8 +592,11 @@ extension ChatPaneView {
         // HoverFillButtonStyle here in isolation -- it desyncs the pair again.
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
+        .disabled(!supported)
         .accessibilityLabel("Attach image")
-        .help("Attach an image; clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V).")
+        .help(supported
+              ? "Attach an image; clipboard image if there is one, else pick a file. You can also drag image files onto the chat or paste (⌘V)."
+              : "Images are unavailable for \(ChatAgentPrefs.label(chatAgent)). Switch to an agent that accepts image input.")
     }
 
 
@@ -972,6 +985,11 @@ extension ChatPaneView {
     // button. No-op on an empty draft.
     private func askOnSide() {
         guard !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        guard chat.supportsAction("quick_answer", agent: chatAgent) else {
+            chat.notice = Self.quickAnswerHelp(supported: false,
+                                               provider: ChatAgentPrefs.label(chatAgent))
+            return
+        }
         chat.askSidecar(draft)
         draft = ""
         draftSaveTask?.cancel()

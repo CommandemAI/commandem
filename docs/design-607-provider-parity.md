@@ -222,6 +222,31 @@ The evidence is deliberately capability-specific. It proves preview/launch
 decision parity and fail-closed behavior, but it does not claim that an
 unsupported provider gained an ephemeral implementation.
 
+### Negotiated rich-action slice
+
+The chat `hello` event is the runtime source of truth for rich actions. Claude
+now advertises its verified `images`, `compact`, `fork`, and `quick_answer`
+actions explicitly alongside interrupt. Resume-per-turn adapters continue to
+advertise only interrupt and, when their verified tool loop is active,
+approvals. Older app/backend pairs retain the legacy Claude fallback, but a
+present capability list is authoritative and unknown actions fail closed.
+
+The first presentation gap was Quick Answer: its button appeared during every
+provider's running turn even though the non-Claude input classifier rejects a
+sidecar control line. Image attachment had a second path-specific gap: the
+command menu named the limitation, while the always-visible composer button
+still invited a click before explaining it. Both composer controls now consult
+the negotiated list before interaction. Unsupported Quick Answer explains that
+plain Send queues the question for the running agent; unsupported image input
+offers switching to an agent that accepts images. The send and drag/paste
+guards remain as defense in depth, so a stale view cannot submit an unsupported
+payload.
+
+This slice proves explicit hello negotiation and pre-action composer behavior.
+Task 6 remains open for edit/rewind presentation and any provider adapter that
+later gains a verified native rich-action implementation; no unsupported
+adapter is promoted by UI similarity.
+
 ### Profile-scoped usage slice
 
 Usage identity is the same `(provider, Profile)` tuple used by History and
