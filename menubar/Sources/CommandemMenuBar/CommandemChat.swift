@@ -897,6 +897,11 @@ final class CommandemChat {
     // correlation bookkeeping, never rendered, and must be readable from the
     // nonisolated deinit below to catch a project-switch/close abandonment.
     @ObservationIgnored private var pendingSuggestionSeed: SuggestionSeed?
+    // After a suggestion-backed send, retain only its CONTENT-FREE correlation
+    // identity long enough to offer one explicit usefulness rating. The text
+    // is cleared before this observed state is published; dismissing or rating
+    // consumes it, so one send can never produce duplicate ratings.
+    var suggestionRatingSeed: SuggestionSeed?
 
     // Called by the composer when a suggestion/smart-reply chip is tapped. A
     // still-pending PRIOR seed means the user picked again without sending the
@@ -905,7 +910,18 @@ final class CommandemChat {
         if let prior = pendingSuggestionSeed, prior.impressionID != seed.impressionID {
             ChatSuggestionEvidence.recordOutcome(seed: prior, stage: "abandoned")
         }
+        suggestionRatingSeed = nil
         pendingSuggestionSeed = seed
+    }
+
+    func rateLastSuggestion(_ rating: String) {
+        guard let seed = suggestionRatingSeed else { return }
+        suggestionRatingSeed = nil
+        ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "rated", rating: rating)
+    }
+
+    func dismissSuggestionRating() {
+        suggestionRatingSeed = nil
     }
 
     // Correlates a pending seed against the text actually sent: unedited ->
@@ -915,13 +931,21 @@ final class CommandemChat {
     // before any other state changes, so every path that reaches a real send
     // (including a held/queued dispatch) is covered.
     private func resolveSuggestionSeed(against sentText: String) {
-        guard let seed = pendingSuggestionSeed else { return }
+        guard let seed = pendingSuggestionSeed else {
+            // A later hand-written send makes an unanswered rating prompt
+            // ambiguous, so retire it rather than asking about an older turn.
+            suggestionRatingSeed = nil
+            return
+        }
         pendingSuggestionSeed = nil
         let bucket = ChatSuggestionEvidence.editBucket(original: seed.text, sent: sentText)
         if bucket != "none" {
             ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "edited", editBucket: bucket)
         }
         ChatSuggestionEvidence.recordOutcome(seed: seed, stage: "sent")
+        var contentFreeSeed = seed
+        contentFreeSeed.text = ""
+        suggestionRatingSeed = contentFreeSeed
     }
 
     // Set when the user picked a different model/effort MID-SESSION: the switch

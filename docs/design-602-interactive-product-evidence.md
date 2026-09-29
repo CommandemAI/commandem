@@ -235,6 +235,21 @@ This slice does not claim acoustic quality, word accuracy, or user intent; the
 observable result classes measure product reliability without retaining the
 material that was spoken.
 
+#### Suggestion rating completion
+
+After a suggestion-backed human send, the composer offers one compact rating
+prompt with the schema's fixed `useful`, `distracting`, and `stale` outcomes.
+The prompt retains only the suggestion lifecycle identities needed to join the
+rating to its impression and send. The suggestion text is cleared before that
+state becomes observable, and neither the sent text nor the suggestion text is
+written to the interaction journal.
+
+Rating, dismissing, selecting another suggestion, or sending a later manual
+message consumes the prompt. Dismissal deliberately emits no rating, so absence
+remains distinct from a negative response and one send cannot produce duplicate
+ratings. These rows measure the user's explicit categorical assessment of the
+suggestion; they do not prove task success or model quality.
+
 ### App responsiveness
 
 Keep the existing freeze instruments as the detailed incident source. Add a small

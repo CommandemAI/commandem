@@ -70,6 +70,11 @@ extension ChatPaneView {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
                                onDismiss: dismissNudge)
+        } else if chat.suggestionRatingSeed != nil,
+                  draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            ChatSuggestionRatingBar(
+                onRate: chat.rateLastSuggestion,
+                onDismiss: chat.dismissSuggestionRating)
         } else if showReplyBar {
             replyBar
         } else if canRequestReplies {

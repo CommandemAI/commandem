@@ -9443,6 +9443,10 @@ unit_kind = "task"
     text = "2026-09-28 suggestion send-path correlation landed (2f989e41, chat lane, handed off by Codex after bf833dc8). A chip tap binds a content-free SuggestionSeed; the first entry of a human send, the @-mention path and Quick Answer resolve it into sent, or edited (local Levenshtein-ratio bucket) plus sent; a second pick or chat teardown records abandoned; auto-continue never resolves. Evidence: 8 tests through the real held send() path, red with the hook removed (12 failures); Swift-written rows read back by commandem metrics with 0 invalid; full suite 1,815 tests, 0 failures. Still open in Task 4: explicit rating (needs a chat-pane control), and hand-cleared drafts are detected only at the next pick, send, or close."
     at = "2026-09-29T00:39:17Z"
 
+  [[mission.comment]]
+    text = "2026-09-29 Task 4 suggestion rating advanced. Trigger/evidence: send/edit/abandon correlation was live, but the product had no explicit rating control, so the existing useful/distracting/stale metric could never receive a user observation. Mechanism/change: after one suggestion-backed send, the composer retains only content-free correlation identity and offers one compact Useful/Distracting/Stale prompt; rating, dismiss, a replacement suggestion, or a later manual send consumes it. Dismiss is deliberately not counted as a rating, suggestion text is cleared before the observed post-send state, and neither suggestion nor sent text enters the journal. Verification: focused send-path tests cover one-shot rating, dismissal, later-send retirement, and a text canary; the complete snapshot and repository gates are recorded by the landing commit. Task 4 remains open for release-attributed responsiveness and the explicitly unobserved notification lifecycle gaps."
+    at = "2026-09-29T04:14:47Z"
+
 [[mission]]
   id = "m-3049b987"
   design = "docs/design-603-quota-context-relay.md"
