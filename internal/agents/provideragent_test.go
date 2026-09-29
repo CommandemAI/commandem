@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/provider"
 )
 
@@ -53,6 +54,10 @@ func TestAPIProviderAgentUsesStdinAndNeverSynthesizesSession(t *testing.T) {
 
 func TestAPIProviderToolLoopUsesSharedApprovalBoundary(t *testing.T) {
 	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	// Approval evidence is intentionally queued off the provider's hot path.
+	// Drain it before testing removes COMMANDEM_HOME; otherwise the background
+	// writer can recreate a file while TempDir is deleting the directory.
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	t.Setenv("PROFILE_TOOL_KEY", "profile-tool-secret")
 	root := t.TempDir()
 	path := filepath.Join(root, "note.txt")
@@ -149,6 +154,7 @@ data: {"type":"message_stop"}
 	} {
 		t.Run(tc.family, func(t *testing.T) {
 			t.Setenv("COMMANDEM_HOME", t.TempDir())
+			t.Cleanup(interactionevents.FlushApprovalJournal)
 			root := t.TempDir()
 			path := filepath.Join(root, "note.txt")
 			if err := os.WriteFile(path, []byte("before\n"), 0o644); err != nil {
