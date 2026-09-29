@@ -214,7 +214,7 @@ func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
 		Conflicts: []SurfaceConflictRecord{}, Receipts: []SurfaceReceiptRecord{},
 		Tombstones: []SurfaceTombstoneRecord{},
 		Open: []ConformanceGap{
-			{Name: "product_write_actions", Reason: "desktop and CLI expose read-only contract inspection; binding setup and provider writes are not product actions yet"},
+			{Name: "desktop_write_actions", Reason: "the CLI has reviewed Local Markdown preview/apply; desktop binding setup and write actions remain unavailable"},
 			{Name: "live_provider_round_trip", Reason: "real providers require opt-in private-resource, credential-revocation, and API evidence"},
 		},
 	}
