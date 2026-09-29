@@ -50,6 +50,23 @@ type transitionReviewResult struct {
 	Armed         *transitionRelayArmSummary    `json:"armed,omitempty"`
 }
 
+type transitionDeliveryInput struct {
+	SchemaVersion int                                     `json:"schema_version"`
+	Review        transitionReviewResult                  `json:"review"`
+	Acceptance    transitionplan.BridgeDeliveryAcceptance `json:"acceptance"`
+}
+
+type transitionDeliveryResult struct {
+	SchemaVersion int    `json:"schema_version"`
+	TransitionID  string `json:"transition_id"`
+	ManifestID    string `json:"manifest_id"`
+	OwnerID       string `json:"owner_id"`
+	SessionID     string `json:"session_id"`
+	TurnID        string `json:"turn_id"`
+	TurnSequence  int    `json:"turn_sequence"`
+	Duplicate     bool   `json:"duplicate"`
+}
+
 type transitionRelayArmSummary struct {
 	RunID             string `json:"run_id"`
 	ReviewRevision    string `json:"review_revision"`
@@ -126,6 +143,84 @@ func cmdTransitionReview(cmd *cobra.Command, jsonOut, acknowledged bool) int {
 		return 1
 	}
 	return 0
+}
+
+// cmdTransitionDeliver is the Task 5 request-boundary seal. The app invokes
+// it only after its proxy-stdin write succeeds and a fresh provider session id
+// is known. The command recomputes current Matrix/privacy evidence, rerenders
+// the reviewed payload, and atomically records one delivered manifest. It does
+// not launch a provider or resend any bytes.
+func cmdTransitionDeliver(cmd *cobra.Command, jsonOut bool) int {
+	path, _ := cmd.Flags().GetString("delivery-file")
+	if strings.TrimSpace(path) == "" {
+		return transitionDeliveryError(jsonOut, 2, "delivery_file_required")
+	}
+	input, err := readTransitionDelivery(path)
+	if err != nil {
+		return transitionDeliveryError(jsonOut, 2, "delivery_invalid")
+	}
+	evidence := input.Review.Evidence
+	acknowledged := evidence.Current.DestinationPrivacy.Acknowledged
+	current, err := currentBridgeEvidence(evidence.Plan, evidence.Preview, acknowledged)
+	if err != nil {
+		return transitionDeliveryError(jsonOut, 1, "delivery_revalidation_failed")
+	}
+	manifest, manifestID, duplicate, err := transitionplan.WriteBridgeDelivery(
+		evidence.Plan, evidence.Preview, evidence.Review, current,
+		input.Review.Reviewed, input.Acceptance)
+	if err != nil {
+		return transitionDeliveryError(jsonOut, 1, "delivery_not_proven")
+	}
+	result := transitionDeliveryResult{SchemaVersion: transitionplan.BridgeSchemaVersion,
+		TransitionID: evidence.Plan.TransitionID, ManifestID: manifestID,
+		OwnerID: manifest.RunID, SessionID: manifest.SessionID, TurnID: manifest.TurnID,
+		TurnSequence: manifest.TurnSeq, Duplicate: duplicate}
+	if jsonOut {
+		return emitJSON(result)
+	}
+	fmt.Printf("Transition %s delivered · session %s · turn %d\n",
+		result.TransitionID, result.SessionID, result.TurnSequence)
+	return 0
+}
+
+func transitionDeliveryError(jsonOut bool, exit int, code string) int {
+	if jsonOut {
+		_ = emitJSON(map[string]any{"schema_version": transitionplan.BridgeSchemaVersion,
+			"error": map[string]any{"code": code, "message": "reviewed Matrix delivery could not be proven"}})
+	} else {
+		fmt.Fprintln(os.Stderr, "commandem: transition deliver:", code)
+	}
+	return exit
+}
+
+func readTransitionDelivery(path string) (transitionDeliveryInput, error) {
+	var reader io.Reader
+	if path == "-" {
+		reader = os.Stdin
+	} else {
+		file, err := os.Open(path)
+		if err != nil {
+			return transitionDeliveryInput{}, err
+		}
+		defer file.Close()
+		reader = file
+	}
+	decoder := json.NewDecoder(io.LimitReader(reader, 8<<20))
+	var input transitionDeliveryInput
+	if err := decoder.Decode(&input); err != nil {
+		return transitionDeliveryInput{}, err
+	}
+	var extra any
+	if err := decoder.Decode(&extra); err != io.EOF {
+		return transitionDeliveryInput{}, errors.New("delivery must contain exactly one JSON object")
+	}
+	if input.SchemaVersion != transitionplan.BridgeSchemaVersion ||
+		input.Review.SchemaVersion != transitionplan.BridgeSchemaVersion ||
+		input.Review.Evidence.Plan.TransitionID == "" ||
+		input.Acceptance.SchemaVersion != transitionplan.BridgeSchemaVersion {
+		return transitionDeliveryInput{}, errors.New("delivery schema or transition identity is invalid")
+	}
+	return input, nil
 }
 
 func armReviewedQuotaRelay(runID string, evidence transitionReviewEvidence, reviewed transitionplan.ReviewedBridge) (continuationrelay.ReviewedRelay, error) {

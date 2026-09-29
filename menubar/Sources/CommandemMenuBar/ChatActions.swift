@@ -65,7 +65,17 @@ extension ChatPaneView {
             guard matrixBridgePreview?.request == pending.request else { return }
             switch result {
             case .success(let sealed):
-                applyMatrixTransition(pending.request, capsule: sealed.payload)
+                applyMatrixTransition(
+                    pending.request, capsule: sealed.payload,
+                    delivery: MatrixBridgeDelivery.Pending(
+                        transitionID: pending.preview?.transitionID ?? "",
+                        payload: sealed.payload, payloadRevision: sealed.payloadRevision,
+                        reviewArtifact: sealed.reviewArtifact,
+                        project: pending.request.project,
+                        provider: pending.request.targetProvider,
+                        account: pending.request.targetAccount,
+                        model: pending.request.targetModel,
+                        effort: pending.request.targetEffort))
             case .failure(let failure):
                 var failed = pending
                 failed.phase = .blocked(failure.message)
@@ -78,12 +88,13 @@ extension ChatPaneView {
     /// Matrix is missing or stale, so the safe escape is always one click.
     func startMatrixTransitionClean() {
         guard let pending = matrixBridgePreview else { return }
-        applyMatrixTransition(pending.request, capsule: "")
+        applyMatrixTransition(pending.request, capsule: "", delivery: nil)
     }
 
     private func applyMatrixTransition(_ request: MatrixBridgePreview.Request,
-                                       capsule: String) {
-        pendingAgentHandoff = request.handoff(capsule: capsule)
+                                       capsule: String,
+                                       delivery: MatrixBridgeDelivery.Pending?) {
+        pendingAgentHandoff = request.handoff(capsule: capsule, delivery: delivery)
         matrixBridgePreview = nil
         chatAgent = request.targetProvider
     }

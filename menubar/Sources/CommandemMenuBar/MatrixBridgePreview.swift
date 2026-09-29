@@ -58,7 +58,7 @@ enum MatrixBridgePreview {
       return arguments
     }
 
-    func handoff(capsule: String) -> CrossAgentHandoff.Pending {
+    func handoff(capsule: String, delivery: MatrixBridgeDelivery.Pending? = nil) -> CrossAgentHandoff.Pending {
       CrossAgentHandoff.Pending(
         sourceAgent: sourceProvider,
         sourceSession: sourceSession,
@@ -67,7 +67,8 @@ enum MatrixBridgePreview {
         targetAccount: targetAccount,
         targetModel: targetModel,
         targetEffort: targetEffort,
-        targetWorkbench: workbench)
+        targetWorkbench: workbench,
+        matrixBridgeDelivery: delivery)
     }
 
     private func normalizedAccount(_ value: String) -> String {
@@ -255,6 +256,9 @@ enum MatrixBridgePreview {
   struct Sealed: Equatable {
     let payload: String
     let payloadRevision: String
+    /// Exact versioned review output. Local-memory only; Task 5 passes it to
+    /// the Go seal after the request write and never stores it in defaults.
+    let reviewArtifact: String
   }
 
   struct Failure: Error, Equatable {
@@ -314,7 +318,8 @@ enum MatrixBridgePreview {
           message:
             "\(ProductWorkspace.matrix.title) did not seal a reviewable context payload."))
     }
-    return .success(Sealed(payload: payload, payloadRevision: revision))
+    return .success(
+      Sealed(payload: payload, payloadRevision: revision, reviewArtifact: result.output))
   }
 
   private static func errorMessage(output: String, stderr: String, fallback: String) -> String {
@@ -326,6 +331,75 @@ enum MatrixBridgePreview {
     }
     let detail = stderr.trimmingCharacters(in: .whitespacesAndNewlines)
     return detail.isEmpty ? fallback : detail
+  }
+}
+
+/// One exact reviewed Matrix payload waiting for the fresh destination's first
+/// request boundary. Content stays in memory and is never journaled.
+enum MatrixBridgeDelivery {
+  struct Pending: Equatable {
+    let transitionID: String
+    let payload: String
+    let payloadRevision: String
+    let reviewArtifact: String
+    let project: String
+    let provider: String
+    let account: String
+    let model: String
+    let effort: String
+  }
+
+  struct Acceptance: Equatable {
+    let project: String
+    let provider: String
+    let account: String
+    let model: String
+    let effort: String
+    let ownerID: String
+    let sessionID: String
+    let turnID: String
+    let requestText: String
+    let writtenAt: Date
+  }
+
+  /// Preserve all user edits while ensuring the canonical reviewed envelope
+  /// appears exactly once, at the end of the provider request. If the user
+  /// edited inside the envelope, the changed text remains their task text and
+  /// the exact sealed reference is appended separately.
+  static func requestText(draft: String, payload: String) -> String {
+    guard !payload.isEmpty else { return draft }
+    let withoutExact = draft.replacingOccurrences(of: payload, with: "")
+      .trimmingCharacters(in: .whitespacesAndNewlines)
+    return withoutExact.isEmpty ? payload : withoutExact + "\n\n" + payload
+  }
+
+  static func input(reviewArtifact: String, acceptance: Acceptance) -> String? {
+    guard let reviewData = reviewArtifact.data(using: .utf8),
+      let review = try? JSONSerialization.jsonObject(with: reviewData),
+      JSONSerialization.isValidJSONObject(review)
+    else { return nil }
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    let object: [String: Any] = [
+      "schema_version": 1,
+      "review": review,
+      "acceptance": [
+        "schema_version": 1,
+        "project_id": acceptance.project,
+        "provider": acceptance.provider,
+        "account": acceptance.account.isEmpty ? "default" : acceptance.account,
+        "model": acceptance.model,
+        "effort": acceptance.effort,
+        "owner_id": acceptance.ownerID,
+        "session_id": acceptance.sessionID,
+        "turn_id": acceptance.turnID,
+        "request_text": acceptance.requestText,
+        "written_at": formatter.string(from: acceptance.writtenAt),
+      ],
+    ]
+    guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+    else { return nil }
+    return String(data: data, encoding: .utf8)
   }
 }
 

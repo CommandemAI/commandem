@@ -23,11 +23,13 @@ enum CrossAgentHandoff {
         let targetModel: String?
         let targetEffort: String?
         let targetWorkbench: Bool?
+        let matrixBridgeDelivery: MatrixBridgeDelivery.Pending?
 
         init(sourceAgent: String, sourceSession: String?, targetAgent: String,
              capsule: String, targetAccount: String? = nil,
              targetModel: String? = nil, targetEffort: String? = nil,
-             targetWorkbench: Bool? = nil) {
+             targetWorkbench: Bool? = nil,
+             matrixBridgeDelivery: MatrixBridgeDelivery.Pending? = nil) {
             self.sourceAgent = sourceAgent
             self.sourceSession = sourceSession
             self.targetAgent = targetAgent
@@ -36,6 +38,7 @@ enum CrossAgentHandoff {
             self.targetModel = targetModel
             self.targetEffort = targetEffort
             self.targetWorkbench = targetWorkbench
+            self.matrixBridgeDelivery = matrixBridgeDelivery
         }
     }
 
