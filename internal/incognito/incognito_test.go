@@ -4,17 +4,24 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
 func TestProviderSupportIsConservative(t *testing.T) {
-	if got := ProviderSupport("claude").Level; got != "supported" {
-		t.Fatalf("claude support = %q", got)
+	if got := ProviderSupport("claude"); got.Level != "supported" || got.Evidence == "" {
+		t.Fatalf("claude support = %+v", got)
 	}
 	for _, provider := range []string{"codex", "gemini", "local", "goose"} {
-		if got := ProviderSupport(provider).Level; got != "unsupported" {
-			t.Fatalf("%s support = %q, want unsupported", provider, got)
+		if got := ProviderSupport(provider); got.Level != "unsupported" || got.Reason == "" {
+			t.Fatalf("%s support = %+v, want explained unsupported", provider, got)
 		}
+	}
+	if got := ProviderSupport("codex").Reason; !strings.Contains(got, "--ephemeral") || !strings.Contains(got, "cannot be resumed") {
+		t.Fatalf("codex limitation not specific: %q", got)
+	}
+	if got := ProviderSupport("local").Reason; !strings.Contains(got, "JSONL") {
+		t.Fatalf("local persistence not disclosed: %q", got)
 	}
 }
 
