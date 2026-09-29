@@ -204,6 +204,8 @@ func TestBuildReplayProjectsQuotaRelayAndHandbackEvidence(t *testing.T) {
 			Reason: "quota_exhausted", RelayID: "relay:fixture", SourceSessionID: "source-session",
 			DestinationSessionID: "destination-session", ContextPolicy: "task_only",
 			ContextState: "not_transferred", ContextReason: "provider_session_not_portable",
+			TransitionID: "transition:fixture", PlanRevision: "sha256:plan", PreviewRevision: "sha256:preview",
+			PayloadRevision: "sha256:payload", ManifestID: "manifest:fixture",
 			HandbackAfter: "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
 		}},
 	}
@@ -224,6 +226,9 @@ func TestBuildReplayProjectsQuotaRelayAndHandbackEvidence(t *testing.T) {
 	if relay.ID == "" || relay.Grade != "observed" ||
 		!strings.Contains(relay.Summary, "source session context not transferred") ||
 		relay.Detail["relay_id"] != "relay:fixture" || relay.Detail["context_policy"] != "task_only" ||
+		relay.Detail["transition_id"] != "transition:fixture" || relay.Detail["plan_revision"] != "sha256:plan" ||
+		relay.Detail["preview_revision"] != "sha256:preview" || relay.Detail["payload_revision"] != "sha256:payload" ||
+		relay.Detail["manifest_id"] != "manifest:fixture" ||
 		relay.Detail["handback_after"] != "2026-09-28T01:00:00Z" ||
 		relay.Detail["handback_state"] != "eligible_after_reset" {
 		t.Fatalf("quota relay replay event = %+v", relay)

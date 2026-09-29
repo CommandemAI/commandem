@@ -20,6 +20,7 @@ const (
 	StateNotTransferred = "not_transferred"
 	StateAwaitingReview = "awaiting_review"
 	StateReviewed       = "reviewed"
+	StateDelivered      = "delivered"
 	StateNotNeeded      = "not_needed"
 )
 
@@ -53,24 +54,26 @@ type Handback struct {
 }
 
 type Route struct {
-	SchemaVersion     int                             `json:"schema_version"`
-	RelayID           string                          `json:"relay_id"`
-	Status            string                          `json:"status"`
-	Trigger           string                          `json:"trigger"`
-	Source            transitionplan.Identity         `json:"source"`
-	Destination       transitionplan.Identity         `json:"destination"`
-	QuotaWindow       string                          `json:"quota_window,omitempty"`
-	ResetAt           string                          `json:"reset_at,omitempty"`
-	LimitRuleRevision string                          `json:"limit_rule_revision"`
-	ContextPolicy     string                          `json:"context_policy"`
-	ContextState      string                          `json:"context_state"`
-	ContextReason     string                          `json:"context_reason"`
-	TransitionID      string                          `json:"transition_id,omitempty"`
-	PlanRevision      string                          `json:"plan_revision,omitempty"`
-	PreviewRevision   string                          `json:"preview_revision,omitempty"`
-	PayloadRevision   string                          `json:"payload_revision,omitempty"`
-	Handback          Handback                        `json:"handback"`
-	Error             *transitionplan.StructuredError `json:"error,omitempty"`
+	SchemaVersion        int                             `json:"schema_version"`
+	RelayID              string                          `json:"relay_id"`
+	Status               string                          `json:"status"`
+	Trigger              string                          `json:"trigger"`
+	Source               transitionplan.Identity         `json:"source"`
+	Destination          transitionplan.Identity         `json:"destination"`
+	QuotaWindow          string                          `json:"quota_window,omitempty"`
+	ResetAt              string                          `json:"reset_at,omitempty"`
+	LimitRuleRevision    string                          `json:"limit_rule_revision"`
+	ContextPolicy        string                          `json:"context_policy"`
+	ContextState         string                          `json:"context_state"`
+	ContextReason        string                          `json:"context_reason"`
+	TransitionID         string                          `json:"transition_id,omitempty"`
+	PlanRevision         string                          `json:"plan_revision,omitempty"`
+	PreviewRevision      string                          `json:"preview_revision,omitempty"`
+	PayloadRevision      string                          `json:"payload_revision,omitempty"`
+	ManifestID           string                          `json:"manifest_id,omitempty"`
+	DestinationSessionID string                          `json:"destination_session_id,omitempty"`
+	Handback             Handback                        `json:"handback"`
+	Error                *transitionplan.StructuredError `json:"error,omitempty"`
 }
 
 type Resolution struct {
