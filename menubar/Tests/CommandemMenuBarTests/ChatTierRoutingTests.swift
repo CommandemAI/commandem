@@ -31,6 +31,83 @@ final class ChatTierRoutingTests: XCTestCase {
         XCTAssertNil(ChatTierRouting.escalationQuestion("ESCALATE: "))
     }
 
+    func testStructuredOptionReplyCarriesPriorUserTurnForClassification() {
+        let assistant = """
+        I can fix the classifier, add routing evidence, or do both.
+
+        ```options
+        Both
+        Classifier only
+        Evidence only
+        ```
+        """
+        let input = ChatTierRouting.classificationInput(
+            draft: "Both",
+            assistant: assistant,
+            priorUser: "Root cause the model-routing regression and add a durable evidence seam."
+        )
+
+        XCTAssertEqual(input.source, .structuredOption)
+        XCTAssertEqual(input.draft, "Both")
+        XCTAssertEqual(input.priorUser,
+                       "Root cause the model-routing regression and add a durable evidence seam.")
+    }
+
+    func testOrdinaryShortReplyDoesNotInheritPriorTurn() {
+        let input = ChatTierRouting.classificationInput(
+            draft: "Both",
+            assistant: "Would you like both approaches?",
+            priorUser: "Root cause the model-routing regression."
+        )
+
+        XCTAssertEqual(input.source, .draft)
+        XCTAssertNil(input.priorUser)
+    }
+
+    func testStructuredMultiOptionReplyRequiresOnlyDeclaredChoices() {
+        let assistant = """
+        ```options-multi
+        Add tests
+        Add instrumentation
+        Update docs
+        ```
+        """
+        XCTAssertEqual(ChatTierRouting.classificationInput(
+            draft: "Add tests\nUpdate docs", assistant: assistant,
+            priorUser: "Improve the complex router safely."
+        ).source, .structuredOption)
+        XCTAssertEqual(ChatTierRouting.classificationInput(
+            draft: "Add tests\nDelete production", assistant: assistant,
+            priorUser: "Improve the complex router safely."
+        ).source, .draft)
+    }
+
+    func testContextTierCanOnlyRaiseDraftTier() {
+        XCTAssertEqual(ChatTierRouting.effectiveTier(draft: "trivial", prior: "hard"), "hard")
+        XCTAssertEqual(ChatTierRouting.effectiveTier(draft: "moderate", prior: "simple"), "moderate")
+        XCTAssertEqual(ChatTierRouting.effectiveTier(draft: "unknown", prior: "hard"), "hard")
+        XCTAssertEqual(ChatTierRouting.effectiveTier(draft: "trivial", prior: "unknown"), "unknown")
+    }
+
+    @MainActor
+    func testChatBindsLatestAssistantOptionsToTheirPrecedingUserTurn() {
+        let chat = CommandemChat()
+        chat.messages = [
+            .init(role: "user", text: "Root cause the model-routing regression."),
+            .init(role: "assistant", text: """
+                Choose a scope.
+                ```options
+                Both
+                Instrument only
+                ```
+                """)
+        ]
+
+        let input = chat.tierClassificationInput(for: "Both")
+        XCTAssertEqual(input.source, .structuredOption)
+        XCTAssertEqual(input.priorUser, "Root cause the model-routing regression.")
+    }
+
     func testSoakHomeWidgetsWrittenBeforeSections() throws {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: dir) }
