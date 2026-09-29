@@ -70,6 +70,8 @@ func TestReceiptQuotaRelayRoundTrip(t *testing.T) {
 		Reason: "quota_exhausted", RelayID: "relay:fixture", SourceSessionID: "source-session",
 		DestinationSessionID: "destination-session", ContextPolicy: "task_only",
 		ContextState: "not_transferred", ContextReason: "provider_session_not_portable",
+		TransitionID: "transition:fixture", PlanRevision: "sha256:plan", PreviewRevision: "sha256:preview",
+		PayloadRevision: "sha256:payload", ManifestID: "manifest:fixture",
 		HandbackAfter: "2026-09-28T01:00:00Z", HandbackState: "eligible_after_reset",
 	}
 	if err := AppendReceipt(Receipt{Project: "p", RunID: "run-relay", Reason: "verified",
@@ -103,6 +105,9 @@ func TestReceiptQuotaRelayRoundTrip(t *testing.T) {
 	relay := got[0].FailoverHistory[0]
 	if relay.RelayID != transition.RelayID || relay.ContextState != "not_transferred" ||
 		relay.SourceSessionID != "source-session" || relay.DestinationSessionID != "destination-session" ||
+		relay.TransitionID != "transition:fixture" || relay.PlanRevision != "sha256:plan" ||
+		relay.PreviewRevision != "sha256:preview" || relay.PayloadRevision != "sha256:payload" ||
+		relay.ManifestID != "manifest:fixture" ||
 		relay.HandbackAfter != "2026-09-28T01:00:00Z" || relay.HandbackState != "eligible_after_reset" {
 		t.Fatalf("quota relay evidence did not round-trip: %+v", relay)
 	}

@@ -174,6 +174,28 @@ is accepted may the prospective manifest become delivered and the run record
 store the destination session. A failed spawn leaves the manifest prospective
 and the relay retryable.
 
+### Implemented delivery seal (2026-09-29)
+
+`continuationrelay.SealDelivery` now owns the pure promotion boundary between a
+reviewed bridge and delivered evidence. It requires an explicit provider
+acceptance bound to the exact relay, transition, payload revision, run, turn,
+and fresh destination session. It independently hashes the payload, verifies
+the prospective manifest's destination Profile and all plan/preview/payload
+revisions, rejects reuse of the source native session, and then promotes only
+the selected entries to `delivered`. The stamped manifest receives runtime
+identity and time only at that point and gets a deterministic content-addressed
+manifest id. The existing additive `FailoverTransition` persistence schema now
+also carries the transition, plan, preview, payload, and manifest revisions;
+receipts preserve them and Replay projects the same join keys. Rejected
+requests, failed spawns, changed payloads, and changed manifest identity return
+the original reviewed route with no delivered manifest, so they remain
+retryable.
+
+This is the provider-neutral domain seam for Task 4. Lifecycle callers still
+need to invoke it at their existing accepted-request boundary, persist its
+route and manifest together, and prove crash/relaunch behavior before Task 4
+can be marked complete.
+
 A2A carries content-free coordination and durable references. Matrix carries
 the reviewed context payload. Neither channel may claim the other delivered
 content.

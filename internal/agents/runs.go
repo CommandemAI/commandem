@@ -253,6 +253,11 @@ type FailoverTransition struct {
 	ContextPolicy        string `json:"context_policy,omitempty"`
 	ContextState         string `json:"context_state,omitempty"`
 	ContextReason        string `json:"context_reason,omitempty"`
+	TransitionID         string `json:"transition_id,omitempty"`
+	PlanRevision         string `json:"plan_revision,omitempty"`
+	PreviewRevision      string `json:"preview_revision,omitempty"`
+	PayloadRevision      string `json:"payload_revision,omitempty"`
+	ManifestID           string `json:"manifest_id,omitempty"`
 	HandbackAfter        string `json:"handback_after,omitempty"`
 	HandbackState        string `json:"handback_state,omitempty"`
 }
