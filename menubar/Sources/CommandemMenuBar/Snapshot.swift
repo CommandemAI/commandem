@@ -1361,6 +1361,31 @@ enum Snapshot {
                 .padding(16)
         }
 
+        // Mission 607: a provider that does not advertise images or a
+        // sidecar keeps both composer actions visibly unavailable and names
+        // the working alternative before the user can send an unsupported
+        // control message.
+        trace("21o-rich-action-unavailable")
+        shot("21o-rich-action-unavailable", into: dir,
+             size: CGSize(width: 700, height: 112)) {
+            let chat = CommandemChat()
+            chat.handle(Data(#"{"event":"hello","provider":"local","capabilities":["interrupt"]}"#.utf8))
+            chat.connected = true
+            chat.busy = true
+            let pane = ChatPaneView(
+                project: "Local workspace", model: m, chat: chat,
+                mode: .constant("default"), chatModel: .constant("qwen3:8b"),
+                chatEffort: .constant("default"), chatAgent: .constant("local"),
+                chatWorkbench: .constant(false), pick: .constant(.auto),
+                reloadNonce: .constant(0))
+            return VStack(alignment: .leading, spacing: 8) {
+                Text(ChatPaneView.quickAnswerHelp(supported: false, provider: "Local"))
+                    .font(.caption).foregroundStyle(.secondary)
+                pane.bottomBar(canSend: true)
+            }
+            .padding(12)
+        }
+
         // A confirmed prefix reset sits beside token usage and names its
         // mechanism without claiming a provider cache miss or dollar effect.
         trace("21k-chat-cache-continuity")
