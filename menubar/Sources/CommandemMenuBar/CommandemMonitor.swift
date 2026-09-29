@@ -290,7 +290,7 @@ enum CommandemMonitor {
                 switch quickFilter {
                 case .running: match = ["running", "planning", "executing"].contains(signal.state)
                 case .queued: match = signal.state == "queued"
-                case .approval: match = signal.kind == "approval" || ["planned", "awaiting-approval"].contains(signal.state)
+                case .approval: match = signal.kind == "approval" || ["planned", "awaiting-approval", "awaiting_context_review"].contains(signal.state)
                 case .failed: match = signal.state == "failed"
                 case .offline: match = signal.kind == "node" && signal.state == "offline"
                 case .down: match = signal.kind == "service" && signal.state == "down"

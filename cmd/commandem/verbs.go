@@ -1691,10 +1691,11 @@ func cmdApprove(cmd *cobra.Command, args []string) int {
 	runID, _ := cmd.Flags().GetString("run")
 	force, _ := cmd.Flags().GetBool("force")
 	inPlace, _ := cmd.Flags().GetBool("in-place")
+	contextDecision, _ := cmd.Flags().GetString("context")
 
 	// AgentRun aggregated-approval path (runner output).
 	if allRuns || runID != "" {
-		return approveRuns(allRuns, runID, inPlace)
+		return approveRuns(allRuns, runID, inPlace, contextDecision)
 	}
 	if len(args) != 1 {
 		fmt.Fprintln(os.Stderr, "commandem: `commandem approve` requires a single project pattern (or --run/--all).")

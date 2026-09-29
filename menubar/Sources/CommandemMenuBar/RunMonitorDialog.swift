@@ -249,6 +249,9 @@ struct AgentRunJSON: Decodable, Identifiable, Equatable {
         return "Profile quota exhausted; resets \(reset)"
     }
     var isInFlight: Bool { phase == "planning" || phase == "executing" || phase == "waiting_quota" }
-    var isPending: Bool { phase == "queued" || phase == "awaiting_approval" || phase == "awaiting-approval" }
+    var isPending: Bool {
+        phase == "queued" || phase == "awaiting_approval" || phase == "awaiting-approval" ||
+            phase == AgentPhase.awaitingContextReview.rawValue
+    }
     var isTerminal: Bool { phase == "done" || phase == "failed" || phase == "killed" }
 }

@@ -535,6 +535,7 @@ Execute the plan a prior `ask` stored, or runner-awaiting runs.
 | flag | meaning |
 |---|---|
 | `--all` | Execute every awaiting-approval AgentRun. |
+| `--context` | For an awaiting context review: task_only | reviewed_matrix | cancel. |
 | `--force` | Execute even if the project's checks are failing. |
 | `--in-place` | Execute in the project directory instead of an isolated worktree branch (fails while a chat holds the project lock). |
 | `--run` | Execute exactly this AgentRun id. |

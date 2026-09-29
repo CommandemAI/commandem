@@ -60,13 +60,14 @@ const (
 	// the synchronous ask/approve path keeps emitting the legacy four
 	// above until later increments migrate it. The status/stream/
 	// menubar surface gains these in their own increments.
-	Queued           Phase = "queued"            // enqueued, runner hasn't picked it up
-	Planning         Phase = "planning"          // runner is producing the plan
-	AwaitingApproval Phase = "awaiting-approval" // plan done, needs `commandem approve`
-	Executing        Phase = "executing"         // approved + running with write perm
-	WaitingQuota     Phase = "waiting_quota"     // parked until a known provider reset
-	Done             Phase = "done"              // executed to completion
-	Killed           Phase = "killed"            // SIGTERM'd via `commandem kill`
+	Queued                Phase = "queued"                  // enqueued, runner hasn't picked it up
+	Planning              Phase = "planning"                // runner is producing the plan
+	AwaitingApproval      Phase = "awaiting-approval"       // plan done, needs `commandem approve`
+	AwaitingContextReview Phase = "awaiting_context_review" // quota relay needs an explicit context decision
+	Executing             Phase = "executing"               // approved + running with write perm
+	WaitingQuota          Phase = "waiting_quota"           // parked until a known provider reset
+	Done                  Phase = "done"                    // executed to completion
+	Killed                Phase = "killed"                  // SIGTERM'd via `commandem kill`
 )
 
 // State is the durable record for a project's current agent task.

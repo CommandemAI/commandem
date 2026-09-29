@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -909,6 +910,32 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	run.EndedAt = time.Now().UTC()
 	durS := int(run.EndedAt.Sub(run.StartedAt).Seconds())
 	if xerr != nil {
+		var reviewErr *contextReviewRequiredError
+		if errors.As(xerr, &reviewErr) {
+			if wt != nil {
+				branch, _, checkpointErr := checkpointContextReviewWorktree(wt, "commandem context review: "+shorten(run.Task, 50))
+				if checkpointErr != nil {
+					run.Phase, run.Reason = agents.Failed, "context_review_checkpoint_failed"
+					run.Err = fmt.Sprintf("checkpoint before context review: %v; worktree kept at %s", checkpointErr, wt.Dir)
+					run.PID, run.ProcStarted = 0, ""
+					_ = store.PutRun(run)
+					logf("run %s: %s", run.RunID, run.Err)
+					wt = nil // deliberately retain the live checkout named in Err
+					return true
+				} else {
+					run.WorktreeBranch = branch
+					wt = nil
+				}
+			}
+			if applyContextReviewPause(run, xerr, time.Now().UTC()) {
+				if err := store.PutRun(run); err != nil {
+					logf("run %s: persist context review pause failed: %v", run.RunID, err)
+					return false
+				}
+				logf("run %s: awaiting context review; choose task_only, reviewed_matrix, or cancel with `commandem approve --run %s --context <choice>`", run.RunID, run.RunID)
+				return true
+			}
+		}
 		if wt != nil {
 			_ = wt.Discard()
 		}
@@ -1034,6 +1061,34 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 	})
 	logf("run %s: auto-executed -> done (review the diff; push is yours)", run.RunID)
 	return true
+}
+
+func checkpointContextReviewWorktree(wt *worktree.Worktree, message string) (branch, stat string, err error) {
+	if wt == nil {
+		return "", "", nil
+	}
+	changed, err := wt.Commit(message)
+	if err != nil {
+		return "", "", fmt.Errorf("commit partial worktree %s: %w", wt.Dir, err)
+	}
+	if !changed {
+		committed, checkErr := wt.HasCommits()
+		if checkErr != nil {
+			return "", "", fmt.Errorf("inspect partial worktree %s: %w", wt.Dir, checkErr)
+		}
+		if !committed {
+			if err := wt.Discard(); err != nil {
+				return "", "", err
+			}
+			return "", "", nil
+		}
+	}
+	stat, _ = wt.Stat()
+	branch = wt.Branch
+	if err := wt.Remove(); err != nil {
+		return "", "", fmt.Errorf("remove checkpoint worktree %s: %w", wt.Dir, err)
+	}
+	return branch, stat, nil
 }
 
 // countQueued returns how many runs are still in Queued phase.

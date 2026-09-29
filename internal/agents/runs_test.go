@@ -140,6 +140,44 @@ func TestClaimForApprovalIsAtomic(t *testing.T) {
 	}
 }
 
+func TestResolveContextReviewIsAtomicAndRequiresExactReviewedRevision(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "agents.json")
+	s, _ := LoadStoreAt(path)
+	now := time.Date(2026, 9, 29, 6, 0, 0, 0, time.UTC)
+	put := func(id string) {
+		t.Helper()
+		if err := s.PutRun(&AgentRun{RunID: id, Project: "P", Phase: AwaitingContextReview,
+			ContextReview: &ContextReview{State: "awaiting", Reason: "bridge_evidence_changed", RequestedAt: now}, EnqueuedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	put("reviewed")
+	if _, err := s.ResolveContextReview("reviewed", ContextDecisionReviewedMatrix, "", now); err == nil {
+		t.Fatal("reviewed decision without revision was accepted")
+	}
+	resolved, err := s.ResolveContextReview("reviewed", ContextDecisionReviewedMatrix, "sha256:review", now)
+	if err != nil || resolved.Phase != AwaitingApproval || resolved.ContextReview.Decision != ContextDecisionReviewedMatrix ||
+		resolved.ContextReview.DecisionReviewRevision != "sha256:review" || resolved.PID != 0 {
+		t.Fatalf("reviewed resolution = %+v err=%v", resolved, err)
+	}
+	if _, err := s.ResolveContextReview("reviewed", ContextDecisionTaskOnly, "", now); !errors.Is(err, ErrNotAwaitingContextReview) {
+		t.Fatalf("second decision err=%v", err)
+	}
+
+	put("task-only")
+	resolved, err = s.ResolveContextReview("task-only", ContextDecisionTaskOnly, "ignored", now)
+	if err != nil || resolved.Phase != AwaitingApproval || resolved.ContextReview.Decision != ContextDecisionTaskOnly ||
+		resolved.ContextReview.DecisionReviewRevision != "" {
+		t.Fatalf("task-only resolution = %+v err=%v", resolved, err)
+	}
+
+	put("cancel")
+	resolved, err = s.ResolveContextReview("cancel", ContextDecisionCancel, "ignored", now)
+	if err != nil || resolved.Phase != Killed || resolved.Reason != "context_review_cancelled" || resolved.EndedAt.IsZero() {
+		t.Fatalf("cancel resolution = %+v err=%v", resolved, err)
+	}
+}
+
 func TestClaimQueuedBatchFIFOAndDistinctProjects(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agents.json")
 	s, _ := LoadStoreAt(path)
@@ -151,6 +189,8 @@ func TestClaimQueuedBatchFIFOAndDistinctProjects(t *testing.T) {
 		{RunID: "c1", Project: "C", Phase: Queued, EnqueuedAt: base.Add(3 * time.Second)},
 		{RunID: "d0", Project: "D", Phase: Executing, EnqueuedAt: base.Add(-time.Second)},
 		{RunID: "d1", Project: "D", Phase: Queued, EnqueuedAt: base.Add(-2 * time.Second)},
+		{RunID: "e0", Project: "E", Phase: AwaitingContextReview, ContextReview: &ContextReview{State: "awaiting"}, EnqueuedAt: base.Add(-time.Second)},
+		{RunID: "e1", Project: "E", Phase: Queued, EnqueuedAt: base.Add(-3 * time.Second)},
 	} {
 		if err := s.PutRun(run); err != nil {
 			t.Fatalf("seed run %d: %v", i, err)
@@ -179,6 +219,9 @@ func TestClaimQueuedBatchFIFOAndDistinctProjects(t *testing.T) {
 	if got := s.GetRun("d1"); got == nil || got.Phase != Queued {
 		t.Errorf("queued run for in-flight D phase = %v, want queued", got)
 	}
+	if got := s.GetRun("e1"); got == nil || got.Phase != Queued {
+		t.Errorf("queued run for context-paused E phase = %v, want queued", got)
+	}
 	claimed[0].Phase = AwaitingApproval
 	if err := s.PutRun(claimed[0]); err != nil {
 		t.Fatalf("finish first A run: %v", err)
@@ -205,7 +248,7 @@ func TestPutRunAllowsIdempotentTerminalAndForward(t *testing.T) {
 	id := NewRunID()
 
 	r := &AgentRun{RunID: id, Project: "P", Phase: Queued, EnqueuedAt: time.Now().UTC()}
-	for _, ph := range []Phase{Queued, Planning, AwaitingApproval, Executing, Done} {
+	for _, ph := range []Phase{Queued, Planning, AwaitingApproval, AwaitingContextReview, Executing, Done} {
 		r.Phase = ph
 		if err := s.PutRun(r); err != nil {
 			t.Fatalf("forward transition to %s: %v", ph, err)
@@ -464,7 +507,7 @@ func TestTerminalRunCap(t *testing.T) {
 	base := time.Now().UTC().Add(-time.Duration(maxTerminalRuns+60) * time.Minute)
 
 	// In-flight + actionable runs (must all survive, regardless of age).
-	for i, ph := range []Phase{Queued, Planning, AwaitingApproval, Executing} {
+	for i, ph := range []Phase{Queued, Planning, AwaitingApproval, AwaitingContextReview, Executing} {
 		if err := s.PutRun(&AgentRun{RunID: fmt.Sprintf("live-%d", i), Project: "p",
 			Phase: ph, EnqueuedAt: base}); err != nil {
 			t.Fatal(err)
@@ -491,8 +534,8 @@ func TestTerminalRunCap(t *testing.T) {
 	if term != maxTerminalRuns {
 		t.Errorf("terminal runs on disk = %d, want exactly %d", term, maxTerminalRuns)
 	}
-	if live != 4 {
-		t.Errorf("in-flight/actionable runs = %d, want all 4 kept", live)
+	if live != 5 {
+		t.Errorf("in-flight/actionable runs = %d, want all 5 kept", live)
 	}
 	// The dropped ones are the OLDEST: done-0..done-(over-1) gone, the rest kept.
 	if re.GetRun("done-0") != nil {

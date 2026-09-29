@@ -22,6 +22,9 @@ extension CommandemMonitor {
         case snooze
         case markRead = "mark-read"
         case reroute
+        case contextTaskOnly = "context-task-only"
+        case contextReviewed = "context-reviewed"
+        case contextCancel = "context-cancel"
 
         var title: String {
             switch self {
@@ -33,6 +36,9 @@ extension CommandemMonitor {
             case .snooze: return "Snooze"
             case .markRead: return "Mark read"
             case .reroute: return "Reroute"
+            case .contextTaskOnly: return "Continue task only"
+            case .contextReviewed: return "Transfer reviewed context"
+            case .contextCancel: return "Cancel run"
             }
         }
     }
@@ -125,6 +131,24 @@ extension CommandemMonitor {
                 // signal that merely says "reroute" is not enough authority to
                 // choose one, so no executable plan is fabricated here.
                 return nil
+            case .contextTaskOnly:
+                guard let runID else { return nil }
+                return ActionPlan(action: action, target: runID,
+                                  effect: .command(["approve", "--run", runID, "--context", "task_only"]),
+                                  destructive: false,
+                                  detail: "Continue on the declared fallback with the reviewed task and plan only. Provider session context is not transferred.")
+            case .contextReviewed:
+                guard let runID else { return nil }
+                return ActionPlan(action: action, target: runID,
+                                  effect: .command(["approve", "--run", runID, "--context", "reviewed_matrix"]),
+                                  destructive: false,
+                                  detail: "Transfer the exact reviewed Matrix bridge to the declared fallback, then continue.")
+            case .contextCancel:
+                guard let runID else { return nil }
+                return ActionPlan(action: action, target: runID,
+                                  effect: .command(["approve", "--run", runID, "--context", "cancel"]),
+                                  destructive: true,
+                                  detail: "Cancel this paused run without starting another provider request.")
             }
         }
     }

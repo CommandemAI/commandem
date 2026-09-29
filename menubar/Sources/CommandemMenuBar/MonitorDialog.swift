@@ -884,5 +884,8 @@ private func actionIcon(_ action: CommandemMonitor.ActionID) -> String {
     case .snooze: return "clock"
     case .markRead: return "checkmark.message"
     case .reroute: return "arrow.triangle.branch"
+    case .contextTaskOnly: return "doc.text"
+    case .contextReviewed: return "arrow.triangle.merge"
+    case .contextCancel: return "xmark.octagon"
     }
 }
