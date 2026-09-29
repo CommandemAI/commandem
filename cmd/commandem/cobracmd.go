@@ -557,7 +557,7 @@ func subcommands() []*cobra.Command {
 				fs.String("note", "", "A short context note attached to the handoff.")
 				fs.String("verify", "", "Gate applied after execution: this check must pass.")
 			}, cmdHandoff)),
-		leafCobra("transition [plan|preview|review|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review a Matrix bridge, or record delivered-bridge outcome feedback.",
+		leafCobra("transition [plan|preview|review|handback|feedback|feedback-status] [flags]", "Resolve a provider-neutral chat transition, review a Matrix bridge, offer a reviewed quota handback, or record delivered-bridge outcome feedback.",
 			func(fs *pflag.FlagSet) {
 				fs.String("request", "", "Read a versioned TransitionPlan request from this JSON file, or - for stdin.")
 				fs.String("from-project", "", "Source project identity.")
@@ -592,6 +592,7 @@ func subcommands() []*cobra.Command {
 				fs.StringSlice("select", nil, "With review: exact candidate id to include (repeatable).")
 				fs.Bool("start-clean", false, "With review: approve a fresh session with no Matrix payload.")
 				fs.String("arm-run", "", "With review: durably arm this exact prepared run for one reviewed quota relay.")
+				fs.String("run", "", "With handback: exact quota-relayed run to inspect after reset.")
 				fs.String("manifest-owner", "", "With feedback: run or session owner of the delivered context manifest.")
 				fs.Int("manifest-turn", 0, "With feedback: positive request turn containing the delivered Matrix bridge.")
 				fs.String("rating", "", "With feedback: useful, distracting, or stale. Dismissal is not a rating.")

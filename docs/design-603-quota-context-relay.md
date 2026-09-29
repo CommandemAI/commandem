@@ -357,6 +357,40 @@ The forward and return transitions form two directed Matrix handoff edges with
 separate manifests and outcomes. They are not collapsed into a bidirectional
 relationship.
 
+### Implemented reviewed handback offer (2026-09-29)
+
+`commandem transition handback --run <id>` now derives the reverse offer only
+from a sealed forward delivery and its exact delivered review. Elapsed wall
+time is insufficient: the original provider/Profile must also produce a fresh,
+identity-bound quota observation after the recorded reset, for the same quota
+window, with headroom under the frozen rule. `off` suppresses the offer, while
+both `offer` and the configured `auto` mode still stop for explicit review;
+there is no silent reverse request.
+
+The delivered fresh fallback session is the only reverse source. Its initial
+user request is excluded because it contains the original task and forward
+Matrix bridge the original provider already saw. The candidate set contains no
+neighbors and exposes only later visible fallback turns, bounded to the newest
+24 turns. Tool protocol, thinking, attachments, and the initial request never
+enter the preview. The full transcript revision and a separate unseen-work
+revision make later transcript edits stale at review time.
+
+The content-free offer is atomically persisted mode 0600 and binds the forward
+relay/manifest, post-reset signal revision, exact fallback session, original
+fresh destination, unseen-work boundary, and reverse transition/plan/preview
+revisions. Reopening the command after relaunch is idempotent for identical
+evidence; changed work gets a new binding, while a cancelled offer cannot be
+resurrected. The ordinary `transition review` path re-hashes the exact fallback
+transcript and reruns source/destination privacy before rendering the payload
+and prospective second manifest. A forward `delivery_uncertain` record is
+never eligible.
+
+This completes Task 5's offer contract. It proves that the owner can review a
+fresh reverse bridge containing only post-request fallback work; it does not
+claim that the reverse provider request was sent or accepted. That later
+explicit dispatch must reuse Task 4's write/uncertainty/seal boundary and
+produce its own delivery record before Commandem can claim completed handback.
+
 ## Durable schema
 
 Extend the existing `FailoverTransition` additively rather than add a parallel

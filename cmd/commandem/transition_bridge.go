@@ -28,6 +28,8 @@ import (
 
 const bridgeVisibleTurns = 24
 
+const handbackEvidencePrefix = "quota-handback:"
+
 type transitionPreviewResult struct {
 	SchemaVersion int                          `json:"schema_version"`
 	Plan          transitionplan.Plan          `json:"plan"`
@@ -276,7 +278,7 @@ func currentBridgeEvidence(plan transitionplan.Plan, preview transitionplan.Brid
 			}
 		}
 		current.Candidates[candidate.ID] = observed
-		text, textErr := bridgeVisibleText(entry)
+		text, textErr := bridgeVisibleTextForCandidate(entry, candidate)
 		if textErr != nil {
 			sources = append(sources, transitionplan.BridgeSource{Candidate: candidate})
 			continue
@@ -331,7 +333,7 @@ func buildTransitionPreview(plan transitionplan.Plan, acknowledged bool) (transi
 		if digestErr != nil || digest != entry.Digest || digest != candidate.Revision {
 			return plan, transitionplan.BridgePreview{}, fmt.Errorf("source changed after Matrix indexing: %s", candidate.Source.Session.MatrixNodeID)
 		}
-		text, textErr := bridgeVisibleText(entry)
+		text, textErr := bridgeVisibleTextForCandidate(entry, candidate)
 		if textErr != nil {
 			return plan, transitionplan.BridgePreview{}, errors.New("indexed Matrix source could not be parsed as a visible conversation")
 		}
@@ -556,6 +558,82 @@ func bridgeVisibleText(entry matrixIndexEntry) (string, error) {
 		lines = append(lines, turn.Role+": "+text)
 	}
 	return strings.Join(lines, "\n"), nil
+}
+
+func bridgeVisibleTextForCandidate(entry matrixIndexEntry, candidate transitionplan.Candidate) (string, error) {
+	if !strings.HasPrefix(candidate.EvidenceID, handbackEvidencePrefix) {
+		return bridgeVisibleText(entry)
+	}
+	forwardRelayID := strings.TrimPrefix(candidate.EvidenceID, handbackEvidencePrefix)
+	delivery, err := continuationrelay.ReadDelivery(forwardRelayID)
+	if err != nil || delivery.Route.DestinationSessionID != entry.Data.ID ||
+		delivery.Route.Destination.Provider != entry.Provider || delivery.Route.Destination.Account != entry.Account {
+		return "", errors.New("handback forward delivery evidence changed")
+	}
+	text, _, _, err := bridgeHandbackVisibleText(entry)
+	return text, err
+}
+
+// bridgeHandbackVisibleText excludes the fresh fallback session's initial
+// user request. That request contains the task and forward Matrix bridge the
+// original provider already knew; only later fallback work is eligible for
+// the reverse review.
+func bridgeHandbackVisibleText(entry matrixIndexEntry) (string, int, string, error) {
+	var turns []sessiongraph.ConvTurn
+	switch entry.Provider {
+	case "claude":
+		values, err := claude.VisibleTranscript(entry.Path, 0)
+		if err != nil {
+			return "", 0, "", err
+		}
+		for _, turn := range values {
+			turns = append(turns, sessiongraph.ConvTurn{Role: turn.Role, Text: turn.Text, TS: turn.TS, Model: turn.Model})
+		}
+	case "codex":
+		conversation, ok := codex.ReadConversation(entry.Path)
+		if !ok {
+			return "", 0, "", errors.New("Codex transcript has no visible conversation")
+		}
+		turns = conversation.Turns
+	case "gemini":
+		conversation, ok := gemini.ReadConversation(entry.Path)
+		if !ok {
+			return "", 0, "", errors.New("Gemini transcript has no visible conversation")
+		}
+		turns = conversation.Turns
+	default:
+		return "", 0, "", errors.New("unsupported Matrix transcript provider")
+	}
+	boundary := -1
+	for i, turn := range turns {
+		if turn.Role == "user" && strings.TrimSpace(turn.Text) != "" {
+			boundary = i
+			break
+		}
+	}
+	if boundary < 0 {
+		return "", 0, "", errors.New("fallback initial request boundary is unavailable")
+	}
+	turns = turns[boundary+1:]
+	if len(turns) > bridgeVisibleTurns {
+		turns = turns[len(turns)-bridgeVisibleTurns:]
+	}
+	var lines []string
+	for _, turn := range turns {
+		if turn.Role != "user" && turn.Role != "assistant" {
+			continue
+		}
+		value := strings.TrimSpace(turn.Text)
+		if value != "" {
+			lines = append(lines, turn.Role+": "+value)
+		}
+	}
+	if len(lines) == 0 {
+		return "", 0, "", errors.New("fallback session has no work after its initial request")
+	}
+	text := strings.Join(lines, "\n")
+	sum := sha256.Sum256([]byte(text))
+	return text, len(lines), "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 func bridgePrivacyProof(plan transitionplan.Plan, source transitionplan.Identity, workingDir, prompt string, acknowledged bool) (transitionplan.BridgePrivacyProof, error) {

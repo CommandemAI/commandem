@@ -127,7 +127,7 @@ Agent runtime:
   skills                 List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.
   suggest                Suggest your next chat message from a project's own tracked conversations (retrieval; --generate for a local model; --reply for smart-replies to the agent's last message).
   tell                   Post a note to another project on the message board (pull-based; never triggers a run).
-  transition             Resolve a provider-neutral chat transition, review a Matrix bridge, or record delivered-bridge outcome feedback.
+  transition             Resolve a provider-neutral chat transition, review a Matrix bridge, offer a reviewed quota handback, or record delivered-bridge outcome feedback.
 
 Registry & hygiene:
   add                    Add a project to polaris's central registry from its commandem.toml.

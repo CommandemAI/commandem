@@ -9497,6 +9497,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "After reset, offer a fresh reviewed handback bridge carrying only fallback work the original provider has not seen"
+    done = true
 
   [[mission.task]]
     title = "Verify same-provider Profile, Claude-to-Codex, Codex-to-Codex, privacy refusal, stale source, relaunch, and no-silent-transfer cases"
@@ -9544,6 +9545,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 4 complete for unattended runner and approved-run fallback paths. Trigger/evidence: the reviewed payload already reached the fallback TurnFunc, but the only acceptance signal was its eventual native session; a child process could start with the exact request and fail before returning that session, leaving the review silently retryable and risking duplicate context. Mechanism/change: a context-scoped, idempotent provider hook now fires immediately after successful CLI Start. The failover persists delivery_uncertain before Start, stamps the exact review revision and request_written_at after Start, restores reviewed only for a known pre-start failure, and requires both write proof and a fresh destination session before SealDelivery promotes the manifest and spends the review. EOF/cancellation/missing-session or evidence-write failure after Start remains delivery_uncertain, parks for explicit review, and never retries silently. Replay and Monitor expose only content-free route/revision/time evidence; the payload stays in the private 0600 review record. Verification: focused pre-write/post-write/session/relaunch/provider-hook tests, full Go/e2e, go vet, native and linux/amd64 builds, and focused race tests pass. Confidence: high for Commandem-to-provider-child write proof and native-session acceptance. The CLI-start signal is not a remote TCP acknowledgement, so post-write/pre-session outcomes remain explicitly unknown by design. Task 5 still owns reviewed reverse handback."
     at = "2026-09-29T06:01:51Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 5 reviewed handback offer complete. Trigger/evidence: a forward reviewed relay could return a fresh fallback session, but elapsed reset time alone did not prove the original Profile was usable, and replaying the fallback transcript would resend the initial task plus forward bridge the original provider already knew. Mechanism/change: transition handback --run now requires the sealed forward delivery, immutable delivered review, unfinished work at a stable boundary, the same frozen limit-rule revision, a fresh exact-Profile post-reset signal for the same window with headroom, a current Matrix index, and unchanged privacy/source evidence. It builds a fresh reverse Matrix review from only the fallback session turns after its initial user request, with no neighbors; persists a content-free 0600 offer binding forward manifest/reset signal/fallback session/unseen-work and reverse plan/preview revisions; and never starts a provider. Forward delivery_uncertain, completed work, active turns, stale transcripts, changed routes/rules/privacy, missing reset evidence, and empty post-request work fail closed. Verification: full go test ./..., full go test -race ./..., vet, native and linux/amd64 builds, golden help, exact filter/privacy/store tests, and diff checks pass. Confidence: high for the relaunch-safe review offer and exclusion boundary. Reverse provider send/acceptance is not claimed; it must later reuse Task 4s explicit write/uncertainty/seal contract, while Task 6 still owns the cross-provider end-to-end matrix."
+    at = "2026-09-29T06:20:24Z"
 
 [[mission]]
   id = "m-b2bdfd4c"
