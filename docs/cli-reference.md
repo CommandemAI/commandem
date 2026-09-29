@@ -1303,6 +1303,7 @@ Resolve a provider-neutral chat transition, review a Matrix bridge, or record de
 | flag | meaning |
 |---|---|
 | `--acknowledge-privacy` | Record explicit acknowledgement when the authoritative privacy preflight requires it. |
+| `--arm-run` | With review: durably arm this exact prepared run for one reviewed quota relay. |
 | `--candidate` | With feedback: optionally rate one exact delivered Matrix candidate instead of the whole bridge. |
 | `--fresh-policy` | Saved owner-change behavior: offer|matrix_bridge|start_clean. |
 | `--from-account` | Source provider Profile (empty = default). |
