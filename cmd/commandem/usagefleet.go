@@ -27,6 +27,7 @@ type fleetUsageRow struct {
 	Account    string   `json:"account,omitempty"`
 	Kind       string   `json:"kind"`
 	Window     string   `json:"window"`
+	Evidence   string   `json:"evidence,omitempty"`
 	UsedPct    *float64 `json:"used_pct"`
 	AmountUSD  *float64 `json:"amount_usd"`
 	ResetsAt   string   `json:"resets_at,omitempty"`
@@ -35,6 +36,16 @@ type fleetUsageRow struct {
 	Source     string   `json:"source"`
 	ConsoleURL string   `json:"console_url,omitempty"`
 }
+
+const (
+	fleetEvidenceReported      = "reported"
+	fleetEvidenceObserved      = "observed"
+	fleetEvidenceEstimated     = "estimated"
+	fleetEvidenceUnreported    = "unreported"
+	fleetEvidenceUnavailable   = "unavailable"
+	fleetEvidenceNotApplicable = "not_applicable"
+)
+
 type fleetClaudeAccount struct {
 	Name    string
 	Usage   *claudeRealUsage
@@ -106,7 +117,7 @@ func foldCodexAccountUsage(account fleetCodexAccount, now time.Time) []fleetUsag
 		if source == "" {
 			source = "quota unavailable; check Codex sign-in"
 		}
-		return []fleetUsageRow{{Provider: "codex", Account: account.Name, Kind: "subscription", Window: "plan", Source: source}}
+		return []fleetUsageRow{{Provider: "codex", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnavailable, Source: source}}
 	}
 	if account.Report == nil {
 		return unknown(account.Source)
@@ -129,6 +140,7 @@ func foldCodexAccountUsage(account fleetCodexAccount, now time.Time) []fleetUsag
 		r := fleetUsageRow{
 			Provider: "codex", Account: account.Name, Kind: "subscription",
 			Window: codexWindowLabel(window), AsOf: fleetStamp(report.CheckedAt),
+			Evidence:  fleetEvidenceReported,
 			Freshness: fleetAge(now, report.CheckedAt),
 			Source:    "read-only Codex account quota RPC; no model turn",
 		}
@@ -139,6 +151,7 @@ func foldCodexAccountUsage(account fleetCodexAccount, now time.Time) []fleetUsag
 			r.ResetsAt = fleetStamp(reset)
 			if !reset.After(now) {
 				r.UsedPct = nil
+				r.Evidence = fleetEvidenceUnavailable
 				r.Source += "; reported window has reset, awaiting a fresh snapshot"
 			}
 		}
@@ -158,7 +171,7 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 	}
 	for _, account := range claudeAccounts {
 		for _, window := range []string{"5h", "7d"} {
-			r := fleetUsageRow{Provider: "claude", Account: account.Name, Kind: "subscription", Window: window, Source: "account usage cache; no current window captured"}
+			r := fleetUsageRow{Provider: "claude", Account: account.Name, Kind: "subscription", Window: window, Evidence: fleetEvidenceUnreported, Source: "account usage cache; no current window captured"}
 			if account.Usage == nil {
 				rows = append(rows, r)
 				continue
@@ -172,10 +185,14 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 			if w != nil && (w.ResetsAt == 0 || w.ResetsAt > in.Now.Unix()) {
 				pct := w.UsedPercentage
 				r.UsedPct = &pct
+				r.Evidence = fleetEvidenceReported
 				r.Source = "account usage cache; live per-turn capture, not a new probe"
 				if w.ResetsAt > 0 {
 					r.ResetsAt = fleetStamp(time.Unix(w.ResetsAt, 0))
 				}
+			} else if w != nil {
+				r.Evidence = fleetEvidenceUnavailable
+				r.Source = "account usage cache; reported window has reset, awaiting a fresh capture"
 			}
 			rows = append(rows, r)
 		}
@@ -218,7 +235,7 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 		geminiAccounts = []fleetGeminiAccount{{Name: agentaccount.DefaultName, Source: "authentication not validated"}}
 	}
 	for _, account := range geminiAccounts {
-		g := fleetUsageRow{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Source: account.Source + "; quota percentage and reset are not reported by Gemini CLI"}
+		g := fleetUsageRow{Provider: "gemini", Account: account.Name, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: account.Source + "; quota percentage and reset are not reported by Gemini CLI"}
 		if len(geminiAccounts) == 1 {
 			g.AsOf, g.Freshness = fleetStamp(in.GeminiObserved), fleetAge(in.Now, in.GeminiObserved)
 			if in.ReceiptsError {
@@ -229,54 +246,66 @@ func foldFleetUsage(in fleetUsageInputs) []fleetUsageRow {
 			if in.GeminiExhausted && !in.GeminiObserved.IsZero() {
 				pct := 100.0
 				g.UsedPct = &pct
+				g.Evidence = fleetEvidenceObserved
 				g.Source += "; observed 429 exhaustion (may be transient; no daily limit or reset reported)"
 			}
 		}
 		rows = append(rows, g)
 	}
 	if len(geminiAccounts) > 1 {
-		g := fleetUsageRow{Provider: "gemini", Kind: "activity", Window: "daily", AsOf: fleetStamp(in.GeminiObserved), Freshness: fleetAge(in.Now, in.GeminiObserved), Source: fmt.Sprintf("%d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
+		g := fleetUsageRow{Provider: "gemini", Kind: "activity", Window: "daily", Evidence: fleetEvidenceUnreported, AsOf: fleetStamp(in.GeminiObserved), Freshness: fleetAge(in.Now, in.GeminiObserved), Source: fmt.Sprintf("%d requests across configured profiles (ours, receipt turns today); account attribution unavailable", requests)}
 		if in.ReceiptsError {
 			g.Source = "receipts unavailable; aggregate request count unknown"
 		}
 		if in.GeminiExhausted && !in.GeminiObserved.IsZero() {
 			pct := 100.0
 			g.UsedPct = &pct
+			g.Evidence = fleetEvidenceObserved
 			g.Source += "; observed 429 exhaustion; account attribution unavailable"
 		}
 		rows = append(rows, g)
 	}
+	// These providers have no trustworthy subscription-quota feed. Keep them
+	// visible so absence cannot be mistaken for an unsupported provider or a
+	// zero balance. Local capacity is operator-controlled rather than a
+	// subscription meter; Antigravity simply does not report quota today.
+	rows = append(rows,
+		fleetUsageRow{Provider: "local", Account: agentaccount.DefaultName, Kind: "capacity", Window: "self-hosted", Evidence: fleetEvidenceNotApplicable, Source: "local models have no subscription quota; capacity is controlled by the configured model server"},
+		fleetUsageRow{Provider: "antigravity", Account: agentaccount.DefaultName, Kind: "subscription", Window: "plan", Evidence: fleetEvidenceUnreported, Source: "Antigravity CLI does not expose a subscription-quota feed to Commandem"},
+	)
 	// The transcript-derived figure is what the SUBSCRIPTION activity would
 	// cost at list price. On a Max plan it is not a bill, so it is its own
 	// row, never presented as API spend (the 2026-09-18 audit found it
 	// labeled "anthropic api $2480 spent").
 	if in.TokenCost != nil {
-		rows = append(rows, fleetUsageRow{Provider: "claude", Kind: "estimate", Window: "7d", AmountUSD: in.TokenCost, AsOf: fleetStamp(in.TokenCostAt), Freshness: fleetAge(in.Now, in.TokenCostAt), Source: "list-price value of the last 7 days of claude transcripts (commandem tokens); NOT a bill on a subscription plan; cached up to 30 min"})
+		rows = append(rows, fleetUsageRow{Provider: "claude", Kind: "estimate", Window: "7d", Evidence: fleetEvidenceEstimated, AmountUSD: in.TokenCost, AsOf: fleetStamp(in.TokenCostAt), Freshness: fleetAge(in.Now, in.TokenCostAt), Source: "list-price value of the last 7 days of claude transcripts (commandem tokens); NOT a bill on a subscription plan; cached up to 30 min"})
 	}
 	// API rows only where an API key is configured: on a subscription-only
 	// machine an empty "anthropic api" row is noise, not honesty.
 	if in.AnthropicAPIKey {
-		r := fleetUsageRow{Provider: "anthropic", Kind: "api", Window: "7d", AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours, receipt-metered); no balance endpoint", ConsoleURL: "https://console.anthropic.com/settings/billing"}
+		r := fleetUsageRow{Provider: "anthropic", Kind: "api", Window: "7d", Evidence: fleetEvidenceUnreported, AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours, receipt-metered); no balance endpoint", ConsoleURL: "https://console.anthropic.com/settings/billing"}
 		if observed["anthropic"] {
 			amount := spend["anthropic"]
 			r.AmountUSD = &amount
+			r.Evidence = fleetEvidenceReported
 		} else {
 			r.Source += "; no metered cost in the last 7 days"
 		}
 		rows = append(rows, r)
 	}
 	if in.OpenAIAPIKey {
-		r := fleetUsageRow{Provider: "openai", Kind: "api", Window: "7d", AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours, receipt-metered); no balance endpoint", ConsoleURL: "https://platform.openai.com/usage"}
+		r := fleetUsageRow{Provider: "openai", Kind: "api", Window: "7d", Evidence: fleetEvidenceUnreported, AsOf: fleetStamp(in.ReceiptsWritten), Freshness: fleetAge(in.Now, in.ReceiptsWritten), Source: "spent (ours, receipt-metered); no balance endpoint", ConsoleURL: "https://platform.openai.com/usage"}
 		if observed["openai"] {
 			amount := spend["openai"]
 			r.AmountUSD = &amount
+			r.Evidence = fleetEvidenceReported
 		} else {
 			r.Source += "; no metered cost in the last 7 days"
 		}
 		rows = append(rows, r)
 	}
 	if in.AWSConfigured {
-		rows = append(rows, fleetUsageRow{Provider: "aws bedrock", Kind: "credits", Window: "billing", Source: "Cost Explorer lags ~24h; credits: Billing > Credits", ConsoleURL: "https://console.aws.amazon.com/billing/home#/credits"})
+		rows = append(rows, fleetUsageRow{Provider: "aws bedrock", Kind: "credits", Window: "billing", Evidence: fleetEvidenceUnavailable, Source: "Cost Explorer lags ~24h; credits: Billing > Credits", ConsoleURL: "https://console.aws.amazon.com/billing/home#/credits"})
 	}
 	return rows
 }
@@ -445,7 +474,10 @@ func printFleetUsage(rep fleetUsageReport, now time.Time) {
 		fmt.Printf("role=%s 7d $%.2f (reported receipts)\n", r.Role, r.CostUSD)
 	}
 	for _, r := range rep.Rows {
-		value := "unknown"
+		value := strings.ReplaceAll(r.Evidence, "_", " ")
+		if value == "" {
+			value = "unknown"
+		}
 		if r.UsedPct != nil {
 			n := min(10, max(0, int(*r.UsedPct/10)))
 			value = fmt.Sprintf("[%s%s] %.0f%%", strings.Repeat("#", n), strings.Repeat("-", 10-n), *r.UsedPct)
