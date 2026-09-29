@@ -1,4 +1,5 @@
 import XCTest
+import SwiftUI
 @testable import CommandemMenuBar
 
 /// Board-card formatting contracts. A card is ~200pt wide, so every chip on it
@@ -14,8 +15,8 @@ final class RoadmapBoardCardTests: XCTestCase {
           "schema_version": 1,
           "generated_at": "2026-09-21T12:00:00Z",
           "week": "2026-W39",
-          "missions": [{"project":"Commandem","working_dir":"/tmp/c","id":"m-12abcdef","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7,"priority":1,"estimate":"M","planned_start":"2026-09-25","planned_end":"2026-10-02","depends_on":["Core@m-12345678"],"dependency_issues":["missing dependency: Core@m-12345678"]}],
-          "campaigns": [{"project":"Commandem","working_dir":"/tmp/c","index":1,"title":"Ship","status":"now"}],
+          "missions": [{"project":"Commandem","working_dir":"/tmp/c","id":"m-12abcdef","index":521,"title":"Plan","status":"now","tasks_done":1,"tasks_total":7,"priority":1,"estimate":"M","planned_start":"2026-09-25","planned_end":"2026-10-02","depends_on":["Core@m-12345678"],"dependency_issues":["missing dependency: Core@m-12345678"],"local_comment_count":4}],
+          "campaigns": [{"project":"Commandem","working_dir":"/tmp/c","id":"c-12abcdef","index":1,"title":"Ship","status":"now","local_comment_count":2}],
           "committed": [{"ref":"Commandem#521","project":"Commandem","mission":521,"title":"Plan","status":"now"}],
           "needs_you": [{"kind":"approval","project":"Commandem"}],
           "usage": {"schema_version":1,"rows":[{"provider":"codex","account":"work","kind":"subscription","window":"5h","used_pct":86,"amount_usd":null,"resets_at":"2026-09-25T18:00:00Z","freshness":12,"source":"quota RPC"}]},
@@ -33,7 +34,10 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(got.missions.first?.plannedEnd, "2026-10-02")
         XCTAssertEqual(got.missions.first?.dependsOn, ["Core@m-12345678"])
         XCTAssertEqual(got.missions.first?.dependencyIssues, ["missing dependency: Core@m-12345678"])
+        XCTAssertEqual(got.missions.first?.localCommentCount, 4)
         XCTAssertEqual(got.campaigns.first?.title, "Ship")
+        XCTAssertEqual(got.campaigns.first?.campaignID, "c-12abcdef")
+        XCTAssertEqual(got.campaigns.first?.localCommentCount, 2)
         XCTAssertEqual(got.committed.first?.ref, "Commandem#521")
         XCTAssertEqual(got.needsYouCount, 1)
         XCTAssertEqual(got.capacity.first?.id, "codex:work:subscription:5h")
@@ -43,6 +47,57 @@ final class RoadmapBoardCardTests: XCTestCase {
         XCTAssertEqual(got.resourceCapacity.first?.usedPct, 91)
         XCTAssertEqual(got.sourceMS["roadmaps"], 12)
         XCTAssertEqual(got.sourceErrors["inbox"], "offline")
+    }
+
+    func testCommentTargetsRouteProjectCampaignAndMissionToStableLocalThreads() throws {
+        let mission = CommandemRoadmapBoard.Mission(
+            project: "Commandem", workingDir: "/tmp/c", missionID: "m-12abcdef",
+            index: 521, title: "Plan", status: "now", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil)
+        let campaign = CommandemRoadmapBoard.Campaign(
+            project: "Commandem", workingDir: "/tmp/c", campaignID: "c-12abcdef",
+            index: 1, title: "Ship", status: "now", why: nil, due: nil,
+            missionsDone: nil, missionsTotal: nil)
+        let campaignHit = try XCTUnwrap(CommandemRoadmapBoard.search(
+            cards: [mission], campaigns: [campaign], query: "Ship").first)
+
+        XCTAssertEqual(LocalCommentTarget.project("Commandem").targetArguments, [])
+        XCTAssertEqual(try XCTUnwrap(LocalCommentTarget.mission(mission)).targetArguments,
+                       ["--mission-id", "m-12abcdef"])
+        XCTAssertEqual(try XCTUnwrap(LocalCommentTarget.campaign(campaign)).targetArguments,
+                       ["--campaign-id", "c-12abcdef"])
+        XCTAssertEqual(try XCTUnwrap(LocalCommentTarget.searchHit(campaignHit)).targetArguments,
+                       ["--campaign-id", "c-12abcdef"])
+    }
+
+    func testCommentCountLoadsIncludeCampaignOnlyProjects() {
+        let mission = CommandemRoadmapBoard.Mission(
+            project: "Alpha", workingDir: "/tmp/Alpha", missionID: "m-11111111",
+            index: 1, title: "Mission", status: "now", note: nil, issue: nil,
+            tasksDone: nil, tasksTotal: nil, due: nil)
+        let campaign = CommandemRoadmapBoard.Campaign(
+            project: "CampaignOnly", workingDir: "/tmp/CampaignOnly",
+            campaignID: "c-22222222", index: 1, title: "Campaign", status: "next",
+            why: nil, due: nil, missionsDone: 0, missionsTotal: 0)
+
+        XCTAssertEqual(
+            CommandemRoadmapBoard.commentProjects(missions: [mission], campaigns: [campaign]),
+            Set(["Alpha", "CampaignOnly"]))
+    }
+
+    func testHomeRowEqualityIncludesVisibleCommentCount() {
+        let base = HomeRoadmapSummaryRow(
+            title: "Plan", project: "Commandem", missionID: "m-12abcdef", index: 521,
+            accent: .orange, commentCount: 2, onBoard: {}, onComment: {})
+        let same = HomeRoadmapSummaryRow(
+            title: "Plan", project: "Commandem", missionID: "m-12abcdef", index: 521,
+            accent: .orange, commentCount: 2, onBoard: {}, onComment: {})
+        let changed = HomeRoadmapSummaryRow(
+            title: "Plan", project: "Commandem", missionID: "m-12abcdef", index: 521,
+            accent: .orange, commentCount: 3, onBoard: {}, onComment: {})
+
+        XCTAssertEqual(base, same)
+        XCTAssertNotEqual(base, changed)
     }
 
     func testOptimisticStatusProjectionChangesOnlyTheExactMission() {

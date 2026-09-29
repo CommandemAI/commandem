@@ -119,22 +119,27 @@ type MissionCard struct {
 	// `roadmap <p> --json`.
 	LastComment   string `json:"last_comment,omitempty"`
 	LastCommentAt string `json:"last_comment_at,omitempty"`
+	// LocalCommentCount is the content-free native-thread projection used by
+	// Home. It is annotated at the CLI boundary from the collaboration store,
+	// not read from or persisted into a project roadmap.
+	LocalCommentCount int `json:"local_comment_count,omitempty"`
 }
 
 // CampaignCard is the searchable cross-project identity of one campaign.
 // It is additive to the board wire contract: older clients keep reading cards,
 // while newer clients can jump directly to a project's C<n> detail.
 type CampaignCard struct {
-	Project       string `json:"project"`
-	WorkingDir    string `json:"working_dir"`
-	ID            string `json:"id,omitempty"`
-	Index         int    `json:"index"`
-	Title         string `json:"title"`
-	Status        string `json:"status"`
-	Why           string `json:"why,omitempty"`
-	Due           string `json:"due,omitempty"`
-	MissionsDone  int    `json:"missions_done,omitempty"`
-	MissionsTotal int    `json:"missions_total,omitempty"`
+	Project           string `json:"project"`
+	WorkingDir        string `json:"working_dir"`
+	ID                string `json:"id,omitempty"`
+	Index             int    `json:"index"`
+	Title             string `json:"title"`
+	Status            string `json:"status"`
+	Why               string `json:"why,omitempty"`
+	Due               string `json:"due,omitempty"`
+	MissionsDone      int    `json:"missions_done,omitempty"`
+	MissionsTotal     int    `json:"missions_total,omitempty"`
+	LocalCommentCount int    `json:"local_comment_count,omitempty"`
 }
 
 // BoardData returns the missions and campaigns across every registered project
