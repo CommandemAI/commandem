@@ -56,6 +56,7 @@ final class SnapshotTests: XCTestCase {
         // individually (see the comment in Snapshot.swift).
         let expected = [
             "00d-thinking-updates.png",
+            "00g-collaboration-adapters.png",
             "01-overview.png",
             "03-detail.png",
             "04-command-palette.png",

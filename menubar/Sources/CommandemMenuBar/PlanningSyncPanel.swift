@@ -41,6 +41,7 @@ final class PlanningSyncPanelModel: ObservableObject {
 /// shared contract; providers never branch the view or acquire UI-only rules.
 struct PlanningSyncPanel: View {
     @StateObject private var model: PlanningSyncPanelModel
+    @State private var showingCollaborationAdapters = false
 
     init(commandemPath: String) {
         _model = StateObject(wrappedValue: PlanningSyncPanelModel(commandemPath: commandemPath))
@@ -66,6 +67,9 @@ struct PlanningSyncPanel: View {
         }
         .frame(minWidth: 660, minHeight: 560)
         .task { if model.snapshot == nil { await model.load() } }
+        .sheet(isPresented: $showingCollaborationAdapters) {
+            CollaborationAdaptersPanel(commandemPath: model.commandemPath)
+        }
     }
 
     private func syncContent(_ snapshot: PlanningSyncSnapshot) -> some View {
@@ -80,6 +84,12 @@ struct PlanningSyncPanel: View {
                     .background(summary.state == .attention ? Color.orange.opacity(0.18) : Color.accentColor.opacity(0.14),
                                 in: Capsule())
                 Spacer()
+                Button("Adapters", systemImage: "externaldrive.connected.to.line.below") {
+                    showingCollaborationAdapters = true
+                }
+                .buttonStyle(.borderless)
+                .disabled(model.commandemPath.isEmpty)
+                .help("View the read-only Notes and Comments adapter catalog")
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }
                     .buttonStyle(.borderless)
                     .disabled(model.commandemPath.isEmpty)

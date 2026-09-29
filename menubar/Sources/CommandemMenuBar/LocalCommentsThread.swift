@@ -483,12 +483,15 @@ struct LocalCommentButton: View {
 struct LocalCommentThreadSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: LocalCommentThreadModel
+    @State private var showingCollaborationAdapters = false
+    private let collaborationCommandemPath: String
 
     init(target: LocalCommentTarget, commandemPath: String?,
          preview: LocalCommentThreadView? = nil,
          destinationPreview: CommentDestinationResolution? = nil,
          plansPreview: [CommentDestinationPlan] = [],
          onCountChange: @escaping (Int) -> Void = { _ in }) {
+        collaborationCommandemPath = commandemPath ?? ""
         _model = StateObject(wrappedValue: LocalCommentThreadModel(
             target: target, commandemPath: commandemPath, preview: preview,
             destinationPreview: destinationPreview, plansPreview: plansPreview,
@@ -586,6 +589,12 @@ struct LocalCommentThreadSheet: View {
                             }
                         }
                         .menuStyle(.borderlessButton)
+                        Button("Adapters", systemImage: "externaldrive.connected.to.line.below") {
+                            showingCollaborationAdapters = true
+                        }
+                        .buttonStyle(.borderless)
+                        .disabled(collaborationCommandemPath.isEmpty)
+                        .help("View available Notes and Comments adapters")
                         Spacer()
                         Text(model.destinationStatus ?? model.destinationResolution.sourceLabel)
                             .font(.caption2).foregroundStyle(.tertiary)
@@ -617,6 +626,9 @@ struct LocalCommentThreadSheet: View {
             CommentDestinationReviewSheet(review: review) {
                 model.dismissDestinationReview()
             }
+        }
+        .sheet(isPresented: $showingCollaborationAdapters) {
+            CollaborationAdaptersPanel(commandemPath: collaborationCommandemPath)
         }
     }
 

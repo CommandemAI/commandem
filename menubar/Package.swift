@@ -24,6 +24,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .library(name: "PlanningSyncContract", targets: ["PlanningSyncContract"]),
+        .library(name: "CollaborationSyncContract", targets: ["CollaborationSyncContract"]),
     ],
     dependencies: [
         // The shared stale-build watcher (detection + user-chosen relaunch), now its own repo so
@@ -44,10 +45,15 @@ let package = Package(
             name: "PlanningSyncContract",
             path: "Sources/PlanningSyncContract"
         ),
+        .target(
+            name: "CollaborationSyncContract",
+            path: "Sources/CollaborationSyncContract"
+        ),
         .executableTarget(
             name: "CommandemMenuBar",
             dependencies: [
                 "PlanningSyncContract",
+                "CollaborationSyncContract",
                 .product(name: "AppRelaunch", package: "AppRelaunch"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
@@ -85,7 +91,7 @@ let package = Package(
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
-            dependencies: ["CommandemMenuBar", "PlanningSyncContract"],
+            dependencies: ["CommandemMenuBar", "PlanningSyncContract", "CollaborationSyncContract"],
             path: "Tests/CommandemMenuBarTests"
         )
     ]

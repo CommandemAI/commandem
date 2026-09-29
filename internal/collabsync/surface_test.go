@@ -26,6 +26,9 @@ func TestCollaborationContractSnapshotIsProviderNeutralAndArrayStable(t *testing
 			t.Fatalf("%s must be a JSON array: %s", name, raw)
 		}
 	}
+	if !snapshot.Privacy.ContentFree || !snapshot.Privacy.LocalOnlyDefault || !snapshot.Privacy.IncognitoNoPersistNoSync || !snapshot.Privacy.OutboundReviewRequired {
+		t.Fatalf("privacy posture must be explicit and fail closed: %+v", snapshot.Privacy)
+	}
 	adapters := map[string]AdapterRecord{}
 	for _, adapter := range snapshot.Adapters {
 		adapters[adapter.ID] = adapter
@@ -34,6 +37,14 @@ func TestCollaborationContractSnapshotIsProviderNeutralAndArrayStable(t *testing
 	fake := adapters["adversarial_fake"]
 	if local.Status != AdapterReference || local.Network || local.TestOnly || local.Credential != "none" || fake.Status != AdapterTestOnly || fake.Network || !fake.TestOnly {
 		t.Fatalf("adapter inventory local=%+v fake=%+v", local, fake)
+	}
+	if len(snapshot.Open) != 2 || snapshot.Open[0].Name != "product_write_actions" || snapshot.Open[1].Name != "live_provider_round_trip" {
+		t.Fatalf("open gaps must name the read-only product boundary and live-provider evidence: %+v", snapshot.Open)
+	}
+	for _, gap := range snapshot.Open {
+		if gap.Name == "swift_contract" {
+			t.Fatalf("the shipped Swift decoder/product consumer cannot remain an open gap: %+v", snapshot.Open)
+		}
 	}
 }
 

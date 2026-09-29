@@ -16,8 +16,8 @@ Status: implementation underway; the native taxonomy, provider-neutral
 contract, native store, durable shared operations runtime, outbound
 privacy/receipt gate, deterministic adapter conformance, product destination
 review/defaults, Local Markdown reference adapter, and provider-neutral CLI
-read contract are implemented; the Swift contract and external adapters remain
-open
+read contract plus read-only Swift product catalog are implemented; external
+adapters remain open
 
 ## Trigger and evidence
 
@@ -418,8 +418,46 @@ absence, and hostile account/symlink refusal. Contract tests pin non-null JSON
 arrays, capability honesty, content-free projections, test-only labeling, and
 zero-write empty inspection. This is deterministic local evidence only.
 Filesystem watching, immutable file revision history, collaborator ACLs,
-Swift decoding, product destination UI, legacy-user migration, and any live
-network provider remain open; Task 8 is therefore not marked complete.
+product write actions, legacy-user migration, and any live network provider
+remain open; Task 8 is therefore not marked complete.
+
+### Swift read-only adapter catalog (Mission 609 Task 8 partial)
+
+Trigger and evidence: the schema-v1 collaboration surface named the Local
+Markdown reference adapter and its limits, but desktop Planning and Comments
+could not decode or present it. The existing comment destination review could
+only say that no compatible tracker existed, while the Planning inspector knew
+nothing about Notes/Comments adapters. Rendering the adversarial fake alongside
+real choices or treating a command failure as an empty catalog would create
+false product state.
+
+Mechanism and change: a standalone `CollaborationSyncContract` target now
+decodes the CLI envelope, requires every provider-neutral availability surface,
+checks unique adapter identity and exact provider/evidence binding, and fails
+closed on future schemas, null runtime arrays, missing actions, or dishonest
+capabilities. The payload carries explicit content-free, local-only-default,
+Incognito-no-persist/no-sync, and outbound-review-required posture rather than
+leaving product copy to infer it. `CollaborationAdaptersPanel` invokes only
+`sync collaboration --json`, filters every `test_only` record, and presents
+Local Markdown's network, credential, Note/Comment, private-resource,
+conformance, and limitation claims directly from that payload. Planning Sync
+and the local Comments composer open the same panel. Load or decode failures
+clear prior data and render
+Unavailable; the panel has no binding, provider-write, or watcher action. The
+CLI open-gap contract retires `swift_contract` and now explicitly names
+`product_write_actions`, keeping that missing behavior authoritative.
+
+Effect and confidence: the deterministic fixture and semantic snapshot prove
+that Local Markdown appears as Reference, on this Mac, without credentials,
+with private-resource evidence and all three current limitations; the fake is
+absent and the two CLI-owned gaps remain visible. Four focused Swift tests prove
+schema refusal, catalog integrity, filtering, presentation, and unavailable-on-
+failure behavior. The snapshot XCTest and post-rebase full deterministic
+snapshot harness passed; the inspected 760 by 760 PNG was nonblank (86,114
+bytes), unclipped, and showed the read-only/disabled-refresh state. Focused Go
+contract tests and their race-enabled rerun passed. Confidence is high for
+read-only desktop consumption only. Binding setup, write requests, filesystem
+watching, live providers, and relaunch field evidence remain open.
 
 ### Conflicts
 

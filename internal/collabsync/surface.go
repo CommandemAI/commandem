@@ -51,6 +51,16 @@ type AdapterRecord struct {
 	Limitations  []string      `json:"limitations"`
 }
 
+// SurfacePrivacy keeps product privacy copy bound to the same authoritative
+// read contract as adapter availability. These invariants come from the shared
+// privacy gate; the desktop must not infer them from an adapter label.
+type SurfacePrivacy struct {
+	ContentFree              bool `json:"content_free"`
+	LocalOnlyDefault         bool `json:"local_only_default"`
+	IncognitoNoPersistNoSync bool `json:"incognito_no_persist_no_sync"`
+	OutboundReviewRequired   bool `json:"outbound_review_required"`
+}
+
 type SurfaceBindingRecord struct {
 	Binding              Binding `json:"binding"`
 	CapabilityRevision   string  `json:"capability_revision"`
@@ -152,6 +162,7 @@ type CollaborationSurfaceSnapshot struct {
 	SchemaVersion int                      `json:"schema_version"`
 	Capability    string                   `json:"capability"`
 	Availability  []SurfaceAvailability    `json:"availability"`
+	Privacy       SurfacePrivacy           `json:"privacy"`
 	Adapters      []AdapterRecord          `json:"adapters"`
 	Bindings      []SurfaceBindingRecord   `json:"bindings"`
 	Operations    []SurfaceOperationRecord `json:"operations"`
@@ -178,6 +189,10 @@ func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
 			{Action: SurfaceReceipts, Available: true},
 			{Action: SurfaceConformance, Available: true},
 		},
+		Privacy: SurfacePrivacy{
+			ContentFree: true, LocalOnlyDefault: true,
+			IncognitoNoPersistNoSync: true, OutboundReviewRequired: true,
+		},
 		Adapters: []AdapterRecord{
 			{
 				ID: LocalMarkdownProvider, Label: "Local Markdown", Status: AdapterReference,
@@ -198,7 +213,10 @@ func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
 		Inbox: []SurfaceInboxRecord{}, Health: []SurfaceHealthRecord{},
 		Conflicts: []SurfaceConflictRecord{}, Receipts: []SurfaceReceiptRecord{},
 		Tombstones: []SurfaceTombstoneRecord{},
-		Open:       []ConformanceGap{{Name: "swift_contract", Reason: "the provider-neutral Swift decoder and product consumer remain Task 8 work"}, {Name: "live_provider_round_trip", Reason: "real providers require opt-in private-resource, credential-revocation, and API evidence"}},
+		Open: []ConformanceGap{
+			{Name: "product_write_actions", Reason: "desktop and CLI expose read-only contract inspection; binding setup and provider writes are not product actions yet"},
+			{Name: "live_provider_round_trip", Reason: "real providers require opt-in private-resource, credential-revocation, and API evidence"},
+		},
 	}
 }
 
@@ -365,6 +383,9 @@ func surfaceTime(value time.Time) string {
 func ValidateCollaborationSurface(snapshot CollaborationSurfaceSnapshot) error {
 	if snapshot.SchemaVersion != CollaborationSurfaceSchemaVersion || snapshot.Capability != CollaborationCapability {
 		return errors.New("unsupported collaboration sync surface")
+	}
+	if !snapshot.Privacy.ContentFree || !snapshot.Privacy.LocalOnlyDefault || !snapshot.Privacy.IncognitoNoPersistNoSync || !snapshot.Privacy.OutboundReviewRequired {
+		return errors.New("collaboration surface has an invalid privacy posture")
 	}
 	seenActions := map[SurfaceAction]bool{}
 	for _, availability := range snapshot.Availability {
