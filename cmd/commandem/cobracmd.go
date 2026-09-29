@@ -1056,7 +1056,7 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 30, "Max events to show.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdActivity)),
-		leafCobra("comment [thread <project>|<event-id> <text...>]", "Comment on a durable local target thread, or on a legacy activity-feed event.",
+		leafCobra("comment [thread <project>|destination [project]|<event-id> <text...>]", "Comment on a durable local target thread, configure its destination default, or comment on a legacy activity-feed event.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("list", false, "List recent comments across the feed instead of adding one.")
 				fs.IntP("limit", "n", 30, "With --list: max comments to show.")
@@ -1070,6 +1070,8 @@ func subcommands() []*cobra.Command {
 				fs.String("body", "", "Replacement body for `thread --edit`.")
 				fs.Bool("ensure", false, "With `thread`: create the empty canonical thread if absent.")
 				fs.Bool("counts", false, "With `thread <project>`: emit content-free Project/Campaign/Mission comment counts in one read.")
+				fs.String("destination-set", "", "With `destination [project]`: set local_only, local_and_tracker, or tracker_only (no project sets the global default).")
+				fs.Bool("destination-clear", false, "With `destination [project]`: clear the project override, or the global default when no project is supplied.")
 			}, cmdComment),
 		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {

@@ -139,4 +139,72 @@ final class LocalCommentsThreadTests: XCTestCase {
         XCTAssertEqual(model.draft, "unsent new thought")
         XCTAssertNil(model.editingID)
     }
+
+    func testExternalDestinationRequiresReviewAndRetainsExactDraftWithoutWriting() async throws {
+        let response = """
+        {"local_comments":{"exists":true,"comments":[],"revisions":[]},
+         "comment_destination":{"project":"Demo","mode":"local_and_tracker","source":"project",
+          "plan":{"mode":"local_and_tracker","sync_posture":"bound","authority":"local_primary",
+           "persist_local":true,"requires_binding":true,"requires_outbound_review":true,
+           "creates_remote_object":false}},
+         "comment_destinations":[
+          {"mode":"local_only","sync_posture":"local_only","persist_local":true,
+           "requires_binding":false,"requires_outbound_review":false,"creates_remote_object":false},
+          {"mode":"local_and_tracker","sync_posture":"bound","authority":"local_primary",
+           "persist_local":true,"requires_binding":true,"requires_outbound_review":true,
+           "creates_remote_object":false},
+          {"mode":"tracker_only","sync_posture":"bound","authority":"external_primary",
+           "persist_local":false,"requires_binding":true,"requires_outbound_review":true,
+           "creates_remote_object":false}]}
+        """
+        let queue = ResultQueue([Self.result(true, output: response)])
+        let suite = "LocalCommentsThreadTests-review-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let target = LocalCommentTarget(kind: .mission, project: "Demo",
+                                        objectID: "m-12345678", title: "Audit")
+        let model = LocalCommentThreadModel(target: target, commandemPath: nil,
+                                            defaults: defaults,
+                                            runner: { await queue.run($0) })
+        await model.load()
+        XCTAssertEqual(model.destinationMode, .localAndTracker)
+        XCTAssertEqual(model.destinationResolution.sourceLabel, "Project default")
+        model.draft = "exact reviewed body"
+
+        await model.submit()
+
+        XCTAssertEqual(model.pendingDestinationReview?.body, "exact reviewed body")
+        XCTAssertEqual(model.pendingDestinationReview?.plan.authority, "local_primary")
+        XCTAssertEqual(model.draft, "exact reviewed body")
+        XCTAssertTrue(model.comments.isEmpty)
+        let calls = await queue.calls
+        XCTAssertEqual(calls, [["comment", "thread", "Demo", "--mission-id", "m-12345678", "--json"]],
+                       "review must precede both local persistence and provider egress")
+    }
+
+    func testDestinationDefaultWritesOnlyTheSelectedScope() async throws {
+        let response = """
+        {"comment_destination":{"project":"Demo","mode":"tracker_only","source":"project",
+          "plan":{"mode":"tracker_only","sync_posture":"bound","authority":"external_primary",
+           "persist_local":false,"requires_binding":true,"requires_outbound_review":true,
+           "creates_remote_object":false}},"comment_destinations":[]}
+        """
+        let queue = ResultQueue([Self.result(true, output: response)])
+        let suite = "LocalCommentsThreadTests-default-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = LocalCommentThreadModel(
+            target: .init(kind: .project, project: "Demo", objectID: "Demo", title: "Demo"),
+            commandemPath: nil, defaults: defaults, runner: { await queue.run($0) },
+            preview: .init(exists: false, comments: [], revisions: []))
+        model.selectDestination(.trackerOnly)
+
+        await model.saveDestinationDefault(projectScoped: true)
+
+        XCTAssertEqual(model.destinationResolution.source, "project")
+        XCTAssertEqual(model.destinationStatus, "Project default saved")
+        let calls = await queue.calls
+        XCTAssertEqual(calls, [["comment", "destination", "Demo", "--destination-set",
+                                "tracker_only", "--json"]])
+    }
 }

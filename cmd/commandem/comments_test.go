@@ -98,6 +98,38 @@ func TestLocalCommentCLIWorksOfflineAndPreservesLegacySources(t *testing.T) {
 	}
 }
 
+func TestCommentDestinationCLIUsesProjectGlobalLocalPrecedence(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+	projectDir := t.TempDir()
+	if _, err := registry.Register(registry.ProjectConfig{Name: "Demo", WorkingDir: projectDir, Forge: registry.ForgeNone}); err != nil {
+		t.Fatal(err)
+	}
+
+	resolution := runCommentDestinationJSON(t, "comment", "destination", "Demo", "--json")
+	if resolution.Mode != collabsync.DestinationLocalOnly || resolution.Source != collabsync.DestinationSourceBuiltIn {
+		t.Fatalf("built-in resolution=%+v", resolution)
+	}
+	resolution = runCommentDestinationJSON(t, "comment", "destination", "--destination-set", "local_and_tracker", "--json")
+	if resolution.Mode != collabsync.DestinationLocalAndTracker || resolution.Source != collabsync.DestinationSourceGlobal {
+		t.Fatalf("global resolution=%+v", resolution)
+	}
+	resolution = runCommentDestinationJSON(t, "comment", "destination", "Demo", "--destination-set", "tracker_only", "--json")
+	if resolution.Mode != collabsync.DestinationTrackerOnly || resolution.Source != collabsync.DestinationSourceProject || resolution.Plan.Authority != collabsync.AuthorityExternalPrimary || !resolution.Plan.RequiresOutboundReview {
+		t.Fatalf("project resolution=%+v", resolution)
+	}
+	resolution = runCommentDestinationJSON(t, "comment", "destination", "Demo", "--destination-clear", "--json")
+	if resolution.Mode != collabsync.DestinationLocalAndTracker || resolution.Source != collabsync.DestinationSourceGlobal {
+		t.Fatalf("cleared project resolution=%+v", resolution)
+	}
+	if code, output := execVerb(t, "comment", "destination", "Demo", "--destination-set", "github"); code != 2 || !strings.Contains(output, "invalid comment destination") {
+		t.Fatalf("provider-specific mode code=%d output=%s", code, output)
+	}
+	if _, err := os.Stat(filepath.Join(home, "collaboration-destinations.json")); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func runLocalCommentJSON(t *testing.T, args ...string) collabsync.ThreadView {
 	t.Helper()
 	code, output := execVerb(t, args...)
@@ -111,4 +143,19 @@ func runLocalCommentJSON(t *testing.T, args ...string) collabsync.ThreadView {
 		t.Fatalf("decode %v: %v: %s", args, err, output)
 	}
 	return payload.LocalComments
+}
+
+func runCommentDestinationJSON(t *testing.T, args ...string) collabsync.DestinationResolution {
+	t.Helper()
+	code, output := execVerb(t, args...)
+	if code != 0 {
+		t.Fatalf("%v: exit %d: %s", args, code, output)
+	}
+	var payload struct {
+		Destination collabsync.DestinationResolution `json:"comment_destination"`
+	}
+	if err := json.Unmarshal([]byte(output), &payload); err != nil {
+		t.Fatalf("decode %v: %v: %s", args, err, output)
+	}
+	return payload.Destination
 }

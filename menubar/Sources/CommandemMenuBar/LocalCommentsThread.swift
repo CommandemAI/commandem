@@ -118,7 +118,13 @@ struct LocalCommentThreadView: Codable, Equatable {
 
 private struct LocalCommentThreadEnvelope: Codable {
     let localComments: LocalCommentThreadView
-    enum CodingKeys: String, CodingKey { case localComments = "local_comments" }
+    let commentDestination: CommentDestinationResolution?
+    let commentDestinations: [CommentDestinationPlan]?
+    enum CodingKeys: String, CodingKey {
+        case localComments = "local_comments"
+        case commentDestination = "comment_destination"
+        case commentDestinations = "comment_destinations"
+    }
 }
 
 struct LocalCommentCountIndex: Equatable {
@@ -184,6 +190,10 @@ final class LocalCommentThreadModel: ObservableObject {
         }
     }
     @Published var editingID: String?
+    @Published private(set) var destinationMode: CommentDestinationMode
+    @Published private(set) var destinationResolution: CommentDestinationResolution
+    @Published private(set) var pendingDestinationReview: CommentDestinationReview?
+    @Published private(set) var destinationStatus: String?
 
     let target: LocalCommentTarget
     private let runner: LocalCommentRunner
@@ -192,11 +202,15 @@ final class LocalCommentThreadModel: ObservableObject {
     private let onCountChange: (Int) -> Void
     private let loadEnabled: Bool
     private var newCommentDraft: String?
+    private var destinationPlans: [CommentDestinationMode: CommentDestinationPlan]
+    private var destinationWasSelected = false
 
     init(target: LocalCommentTarget, commandemPath: String?,
          defaults: UserDefaults = .standard,
          runner: LocalCommentRunner? = nil,
          preview: LocalCommentThreadView? = nil,
+         destinationPreview: CommentDestinationResolution? = nil,
+         plansPreview: [CommentDestinationPlan] = [],
          onCountChange: @escaping (Int) -> Void = { _ in }) {
         self.target = target
         self.defaults = defaults
@@ -206,6 +220,10 @@ final class LocalCommentThreadModel: ObservableObject {
             await CommandemExec.capture(commandemPath: commandemPath, args)
         }
         self.onCountChange = onCountChange
+        let initialDestination = destinationPreview ?? .local(project: target.project)
+        destinationMode = initialDestination.mode
+        destinationResolution = initialDestination
+        destinationPlans = Dictionary(uniqueKeysWithValues: plansPreview.map { ($0.mode, $0) })
         loadEnabled = preview == nil
         if let preview {
             comments = preview.comments
@@ -215,6 +233,46 @@ final class LocalCommentThreadModel: ObservableObject {
 
     var visibleCount: Int { comments.filter { $0.tombstone != true }.count }
     var editingComment: LocalCommentEntry? { comments.first { $0.id == editingID } }
+    var selectedDestinationPlan: CommentDestinationPlan {
+        destinationPlans[destinationMode] ?? .safeFallback(for: destinationMode)
+    }
+
+    func selectDestination(_ mode: CommentDestinationMode) {
+        destinationMode = mode
+        destinationWasSelected = true
+        destinationStatus = nil
+    }
+
+    func dismissDestinationReview() {
+        pendingDestinationReview = nil
+    }
+
+    func saveDestinationDefault(projectScoped: Bool) async {
+        guard !working else { return }
+        working = true
+        destinationStatus = nil
+        var args = ["comment", "destination"]
+        if projectScoped { args.append(target.project) }
+        args += ["--destination-set", destinationMode.rawValue, "--json"]
+        let result = await runner(args)
+        if applyDestination(result) {
+            destinationStatus = projectScoped
+                ? "Project default saved"
+                : "Global default saved"
+        }
+        working = false
+    }
+
+    func clearProjectDestinationDefault() async {
+        guard !working else { return }
+        working = true
+        destinationStatus = nil
+        let result = await runner([
+            "comment", "destination", target.project, "--destination-clear", "--json",
+        ])
+        if applyDestination(result) { destinationStatus = "Using the global default" }
+        working = false
+    }
 
     func load() async {
         guard loadEnabled else { return }
@@ -242,6 +300,11 @@ final class LocalCommentThreadModel: ObservableObject {
     func submit() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, !working else { return }
+        if editingID == nil, selectedDestinationPlan.requiresOutboundReview {
+            pendingDestinationReview = CommentDestinationReview(
+                target: target, body: body, plan: selectedDestinationPlan)
+            return
+        }
         let before = comments
         let previousDraft = draft
         let editing = editingID
@@ -317,8 +380,34 @@ final class LocalCommentThreadModel: ObservableObject {
             return false
         }
         comments = envelope.localComments.comments
+        if let plans = envelope.commentDestinations {
+            destinationPlans = Dictionary(uniqueKeysWithValues: plans.map { ($0.mode, $0) })
+        }
+        if let resolution = envelope.commentDestination {
+            destinationResolution = resolution
+            if !destinationWasSelected { destinationMode = resolution.mode }
+        }
         error = nil
         onCountChange(visibleCount)
+        return true
+    }
+
+    @discardableResult
+    private func applyDestination(_ result: CommandemExec.Result) -> Bool {
+        guard result.ok, let data = result.output.data(using: .utf8),
+              let envelope = try? JSONDecoder().decode(CommentDestinationEnvelope.self, from: data)
+        else {
+            let detail = result.combined.trimmingCharacters(in: .whitespacesAndNewlines)
+            error = detail.isEmpty ? "Comment destination default could not be updated." : detail
+            return false
+        }
+        destinationResolution = envelope.commentDestination
+        destinationMode = envelope.commentDestination.mode
+        destinationWasSelected = false
+        if let plans = envelope.commentDestinations {
+            destinationPlans = Dictionary(uniqueKeysWithValues: plans.map { ($0.mode, $0) })
+        }
+        error = nil
         return true
     }
 }
@@ -397,9 +486,12 @@ struct LocalCommentThreadSheet: View {
 
     init(target: LocalCommentTarget, commandemPath: String?,
          preview: LocalCommentThreadView? = nil,
+         destinationPreview: CommentDestinationResolution? = nil,
+         plansPreview: [CommentDestinationPlan] = [],
          onCountChange: @escaping (Int) -> Void = { _ in }) {
         _model = StateObject(wrappedValue: LocalCommentThreadModel(
             target: target, commandemPath: commandemPath, preview: preview,
+            destinationPreview: destinationPreview, plansPreview: plansPreview,
             onCountChange: onCountChange))
     }
 
@@ -411,7 +503,7 @@ struct LocalCommentThreadSheet: View {
                           systemImage: ConversationLanguage.commentsIcon)
                         .font(.headline)
                     Text(model.target.contextLabel).font(.caption).foregroundStyle(.secondary)
-                    Text("Stored locally · does not start agent chat · does not write to a tracker")
+                    Text(destinationDisclosure)
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
                 Spacer()
@@ -468,11 +560,46 @@ struct LocalCommentThreadSheet: View {
                     .overlay(RoundedRectangle(cornerRadius: Radius.sm)
                         .strokeBorder(Color.secondary.opacity(0.25)))
                     .accessibilityLabel(model.editingID == nil ? "New comment" : "Edited comment")
+                if model.editingID == nil {
+                    HStack(spacing: 8) {
+                        Picker("Destination", selection: Binding(
+                            get: { model.destinationMode },
+                            set: { model.selectDestination($0) })) {
+                            ForEach(CommentDestinationMode.allCases) { mode in
+                                Text(mode.title).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .frame(maxWidth: 230)
+                        Menu("Set default") {
+                            Button("Use for \(model.target.project)") {
+                                Task { await model.saveDestinationDefault(projectScoped: true) }
+                            }
+                            Button("Use globally") {
+                                Task { await model.saveDestinationDefault(projectScoped: false) }
+                            }
+                            if model.destinationResolution.source == "project" {
+                                Divider()
+                                Button("Clear project default") {
+                                    Task { await model.clearProjectDestinationDefault() }
+                                }
+                            }
+                        }
+                        .menuStyle(.borderlessButton)
+                        Spacer()
+                        Text(model.destinationStatus ?? model.destinationResolution.sourceLabel)
+                            .font(.caption2).foregroundStyle(.tertiary)
+                    }
+                    Text(model.destinationMode.detail)
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
                 HStack {
-                    Text("Draft is preserved · ⌘↩ to save")
+                    Text(model.selectedDestinationPlan.requiresOutboundReview
+                         ? "Draft is preserved · review required before any tracker write"
+                         : "Draft is preserved · ⌘↩ to save")
                         .font(.caption2).foregroundStyle(.tertiary)
                     Spacer()
-                    Button(model.editingID == nil ? "Add comment" : "Save edit") {
+                    Button(submitLabel) {
                         Task { await model.submit() }
                     }
                     .keyboardShortcut(.return, modifiers: [.command])
@@ -484,5 +611,24 @@ struct LocalCommentThreadSheet: View {
         }
         .frame(width: 620, height: 590)
         .task { await model.load() }
+        .sheet(item: Binding(
+            get: { model.pendingDestinationReview },
+            set: { if $0 == nil { model.dismissDestinationReview() } })) { review in
+            CommentDestinationReviewSheet(review: review) {
+                model.dismissDestinationReview()
+            }
+        }
+    }
+
+    private var submitLabel: String {
+        if model.editingID != nil { return "Save edit" }
+        return model.selectedDestinationPlan.requiresOutboundReview ? "Review comment" : "Add comment"
+    }
+
+    private var destinationDisclosure: String {
+        if model.selectedDestinationPlan.requiresOutboundReview {
+            return "\(model.destinationMode.title) · explicit review required · no Mission promotion"
+        }
+        return "Stored locally · does not start agent chat · does not write to a tracker"
     }
 }

@@ -25,7 +25,7 @@ Status & observation:
   activity               Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional <pattern> scopes to one project.
   board                  Read the cross-project message board (all, or one project's thread + what it's working on).
   chatsearch             Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).
-  comment                Comment on a durable local target thread, or on a legacy activity-feed event.
+  comment                Comment on a durable local target thread, configure its destination default, or comment on a legacy activity-feed event.
   complexity             Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.
   config                 List or show a project's claude config files.
   context                Semantic retrieval over ONE project's code/docs (relevance-ranked; vs `search`'s exact grep).
