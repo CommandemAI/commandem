@@ -19,6 +19,21 @@ final class LocalCommentsThreadTests: XCTestCase {
         }
     }
 
+    actor SyncResultQueue {
+        private var results: [CommandemExec.Result]
+        private(set) var calls: [([String], String?)] = []
+
+        init(_ results: [CommandemExec.Result]) { self.results = results }
+
+        func run(_ args: [String], stdin: String?) -> CommandemExec.Result {
+            calls.append((args, stdin))
+            guard !results.isEmpty else {
+                return .init(ok: false, output: "", stderr: "unexpected sync call", exitCode: 1)
+            }
+            return results.removeFirst()
+        }
+    }
+
     nonisolated private static func result(_ ok: Bool, output: String = "",
                                            stderr: String = "") -> CommandemExec.Result {
         .init(ok: ok, output: output, stderr: stderr, exitCode: ok ? 0 : 1)
@@ -30,6 +45,27 @@ final class LocalCommentsThreadTests: XCTestCase {
       "body":"Keep this local","author":{"kind":"human","id":"local-owner"},
       "created_at":"2026-09-28T02:00:00Z","tombstone":false
     }],"revisions":[]}}
+    """
+
+    nonisolated private static let mirroredComment = """
+    {"local_comments":{"exists":true,"comments":[{
+      "id":"comment-mirror","thread_id":"thread-1","revision":"revision-mirror",
+      "body":"Mirror this exact body","author":{"kind":"human","id":"local-owner"},
+      "created_at":"2026-09-29T15:00:00Z","tombstone":false
+    }],"revisions":[]}}
+    """
+
+    nonisolated private static let markdownPreview = """
+    {"schema_version":1,"action":"preview","local_markdown_plan":{
+      "schema_version":1,
+      "request":{"schema_version":1,"binding_id":"binding-test","account":"local-folder",
+        "profile":"shared","directory":"/tmp/shared","source":{"kind":"comment",
+          "id":"comment-mirror","target":{"kind":"mission","project_id":"Demo","object_id":"m-12345678"},
+          "revision":"revision-mirror","body":"Mirror this exact body","visibility":"project",
+          "provenance":{"origin":"local"}},"operation":"create","acknowledged":true},
+      "preview":{"binding_id":"binding-test"},
+      "review":{"digest":"sha256:approved","allowed":true,"denials":[]}
+    }}
     """
 
     func testTargetsUseStableIdentitiesAndProjectNeedsNoSyntheticSelector() {
@@ -206,5 +242,77 @@ final class LocalCommentsThreadTests: XCTestCase {
         let calls = await queue.calls
         XCTAssertEqual(calls, [["comment", "destination", "Demo", "--destination-set",
                                 "tracker_only", "--json"]])
+    }
+
+    func testLocalMarkdownMirrorPersistsLocalOnceAndRetainsRetryableExactPlan() async {
+        let comments = ResultQueue([Self.result(true, output: Self.mirroredComment)])
+        let sync = SyncResultQueue([
+            Self.result(false, stderr: "preview unavailable"),
+            Self.result(true, output: Self.markdownPreview),
+            Self.result(false, stderr: "destination unavailable"),
+            Self.result(true, output: "{\"action\":\"apply\"}"),
+        ])
+        let plan = CommentDestinationPlan.safeFallback(for: .localAndTracker)
+        let model = LocalCommentThreadModel(
+            target: .init(kind: .mission, project: "Demo", objectID: "m-12345678", title: "Audit"),
+            commandemPath: nil, runner: { await comments.run($0) },
+            syncRunner: { await sync.run($0, stdin: $1) },
+            preview: .init(exists: false, comments: [], revisions: []), plansPreview: [plan])
+        model.selectDestination(.localAndTracker)
+        model.draft = "Mirror this exact body"
+        await model.submit()
+
+        await model.prepareLocalMarkdown(directory: "/tmp/shared")
+        XCTAssertEqual(model.comments.map(\.id), ["comment-mirror"])
+        XCTAssertEqual(model.draft, "Mirror this exact body")
+        XCTAssertEqual(model.externalWriteError, "preview unavailable")
+
+        await model.prepareLocalMarkdown(directory: "/tmp/shared")
+        XCTAssertEqual(model.pendingMarkdownPlan?.approvalDigest, "sha256:approved")
+        let localCalls = await comments.calls
+        XCTAssertEqual(localCalls.count, 1, "preview retry must not duplicate local comment")
+        await model.applyLocalMarkdown()
+        XCTAssertEqual(model.externalWriteError, "destination unavailable")
+        XCTAssertEqual(model.draft, "Mirror this exact body")
+        XCTAssertEqual(model.comments.map(\.id), ["comment-mirror"])
+
+        await model.applyLocalMarkdown()
+        XCTAssertEqual(model.draft, "")
+        XCTAssertNil(model.pendingDestinationReview)
+        let syncCalls = await sync.calls
+        XCTAssertEqual(syncCalls.map(\.0), [
+            ["sync", "collaboration", "--preview-local-markdown", "-", "--json"],
+            ["sync", "collaboration", "--preview-local-markdown", "-", "--json"],
+            ["sync", "collaboration", "--apply-local-markdown", "-", "--approve-digest", "sha256:approved", "--json"],
+            ["sync", "collaboration", "--apply-local-markdown", "-", "--approve-digest", "sha256:approved", "--json"],
+        ])
+        XCTAssertEqual(syncCalls[2].1, syncCalls[3].1, "retry must use the exact reviewed plan")
+        XCTAssertTrue(syncCalls[2].1?.contains("Mirror this exact body") == true)
+    }
+
+    func testExternalOnlyPreviewDoesNotCreateLocalCommentAndFailureRetainsDraft() async {
+        let comments = ResultQueue([])
+        let sync = SyncResultQueue([
+            Self.result(true, output: Self.markdownPreview),
+            Self.result(false, stderr: "write refused"),
+        ])
+        let plan = CommentDestinationPlan.safeFallback(for: .trackerOnly)
+        let model = LocalCommentThreadModel(
+            target: .init(kind: .mission, project: "Demo", objectID: "m-12345678", title: "Audit"),
+            commandemPath: nil, runner: { await comments.run($0) },
+            syncRunner: { await sync.run($0, stdin: $1) },
+            preview: .init(exists: false, comments: [], revisions: []), plansPreview: [plan])
+        model.selectDestination(.trackerOnly)
+        model.draft = "Mirror this exact body"
+        await model.submit()
+
+        await model.prepareLocalMarkdown(directory: "/tmp/shared")
+        await model.applyLocalMarkdown()
+
+        XCTAssertTrue(model.comments.isEmpty)
+        let localCalls = await comments.calls
+        XCTAssertTrue(localCalls.isEmpty)
+        XCTAssertEqual(model.draft, "Mirror this exact body")
+        XCTAssertEqual(model.externalWriteError, "write refused")
     }
 }

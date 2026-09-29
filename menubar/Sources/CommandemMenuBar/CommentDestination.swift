@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 
 enum CommentDestinationMode: String, Codable, CaseIterable, Identifiable {
@@ -105,9 +106,123 @@ struct CommentDestinationReview: Identifiable, Equatable {
     }
 }
 
+/// Content-bearing CLI preview kept only in memory. Apply sends the exact
+/// reviewed fields back with their digest; the durable runtime stores only
+/// content-free operation state.
+struct LocalMarkdownDesktopPlan: Equatable {
+    let rawPlan: String
+    let approvalDigest: String
+    let allowed: Bool
+    let denials: [String]
+    let bindingID: String
+    let directory: String
+
+    init(rawPlan: String, approvalDigest: String, allowed: Bool = true,
+         denials: [String] = [], bindingID: String, directory: String) {
+        self.rawPlan = rawPlan
+        self.approvalDigest = approvalDigest
+        self.allowed = allowed
+        self.denials = denials
+        self.bindingID = bindingID
+        self.directory = directory
+    }
+
+    init(response: String) throws {
+        guard let data = response.data(using: .utf8),
+              let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let plan = root["local_markdown_plan"] as? [String: Any],
+              let review = plan["review"] as? [String: Any],
+              let request = plan["request"] as? [String: Any],
+              let digest = review["digest"] as? String,
+              let allowed = review["allowed"] as? Bool,
+              let bindingID = request["binding_id"] as? String,
+              let directory = request["directory"] as? String
+        else { throw LocalMarkdownDesktopError.invalidPreview }
+        let raw = try JSONSerialization.data(withJSONObject: plan, options: [.sortedKeys])
+        guard let rawPlan = String(data: raw, encoding: .utf8) else {
+            throw LocalMarkdownDesktopError.invalidPreview
+        }
+        self.rawPlan = rawPlan
+        approvalDigest = digest
+        self.allowed = allowed
+        denials = review["denials"] as? [String] ?? []
+        self.bindingID = bindingID
+        self.directory = directory
+    }
+}
+
+enum LocalMarkdownDesktopError: LocalizedError {
+    case invalidPreview
+
+    var errorDescription: String? {
+        "The Local Markdown preview did not match the versioned write contract."
+    }
+}
+
+enum LocalMarkdownDesktopRequest {
+    static func payload(target: LocalCommentTarget, body: String,
+                        sourceID: String, revision: String,
+                        directory: String, bindingID: String) throws -> String {
+        let request: [String: Any] = [
+            "schema_version": 1,
+            "binding_id": bindingID,
+            "account": "local-folder",
+            "profile": URL(fileURLWithPath: directory).lastPathComponent,
+            "directory": directory,
+            "source": [
+                "kind": "comment",
+                "id": sourceID,
+                "target": [
+                    "kind": target.kind.rawValue,
+                    "project_id": target.project,
+                    "object_id": target.objectID,
+                ],
+                "revision": revision,
+                "body": body,
+                "visibility": "project",
+                "provenance": ["origin": "local"],
+            ],
+            "operation": "create",
+            "acknowledged": true,
+        ]
+        let data = try JSONSerialization.data(withJSONObject: request, options: [.sortedKeys])
+        guard let payload = String(data: data, encoding: .utf8) else {
+            throw LocalMarkdownDesktopError.invalidPreview
+        }
+        return payload
+    }
+}
+
 struct CommentDestinationReviewSheet: View {
     let review: CommentDestinationReview
     let close: () -> Void
+    let chooseDirectory: (String, @escaping (String) -> Void) -> Void
+    let prepare: (String) async -> Void
+    let apply: () async -> Void
+    let plan: LocalMarkdownDesktopPlan?
+    let error: String?
+    let working: Bool
+    @State private var directory = ""
+
+    init(
+        review: CommentDestinationReview,
+        close: @escaping () -> Void,
+        chooseDirectory: @escaping (String, @escaping (String) -> Void) -> Void = { _, _ in },
+        prepare: @escaping (String) async -> Void = { _ in },
+        apply: @escaping () async -> Void = {},
+        plan: LocalMarkdownDesktopPlan? = nil,
+        error: String? = nil,
+        working: Bool = false
+    ) {
+        self.review = review
+        self.close = close
+        self.chooseDirectory = chooseDirectory
+        self.prepare = prepare
+        self.apply = apply
+        self.plan = plan
+        self.error = error
+        self.working = working
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -123,7 +238,7 @@ struct CommentDestinationReviewSheet: View {
                 reviewRow("Target", review.target.contextLabel)
                 reviewRow("Local copy", review.plan.persistLocal ? "Saved before mirroring" : "Not canonical until external approval")
                 reviewRow("Authority", review.plan.authority == "external_primary" ? "Linked tracker is primary" : "Commandem is primary")
-                reviewRow("Remote object", review.plan.createsRemoteObject ? "Would create one" : "Must already be linked")
+                reviewRow("External action", "Create or update one Markdown file")
             }
             .padding(12)
             .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.md))
@@ -138,24 +253,67 @@ struct CommentDestinationReviewSheet: View {
                         .strokeBorder(Color.secondary.opacity(0.25)))
             }
 
-            Label("No compatible linked tracker adapter is available for this project. The reviewed draft remains in the composer; nothing was written or promoted.",
-                  systemImage: "link.badge.plus")
-                .font(.caption).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: 7) {
+                Text("Local Markdown destination").font(.caption.weight(.semibold))
+                HStack {
+                    Text((plan?.directory ?? directory).isEmpty
+                         ? "Choose a folder…" : (plan?.directory ?? directory))
+                        .font(.caption.monospaced())
+                        .lineLimit(1).truncationMode(.middle)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button("Choose…") {
+                        chooseDirectory("Choose the folder that will hold reviewed Markdown comments.") {
+                            directory = $0
+                        }
+                    }
+                    .disabled(plan != nil)
+                }
+                if let plan {
+                    reviewRow("Binding", plan.bindingID)
+                    Text("Exact preview approved · apply requires \(plan.approvalDigest)")
+                        .font(.caption2.monospaced()).foregroundStyle(.tertiary)
+                        .lineLimit(2).truncationMode(.middle)
+                } else {
+                    Text(review.plan.persistLocal
+                         ? "Save the local comment first, then prepare an exact provider-neutral preview."
+                         : "The draft stays in Commandem until the exact external write succeeds.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let error {
+                    Label(error, systemImage: "exclamationmark.triangle.fill")
+                        .font(.caption).foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(10)
+            .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.sm))
 
             Spacer()
-            HStack {
-                Text("A provider write requires the saved binding, privacy decision, audience, retention, and exact preview digest.")
+            VStack(alignment: .leading, spacing: 6) {
+                Text("No credentials or comment content enter metrics. A failed write retains the local comment or external draft for retry.")
                     .font(.caption2).foregroundStyle(.tertiary)
-                Spacer()
-                Button("Post comment") { }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(true)
-                    .help("Configure a compatible linked tracker adapter first.")
+                    .fixedSize(horizontal: false, vertical: true)
+                HStack {
+                    Spacer()
+                    if working { ProgressView().controlSize(.small) }
+                    if plan == nil {
+                        Button(review.plan.persistLocal ? "Save locally & preview" : "Preview write") {
+                            Task { await prepare(directory) }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(working || directory.isEmpty)
+                    } else {
+                        Button(error == nil ? "Write reviewed comment" : "Retry reviewed write") {
+                            Task { await apply() }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(working)
+                    }
+                }
             }
         }
         .padding(18)
-        .frame(width: 560, height: 430)
+        .frame(width: 600, height: 540)
     }
 
     @ViewBuilder

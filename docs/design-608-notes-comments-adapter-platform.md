@@ -557,6 +557,37 @@ event-to-typed-pull seam on the macOS test host and its cross-platform build;
 it does not prove a live product watcher. Product lifecycle wiring, filesystem
 watch health in the collaboration surface, legacy-user migration, conflict
 resolution UI, and live providers remain open, so Task 8 is not complete.
+### Desktop reviewed Local Markdown write (Mission 608 Task 7 partial)
+
+Trigger and evidence: the CLI contract above was writable, but the Comments
+sheet still ended in a disabled `Post comment` button. A person could choose an
+external destination and review the exact draft, yet could not select the
+Local Markdown resource, produce the CLI preview, approve its digest, or retry
+a failed delivery from the product surface.
+
+Mechanism and change: the Comments sheet now asks for one explicit folder and
+shows the exact normalized path and generated binding before apply. Both
+preview and apply travel over stdin, keeping the body and reviewed plan out of
+process arguments and temporary files. `Local + linked tracker` first saves the
+canonical native Comment, obtains its real id and revision, then invokes
+`--preview-local-markdown`; a preview or delivery failure cannot roll that
+local success back. `Linked tracker only` produces no native Comment and keeps
+the external-primary draft in the composer. Apply sends the returned plan with
+its exact `--approve-digest`; failure retains the same plan for an idempotent
+retry and reports that the local Comment is already safe when applicable.
+Changing or closing the review cannot silently apply anything.
+
+Effect and confidence: focused model tests prove a failed preview followed by
+retry saves the local Comment exactly once, two failed/successful apply attempts
+use byte-identical reviewed plan JSON, external-only mode performs zero native
+thread mutations, and both failure modes retain the draft. The focused
+600-by-540 snapshot shows the exact body, target, local-copy/authority posture,
+folder, binding, digest, durable failure, and enabled Retry action without
+clipping; the pre-folder state keeps its write action disabled. No credentials,
+paths, or comment bodies are added to metrics. Confidence is high for the
+desktop Local Markdown create path. Provider-backed forge adapters, synced
+edits/deletes, filesystem watching, mobile parity, and installed-app field
+evidence remain open.
 
 ### Conflicts
 

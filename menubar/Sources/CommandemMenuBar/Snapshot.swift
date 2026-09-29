@@ -1323,13 +1323,17 @@ enum Snapshot {
             mode: .localAndTracker, syncPosture: "bound", authority: "local_primary",
             persistLocal: true, requiresBinding: true,
             requiresOutboundReview: true, createsRemoteObject: false)
-        shot("21p-comment-destination-review", into: dir, size: CGSize(width: 560, height: 430)) {
+        shot("21p-comment-destination-review", into: dir, size: CGSize(width: 600, height: 540)) {
             CommentDestinationReviewSheet(
                 review: CommentDestinationReview(
                     target: LocalCommentTarget(kind: .mission, project: "Commandem",
                                                objectID: "m-snapshot", title: "Release evidence"),
                     body: "Mirror this exact release decision only after the linked tracker audience and retention are reviewed.",
-                    plan: destinationReviewPlan), close: {})
+                    plan: destinationReviewPlan), close: {},
+                plan: LocalMarkdownDesktopPlan(
+                    rawPlan: "{reviewed plan}", approvalDigest: "sha256:7df9…b21a",
+                    bindingID: "local-markdown-release", directory: "/Users/demo/Shared/Release Notes"),
+                error: "The destination was unavailable. The local comment is saved; retry uses this exact reviewed plan.")
         }
 
         // The two remaining direct-entry surfaces from Mission 608 Task 3:
