@@ -154,4 +154,9 @@ func TestBuildPlanSkipsUnlinkedAndRefusesUnknownRepository(t *testing.T) {
 	if _, err := BuildPlan("Commandem", "", nil, nil); err == nil || !strings.Contains(err.Error(), "not globally unique") {
 		t.Fatalf("repository error = %v", err)
 	}
+	for _, invalid := range []string{"owner", "owner/repo/extra", "owner/repo.git", "owner/has space"} {
+		if _, err := BuildPlan("Commandem", invalid, nil, nil); err == nil || !strings.Contains(err.Error(), "owner/repo") {
+			t.Fatalf("repository %q error = %v", invalid, err)
+		}
+	}
 }

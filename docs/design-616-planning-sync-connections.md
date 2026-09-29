@@ -479,6 +479,26 @@ proofs are refused.
 - Add Campaign choices and field-level preview/conflicts.
 - Retire the bespoke path only after parity and live private-repo evidence.
 
+The shipped bridge stores `issue`, `sync_hash`, and `synced_at` beside each
+Mission. Because an Issue number is unique only inside a repository, migration
+requires an explicit `owner/repo` container and never guesses from a remote.
+The migration inventory is deterministic and ordered: unlinked Missions are
+explicit skips; linked Missions require durable ids; exact existing bindings
+are reuse; duplicate Issue ownership, one Mission id naming two Issues, source
+or remote drift, and opaque legacy contracts block the entire plan.
+
+Preview is the default. Its operations-state reader upgrades older schemas
+only in memory and creates no lock, quarantine, or state file. A separate apply
+action atomically imports only local binding state and performs no GitHub
+request, creates no Issue, changes no roadmap field, and persists only a
+credential reference. The imported contract
+preserves the legacy sync stamp, timestamp, current local fingerprint, task
+markers, remote identity, and `commandem_app_wins` policy. Exact replay is
+byte-stable; stamp, account, Profile, source, or remote drift fails closed
+instead of overwriting a binding. This migration-specific CLI is a temporary
+compatibility entry into the shared Planning runtime, not a GitHub-only queue
+or projection path.
+
 ### Slice C: hierarchy/schema contrasts (Missions 618-620)
 
 - Jira proves configurable workflow and hierarchy.

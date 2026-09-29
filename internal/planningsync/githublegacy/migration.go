@@ -87,6 +87,10 @@ func BuildPlan(project, repository string, missions []registry.Mission, existing
 	if repository == "" {
 		return Plan{}, fmt.Errorf("resolved GitHub repository is required; legacy issue numbers are not globally unique")
 	}
+	parts := strings.Split(repository, "/")
+	if len(parts) != 2 || parts[0] == "" || parts[1] == "" || strings.ContainsAny(repository, " \t\r\n") || strings.HasSuffix(repository, ".git") {
+		return Plan{}, fmt.Errorf("resolved GitHub repository must be the exact owner/repo identity")
+	}
 
 	plan := Plan{Project: project, RemoteContainer: repository, Entries: make([]Entry, 0, len(missions))}
 	bySource := make(map[string]ExistingBinding, len(existing))
