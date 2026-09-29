@@ -60,6 +60,35 @@ not json
 	}
 }
 
+func TestAggregateWithWindowAtKeepsProfileHistorySeparate(t *testing.T) {
+	workingDir := filepath.Join(t.TempDir(), "project")
+	defaultRoot, namedRoot := t.TempDir(), t.TempDir()
+	write := func(root string, output int) {
+		dir := filepath.Join(root, "projects", EncodePath(workingDir))
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		body := fmt.Sprintf(`{"type":"assistant","message":{"role":"assistant","content":"ok","usage":{"input_tokens":1,"output_tokens":%d}},"timestamp":"2026-09-29T00:00:00Z"}`, output)
+		if err := os.WriteFile(filepath.Join(dir, "session.jsonl"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(defaultRoot, 10)
+	write(namedRoot, 90)
+
+	defaultStats, _, err := AggregateWithWindowAt(defaultRoot, workingDir, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	namedStats, _, err := AggregateWithWindowAt(namedRoot, workingDir, time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if defaultStats.OutputTokens != 10 || namedStats.OutputTokens != 90 {
+		t.Fatalf("profile histories crossed: default=%+v named=%+v", defaultStats, namedStats)
+	}
+}
+
 // TestAggregateWindowFrom: a single pass yields all-time AND a
 // since-filtered window; lines without a timestamp never count toward
 // the window; a session counts in-window only if it had in-window

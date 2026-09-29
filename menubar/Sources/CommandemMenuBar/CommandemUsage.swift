@@ -224,14 +224,24 @@ enum CommandemUsage {
     // makes a switch a cache hit instead of a ~1.3s spawn.
     private static let cache = CommandemCache<Report>(freshWindow: 60)
 
-    static func fetch(commandemPath: String?, force: Bool = false) async -> Report? {
-        if !force, let hit = cache.cached(""), hit.fresh { return hit.value }
-        let r = await CommandemExec.capture(commandemPath: commandemPath, ["usage", "--json"])
+    static func arguments(account: String = "default", refresh: Bool = false) -> [String] {
+        let selected = account.isEmpty ? "default" : account
+        var args = ["usage", "--agent", "claude", "--account", selected, "--json"]
+        if refresh { args.insert("--refresh", at: args.count - 1) }
+        return args
+    }
+
+    static func fetch(commandemPath: String?, account: String = "default",
+                      force: Bool = false) async -> Report? {
+        let key = account.isEmpty ? "default" : account
+        if !force, let hit = cache.cached(key), hit.fresh { return hit.value }
+        let r = await CommandemExec.capture(commandemPath: commandemPath,
+                                             arguments(account: key))
         guard r.ok, let data = r.output.data(using: .utf8),
               let report = decodeJSON(Report.self, from: data, context: "usage") else {
-            return cache.cached("")?.value
+            return cache.cached(key)?.value
         }
-        cache.set("", report)
+        cache.set(key, report)
         return report
     }
 }

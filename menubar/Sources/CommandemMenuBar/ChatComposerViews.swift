@@ -587,20 +587,22 @@ extension ChatPaneView {
     }
 
 
-    // Harvest the EXACT usage % on demand: `usage --refresh` runs one brief
-    // interactive claude turn (in a probe session) so its statusLine reports
-    // rate_limits -- the only way to get exact % (statusLine is terminal-only).
-    // Costs a tiny Haiku turn; that's why it's an explicit action, not
-    // automatic. On completion we re-fetch (force) to show the fresh numbers.
+    // Harvest the selected Profile's exact usage on demand. Current Claude
+    // versions report unified windows on one brief headless Haiku turn; older
+    // builds fall back to a PTY statusLine probe. The explicit action keeps
+    // that provider turn visible and attributable.
     func refreshExactUsage() {
-        guard !refreshingUsage, agentAccount == "default" else { return }
+        guard !refreshingUsage else { return }
         refreshingUsage = true
-        model.flash("Harvesting exact Claude usage (a brief background session)…")
+        let profileLabel = agentAccount == "default" ? "" : " for \(agentAccount)"
+        model.flash("Harvesting exact Claude usage\(profileLabel) (a brief background session)…")
         usageFetchTask?.cancel()
         usageFetchTask = Task {
             _ = await CommandemExec.capture(commandemPath: model.commandemPath,
-                                            ["usage", "--refresh", "--json"])
-            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath, force: true)
+                                            CommandemUsage.arguments(account: agentAccount,
+                                                                     refresh: true))
+            let report = await CommandemUsage.fetch(commandemPath: model.commandemPath,
+                                                     account: agentAccount, force: true)
             guard !Task.isCancelled else { refreshingUsage = false; return }
             usage = report
             refreshingUsage = false
@@ -681,11 +683,8 @@ extension ChatPaneView {
             if let r = usage?.real, r.isStale || r.isSessionStale {
                 Text("Exact % captured \(r.ageShort) — commandem only sees turns it drives, so work in a terminal or another Claude session is not counted here.")
                     .font(.caption2).foregroundStyle(.orange).fixedSize(horizontal: false, vertical: true)
-            } else if usage?.real == nil, agentAccount == "default" {
-                Text("Exact % needs an interactive terminal (statusLine). Showing live status only.")
-                    .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            } else if agentAccount != "default" {
-                Text("Showing this profile’s live limit signal. Claude does not expose an account-addressable quota command, so cached percentages from the default profile are intentionally hidden.")
+            } else if usage?.real == nil {
+                Text("No exact percentage is cached for this Profile yet. Refresh runs one minimal provider turn.")
                     .font(.caption2).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -693,10 +692,8 @@ extension ChatPaneView {
                                                        output: chat.outputTokens,
                                                        reported: chat.tokenUsageReported))
                 .font(.caption2).foregroundStyle(.secondary)
-            if agentAccount == "default" {
-                Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact %") { refreshExactUsage() }
-                    .disabled(refreshingUsage)
-            }
+            Button(refreshingUsage ? "Harvesting exact %…" : "Refresh exact %") { refreshExactUsage() }
+                .disabled(refreshingUsage)
         }
         .padding(14)
         .frame(width: 300)
@@ -711,10 +708,8 @@ extension ChatPaneView {
         } else if usage?.windows?.isEmpty ?? true, let w = usage?.window {
             let pct = w.pctUsed ?? 0
             footer.append("Activity estimate: ~\(pct)% of the current window; exact percentages need an interactive terminal.")
-        } else if usage?.real == nil, agentAccount == "default" {
-            footer.append("Exact percentages need an interactive terminal and `commandem statusline`.")
-        } else if agentAccount != "default" {
-            footer.append("Cached percentages are hidden for named profiles because Claude does not expose an account-addressable quota command.")
+        } else if usage?.real == nil {
+            footer.append("No exact percentage is cached for this Profile yet; Refresh exact % runs one minimal provider turn.")
         }
         if let rl = chat.rateLimit {
             footer.append("Live limit: \(rl.status)" + (rl.overage ? " (on overage)" : ""))
