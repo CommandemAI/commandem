@@ -520,6 +520,44 @@ write claim. The authoritative open gap is now `desktop_write_actions`;
 filesystem watching, legacy-user migration, conflict resolution UI, live
 providers, and installed-app field evidence remain open.
 
+### Event-driven Local Markdown reconciliation (Mission 609 Task 8 partial)
+
+Trigger and evidence: the reference adapter could recognize a direct edit,
+rename, or deletion only when a caller happened to poll it. The first watcher
+test also convicted a more specific race: reconciling every raw editor event
+immediately observed the managed file during the temporary removal in a
+rename/write burst, creating a false tombstone followed by a resurrection.
+That was two durable logical events for one save.
+
+Mechanism and change: `StartLocalMarkdownWatcher` installs OS filesystem
+watches on the real root plus the two bounded managed directories *before* its
+initial typed pull. One worker serializes all subsequent reconciliations
+through `RunCollaborationPullPage`; it never writes an alternate inbox or
+cursor. Relevant `.md` signals are coalesced for a 75 ms quiet edge, with a
+500 ms maximum wait so continuous churn cannot starve synchronization. A
+signal arriving during reconciliation remains queued for the next pass.
+Replaced managed directories are re-armed after reconciliation, and shutdown
+always makes one five-second-bounded final pull so a completed write cannot be
+dropped merely because its backend notification had not arrived. Errors and
+callbacks expose only cause, counts, and fixed failure codes—never paths or
+content. Existing root/symlink/path-escape/size/count/account checks remain the
+only file-reading boundary; the locked mode-0600 sidecar and shared
+OperationsStore remain the only durable state.
+
+Effect and confidence: focused tests begin with the real reviewed outbox, then
+prove startup reconciliation, stable-id rename without a new logical event,
+external edit, byte-identical save deduplication, deletion tombstone, exact
+restart replay, hostile-symlink refusal and recovery, bounded progress during
+continuous writes, and a write-immediately-before-close flush. The initial
+false-delete/resurrection result is retained as the mechanism evidence; the
+corrected suite and three race-enabled repetitions pass. All Local Markdown
+tests, the full Go suite, the collaboration race gate, vet, native and Linux
+builds, and standalone end-to-end tests also pass. This proves the
+event-to-typed-pull seam on the macOS test host and its cross-platform build;
+it does not prove a live product watcher. Product lifecycle wiring, filesystem
+watch health in the collaboration surface, legacy-user migration, conflict
+resolution UI, and live providers remain open, so Task 8 is not complete.
+
 ### Conflicts
 
 Comments are operation-like and normally merge. A same-entry edit conflict is
