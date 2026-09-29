@@ -527,8 +527,10 @@ struct HomeFleetFixture {
         NextActionWidgetRow(project: "Mobile App", now: "Polish navigation", missions_done: 2, missions_total: 5)
     ]
     var stalled: [StalledWidgetRow] = [
-        StalledWidgetRow(project: "API Server", owned: true, idle: "12m", model: "claude", suggestion: "Waiting for a nudge"),
-        StalledWidgetRow(project: "Mobile App", owned: false, idle: "25m", model: "codex", suggestion: "Adopt this external session")
+        StalledWidgetRow(project: "API Server", owned: true, idle: "12m", model: "claude", suggestion: "Waiting for a nudge",
+                         source: "claude", account: "default", sessionID: "fixture-claude"),
+        StalledWidgetRow(project: "Mobile App", owned: false, idle: "25m", model: "codex", suggestion: "Adopt this external session",
+                         source: "codex", account: "work", sessionID: "fixture-codex")
     ]
     var usage: [FleetUsageRow] = [
         FleetUsageRow(provider: "claude", account: "default", kind: "subscription", window: "5h", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
@@ -873,6 +875,15 @@ struct HomeFleetFeed: View {
         model.navigate(to: project)
     }
 
+    private func adoptStalledSession(_ row: StalledWidgetRow) {
+        let state = ChatRegistry.shared.viewState(for: row.project)
+        if let sessionID = row.sessionID, !sessionID.isEmpty {
+            state.selectSession(sessionID, agent: row.provider, account: row.profile)
+        }
+        state.tab = .chat
+        model.navigate(to: row.project)
+    }
+
     @ViewBuilder
     private func homeSection(_ id: String) -> some View {
         switch id {
@@ -898,7 +909,7 @@ struct HomeFleetFeed: View {
             onAction: { row in
                 if row.owned {
                     CommandemDispatch.homeWidgetAction(commandemPath: model.commandemPath, arguments: row.nudgeArguments)
-                } else { openWidgetChat(row.project) }
+                } else { adoptStalledSession(row) }
             })
         case "repos": ReposWidget(rows: reposRows,
             onOpen: { model.pendingWindowCommand = "gitRollup" }, onAction: { model.navigate(to: $0) })

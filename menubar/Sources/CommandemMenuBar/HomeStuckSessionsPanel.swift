@@ -1,11 +1,11 @@
 import SwiftUI
 
-// HomeStuckSessionsPanel surfaces Claude sessions that have gone quiet and may
+// HomeStuckSessionsPanel surfaces provider sessions that have gone quiet and may
 // need a push -- a chat left waiting on you, or a session idle mid-task -- on
 // the command center. The app owns no detection logic: it shells `commandem
 // stalled --json` (which rides the same attention policy as the sidebar) and,
 // for a session commandem OWNS, `commandem nudge` to auto-continue it. The honest
-// capability boundary is rendered in the UI: an EXTERNAL (raw-claude / IDE)
+// capability boundary is rendered in the UI: an EXTERNAL provider/IDE
 // session shows only Open (adopt via the chat) -- never Nudge, because commandem
 // can't inject into a process it didn't spawn. Hidden when nothing is stuck.
 // Mirrors HomeRemindersPanel: slow .task poll, assign-on-change, per-row spinner.
@@ -16,12 +16,30 @@ struct HomeStuckSessionsPanel: View {
     @State private var acting: String?
 
     struct StuckSession: Decodable, Identifiable, Equatable {
-        var id: String { project }
+        var id: String { "\(provider)\u{1f}\(profile)\u{1f}\(project)\u{1f}\(sessionID ?? "")" }
         let project: String
         let owned: Bool
         let role: String
         let idle: String
         let suggestion: String
+        var source: String? = nil
+        var account: String? = nil
+        var sessionID: String? = nil
+
+        enum CodingKeys: String, CodingKey {
+            case project, owned, role, idle, suggestion, source, account
+            case sessionID = "session_id"
+        }
+
+        var provider: String {
+            guard let source, !source.isEmpty else { return "claude" }
+            return source
+        }
+        var profile: String {
+            guard let account, !account.isEmpty else { return "default" }
+            return account
+        }
+        var providerIdentity: String { profile == "default" ? provider : "\(provider)/\(profile)" }
     }
     private struct StalledResult: Decodable { let stalled: [StuckSession] }
 
@@ -63,6 +81,9 @@ struct HomeStuckSessionsPanel: View {
                         .font(.caption2).foregroundStyle(.secondary)
                         .padding(.horizontal, 5).padding(.vertical, 1)
                         .background(Color.secondary.opacity(0.12), in: Capsule())
+                    Text(s.providerIdentity).font(.caption2).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle)
+                        .help(s.providerIdentity)
                     Text("idle \(s.idle)").font(.caption2).foregroundStyle(.secondary)
                 }
                 Text(s.suggestion)
@@ -70,10 +91,13 @@ struct HomeStuckSessionsPanel: View {
                     .lineLimit(1).truncationMode(.tail)
             }
             Spacer(minLength: 8)
-            if acting == s.project {
+            if acting == s.id {
                 ProgressView().controlSize(.small)
             } else {
-                Button("Open") { onSelect(s.project) }.controlSize(.small)
+                Button("Open") {
+                    adopt(s)
+                    onSelect(s.project)
+                }.controlSize(.small)
                 if s.owned {
                     Button("Nudge") { Task { await nudge(s) } }
                         .controlSize(.small)
@@ -92,11 +116,17 @@ struct HomeStuckSessionsPanel: View {
     }
 
     private func nudge(_ s: StuckSession) async {
-        acting = s.project
+        acting = s.id
         defer { acting = nil }
         // Runs one bounded claude turn under the denylist floor; may take a bit.
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, ["nudge", s.project, "--yes"])
         model.flash(r.ok ? "Nudged \(s.project)." : "Couldn't nudge \(s.project) (see `commandem stalled`).")
         await refresh()
+    }
+
+    private func adopt(_ s: StuckSession) {
+        guard let sessionID = s.sessionID, !sessionID.isEmpty else { return }
+        ChatRegistry.shared.viewState(for: s.project)
+            .selectSession(sessionID, agent: s.provider, account: s.profile)
     }
 }
