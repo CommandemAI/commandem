@@ -70,6 +70,13 @@ extension ChatPaneView {
             ChatModelNudgeChip(suggestion: nudge,
                                onUse: { applyNudge(nudge) },
                                onDismiss: dismissNudge)
+        } else if let prompt = chat.matrixBridgeFeedbackPrompt,
+                  !chat.busy,
+                  draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            MatrixBridgeFeedbackBar(
+                prompt: prompt,
+                onRate: chat.rateLastMatrixBridge,
+                onDismiss: chat.dismissMatrixBridgeFeedback)
         } else if chat.suggestionRatingSeed != nil,
                   draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             ChatSuggestionRatingBar(

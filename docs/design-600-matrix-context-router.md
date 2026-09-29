@@ -351,6 +351,32 @@ the reviewed bridge as delivered at fresh-session startup, and the app must
 then expose the three outcome choices. Until those land, the CLI correctly
 rejects Task 4 preview/review artifacts as not delivered.
 
+### Post-delivery app feedback
+
+Task 5 made the delivery seal return the exact manifest owner, request turn,
+transition, and manifest identities after the reviewed payload crossed the
+provider request boundary. The app now decodes that receipt and only then
+offers one compact **Useful / Distracting / Stale** prompt above the composer.
+The prompt waits until the provider turn completes so an outcome cannot be
+recorded before the owner sees what the transferred context produced.
+Start clean, review cancellation, prospective previews, and unresolved receipt
+writes cannot create the prompt. Dismissal clears local presentation state and
+writes no event.
+
+Selecting an outcome calls the existing `transition feedback` contract with
+the exact manifest owner and turn. Success is accepted only when the JSON reply
+confirms both the expected transition and selected outcome. A failed command or
+mismatched reply leaves the prompt and its error visible so the same exact
+rating can be retried; a later delivered transition has a different identity,
+so a late callback cannot clear or relabel it. The Swift state and arguments
+contain no reviewed payload, transcript, prompt, or response text. Relationship
+labels remain a separate Matrix training surface and are not offered here.
+
+Focused tests bind the receipt to the expected transition, reject prospective
+and mismatched evidence, pin the content-free CLI arguments and fixed outcome
+vocabulary, prove dismissal writes no rating, exercise a failed save followed
+by an exact retry, and keep the existing request-boundary delivery suite green.
+
 ## Chat suggestions and measurement
 
 Matrix should improve the choices offered around a transition, not only the

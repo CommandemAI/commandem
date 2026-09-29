@@ -116,6 +116,12 @@ final class MatrixBridgeDeliveryTests: XCTestCase {
     XCTAssertEqual(acceptance["session_id"] as? String, "provider-session-new")
     XCTAssertEqual(acceptance["request_text"] as? String, sent)
     XCTAssertFalse((acceptance["turn_id"] as? String ?? "").isEmpty)
+    try await waitFor("post-delivery feedback prompt after provider result") {
+      !chat.busy && chat.matrixBridgeFeedbackPrompt != nil
+    }
+    XCTAssertEqual(chat.matrixBridgeFeedbackPrompt?.receipt.transitionID, "transition:test")
+    XCTAssertEqual(chat.matrixBridgeFeedbackPrompt?.receipt.ownerID, "owner")
+    XCTAssertEqual(chat.matrixBridgeFeedbackPrompt?.receipt.turnSequence, 1)
   }
 
   func testDelayedProviderSessionSealsTheAlreadyWrittenRequestInSameGeneration() async throws {

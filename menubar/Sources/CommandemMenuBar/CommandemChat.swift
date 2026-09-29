@@ -1112,6 +1112,10 @@ final class CommandemChat {
     @ObservationIgnored private var matrixBridgeWrite: MatrixBridgeWrite?
     /// Focused transport-test seam. Nil in production; content is never passed.
     @ObservationIgnored var matrixBridgeWriteProbe: (@Sendable (String) -> Void)?
+    // Created only from a successful `transition deliver` receipt. This keeps
+    // review dismissal and Start clean outside the feedback population: neither
+    // crosses the request boundary, so neither can produce a prompt or label.
+    var matrixBridgeFeedbackPrompt: MatrixBridgeFeedback.Prompt?
 
     func armMatrixBridgeDelivery(_ pending: MatrixBridgeDelivery.Pending) {
       matrixBridgeWrite = MatrixBridgeWrite(pending: pending)
@@ -1219,8 +1223,52 @@ final class CommandemChat {
             reason: "receipt_write_failed", sessionID: sessionID)
           self.lastError =
             "Matrix context crossed the request boundary, but its delivery receipt was not saved."
+        } else if let prompt = MatrixBridgeFeedback.prompt(
+          deliveryJSON: result.output,
+          expectedTransitionID: bridge.pending.transitionID,
+          commandemPath: path)
+        {
+          self.matrixBridgeFeedbackPrompt = prompt
+        } else {
+          self.lastError =
+            "Matrix context was delivered, but its feedback identity could not be verified."
         }
       }
+    }
+
+    func rateLastMatrixBridge(_ rating: String) {
+      guard var prompt = matrixBridgeFeedbackPrompt,
+        !busy,
+        !prompt.submitting,
+        let arguments = MatrixBridgeFeedback.arguments(prompt: prompt, rating: rating)
+      else { return }
+      prompt.submitting = true
+      prompt.error = nil
+      matrixBridgeFeedbackPrompt = prompt
+      let identity = prompt.receipt.identity
+      Task { @MainActor [weak self] in
+        let result = await CommandemExec.capture(
+          commandemPath: prompt.commandemPath, arguments, timeout: 20)
+        guard let self,
+          var current = self.matrixBridgeFeedbackPrompt,
+          current.receipt.identity == identity
+        else { return }
+        if result.ok,
+          MatrixBridgeFeedback.accepted(
+            output: result.output, prompt: current, rating: rating)
+        {
+          self.matrixBridgeFeedbackPrompt = nil
+        } else {
+          current.submitting = false
+          current.error = MatrixBridgeFeedback.failureMessage(output: result.output)
+          self.matrixBridgeFeedbackPrompt = current
+        }
+      }
+    }
+
+    func dismissMatrixBridgeFeedback() {
+      guard matrixBridgeFeedbackPrompt?.submitting != true else { return }
+      matrixBridgeFeedbackPrompt = nil
     }
 
     /// Persist only lifecycle identity for a request whose reviewed bytes may
