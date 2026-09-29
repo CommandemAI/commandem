@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -12,11 +13,13 @@ import (
 	"github.com/Scarcrux/commandem/internal/agentaccount"
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/autopilot"
+	"github.com/Scarcrux/commandem/internal/contextmanifest"
 	"github.com/Scarcrux/commandem/internal/continuationrelay"
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	privacydata "github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/support"
+	"github.com/Scarcrux/commandem/internal/transitionplan"
 )
 
 func TestResolveDispatchAccountRefusesUnknownBeforeSpawn(t *testing.T) {
@@ -566,6 +569,146 @@ func TestOrderedFailoverMidRun(t *testing.T) {
 	if state.FailoverFrom != "claude/opus@default" || len(calls) != 2 {
 		t.Fatalf("state = %+v calls = %v", state, calls)
 	}
+}
+
+func TestOrderedFailoverSealsReviewedRelayOnlyAfterFallbackAcceptance(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	primary := roleRow{Agent: "claude", Model: "opus", Account: "work"}
+	fallback := roleRow{Agent: "codex", Model: "gpt", Account: "backup"}
+	const payload = "<commandem_matrix_bridge>PRIVATE-SENTINEL</commandem_matrix_bridge>"
+	var fallbackTask string
+	makeTurn := func(active roleRow) autopilot.TurnFunc {
+		return func(_ context.Context, task, _ string) (string, string, float64, error) {
+			if active.Agent == "claude" {
+				return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+			}
+			fallbackTask = task
+			return "continued", "destination-native", 0, nil
+		}
+	}
+	var before, after agents.FailoverTransition
+	hooks := relayDeliveryHooks{
+		Prepare: func(transition agents.FailoverTransition, from, to roleRow) (*reviewedRelayDispatch, error) {
+			prepared := reviewedRelayDispatchFixture(transition, from, to, payload)
+			return &prepared, nil
+		},
+		Persist: func(sealed continuationrelay.DeliveryResolution) error {
+			_, err := continuationrelay.WriteDelivery(sealed)
+			return err
+		},
+		OnSealed: func(transition agents.FailoverTransition) error { after = transition; return nil },
+		Now:      func() time.Time { return time.Date(2026, 9, 29, 4, 30, 0, 0, time.UTC) },
+	}
+	turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil,
+		func(_, _ roleRow, _ string, transition agents.FailoverTransition) error {
+			before = transition
+			return nil
+		}, nil, hooks)
+	result, session, _, err := turn(t.Context(), "continue the task", "source-native")
+	if err != nil || result != "continued" || session != "destination-native" {
+		t.Fatalf("relay turn = %q %q err=%v", result, session, err)
+	}
+	if fallbackTask != "continue the task\n\n"+payload {
+		t.Fatalf("fallback request did not append exact reviewed payload: %q", fallbackTask)
+	}
+	if before.ContextState != continuationrelay.StateReviewed || before.ManifestID != "" ||
+		after.ContextState != continuationrelay.StateDelivered || after.ManifestID == "" ||
+		after.DestinationSessionID != "destination-native" {
+		t.Fatalf("delivery boundary before=%+v after=%+v", before, after)
+	}
+	if len(state.History) != 1 || state.History[0] != after {
+		t.Fatalf("final relay history = %+v", state.History)
+	}
+	reloaded, err := continuationrelay.ReadDelivery(after.RelayID)
+	if err != nil || reloaded.Route.ManifestID != after.ManifestID || reloaded.Manifest.SessionID != "destination-native" {
+		t.Fatalf("relaunch evidence = %+v err=%v", reloaded, err)
+	}
+	encoded, _ := json.Marshal(reloaded)
+	if strings.Contains(string(encoded), "PRIVATE-SENTINEL") {
+		t.Fatalf("delivery record retained reviewed payload: %s", encoded)
+	}
+	recovered, changed, err := recoverDeliveredRelayHistory("Commandem", []agents.FailoverTransition{before})
+	if err != nil || !changed || len(recovered) != 1 || recovered[0] != after {
+		t.Fatalf("relaunch recovery = %+v changed=%v err=%v", recovered, changed, err)
+	}
+	if _, _, err := recoverDeliveredRelayHistory("Other", []agents.FailoverTransition{before}); err == nil {
+		t.Fatal("relaunch recovery accepted a delivery from another project")
+	}
+}
+
+func reviewedRelayDispatchFixture(transition agents.FailoverTransition, from, to roleRow, payload string) reviewedRelayDispatch {
+	workspace := transitionplan.Workspace{Kind: "main", ID: "Commandem"}
+	source := transitionplan.Identity{ProjectID: "Commandem", Provider: from.Agent, Account: from.Account,
+		RequestedModel: from.Model, Workspace: workspace,
+		Session: transitionplan.SessionIdentity{Kind: "native", MatrixNodeID: "matrix-source", NativeSessionID: transition.SourceSessionID}}
+	destination := transitionplan.Identity{ProjectID: "Commandem", Provider: to.Agent, Account: to.Account,
+		RequestedModel: to.Model, Workspace: workspace, Session: transitionplan.SessionIdentity{Kind: "fresh"}}
+	payloadRevision := revision([]byte(payload))
+	manifest := contextmanifest.NewDraft(to.Agent, to.Model, to.Effort, "Commandem", to.Account)
+	manifest.RequestBytes = len([]byte(payload))
+	manifest.TokenEstimate = (manifest.RequestBytes + 3) / 4
+	manifest.Transition = &contextmanifest.TransitionRef{TransitionID: "transition:relay", PlanRevision: "sha256:plan",
+		PreviewRevision: "sha256:preview", PayloadRevision: payloadRevision, MatrixRevision: "sha256:matrix"}
+	manifest.Entries = append(manifest.Entries, contextmanifest.IdentityEntry("selected", "session", "candidate:source",
+		"sha256:source", "Commandem", from.Account, "allowed", "matrix", "", 100, nil, nil))
+	return reviewedRelayDispatch{Route: continuationrelay.Route{SchemaVersion: continuationrelay.SchemaVersion,
+		RelayID: transition.RelayID, Status: "ready", Trigger: "quota_exhausted", Source: source, Destination: destination,
+		ContextPolicy: continuationrelay.PolicyReviewedMatrix, ContextState: continuationrelay.StateReviewed,
+		ContextReason: "exact_reviewed_matrix_bridge", TransitionID: "transition:relay", PlanRevision: "sha256:plan",
+		PreviewRevision: "sha256:preview", PayloadRevision: payloadRevision,
+		Handback: continuationrelay.Handback{State: "eligible_after_reset", EligibleAt: "2026-09-29T05:00:00Z"}},
+		Bridge: transitionplan.ReviewedBridge{Status: "ready", Payload: payload, PayloadRevision: payloadRevision,
+			PayloadBytes: len([]byte(payload)), TokenEstimate: (len([]byte(payload)) + 3) / 4, ManifestDraft: &manifest},
+		RunID: "run:relay", TurnSequence: 4}
+}
+
+func TestReviewedRelayRefusesMissingSessionAndFailedPersistence(t *testing.T) {
+	primary := roleRow{Agent: "claude", Model: "opus", Account: "work"}
+	fallback := roleRow{Agent: "codex", Model: "gpt", Account: "backup"}
+	makeHooks := func() relayDeliveryHooks {
+		return relayDeliveryHooks{Prepare: func(transition agents.FailoverTransition, from, to roleRow) (*reviewedRelayDispatch, error) {
+			prepared := reviewedRelayDispatchFixture(transition, from, to, "bridge")
+			return &prepared, nil
+		}, Now: func() time.Time { return time.Date(2026, 9, 29, 4, 30, 0, 0, time.UTC) }}
+	}
+	t.Run("missing destination session", func(t *testing.T) {
+		persisted := false
+		hooks := makeHooks()
+		hooks.Persist = func(continuationrelay.DeliveryResolution) error { persisted = true; return nil }
+		makeTurn := func(active roleRow) autopilot.TurnFunc {
+			return func(context.Context, string, string) (string, string, float64, error) {
+				if active.Agent == "claude" {
+					return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+				}
+				return "provider omitted session", "", 0, nil
+			}
+		}
+		turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil, hooks)
+		_, _, _, err := turn(t.Context(), "task", "source-native")
+		if err == nil || !strings.Contains(err.Error(), "did not report a native session") || persisted ||
+			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateReviewed {
+			t.Fatalf("missing-session outcome err=%v persisted=%v history=%+v", err, persisted, state.History)
+		}
+	})
+	t.Run("atomic record failure", func(t *testing.T) {
+		hooks := makeHooks()
+		hooks.Persist = func(continuationrelay.DeliveryResolution) error { return errors.New("disk unavailable") }
+		makeTurn := func(active roleRow) autopilot.TurnFunc {
+			return func(context.Context, string, string) (string, string, float64, error) {
+				if active.Agent == "claude" {
+					return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+				}
+				return "accepted", "destination-native", 0, nil
+			}
+		}
+		turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil, hooks)
+		_, _, _, err := turn(t.Context(), "task", "source-native")
+		if err == nil || !strings.Contains(err.Error(), "disk unavailable") ||
+			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateReviewed ||
+			state.History[0].ManifestID != "" {
+			t.Fatalf("failed-persistence outcome err=%v history=%+v", err, state.History)
+		}
+	})
 }
 
 // Owner 2026-09-27: one turn queues through SEVERAL 5-hour windows -- a

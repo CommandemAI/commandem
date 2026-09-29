@@ -420,6 +420,19 @@ func runnerExecuteClaimedWithTurns(ctx context.Context, store *agents.Store, run
 			accounted = false
 		}
 	}()
+	if recovered, changed, err := recoverDeliveredRelayHistory(run.Project, run.FailoverHistory); err != nil {
+		run.Phase, run.Err = agents.Failed, "recover quota relay delivery: "+err.Error()
+		run.EndedAt = time.Now().UTC()
+		_ = store.PutRun(run)
+		logf("run %s: %v", run.RunID, err)
+		return false
+	} else if changed {
+		run.FailoverHistory = recovered
+		if err := store.PutRun(run); err != nil {
+			logf("run %s: persist recovered quota relay delivery: %v", run.RunID, err)
+			return false
+		}
+	}
 
 	// Resolve the project (exact name recorded at enqueue time).
 	cfg := projectByName(run.Project)

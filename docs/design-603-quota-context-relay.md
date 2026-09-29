@@ -196,6 +196,35 @@ need to invoke it at their existing accepted-request boundary, persist its
 route and manifest together, and prove crash/relaunch behavior before Task 4
 can be marked complete.
 
+### Implemented fallback boundary and recovery (2026-09-29)
+
+The unattended failover wrappers now accept an optional reviewed-relay hook at
+the same `TurnFunc` call that starts the declared fallback. With no hook, every
+existing caller retains the task-only request and evidence byte for byte. When
+Task 3 supplies a reviewed relay, the wrapper verifies that its source native
+session and source/destination provider, Profile, and model match the declared
+switch; persists the reviewed transition before spawn; appends the exact
+reviewed payload once to the fallback request; and seals it only when that call
+returns a fresh destination session.
+
+The sealed route and content-free manifest are written together to one
+fsync-plus-rename, mode-0600 record under a mode-0700 support directory. The
+filename is derived from a hash of the relay id, and an existing record is
+idempotent only when every byte of evidence matches. Changed or corrupt
+evidence is never overwritten. The bridge payload is not stored in this
+delivery record. If the process exits after the atomic record lands but before
+`AgentRun` is rewritten, runner startup joins the pre-spawn relay id to the
+record, revalidates both identities, and repairs the run projection before
+making another provider request.
+
+This closes the persistence/relaunch seam after a destination session is
+observed. It does not claim proof for a process killed after writing to a
+provider but before the current `TurnFunc` returns its session id: that
+interface exposes completion, not a separate request-accepted callback. Task 4
+therefore remains open for provider-level acceptance signaling, and Task 3
+still owns producing the durable reviewed relay that activates this optional
+path in production.
+
 A2A carries content-free coordination and durable references. Matrix carries
 the reviewed context payload. Neither channel may claim the other delivered
 content.

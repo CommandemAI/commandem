@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/limitpolicy"
 	"github.com/Scarcrux/commandem/internal/privacygate"
 	"github.com/Scarcrux/commandem/internal/roles"
+	"github.com/Scarcrux/commandem/internal/transitionplan"
 )
 
 // dispatchAccount is the non-secret result of resolving one provider Profile.
@@ -319,6 +321,24 @@ type dispatchFailover struct {
 	attempted       bool
 }
 
+type reviewedRelayDispatch struct {
+	Route        continuationrelay.Route
+	Bridge       transitionplan.ReviewedBridge
+	RunID        string
+	TurnSequence int
+}
+
+// relayDeliveryHooks are optional because task-only failover remains the
+// shipped default. Task 3 supplies Prepare only after an exact reviewed bridge
+// is durable; Task 4 observes the same provider TurnFunc boundary without
+// creating a second spawn or retry path.
+type relayDeliveryHooks struct {
+	Prepare  func(agents.FailoverTransition, roleRow, roleRow) (*reviewedRelayDispatch, error)
+	Persist  func(continuationrelay.DeliveryResolution) error
+	OnSealed func(agents.FailoverTransition) error
+	Now      func() time.Time
+}
+
 func failoverIdentity(row roleRow) string {
 	identity := row.Agent
 	if row.Model != "" {
@@ -383,6 +403,131 @@ func finalizeFailoverHistory(existing, finalized []agents.FailoverTransition) []
 	return out
 }
 
+func applyRelayRoute(transition *agents.FailoverTransition, route continuationrelay.Route) {
+	transition.RelayID = route.RelayID
+	transition.ContextPolicy = route.ContextPolicy
+	transition.ContextState = route.ContextState
+	transition.ContextReason = route.ContextReason
+	transition.TransitionID = route.TransitionID
+	transition.PlanRevision = route.PlanRevision
+	transition.PreviewRevision = route.PreviewRevision
+	transition.PayloadRevision = route.PayloadRevision
+	transition.ManifestID = route.ManifestID
+	transition.DestinationSessionID = route.DestinationSessionID
+	transition.HandbackAfter = route.Handback.EligibleAt
+	transition.HandbackState = route.Handback.State
+}
+
+// recoverDeliveredRelayHistory repairs the narrow crash window after the
+// atomic delivery record lands but before AgentRun is rewritten. A missing
+// record means the reviewed request may not have been accepted and remains
+// prospective; malformed or identity-mismatched evidence fails closed.
+func recoverDeliveredRelayHistory(project string, history []agents.FailoverTransition) ([]agents.FailoverTransition, bool, error) {
+	out := append([]agents.FailoverTransition(nil), history...)
+	changed := false
+	for i := range out {
+		transition := &out[i]
+		if transition.RelayID == "" || transition.ContextPolicy != continuationrelay.PolicyReviewedMatrix ||
+			transition.ContextState != continuationrelay.StateReviewed || transition.ManifestID != "" {
+			continue
+		}
+		record, err := continuationrelay.ReadDelivery(transition.RelayID)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return history, false, fmt.Errorf("read relay %s delivery: %w", transition.RelayID, err)
+		}
+		route := record.Route
+		if route.Source.ProjectID != project || route.Destination.ProjectID != project ||
+			route.Source.Provider != transition.FromAgent || route.Source.Account != transition.FromAccount ||
+			route.Source.Session.NativeSessionID != transition.SourceSessionID ||
+			route.Destination.Provider != transition.ToAgent || route.Destination.Account != transition.ToAccount ||
+			(route.Source.RequestedModel != "" && transition.FromModel != "" && route.Source.RequestedModel != transition.FromModel) ||
+			(route.Destination.RequestedModel != "" && transition.ToModel != "" && route.Destination.RequestedModel != transition.ToModel) {
+			return history, false, fmt.Errorf("relay %s delivery identity does not match run history", transition.RelayID)
+		}
+		applyRelayRoute(transition, route)
+		changed = true
+	}
+	return out, changed, nil
+}
+
+func prepareRelayDispatch(transition agents.FailoverTransition, from, to roleRow, hooks *relayDeliveryHooks) (*reviewedRelayDispatch, agents.FailoverTransition, error) {
+	if hooks == nil || hooks.Prepare == nil {
+		return nil, transition, nil
+	}
+	prepared, err := hooks.Prepare(transition, from, to)
+	if err != nil || prepared == nil {
+		return prepared, transition, err
+	}
+	route := prepared.Route
+	if route.RelayID != transition.RelayID || route.Source.Session.NativeSessionID != transition.SourceSessionID ||
+		route.Source.Provider != from.Agent || route.Source.Account != from.Account ||
+		route.Destination.Provider != to.Agent || route.Destination.Account != to.Account ||
+		(route.Source.RequestedModel != "" && from.Model != "" && route.Source.RequestedModel != from.Model) ||
+		(route.Destination.RequestedModel != "" && to.Model != "" && route.Destination.RequestedModel != to.Model) {
+		return nil, transition, errors.New("reviewed relay does not bind the declared failover identities")
+	}
+	if route.Status != "ready" || route.ContextPolicy != continuationrelay.PolicyReviewedMatrix ||
+		route.ContextState != continuationrelay.StateReviewed || prepared.Bridge.Status != "ready" ||
+		prepared.Bridge.Payload == "" || prepared.RunID == "" || prepared.TurnSequence < 1 {
+		return nil, transition, errors.New("reviewed relay is not ready for provider delivery")
+	}
+	applyRelayRoute(&transition, route)
+	return prepared, transition, nil
+}
+
+func sealRelayDispatch(prepared *reviewedRelayDispatch, transition agents.FailoverTransition,
+	sessionID string, providerErr error, hooks *relayDeliveryHooks) (agents.FailoverTransition, error) {
+	if prepared == nil {
+		return transition, nil
+	}
+	if sessionID == "" {
+		if providerErr != nil {
+			return transition, nil
+		}
+		return transition, errors.New("reviewed relay destination did not report a native session")
+	}
+	now := time.Now().UTC()
+	if hooks != nil && hooks.Now != nil {
+		now = hooks.Now().UTC()
+	}
+	sealed := continuationrelay.SealDelivery(prepared.Route, prepared.Bridge, continuationrelay.DeliveryAcceptance{
+		SchemaVersion: continuationrelay.SchemaVersion, RelayID: prepared.Route.RelayID,
+		TransitionID: prepared.Route.TransitionID, PayloadRevision: prepared.Route.PayloadRevision,
+		RunID: prepared.RunID, DestinationSessionID: sessionID, TurnSequence: prepared.TurnSequence,
+		AcceptedAt: now, Accepted: true,
+	})
+	if sealed.Error != nil {
+		return transition, fmt.Errorf("seal reviewed relay: %s", sealed.Error.Code)
+	}
+	persist := func(resolution continuationrelay.DeliveryResolution) error {
+		_, err := continuationrelay.WriteDelivery(resolution)
+		return err
+	}
+	if hooks != nil && hooks.Persist != nil {
+		persist = hooks.Persist
+	}
+	if err := persist(sealed); err != nil {
+		return transition, fmt.Errorf("persist reviewed relay delivery: %w", err)
+	}
+	applyRelayRoute(&transition, sealed.Route)
+	if hooks != nil && hooks.OnSealed != nil {
+		if err := hooks.OnSealed(transition); err != nil {
+			return transition, fmt.Errorf("project reviewed relay delivery: %w", err)
+		}
+	}
+	return transition, nil
+}
+
+func relayTask(task string, prepared *reviewedRelayDispatch) string {
+	if prepared == nil {
+		return task
+	}
+	return task + "\n\n" + prepared.Bridge.Payload
+}
+
 // resolveLimitFallbacks turns the frozen, declarative limit rule into runtime
 // identities before the first provider starts. No link is inferred. Account
 // homes are resolved here but remain runtime-only and never enter a receipt.
@@ -440,8 +585,12 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 	makeTurn func(roleRow) autopilot.TurnFunc,
 	shouldFailover func(error) bool,
 	onSwitch func(from roleRow, to roleRow, resetAt string, transition agents.FailoverTransition) error,
-	logf func(string),
+	logf func(string), delivery ...relayDeliveryHooks,
 ) (autopilot.TurnFunc, *dispatchFailover) {
+	var relayHooks *relayDeliveryHooks
+	if len(delivery) > 0 {
+		relayHooks = &delivery[0]
+	}
 	state := &dispatchFailover{Agent: primary.Agent, Account: primary.Account, Model: primary.Model}
 	activeRow := primary
 	activeTurn := makeTurn(primary)
@@ -464,6 +613,11 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 		for _, next := range fallbacks {
 			transition := failoverTransition(activeRow, next, transitionReason)
 			stampTaskOnlyRelay(&transition, sourceSession, resetAt)
+			prepared, reviewedTransition, prepareErr := prepareRelayDispatch(transition, activeRow, next, relayHooks)
+			if prepareErr != nil {
+				return result, session, totalCost, fmt.Errorf("prepare reviewed relay: %w", prepareErr)
+			}
+			transition = reviewedTransition
 			if onSwitch != nil {
 				if persistErr := onSwitch(activeRow, next, resetAt, transition); persistErr != nil {
 					return result, session, totalCost, fmt.Errorf("record declared failover: %w", persistErr)
@@ -479,11 +633,16 @@ func withOrderedFailover(primary roleRow, fallbacks []roleRow,
 					strings.ReplaceAll(transitionReason, "_", " "), failoverIdentity(activeRow), failoverIdentity(next)))
 			}
 			activeRow, activeTurn = next, makeTurn(next)
-			result, session, cost, nextErr := activeTurn(ctx, task, "")
+			result, session, cost, nextErr := activeTurn(ctx, relayTask(task, prepared), "")
 			if session != "" {
 				state.History[len(state.History)-1].DestinationSessionID = session
 			}
 			totalCost += cost
+			sealedTransition, sealErr := sealRelayDispatch(prepared, state.History[len(state.History)-1], session, nextErr, relayHooks)
+			state.History[len(state.History)-1] = sealedTransition
+			if sealErr != nil {
+				return result, session, totalCost, sealErr
+			}
 			if nextErr == nil {
 				return result, session, totalCost, nil
 			}
@@ -530,7 +689,12 @@ func noteMidRunFailover(resumeID string, logf func(string)) {
 // fails closed rather than creating an invisible switch.
 func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc,
 	onSwitch func(from roleRow, to roleRow, resetAt string, transition agents.FailoverTransition) error, logf func(string),
+	delivery ...relayDeliveryHooks,
 ) (autopilot.TurnFunc, *dispatchFailover) {
+	var relayHooks *relayDeliveryHooks
+	if len(delivery) > 0 {
+		relayHooks = &delivery[0]
+	}
 	state := &dispatchFailover{Agent: row.Agent, Account: row.Account, Model: row.Model, FallbackAccount: row.FallbackAccount}
 	active := makeTurn(row)
 	return func(ctx context.Context, task, resumeID string) (string, string, float64, error) {
@@ -552,6 +716,11 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 		}
 		transition := failoverTransition(row, fallback, "quota_exhausted")
 		stampTaskOnlyRelay(&transition, sourceSession, resetAt)
+		prepared, reviewedTransition, prepareErr := prepareRelayDispatch(transition, row, fallback, relayHooks)
+		if prepareErr != nil {
+			return result, session, cost, fmt.Errorf("prepare reviewed relay: %w", prepareErr)
+		}
+		transition = reviewedTransition
 		if onSwitch != nil {
 			if persistErr := onSwitch(row, fallback, resetAt, transition); persistErr != nil {
 				return result, session, cost, fmt.Errorf("record declared Profile failover: %w", persistErr)
@@ -565,9 +734,14 @@ func withDeclaredFailover(row roleRow, makeTurn func(roleRow) autopilot.TurnFunc
 			logf(fmt.Sprintf("quota exhausted for Profile %s; retrying once with declared fallback %s", row.Account, fallback.Account))
 		}
 		active = makeTurn(fallback)
-		fallbackResult, fallbackSession, fallbackCost, fallbackErr := active(ctx, task, "")
+		fallbackResult, fallbackSession, fallbackCost, fallbackErr := active(ctx, relayTask(task, prepared), "")
 		if fallbackSession != "" {
 			state.History[len(state.History)-1].DestinationSessionID = fallbackSession
+		}
+		sealedTransition, sealErr := sealRelayDispatch(prepared, state.History[len(state.History)-1], fallbackSession, fallbackErr, relayHooks)
+		state.History[len(state.History)-1] = sealedTransition
+		if sealErr != nil {
+			return fallbackResult, fallbackSession, cost + fallbackCost, sealErr
 		}
 		if _, _, fallbackReset, fallbackExhausted := agents.QuotaDetails(fallbackErr); fallbackExhausted && fallbackReset != "" {
 			state.QuotaResetAt = fallbackReset
