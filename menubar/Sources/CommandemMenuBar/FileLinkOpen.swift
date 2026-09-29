@@ -1,22 +1,51 @@
 import AppKit
 import Foundation
 
-/// FileLinkOpen decides where a tapped file link opens: the in-app preview pane
-/// or VS Code. The chat's file chips (files the agent touched) historically
-/// always shelled `code --goto`; this makes it a preference and lets them open
-/// INTERNALLY (PaneContent.file, the same read-only preview the sidebar file
-/// browser uses) so you don't have to leave the window to glance at a change.
+/// FileLinkOpen owns the typed handoff contract for local chat file links. A
+/// preference chooses a Commandem preview, Pathem preview/reveal, the system
+/// default, VS Code, or one selected application.
 ///
 /// The pane is owned by CommandemWindow, so the "open internally" path can't set
 /// it directly from a deeply-nested (and persistent) chat view. Instead it posts
 /// a request on the shared model, which the window consumes -- a small bus that
 /// avoids threading a closure through the Equatable transcript boundary.
 enum FileLinkOpen {
-    /// "pane" (in-app preview) | "vscode" (external editor). Default pane.
     static let prefKey = "commandem.openFilesIn"
+    static let applicationPathKey = "commandem.openFilesApplication"
+
+    enum Destination: String, CaseIterable {
+        case pane
+        case pathemPreview = "pathem-preview"
+        case pathemReveal = "pathem-reveal"
+        case system
+        case vscode
+        case application
+
+        var title: String {
+            switch self {
+            case .pane: "Commandem preview"
+            case .pathemPreview: "Pathem preview"
+            case .pathemReveal: "Reveal in Pathem"
+            case .system: "Default application"
+            case .vscode: "VS Code"
+            case .application: "Chosen application"
+            }
+        }
+    }
 
     static func mode() -> String {
-        UserDefaults.standard.string(forKey: prefKey) ?? "pane"
+        destination().rawValue
+    }
+
+    static func destination(rawValue: String? = nil) -> Destination {
+        Destination(rawValue: rawValue ?? UserDefaults.standard.string(forKey: prefKey) ?? "pane")
+            ?? .pane
+    }
+
+    static func selectedApplicationName(path: String? = nil) -> String? {
+        let path = path ?? UserDefaults.standard.string(forKey: applicationPathKey)
+        guard let path, !path.isEmpty else { return nil }
+        return URL(fileURLWithPath: path).deletingPathExtension().lastPathComponent
     }
 
     /// Resolve the forms a Markdown renderer can attach to an absolute local
@@ -45,10 +74,8 @@ enum FileLinkOpen {
         return true
     }
 
-    /// open routes an ABSOLUTE file path (what a file tool reports) either to the
-    /// in-app pane or to VS Code. Falls back to VS Code when the pane can't show
-    /// it (unknown project, or the file is outside the repo, so there's no
-    /// repo-relative path the preview pane can resolve).
+    /// Route an absolute (or project-relative) file path through the selected
+    /// typed destination. Every external failure uses the visible flash channel.
     @MainActor
     static func open(absPath: String, project: String, model: CommandemModel) {
         // Claude frequently reports RELATIVE paths in tool calls (Read/Edit/
@@ -62,22 +89,40 @@ enum FileLinkOpen {
             absPath = ((wd as NSString).expandingTildeInPath as NSString)
                 .appendingPathComponent(absPath)
         }
+        absPath = URL(fileURLWithPath: absPath).standardizedFileURL.path
+        let destination = destination()
         defer {
-            NSLog("commandem-filelink: %@ (project %@) -> %@", absPath, project,
-                  model.openFileRequest.map { "pane \($0.project):\($0.relativePath)" } ?? "external")
+            let kind = (absPath as NSString).pathExtension.lowercased()
+            NSLog("commandem-filelink: kind=%@ destination=%@", kind, destination.rawValue)
         }
-        // A screenshot / PDF / media file has no useful TEXT rendering: the
-        // in-app preview pane would slice it as text and `code --goto` opens a
-        // binary buffer. Hand those to the system default app (Preview,
-        // QuickTime, ...) under EITHER open-in mode -- clicking a file link
-        // should show you the file. Owner report 2026-09-06: clicking a
-        // Read tool's ".png" row did nothing useful.
-        if isOpaqueToTextViewers(absPath) {
-            NSWorkspace.shared.open(URL(fileURLWithPath: absPath))
+        guard FileManager.default.fileExists(atPath: absPath) else {
+            model.flash("Couldn’t open \((absPath as NSString).lastPathComponent) — it no longer exists.")
             return
         }
-        if mode() == "vscode" {
+
+        switch destination {
+        case .pathemPreview:
+            openInPathem(.preview, absPath: absPath, model: model)
+            return
+        case .pathemReveal:
+            openInPathem(.reveal, absPath: absPath, model: model)
+            return
+        case .system:
+            openInSystem(absPath, model: model)
+            return
+        case .application:
+            openInSelectedApplication(absPath, model: model)
+            return
+        case .vscode:
             openFileInVSCode(absPath, onError: { model.flash($0) })
+            return
+        case .pane:
+            break
+        }
+
+        if isOpaqueToTextViewers(absPath) {
+            model.flash("This file type uses the default application instead of the text preview.")
+            openInSystem(absPath, model: model)
             return
         }
         // Resolve against the named project first, then EVERY registered
@@ -98,12 +143,66 @@ enum FileLinkOpen {
             model.openFileRequest = FileOpenRequest(project: p.name, relativePath: rel)
             return
         }
-        // Under no registered project: external is the only option. VS Code
-        // if available; else the system default app, so the click always
-        // opens SOMETHING instead of dead-ending on a missing `code` CLI.
-        openFileInVSCode(absPath, onError: { _ in
-            NSWorkspace.shared.open(URL(fileURLWithPath: absPath))
-        })
+        model.flash("Outside a registered project — opening the default application.")
+        openInSystem(absPath, model: model)
+    }
+
+    @MainActor
+    private static func openInPathem(_ verb: PathemAvailability.HandoffVerb,
+                                     absPath: String, model: CommandemModel) {
+        guard let applicationURL = PathemAvailability.applicationURL else {
+            model.flash("Pathem isn’t installed, so Commandem couldn’t complete the file handoff.")
+            return
+        }
+        guard let request = PathemAvailability.handoffRequest(
+            verb, path: absPath, applicationURL: applicationURL) else {
+            model.flash("Commandem couldn’t create the Pathem \(verb.rawValue) request.")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([request.url], withApplicationAt: request.applicationURL,
+                                configuration: configuration) { _, error in
+            guard let error else { return }
+            DispatchQueue.main.async {
+                model.flash("Pathem couldn’t open the file: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    @MainActor
+    private static func openInSystem(_ absPath: String, model: CommandemModel) {
+        guard NSWorkspace.shared.open(URL(fileURLWithPath: absPath)) else {
+            model.flash("No application could open \((absPath as NSString).lastPathComponent).")
+            return
+        }
+    }
+
+    @MainActor
+    private static func openInSelectedApplication(_ absPath: String, model: CommandemModel) {
+        let defaults = UserDefaults.standard
+        guard let appPath = defaults.string(forKey: applicationPathKey), !appPath.isEmpty else {
+            model.flash("Choose an application in Settings › Layout before using this destination.")
+            return
+        }
+        let appURL = URL(fileURLWithPath: appPath).standardizedFileURL
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: appURL.path, isDirectory: &isDirectory),
+              isDirectory.boolValue, appURL.pathExtension.lowercased() == "app" else {
+            model.flash("The chosen application is no longer available. Choose it again in Settings.")
+            return
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        NSWorkspace.shared.open([URL(fileURLWithPath: absPath)],
+                                withApplicationAt: appURL,
+                                configuration: configuration) { _, error in
+            guard let error else { return }
+            DispatchQueue.main.async {
+                let name = selectedApplicationName(path: appPath) ?? "The chosen application"
+                model.flash("\(name) couldn’t open the file: \(error.localizedDescription)")
+            }
+        }
     }
 
     /// Extensions no TEXT viewer can render meaningfully. Deliberately a small
@@ -121,7 +220,7 @@ enum FileLinkOpen {
         // renders binary noise or appears to do nothing; macOS should dispatch
         // it to Word, Pages, LibreOffice, or the owner's chosen default app.
         "doc", "docx", "xls", "xlsx", "ppt", "pptx",
-        "odt", "ods", "odp", "pages", "numbers", "keynote", "rtf", "rtfd",
+        "odt", "ods", "odp", "pages", "numbers", "keynote", "rtf", "rtfd", "ipynb",
     ]
 
     /// True when the path should bypass both text viewers and open in the
