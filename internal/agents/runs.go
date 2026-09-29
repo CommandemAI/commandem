@@ -191,16 +191,21 @@ type AgentRun struct {
 	Role                 string                     `json:"role,omitempty"`
 	RunID                string                     `json:"run_id"`
 	SessionID            string                     `json:"session_id,omitempty"`
-	Project              string                     `json:"project"`
-	Task                 string                     `json:"task"`
-	Mode                 string                     `json:"mode,omitempty"`
-	Model                string                     `json:"model,omitempty"`
-	Effort               string                     `json:"effort,omitempty"`
-	Phase                Phase                      `json:"phase"`
-	Plan                 string                     `json:"plan,omitempty"`
-	Reason               string                     `json:"reason,omitempty"`
-	Err                  string                     `json:"err,omitempty"`
-	Unattended           bool                       `json:"unattended,omitempty"`
+	// SessionRecovery records the causal decision applied to a queued native
+	// session before execution: resume_in_place, restart_missing_archive, or
+	// adopt_only_unverified_archive. It is content-free and durable so queue
+	// JSON can explain a relaunch recovery after the transient runner log ends.
+	SessionRecovery string `json:"session_recovery,omitempty"`
+	Project         string `json:"project"`
+	Task            string `json:"task"`
+	Mode            string `json:"mode,omitempty"`
+	Model           string `json:"model,omitempty"`
+	Effort          string `json:"effort,omitempty"`
+	Phase           Phase  `json:"phase"`
+	Plan            string `json:"plan,omitempty"`
+	Reason          string `json:"reason,omitempty"`
+	Err             string `json:"err,omitempty"`
+	Unattended      bool   `json:"unattended,omitempty"`
 	// Kind tags where the run came from: "conduct" | "orchestrate" for a
 	// cross-project fleet worker (registered by runAcrossProjects so the
 	// dispatch is queue-visible); empty for enqueue/ask-originated runs.
