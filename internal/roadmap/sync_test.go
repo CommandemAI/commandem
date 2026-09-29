@@ -191,6 +191,25 @@ func TestMergeGitHubTasks(t *testing.T) {
 	}
 }
 
+func TestGitHubChecklistRoundTripKeepsTaskIdentityLocal(t *testing.T) {
+	local := []registry.MissionTask{
+		{Id: "t-11111111", Title: "first"},
+		{Id: "t-22222222", Title: "second", State: registry.TaskStateAsk},
+	}
+	body := UpsertTaskBlock("Issue prose", local)
+	if strings.Contains(body, "t-11111111") || strings.Contains(body, "t-22222222") {
+		t.Fatalf("local task identity leaked into GitHub body:\n%s", body)
+	}
+	remote := ParseTaskList(strings.Replace(body, "- [ ] first", "- [x] first", 1))
+	if len(remote) != 2 || remote[0].Id != "" || remote[1].Id != "" {
+		t.Fatalf("remote parser invented task identity: %+v", remote)
+	}
+	merged, changed := MergeGitHubTasks(local, remote)
+	if !changed || !merged[0].Done || merged[0].Id != "t-11111111" || merged[1].Id != "t-22222222" {
+		t.Fatalf("GitHub state merge retargeted local task ids: %+v", merged)
+	}
+}
+
 // The conflict policy: THE APP WINS; GitHub-side edits apply only while the
 // mission is untouched since its stamp.
 func TestReconcileConflictPolicy(t *testing.T) {

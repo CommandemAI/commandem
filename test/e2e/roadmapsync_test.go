@@ -15,6 +15,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/registry"
 )
 
 // fakeGH installs a fake `gh` into its own PATH dir. It appends every
@@ -72,6 +74,21 @@ type roadmapJSON struct {
 			State string `json:"state"`
 		} `json:"tasks"`
 	} `json:"missions"`
+}
+
+type taskIDMigrationJSON struct {
+	Action string `json:"action"`
+	Report struct {
+		TaskCount    int    `json:"task_count"`
+		MissionCount int    `json:"mission_count"`
+		Digest       string `json:"digest"`
+		Assignments  []struct {
+			MissionIndex int    `json:"mission_index"`
+			MissionID    string `json:"mission_id"`
+			TaskIndex    int    `json:"task_index"`
+			TaskID       string `json:"task_id"`
+		} `json:"assignments"`
+	} `json:"report"`
 }
 
 func (c *cli) roadmapState(t *testing.T, project string) roadmapJSON {
@@ -200,6 +217,82 @@ func TestRoadmapGitHubSync(t *testing.T) {
 	}
 	if after := readFileOr(t, filepath.Join(dir, "commandem.toml")); after != before {
 		t.Error("offline sync mutated local state")
+	}
+}
+
+func TestRoadmapTaskIDMigrationIsDryRunFirstAndContentFree(t *testing.T) {
+	c := newCLI(t)
+	dir := c.gitRepo("taskids")
+	legacy := registry.Roadmap{Missions: []registry.Mission{{
+		Id: "m-1234abcd", Title: "Legacy checklist", Status: "now",
+		Tasks: []registry.MissionTask{{Title: "private task text"}, {Title: "second private task"}},
+	}}}
+	if err := registry.WriteRoadmap(dir, legacy); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, registry.ManifestName)
+	before := readFileOr(t, path)
+	if _, stderr, code := c.run("roadmap", "task", "--migrate-task-ids", "--json"); code != 2 || !strings.Contains(stderr, "exact project name") {
+		t.Fatalf("fuzzy migration target = exit %d stderr=%s", code, stderr)
+	}
+
+	out, stderr, code := c.run("roadmap", "taskids", "--migrate-task-ids", "--json")
+	if code != 0 {
+		t.Fatalf("preview exit %d: %s", code, stderr)
+	}
+	if after := readFileOr(t, path); after != before {
+		t.Fatal("task-id preview wrote the manifest")
+	}
+	if strings.Contains(out, "private task text") || strings.Contains(out, "second private task") {
+		t.Fatalf("preview leaked task text: %s", out)
+	}
+	var preview taskIDMigrationJSON
+	if err := json.Unmarshal([]byte(out), &preview); err != nil {
+		t.Fatal(err)
+	}
+	if preview.Action != "preview" || preview.Report.TaskCount != 2 || preview.Report.MissionCount != 1 || len(preview.Report.Assignments) != 2 || !strings.HasPrefix(preview.Report.Digest, "sha256:") {
+		t.Fatalf("preview = %+v", preview)
+	}
+
+	out, stderr, code = c.run("roadmap", "taskids", "--migrate-task-ids", "--apply", "--json")
+	if code != 0 {
+		t.Fatalf("apply exit %d: %s", code, stderr)
+	}
+	var applied taskIDMigrationJSON
+	if err := json.Unmarshal([]byte(out), &applied); err != nil {
+		t.Fatal(err)
+	}
+	if applied.Action != "apply" || applied.Report.Digest != preview.Report.Digest || len(applied.Report.Assignments) != len(preview.Report.Assignments) {
+		t.Fatalf("apply did not consume the exact preview: %+v", applied)
+	}
+	for i := range preview.Report.Assignments {
+		if applied.Report.Assignments[i] != preview.Report.Assignments[i] {
+			t.Fatalf("apply assignment %d = %+v, want %+v", i, applied.Report.Assignments[i], preview.Report.Assignments[i])
+		}
+	}
+	cfg, err := registry.LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions[0].Tasks) != 2 || cfg.Missions[0].Tasks[0].Id != preview.Report.Assignments[0].TaskID || cfg.Missions[0].Tasks[1].Id != preview.Report.Assignments[1].TaskID {
+		t.Fatalf("persisted task ids = %+v", cfg.Missions[0].Tasks)
+	}
+
+	out, stderr, code = c.run("roadmap", "taskids", "--migrate-task-ids", "--json")
+	if code != 0 || !strings.Contains(out, `"task_count": 0`) {
+		t.Fatalf("repeat preview = exit %d stderr=%s out=%s", code, stderr, out)
+	}
+
+	firstID, secondID := cfg.Missions[0].Tasks[0].Id, cfg.Missions[0].Tasks[1].Id
+	if _, stderr, code = c.run("roadmap", "taskids", "--set", "1", "--add-task", "third private task", "--json"); code != 0 {
+		t.Fatalf("direct task edit exit %d: %s", code, stderr)
+	}
+	cfg, err = registry.LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Missions[0].Tasks) != 3 || cfg.Missions[0].Tasks[0].Id != firstID || cfg.Missions[0].Tasks[1].Id != secondID || !strings.HasPrefix(cfg.Missions[0].Tasks[2].Id, "t-") {
+		t.Fatalf("direct task edit did not preserve/backfill identities: %+v", cfg.Missions[0].Tasks)
 	}
 }
 

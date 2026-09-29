@@ -572,6 +572,52 @@ must consume this source through discovered write capabilities before the
 bespoke issue/checklist path can be retired. No claim is made about GitHub write
 parity or a live remote round trip.
 
+#### Task 3 durable Task identity prerequisite
+
+Trigger: the first source slice had to report every checklist row as an
+identity omission. A read-only inventory of Commandem on 2026-09-29 found 618
+legacy tasks across 129 Missions and zero task ids. Automatically adding all 618
+ids on the next unrelated roadmap comment would be technically durable but
+operationally noisy, and a read-side backfill would make merely opening Roadmap
+rewrite committed project state.
+
+Evidence and mechanism: `[[mission.task]]` decodes directly into
+`MissionTask`; add/toggle/cycle/state/remove edit the loaded slice and the writer
+round-trips it. There is no task reorder verb, while a direct authored reorder
+also carries the whole task struct. The GitHub compatibility path renders only
+title/state into its managed checklist, then merges a remote state change into a
+copy of the local tasks. Thus a local additive id can survive every current
+mutation without entering the Issue body or changing the app-wins fingerprint.
+The only unsafe step was initial identity creation: a 1-based task position or
+title alone is mutable and cannot be treated as the durable id.
+
+Change: `MissionTask.id` is an optional `t-xxxxxxxx` field. Existing files and
+JSON remain compatible through `omitempty`; reads and unrelated roadmap writes
+leave a missing id missing. `commandem roadmap EXACT_PROJECT
+--migrate-task-ids` is a content-free dry-run by default, naming only Mission
+id/index, task index, proposed id, counts, and an exact digest. `--apply` writes
+that deterministic plan locally and performs no provider request; fuzzy project
+patterns and combinations with another roadmap mutation are refused. A direct
+task edit backfills only that Mission. Initial ids derive from the durable
+Mission id plus task title occurrence with deterministic collision handling;
+once written, rename, state change, and reorder retain the stored id. The write
+boundary accepts legacy omissions but refuses malformed or duplicate ids.
+
+Effect and evidence: fixtures prove an old manifest is byte-identical after a
+read and keeps its omission through an unrelated write; preview is content-free
+and does not write; a second invocation applies the exact same assignments; a
+repeat preview reports zero work; JSON/TOML round-trip the additive id; task
+state, rename, and reorder preserve identity; and the GitHub checklist neither
+publishes nor invents ids while its merge retains the local ones. No migration
+was run on Commandem: the live 618-task roadmap remains unchanged until an owner
+reviews and applies that separate repository diff.
+
+Confidence: high for local identity assignment and compatibility fixtures.
+Task 3 remains open for projecting identified tasks through a reviewed
+managed-block/child-object mapping, surfacing migrated remote object identity in
+the common review, and consuming the source through a live write-capable GitHub
+adapter.
+
 Campaign mapping is an explicit choice among Local only, one discovered
 Milestone, or one discovered linked Project. The choice binds the Campaign id,
 remote kind/id, account/Profile, repository, private posture, capability

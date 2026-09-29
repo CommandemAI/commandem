@@ -108,6 +108,20 @@ func TestProjectMissionRevisionBindsDeferredTaskContent(t *testing.T) {
 	}
 }
 
+func TestProjectMissionDistinguishesTaskIdentityFromTaskMapping(t *testing.T) {
+	mission := registry.Mission{
+		Id: "m-1234abcd", Title: "Stable", Status: "next",
+		Tasks: []registry.MissionTask{{Id: "t-11111111", Title: "Ready"}, {Title: "Legacy"}},
+	}
+	projection, err := ProjectMission("Commandem", mission, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projection.Omissions) != 2 || projection.Omissions[0].Kind != OmissionTaskIdentity || projection.Omissions[0].Count != 1 || projection.Omissions[1].Kind != OmissionTaskMapping || projection.Omissions[1].Count != 1 {
+		t.Fatalf("task omissions = %+v", projection.Omissions)
+	}
+}
+
 func TestProjectMissionRefusesOrdinalOrMissingIdentity(t *testing.T) {
 	cases := []struct {
 		name     string

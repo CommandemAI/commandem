@@ -201,6 +201,10 @@ type Roadmap struct {
 
 // MissionTask is one checkable sub-item under a mission.
 type MissionTask struct {
+	// Id is assigned once by an explicit task edit or task-id migration. Older
+	// manifests omit it and remain byte-inert on reads and unrelated roadmap
+	// writes; planning adapters refuse to synthesize identity from task order.
+	Id    string `toml:"id,omitempty" json:"id,omitempty"`
 	Title string `toml:"title" json:"title"`
 	Done  bool   `toml:"done,omitempty" json:"done,omitempty"`
 	// State extends the checkbox beyond done/not-done (additive, back-compat: an

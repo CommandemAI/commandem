@@ -1495,6 +1495,8 @@ func subcommands() []*cobra.Command {
 				fs.Int("cycle-task", 0, "With --set N: cycle task M's state pending->done->ask->skip.")
 				fs.String("task-state", "", "With --set N: set task M's state as \"M=state\" (state: pending|done|ask|skip). ask = an agent stops + prompts here; skip = agents pass over it.")
 				fs.Int("rm-task", 0, "With --set N: remove task M from Mission N.")
+				fs.Bool("migrate-task-ids", false, "Preview durable ID backfill for legacy tasks; no write unless --apply.")
+				fs.Bool("apply", false, "With --migrate-task-ids: write the exact deterministic backfill preview.")
 				fs.String("add-comment", "", "Append a comment to Mission N (--set) or Campaign N (--set-campaign). Works on done items.")
 				fs.Int("rm-comment", 0, "Remove comment M (1-indexed) from Mission N (--set) or Campaign N (--set-campaign).")
 				fs.String("due", "", "With --set/--add/--*-campaign: a target date (YYYY-MM-DD).")

@@ -23,6 +23,7 @@ type OmissionKind string
 
 const (
 	OmissionTaskIdentity  OmissionKind = "task_identity"
+	OmissionTaskMapping   OmissionKind = "task_mapping"
 	OmissionRemoteBinding OmissionKind = "remote_binding"
 )
 
@@ -53,6 +54,9 @@ func ProjectMission(project string, mission registry.Mission, campaigns []regist
 	}
 	if !validDurableID(mission.Id, "m-") {
 		return MissionProjection{}, fmt.Errorf("Mission requires a durable m-xxxxxxxx id before Planning projection")
+	}
+	if err := registry.ValidateTaskIDs([]registry.Mission{mission}); err != nil {
+		return MissionProjection{}, err
 	}
 
 	source := planningsync.PlanningObject{
@@ -101,10 +105,22 @@ func ProjectMission(project string, mission registry.Mission, campaigns []regist
 		return a.ID < b.ID
 	})
 	projection := MissionProjection{Source: source, Omissions: []Omission{}}
-	if len(mission.Tasks) > 0 {
+	missingTaskIDs := 0
+	for _, task := range mission.Tasks {
+		if task.Id == "" {
+			missingTaskIDs++
+		}
+	}
+	if missingTaskIDs > 0 {
 		projection.Omissions = append(projection.Omissions, Omission{
-			Kind: OmissionTaskIdentity, Count: len(mission.Tasks),
+			Kind: OmissionTaskIdentity, Count: missingTaskIDs,
 			Reason: "roadmap tasks have no durable ids; synthesizing ids from titles or positions would break round-trip identity",
+		})
+	}
+	if ready := len(mission.Tasks) - missingTaskIDs; ready > 0 {
+		projection.Omissions = append(projection.Omissions, Omission{
+			Kind: OmissionTaskMapping, Count: ready,
+			Reason: "durable task identity is ready; managed-block or child-object projection still requires reviewed provider mapping",
 		})
 	}
 	if mission.Issue > 0 {
@@ -155,6 +171,7 @@ type revisionOmission struct {
 }
 
 type revisionTask struct {
+	ID    string `json:"id,omitempty"`
 	Title string `json:"title"`
 	State string `json:"state"`
 }
@@ -170,7 +187,7 @@ func sourceRevision(source planningsync.PlanningObject, omissions []Omission, ta
 		envelope.Omissions = append(envelope.Omissions, revisionOmission{Kind: omission.Kind, Count: omission.Count})
 	}
 	for _, task := range tasks {
-		envelope.Tasks = append(envelope.Tasks, revisionTask{Title: task.Title, State: task.TaskState()})
+		envelope.Tasks = append(envelope.Tasks, revisionTask{ID: task.Id, Title: task.Title, State: task.TaskState()})
 	}
 	raw, err := json.Marshal(envelope)
 	if err != nil {
