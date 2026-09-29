@@ -9997,6 +9997,10 @@ unit_kind = "task"
     text = "2026-09-29 Task 8 watcher lifecycle verification. Full release gates passed after the lifecycle slice: full Go tests, full race, vet, native and Linux builds, uncached end-to-end tests, and 1,871 Swift tests with 32 intentional skips and zero failures including snapshots/probes. The first full run correctly caught a missing Mission YAML header in design-609; adding it made the design guard and repeated suite green. That run also saw the pre-existing SocketDecisionTrustModel receive a late temp-directory write after its assertions; it then passed 5/5 isolated and in both repeated ordinary/race suites, so it is recorded as transient rather than attributed to this slice. Machine capability metadata now truthfully reports filesystem watchers supported and webhooks unsupported, matching the event-driven daemon behavior. Exact release install verification remains pending; Task 8 stays open for migration/conflict UI, mobile parity, and live providers."
     at = "2026-09-29T16:27:11Z"
 
+  [[mission.comment]]
+    text = "2026-09-29 Task 8 watcher lifecycle installed evidence. Exact snapshot 3f2b1292 is installed as build 2886: main, origin/main, the detached build tree, the Swift install marker, and the Go install marker all match. The installed app executable is byte-identical to the packaged snapshot; deep/strict codesign, persistent signing identity, and universal architecture checks pass; the installed CLI reports v1.1.0-2886-g3f2b1292; the repository remains PRIVATE. Confidence: high for build delivery. An installed daemon field run against a real configured folder remains open, alongside migration/conflict UI, mobile parity, and live providers."
+    at = "2026-09-29T16:38:05Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"

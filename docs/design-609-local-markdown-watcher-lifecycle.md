@@ -87,6 +87,10 @@ again in both the repeated ordinary and race suites, so that transient is not
 attributed to this collaboration slice.
 
 Confidence is high for the bounded lifecycle, privacy boundary, capability
-contract, and health projection. An installed daemon field run remains
-pending. This slice does not claim migration/conflict UI, mobile parity, or a
-live network provider.
+contract, and health projection. The exact `3f2b1292` snapshot is installed as
+build 2886: main, origin, build-tree, Go-install, and Swift-install identities
+match; the packaged and installed app executables are byte-identical; deep
+strict signing and universal architecture checks pass; and the repository
+remains private. An installed daemon field run with a real configured folder
+remains pending. This slice does not claim migration/conflict UI, mobile
+parity, or a live network provider.
