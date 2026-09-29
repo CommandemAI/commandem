@@ -22,6 +22,7 @@ type Support struct {
 	Provider string `json:"provider"`
 	Level    string `json:"level"`
 	Reason   string `json:"reason"`
+	Evidence string `json:"evidence,omitempty"`
 }
 
 // ProviderSupport is deliberately conservative. Claude's documented
@@ -34,9 +35,18 @@ func ProviderSupport(provider string) Support {
 		provider = "claude"
 	}
 	if provider == "claude" {
-		return Support{Provider: provider, Level: "supported", Reason: "provider session persistence disabled; Commandem artifacts isolated and purged"}
+		return Support{Provider: provider, Level: "supported", Reason: "provider session persistence disabled; Commandem artifacts isolated and purged", Evidence: "claude --no-session-persistence plus verified End and Purge"}
 	}
-	return Support{Provider: provider, Level: "unsupported", Reason: "adapter has no verified ephemeral conversation mechanism"}
+	switch provider {
+	case "codex":
+		return Support{Provider: provider, Level: "unsupported", Reason: "Codex --ephemeral is single-turn in Commandem's resume-per-turn adapter; its thread cannot be resumed without a persisted session", Evidence: "codex exec --ephemeral help plus resume-per-turn adapter contract"}
+	case "gemini":
+		return Support{Provider: provider, Level: "unsupported", Reason: "Gemini CLI exposes no verified no-history mode for a multi-turn Commandem chat", Evidence: "gemini CLI option inventory and adapter contract"}
+	case "local":
+		return Support{Provider: provider, Level: "unsupported", Reason: "the local adapter currently persists Commandem-owned JSONL to carry multi-turn context", Evidence: "internal/localchat session contract"}
+	default:
+		return Support{Provider: provider, Level: "unsupported", Reason: "adapter has no verified ephemeral conversation mechanism"}
+	}
 }
 
 type tombstone struct {

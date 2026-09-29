@@ -26,6 +26,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -265,6 +266,45 @@ func TestPrivacyScanUsesCurrentManifestAndDoesNotLeakMatches(t *testing.T) {
 	}
 	if strings.Contains(out, secret) || strings.Contains(out, "user@example.test") {
 		t.Fatalf("privacy result leaked matched content:\n%s", out)
+	}
+}
+
+func TestPrivacyEvaluatePreviewsModeAndRetentionCapability(t *testing.T) {
+	c := newCLI(t)
+	c.gitRepo("privacy-mode-demo")
+
+	out, stderr, code := c.run("privacy", "evaluate", "privacy-mode-demo", "--agent", "codex", "--mode", "incognito", "--json")
+	if code != 3 {
+		t.Fatalf("incognito Codex preview exit %d, want blocked 3: %s\n%s", code, stderr, out)
+	}
+	var result struct {
+		PrivacyMode string `json:"privacy_mode"`
+		Retention   struct {
+			Provider string `json:"provider"`
+			Level    string `json:"level"`
+			Reason   string `json:"reason"`
+		} `json:"retention"`
+		Unknowns      []string `json:"unknowns"`
+		ModeDecisions map[string]struct {
+			Decision string `json:"decision"`
+		} `json:"mode_decisions"`
+	}
+	if err := json.Unmarshal([]byte(out), &result); err != nil {
+		t.Fatal(err)
+	}
+	if result.PrivacyMode != "incognito" || result.Retention.Provider != "codex" || result.Retention.Level != "unsupported" || !strings.Contains(result.Retention.Reason, "--ephemeral") {
+		t.Fatalf("incomplete retention preview: %+v", result)
+	}
+	if !slices.Contains(result.Unknowns, "provider_ephemeral_retention_unverified") || !slices.Contains(result.Unknowns, "provider_native_workspace_reads_not_fully_observable") {
+		t.Fatalf("preview omitted explicit unknowns: %+v", result.Unknowns)
+	}
+	if result.ModeDecisions["standard"].Decision != "allow" || result.ModeDecisions["strict"].Decision != "block" {
+		t.Fatalf("preview omitted independently recoverable mode decisions: %+v", result.ModeDecisions)
+	}
+
+	_, stderr, code = c.run("privacy", "evaluate", "privacy-mode-demo", "--agent", "codex", "--mode", "optimistic", "--json")
+	if code != 2 || !strings.Contains(stderr, "invalid privacy mode") {
+		t.Fatalf("invalid mode exit=%d stderr=%q", code, stderr)
 	}
 }
 
