@@ -176,6 +176,68 @@ func TestMissionPlanningFieldsRoundTrip(t *testing.T) {
 	}
 }
 
+func TestLegacyTaskIDsStayReadInertUntilExplicitBackfill(t *testing.T) {
+	dir := t.TempDir()
+	raw := missionsFixture + "\n" + missionBlockStart + "\n" +
+		"[[mission]]\n" +
+		"id = \"m-1234abcd\"\n" +
+		"title = \"Legacy tasks\"\n" +
+		"status = \"now\"\n\n" +
+		"[[mission.task]]\n" +
+		"title = \"Keep identity\"\n" +
+		missionBlockEnd + "\n"
+	path := filepath.Join(dir, ManifestName)
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterRead, _ := os.ReadFile(path)
+	if string(afterRead) != raw || cfg.Missions[0].Tasks[0].Id != "" {
+		t.Fatalf("read churned legacy task identity: id=%q changed=%v", cfg.Missions[0].Tasks[0].Id, string(afterRead) != raw)
+	}
+
+	// An unrelated explicit Mission edit preserves the old omission. Task IDs
+	// are not a surprise migration on the next comment or status write.
+	cfg.Missions[0].Note = "ordinary edit"
+	if err := WriteRoadmap(dir, Roadmap{Campaigns: cfg.Campaigns, Missions: cfg.Missions}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Missions[0].Tasks[0].Id != "" {
+		t.Fatalf("unrelated write backfilled task id %q", cfg.Missions[0].Tasks[0].Id)
+	}
+
+	report, err := BackfillTaskIDs(cfg.Missions)
+	if err != nil || report.TaskCount != 1 {
+		t.Fatalf("backfill = %+v, %v", report, err)
+	}
+	if err := WriteRoadmap(dir, Roadmap{Campaigns: cfg.Campaigns, Missions: cfg.Missions}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err = LoadManifest(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := cfg.Missions[0].Tasks[0].Id
+	if !validRoadmapID(id, "t-") {
+		t.Fatalf("persisted task id = %q", id)
+	}
+	firstWrite, _ := os.ReadFile(path)
+	if err := WriteRoadmap(dir, Roadmap{Campaigns: cfg.Campaigns, Missions: cfg.Missions}); err != nil {
+		t.Fatal(err)
+	}
+	secondWrite, _ := os.ReadFile(path)
+	if !bytes.Equal(firstWrite, secondWrite) {
+		t.Fatal("repeat write changed an assigned task identity")
+	}
+}
+
 // TestWriteRoadmapRoundTrip: a roadmap (campaigns + mission links) round-trips
 // through WriteRoadmap/LoadManifest, and prose survives.
 func TestWriteRoadmapRoundTrip(t *testing.T) {

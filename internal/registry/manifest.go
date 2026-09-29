@@ -361,6 +361,9 @@ func WriteRoadmap(repoPath string, r Roadmap) error {
 		}
 		seenCampaignIDs[campaign.Id] = true
 	}
+	if err := ValidateTaskIDs(r.Missions); err != nil {
+		return err
+	}
 	// stripManagedBlock removes the marked block; stripStrayRoadmapArrays then
 	// removes any roadmap arrays that leaked OUTSIDE the markers (the
 	// legacy-marker bug left files with free-floating missions in the body that
@@ -750,6 +753,8 @@ func missionKey(p Mission) string {
 	}
 	fmt.Fprintf(&b, "%d\x00", p.Issue)
 	for _, t := range p.Tasks {
+		b.WriteString(t.Id)
+		b.WriteByte(6)
 		b.WriteString(t.Title)
 		b.WriteByte(1)
 		if t.Done {
