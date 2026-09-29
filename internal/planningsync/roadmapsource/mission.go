@@ -23,7 +23,6 @@ type OmissionKind string
 
 const (
 	OmissionTaskIdentity  OmissionKind = "task_identity"
-	OmissionTaskMapping   OmissionKind = "task_mapping"
 	OmissionRemoteBinding OmissionKind = "remote_binding"
 )
 
@@ -35,12 +34,15 @@ type Omission struct {
 	Reason string       `json:"reason"`
 }
 
-// MissionProjection is the common source object plus every intentionally
-// deferred authored part. Callers must present Omissions alongside a provider
-// Preview; an empty list is emitted as [] rather than null.
+// MissionProjection is the common Mission source, its durably identified Task
+// sources, and every intentionally deferred authored part. Callers project
+// Tasks through the reviewed provider mapping just like Source; Omissions must
+// remain visible beside those previews. Empty lists encode as [] rather than
+// null so CLI and app consumers do not need compatibility branches.
 type MissionProjection struct {
-	Source    planningsync.PlanningObject `json:"source"`
-	Omissions []Omission                  `json:"omissions"`
+	Source    planningsync.PlanningObject   `json:"source"`
+	Tasks     []planningsync.PlanningObject `json:"tasks"`
+	Omissions []Omission                    `json:"omissions"`
 }
 
 // ProjectMission converts one roadmap Mission into an immutable common source
@@ -104,23 +106,33 @@ func ProjectMission(project string, mission registry.Mission, campaigns []regist
 		}
 		return a.ID < b.ID
 	})
-	projection := MissionProjection{Source: source, Omissions: []Omission{}}
+	projection := MissionProjection{Source: source, Tasks: []planningsync.PlanningObject{}, Omissions: []Omission{}}
 	missingTaskIDs := 0
-	for _, task := range mission.Tasks {
+	for index, task := range mission.Tasks {
 		if task.Id == "" {
 			missingTaskIDs++
+			continue
 		}
+		taskSource := planningsync.PlanningObject{
+			Ref:    planningsync.ObjectRef{Project: project, Kind: planningsync.KindTask, ID: task.Id},
+			Parent: &planningsync.ObjectRef{Project: project, Kind: planningsync.KindMission, ID: mission.Id},
+			Fields: map[planningsync.Field]string{
+				planningsync.FieldTitle:  task.Title,
+				planningsync.FieldStatus: task.TaskState(),
+				planningsync.FieldOrder:  strconv.Itoa(index + 1),
+			},
+			Relations: []planningsync.Relation{},
+		}
+		taskSource.Revision, err = planningObjectRevision(taskSource)
+		if err != nil {
+			return MissionProjection{}, err
+		}
+		projection.Tasks = append(projection.Tasks, taskSource)
 	}
 	if missingTaskIDs > 0 {
 		projection.Omissions = append(projection.Omissions, Omission{
 			Kind: OmissionTaskIdentity, Count: missingTaskIDs,
 			Reason: "roadmap tasks have no durable ids; synthesizing ids from titles or positions would break round-trip identity",
-		})
-	}
-	if ready := len(mission.Tasks) - missingTaskIDs; ready > 0 {
-		projection.Omissions = append(projection.Omissions, Omission{
-			Kind: OmissionTaskMapping, Count: ready,
-			Reason: "durable task identity is ready; managed-block or child-object projection still requires reviewed provider mapping",
 		})
 	}
 	if mission.Issue > 0 {
@@ -134,6 +146,16 @@ func ProjectMission(project string, mission registry.Mission, campaigns []regist
 		return MissionProjection{}, err
 	}
 	return projection, nil
+}
+
+func planningObjectRevision(source planningsync.PlanningObject) (string, error) {
+	source.Revision = ""
+	raw, err := json.Marshal(source)
+	if err != nil {
+		return "", fmt.Errorf("encode roadmap Planning object: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	return "sha256:" + hex.EncodeToString(sum[:]), nil
 }
 
 func campaignParent(project, title string, campaigns []registry.Campaign) (*planningsync.ObjectRef, error) {
