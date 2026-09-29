@@ -1,3 +1,7 @@
+---
+mission_id: m-d580e27d
+---
+
 # Mission 626 — Typed external-file handoff and safe notebook preview
 
 ## Trigger and evidence
