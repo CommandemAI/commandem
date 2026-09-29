@@ -10530,22 +10530,35 @@ unit_kind = "task"
   design = "docs/design-627-capturable-main-window.md"
   title = "Make visual artifacts capturable from inside the app"
   status = "now"
-  note = "Trigger: the owner reported major visual artifacts, but the first native window screenshot was nearly transparent. Evidence: after relaunch, a new native window screenshot showed the assembled UI normally; the app-owned cacheDisplay diagnostic then produced huge black/white blocks with only 21.1% opaque samples. Mechanism: cacheDisplay omits Core Animation-hosted SwiftUI surfaces and fabricated the apparent blocks; kCGWindowSharingState is legacy and did not predict the later successful native capture. Change: reject sparse self-captures before writing and report measured coverage with guidance to use macOS Window Capture. Confidence: high that the diagnostic blocks were false; the current native screenshot does not reproduce a remaining live artifact."
+  note = "Trigger: the app-owned cacheDisplay path fabricated black/white blocks by omitting layer-hosted SwiftUI. Evidence: the live harness already had a WindowServer composite path, while Mission 627 capture always used view-only drawing. Mechanism: the private route never attempted composed window pixels. Change: prefer WindowServer composition after an explicit request, retain the coverage-gated fallback, and report source plus coverage. Verification: an empty fallback plus injected composed pixels produced the expected 160x100 mode-0600 artifact at 100% coverage; 30 focused tests passed. Confidence: high in source selection and rejection behavior; reproducing any remaining live artifact is still pending."
   issue = 0
   estimate = "XS"
 
   [[mission.task]]
+    id = "t-dabab3eb"
     title = "Disprove and remove the ineffective NSWindow sharing setter"
     done = true
 
   [[mission.task]]
+    id = "t-ef44f25a"
     title = "Add a private app-owned window capture route and regression test"
     done = true
 
   [[mission.task]]
+    id = "t-15a1ca59"
     title = "Reject partial app-owned captures instead of presenting false artifacts"
     done = true
 
   [[mission.task]]
+    id = "t-af39d113"
     title = "Reproduce any remaining live artifact in a faithful native capture"
+
+  [[mission.task]]
+    id = "t-2186e62d"
+    title = "Prefer composed WindowServer pixels and report capture source/coverage"
+    done = true
+
+  [[mission.comment]]
+    text = "2026-09-29: advanced the capture seam without claiming the original visual artifact reproduced. Scripted mode-0600 artifact retained and visually inspected; focused 30/30, full Swift 1,847 with 32 intentional skips, full Go, vet, and build all passed."
+    at = "2026-09-29T08:16:49Z"
 # <<< commandem roadmap <<<

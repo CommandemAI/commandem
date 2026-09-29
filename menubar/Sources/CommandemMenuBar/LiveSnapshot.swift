@@ -1,13 +1,33 @@
 import AppKit
 import SwiftUI
 
-/// A privacy-scoped capture of Commandem's own main-window view hierarchy.
+/// A privacy-scoped capture of Commandem's own main window.
 ///
-/// This deliberately does not use the WindowServer screenshot API: a window
-/// can be visible to its owner while being omitted from screenshots. The file
-/// is overwritten on each request, lives under app support, and is mode 0600
-/// because a chat or terminal may be visible in the captured panes.
+/// Prefer the WindowServer's composed pixels because `cacheDisplay` cannot see
+/// every Core Animation-hosted SwiftUI surface. The view-only path remains a
+/// permission-free fallback, but its completeness gate prevents it from being
+/// mistaken for a faithful capture. The file is overwritten on each request,
+/// lives under app support, and is mode 0600 because a chat or terminal may be
+/// visible in the captured panes.
 enum WindowSelfCapture {
+    enum Source: Equatable {
+        case windowServer
+        case viewHierarchy
+
+        var description: String {
+            switch self {
+            case .windowServer: "native window"
+            case .viewHierarchy: "view-only window"
+            }
+        }
+    }
+
+    struct Result: Equatable {
+        let url: URL
+        let source: Source
+        let opaqueFraction: Double
+    }
+
     enum CaptureError: LocalizedError {
         case noMainWindow
         case noContentView
@@ -32,15 +52,27 @@ enum WindowSelfCapture {
     @MainActor
     static func captureLatest(
         window: NSWindow? = nil,
-        supportDirectory: URL = ThemeStore.supportDir
-    ) throws -> URL {
+        supportDirectory: URL = ThemeStore.supportDir,
+        compositeImage: @MainActor (NSWindow) -> CGImage? = compositedWindowImage
+    ) throws -> Result {
         guard let window = window ?? MainWindowRegistry.shared.first() else {
             throw CaptureError.noMainWindow
         }
         let directory = supportDirectory.appendingPathComponent("diagnostics", isDirectory: true)
         let destination = directory.appendingPathComponent("window-latest.png")
         do {
-            try capture(window: window, to: destination)
+            if let image = compositeImage(window) {
+                let bitmap = NSBitmapImageRep(cgImage: image)
+                let fraction = opaqueSampleFraction(bitmap)
+                if fraction >= 0.80 {
+                    try write(bitmap: bitmap, to: destination)
+                    return Result(url: destination, source: .windowServer,
+                                  opaqueFraction: fraction)
+                }
+            }
+            let fraction = try captureViewHierarchy(window: window, to: destination)
+            return Result(url: destination, source: .viewHierarchy,
+                          opaqueFraction: fraction)
         } catch {
             // `latest` must never point at an older partial capture after a
             // failed request; that stale file caused the false report this
@@ -48,11 +80,21 @@ enum WindowSelfCapture {
             try? FileManager.default.removeItem(at: destination)
             throw error
         }
-        return destination
     }
 
     @MainActor
-    static func capture(window: NSWindow, to destination: URL) throws {
+    private static func compositedWindowImage(_ window: NSWindow) -> CGImage? {
+        let windowID = CGWindowID(window.windowNumber)
+        guard windowID != 0 else { return nil }
+        return CGWindowListCreateImage(
+            .null,
+            .optionIncludingWindow,
+            windowID,
+            [.boundsIgnoreFraming, .bestResolution])
+    }
+
+    @MainActor
+    static func captureViewHierarchy(window: NSWindow, to destination: URL) throws -> Double {
         guard let view = window.contentView else { throw CaptureError.noContentView }
         let bounds = view.bounds
         guard bounds.width > 1, bounds.height > 1 else { throw CaptureError.invalidBounds }
@@ -71,6 +113,11 @@ enum WindowSelfCapture {
         guard fraction >= 0.80 else {
             throw CaptureError.incompleteViewHierarchy(opaqueFraction: fraction)
         }
+        try write(bitmap: bitmap, to: destination)
+        return fraction
+    }
+
+    private static func write(bitmap: NSBitmapImageRep, to destination: URL) throws {
         guard let png = bitmap.representation(using: .png, properties: [:]) else {
             throw CaptureError.encodingFailed
         }

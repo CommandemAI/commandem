@@ -809,18 +809,16 @@ struct CommandemApp: App {
             }
             return // never let a commandem-chat link fall through to the OS
         }
-        // commandem://diagnostics/capture-window -- render our own view tree
-        // to a private diagnostic PNG. A field screenshot on 2026-09-28 was
-        // nearly all transparent because the WindowServer advertised the live
-        // SwiftUI window as nonshareable. AppKit's public sharingType setter
-        // could not restore that one-way state in a regression probe, so do
-        // not pretend an ordinary system screenshot contains the evidence.
-        // `cacheDisplay` is app-owned drawing and remains available without a
-        // Screen Recording grant or a shareable WindowServer surface.
+        // commandem://diagnostics/capture-window -- capture the WindowServer's
+        // composed pixels to a private diagnostic PNG. A permission-free
+        // cacheDisplay fallback is accepted only when its sampled coverage is
+        // complete enough to avoid the false black/white blocks reproduced on
+        // 2026-09-28.
         if WindowDiagnosticRoute.isCapture(url) {
             do {
-                let output = try WindowSelfCapture.captureLatest()
-                model.flash("Captured window diagnostics: \(output.lastPathComponent)")
+                let result = try WindowSelfCapture.captureLatest()
+                let coverage = Int(result.opaqueFraction * 100)
+                model.flash("Captured \(result.source.description) diagnostics (\(coverage)% coverage): \(result.url.lastPathComponent)")
             } catch {
                 model.flash("Couldn't capture window diagnostics: \(error.localizedDescription)")
             }

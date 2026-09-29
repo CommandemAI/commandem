@@ -33,12 +33,18 @@ one minute earlier showed the assembled app normally. The mechanism is the
 documented limitation of this repository's view-only capture floor, not a live
 rendering failure.
 
-Keep the private route, but accept a view-only image only when its sampled
-content is at least 80% opaque. A sparse render now fails visibly and directs
-the operator to macOS Window Capture; it is never written as evidence. A valid
-PNG remains overwrite-only and mode `0600`. This preserves a permission-free
-diagnostic for simple AppKit windows without calling partial SwiftUI output a
-faithful screenshot.
+Keep the private route and make its first capture source the WindowServer's
+composed window image, the same source already proven by the opt-in live
+snapshot harness to include layer-hosted panes. The route invokes that source
+only after an explicit capture request. When Screen Recording permission or a
+shareable surface is unavailable, it falls back to `cacheDisplay`; the
+view-only result is accepted only when sampled content is at least 80% opaque.
+A sparse result fails visibly and is never written as evidence.
+
+The success message now names `native window` or `view-only window` and gives
+the measured opaque coverage. The PNG remains overwrite-only and mode `0600`.
+This makes the diagnostic self-describing while retaining a permission-free
+path for simple AppKit windows.
 
 ## Verification and boundary
 
@@ -52,10 +58,18 @@ faithful screenshot.
   matching blocks.
 - Proven: the route writes a complete AppKit bitmap with mode `0600`, rejects
   an incomplete hierarchy before writing, and reports the measured coverage.
+- Proven: a scripted regression gave the route a fully opaque composed image
+  while its view-only fallback was empty. The route selected the composed
+  pixels, wrote a 160×100 PNG at mode `0600`, reported 100% coverage, and the
+  retained artifact was visually inspected as the expected solid-purple
+  image. The focused `CommandemAppTests` suite passed all 30 tests; the full
+  Swift suite passed 1,847 tests with 32 intentional skips, and the complete
+  Go suite, `go vet`, and production CLI build also passed.
 - Pending: reproduce any remaining live artifact independently of the rejected
   view-only image.
 
-This prevents misleading diagnostic evidence; it does not restore the legacy
-WindowServer sharing flag. The current native screenshot does not reproduce a
+This provides a faithful in-app capture when the WindowServer returns a
+complete image; it does not restore the legacy sharing flag or bypass macOS
+Screen Recording controls. The current native screenshot does not reproduce a
 live pane artifact. The high cumulative host-constraint invalidation count is
 a separate performance lead and is not convicted by either false capture.
