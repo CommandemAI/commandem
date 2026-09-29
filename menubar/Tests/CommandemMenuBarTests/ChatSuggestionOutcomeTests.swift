@@ -93,6 +93,46 @@ final class ChatSuggestionOutcomeTests: XCTestCase {
         XCTAssertEqual(stages(), ["sent"])
     }
 
+    func testSentSuggestionCanBeRatedOnceWithoutRetainingText() {
+        let c = heldChat()
+        c.bindSuggestionSeed(seed("sensitive suggested text"))
+        c.send("sensitive suggested text")
+
+        XCTAssertEqual(c.suggestionRatingSeed?.text, "",
+                       "the observed post-send state must retain correlation only")
+        c.rateLastSuggestion("useful")
+        c.rateLastSuggestion("distracting")
+
+        let rows = suggestionRows()
+        XCTAssertEqual(rows.map { $0["stage"] as? String ?? "" }, ["sent", "rated"])
+        XCTAssertEqual(rows.last?["rating"] as? String, "useful")
+        XCTAssertNil(c.suggestionRatingSeed)
+        let raw = (try? String(contentsOf: journal, encoding: .utf8)) ?? ""
+        XCTAssertFalse(raw.contains("sensitive suggested text"))
+    }
+
+    func testDismissingSuggestionRatingWritesNoRating() {
+        let c = heldChat()
+        c.bindSuggestionSeed(seed("dismiss me"))
+        c.send("dismiss me")
+        c.dismissSuggestionRating()
+
+        XCTAssertEqual(stages(), ["sent"])
+        XCTAssertNil(c.suggestionRatingSeed)
+    }
+
+    func testLaterManualSendRetiresAnUnansweredRating() {
+        let c = heldChat()
+        c.bindSuggestionSeed(seed("first"))
+        c.send("first")
+        XCTAssertNotNil(c.suggestionRatingSeed)
+
+        c.send("a later hand-written message")
+
+        XCTAssertNil(c.suggestionRatingSeed)
+        XCTAssertEqual(stages(), ["sent"])
+    }
+
     func testPickingAgainBeforeSendingAbandonsTheFirstSuggestion() {
         let c = heldChat()
         c.bindSuggestionSeed(seed("first", id: "sug-1", impression: "imp-1"))

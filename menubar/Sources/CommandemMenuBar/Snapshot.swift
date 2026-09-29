@@ -391,6 +391,13 @@ enum Snapshot {
             .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
         }
 
+        trace("00f-suggestion-rating")
+        shot("00f-suggestion-rating", into: dir, size: CGSize(width: 560, height: 64)) {
+            ChatSuggestionRatingBar(onRate: { _ in }, onDismiss: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         if let planningSync = planningSyncFixture() {
             trace("00e-planning-sync")
             shot("00e-planning-sync", into: dir, size: CGSize(width: 720, height: 720)) {
