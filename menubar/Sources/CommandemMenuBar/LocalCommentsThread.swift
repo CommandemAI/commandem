@@ -31,6 +31,37 @@ struct LocalCommentTarget: Identifiable, Hashable {
     }
 }
 
+extension LocalCommentTarget {
+    static func project(_ project: String) -> LocalCommentTarget {
+        LocalCommentTarget(kind: .project, project: project, objectID: project, title: project)
+    }
+
+    static func mission(_ card: CommandemRoadmapBoard.Mission) -> LocalCommentTarget? {
+        guard let id = card.missionID, !id.isEmpty else { return nil }
+        return LocalCommentTarget(kind: .mission, project: card.project,
+                                  objectID: id, title: card.title)
+    }
+
+    static func campaign(_ card: CommandemRoadmapBoard.Campaign) -> LocalCommentTarget? {
+        guard let id = card.campaignID, !id.isEmpty else { return nil }
+        return LocalCommentTarget(kind: .campaign, project: card.project,
+                                  objectID: id, title: card.title)
+    }
+
+    static func searchHit(_ hit: CommandemRoadmapBoard.SearchHit) -> LocalCommentTarget? {
+        switch hit.kind {
+        case .mission:
+            guard let id = hit.missionID, !id.isEmpty else { return nil }
+            return LocalCommentTarget(kind: .mission, project: hit.project,
+                                      objectID: id, title: hit.title)
+        case .campaign:
+            guard let id = hit.campaignID, !id.isEmpty else { return nil }
+            return LocalCommentTarget(kind: .campaign, project: hit.project,
+                                      objectID: id, title: hit.title)
+        }
+    }
+}
+
 struct LocalCommentAuthor: Codable, Equatable {
     let kind: String
     let id: String

@@ -7,9 +7,33 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/roadmap"
 )
+
+func TestAnnotateBoardLocalCommentCountsUsesStableTargets(t *testing.T) {
+	cards := []roadmap.MissionCard{
+		{Project: "Demo", ID: "m-1234abcd", Index: 1},
+		{Project: "Demo", ID: "m-87654321", Index: 2},
+		{Project: "Other", ID: "m-1234abcd", Index: 1},
+	}
+	campaigns := []roadmap.CampaignCard{{Project: "Demo", ID: "c-1234abcd", Index: 1}}
+	counts := []collabsync.ThreadCount{
+		{Target: collabsync.TargetRef{Kind: collabsync.TargetMission, ProjectID: "Demo", ObjectID: "m-1234abcd"}, Count: 3},
+		{Target: collabsync.TargetRef{Kind: collabsync.TargetCampaign, ProjectID: "Demo", ObjectID: "c-1234abcd"}, Count: 2},
+		{Target: collabsync.TargetRef{Kind: collabsync.TargetProject, ProjectID: "Demo", ObjectID: "Demo"}, Count: 7},
+	}
+
+	annotateBoardLocalCommentCounts(cards, campaigns, counts)
+
+	if cards[0].LocalCommentCount != 3 || cards[1].LocalCommentCount != 0 || cards[2].LocalCommentCount != 0 {
+		t.Fatalf("mission counts crossed a stable target boundary: %+v", cards)
+	}
+	if campaigns[0].LocalCommentCount != 2 {
+		t.Fatalf("campaign count = %d, want 2", campaigns[0].LocalCommentCount)
+	}
+}
 
 func missionTitles(ps []registry.Mission) string {
 	var b strings.Builder

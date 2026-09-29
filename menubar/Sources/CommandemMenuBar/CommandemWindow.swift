@@ -4406,11 +4406,16 @@ struct ProjectDetailView: View {
     var secondaryChat = false
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)? = nil
     @State private var providerChat: CommandemChat?
+    // Snapshot-only count injection keeps the visual gate hermetic. Live detail
+    // loads the one content-free Project count in its own task below.
+    var previewLocalCommentCount: Int? = nil
     // Optional right-aligned accessory rendered in the title row (the second
     // pane passes its project-picker icon + close button here, so they share
     // the title's row instead of a separate header strip above the detail).
     // Declared last so it stays the trailing initializer argument.
     var trailing: AnyView? = nil
+    @State private var localCommentCount = 0
+    @State private var localCommentTarget: LocalCommentTarget?
 
     // Cached: this ran a FileManager.fileExists syscall on EVERY body eval (a
     // perf-audit finding -- the detail body re-evals on each stream tick).
@@ -4480,6 +4485,10 @@ struct ProjectDetailView: View {
                         .foregroundStyle(.secondary).textSelection(.enabled)
                 }
                 Spacer()
+                LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
+                                   targetLabel: project.name) {
+                    localCommentTarget = .project(project.name)
+                }
                 // All-passing checks are non-actionable status, so they ride
                 // in the header's empty right side rather than burning a row
                 // above the tabs. Failing checks get their own row below.
@@ -4738,6 +4747,24 @@ struct ProjectDetailView: View {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
             recomputeHasManifest()
             syncProviderChat()
+        }
+        .task(id: "project-comments:\(project.name)") {
+            if let previewLocalCommentCount {
+                if localCommentCount != previewLocalCommentCount {
+                    localCommentCount = previewLocalCommentCount
+                }
+                return
+            }
+            guard let index = await LocalCommentCountIndex.load(
+                commandemPath: model.commandemPath, project: project.name)
+            else { return }
+            let count = index[.project(project.name)]
+            if count != localCommentCount { localCommentCount = count }
+        }
+        .sheet(item: $localCommentTarget) { target in
+            LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in
+                if count != localCommentCount { localCommentCount = count }
+            }
         }
         .onChange(of: state.chatAgent) { _ in syncProviderChat() }
         // manifestRefresh bumps after an in-app `commandem init` scaffolds the

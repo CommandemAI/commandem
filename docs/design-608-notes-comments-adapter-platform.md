@@ -475,8 +475,42 @@ Compatibility does not mean automatic migration. The CLI does not read,
 delete, or rewrite scratchpad Markdown, embedded roadmap comments, or activity
 comments. `CollectLegacy` + `MigrateLegacy` remain a separate explicit,
 idempotent operation with a validated restore backup. Product buttons, counts,
-the bounded thread sheet, destination policy, and desktop/mobile surfaces
-remain Tasks 3-9 and must consume this seam rather than duplicate it.
+the bounded thread sheet, destination policy, and desktop/mobile surfaces were
+left to Tasks 3-9 at this boundary and must consume this seam rather than
+duplicate it.
+
+### Desktop entry-point coverage (Task 3)
+
+Trigger: the bounded local thread had shipped on the Roadmap Project header,
+Campaign/Mission rows and details, and the Plan Mission table, board card,
+inspector, and context menu, but native comments still disappeared when the
+same coding objects appeared in general Project detail, Home, or a Campaign
+Plan search result. The surface audit found those three gaps; it did not find a
+missing Roadmap entry point or another Plan Mission entry point.
+
+Mechanism: Project detail had no native-thread state, Home's compact Mission
+projections carried only embedded roadmap history, and Plan search discarded a
+Campaign's durable id. Home could not recover counts safely by starting one
+process per card. The cross-project board payload therefore gains a
+content-free `local_comment_count` projection populated by one native-store
+read for the fleet. Campaign search retains the canonical `c-...` identity,
+and all Swift surfaces derive targets through the same stable-target helpers.
+
+Change and effect: Project detail, every stable Home Mission form (active lane,
+recent roadmap-history row, and Done chip), and Mission/Campaign Plan search
+results now show a speech-bubble count and open the existing bounded local
+thread directly. Mutations refresh the visible count immediately. The action
+does not start agent Chat, promote an issue, contact a tracker, or reinterpret
+roadmap-history text. Missing durable ids suppress the control rather than
+opening an index-addressed thread. Count-read failure leaves planning content
+available with zero additive counts.
+
+Confidence: target routing and backward-compatible board decoding are covered
+by focused Go and Swift tests. The Project and Home controls are exercised by
+deterministic snapshots, including zero/nonzero counts and compact Done state;
+the full snapshot harness is inspected for clipping. This closes the desktop
+surface gap in Task 3. Mobile parity remains Task 9, destination policy remains
+Task 6, and the product-wide icon/copy audit remains Task 4.
 
 ## Full adapter catalog
 

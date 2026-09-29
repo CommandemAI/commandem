@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/agents"
+	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/health"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -1232,6 +1233,13 @@ func roadmapRollup(jsonOut bool) int {
 // internal/roadmap (shared with the web board view).
 func roadmapBoardOutput(jsonOut bool) int {
 	cards, campaigns := roadmap.BoardData()
+	// Home consumes this fleet payload once. Annotate it from one content-free
+	// collaboration-store read so showing comment counts does not add a
+	// subprocess or store load per project/card. Count failure is additive UI
+	// degradation: the roadmap itself remains available.
+	if counts, _, err := collabsync.DefaultNativeStore().ThreadCountsAll(); err == nil {
+		annotateBoardLocalCommentCounts(cards, campaigns, counts)
+	}
 	// Scope the cross-project board to the ACTIVE workspace (the menubar Home's
 	// roadmap kanban reads this). nil members = no workspace = no-op;
 	// --all-workspaces bypasses via ActiveName.
@@ -1280,6 +1288,20 @@ func roadmapBoardOutput(jsonOut bool) int {
 		}
 	}
 	return 0
+}
+
+func annotateBoardLocalCommentCounts(cards []roadmap.MissionCard, campaigns []roadmap.CampaignCard,
+	counts []collabsync.ThreadCount) {
+	byTarget := make(map[string]int, len(counts))
+	for _, count := range counts {
+		byTarget[string(count.Target.Kind)+"\x00"+count.Target.ProjectID+"\x00"+count.Target.ObjectID] = count.Count
+	}
+	for i := range cards {
+		cards[i].LocalCommentCount = byTarget[string(collabsync.TargetMission)+"\x00"+cards[i].Project+"\x00"+cards[i].ID]
+	}
+	for i := range campaigns {
+		campaigns[i].LocalCommentCount = byTarget[string(collabsync.TargetCampaign)+"\x00"+campaigns[i].Project+"\x00"+campaigns[i].ID]
+	}
 }
 
 // promoteMissionToIssue creates a GitHub issue from a mission (`gh issue create`

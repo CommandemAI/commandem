@@ -511,7 +511,8 @@ enum Snapshot {
         // SwiftUI / SDK behavior changes.
         shot("03-detail", into: dir, size: CGSize(width: 860, height: 720)) {
             ProjectDetailView(project: attn, model: m, chat: CommandemChat(),
-                              state: ProjectViewState(project: attn.name))
+                              state: ProjectViewState(project: attn.name),
+                              previewLocalCommentCount: 3)
         }
         // Detail variants that EXERCISE the check-result header: all-passing
         // (the collapsed "N passing" badge in the header) and a failing one
@@ -1284,6 +1285,43 @@ enum Snapshot {
                 target: LocalCommentTarget(kind: .mission, project: "Commandem",
                                            objectID: "m-snapshot", title: "Release evidence"),
                 commandemPath: nil, preview: commentPreview)
+        }
+
+        // The two remaining direct-entry surfaces from Mission 608 Task 3:
+        // Home mission rows expose native counts without a per-project load,
+        // while 03-detail above exercises the Project header control.
+        trace("21n-home-comment-affordances")
+        let homeCommentCards = [
+            CommandemRoadmapBoard.Mission(
+                project: "Commandem", workingDir: "/tmp/Commandem",
+                missionID: "m-11111111", index: 608,
+                title: "Make local conversations obvious", status: "now",
+                note: nil, issue: nil, tasksDone: 3, tasksTotal: 10, due: nil,
+                lastComment: "Roadmap history remains visibly distinct from local comments.",
+                lastCommentAt: "2026-09-29T10:00:00Z", localCommentCount: 4),
+            CommandemRoadmapBoard.Mission(
+                project: "Beacon", workingDir: "/tmp/Beacon",
+                missionID: "m-22222222", index: 42,
+                title: "Verify alert delivery", status: "next",
+                note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
+                localCommentCount: 1),
+            CommandemRoadmapBoard.Mission(
+                project: "Pathem", workingDir: "/tmp/Pathem",
+                missionID: "m-33333333", index: 19,
+                title: "Document the release trail", status: "later",
+                note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
+                localCommentCount: 0),
+            CommandemRoadmapBoard.Mission(
+                project: "Archive", workingDir: "/tmp/Archive",
+                missionID: "m-44444444", index: 7,
+                title: "Preserve completed evidence", status: "done",
+                note: nil, issue: nil, tasksDone: nil, tasksTotal: nil, due: nil,
+                localCommentCount: 2),
+        ]
+        shot("21n-home-comment-affordances", into: dir,
+             size: CGSize(width: 820, height: 360)) {
+            HomeRoadmapSummary(model: m, onBoard: {}, previewCards: homeCommentCards)
+                .padding(16)
         }
 
         // The real chat context header at the width used by the owner's split
