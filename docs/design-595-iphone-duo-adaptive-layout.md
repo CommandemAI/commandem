@@ -14,7 +14,11 @@ and sheets remain usable while the scene resizes across those configurations.
 ## Evidence
 
 - The local machine has Xcode 27.0 with iOS 18.2 and 26.5 runtimes. Its device
-  catalog has no iPhone Duo. Apple requires Xcode 27.1 beta for the Duo runtime.
+  catalog now exposes the iPhone Duo profile after Xcode 27.1 beta was installed,
+  but the profile declares `minRuntimeVersion = 27.1` and neither installed
+  runtime is compatible. A direct iOS 26.5 creation attempt fails with
+  CoreSimulator `SimError 403: Incompatible device`. Apple's command-line
+  downloader no longer offers the iOS 27.1 beta runtime.
 - Commandem uses standard `NavigationStack`, `TabView`, `List`, `Form`, sheets,
   toolbars, and safe-area insets. It does not reference `UIScreen.main` or infer
   layout from device idiom or orientation.
@@ -58,6 +62,27 @@ remaining collision after those standard adaptations.
 6. Add iOS 27.1 reserved-region or hinge handling only for collisions observed
    in step 5. Guard any such APIs with availability so iOS 17 remains supported.
 
+## Repeatable Duo evidence lane
+
+`scripts/ios_duo.py` turns the remaining device check into a fail-closed gate:
+
+- `make ios-duo-status` reads the Duo profile's actual minimum runtime and
+  distinguishes a visible device type from a compatible runtime;
+- `make ios-duo-prepare` creates and boots only the real Duo device type on a
+  compatible runtime;
+- `make ios-duo-test` runs the complete unit and UI scheme on that exact
+  destination and retains the local result bundle;
+- after selecting each pose in Simulator, `make ios-duo-capture DUO_POSE=book`
+  records a PNG plus content-free Xcode, runtime, device-type, geometry, display,
+  and digest metadata; and
+- `make ios-duo-verify` refuses closure unless all eight named poses have valid,
+  unchanged screenshots and matching metadata.
+
+CoreSimulator exposes screenshot and screen-geometry commands but no public
+fold-pose command. The operator must select book/tabletop/open/closed/split
+poses in Simulator; the harness captures and audits the resulting state. Local
+evidence is gitignored because it is a verification artifact, not source.
+
 ## Non-goals
 
 - Do not hard-code iPhone Duo dimensions, detect it by model name, or branch on
@@ -72,6 +97,11 @@ simulator scheme, and a regular-width rendered navigation test pass. The Mission
 stays open until Xcode 27.1's iPhone Duo simulator verifies every pose in step 5
 with captured evidence. A simulator absence or a compatibility-mode launch is
 not a pass.
+
+As of 2026-09-29, the harness itself is proven by five unit tests and its live
+preflight correctly exits 2 with the observed blocker: Duo needs iOS 27.1 or
+newer, while the installed runtimes are iOS 18.2 and 26.5. This is readiness
+evidence, not device or pose evidence, so the Mission remains open.
 
 ## Sources
 

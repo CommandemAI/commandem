@@ -43,6 +43,8 @@ menubar/.live-snapshots/
 
 # SwiftPM build dir for the iOS logic-test harness (ios/Package.swift)
 ios/.build/
+ios/build-duo/
+ios/.duo-evidence/
 
 # packaging placeholder build artifacts
 packaging/pypi/dist/

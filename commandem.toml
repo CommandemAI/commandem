@@ -9176,6 +9176,10 @@ unit_kind = "task"
   [[mission.task]]
     title = "Add reserved-region or hinge handling only for observed collisions"
 
+  [[mission.task]]
+    title = "Automate fail-closed Duo runtime, UI-suite, and eight-pose evidence verification"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-26 implementation evidence: 8c32c2f8 makes root navigation size-class driven (compact tabs, regular sidebar/detail) while preserving selection across pose changes, and replaces the fixed 360-point approval sheet with scrollable medium/large system detents. Proven: 56/56 SwiftPM logic tests passed; the complete iPhone 16 iOS 18.2 simulator suite passed (regular-only case skipped); the dedicated iPad Pro 13-inch iOS 26.5 rendered test passed after catching and removing an accessibility-identifier override; manual screenshot inspection showed Chat selected with the project list and Review badge visible. Remaining uncertainty: this machine has Xcode 27.0, which contains no iPhone Duo runtime. Tasks 4-5 remain open until Xcode 27.1 and real closed/open/rotated/folded evidence; hinge APIs are still evidence-gated."
     at = "2026-09-27T01:09:57Z"
@@ -9187,6 +9191,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Xcode 27.1 beta installation verified. Evidence: /Applications/Xcode-27.1-beta.app reports Xcode 27.1 build 27A9269, and its CoreSimulator catalog includes com.apple.CoreSimulator.SimDeviceType.iPhone-Duo. The selected developer directory remains stable Xcode 27.0, so no global toolchain state was changed. Remaining boundary: the installed runtimes are iOS 18.2 and 26.5 and no Duo simulator device is currently available; Task 4 remains open until the compatible runtime is installed and every required Duo pose is captured."
     at = "2026-09-28T02:35:11Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 repeatable evidence slice. Trigger: Xcode's catalog now lists iPhone Duo, which could be mistaken for a usable simulator and a completed compatibility check. Evidence: the installed Duo profile declares minRuntimeVersion 27.1; creating it on iOS 26.5 fails with CoreSimulator SimError 403 Incompatible device; `xcodebuild -downloadPlatform iOS -buildVersion 27.1` reports that the beta runtime is no longer available. Mechanism: device profiles and simulator runtimes are separate assets, and simctl exposes no public fold-pose command. Change: added a fail-closed iPhone Duo lane that discovers Xcodes, reads the profile minimum, selects only a compatible available runtime, creates/boots the exact device, runs the full iOS scheme on it, records per-pose screenshots with content-free runtime/display/geometry/digest metadata, and refuses verification until all eight required poses are present and intact. Effect: five harness tests pass; live status exits 2 and names installed iOS 18.2/26.5 as incompatible instead of fabricating device evidence. Confidence is high in readiness detection and evidence completeness; Task 4 remains open because no compatible runtime or real pose capture exists, and Task 5 remains observation-gated."
+    at = "2026-09-29T04:15:55Z"
 
 [[mission]]
   id = "m-8970180f"
