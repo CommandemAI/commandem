@@ -40,4 +40,25 @@ final class ChipRowHeightTests: XCTestCase {
         XCTAssertLessThan(tall, 80, "the shared chip scroller must stay one row tall, got \(tall)")
         XCTAssertEqual(tall, height(of: row, offered: 60), accuracy: 1)
     }
+
+    /// Every other occupant of the same chip slot must hold its own height
+    /// too, or it reopens the band this file exists to prevent.
+    func testOtherChipSlotBarsKeepTheirContentHeight() {
+        let rating = ChatSuggestionRatingBar(onRate: { _ in }, onDismiss: {})
+        let feedback = MatrixBridgeFeedbackBar(
+            prompt: .init(
+                receipt: .init(
+                    schemaVersion: 1, transitionID: "transition:fixture",
+                    manifestID: "manifest:fixture", ownerID: "owner:fixture",
+                    sessionID: "session:fixture", turnID: "turn:fixture", turnSequence: 1),
+                commandemPath: nil, error: "Could not save this rating. Try again."),
+            onRate: { _ in }, onDismiss: {})
+        for (name, tall, short) in [
+            ("suggestion rating", height(of: rating, offered: 1000), height(of: rating, offered: 60)),
+            ("matrix feedback", height(of: feedback, offered: 1000), height(of: feedback, offered: 60)),
+        ] {
+            XCTAssertLessThan(tall, 120, "\(name) bar took \(tall)pt when offered 1000pt")
+            XCTAssertEqual(tall, short, accuracy: 1, "\(name) bar height depends on the height offered")
+        }
+    }
 }
