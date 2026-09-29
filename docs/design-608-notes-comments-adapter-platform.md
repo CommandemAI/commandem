@@ -70,6 +70,34 @@ The default remains local-first and single-owner. Collaboration is enabled per
 binding and carries the audience, provider, account/Profile, and authority
 mode in durable state.
 
+### Deliberate boundary evidence (Task 10)
+
+Trigger and evidence: the adapter catalog and later provider Missions make the
+collaboration program look broader than its native product boundary. The
+shipped contract already permits only `note` and `comment` artifacts attached
+to `project`, `campaign`, or `mission` targets, but the negative implication
+was documented here without a focused regression bearing the product decision.
+
+Mechanism: a future adapter could mistake an external provider's generic work
+management model for Commandem's native model. That would let provider fields
+quietly introduce a second assignee system, generic tasks, calendars, or a
+hosted Commandem authority even though none is a valid collaboration target.
+
+Change and effect: the existing closed target validation remains the product
+guard. A focused regression now proves that Project, Campaign, and Mission are
+the permitted coding-object targets and that `assignee`, `task`, `calendar`,
+and `hosted_system_of_record` fail at the same projection boundary every
+adapter uses. Existing roadmap tasks and due dates remain planning projections;
+they do not become collaboration artifacts. A selected external system may
+still be an explicit canonical source or mirror for a binding, but there is no
+implicit hosted Commandem system of record.
+
+Confidence: high for the native and adapter-input boundary because the real
+projection validator is exercised. Provider-specific field mappings remain
+subject to the capability, privacy, and conformance gates in Missions 609-615.
+This closes the scope-record task without implementing Mission 608 Tasks 6-9
+ahead of Mission 609's privacy engine.
+
 ## Product vocabulary
 
 The five user-facing conversation actions are also frozen as the versioned

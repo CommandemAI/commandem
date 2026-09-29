@@ -9757,6 +9757,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Record the deliberate scope refinement: multi-user collaboration is allowed only for Notes and Comments attached to coding objects; it does not add assignees, generic tasks, calendars, or an opaque hosted system of record."
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 planning expansion. Trigger: the owner explicitly requested both Notes and Comments plus the full provider set, not a GitHub-only mirror. Evidence: Commandem currently splits scratchpad Notes, activity comments, roadmap comments, Board Messages, GitHub issue sync, and one-way Notion/Linear status sinks. Mechanism: no canonical collaboration contract or capability-negotiated sync seam exists. Change: Mission 608 now owns the native model and obvious UI inside a dedicated Campaign; Missions 609-615 own the adapter engine, complete provider waves, and catalog certification. Confidence: source fragmentation is proven; provider capabilities remain unclaimed until each adapter passes its conformance and live opt-in gate."
@@ -9785,6 +9786,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Correction to the preceding Task 4 evidence: Mission 608 Task 10, the deliberate multi-user scope-refinement record, also remains open. The exact remaining checklist is Tasks 6, 7, 8, 9, and 10."
     at = "2026-09-29T05:52:59Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 10 complete. Trigger/evidence: the broad adapter catalog could make the native collaboration boundary look like a general project-management expansion even though the shipped contract already accepted only Note/Comment artifacts on Project/Campaign/Mission targets. Mechanism: the closed validator enforced the positive set, but the deliberate exclusions lived only in design prose and could be lost when provider schemas introduce generic work-management fields. Change: record the boundary causally in the design and add a focused regression through the real projection path that accepts the three coding-object targets and rejects assignee, task, calendar, and hosted_system_of_record. Existing roadmap tasks and due dates remain planning projections; explicit external authority per binding remains allowed and no hosted Commandem authority becomes implicit. Effect: the scope refinement is now executable without adding a feature or advancing Tasks 6-9 ahead of Mission 609 privacy. Verification: focused boundary test, full go test ./..., go vet ./..., and uncached e2e passed with one environment-dependent route skip. Confidence: high for native and adapter-input scope; provider mappings remain gated by Missions 609-615."
+    at = "2026-09-29T05:57:45Z"
 
 [[mission]]
   id = "m-db5d3c91"
