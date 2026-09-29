@@ -157,4 +157,25 @@ final class InteractionEventJournalTests: XCTestCase {
         XCTAssertFalse(text.contains(#""event_id":"old""#))
         XCTAssertTrue(text.contains(#""event_id":"recent""#))
     }
+
+    func testAppLifecycleRowRequiresReleaseAttributionAndFixedCategories() throws {
+        let release = AppResponsivenessEvidence.Release(
+            version: "1.2.3", build: "45", revision: "abcdef01")
+        let row = AppResponsivenessEvidence.row(
+            id: "app-1", stage: "first_usable", source: "process",
+            surface: "chat", outcome: "ready", elapsedMS: 240,
+            release: release)
+        let line = try XCTUnwrap(row.line())
+        XCTAssertTrue(line.contains(#""family":"app""#))
+        XCTAssertTrue(line.contains(#""app_version":"1.2.3""#))
+        XCTAssertTrue(line.contains(#""app_build":"45""#))
+        XCTAssertTrue(line.contains(#""app_revision":"abcdef01""#))
+
+        XCTAssertNil(InteractionEventRecord(
+            eventID: "app-2", family: "app", stage: "first_usable",
+            outcome: "ready", surface: "chat", source: "process").line())
+        XCTAssertNil(AppResponsivenessEvidence.row(
+            id: "app-3", stage: "raw_content", source: "process",
+            surface: "chat", outcome: "ready", release: release).line())
+    }
 }

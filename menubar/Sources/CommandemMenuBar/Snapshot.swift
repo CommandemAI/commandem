@@ -96,6 +96,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ note: Notification) {
         guard let out = ProcessInfo.processInfo
             .commandemEnv("SNAPSHOT"), !out.isEmpty else {
+            AppResponsivenessEvidence.didFinishLaunching()
             closeCommandemTerminalWindows()
             return
         }
@@ -126,6 +127,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
             || env.commandemEnv("SOAK") != nil {
             return .terminateNow
         }
+        AppResponsivenessEvidence.terminationRequested()
         MainActor.assumeIsolated {
             ChatLastRead.flushAll()
             ChatRegistry.shared.stopAllForQuit {
@@ -155,6 +157,7 @@ final class SnapshotDelegate: NSObject, NSApplicationDelegate {
     // above is now the PRIMARY, preference-aware path; this stays as a fast
     // fallback for any termination route that skips shouldTerminate.
     func applicationWillTerminate(_ note: Notification) {
+        AppResponsivenessEvidence.willTerminate()
         MainActor.assumeIsolated {
             // Coalesced read bookmarks reach disk here (see ChatLastRead):
             // in-session they live in memory so a streaming chat cannot
