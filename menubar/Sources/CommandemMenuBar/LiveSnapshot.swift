@@ -1,6 +1,69 @@
 import AppKit
 import SwiftUI
 
+/// A privacy-scoped capture of Commandem's own main-window view hierarchy.
+///
+/// This deliberately does not use the WindowServer screenshot API: a window
+/// can be visible to its owner while being omitted from screenshots. The file
+/// is overwritten on each request, lives under app support, and is mode 0600
+/// because a chat or terminal may be visible in the captured panes.
+enum WindowSelfCapture {
+    enum CaptureError: LocalizedError {
+        case noMainWindow
+        case noContentView
+        case invalidBounds
+        case bitmapUnavailable
+        case encodingFailed
+
+        var errorDescription: String? {
+            switch self {
+            case .noMainWindow: "No Commandem window is available."
+            case .noContentView: "The Commandem window has no content view."
+            case .invalidBounds: "The Commandem window has no drawable area."
+            case .bitmapUnavailable: "Commandem couldn't allocate a diagnostic bitmap."
+            case .encodingFailed: "Commandem couldn't encode the diagnostic image."
+            }
+        }
+    }
+
+    @MainActor
+    static func captureLatest(
+        window: NSWindow? = nil,
+        supportDirectory: URL = ThemeStore.supportDir
+    ) throws -> URL {
+        guard let window = window ?? MainWindowRegistry.shared.first() else {
+            throw CaptureError.noMainWindow
+        }
+        let directory = supportDirectory.appendingPathComponent("diagnostics", isDirectory: true)
+        let destination = directory.appendingPathComponent("window-latest.png")
+        try capture(window: window, to: destination)
+        return destination
+    }
+
+    @MainActor
+    static func capture(window: NSWindow, to destination: URL) throws {
+        guard let view = window.contentView else { throw CaptureError.noContentView }
+        let bounds = view.bounds
+        guard bounds.width > 1, bounds.height > 1 else { throw CaptureError.invalidBounds }
+        guard let bitmap = view.bitmapImageRepForCachingDisplay(in: bounds) else {
+            throw CaptureError.bitmapUnavailable
+        }
+        bitmap.size = bounds.size
+        view.cacheDisplay(in: bounds, to: bitmap)
+        guard let png = bitmap.representation(using: .png, properties: [:]) else {
+            throw CaptureError.encodingFailed
+        }
+
+        let manager = FileManager.default
+        try manager.createDirectory(
+            at: destination.deletingLastPathComponent(),
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700])
+        try png.write(to: destination, options: .atomic)
+        try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: destination.path)
+    }
+}
+
 // LiveSnapshot captures the app's OWN on-screen window across a scripted
 // sequence of states, then quits. It exists because the off-screen harness
 // (Snapshot.swift) fundamentally CANNOT render the assembled window --
