@@ -16,6 +16,17 @@ final class CommandemAppTests: XCTestCase {
         }
     }
 
+    private func solidImage(width: Int = 160, height: Int = 100) -> CGImage {
+        let colorSpace = CGColorSpaceCreateDeviceRGB()
+        let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8,
+            bytesPerRow: width * 4, space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.setFillColor(NSColor.systemPurple.cgColor)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        return context.makeImage()!
+    }
+
     func testWindowDiagnosticRouteMatchesOnlyCaptureURL() {
         XCTAssertTrue(WindowDiagnosticRoute.isCapture(
             URL(string: "commandem://diagnostics/capture-window")!))
@@ -36,11 +47,42 @@ final class CommandemAppTests: XCTestCase {
         let view = OpaqueTestView(frame: NSRect(x: 0, y: 0, width: 160, height: 100))
         window.contentView = view
 
-        let output = try WindowSelfCapture.captureLatest(window: window, supportDirectory: root)
+        let result = try WindowSelfCapture.captureLatest(
+            window: window,
+            supportDirectory: root,
+            compositeImage: { _ in nil })
 
-        XCTAssertEqual(output.lastPathComponent, "window-latest.png")
-        XCTAssertGreaterThan(try Data(contentsOf: output).count, 100)
-        let attributes = try FileManager.default.attributesOfItem(atPath: output.path)
+        XCTAssertEqual(result.source, .viewHierarchy)
+        XCTAssertEqual(result.url.lastPathComponent, "window-latest.png")
+        XCTAssertGreaterThan(try Data(contentsOf: result.url).count, 100)
+        let attributes = try FileManager.default.attributesOfItem(atPath: result.url.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    }
+
+    @MainActor
+    func testWindowSelfCapturePrefersCompositedWindowPixels() throws {
+        let artifactRoot = ProcessInfo.processInfo.environment["COMMANDEM_CAPTURE_TEST_ARTIFACT"]
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        let root = artifactRoot ?? FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-window-composite-\(UUID().uuidString)")
+        if artifactRoot == nil { defer { try? FileManager.default.removeItem(at: root) } }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 160, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        // An empty view would fail the fallback coverage gate. Success proves
+        // the composed pixels were selected and persisted instead.
+        window.contentView = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 100))
+
+        let result = try WindowSelfCapture.captureLatest(
+            window: window,
+            supportDirectory: root,
+            compositeImage: { _ in self.solidImage() })
+
+        XCTAssertEqual(result.source, .windowServer)
+        XCTAssertEqual(result.opaqueFraction, 1, accuracy: 0.001)
+        let bitmap = NSBitmapImageRep(data: try Data(contentsOf: result.url))
+        XCTAssertGreaterThan(bitmap?.colorAt(x: 80, y: 50)?.alphaComponent ?? 0, 0.99)
+        let attributes = try FileManager.default.attributesOfItem(atPath: result.url.path)
         XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
     }
 
@@ -59,7 +101,10 @@ final class CommandemAppTests: XCTestCase {
         try Data("stale".utf8).write(to: stale)
 
         XCTAssertThrowsError(
-            try WindowSelfCapture.captureLatest(window: window, supportDirectory: root)
+            try WindowSelfCapture.captureLatest(
+                window: window,
+                supportDirectory: root,
+                compositeImage: { _ in nil })
         ) { error in
             guard case WindowSelfCapture.CaptureError.incompleteViewHierarchy(let fraction) = error else {
                 return XCTFail("unexpected error: \(error)")
