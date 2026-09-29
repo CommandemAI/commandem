@@ -206,6 +206,25 @@ type LimitsConfig struct {
 	Then        string            `json:"then,omitempty" toml:"then,omitempty"`
 	Notify      *bool             `json:"notify,omitempty" toml:"notify,omitempty"`
 	Windows     map[string]string `json:"windows,omitempty" toml:"windows,omitempty"`
+	Near        NearLimitsConfig  `json:"near,omitempty" toml:"near,omitempty"`
+	Handback    HandbackConfig    `json:"handback,omitempty" toml:"handback,omitempty"`
+}
+
+// NearLimitsConfig governs a warning observed before a provider refuses a
+// turn. Zero values inherit; resolution is field-by-field like exhaustion.
+type NearLimitsConfig struct {
+	Action                string         `json:"action,omitempty" toml:"action,omitempty"`
+	MaxSignalAge          string         `json:"max_signal_age,omitempty" toml:"max_signal_age,omitempty"`
+	DestinationMaxUsedPct int            `json:"destination_max_used_pct,omitempty" toml:"destination_max_used_pct,omitempty"`
+	Thresholds            map[string]int `json:"thresholds,omitempty" toml:"thresholds,omitempty"`
+}
+
+// HandbackConfig controls whether a reset makes a reverse relay visible. A
+// reset is eligibility only; fresh headroom and a new context review remain
+// mandatory before any return.
+type HandbackConfig struct {
+	Mode         string `json:"mode,omitempty" toml:"mode,omitempty"`
+	MaxSignalAge string `json:"max_signal_age,omitempty" toml:"max_signal_age,omitempty"`
 }
 
 // HooksPref mirrors registry.HooksConfig for the GLOBAL settings.toml `[hooks]`
@@ -547,6 +566,28 @@ func SavePreferences(p Preferences) error {
 		}
 	}
 	lines = tomledit.SetStringMapInSection(lines, "limits.windows", p.Limits.Windows, cur.Limits.Windows, "")
+	limitSectionString := func(section, key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = tomledit.RemoveKeyInSection(lines, section, key, "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, section, key, tomledit.EncString(want), "")
+		}
+	}
+	limitSectionString("limits.near", "action", p.Limits.Near.Action, cur.Limits.Near.Action)
+	limitSectionString("limits.near", "max_signal_age", p.Limits.Near.MaxSignalAge, cur.Limits.Near.MaxSignalAge)
+	if p.Limits.Near.DestinationMaxUsedPct != cur.Limits.Near.DestinationMaxUsedPct {
+		if p.Limits.Near.DestinationMaxUsedPct == 0 {
+			lines = tomledit.RemoveKeyInSection(lines, "limits.near", "destination_max_used_pct", "")
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits.near", "destination_max_used_pct", strconv.Itoa(p.Limits.Near.DestinationMaxUsedPct), "")
+		}
+	}
+	lines = tomledit.SetIntMapInSection(lines, "limits.near.thresholds", p.Limits.Near.Thresholds, cur.Limits.Near.Thresholds, "")
+	limitSectionString("limits.handback", "mode", p.Limits.Handback.Mode, cur.Limits.Handback.Mode)
+	limitSectionString("limits.handback", "max_signal_age", p.Limits.Handback.MaxSignalAge, cur.Limits.Handback.MaxSignalAge)
 
 	out := strings.Join(lines, "\n")
 

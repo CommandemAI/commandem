@@ -241,6 +241,28 @@ func WriteManifestFields(repoPath string, f ManifestFields) error {
 		}
 	}
 	lines = tomledit.SetStringMapInSection(lines, "limits.windows", f.Limits.Windows, cur.Limits.Windows, missionBlockStartPrefix)
+	limitSectionString := func(section, key, want, have string) {
+		if want == have {
+			return
+		}
+		if strings.TrimSpace(want) == "" {
+			lines = tomledit.RemoveKeyInSection(lines, section, key, missionBlockStartPrefix)
+		} else {
+			lines = tomledit.SetKeyInSection(lines, section, key, encTOMLString(want), missionBlockStartPrefix)
+		}
+	}
+	limitSectionString("limits.near", "action", f.Limits.Near.Action, cur.Limits.Near.Action)
+	limitSectionString("limits.near", "max_signal_age", f.Limits.Near.MaxSignalAge, cur.Limits.Near.MaxSignalAge)
+	if f.Limits.Near.DestinationMaxUsedPct != cur.Limits.Near.DestinationMaxUsedPct {
+		if f.Limits.Near.DestinationMaxUsedPct == 0 {
+			lines = tomledit.RemoveKeyInSection(lines, "limits.near", "destination_max_used_pct", missionBlockStartPrefix)
+		} else {
+			lines = tomledit.SetKeyInSection(lines, "limits.near", "destination_max_used_pct", strconv.Itoa(f.Limits.Near.DestinationMaxUsedPct), missionBlockStartPrefix)
+		}
+	}
+	lines = tomledit.SetIntMapInSection(lines, "limits.near.thresholds", f.Limits.Near.Thresholds, cur.Limits.Near.Thresholds, missionBlockStartPrefix)
+	limitSectionString("limits.handback", "mode", f.Limits.Handback.Mode, cur.Limits.Handback.Mode)
+	limitSectionString("limits.handback", "max_signal_age", f.Limits.Handback.MaxSignalAge, cur.Limits.Handback.MaxSignalAge)
 
 	out := strings.Join(lines, "\n")
 

@@ -1302,7 +1302,7 @@ func subcommands() []*cobra.Command {
 				fs.String("fork-experiment", "", "Freeze a no-spend paired contrast that removes this context entry.")
 			}, cmdContextInspect),
 		withProjectCompletion(leafCobra("limits [test|set] [<project>]",
-			"Show the effective quota-limit rule and each field's source, simulate a quota window, or set the all-project/project rule from JSON on stdin.",
+			"Show exhaustion, near-limit preparation, and handback rules with each field's source; simulate a quota window or set scoped JSON on stdin.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("window", "unknown", "With test: five_hour, seven_day, daily, or unknown.")

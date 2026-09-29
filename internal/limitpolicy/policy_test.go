@@ -10,8 +10,12 @@ import (
 func TestResolveFieldPrecedenceAndWindow(t *testing.T) {
 	yes, no := true, false
 	r, err := Resolve(
-		support.LimitsConfig{OnExhausted: "failover", WaitMax: "8h", Then: "queue", Notify: &yes, Failover: []string{"account:all"}, Windows: map[string]string{"seven_day": "failover"}},
-		support.LimitsConfig{OnExhausted: "wait", WaitMax: "4h", Notify: &no, Failover: []string{"account:project"}, Windows: map[string]string{"five_hour": "wait"}},
+		support.LimitsConfig{OnExhausted: "failover", WaitMax: "8h", Then: "queue", Notify: &yes, Failover: []string{"account:all"}, Windows: map[string]string{"seven_day": "failover"},
+			Near:     support.NearLimitsConfig{Action: "notify", MaxSignalAge: "5m", DestinationMaxUsedPct: 70, Thresholds: map[string]int{"seven_day": 92}},
+			Handback: support.HandbackConfig{Mode: "off", MaxSignalAge: "6m"}},
+		support.LimitsConfig{OnExhausted: "wait", WaitMax: "4h", Notify: &no, Failover: []string{"account:project"}, Windows: map[string]string{"five_hour": "wait"},
+			Near:     support.NearLimitsConfig{Action: "prepare", Thresholds: map[string]int{"five_hour": 87}},
+			Handback: support.HandbackConfig{Mode: "offer"}},
 		Session{OnExhausted: "stop"},
 	)
 	if err != nil {
@@ -29,6 +33,14 @@ func TestResolveFieldPrecedenceAndWindow(t *testing.T) {
 	if got, src := r.ActionFor(SevenDay); got != Failover || src != "all" {
 		t.Fatalf("7d = %s/%s", got, src)
 	}
+	if r.Near.Action != NearPrepare || r.Near.MaxSignalAge != "5m" || r.Near.DestinationMaxUsedPct != 70 ||
+		r.Near.Thresholds["five_hour"] != 87 || r.Near.Thresholds["seven_day"] != 92 {
+		t.Fatalf("near merge = %#v", r.Near)
+	}
+	if r.Sources["near.action"] != "project" || r.Sources["near.max_signal_age"] != "all" ||
+		r.Handback.Mode != HandbackOffer || r.Handback.MaxSignalAge != "6m" {
+		t.Fatalf("near/handback sources = %#v %#v", r.Sources, r.Handback)
+	}
 	if len(r.Revision) != 71 {
 		t.Fatalf("revision = %q", r.Revision)
 	}
@@ -38,6 +50,17 @@ func TestResolveRejectsInvalidPolicy(t *testing.T) {
 	_, err := Resolve(support.LimitsConfig{OnExhausted: "guess"}, support.LimitsConfig{}, Session{})
 	if err == nil {
 		t.Fatal("expected invalid action")
+	}
+	for _, invalid := range []support.LimitsConfig{
+		{Near: support.NearLimitsConfig{Action: "teleport"}},
+		{Near: support.NearLimitsConfig{MaxSignalAge: "0s"}},
+		{Near: support.NearLimitsConfig{DestinationMaxUsedPct: 101}},
+		{Near: support.NearLimitsConfig{Thresholds: map[string]int{"five_hour": -1}}},
+		{Handback: support.HandbackConfig{Mode: "silent"}},
+	} {
+		if _, err := Resolve(support.LimitsConfig{}, invalid, Session{}); err == nil {
+			t.Fatalf("accepted invalid near/handback policy: %+v", invalid)
+		}
 	}
 }
 
@@ -113,5 +136,10 @@ func TestBuiltInDefaultWaitsForTheReset(t *testing.T) {
 	}
 	if got, _ := r.ActionFor(FiveHour); got != Wait {
 		t.Fatalf("5h default = %s, want wait", got)
+	}
+	if r.Near.Action != NearPrepare || r.Near.MaxSignalAge != "2m" || r.Near.DestinationMaxUsedPct != 80 ||
+		r.Near.Thresholds["five_hour"] != 90 || r.Near.Thresholds["seven_day"] != 95 ||
+		r.Handback.Mode != HandbackOffer || r.Handback.MaxSignalAge != "2m" {
+		t.Fatalf("built-in near/handback = %#v %#v", r.Near, r.Handback)
 	}
 }
