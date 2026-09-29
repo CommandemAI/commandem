@@ -9423,6 +9423,10 @@ unit_kind = "task"
     text = "2026-09-28 suggestion measurement gained its first live Swift producers in bf833dc8, building on the provider-neutral schema/metrics foundation in 6fc07ce8. The app now measures eligibility, generation outcome, visibility, and insertion without suggestion text; Profile identity is pseudonymized by the journal and Strict/Incognito retain nothing. Verification: 1,803 Swift tests, 32 intentional skips, zero failures, plus 180 rendered views and direct inspection of the smart-reply row. Task remains open until send/edit/abandonment/rating correlation and the other suggestion surfaces are instrumented."
     at = "2026-09-28T23:38:33Z"
 
+  [[mission.comment]]
+    text = "2026-09-28 Task 4 notification lifecycle advanced in 21ac49ac; Task 4 remains open. Trigger/evidence: native request acceptance, foreground display, in-app visibility, actions, and clearing previously had no joined evidence, while treating accepted delivery as displayed would fabricate a causal stage. Mechanism/change: macOS now writes bounded content-free suppressed/submitted/presented/opened/acted/cleared/failed events keyed by a one-way notification identity; Strict/Incognito write nothing; title, body, project, ref, URL, and policy pattern are excluded. Native acceptance is submitted, presentation is recorded only from the foreground delegate or a row visible for 400 ms, and funnel rates require matched lifecycle identities so orphan actions cannot inflate conversion. Verification: full Go/e2e, focused race, vet, native/Linux builds, 1,805 Swift tests with 31 intentional skips and zero failures, and the snapshot catalog passed; the commit hook repeated repository gates. Unclaimed/open: background-banner presentation, expiry, stale/duplicate rate, action latency, voice, release-attributed responsiveness, and remaining suggestion send/edit/abandon/rating correlation."
+    at = "2026-09-29T00:04:06Z"
+
 [[mission]]
   id = "m-3049b987"
   design = "docs/design-603-quota-context-relay.md"
