@@ -142,3 +142,74 @@ func TestApplyPlanFailsClosedOnOpaqueExistingGitHubBinding(t *testing.T) {
 		t.Fatalf("opaque identity error = %v", err)
 	}
 }
+
+func TestExistingBindingsDecodesExactIdentityAndRejectsOpaqueContract(t *testing.T) {
+	store, plan, options := applyFixture(t, []registry.Mission{{Id: "m-a", Title: "A", Status: "now", Issue: 7}})
+	if _, err := ApplyPlan(store, plan, options); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	existing, err := ExistingBindings(state.CapabilityBindings, "Commandem", "owner/private")
+	if err != nil || len(existing) != 1 || existing[0].BindingID != plan.Entries[0].Seed.BindingID || existing[0].RemoteID != "7" || existing[0].Source.ID != "m-a" {
+		t.Fatalf("existing=%#v err=%v", existing, err)
+	}
+	opaque := state.CapabilityBindings[0]
+	opaque.Contract = json.RawMessage(`{"id":"` + opaque.ID + `"}`)
+	if _, err := ExistingBindings([]collabsync.CapabilityBinding{opaque}, "Commandem", "owner/private"); err == nil || !strings.Contains(err.Error(), "inconsistent envelope identity") {
+		t.Fatalf("opaque error=%v", err)
+	}
+}
+
+func TestExistingBindingsIncludesSourceAndRemoteCollisionDomains(t *testing.T) {
+	store, plan, options := applyFixture(t, []registry.Mission{{Id: "m-a", Title: "A", Status: "now", Issue: 7}})
+	if _, err := ApplyPlan(store, plan, options); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding := state.CapabilityBindings[0]
+
+	sameSourceOtherRepo := binding
+	sameSourceOtherRepo.RemoteContainer = "owner/other"
+	var contract StoredContract
+	if err := json.Unmarshal(binding.Contract, &contract); err != nil {
+		t.Fatal(err)
+	}
+	contract.RemoteContainer = sameSourceOtherRepo.RemoteContainer
+	contract.RemoteObject.RemoteID = "8"
+	sameSourceOtherRepo.Contract, _ = json.Marshal(contract)
+	sameSourceOtherRepo.ContractDigest = ""
+
+	sameRepoOtherProject := binding
+	if err := json.Unmarshal(binding.Contract, &contract); err != nil {
+		t.Fatal(err)
+	}
+	sameRepoOtherProject.LocalProject = "Other"
+	contract.LocalProject = "Other"
+	contract.RemoteObject.Source.Project = "Other"
+	contract.RemoteObject.Source.ID = "m-other"
+	sameRepoOtherProject.Contract, _ = json.Marshal(contract)
+	sameRepoOtherProject.ContractDigest = ""
+
+	unrelated := sameSourceOtherRepo
+	if err := json.Unmarshal(binding.Contract, &contract); err != nil {
+		t.Fatal(err)
+	}
+	unrelated.LocalProject = "Unrelated"
+	unrelated.RemoteContainer = "owner/unrelated"
+	contract.LocalProject = "Unrelated"
+	contract.RemoteContainer = "owner/unrelated"
+	contract.RemoteObject.Source.Project = "Unrelated"
+	unrelated.Contract, _ = json.Marshal(contract)
+	unrelated.ContractDigest = ""
+
+	existing, err := ExistingBindings([]collabsync.CapabilityBinding{sameSourceOtherRepo, sameRepoOtherProject, unrelated}, "Commandem", "owner/private")
+	if err != nil || len(existing) != 2 {
+		t.Fatalf("collision-domain bindings=%#v err=%v", existing, err)
+	}
+}

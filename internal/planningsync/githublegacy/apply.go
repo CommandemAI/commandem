@@ -56,6 +56,41 @@ type ApplyReport struct {
 	Skipped int `json:"skipped"`
 }
 
+// ExistingBindings decodes the identity-bearing subset of GitHub Planning
+// bindings already present in the shared Connections store. An opaque or
+// inconsistent contract blocks migration: treating it as absent could create
+// a second owner for the same Mission or Issue.
+func ExistingBindings(bindings []collabsync.CapabilityBinding, project, repository string) ([]ExistingBinding, error) {
+	var result []ExistingBinding
+	for _, binding := range bindings {
+		if binding.Capability != planningsync.RuntimeCapability || binding.Provider != Provider {
+			continue
+		}
+		// A same-project binding in another repository is source drift; a
+		// same-repository binding from another project can already own the Issue.
+		// Unrelated GitHub bindings do not participate in this migration.
+		if binding.LocalProject != project && binding.RemoteContainer != repository {
+			continue
+		}
+		var contract StoredContract
+		if err := json.Unmarshal(binding.Contract, &contract); err != nil {
+			return nil, fmt.Errorf("existing GitHub planning binding %q has an unreadable contract", binding.ID)
+		}
+		if contract.ID != binding.ID || contract.Connection.Provider != binding.Provider || contract.Connection.Account != binding.Account || contract.Connection.Profile != binding.Profile || contract.LocalProject != binding.LocalProject || contract.RemoteContainer != binding.RemoteContainer {
+			return nil, fmt.Errorf("existing GitHub planning binding %q has inconsistent envelope identity", binding.ID)
+		}
+		remote := contract.RemoteObject
+		if remote.Source.Project != binding.LocalProject || remote.Source.Kind != planningsync.KindMission || strings.TrimSpace(remote.Source.ID) == "" || remote.RemoteKind != RemoteKindIssue || strings.TrimSpace(remote.RemoteID) == "" {
+			return nil, fmt.Errorf("existing GitHub planning binding %q has no reviewable legacy object identity", binding.ID)
+		}
+		result = append(result, ExistingBinding{
+			BindingID: binding.ID, Source: remote.Source, RemoteContainer: binding.RemoteContainer,
+			RemoteKind: remote.RemoteKind, RemoteID: remote.RemoteID,
+		})
+	}
+	return result, nil
+}
+
 // ApplyPlan atomically imports a reviewed legacy plan into the shared schema-v4
 // operations store. It performs no GitHub calls. Exact replay is a no-op;
 // binding drift and source/issue identity collisions fail the whole import.
@@ -180,7 +215,7 @@ func existingIdentities(bindings []collabsync.CapabilityBinding, plan Plan) (map
 	bySource := make(map[string]string)
 	byRemote := make(map[string]string)
 	for _, binding := range bindings {
-		if binding.Provider != Provider || binding.LocalProject != plan.Project || binding.RemoteContainer != plan.RemoteContainer {
+		if binding.Provider != Provider || binding.LocalProject != plan.Project && binding.RemoteContainer != plan.RemoteContainer {
 			continue
 		}
 		var contract StoredContract

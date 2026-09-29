@@ -35,9 +35,15 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	saveBindingPath, _ := cmd.Flags().GetString("save-binding")
 	saveReviewPath, _ := cmd.Flags().GetString("save-review")
 	enqueueReviewPath, _ := cmd.Flags().GetString("enqueue-review")
+	migrateGitHub, _ := cmd.Flags().GetString("migrate-github")
+	githubRepository, _ := cmd.Flags().GetString("github-repository")
+	applyMigration, _ := cmd.Flags().GetBool("apply-migration")
+	connectionAccount, _ := cmd.Flags().GetString("connection-account")
+	connectionProfile, _ := cmd.Flags().GetString("connection-profile")
+	credentialRef, _ := cmd.Flags().GetString("credential-ref")
 
 	modes := 0
-	for _, value := range []string{previewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath} {
+	for _, value := range []string{previewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -45,6 +51,21 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	if modes > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: choose only one planning sync operation")
 		return 2
+	}
+	if applyMigration && strings.TrimSpace(migrateGitHub) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --apply-migration requires --migrate-github PROJECT")
+		return 2
+	}
+	if strings.TrimSpace(migrateGitHub) == "" {
+		for _, name := range []string{"github-repository", "connection-account", "connection-profile", "credential-ref"} {
+			if cmd.Flags().Changed(name) {
+				fmt.Fprintf(os.Stderr, "commandem: --%s requires --migrate-github PROJECT\n", name)
+				return 2
+			}
+		}
+	}
+	if migrateGitHub != "" {
+		return cmdGitHubPlanningMigration(migrateGitHub, githubRepository, connectionAccount, connectionProfile, credentialRef, applyMigration, jsonOutput)
 	}
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}
