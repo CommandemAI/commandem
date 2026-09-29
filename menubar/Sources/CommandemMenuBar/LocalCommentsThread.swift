@@ -171,6 +171,7 @@ struct LocalCommentCountIndex: Equatable {
 }
 
 typealias LocalCommentRunner = @Sendable ([String]) async -> CommandemExec.Result
+typealias LocalCommentSyncRunner = @Sendable ([String], String?) async -> CommandemExec.Result
 
 /// One local thread's observable state. Every mutation projects immediately,
 /// then replaces that projection with the CLI's canonical response or restores
@@ -193,10 +194,13 @@ final class LocalCommentThreadModel: ObservableObject {
     @Published private(set) var destinationMode: CommentDestinationMode
     @Published private(set) var destinationResolution: CommentDestinationResolution
     @Published private(set) var pendingDestinationReview: CommentDestinationReview?
+    @Published private(set) var pendingMarkdownPlan: LocalMarkdownDesktopPlan?
+    @Published private(set) var externalWriteError: String?
     @Published private(set) var destinationStatus: String?
 
     let target: LocalCommentTarget
     private let runner: LocalCommentRunner
+    private let syncRunner: LocalCommentSyncRunner
     private let defaults: UserDefaults
     private let draftKey: String
     private let onCountChange: (Int) -> Void
@@ -204,10 +208,13 @@ final class LocalCommentThreadModel: ObservableObject {
     private var newCommentDraft: String?
     private var destinationPlans: [CommentDestinationMode: CommentDestinationPlan]
     private var destinationWasSelected = false
+    private var pendingMirrorSource: LocalCommentEntry?
+    private var pendingBindingID: String?
 
     init(target: LocalCommentTarget, commandemPath: String?,
          defaults: UserDefaults = .standard,
          runner: LocalCommentRunner? = nil,
+         syncRunner: LocalCommentSyncRunner? = nil,
          preview: LocalCommentThreadView? = nil,
          destinationPreview: CommentDestinationResolution? = nil,
          plansPreview: [CommentDestinationPlan] = [],
@@ -218,6 +225,9 @@ final class LocalCommentThreadModel: ObservableObject {
         draft = defaults.string(forKey: draftKey) ?? ""
         self.runner = runner ?? { args in
             await CommandemExec.capture(commandemPath: commandemPath, args)
+        }
+        self.syncRunner = syncRunner ?? { args, stdin in
+            await CommandemExec.capture(commandemPath: commandemPath, args, stdin: stdin)
         }
         self.onCountChange = onCountChange
         let initialDestination = destinationPreview ?? .local(project: target.project)
@@ -245,6 +255,105 @@ final class LocalCommentThreadModel: ObservableObject {
 
     func dismissDestinationReview() {
         pendingDestinationReview = nil
+        pendingMarkdownPlan = nil
+        pendingBindingID = nil
+        externalWriteError = nil
+    }
+
+    /// Save a local-primary comment before previewing its optional mirror.
+    /// Failed preview/apply cannot erase that canonical entry or its draft;
+    /// retry reuses the same source revision and binding identity.
+    func prepareLocalMarkdown(directory rawDirectory: String) async {
+        guard !working, let review = pendingDestinationReview else { return }
+        let directory = NSString(
+            string: rawDirectory.trimmingCharacters(in: .whitespacesAndNewlines))
+            .expandingTildeInPath
+        guard !directory.isEmpty else {
+            externalWriteError = "Choose a Local Markdown folder."
+            return
+        }
+        working = true
+        externalWriteError = nil
+        defer { working = false }
+
+        let source: LocalCommentEntry
+        if let existing = pendingMirrorSource, existing.body == review.body {
+            source = existing
+        } else if review.plan.persistLocal {
+            let knownIDs = Set(comments.map(\.id))
+            let result = await runner(arguments() + ["--add", review.body])
+            guard apply(result),
+                  let saved = comments.last(where: {
+                      !knownIDs.contains($0.id) && $0.body == review.body && $0.tombstone != true
+                  }) else {
+                if error == nil { error = "The local comment was not returned after saving." }
+                return
+            }
+            pendingMirrorSource = saved
+            source = saved
+            destinationStatus = "Saved locally · mirror pending"
+        } else {
+            let id = "external-draft-\(UUID().uuidString.lowercased())"
+            source = LocalCommentEntry(
+                id: id, threadID: "external-draft", parentID: nil,
+                revision: "revision-\(UUID().uuidString.lowercased())", body: review.body,
+                author: LocalCommentAuthor(kind: "human", id: "local-owner", displayName: nil),
+                createdAt: ISO8601DateFormatter().string(from: Date()), editedAt: nil,
+                tombstone: false)
+            pendingMirrorSource = source
+        }
+
+        let bindingID = pendingBindingID ?? "local-markdown-\(UUID().uuidString.lowercased())"
+        pendingBindingID = bindingID
+        do {
+            let payload = try LocalMarkdownDesktopRequest.payload(
+                target: target, body: source.body, sourceID: source.id,
+                revision: source.revision, directory: directory, bindingID: bindingID)
+            let result = await syncRunner(
+                ["sync", "collaboration", "--preview-local-markdown", "-", "--json"], payload)
+            guard result.ok else {
+                externalWriteError = result.combined.isEmpty
+                    ? "Local Markdown preview failed. The draft remains available to retry."
+                    : result.combined
+                return
+            }
+            let plan = try LocalMarkdownDesktopPlan(response: result.output)
+            guard plan.allowed else {
+                externalWriteError = plan.denials.isEmpty
+                    ? "The outbound privacy review blocked this write."
+                    : plan.denials.joined(separator: " · ")
+                return
+            }
+            pendingMarkdownPlan = plan
+        } catch {
+            externalWriteError = error.localizedDescription
+        }
+    }
+
+    /// Apply only the exact plan/digest returned by preview. Delivery failure
+    /// leaves the same retryable plan, draft, and any local canonical comment.
+    func applyLocalMarkdown() async {
+        guard !working, let plan = pendingMarkdownPlan else { return }
+        working = true
+        externalWriteError = nil
+        defer { working = false }
+        let result = await syncRunner([
+            "sync", "collaboration", "--apply-local-markdown", "-",
+            "--approve-digest", plan.approvalDigest, "--json",
+        ], plan.rawPlan)
+        guard result.ok else {
+            externalWriteError = result.combined.isEmpty
+                ? "Local Markdown delivery failed. Retry uses the same reviewed plan."
+                : result.combined
+            return
+        }
+        destinationStatus = "Written to Local Markdown"
+        draft = ""
+        pendingDestinationReview = nil
+        pendingMarkdownPlan = nil
+        pendingMirrorSource = nil
+        pendingBindingID = nil
+        externalWriteError = nil
     }
 
     func saveDestinationDefault(projectScoped: Bool) async {
@@ -623,9 +732,19 @@ struct LocalCommentThreadSheet: View {
         .sheet(item: Binding(
             get: { model.pendingDestinationReview },
             set: { if $0 == nil { model.dismissDestinationReview() } })) { review in
-            CommentDestinationReviewSheet(review: review) {
-                model.dismissDestinationReview()
-            }
+            CommentDestinationReviewSheet(
+                review: review,
+                close: { model.dismissDestinationReview() },
+                chooseDirectory: { message, completion in
+                    chooseDirectory(message: message, completion: completion)
+                },
+                prepare: { directory in
+                    await model.prepareLocalMarkdown(directory: directory)
+                },
+                apply: { await model.applyLocalMarkdown() },
+                plan: model.pendingMarkdownPlan,
+                error: model.externalWriteError,
+                working: model.working)
         }
         .sheet(isPresented: $showingCollaborationAdapters) {
             CollaborationAdaptersPanel(commandemPath: collaborationCommandemPath)
