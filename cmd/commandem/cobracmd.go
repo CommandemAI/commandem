@@ -965,10 +965,10 @@ func subcommands() []*cobra.Command {
 				fs.Bool("fleet", false, "Read local subscription windows and observed spend across providers (no probes).")
 				fs.Bool("refresh-estimate", false, "With --fleet: recompute the 7-day transcript estimate now instead of the 30-minute cache.")
 				fs.String("agent", "claude", "Usage provider: claude or codex (read-only live account quota).")
-				fs.String("account", "", "With --agent codex: named Codex account profile (empty = default).")
+				fs.String("account", "", "Named Claude or Codex Profile (empty = inherited/default identity).")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("analysis", false, "Show the weekly claude activity breakdown (from stats-cache.json).")
-				fs.Bool("refresh", false, "Harvest EXACT usage % now: run one brief interactive claude turn (Haiku) in a probe dir so its statusLine reports rate_limits (the only way to get exact % -- statusLine is terminal-only). Spends a tiny turn.")
+				fs.Bool("refresh", false, "Harvest exact Claude usage now. Normally spends one minimal headless Haiku turn; older Claude builds may require a second PTY turn.")
 			}, cmdUsage),
 		leafCobra("analyze [flags] <image|url> [prompt...]", "Analyze an image or a running dev-server URL (screenshotted via headless Chrome) with claude. --against <design> = verify an implementation against its mockup.",
 			func(fs *pflag.FlagSet) {

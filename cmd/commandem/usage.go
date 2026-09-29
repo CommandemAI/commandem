@@ -51,8 +51,8 @@ type windowReport struct {
 
 // windowLight is the headless-available "traffic light" for one rate-limit
 // window: the three-state status (allowed / allowed_warning / rejected) + when
-// it resets. Unlike the exact `claude` percentages (statusLine-only, measured
-// unreachable headlessly -- phase 159), THIS is available from every commandem
+// it resets. Exact percentages now arrive headlessly on current Claude builds;
+// this categorical signal remains compatible with older event shapes.
 // chat/agent run's rate_limit_events, so the app can show a live session AND
 // weekly light without an interactive terminal.
 type windowLight struct {
@@ -141,6 +141,10 @@ type usageReport struct {
 	// Account names the claude Profile this report is scoped to. Additive +
 	// omitempty: absent means the inherited default identity.
 	Account string `json:"account,omitempty"`
+	// AccountState is set only when the inherited Claude config root cannot be
+	// mapped to a registered Profile. Such evidence is intentionally excluded
+	// from Profile caches and proactive routing.
+	AccountState string `json:"account_state,omitempty"`
 	// Weekly activity analysis from claude's own stats-cache.json (the data
 	// behind its in-app /usage). Nil when the cache is absent/unreadable.
 	Activity *activityReport `json:"activity,omitempty"`
@@ -436,16 +440,23 @@ func shouldAutoRefreshUsageEvery(enabled bool, capturedAt, lastAttempt string, n
 	return true
 }
 
-func maybeAutoRefreshUsage() {
+func usageRefreshAttemptPath(account string) string {
+	if strings.TrimSpace(account) == "" || strings.EqualFold(account, agentaccount.DefaultName) {
+		return support.Path("usage_refresh_attempt")
+	}
+	return filepath.Join(filepath.Dir(agents.ClaudeRealUsagePath(account)), "refresh_attempt")
+}
+
+func maybeAutoRefreshUsage(account string) {
 	p, err := support.LoadPreferences()
 	if err != nil {
 		return
 	}
 	capturedAt := ""
-	if real := loadClaudeRealUsage(); real != nil {
+	if real := loadClaudeRealUsageForAccount(account); real != nil {
 		capturedAt = real.CapturedAt
 	}
-	stamp := support.Path("usage_refresh_attempt")
+	stamp := usageRefreshAttemptPath(account)
 	lastAttempt := ""
 	if b, e := os.ReadFile(stamp); e == nil {
 		lastAttempt = strings.TrimSpace(string(b))
@@ -462,10 +473,54 @@ func maybeAutoRefreshUsage() {
 	if err := store.WriteAtomic(stamp, []byte(time.Now().UTC().Format(time.RFC3339)), 0o644); err != nil {
 		return
 	}
-	c := exec.Command(self, "usage", "--refresh")
+	c := exec.Command(self, "usage", "--account", account, "--refresh")
 	c.Stdout, c.Stderr, c.Stdin = nil, nil, nil
 	c.SysProcAttr = &syscall.SysProcAttr{Setpgid: true} // detach: outlive this call
 	_ = c.Start()                                       // fire-and-forget; never Wait
+}
+
+type claudeUsageTarget struct {
+	Account string
+	Home    string
+	Managed bool
+}
+
+// resolveClaudeUsageTarget binds refresh evidence to the identity that will
+// actually pay for the probe. An omitted flag inherits CLAUDE_CONFIG_DIR; if
+// that root belongs to a registered Profile, use its name. An unregistered
+// inherited root stays explicitly unknown and cannot populate a Profile cache.
+func resolveClaudeUsageTarget(requested string) (claudeUsageTarget, error) {
+	requested = strings.TrimSpace(requested)
+	profile, err := agentaccount.Resolve("claude", requested)
+	if err != nil {
+		return claudeUsageTarget{}, err
+	}
+	target := claudeUsageTarget{
+		Account: profile.Name,
+		Home:    profile.RuntimeHome("claude"),
+		Managed: true,
+	}
+	// A non-default named Profile has its own managed home and safely
+	// overrides the inherited environment. "default" is different: by
+	// contract it preserves CLAUDE_CONFIG_DIR, so resolve that environment
+	// before attributing or caching its quota evidence.
+	if requested != "" && !strings.EqualFold(profile.Name, agentaccount.DefaultName) {
+		return target, nil
+	}
+	if name, ok := envSelectedAccount("claude", target.Home); ok {
+		if name == accountSourceEnv {
+			target.Account = ""
+			target.Managed = false
+			return target, nil
+		}
+		managed, err := agentaccount.Resolve("claude", name)
+		if err != nil {
+			return claudeUsageTarget{}, err
+		}
+		target.Account = managed.Name
+		target.Home = managed.RuntimeHome("claude")
+	}
+	return target, nil
 }
 
 func cmdUsage(cmd *cobra.Command, _ []string) int {
@@ -523,34 +578,38 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// meter is per-identity too: a Max account and a work account do not
 	// share a window. Resolving the Profile here is what makes "whose quota
 	// paid for this" answerable for claude, not only codex.
-	claudeAccount := agentaccount.DefaultName
-	if accountName, _ := cmd.Flags().GetString("account"); strings.TrimSpace(accountName) != "" {
-		profile, err := agentaccount.Resolve("claude", accountName)
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "commandem:", err)
-			return 2
-		}
-		claudeAccount = profile.Name
+	accountName, _ := cmd.Flags().GetString("account")
+	usageTarget, err := resolveClaudeUsageTarget(accountName)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
 	}
+	if refresh && !usageTarget.Managed {
+		fmt.Fprintln(os.Stderr, "commandem: CLAUDE_CONFIG_DIR selects an unregistered Claude home; choose a registered Profile with --account before refreshing quota")
+		return 2
+	}
+	claudeAccount := usageTarget.Account
+	claudeAccountHome := usageTarget.Home
 
-	// --refresh harvests the EXACT usage % first (statusLine is terminal-only,
-	// so we run one brief interactive claude turn ourselves). Disclosed: it
-	// spends a tiny turn. Non-fatal on failure -- the report still renders the
-	// live traffic light below.
+	// --refresh harvests the EXACT usage % first. Current Claude versions emit
+	// unifiedWindows headlessly; an older CLI falls back to the statusLine PTY
+	// probe. Both spend one tiny turn and run inside the selected Profile.
+	// Failure is non-fatal -- the report still renders cached evidence below.
 	if refresh {
 		if !jsonOut {
 			fmt.Fprintln(os.Stderr,
-				"commandem: harvesting exact usage (one minimal Haiku turn, ~$0.0006)...")
+				"commandem: harvesting exact usage (one minimal headless Haiku turn; older Claude builds may require a second PTY turn)...")
 		}
 		// Headless FIRST: one minimal haiku turn (measured 3 in / 4 out tokens,
 		// $0.00057 warm) now carries unifiedWindows, so the PTY probe is the
 		// fallback for a claude too old to emit it rather than the default.
-		if err := agents.HarvestRealUsage(context.Background(), 45*time.Second); err == nil {
+		if err := agents.HarvestRealUsageForAccount(context.Background(), 45*time.Second,
+			claudeAccount, claudeAccountHome); err == nil {
 			if u := loadClaudeRealUsageForAccount(claudeAccount); u != nil && !jsonOut {
 				fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
 					pctOf(u.FiveHour), pctOf(u.SevenDay))
 			}
-		} else if u, err := refreshClaudeUsage(45 * time.Second); err != nil {
+		} else if u, err := refreshClaudeUsageForAccount(45*time.Second, claudeAccount, claudeAccountHome); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: usage refresh failed: %v\n", err)
 		} else if !jsonOut {
 			fmt.Fprintf(os.Stderr, "commandem: harvested exact usage (5h %.0f%%, 7d %.0f%%)\n",
@@ -561,7 +620,9 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 		// spawn ONE detached Haiku probe in the background so the NEXT read is
 		// fresh. Bounded by a cooldown so the app's frequent polling can't
 		// hammer it. Off unless usage_auto_refresh is set.
-		maybeAutoRefreshUsage()
+		if usageTarget.Managed {
+			maybeAutoRefreshUsage(claudeAccount)
+		}
 	}
 
 	configs, err := registry.Load()
@@ -662,8 +723,12 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 	// Ground-truth subscription usage (the REAL Claude /usage numbers),
 	// harvested by `commandem statusline` if installed. Preferred over the
 	// estimate above.
-	rep.Real = loadClaudeRealUsageForAccount(claudeAccount)
-	if claudeAccount != agentaccount.DefaultName {
+	if usageTarget.Managed {
+		rep.Real = loadClaudeRealUsageForAccount(claudeAccount)
+	} else {
+		rep.AccountState = "unmanaged_environment"
+	}
+	if usageTarget.Managed && claudeAccount != agentaccount.DefaultName {
 		rep.Account = claudeAccount
 	}
 
@@ -714,6 +779,11 @@ func cmdUsage(cmd *cobra.Command, _ []string) int {
 				fmt.Println("     subscription is a separate meter and is not reported here)")
 			}
 		}
+		fmt.Println()
+	}
+	if rep.AccountState == "unmanaged_environment" {
+		fmt.Println("  Claude subscription unavailable: CLAUDE_CONFIG_DIR is not a registered Profile")
+		fmt.Println("    choose a registered Profile to read or refresh exact quota evidence")
 		fmt.Println()
 	}
 	if r := rep.Real; r != nil {
