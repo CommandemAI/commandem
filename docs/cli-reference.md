@@ -512,16 +512,18 @@ Mute a project from the attention bucket until its state changes.
 
 ### `commandem announce [--all|--group G|--tag T|<pattern>] "<message>"`
 
-Broadcast an operator note into LIVE chat sessions (the missing third broadcast: exec=repos, orchestrate=new runs, announce=OPEN conversations).
+Stage an operator note for asynchronous delivery into LIVE chat sessions (the missing third broadcast: exec=repos, orchestrate=new runs, announce=OPEN conversations). A successful staging command prints each record ID; it does not claim delivery. Use `commandem announce --history` to inspect the app watcher's durable `delivered`, `drafted`, `skipped`, or `expired` outcome without retaining message text.
 
 | flag | meaning |
 |---|---|
 | `--all` | Announce to every registered project (in the active workspace). |
-| `--draft` | Tee the note into a NON-LIVE project's composer (pendingDraft) for next open, instead of skipping it. |
+| `--draft` | Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it. Addressed notes include this flag in their generated reply command, so replies survive when the sender's lane is not live. |
 | `--dry-run` | List the target projects; stage nothing. |
 | `--from` | Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set. |
 | `--group` | Announce to every project in this group. |
-| `--json` | Emit the staged records as JSON (machine mode; no interactive confirm). |
+| `--history` | List recent durable app-side outcomes; takes no project or message. |
+| `-n` | With `--history`, limit the newest results (0 means all retained receipts). |
+| `--json` | Emit staging or history results as JSON (machine mode; no interactive confirm). |
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
 | `--tag` | Announce to every project with this tag. |

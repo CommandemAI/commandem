@@ -31,6 +31,25 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertEqual(AnnounceWatch.plan(rec(draft: nil), live: false), .skipped)
     }
 
+    func testResolutionCarriesCausalOutcomeEvidence() {
+        var addressed = rec(draft: false)
+        addressed.to = "claude"
+        let delivered = AnnounceWatch.resolution(addressed, liveLaneCount: 2)
+        XCTAssertEqual(delivered.outcome, .delivered)
+        XCTAssertEqual(delivered.matchingLanes, 2)
+        XCTAssertEqual(delivered.reason, .liveLaneAccepted)
+
+        let skipped = AnnounceWatch.resolution(addressed, liveLaneCount: 0)
+        XCTAssertEqual(skipped.outcome, .skipped)
+        XCTAssertEqual(skipped.reason, .noMatchingLiveLane)
+
+        let draftAddressed = AnnounceRecord(id: "draft", project: "repoA", message: "hold",
+                                           draft: true, created_at: nil, to: "claude")
+        let drafted = AnnounceWatch.resolution(draftAddressed, liveLaneCount: 0)
+        XCTAssertEqual(drafted.outcome, .drafted)
+        XCTAssertEqual(drafted.reason, .pendingNoteSaved)
+    }
+
     // A note staged long ago (app was down) is dropped rather than fired as a
     // surprise turn -- but only when the timestamp actually parses.
     func testPlanExpiry() {
@@ -143,7 +162,7 @@ final class AnnounceWatchTests: XCTestCase {
         let text = AnnounceWatch.composed(rec)
         XCTAssertTrue(text.hasPrefix("[operator from claude] which mission?"), text)
         XCTAssertTrue(text.contains("Suggested replies: 558 | none"), text)
-        XCTAssertTrue(text.contains("commandem announce Commandem --to claude --yes"), text)
+        XCTAssertTrue(text.contains("commandem announce Commandem --to claude --draft --yes"), text)
     }
 
     func testUnaddressedNoteKeepsTheClassicMarker() {
@@ -160,5 +179,150 @@ final class AnnounceWatchTests: XCTestCase {
             #"{"id":"y","project":"P","message":"m"}"#.utf8))
         XCTAssertNil(old.to); XCTAssertNil(old.from)
     }
-}
 
+    func testReceiptStoreIsContentFreeMode600AndReplayVisible() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-receipt-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let source = AnnounceRecord(id: "receipt-1", project: "Commandem",
+                                    message: "private operator text", draft: false,
+                                    created_at: "2026-09-29T12:00:00Z",
+                                    to: "claude", from: "codex", options: ["yes", "no"])
+        let resolution = AnnounceWatch.Resolution(
+            outcome: .skipped, matchingLanes: 0,
+            reason: .noMatchingLiveLane)
+        let receipt = AnnounceReceiptStore.receipt(
+            for: source, resolution: resolution,
+            resolvedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        try AnnounceReceiptStore.write(receipt, directory: directory)
+
+        XCTAssertTrue(AnnounceReceiptStore.hasValidReceipt(id: "receipt-1", directory: directory),
+                      "a durable receipt suppresses replay of a leftover staged file")
+        let target = AnnounceReceiptStore.path(for: "receipt-1", directory: directory)
+        let data = try Data(contentsOf: target)
+        let text = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(text.contains("private operator text"))
+        XCTAssertFalse(text.contains("\"message\""))
+        XCTAssertFalse(text.contains("\"options\""))
+        let attrs = try FileManager.default.attributesOfItem(atPath: target.path)
+        XCTAssertEqual((attrs[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+
+        let decoded = try JSONDecoder().decode(AnnounceOutcomeReceipt.self, from: data)
+        XCTAssertEqual(decoded.outcome, .skipped)
+        XCTAssertEqual(decoded.to, "claude")
+        XCTAssertEqual(decoded.from, "codex")
+        XCTAssertEqual(decoded.matching_lanes, 0)
+    }
+
+    func testInvalidReceiptDoesNotSuppressReplay() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-invalid-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let target = AnnounceReceiptStore.path(for: "same", directory: directory)
+        let malformed = #"{"schema_version":1,"id":"same","project":"P","outcome":"skipped","staged_at":"not-a-timestamp","resolved_at":"2026-09-29T00:00:01Z","draft_requested":false,"matching_lanes":0,"reason":"no_matching_live_lane"}"#
+        try Data(malformed.utf8).write(to: target)
+        XCTAssertFalse(AnnounceReceiptStore.hasValidReceipt(id: "same", directory: directory))
+    }
+
+    func testReceiptWriteFailureStillRoutesAndRemovesStageExactlyOnce() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-write-failure-\(UUID().uuidString)", isDirectory: true)
+        let stageDirectory = root.appendingPathComponent("announce", isDirectory: true)
+        let receiptBlocker = root.appendingPathComponent("receipt-blocker")
+        try FileManager.default.createDirectory(at: stageDirectory, withIntermediateDirectories: true)
+        XCTAssertTrue(FileManager.default.createFile(atPath: receiptBlocker.path, contents: Data("block".utf8)))
+        AnnounceWatch.dirOverride = stageDirectory
+        AnnounceReceiptStore.dirOverride = receiptBlocker
+        var events: [String] = []
+        AnnounceWatch.sink = { events.append($0) }
+        defer {
+            AnnounceWatch.sink = nil
+            AnnounceWatch.dirOverride = nil
+            AnnounceReceiptStore.dirOverride = nil
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let project = "announce-failure-\(UUID().uuidString.prefix(8))"
+        let source = AnnounceRecord(id: "failure-1", project: project, message: "route once",
+                                    draft: true, created_at: nil)
+        let stage = stageDirectory.appendingPathComponent("failure-1.json")
+        try JSONEncoder().encode(source).write(to: stage)
+
+        await AnnounceWatch.tick()
+        XCTAssertEqual(events, ["drafted:\(project)"], "receipt I/O must not block routing")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stage.path),
+                       "a receipt failure must not retain a replayable stage")
+        XCTAssertEqual(ChatRegistry.shared.existingChat(for: project)?.pendingAnnounceNote?.message,
+                       "route once")
+
+        await AnnounceWatch.tick()
+        XCTAssertEqual(events, ["drafted:\(project)"], "the removed stage must not route twice")
+    }
+
+    func testValidReceiptSuppressesLeftoverStage() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-replay-\(UUID().uuidString)", isDirectory: true)
+        let stageDirectory = root.appendingPathComponent("announce", isDirectory: true)
+        let receiptDirectory = root.appendingPathComponent("receipts", isDirectory: true)
+        try FileManager.default.createDirectory(at: stageDirectory, withIntermediateDirectories: true)
+        AnnounceWatch.dirOverride = stageDirectory
+        AnnounceReceiptStore.dirOverride = receiptDirectory
+        var events: [String] = []
+        AnnounceWatch.sink = { events.append($0) }
+        defer {
+            AnnounceWatch.sink = nil
+            AnnounceWatch.dirOverride = nil
+            AnnounceReceiptStore.dirOverride = nil
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let project = "announce-replay-\(UUID().uuidString.prefix(8))"
+        let source = AnnounceRecord(id: "already-routed", project: project,
+                                    message: "must not repeat", draft: true, created_at: nil)
+        let resolution = AnnounceWatch.Resolution(
+            outcome: .drafted, matchingLanes: 0, reason: .pendingNoteSaved)
+        try AnnounceReceiptStore.write(
+            AnnounceReceiptStore.receipt(for: source, resolution: resolution))
+        let stage = stageDirectory.appendingPathComponent("already-routed.json")
+        try JSONEncoder().encode(source).write(to: stage)
+
+        await AnnounceWatch.tick()
+        XCTAssertTrue(events.isEmpty, "a valid receipt proves the effect already ran")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stage.path))
+        XCTAssertNil(ChatRegistry.shared.existingChat(for: project)?.pendingAnnounceNote)
+    }
+
+    func testOversizedReceiptCannotSuppressDelivery() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-oversized-\(UUID().uuidString)", isDirectory: true)
+        let stageDirectory = root.appendingPathComponent("announce", isDirectory: true)
+        let receiptDirectory = root.appendingPathComponent("receipts", isDirectory: true)
+        try FileManager.default.createDirectory(at: stageDirectory, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: receiptDirectory, withIntermediateDirectories: true)
+        AnnounceWatch.dirOverride = stageDirectory
+        AnnounceReceiptStore.dirOverride = receiptDirectory
+        var events: [String] = []
+        AnnounceWatch.sink = { events.append($0) }
+        defer {
+            AnnounceWatch.sink = nil
+            AnnounceWatch.dirOverride = nil
+            AnnounceReceiptStore.dirOverride = nil
+            try? FileManager.default.removeItem(at: root)
+        }
+
+        let project = "announce-oversized-\(UUID().uuidString.prefix(8))"
+        let source = AnnounceRecord(id: "oversized", project: project,
+                                    message: "still route", draft: true, created_at: nil)
+        let stage = stageDirectory.appendingPathComponent("oversized.json")
+        try JSONEncoder().encode(source).write(to: stage)
+        let bogus = AnnounceReceiptStore.path(for: source.id, directory: receiptDirectory)
+        try Data(repeating: 0x78, count: AnnounceReceiptStore.maxReceiptBytes + 1).write(to: bogus)
+
+        await AnnounceWatch.tick()
+        XCTAssertEqual(events, ["drafted:\(project)"])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: stage.path))
+        XCTAssertTrue(AnnounceReceiptStore.hasValidReceipt(id: source.id, directory: receiptDirectory),
+                      "routing replaces the oversized artifact with a valid receipt")
+    }
+}
