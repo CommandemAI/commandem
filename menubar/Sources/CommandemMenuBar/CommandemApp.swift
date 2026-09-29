@@ -808,6 +808,23 @@ struct CommandemApp: App {
             }
             return // never let a commandem-chat link fall through to the OS
         }
+        // commandem://diagnostics/capture-window -- render our own view tree
+        // to a private diagnostic PNG. A field screenshot on 2026-09-28 was
+        // nearly all transparent because the WindowServer advertised the live
+        // SwiftUI window as nonshareable. AppKit's public sharingType setter
+        // could not restore that one-way state in a regression probe, so do
+        // not pretend an ordinary system screenshot contains the evidence.
+        // `cacheDisplay` is app-owned drawing and remains available without a
+        // Screen Recording grant or a shareable WindowServer surface.
+        if WindowDiagnosticRoute.isCapture(url) {
+            do {
+                let output = try WindowSelfCapture.captureLatest()
+                model.flash("Captured window diagnostics: \(output.lastPathComponent)")
+            } catch {
+                model.flash("Couldn't capture window diagnostics: \(error.localizedDescription)")
+            }
+            return
+        }
         // commandem://roadmap/<project>/<m-id|n> -- durable Mission deep link,
         // retaining the positional alias for older links.
         if url.scheme == "commandem", url.host == "roadmap" {
@@ -861,6 +878,14 @@ struct CommandemApp: App {
         model.navigate(to: project, reason: "opened via commandem:// link")
     }
 
+}
+
+enum WindowDiagnosticRoute {
+    static func isCapture(_ url: URL) -> Bool {
+        url.scheme == "commandem"
+            && url.host == "diagnostics"
+            && url.pathComponents.dropFirst().first == "capture-window"
+    }
 }
 
 enum ApprovalNotificationRoute {
