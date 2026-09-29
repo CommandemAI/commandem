@@ -135,6 +135,47 @@ enum ChatSuggestionEvidence {
     }
 }
 
+/// One low-noise, post-send rating prompt for a suggestion-backed message.
+/// The three labels match the fixed evidence vocabulary; dismiss is explicitly
+/// not a rating. No suggestion or sent text reaches this view or the journal.
+struct ChatSuggestionRatingBar: View {
+    let onRate: (String) -> Void
+    let onDismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+            Text("Was that suggestion useful?")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            ratingButton("Useful", icon: "hand.thumbsup", value: "useful")
+            ratingButton("Distracting", icon: "hand.thumbsdown", value: "distracting")
+            ratingButton("Stale", icon: "clock.arrow.circlepath", value: "stale")
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.borderless)
+            .help("Dismiss without rating")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.md)
+        .padding(.bottom, 3)
+    }
+
+    private func ratingButton(_ label: String, icon: String, value: String) -> some View {
+        Button { onRate(value) } label: {
+            Label(label, systemImage: icon)
+                .font(.caption)
+        }
+        .buttonStyle(.borderless)
+        .help("Rate the suggestion as \(label.lowercased())")
+    }
+}
+
 // ChatSuggestionBar renders tap-to-insert "next message" chips above the chat
 // composer. It is pure transport + presentation: the Go core owns the logic
 // (`commandem suggest <project> [query] --json`), which derives suggestions from
