@@ -355,7 +355,38 @@ provider process.
 2. Generalize queued continuity and owned-session recovery without adding a
    second restart path.
 3. Run the multi-account release gate, including negative privacy and
-   continuity cases.
+continuity cases.
+
+### Fleet usage evidence audit
+
+Task 9's provider-specific Usage sheet already states that Gemini and
+Antigravity do not expose subscription quota and that local models have no
+subscription meter. The shared `usage --fleet` feed and Home Usage widget did
+not preserve that contract: they omitted Local and Antigravity, and serialized
+the same null measurement for a signed-out Codex Profile and for a provider
+that never reports quota. A real reported `0%` was distinguishable only by
+inspecting the nullable number, while the UI rendered every absent value as
+`unknown`.
+
+The mechanism was a fleet row with measurements and human prose but no
+machine-readable evidence state, plus a provider inventory that stopped after
+Claude, Codex, and Gemini. Consumers therefore could not distinguish a failed
+read from an unreported field, and absence could be mistaken for unsupported
+integration.
+
+The additive `evidence` field now carries `reported`, `observed`, `estimated`,
+`unreported`, `unavailable`, or `not_applicable`. Local and Antigravity have
+explicit rows without invented percentages or reset times. The CLI and Home
+document render that state when no numeric measurement exists; a reported zero
+remains `0%`. Claude and Codex named Profile rows keep their identity and
+sources, Gemini remains unreported unless a Profile-attributable exhaustion
+observation exists, and no provider turn or refresh probe is added.
+
+Deterministic Go fixtures separate reported zero, unavailable Codex quota,
+unreported Gemini and Antigravity quota, and local non-applicability. Native
+document tests pin the same visible distinction. This proves the local wire
+and presentation contract; it does not claim new telemetry from Antigravity or
+Gemini, and local server capacity remains operator-controlled.
 
 ## Non-goals
 

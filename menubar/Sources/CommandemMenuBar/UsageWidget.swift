@@ -10,6 +10,7 @@ struct FleetUsageRow: Decodable, Equatable {
     var account: String? = nil
     let kind: String
     let window: String
+    var evidence: String? = nil
     var used_pct: Double? = nil
     var amount_usd: Double? = nil
     var resets_at: String? = nil
@@ -24,7 +25,7 @@ enum UsageWidgetDocument {
         var doc = AttributedString()
         let formatter = ISO8601DateFormatter()
         for row in rows {
-            var value = "unknown"
+            var value = row.evidence?.replacingOccurrences(of: "_", with: " ") ?? "unknown"
             if let pct = row.used_pct, pct.isFinite {
                 let bars = Int(min(10, max(0, pct / 10)))
                 value = String(repeating: "▰", count: bars) + String(repeating: "▱", count: 10 - bars)

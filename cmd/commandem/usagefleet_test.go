@@ -70,32 +70,38 @@ func TestUsageFleetFold(t *testing.T) {
 	est := 12.5
 	in.TokenCost, in.TokenCostAt = &est, now.Add(-10*time.Minute)
 	rows := foldFleetUsage(in)
-	if len(rows) != 7 {
+	if len(rows) != 9 {
 		t.Fatalf("rows = %+v", rows)
 	}
-	if *rows[0].UsedPct != 37 || *rows[1].UsedPct != 62 || *rows[0].Freshness != 60 {
+	if *rows[0].UsedPct != 37 || *rows[1].UsedPct != 62 || *rows[0].Freshness != 60 || rows[0].Evidence != fleetEvidenceReported {
 		t.Fatal(rows[:2])
 	}
-	if rows[2].UsedPct != nil || rows[2].Account != "default" || !strings.Contains(rows[2].Source, "not logged in") {
+	if rows[2].UsedPct != nil || rows[2].Account != "default" || rows[2].Evidence != fleetEvidenceUnavailable || !strings.Contains(rows[2].Source, "not logged in") {
 		t.Fatal(rows[2])
 	}
-	if *rows[3].UsedPct != 100 || !strings.Contains(rows[3].Source, "3 requests") {
+	if *rows[3].UsedPct != 100 || rows[3].Evidence != fleetEvidenceObserved || !strings.Contains(rows[3].Source, "3 requests") {
 		t.Fatal(rows[3])
 	}
-	if rows[4].Provider != "claude" || rows[4].Kind != "estimate" || *rows[4].AmountUSD != 12.5 || *rows[4].Freshness != 600 || !strings.Contains(rows[4].Source, "NOT a bill") {
-		t.Fatalf("estimate row: %+v", rows[4])
+	if rows[4].Provider != "local" || rows[4].Evidence != fleetEvidenceNotApplicable || rows[4].UsedPct != nil {
+		t.Fatalf("local row: %+v", rows[4])
 	}
-	if rows[5].Provider != "anthropic" || rows[5].Kind != "api" || rows[5].AmountUSD != nil || *rows[6].AmountUSD != 1.5 {
-		t.Fatal(rows[5:])
+	if rows[5].Provider != "antigravity" || rows[5].Evidence != fleetEvidenceUnreported || rows[5].UsedPct != nil {
+		t.Fatalf("antigravity row: %+v", rows[5])
+	}
+	if rows[6].Provider != "claude" || rows[6].Kind != "estimate" || rows[6].Evidence != fleetEvidenceEstimated || *rows[6].AmountUSD != 12.5 || *rows[6].Freshness != 600 || !strings.Contains(rows[6].Source, "NOT a bill") {
+		t.Fatalf("estimate row: %+v", rows[6])
+	}
+	if rows[7].Provider != "anthropic" || rows[7].Kind != "api" || rows[7].Evidence != fleetEvidenceUnreported || rows[7].AmountUSD != nil || rows[8].Evidence != fleetEvidenceReported || *rows[8].AmountUSD != 1.5 {
+		t.Fatal(rows[7:])
 	}
 	in.AWSConfigured = true
 	rows = foldFleetUsage(in)
-	if rows[7].AmountUSD != nil || rows[7].Source != "Cost Explorer lags ~24h; credits: Billing > Credits" {
-		t.Fatal(rows[7])
+	if rows[9].AmountUSD != nil || rows[9].Evidence != fleetEvidenceUnavailable || rows[9].Source != "Cost Explorer lags ~24h; credits: Billing > Credits" {
+		t.Fatal(rows[9])
 	}
 	in.AnthropicAPIKey, in.OpenAIAPIKey, in.TokenCost = false, false, nil
-	if rows = foldFleetUsage(in); len(rows) != 5 {
-		t.Fatalf("no keys, no estimate: want claude x2 + codex + gemini + aws, got %+v", rows)
+	if rows = foldFleetUsage(in); len(rows) != 7 {
+		t.Fatalf("no keys, no estimate: want claude x2 + codex + gemini + local + antigravity + aws, got %+v", rows)
 	}
 	in.Now = time.Unix(4103000000, 0)
 	rows = foldFleetUsage(in)
@@ -124,7 +130,7 @@ func TestUsageFleetSeparatesConfiguredAccounts(t *testing.T) {
 		GeminiAccounts: []fleetGeminiAccount{{Name: "default", Source: "configured"}, {Name: "team", Source: "configured"}},
 		Receipts:       []agents.Receipt{{Model: "gemini-2.5-pro", Turns: 2, FinishedAt: now}},
 	})
-	if len(rows) != 11 { // Claude 4 + Codex 4 + Gemini 2 + aggregate activity 1.
+	if len(rows) != 13 { // Claude 4 + Codex 4 + Gemini 2 + aggregate activity 1 + local + Antigravity.
 		t.Fatalf("rows=%d %+v", len(rows), rows)
 	}
 	wantAccounts := []string{"default", "default", "team", "team", "default", "default", "team", "team", "default", "team", ""}
@@ -138,6 +144,46 @@ func TestUsageFleetSeparatesConfiguredAccounts(t *testing.T) {
 	}
 	if rows[8].UsedPct != nil || rows[9].UsedPct != nil || !strings.Contains(rows[10].Source, "across configured profiles") {
 		t.Fatalf("Gemini aggregate was copied into account rows: %+v", rows[8:])
+	}
+	if rows[8].Evidence != fleetEvidenceUnreported || rows[10].Evidence != fleetEvidenceUnreported || rows[11].Evidence != fleetEvidenceNotApplicable || rows[12].Evidence != fleetEvidenceUnreported {
+		t.Fatalf("provider evidence states collapsed: %+v", rows[8:])
+	}
+}
+
+func TestUsageFleetEvidenceSeparatesZeroUnreportedUnavailableAndNotApplicable(t *testing.T) {
+	now := time.Date(2026, 9, 29, 12, 0, 0, 0, time.UTC)
+	fiveHours := 300
+	report := &agents.CodexQuotaReport{CheckedAt: now, RateLimitsByLimitID: map[string]agents.CodexQuotaSnapshot{
+		"codex": {Primary: &agents.CodexQuotaWindow{UsedPercent: 0, WindowDurationMins: &fiveHours}},
+	}}
+	rows := foldFleetUsage(fleetUsageInputs{
+		Now:            now,
+		ClaudeAccounts: []fleetClaudeAccount{{Name: "default"}},
+		CodexAccounts: []fleetCodexAccount{
+			{Name: "default", Report: report},
+			{Name: "signed-out", Source: "not logged in"},
+		},
+		GeminiAccounts: []fleetGeminiAccount{{Name: "default", Source: "configured"}},
+	})
+	byProviderAccount := map[string]fleetUsageRow{}
+	for _, row := range rows {
+		byProviderAccount[row.Provider+"/"+row.Account] = row
+	}
+	zero := byProviderAccount["codex/default"]
+	if zero.UsedPct == nil || *zero.UsedPct != 0 || zero.Evidence != fleetEvidenceReported {
+		t.Fatalf("reported zero collapsed: %+v", zero)
+	}
+	if got := byProviderAccount["codex/signed-out"]; got.UsedPct != nil || got.Evidence != fleetEvidenceUnavailable {
+		t.Fatalf("unavailable Codex quota collapsed: %+v", got)
+	}
+	if got := byProviderAccount["gemini/default"]; got.UsedPct != nil || got.Evidence != fleetEvidenceUnreported {
+		t.Fatalf("unreported Gemini quota collapsed: %+v", got)
+	}
+	if got := byProviderAccount["local/default"]; got.UsedPct != nil || got.Evidence != fleetEvidenceNotApplicable {
+		t.Fatalf("local quota applicability collapsed: %+v", got)
+	}
+	if got := byProviderAccount["antigravity/default"]; got.UsedPct != nil || got.Evidence != fleetEvidenceUnreported {
+		t.Fatalf("Antigravity quota evidence collapsed: %+v", got)
 	}
 }
 
@@ -210,8 +256,9 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 	}
 	var wire fleetUsageReport
 	// A hermetic HOME has no API keys, no AWS creds and no transcripts:
-	// exactly claude 5h + 7d + codex + gemini, and nothing invented.
-	if err := json.Unmarshal([]byte(fleetCommand), &wire); err != nil || wire.SchemaVersion != 1 || len(wire.Rows) != 4 {
+	// exactly claude 5h + 7d + codex + gemini + local + Antigravity,
+	// with no invented percentage or spend.
+	if err := json.Unmarshal([]byte(fleetCommand), &wire); err != nil || wire.SchemaVersion != 1 || len(wire.Rows) != 6 {
 		t.Fatal(fleetCommand, err)
 	}
 	if wire.Demotions != 0 || wire.Escalations != 0 {
@@ -254,7 +301,7 @@ func TestUsageFleetJSONAdditive(t *testing.T) {
 		t.Fatal(after)
 	}
 	b, _ := json.Marshal(fleet.Rows[2])
-	if !strings.Contains(string(b), `"used_pct":null`) || !strings.Contains(string(b), `"amount_usd":null`) {
+	if !strings.Contains(string(b), `"evidence":"unavailable"`) || !strings.Contains(string(b), `"used_pct":null`) || !strings.Contains(string(b), `"amount_usd":null`) {
 		t.Fatal(string(b))
 	}
 	root := newRootCmd()

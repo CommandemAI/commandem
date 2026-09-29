@@ -533,8 +533,10 @@ struct HomeFleetFixture {
                          source: "codex", account: "work", sessionID: "fixture-codex")
     ]
     var usage: [FleetUsageRow] = [
-        FleetUsageRow(provider: "claude", account: "default", kind: "subscription", window: "5h", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
-        FleetUsageRow(provider: "codex", account: "team", kind: "subscription", window: "5h", used_pct: 54, freshness: 8, source: "Fixture: read-only account quota RPC")
+        FleetUsageRow(provider: "claude", account: "default", kind: "subscription", window: "5h", evidence: "reported", used_pct: 37, freshness: 60, source: "Fixture: live per-turn capture"),
+        FleetUsageRow(provider: "codex", account: "team", kind: "subscription", window: "5h", evidence: "reported", used_pct: 54, freshness: 8, source: "Fixture: read-only account quota RPC"),
+        FleetUsageRow(provider: "local", account: "default", kind: "capacity", window: "self-hosted", evidence: "not_applicable", source: "Fixture: no subscription quota"),
+        FleetUsageRow(provider: "antigravity", account: "default", kind: "subscription", window: "plan", evidence: "unreported", source: "Fixture: quota feed not exposed")
     ]
     var runs: [AgentRunJSON] = []
     var approvals: [ApprovalEntryJSON] = []
