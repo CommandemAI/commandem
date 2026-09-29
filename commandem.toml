@@ -10317,4 +10317,32 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Live deployment verified after the routing correction: commandem.app, /privacy, and /security return HTTP 200 with the intended content; an unknown route returns the custom page with HTTP 404; CSP, HSTS, Permissions-Policy, and X-Frame-Options DENY are present. A real 390 px browser viewport reports clientWidth=390, scrollWidth=390, and zero overflowing elements. This closes the prior deployment-verification boundary."
     at = "2026-09-28T16:13:00Z"
+
+[[mission]]
+  id = "m-d580e27d"
+  design = "docs/design-626-typed-file-handoff.md"
+  title = "Typed external-file handoff and safe notebook preview"
+  status = "now"
+  note = "Trigger: opening an external Jupyter notebook with Pathem failed. Evidence: Commandem exposed only pane/VS Code routing, Pathem did not declare notebooks or distinguish reveal from preview, and failed external handoffs were silent. Mechanism: the two apps lacked a shared typed handoff contract."
+  issue = 0
+  estimate = "S"
+
+  [[mission.task]]
+    title = "Define typed destinations and preserve legacy pane/VS Code preferences"
+    done = true
+
+  [[mission.task]]
+    title = "Add Pathem preview/reveal and safe inert notebook rendering"
+    done = true
+
+  [[mission.task]]
+    title = "Add default-app and selected-app handoffs with visible failures"
+    done = true
+
+  [[mission.task]]
+    title = "Verify focused contracts, full visual catalog, and integrated installs"
+
+  [[mission.comment]]
+    text = "Implementation evidence: Commandem now has typed pane, Pathem preview/reveal, macOS default, VS Code, and selected-application destinations; Pathem handoffs bind the resolved bundle instead of trusting the global URL-scheme handler; opaque files and failures are visible. Pathem's bounded inert notebook renderer is landed in 1ac94aa. Focused Commandem routing/reset tests pass 16/16; the visual catalog rendered 181 views and the Layout states were inspected without clipping. Independent review found and then cleared the scheme-handler disclosure risk. Integrated commit/install verification remains open."
+    at = "2026-09-29T01:52:42Z"
 # <<< commandem roadmap <<<

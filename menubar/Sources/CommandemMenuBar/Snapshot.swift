@@ -523,6 +523,8 @@ enum Snapshot {
         // fits its bounds + scrolls rather than clipping the lower sections --
         // the "can't access all preferences" bug the fixedSize removal fixes).
         let priorSettingsTab = UserDefaults.standard.string(forKey: "commandem.settingsTab")
+        let priorFileDestination = UserDefaults.standard.string(forKey: FileLinkOpen.prefKey)
+        let priorFileApplication = UserDefaults.standard.string(forKey: FileLinkOpen.applicationPathKey)
         UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
         trace("26-settings-full")
         shot("26-settings-full", into: dir, size: CGSize(width: 640, height: 1400)) {
@@ -552,8 +554,19 @@ enum Snapshot {
             SettingsWindowView(model: m)
         }
         UserDefaults.standard.set("layout", forKey: "commandem.settingsTab")
+        UserDefaults.standard.set(FileLinkOpen.Destination.pane.rawValue,
+                                  forKey: FileLinkOpen.prefKey)
         trace("26a-settings-layout")
         shot("26a-settings-layout", into: dir, size: CGSize(width: 640, height: 900)) {
+            SettingsWindowView(model: m)
+        }
+        UserDefaults.standard.set(FileLinkOpen.Destination.application.rawValue,
+                                  forKey: FileLinkOpen.prefKey)
+        UserDefaults.standard.set("/Applications/Visual Studio Code.app",
+                                  forKey: FileLinkOpen.applicationPathKey)
+        trace("26a-settings-layout-file-app")
+        shot("26a-settings-layout-file-app", into: dir,
+             size: CGSize(width: 640, height: 900)) {
             SettingsWindowView(model: m)
         }
         // Audio owns both sides of the spoken interaction loop: physical input
@@ -592,6 +605,17 @@ enum Snapshot {
             UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
         } else {
             UserDefaults.standard.removeObject(forKey: "commandem.settingsTab")
+        }
+        if let priorFileDestination {
+            UserDefaults.standard.set(priorFileDestination, forKey: FileLinkOpen.prefKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: FileLinkOpen.prefKey)
+        }
+        if let priorFileApplication {
+            UserDefaults.standard.set(priorFileApplication,
+                                      forKey: FileLinkOpen.applicationPathKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: FileLinkOpen.applicationPathKey)
         }
         trace("26c-missions")
         shot("26c-missions", into: dir, size: CGSize(width: 860, height: 720)) {

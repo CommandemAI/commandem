@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Stable destinations shared by Settings' sidebar and contextual links in
 /// the rest of the app. Keeping the IDs here prevents a button from silently
@@ -171,6 +172,7 @@ struct SettingsWindowView: View {
     // file browser (owner request 2026-08-28). MUST match CommandemWindow.
     @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "sidebar-files"
     @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
+    @AppStorage(FileLinkOpen.applicationPathKey) private var openFilesApplication = ""
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
     @AppStorage("commandem.tabIconSize") private var tabIconSizeRaw = "medium"
@@ -679,10 +681,22 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
 
                 Picker("Open file links in", selection: $openFilesIn) {
-                    Text("Commandem (preview pane)").tag("pane")
-                    Text("VS Code").tag("vscode")
+                    ForEach(FileLinkOpen.Destination.allCases, id: \.rawValue) { destination in
+                        Text(destination.title).tag(destination.rawValue)
+                    }
                 }
-                Text("Where a file link in the chat opens. The in-app pane is a read-only preview; VS Code is the full editor. Files outside the repo always open in VS Code.")
+                if openFilesIn == FileLinkOpen.Destination.application.rawValue {
+                    HStack {
+                        Text(FileLinkOpen.selectedApplicationName(path: openFilesApplication)
+                             ?? "No application selected")
+                            .foregroundStyle(openFilesApplication.isEmpty ? .secondary : .primary)
+                        Spacer()
+                        Button(openFilesApplication.isEmpty ? "Choose…" : "Change…") {
+                            chooseFileApplication()
+                        }
+                    }
+                }
+                Text("Choose Commandem's text preview, Pathem preview or reveal, the macOS default, VS Code, or one specific application. Unsupported Commandem previews explain the fallback before opening the default application.")
                     .font(.caption).foregroundStyle(.secondary)
 
                 // SIMPLE LAYOUT (phase 169): the flattened detail area. Named
@@ -915,7 +929,8 @@ struct SettingsWindowView: View {
         "commandem.chatSuggestions", "commandem.chatSmartReplies",
         "commandem.chatAutonomy", "commandem.fullAutoRestartMode",
         "commandem.sidebarSingleClick", "commandem.sidebarDoubleClick",
-        "openFilesIn", "commandem.trayIconSize", "commandem.shellMode",
+        FileLinkOpen.prefKey, FileLinkOpen.applicationPathKey,
+        "commandem.trayIconSize", "commandem.shellMode",
         "commandem.newProjectParentDir", ChatAgentPrefs.defaultKey,
         "commandem.rowTemplate", "commandem.homeHidden", "commandem.homeOrder", "commandem.homeWidgets",
         TabLayoutPrefs.hiddenKey, TabLayoutPrefs.orderKey,
@@ -975,6 +990,18 @@ struct SettingsWindowView: View {
                 || key.hasPrefix(ChatModePrefs.defaultKey + ".") {
             d.removeObject(forKey: key)
         }
+    }
+
+    private func chooseFileApplication() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose an application for file links"
+        panel.directoryURL = URL(fileURLWithPath: "/Applications", isDirectory: true)
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        openFilesApplication = url.standardizedFileURL.path
     }
 
     // MARK: Claude Desktop integration
