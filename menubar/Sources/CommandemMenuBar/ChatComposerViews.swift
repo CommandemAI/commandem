@@ -278,8 +278,9 @@ extension ChatPaneView {
         ChatReplyBar(replies: chat.smartReplies, project: project,
                      provider: chatAgent, account: agentAccount,
                      model: chatModel, privacyMode: privacyMode,
-                     onPick: { picked in
+                     onPick: { picked, seed in
                          draft = picked
+                         chat.bindSuggestionSeed(seed)
                          chat.clearSmartReplies()
                      })
     }
@@ -291,7 +292,10 @@ extension ChatPaneView {
                           provider: chatAgent, account: agentAccount,
                           model: chatModel, privacyMode: privacyMode,
                           draft: draft, active: rewindBeforeIndex == nil,
-                          onPick: { picked in draft = picked },
+                          onPick: { picked, seed in
+                              draft = picked
+                              chat.bindSuggestionSeed(seed)
+                          },
                           onNotice: { model.flash($0) })
     }
 
