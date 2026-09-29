@@ -316,6 +316,15 @@ extension ChatPaneView {
                                canHandoff: !chat.messages.isEmpty,
                                onHandoff: beginAgentHandoff,
                                onOpenSettings: { model.openSettings(.agents) })
+            if let bridge = matrixBridgePreview {
+                MatrixBridgeReviewCard(
+                    pending: bridge,
+                    onToggleSelection: toggleMatrixBridgeSelection,
+                    onToggleExpanded: toggleMatrixBridgeExpanded,
+                    onContinue: continueWithMatrixBridge,
+                    onStartClean: startMatrixTransitionClean,
+                    onCancel: { matrixBridgePreview = nil })
+            }
             rewindBar
             if let preview = heldBurstPreview {
                 ChatHeldBurstPreviewBar(

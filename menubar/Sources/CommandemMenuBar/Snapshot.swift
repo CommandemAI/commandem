@@ -3085,6 +3085,48 @@ enum Snapshot {
                 .padding(8)
         }
 
+        trace("59d-matrix-bridge-review")
+        shot("59d-matrix-bridge-review", into: dir,
+             size: CGSize(width: 640, height: 390)) {
+            let request = MatrixBridgePreview.Request(
+                project: "Commandem", sourceProvider: "claude",
+                sourceAccount: "default", sourceModel: "opus",
+                sourceEffort: "max", sourceSession: "session-source",
+                targetProvider: "codex", targetAccount: "work",
+                targetModel: "gpt-6-sol", targetEffort: "high",
+                workbench: false, privacy: .standard)
+            let source = MatrixBridgePreview.Identity(
+                projectID: "Commandem", provider: "claude", account: "default",
+                session: .init(nativeSessionID: "session-source"))
+            let neighbor = MatrixBridgePreview.Identity(
+                projectID: "Commandem", provider: "codex", account: "work",
+                session: .init(nativeSessionID: "session-neighbor"))
+            let preview = MatrixBridgePreview.Preview(
+                transitionID: "transition:snapshot", previewRevision: "sha256:preview",
+                items: [
+                    .init(id: "current", kind: "session", source: source,
+                          title: ProductWorkspace.matrix.title + " context router",
+                          displayText: "User: continue the \(ProductWorkspace.matrix.title) router\n\nAssistant: The typed transition contract is ready for app review.",
+                          rank: 1, reasonCodes: ["current_source", "exact_identity"],
+                          state: "selected", exclusion: nil),
+                    .init(id: "neighbor", kind: "direct_neighbor", source: neighbor,
+                          title: "Provider parity follow-up", displayText: "Codex: Resume and profile evidence share the same provider-neutral contract.",
+                          rank: 2, reasonCodes: ["direct_neighbor"],
+                          state: "selected", exclusion: nil),
+                ])
+            var pending = MatrixBridgePreview.Pending.loading(request)
+            pending.install(.init(
+                schemaVersion: 1,
+                plan: .init(transitionID: "transition:snapshot", status: "needs_review", errors: []),
+                preview: preview), raw: "snapshot-only")
+            pending.expandedIDs = ["current"]
+            return MatrixBridgeReviewCard(
+                pending: pending, onToggleSelection: { _ in },
+                onToggleExpanded: { _ in }, onContinue: {},
+                onStartClean: {}, onCancel: {})
+                .padding(12)
+        }
+
         // Mission m-1066c30f: the "resume?" chip for text a prior quit left
         // unsent/held (ChatLifecyclePrefs.ResumeUnsent.chip). Single-item and
         // multi-item forms share a row so the headline pluralization is
