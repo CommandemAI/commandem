@@ -17,11 +17,12 @@ const (
 	PolicyReviewedMatrix = "reviewed_matrix"
 	PolicyStartClean     = "start_clean"
 
-	StateNotTransferred = "not_transferred"
-	StateAwaitingReview = "awaiting_review"
-	StateReviewed       = "reviewed"
-	StateDelivered      = "delivered"
-	StateNotNeeded      = "not_needed"
+	StateNotTransferred    = "not_transferred"
+	StateAwaitingReview    = "awaiting_review"
+	StateReviewed          = "reviewed"
+	StateDeliveryUncertain = "delivery_uncertain"
+	StateDelivered         = "delivered"
+	StateNotNeeded         = "not_needed"
 )
 
 type BridgeEvidence struct {
@@ -70,6 +71,8 @@ type Route struct {
 	PlanRevision         string                          `json:"plan_revision,omitempty"`
 	PreviewRevision      string                          `json:"preview_revision,omitempty"`
 	PayloadRevision      string                          `json:"payload_revision,omitempty"`
+	ReviewRevision       string                          `json:"review_revision,omitempty"`
+	RequestWrittenAt     string                          `json:"request_written_at,omitempty"`
 	ManifestID           string                          `json:"manifest_id,omitempty"`
 	DestinationSessionID string                          `json:"destination_session_id,omitempty"`
 	Handback             Handback                        `json:"handback"`

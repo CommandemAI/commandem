@@ -28,6 +28,7 @@ import (
 
 	"github.com/CommandemAI/commandem/internal/agents"
 	"github.com/CommandemAI/commandem/internal/approvals"
+	"github.com/CommandemAI/commandem/internal/continuationrelay"
 	"github.com/CommandemAI/commandem/internal/fleet"
 	"github.com/CommandemAI/commandem/internal/gatecontract"
 	"github.com/CommandemAI/commandem/internal/health"
@@ -363,6 +364,8 @@ func collectRunSignals(_ context.Context, now time.Time) ([]observeSignal, error
 					if latest.HandbackAfter != "" {
 						evidence += "; handback eligible after " + latest.HandbackAfter
 					}
+				} else if latest.ContextState == continuationrelay.StateDeliveryUncertain {
+					evidence += "; reviewed context request was written but destination acceptance is unknown"
 				}
 			}
 			if run.QuotaResetAt != "" {

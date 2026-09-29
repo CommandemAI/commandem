@@ -578,11 +578,14 @@ func TestOrderedFailoverSealsReviewedRelayOnlyAfterFallbackAcceptance(t *testing
 	const payload = "<commandem_matrix_bridge>PRIVATE-SENTINEL</commandem_matrix_bridge>"
 	var fallbackTask string
 	makeTurn := func(active roleRow) autopilot.TurnFunc {
-		return func(_ context.Context, task, _ string) (string, string, float64, error) {
+		return func(ctx context.Context, task, _ string) (string, string, float64, error) {
 			if active.Agent == "claude" {
 				return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
 			}
 			fallbackTask = task
+			if err := agents.ProviderRequestWritten(ctx); err != nil {
+				return "", "", 0, err
+			}
 			return "continued", "destination-native", 0, nil
 		}
 	}
@@ -611,7 +614,7 @@ func TestOrderedFailoverSealsReviewedRelayOnlyAfterFallbackAcceptance(t *testing
 	if fallbackTask != "continue the task\n\n"+payload {
 		t.Fatalf("fallback request did not append exact reviewed payload: %q", fallbackTask)
 	}
-	if before.ContextState != continuationrelay.StateReviewed || before.ManifestID != "" ||
+	if before.ContextState != continuationrelay.StateDeliveryUncertain || before.ContextReason != "provider_request_dispatching" || before.ManifestID != "" ||
 		after.ContextState != continuationrelay.StateDelivered || after.ManifestID == "" ||
 		after.DestinationSessionID != "destination-native" {
 		t.Fatalf("delivery boundary before=%+v after=%+v", before, after)
@@ -659,7 +662,7 @@ func reviewedRelayDispatchFixture(transition agents.FailoverTransition, from, to
 		Handback: continuationrelay.Handback{State: "eligible_after_reset", EligibleAt: "2026-09-29T05:00:00Z"}},
 		Bridge: transitionplan.ReviewedBridge{Status: "ready", Payload: payload, PayloadRevision: payloadRevision,
 			PayloadBytes: len([]byte(payload)), TokenEstimate: (len([]byte(payload)) + 3) / 4, ManifestDraft: &manifest},
-		RunID: "run:relay", TurnSequence: 4}
+		RunID: "run:relay", TurnSequence: 4, ReviewRevision: "sha256:review"}
 }
 
 func TestReviewedRelayRefusesMissingSessionAndFailedPersistence(t *testing.T) {
@@ -676,17 +679,20 @@ func TestReviewedRelayRefusesMissingSessionAndFailedPersistence(t *testing.T) {
 		hooks := makeHooks()
 		hooks.Persist = func(continuationrelay.DeliveryResolution) error { persisted = true; return nil }
 		makeTurn := func(active roleRow) autopilot.TurnFunc {
-			return func(context.Context, string, string) (string, string, float64, error) {
+			return func(ctx context.Context, _ string, _ string) (string, string, float64, error) {
 				if active.Agent == "claude" {
 					return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+				}
+				if err := agents.ProviderRequestWritten(ctx); err != nil {
+					return "", "", 0, err
 				}
 				return "provider omitted session", "", 0, nil
 			}
 		}
 		turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil, hooks)
 		_, _, _, err := turn(t.Context(), "task", "source-native")
-		if err == nil || !strings.Contains(err.Error(), "did not report a native session") || persisted ||
-			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateReviewed {
+		if err == nil || !strings.Contains(err.Error(), "delivery is uncertain") || persisted ||
+			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateDeliveryUncertain {
 			t.Fatalf("missing-session outcome err=%v persisted=%v history=%+v", err, persisted, state.History)
 		}
 	})
@@ -694,9 +700,12 @@ func TestReviewedRelayRefusesMissingSessionAndFailedPersistence(t *testing.T) {
 		hooks := makeHooks()
 		hooks.Persist = func(continuationrelay.DeliveryResolution) error { return errors.New("disk unavailable") }
 		makeTurn := func(active roleRow) autopilot.TurnFunc {
-			return func(context.Context, string, string) (string, string, float64, error) {
+			return func(ctx context.Context, _ string, _ string) (string, string, float64, error) {
 				if active.Agent == "claude" {
 					return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+				}
+				if err := agents.ProviderRequestWritten(ctx); err != nil {
+					return "", "", 0, err
 				}
 				return "accepted", "destination-native", 0, nil
 			}
@@ -704,9 +713,72 @@ func TestReviewedRelayRefusesMissingSessionAndFailedPersistence(t *testing.T) {
 		turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil, hooks)
 		_, _, _, err := turn(t.Context(), "task", "source-native")
 		if err == nil || !strings.Contains(err.Error(), "disk unavailable") ||
-			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateReviewed ||
+			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateDeliveryUncertain ||
 			state.History[0].ManifestID != "" {
 			t.Fatalf("failed-persistence outcome err=%v history=%+v", err, state.History)
+		}
+	})
+}
+
+func TestReviewedRelayDistinguishesPreWriteFailureFromPostWriteUncertainty(t *testing.T) {
+	primary := roleRow{Agent: "claude", Model: "opus", Account: "work"}
+	fallback := roleRow{Agent: "codex", Model: "gpt", Account: "backup"}
+	makeHooks := func() relayDeliveryHooks {
+		return relayDeliveryHooks{
+			Prepare: func(transition agents.FailoverTransition, from, to roleRow) (*reviewedRelayDispatch, error) {
+				prepared := reviewedRelayDispatchFixture(transition, from, to, "bridge")
+				return &prepared, nil
+			},
+			Now: func() time.Time { return time.Date(2026, 9, 29, 7, 0, 0, 0, time.UTC) },
+		}
+	}
+
+	t.Run("process start failed before write", func(t *testing.T) {
+		hooks := makeHooks()
+		var projected agents.FailoverTransition
+		hooks.OnState = func(transition agents.FailoverTransition) error { projected = transition; return nil }
+		makeTurn := func(active roleRow) autopilot.TurnFunc {
+			return func(context.Context, string, string) (string, string, float64, error) {
+				if active.Agent == "claude" {
+					return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+				}
+				return "", "", 0, errors.New("exec start failed")
+			}
+		}
+		turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil, hooks)
+		_, _, _, err := turn(t.Context(), "task", "source-native")
+		if err == nil || !strings.Contains(err.Error(), "exec start failed") ||
+			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateReviewed ||
+			state.History[0].RequestWrittenAt != "" || projected.ContextState != continuationrelay.StateReviewed {
+			t.Fatalf("pre-write err=%v history=%+v projected=%+v", err, state.History, projected)
+		}
+	})
+
+	t.Run("write observed but no provider acceptance", func(t *testing.T) {
+		hooks := makeHooks()
+		var projected agents.FailoverTransition
+		hooks.OnState = func(transition agents.FailoverTransition) error { projected = transition; return nil }
+		hooks.OnUncertain = func(transition agents.FailoverTransition) error {
+			return requireContextReview("provider request acceptance unknown", transition.ReviewRevision)
+		}
+		makeTurn := func(active roleRow) autopilot.TurnFunc {
+			return func(ctx context.Context, _ string, _ string) (string, string, float64, error) {
+				if active.Agent == "claude" {
+					return "", "source-native", 0, agents.ClassifyQuotaError("claude", "work", errors.New("usage limit"))
+				}
+				if err := agents.ProviderRequestWritten(ctx); err != nil {
+					return "", "", 0, err
+				}
+				return "", "", 0, errors.New("transport EOF")
+			}
+		}
+		turn, state := withOrderedFailover(primary, []roleRow{fallback}, makeTurn, nil, nil, nil, hooks)
+		_, _, _, err := turn(t.Context(), "task", "source-native")
+		var reviewErr *contextReviewRequiredError
+		if !errors.As(err, &reviewErr) || reviewErr.ReviewRevision != "sha256:review" ||
+			len(state.History) != 1 || state.History[0].ContextState != continuationrelay.StateDeliveryUncertain ||
+			state.History[0].RequestWrittenAt == "" || projected.ContextState != continuationrelay.StateDeliveryUncertain {
+			t.Fatalf("post-write err=%v history=%+v projected=%+v", err, state.History, projected)
 		}
 	})
 }
