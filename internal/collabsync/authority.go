@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/privacy"
 )
 
 type CanonicalChange struct {
@@ -73,6 +75,7 @@ type LocalApplyResult struct {
 	Persisted bool             `json:"persisted"`
 	Draft     *ExternalDraft   `json:"draft,omitempty"`
 	Outbox    *OutboxOperation `json:"outbox,omitempty"`
+	Review    *OutboundReview  `json:"review,omitempty"`
 }
 
 type InboundApplyResult struct {
@@ -100,7 +103,7 @@ func (e *AuthorityEngine) validate() error {
 // ApplyLocal persists Local-primary and Bidirectional changes before it creates
 // their mirror operation. External-primary changes remain drafts and do not
 // mutate native canonical content or enter the delivery outbox.
-func (e *AuthorityEngine) ApplyLocal(bindingID string, change CanonicalChange, caps Capabilities, operation Operation) (LocalApplyResult, error) {
+func (e *AuthorityEngine) ApplyLocal(bindingID string, change CanonicalChange, caps Capabilities, operation Operation, privacyInput PrivacyReviewInput, approvedDigest string) (LocalApplyResult, error) {
 	if err := e.validate(); err != nil {
 		return LocalApplyResult{}, err
 	}
@@ -123,12 +126,23 @@ func (e *AuthorityEngine) ApplyLocal(bindingID string, change CanonicalChange, c
 	if err != nil {
 		return LocalApplyResult{}, err
 	}
+	review, err := ReviewOutbound(preview, runtime.CapabilityRevision, privacyInput)
+	if err != nil {
+		return LocalApplyResult{}, err
+	}
+	result := LocalApplyResult{Authority: runtime.Binding.Authority, Review: &review}
+	// Incognito is stronger than a provider-send refusal: Notes and Comments
+	// must create no native content, drafts, approvals, or outbox state.
+	if review.PrivacyMode == privacy.ModeIncognito {
+		return result, fmt.Errorf("collaboration outbound review is denied: %s", strings.Join(review.Denials, "; "))
+	}
 	if runtime.Binding.Authority == AuthorityExternalPrimary {
 		draft, err := e.Operations.saveExternalDraft(runtime, change, preview)
 		if err != nil {
-			return LocalApplyResult{}, err
+			return result, err
 		}
-		return LocalApplyResult{Authority: runtime.Binding.Authority, Draft: &draft}, nil
+		result.Draft = &draft
+		return result, nil
 	}
 	if runtime.Binding.Authority != AuthorityLocalPrimary && runtime.Binding.Authority != AuthorityBidirectional {
 		return LocalApplyResult{}, fmt.Errorf("unsupported authority mode %q", runtime.Binding.Authority)
@@ -136,8 +150,11 @@ func (e *AuthorityEngine) ApplyLocal(bindingID string, change CanonicalChange, c
 	if err := e.Native.Update(func(native *NativeState) error { return applyCanonicalChange(native, change) }); err != nil {
 		return LocalApplyResult{}, err
 	}
-	op, _, enqueueErr := e.Operations.Enqueue(preview, runtime.CapabilityRevision)
-	result := LocalApplyResult{Authority: runtime.Binding.Authority, Persisted: true}
+	result.Persisted = true
+	if err := VerifyOutboundApproval(review, preview, approvedDigest); err != nil {
+		return result, err
+	}
+	op, _, enqueueErr := e.Operations.EnqueueReviewed(preview, runtime.CapabilityRevision, review, approvedDigest)
 	if enqueueErr == nil {
 		result.Outbox = &op
 	}

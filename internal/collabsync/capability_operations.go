@@ -3,6 +3,7 @@ package collabsync
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -56,6 +57,7 @@ type CapabilityReview struct {
 	ApprovalDigest     string                `json:"approval_digest"`
 	Payload            json.RawMessage       `json:"payload"`
 	PayloadDigest      string                `json:"payload_digest"`
+	Audit              *CapabilityAudit      `json:"audit,omitempty"`
 	Deletion           *CapabilityDeletion   `json:"deletion,omitempty"`
 	State              CapabilityReviewState `json:"state"`
 	ConsumedBy         string                `json:"consumed_by,omitempty"`
@@ -66,17 +68,18 @@ type CapabilityReview struct {
 // CapabilityOperation is one reviewed operation in the shared outbox. The
 // stable idempotency key and lease survive retries and process crashes.
 type CapabilityOperation struct {
-	ID                 string          `json:"id"`
-	Capability         string          `json:"capability"`
-	BindingID          string          `json:"binding_id"`
-	BindingDigest      string          `json:"binding_digest"`
-	CapabilityRevision string          `json:"capability_revision"`
-	ReviewID           string          `json:"review_id"`
-	ReviewDigest       string          `json:"review_digest"`
-	PreviewDigest      string          `json:"preview_digest"`
-	Payload            json.RawMessage `json:"payload"`
-	PayloadDigest      string          `json:"payload_digest"`
-	IdempotencyKey     string          `json:"idempotency_key"`
+	ID                 string           `json:"id"`
+	Capability         string           `json:"capability"`
+	BindingID          string           `json:"binding_id"`
+	BindingDigest      string           `json:"binding_digest"`
+	CapabilityRevision string           `json:"capability_revision"`
+	ReviewID           string           `json:"review_id"`
+	ReviewDigest       string           `json:"review_digest"`
+	PreviewDigest      string           `json:"preview_digest"`
+	Payload            json.RawMessage  `json:"payload"`
+	PayloadDigest      string           `json:"payload_digest"`
+	Audit              *CapabilityAudit `json:"audit,omitempty"`
+	IdempotencyKey     string           `json:"idempotency_key"`
 	// LegacyOperationID preserves the identity from a schema-v1-v3
 	// collaboration outbox. Its idempotency key must remain stable across the
 	// migration or an already-delivered provider mutation could be repeated.
@@ -114,18 +117,19 @@ type CapabilityInboxEvent struct {
 }
 
 type CapabilityReceipt struct {
-	ID             string    `json:"id"`
-	Capability     string    `json:"capability"`
-	BindingID      string    `json:"binding_id"`
-	OperationID    string    `json:"operation_id,omitempty"`
-	InboxEventID   string    `json:"inbox_event_id,omitempty"`
-	Status         string    `json:"status"`
-	PreviewDigest  string    `json:"preview_digest,omitempty"`
-	ReviewDigest   string    `json:"review_digest,omitempty"`
-	RemoteID       string    `json:"remote_id,omitempty"`
-	RemoteRevision string    `json:"remote_revision,omitempty"`
-	FailureCode    string    `json:"failure_code,omitempty"`
-	At             time.Time `json:"at"`
+	ID             string           `json:"id"`
+	Capability     string           `json:"capability"`
+	BindingID      string           `json:"binding_id"`
+	OperationID    string           `json:"operation_id,omitempty"`
+	InboxEventID   string           `json:"inbox_event_id,omitempty"`
+	Status         string           `json:"status"`
+	PreviewDigest  string           `json:"preview_digest,omitempty"`
+	ReviewDigest   string           `json:"review_digest,omitempty"`
+	RemoteID       string           `json:"remote_id,omitempty"`
+	RemoteRevision string           `json:"remote_revision,omitempty"`
+	FailureCode    string           `json:"failure_code,omitempty"`
+	Audit          *CapabilityAudit `json:"audit,omitempty"`
+	At             time.Time        `json:"at"`
 }
 
 type CapabilityConflict struct {
@@ -254,6 +258,28 @@ func validateCapabilityDeletion(deletion *CapabilityDeletion) error {
 		return errors.New("capability deletion kind, object id, and revision are required")
 	}
 	return nil
+}
+
+func validateCapabilityAudit(audit *CapabilityAudit) error {
+	if audit == nil {
+		return nil
+	}
+	if audit.SchemaVersion != 1 || !validProofDigest(audit.AudienceDigest) || !validProofDigest(audit.Digest) {
+		return errors.New("capability audit identity is invalid")
+	}
+	want, err := capabilityAuditDigest(*audit)
+	if err != nil || subtle.ConstantTimeCompare([]byte(want), []byte(audit.Digest)) != 1 {
+		return errors.New("capability audit digest is invalid")
+	}
+	return nil
+}
+
+func cloneCapabilityAudit(audit *CapabilityAudit) *CapabilityAudit {
+	if audit == nil {
+		return nil
+	}
+	cloned := *audit
+	return &cloned
 }
 
 func capabilityTombstoneID(capability, bindingID string, deletion CapabilityDeletion) string {
@@ -450,6 +476,9 @@ func (s *OperationsStore) SaveCapabilityReview(review CapabilityReview) (Capabil
 	if err := validateCapabilityDeletion(review.Deletion); err != nil {
 		return CapabilityReview{}, false, err
 	}
+	if err := validateCapabilityAudit(review.Audit); err != nil {
+		return CapabilityReview{}, false, err
+	}
 	review.PayloadDigest = rawDigest(review.Payload)
 	review.ID = stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest)
 	review.State = CapabilityReviewPending
@@ -467,7 +496,7 @@ func (s *OperationsStore) SaveCapabilityReview(review CapabilityReview) (Capabil
 			if existing.ID != review.ID {
 				continue
 			}
-			if existing.PayloadDigest != review.PayloadDigest || existing.PreviewDigest != review.PreviewDigest || canonicalJSON(existing.Deletion) != canonicalJSON(review.Deletion) {
+			if existing.PayloadDigest != review.PayloadDigest || existing.PreviewDigest != review.PreviewDigest || canonicalJSON(existing.Deletion) != canonicalJSON(review.Deletion) || canonicalJSON(existing.Audit) != canonicalJSON(review.Audit) {
 				return errors.New("capability review identity collision")
 			}
 			result = existing
@@ -525,7 +554,7 @@ func (s *OperationsStore) ConsumeCapabilityReview(capability, reviewID, approved
 		if review.State != CapabilityReviewPending {
 			return errors.New("capability review was consumed without its durable operation")
 		}
-		result = CapabilityOperation{ID: id, Capability: capability, BindingID: review.BindingID, BindingDigest: review.BindingDigest, CapabilityRevision: review.CapabilityRevision, ReviewID: review.ID, ReviewDigest: review.ApprovalDigest, PreviewDigest: review.PreviewDigest, Payload: append(json.RawMessage(nil), review.Payload...), PayloadDigest: review.PayloadDigest, IdempotencyKey: stableID("idem", id), State: DeliveryQueued, CreatedAt: now, UpdatedAt: now}
+		result = CapabilityOperation{ID: id, Capability: capability, BindingID: review.BindingID, BindingDigest: review.BindingDigest, CapabilityRevision: review.CapabilityRevision, ReviewID: review.ID, ReviewDigest: review.ApprovalDigest, PreviewDigest: review.PreviewDigest, Payload: append(json.RawMessage(nil), review.Payload...), PayloadDigest: review.PayloadDigest, Audit: cloneCapabilityAudit(review.Audit), IdempotencyKey: stableID("idem", id), State: DeliveryQueued, CreatedAt: now, UpdatedAt: now}
 		state.CapabilityOutbox = append(state.CapabilityOutbox, result)
 		if review.Deletion != nil {
 			deletion := *review.Deletion
@@ -591,7 +620,7 @@ func (s *OperationsStore) CompleteCapabilityPush(operationID, leaseID string, re
 				checkpoint.PushCursor = result.NextCursor
 			}
 			checkpoint.UpdatedAt = now
-			receipt := CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryDone), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, RemoteID: result.RemoteID, RemoteRevision: result.RemoteRevision, At: now}
+			receipt := CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryDone), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, RemoteID: result.RemoteID, RemoteRevision: result.RemoteRevision, Audit: cloneCapabilityAudit(op.Audit), At: now}
 			upsertCapabilityReceipt(state, receipt)
 			for i := range state.CapabilityTombstones {
 				if state.CapabilityTombstones[i].OperationID == op.ID {
@@ -624,7 +653,7 @@ func (s *OperationsStore) FailCapabilityPush(operationID, leaseID string, failur
 			op.LeaseID, op.LeaseExpiresAt, op.LastFailureCode, op.UpdatedAt = "", time.Time{}, code, now
 			if kind == FailurePermanent || op.Attempts >= policy.MaxAttempts {
 				op.State, op.NextAttemptAt = DeliveryFailed, time.Time{}
-				upsertCapabilityReceipt(state, CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryFailed), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, FailureCode: code, At: now})
+				upsertCapabilityReceipt(state, CapabilityReceipt{ID: stableID("capability-receipt", "push\x00"+op.ID), Capability: op.Capability, BindingID: op.BindingID, OperationID: op.ID, Status: string(DeliveryFailed), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, FailureCode: code, Audit: cloneCapabilityAudit(op.Audit), At: now})
 				return nil
 			}
 			delay := backoff(policy, op.Attempts)
@@ -905,7 +934,7 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	reviews := map[string]CapabilityReview{}
 	for _, review := range state.CapabilityReviews {
 		binding, ok := bindings[review.Capability+"\x00"+review.BindingID]
-		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() || validateCapabilityDeletion(review.Deletion) != nil {
+		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() || validateCapabilityDeletion(review.Deletion) != nil || validateCapabilityAudit(review.Audit) != nil {
 			return fmt.Errorf("invalid capability review %q", review.ID)
 		}
 		if review.State != CapabilityReviewPending && review.State != CapabilityReviewConsumed || review.State == CapabilityReviewConsumed && (review.ConsumedBy == "" || review.ConsumedAt.IsZero()) {
@@ -923,7 +952,7 @@ func validateCapabilityOperationsState(state OperationsState) error {
 		if op.LegacyOperationID != "" {
 			validIdempotency = op.Capability == CollaborationCapability && op.IdempotencyKey == stableID("idem", op.LegacyOperationID)
 		}
-		if !ok || op.ID != capabilityOperationIdentity(review) || !validIdempotency || op.BindingID != review.BindingID || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
+		if !ok || op.ID != capabilityOperationIdentity(review) || !validIdempotency || op.BindingID != review.BindingID || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || canonicalJSON(op.Audit) != canonicalJSON(review.Audit) || validateCapabilityAudit(op.Audit) != nil || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
 			return fmt.Errorf("invalid capability outbox operation %q", op.ID)
 		}
 		if op.State != DeliveryQueued && op.State != DeliveryExecuting && op.State != DeliveryRetry && op.State != DeliveryDone && op.State != DeliveryFailed {
@@ -961,8 +990,13 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	}
 	receiptIDs := map[string]bool{}
 	for _, receipt := range state.CapabilityReceipts {
-		if _, ok := bindings[receipt.Capability+"\x00"+receipt.BindingID]; !ok || receipt.ID == "" || receipt.At.IsZero() || !safeFailureCodeOrEmpty(receipt.FailureCode) {
+		if _, ok := bindings[receipt.Capability+"\x00"+receipt.BindingID]; !ok || receipt.ID == "" || receipt.At.IsZero() || !safeFailureCodeOrEmpty(receipt.FailureCode) || validateCapabilityAudit(receipt.Audit) != nil {
 			return fmt.Errorf("invalid capability receipt %q", receipt.ID)
+		}
+		if receipt.OperationID != "" {
+			if op, ok := operations[receipt.OperationID]; !ok || canonicalJSON(receipt.Audit) != canonicalJSON(op.Audit) {
+				return fmt.Errorf("capability receipt %q audit does not match its operation", receipt.ID)
+			}
 		}
 		if receiptIDs[receipt.ID] {
 			return fmt.Errorf("duplicate capability receipt %q", receipt.ID)

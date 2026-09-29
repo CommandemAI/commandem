@@ -10,6 +10,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/Scarcrux/commandem/internal/privacy"
 )
 
 type fakeClock struct {
@@ -53,6 +55,19 @@ func previewFixture(t *testing.T, store *OperationsStore, binding Binding, caps 
 		t.Fatal(err)
 	}
 	return preview
+}
+
+func allowedPrivacyInput(visibility Visibility) PrivacyReviewInput {
+	return PrivacyReviewInput{SyncPosture: SyncPostureBound, PrivacyMode: privacy.ModeStandard, ProjectPolicy: privacy.ProjectPolicy{Classification: privacy.ClassificationInternal}, ProviderPosture: privacy.StatusUnknown, DestinationVisibility: visibility, ProviderRetention: RetentionProviderManaged, PrivateResources: Capability{Support: SupportSupported}, Acknowledged: true, PrivateSyncEnabled: true}
+}
+
+func enqueueApproved(t *testing.T, store *OperationsStore, preview Preview, capabilityRevision string) (OutboxOperation, bool, error) {
+	t.Helper()
+	review, err := ReviewOutbound(preview, capabilityRevision, allowedPrivacyInput(preview.Egress.Visibility))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return store.EnqueueReviewed(preview, capabilityRevision, review, review.Digest)
 }
 
 func TestOperationsBindingStoresReferenceOnlyAndDryRunDoesNotWrite(t *testing.T) {
@@ -100,11 +115,11 @@ func TestOperationsBindingStoresReferenceOnlyAndDryRunDoesNotWrite(t *testing.T)
 func TestOutboxEnqueueIsIdempotentAndRejectsBindingDrift(t *testing.T) {
 	store, _, binding, caps := newOperationsFixture(t, DirectionBoth)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
-	first, created, err := store.Enqueue(preview, caps.EvidenceRevision)
+	first, created, err := enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	if err != nil || !created {
 		t.Fatalf("first enqueue: created=%v err=%v", created, err)
 	}
-	second, created, err := store.Enqueue(preview, caps.EvidenceRevision)
+	second, created, err := enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	if err != nil || created || first.ID != second.ID || first.IdempotencyKey != second.IdempotencyKey {
 		t.Fatalf("replay enqueue: first=%+v second=%+v created=%v err=%v", first, second, created, err)
 	}
@@ -124,7 +139,7 @@ func TestOutboxEnqueueIsIdempotentAndRejectsBindingDrift(t *testing.T) {
 func TestLeaseCrashReplayPreservesOperationAndRejectsStaleWorker(t *testing.T) {
 	store, clock, binding, caps := newOperationsFixture(t, DirectionPush)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
-	enqueued, _, err := store.Enqueue(preview, caps.EvidenceRevision)
+	enqueued, _, err := enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -154,7 +169,7 @@ func TestLeaseCrashReplayPreservesOperationAndRejectsStaleWorker(t *testing.T) {
 func TestRetryBackoffRateLimitAndErrorRedactionAreDeterministic(t *testing.T) {
 	store, clock, binding, caps := newOperationsFixture(t, DirectionPush)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
-	_, _, _ = store.Enqueue(preview, caps.EvidenceRevision)
+	_, _, _ = enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	policy := RetryPolicy{MaxAttempts: 3, BaseDelay: 2 * time.Second, MaxDelay: 10 * time.Second, Lease: time.Minute}
 	op, found, err := store.ClaimDue(policy)
 	if err != nil || !found {
@@ -229,7 +244,7 @@ func TestPullPageIsAtomicIdempotentAndBindsProvenance(t *testing.T) {
 func TestDeletionTombstonesSurviveOutboundAckAndInboundReplay(t *testing.T) {
 	store, _, binding, caps := newOperationsFixture(t, DirectionBoth)
 	preview := previewFixture(t, store, binding, caps, OperationDelete)
-	op, _, err := store.Enqueue(preview, caps.EvidenceRevision)
+	op, _, err := enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +317,7 @@ func TestConcurrentEnqueueDoesNotLoseOperations(t *testing.T) {
 			source.Revision = "revision-" + string(rune('a'+i))
 			preview, err := store.Preview(source, binding.ID, caps, OperationCreate)
 			if err == nil {
-				_, _, err = store.Enqueue(preview, caps.EvidenceRevision)
+				_, _, err = enqueueApproved(t, store, preview, caps.EvidenceRevision)
 			}
 			errCh <- err
 		}(i)
@@ -332,7 +347,7 @@ func remoteChangeFixture(binding Binding, eventID, remoteID, revision string, to
 func TestCollaborationUsesSharedCapabilityPushTransport(t *testing.T) {
 	store, _, binding, caps := newOperationsFixture(t, DirectionPush)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
-	_, _, _ = store.Enqueue(preview, caps.EvidenceRevision)
+	_, _, _ = enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	adapter := &fakeCapabilityAdapter{result: CapabilityPushResult{RemoteID: "remote", RemoteRevision: "r1"}}
 	_, found, err := store.RunNextCapabilityPush(context.Background(), CollaborationCapability, adapter, RetryPolicy{})
 	if err != nil || !found || len(adapter.pushes) != 1 || adapter.pushes[0].PreviewDigest != preview.Digest || adapter.pushes[0].IdempotencyKey == "" {
@@ -351,7 +366,7 @@ func TestCollaborationUsesSharedCapabilityPushTransport(t *testing.T) {
 func TestSharedCapabilityPushPermanentlyFailsInvalidProviderResult(t *testing.T) {
 	store, _, binding, caps := newOperationsFixture(t, DirectionPush)
 	preview := previewFixture(t, store, binding, caps, OperationCreate)
-	_, _, _ = store.Enqueue(preview, caps.EvidenceRevision)
+	_, _, _ = enqueueApproved(t, store, preview, caps.EvidenceRevision)
 	adapter := &fakeCapabilityAdapter{result: CapabilityPushResult{RemoteRevision: "missing-identity"}}
 	if _, found, err := store.RunNextCapabilityPush(context.Background(), CollaborationCapability, adapter, RetryPolicy{}); err == nil || !found || !strings.Contains(err.Error(), "invalid capability push result") {
 		t.Fatalf("invalid result: found=%v err=%v", found, err)

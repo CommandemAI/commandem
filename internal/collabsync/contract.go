@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -726,6 +727,9 @@ func ValidateBinding(binding Binding) error {
 	if strings.TrimSpace(binding.Connection.Provider) == "" || strings.TrimSpace(binding.Connection.Account) == "" || strings.TrimSpace(binding.Connection.Profile) == "" {
 		return fmt.Errorf("connection provider, account, and Profile are required")
 	}
+	if err := validateConnectionEndpoint(binding.Connection.Endpoint); err != nil {
+		return err
+	}
 	if strings.TrimSpace(binding.LocalProjectID) == "" || strings.TrimSpace(binding.RemoteContainer) == "" {
 		return fmt.Errorf("local project id and remote container are required")
 	}
@@ -782,6 +786,24 @@ func ValidateBinding(binding Binding) error {
 				}
 			}
 		}
+	}
+	return nil
+}
+
+func validateConnectionEndpoint(endpoint string) error {
+	endpoint = strings.TrimSpace(endpoint)
+	if endpoint == "" {
+		return nil
+	}
+	parsed, err := url.Parse(endpoint)
+	if err != nil {
+		return fmt.Errorf("connection endpoint is invalid")
+	}
+	if parsed.User != nil || parsed.RawQuery != "" || parsed.Fragment != "" {
+		return fmt.Errorf("connection endpoint must not contain credentials, query, or fragment")
+	}
+	if parsed.Scheme != "" && parsed.Host == "" {
+		return fmt.Errorf("connection endpoint with scheme %q requires a host", parsed.Scheme)
 	}
 	return nil
 }

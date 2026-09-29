@@ -9825,6 +9825,7 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Integrate privacy classification, Data Use Gate, secret redaction, audience/retention disclosure, mode-0600 local state, account-scoped credentials, audit receipts, and Incognito no-persist/no-sync behavior."
+    done = true
 
   [[mission.task]]
     title = "Build one reusable adapter conformance suite covering capability truthfulness, private-resource auth, pagination/cursors, duplicate delivery, replay, conflicts, deletion, retry, throttling, partial outages, hostile payloads, and exact provenance."
@@ -9855,6 +9856,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-27 Task 4 convergence correction landed as 2aac1bb7. Trigger/evidence: the earlier Task 4 runtime was durable but became a parallel concrete Notes/Comments path when schema v3 added the provider-neutral capability runtime for Planning. Mechanism: persisted concrete slices plus OperationsAdapter meant shared policy in name but two actual transport/state paths. Change/effect: schema v4 performs an atomic fail-closed migration to collaboration capability records, retains legacy idempotency across queued/crashed work, migrates deletion tombstones and authority references, and removes the concrete provider adapter seam. Persisted v4 state refuses retired concrete slices. Verification: migration/replay/ambiguity tests plus focused race, full Go/e2e, vet, native build, and Linux build all pass. Remaining Mission 609 scope is privacy, reusable conformance, reference adapters, and product contracts; no live provider support is claimed."
     at = "2026-09-28T03:52:49Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 6 privacy and audit slice. Trigger/evidence: AuthorityEngine persisted Local-primary content before privacy evaluation, and the preview-only Enqueue path manufactured its approval from the mapping digest, so Incognito could not prove no-persist/no-sync and dispatch had no Data Use Gate proof. Mechanism: content classification, exact audience, account/Profile, visibility, private-resource support, capability evidence, and retention were outside the consumed approval; receipts carried only transport digests. Change: added deterministic outbound privacy reviews over the exact projected values; local-only default, Incognito, secret material, missing acknowledgement, audience widening, and unproven/private-without-opt-in cases fail closed. Incognito now returns before native content, external drafts, reviews, or outbox records; other denied mirrors retain the local-first edit but do not sync. Preview-only enqueue is disabled, reviewed enqueue consumes the exact digest, credential-bearing endpoints are rejected without echo, and schema v5 propagates a digest-validated content-free audit into terminal receipts while retaining mode-0600 state and Profile-scoped credential references. Effect/evidence: focused collabsync race and full go test ./... pass; tests prove byte-unchanged Incognito state, approval/audit tamper refusal, exact audience/retention disclosure, private-resource gates, secret redaction, receipt canaries, and 0600 mode. Confidence: high for the provider-neutral outbound gate and durable receipt evidence. No product destination UI, incoming-content/indexing enforcement, live provider request, conformance adapter, or user-state migration is claimed; Tasks 7-8 remain open."
+    at = "2026-09-29T05:54:47Z"
 
 [[mission]]
   id = "m-2fc6d03d"

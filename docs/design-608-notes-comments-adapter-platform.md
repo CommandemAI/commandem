@@ -13,9 +13,9 @@ mission_ids:
 # Notes & Comments collaboration and adapter platform
 
 Status: implementation underway; the native taxonomy, provider-neutral
-contract, native store, and durable shared operations runtime are implemented,
-while privacy/receipts, product UI, conformance, and external adapters remain
-open
+contract, native store, durable shared operations runtime, and outbound
+privacy/receipt gate are implemented, while product destination UI,
+conformance, reference adapters, and external adapters remain open
 
 ## Trigger and evidence
 
@@ -335,10 +335,15 @@ identity disagreement fails closed without rewriting or quarantining the
 reviewable source. The concrete structs remain decode-only migration input and
 compatibility return values, not persisted runtime state or a provider seam.
 
-This runtime does not claim provider conformance or any live adapter. Privacy
-approval, product conflict resolution, and complete receipt presentation remain
-separate Tasks 6-8 so durable shared machinery cannot be mistaken for provider
-or product support.
+Schema v5 adds an optional, digest-validated, content-free privacy audit to the
+shared review, operation, and push receipt records. Schema-v4 records remain
+valid with no fabricated audit; after a v5 write, older binaries refuse to
+rewrite the file rather than dropping the new evidence.
+
+This runtime does not claim provider conformance or any live adapter. Product
+destination/review presentation, conflict resolution, and complete receipt
+presentation remain separate product work so durable shared machinery cannot
+be mistaken for provider or product support.
 
 ### Conflicts
 
@@ -386,6 +391,38 @@ stored as bounded opaque metadata, never pasted into prompts by default.
   limits, redaction, timeout/backoff, and the existing policy/sandbox posture.
 - Adapter capability expansion is a permission change and requires explicit
   re-approval.
+
+### Outbound privacy and receipt gate (Mission 609 Task 6)
+
+Trigger and evidence: the authority coordinator saved a Local-primary edit
+before calling `Enqueue`, and `Enqueue` manufactured an approval from the
+projection digest. The durable transport was mode 0600 and Profile scoped, but
+there was no Data Use Gate input at that seam; an Incognito caller therefore
+could create native content and an outbox record before any privacy decision.
+
+Mechanism and change: `ReviewOutbound` now scans the exact projected values,
+including the serialized attachment projection, through the shared privacy
+classifier and binds the result to the preview, capability evidence, provider,
+account, Profile, remote container, source/destination visibility, explicit
+private-resource capability, and a bounded provider-retention class. The old
+preview-only `Enqueue` fails closed. `EnqueueReviewed` accepts only the exact
+allowed digest and copies a separately digested, content-free audit subset into
+the durable review, operation, and terminal push receipt. Credential-like body
+material blocks provider egress without entering the error or audit receipt;
+connection endpoints containing user info, query, or fragment are refused
+without echoing their value. Literal credential values remain invalid binding
+state, while the saved reference must match the binding's Profile.
+
+Effect and confidence: Incognito is checked before canonical content or an
+External-primary draft can be written, so it leaves both native and operations
+state byte-for-byte unchanged. Other denied mirrors retain a valid local-first
+edit but create no approval or outbox. Private artifacts require both explicit
+enablement and a supported private-resource capability, and widening audience
+is denied. Focused race tests prove these negatives, exact account/Profile and
+retention disclosure, preview-only bypass refusal, audit tamper detection,
+mode-0600 state, and content/credential-free terminal receipts. No product UI,
+provider policy truth, incoming-content handling, indexing behavior, live
+provider request, or user-state migration is claimed by this slice.
 
 ## Product surfaces
 
