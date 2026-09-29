@@ -14,8 +14,9 @@ mission_ids:
 
 Status: implementation underway; the native taxonomy, provider-neutral
 contract, native store, durable shared operations runtime, and outbound
-privacy/receipt gate are implemented, while product destination UI,
-conformance, reference adapters, and external adapters remain open
+privacy/receipt gate plus deterministic adapter conformance are implemented,
+while product destination UI, reference adapters, and external adapters remain
+open
 
 ## Trigger and evidence
 
@@ -340,10 +341,45 @@ shared review, operation, and push receipt records. Schema-v4 records remain
 valid with no fabricated audit; after a v5 write, older binaries refuse to
 rewrite the file rather than dropping the new evidence.
 
-This runtime does not claim provider conformance or any live adapter. Product
-destination/review presentation, conflict resolution, and complete receipt
-presentation remain separate product work so durable shared machinery cannot
-be mistaken for provider or product support.
+The deterministic suite proves the provider-neutral contract and fake adapter;
+it does not claim a real provider or live adapter. Product destination/review
+presentation, conflict resolution, and complete receipt presentation remain
+separate product work so durable shared machinery cannot be mistaken for
+provider or product support.
+
+### Reusable adapter conformance (Mission 609 Task 7)
+
+Trigger and evidence: the engine had individually tested projections,
+operations, privacy, and authority, but an adapter could not run one shared
+contract across them. The audit also found a concrete trust gap: the generic
+capability pull runner correctly treats payloads as opaque, so a collaboration
+adapter using it directly could commit valid JSON and advance its cursor before
+the `RemoteChange` provider/account/project provenance was decoded.
+
+Mechanism and change: `RunConformance` composes capability discovery, exact
+projection and review, shared outbox, typed collaboration pull, and the native
+authority engine over caller-supplied isolated stores. `ConformanceDriver`
+lets a provider fixture supply deterministic remote pages and exposes only
+request counts/cursors. The built-in `AdversarialFakeAdapter` has no network
+effects and validates binding identity, reference-only credential Profile,
+advertised operations/private-resource support, exact preview bytes, review
+digest, and idempotency reuse. `RunCollaborationPullPage` now decodes every
+canonical change and verifies envelope identity, deletion identity, target,
+provider, account, and remote provenance before the atomic inbox/cursor write.
+
+Effect and confidence: the reusable report proves truthful capability
+discovery; supported and honestly unsupported private-resource behavior;
+cross-Profile no-write refusal; exact content-free push receipts; outbound
+duplicate identity; one-operation retry under a throttled partial outage;
+acknowledged and observed deletion tombstones; bounded pagination and cursor
+continuity; exact inbound replay; conflicting-event cursor atomicity; invalid
+JSON and cross-account no-write refusal; provenance-stable Comment merge; and
+durable non-last-write-wins Note conflict evidence. Tests also prove an
+untruthful discovery fixture fails before creating state. The report retains
+one explicit open gap for each real provider's opt-in private-resource,
+credential-revocation, and API round trip. Local Markdown, CLI/Swift contracts,
+live providers, product UI, conflict resolution, and user-state migration are
+not claimed here and remain Task 8 or later Missions.
 
 ### Conflicts
 
