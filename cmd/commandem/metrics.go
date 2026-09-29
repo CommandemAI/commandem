@@ -25,7 +25,7 @@ func interactionJournalPaths() []string {
 
 func cmdMetrics(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem metrics [--family FAMILY] [--json|--export PATH]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem metrics [--family FAMILY] [--json|--export PATH|--verify-installed]")
 		return 2
 	}
 	family, _ := cmd.Flags().GetString("family")
@@ -33,12 +33,20 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 	week, _ := cmd.Flags().GetString("week")
 	exportPath, _ := cmd.Flags().GetString("export")
 	asJSON, _ := cmd.Flags().GetBool("json")
+	verifyInstalled, _ := cmd.Flags().GetBool("verify-installed")
 	if planningProject != "" {
-		if family != "" || exportPath != "" {
-			fmt.Fprintln(os.Stderr, "commandem: --planning is mutually exclusive with --family and --export")
+		if family != "" || exportPath != "" || verifyInstalled {
+			fmt.Fprintln(os.Stderr, "commandem: --planning is mutually exclusive with --family, --export, and --verify-installed")
 			return 2
 		}
 		return cmdPlanningOutcomes(planningProject, week, asJSON)
+	}
+	if verifyInstalled {
+		if exportPath != "" || (family != "" && family != "app") {
+			fmt.Fprintln(os.Stderr, "commandem: --verify-installed accepts only --family app and is mutually exclusive with --export")
+			return 2
+		}
+		family = "app"
 	}
 	if family != "" {
 		known := false
@@ -82,11 +90,29 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 		return 0
 	}
 	report := interactionevents.BuildReport(interactionJournalPaths(), time.Now(), family)
+	var installedVerification installedAppVerification
+	if verifyInstalled {
+		installedVerification = verifyInstalledApp(report)
+	}
 	if asJSON {
 		enc := json.NewEncoder(os.Stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(map[string]any{"metrics": report}); err != nil {
+		payload := map[string]any{"metrics": report}
+		if verifyInstalled {
+			payload["installed_app"] = installedVerification
+		}
+		if err := enc.Encode(payload); err != nil {
 			fmt.Fprintln(os.Stderr, "commandem: metrics:", err)
+			return 1
+		}
+		if verifyInstalled && installedVerification.Status != "verified" {
+			return 1
+		}
+		return 0
+	}
+	if verifyInstalled {
+		printInstalledAppVerification(installedVerification)
+		if installedVerification.Status != "verified" {
 			return 1
 		}
 		return 0

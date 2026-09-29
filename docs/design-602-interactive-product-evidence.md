@@ -308,9 +308,23 @@ excluded.
 ready launches, project switches, pane loads, pressure episodes/recoveries,
 graceful terminations, abnormal recoveries, and p50/p95 joined latency. This
 foundation proves schema, privacy, exact joins, and compiled lifecycle wiring.
-It does not yet claim installed-build field observations, CPU utilization,
-MetricKit diagnostics, crash-stack attribution, or causal linkage from a
-pressure episode to a freeze; those require live post-release evidence.
+
+`commandem metrics --verify-installed [--json]` is the read-only field gate for
+the installed release. It reads only the outer release fields from
+`/Applications/Commandem.app/Contents/Info.plist`, exact-matches semantic
+version, build ordinal, and Git revision against the local app cohorts, and
+requires observed `launched`, `launch_ready`, and `first_usable` stages. It
+exits nonzero with fixed `unavailable`, `pending_normal_launch`, or `incomplete`
+states and names the missing stages; it never opens or restarts the app. The
+2026-09-29 baseline found installed `1.1.0` build `2834` at revision
+`aaf23f10`, with app coverage `no_data` and all three required stages missing.
+That is a pending verification result, not a reliability claim; the same one
+tap gate can close it after the owner's next ordinary launch.
+
+The lifecycle still does not claim CPU utilization, MetricKit diagnostics,
+crash-stack attribution, background notification banners/expiry, or causal
+linkage from a pressure episode to a freeze; those require live post-release
+evidence or an additional convicted seam.
 
 ### Planning outcomes
 
