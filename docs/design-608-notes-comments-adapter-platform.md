@@ -361,8 +361,9 @@ Mechanism and change: `RunConformance` composes capability discovery, exact
 projection and review, shared outbox, typed collaboration pull, and the native
 authority engine over caller-supplied isolated stores. `ConformanceDriver`
 lets a provider fixture supply deterministic remote pages and exposes only
-request counts/cursors. The built-in `AdversarialFakeAdapter` has no network
-effects and validates binding identity, reference-only credential Profile,
+request/logical-mutation counts and cursors. The built-in
+`AdversarialFakeAdapter` has no network effects and validates binding identity,
+reference-only credential Profile,
 advertised operations/private-resource support, exact preview bytes, review
 digest, and idempotency reuse. `RunCollaborationPullPage` now decodes every
 canonical change and verifies envelope identity, deletion identity, target,
@@ -381,6 +382,30 @@ one explicit open gap for each real provider's opt-in private-resource,
 credential-revocation, and API round trip. At the Task 7 boundary, Local
 Markdown, CLI/Swift contracts, live providers, product UI, conflict resolution,
 and user-state migration were not claimed and remained Task 8 or later work.
+
+#### Accepted-write crash replay correction
+
+Trigger and evidence: the conformance report described duplicate delivery and
+replay, but its duplicate check stopped at a repeated local enqueue. A separate
+store test proved that an expired lease retained the idempotency key, yet no
+test composed that recovery with an adapter after the remote side had already
+accepted the write. The highest-risk window therefore remained unmeasured: a
+process can stop after provider success and before `CompleteCapabilityPush`
+records the result.
+
+Mechanism and change: the adversarial fake now distinguishes transport attempts
+from logical remote mutations. It retains the first exact payload digest and
+provider result by idempotency key; an exact retry returns that same identity
+without another mutation, while reuse with different bytes still fails. The
+shared conformance run claims an operation, sends it successfully, deliberately
+leaves the lease incomplete, advances the deterministic clock past expiry, and
+runs the ordinary worker again.
+
+Effect and confidence: the check requires two provider requests, one logical
+remote mutation, one durable operation with two attempts, and the exact remote
+identity returned before the simulated crash. This proves the provider-neutral
+lease/idempotency contract against the fake without claiming that a real SaaS
+honors idempotency; each live adapter must still supply its own opt-in evidence.
 
 ### Local Markdown reference and CLI read contract (Mission 609 Task 8 partial)
 

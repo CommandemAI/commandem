@@ -2,7 +2,9 @@ package collabsync
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -47,6 +49,7 @@ func TestAdversarialFakePassesReusableCollaborationConformance(t *testing.T) {
 		"private_resource_auth_matches_capability",
 		"reviewed_push_records_exact_content_free_receipt",
 		"duplicate_delivery_reuses_operation_without_provider_replay",
+		"accepted_write_crash_replay_is_exactly_once_logical_mutation",
 		"throttled_partial_outage_retries_only_failed_operation",
 		"outbound_deletion_retains_acknowledged_tombstone",
 		"pagination_duplicate_replay_and_conflict_are_cursor_atomic",
@@ -90,6 +93,61 @@ func TestConformancePrivateResourceRefusalMatchesUnsupportedClaim(t *testing.T) 
 	report := RunConformance(context.Background(), fixture)
 	if !report.Passed() || !conformancePassed(report, "private_resource_auth_matches_capability") {
 		t.Fatalf("truthful unsupported private-resource fixture failed: %+v", report)
+	}
+}
+
+func TestAdversarialFakeIdempotencySeparatesRequestsFromMutations(t *testing.T) {
+	fixture := collaborationConformanceFixture(t)
+	if err := fixture.Store.SaveBinding(fixture.Binding, fixture.Credential, fixture.Capabilities.EvidenceRevision); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := fixture.Store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, ok := capabilityBinding(state, CollaborationCapability, fixture.Binding.ID)
+	if !ok {
+		t.Fatal("saved collaboration binding not found")
+	}
+	source, err := fixture.Comment.Source()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := fixture.Store.Preview(source, fixture.Binding.ID, fixture.Capabilities, OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	payload, err := json.Marshal(preview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request := CapabilityPushRequest{Binding: binding, Payload: payload, PreviewDigest: preview.Digest, ReviewDigest: "sha256:" + strings.Repeat("a", 64), IdempotencyKey: "idem-crash-window"}
+	first, err := fixture.Adapter.PushCapability(context.Background(), request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := fixture.Adapter.PushCapability(context.Background(), request)
+	if err != nil || second != first || fixture.Adapter.PushCount() != 2 || fixture.Adapter.PushMutationCount() != 1 {
+		t.Fatalf("exact replay: first=%+v second=%+v requests=%d mutations=%d err=%v", first, second, fixture.Adapter.PushCount(), fixture.Adapter.PushMutationCount(), err)
+	}
+
+	driftedSource := source
+	driftedSource.ID += "-different"
+	driftedSource.Revision += ":different"
+	driftedPreview, err := fixture.Store.Preview(driftedSource, fixture.Binding.ID, fixture.Capabilities, OperationCreate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.Payload, err = json.Marshal(driftedPreview)
+	if err != nil {
+		t.Fatal(err)
+	}
+	request.PreviewDigest = driftedPreview.Digest
+	if _, err := fixture.Adapter.PushCapability(context.Background(), request); err == nil || !strings.Contains(err.Error(), "idempotency key") {
+		t.Fatalf("different-byte replay was not refused: %v", err)
+	}
+	if fixture.Adapter.PushCount() != 3 || fixture.Adapter.PushMutationCount() != 1 {
+		t.Fatalf("collision changed logical remote state: requests=%d mutations=%d", fixture.Adapter.PushCount(), fixture.Adapter.PushMutationCount())
 	}
 }
 
