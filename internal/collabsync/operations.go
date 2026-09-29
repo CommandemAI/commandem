@@ -22,7 +22,7 @@ import (
 // OperationsStoreSchemaVersion versions delivery state independently from the
 // collaboration content store and the adapter wire contract. Future state is
 // inspectable but cannot be rewritten by an older binary.
-const OperationsStoreSchemaVersion = 4
+const OperationsStoreSchemaVersion = 5
 
 type Clock interface{ Now() time.Time }
 
@@ -347,10 +347,20 @@ func outboxIdentity(preview Preview, capabilityRevision string) string {
 	return stableID("outbox", preview.BindingID+"\x00"+preview.Digest+"\x00"+capabilityRevision)
 }
 
-// Enqueue persists an already-reviewed preview. Replaying the same preview is
-// idempotent and returns the original operation without resetting its state.
+// Enqueue is retained as a fail-closed compatibility boundary. A Preview alone
+// does not prove Data Use Gate approval, so it can no longer create an outbox
+// operation.
 func (s *OperationsStore) Enqueue(preview Preview, capabilityRevision string) (OutboxOperation, bool, error) {
+	return OutboxOperation{}, false, errors.New("collaboration privacy review is required before enqueue")
+}
+
+// EnqueueReviewed persists and consumes the exact approved review. Replaying
+// the same review is idempotent and returns the original operation.
+func (s *OperationsStore) EnqueueReviewed(preview Preview, capabilityRevision string, review OutboundReview, approvedDigest string) (OutboxOperation, bool, error) {
 	if err := ValidatePreviewForPush(preview); err != nil {
+		return OutboxOperation{}, false, err
+	}
+	if err := VerifyOutboundApproval(review, preview, approvedDigest); err != nil {
 		return OutboxOperation{}, false, err
 	}
 	state, _, err := s.Load()
@@ -371,15 +381,18 @@ func (s *OperationsStore) Enqueue(preview Preview, capabilityRevision string) (O
 	if capabilityRevision != binding.CapabilityRevision {
 		return OutboxOperation{}, false, errors.New("preview capability evidence no longer matches the saved binding")
 	}
+	if review.CapabilityEvidence != capabilityRevision {
+		return OutboxOperation{}, false, errors.New("privacy review capability evidence no longer matches the saved binding")
+	}
 	payload, err := capabilityPreviewPayload(preview)
 	if err != nil {
 		return OutboxOperation{}, false, err
 	}
-	review, _, err := s.SaveCapabilityReview(CapabilityReview{Capability: CollaborationCapability, BindingID: preview.BindingID, BindingDigest: binding.ContractDigest, CapabilityRevision: capabilityRevision, PreviewDigest: preview.Digest, ApprovalDigest: preview.Digest, Payload: payload, Deletion: collaborationDeletion(preview)})
+	durableReview, _, err := s.SaveCapabilityReview(CapabilityReview{Capability: CollaborationCapability, BindingID: preview.BindingID, BindingDigest: binding.ContractDigest, CapabilityRevision: capabilityRevision, PreviewDigest: preview.Digest, ApprovalDigest: approvedDigest, Payload: payload, Audit: cloneCapabilityAudit(&review.Audit), Deletion: collaborationDeletion(preview)})
 	if err != nil {
 		return OutboxOperation{}, false, err
 	}
-	op, created, err := s.ConsumeCapabilityReview(CollaborationCapability, review.ID, review.ApprovalDigest)
+	op, created, err := s.ConsumeCapabilityReview(CollaborationCapability, durableReview.ID, durableReview.ApprovalDigest)
 	if err != nil {
 		return OutboxOperation{}, false, err
 	}

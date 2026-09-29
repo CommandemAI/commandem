@@ -1,6 +1,7 @@
 package collabsync
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -30,6 +31,24 @@ func localCommentChange() CanonicalChange {
 	return CanonicalChange{Thread: &thread, Comment: &entry}
 }
 
+func approvedChange(t *testing.T, engine *AuthorityEngine, binding Binding, change CanonicalChange, caps Capabilities, operation Operation) (PrivacyReviewInput, string) {
+	t.Helper()
+	source, err := change.Source()
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := engine.Operations.Preview(source, binding.ID, caps, operation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := allowedPrivacyInput(source.Visibility)
+	review, err := ReviewOutbound(preview, caps.EvidenceRevision, input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return input, review.Digest
+}
+
 func noteChange(id, revision, parent, body string, provenance Provenance) CanonicalChange {
 	created := time.Date(2026, 9, 27, 12, 0, 0, 0, time.UTC)
 	document := NoteDocument{ID: id, Target: TargetRef{Kind: TargetMission, ProjectID: "project-commandem", ObjectID: "m-db5d3c91"}, Title: "Authority", CurrentRevision: revision, Visibility: VisibilityProject, CreatedBy: AuthorRef{Kind: AuthorHuman, ID: "owner"}, CreatedAt: created}
@@ -40,10 +59,11 @@ func noteChange(id, revision, parent, body string, provenance Provenance) Canoni
 func TestLocalPrimaryPersistsBeforeMirrorAndCrashReplayIsIdempotent(t *testing.T) {
 	engine, clock, binding, caps := authorityFixture(t, AuthorityLocalPrimary, DirectionPush)
 	change := localCommentChange()
+	privacyInput, approval := approvedChange(t, engine, binding, change, caps, OperationCreate)
 	clock.mu.Lock()
 	clock.now = time.Time{}
 	clock.mu.Unlock()
-	result, err := engine.ApplyLocal(binding.ID, change, caps, OperationCreate)
+	result, err := engine.ApplyLocal(binding.ID, change, caps, OperationCreate, privacyInput, approval)
 	if err == nil || !result.Persisted || result.Outbox != nil {
 		t.Fatalf("persist-before-enqueue result=%+v err=%v", result, err)
 	}
@@ -54,7 +74,7 @@ func TestLocalPrimaryPersistsBeforeMirrorAndCrashReplayIsIdempotent(t *testing.T
 	clock.mu.Lock()
 	clock.now = time.Date(2026, 9, 27, 13, 1, 0, 0, time.UTC)
 	clock.mu.Unlock()
-	result, err = engine.ApplyLocal(binding.ID, change, caps, OperationCreate)
+	result, err = engine.ApplyLocal(binding.ID, change, caps, OperationCreate, privacyInput, approval)
 	if err != nil || !result.Persisted || result.Outbox == nil {
 		t.Fatalf("crash replay result=%+v err=%v", result, err)
 	}
@@ -67,7 +87,9 @@ func TestLocalPrimaryPersistsBeforeMirrorAndCrashReplayIsIdempotent(t *testing.T
 
 func TestExternalPrimaryOfflineEditStaysDraft(t *testing.T) {
 	engine, _, binding, caps := authorityFixture(t, AuthorityExternalPrimary, DirectionBoth)
-	result, err := engine.ApplyLocal(binding.ID, localCommentChange(), caps, OperationCreate)
+	change := localCommentChange()
+	privacyInput, approval := approvedChange(t, engine, binding, change, caps, OperationCreate)
+	result, err := engine.ApplyLocal(binding.ID, change, caps, OperationCreate, privacyInput, approval)
 	if err != nil || result.Persisted || result.Draft == nil || result.Outbox != nil {
 		t.Fatalf("external draft result=%+v err=%v", result, err)
 	}
@@ -75,6 +97,31 @@ func TestExternalPrimaryOfflineEditStaysDraft(t *testing.T) {
 	operations, _, _ := engine.Operations.Load()
 	if len(native.Comments) != 0 || len(operations.CapabilityOutbox) != 0 || len(operations.Drafts) != 1 {
 		t.Fatalf("external draft escaped: native=%+v operations=%+v", native, operations)
+	}
+}
+
+func TestIncognitoLocalChangeCreatesNoNativeDraftReviewOrOutboxState(t *testing.T) {
+	for _, authority := range []AuthorityMode{AuthorityLocalPrimary, AuthorityExternalPrimary} {
+		t.Run(string(authority), func(t *testing.T) {
+			engine, _, binding, caps := authorityFixture(t, authority, DirectionBoth)
+			before, err := os.ReadFile(engine.Operations.Path())
+			if err != nil {
+				t.Fatal(err)
+			}
+			input := allowedPrivacyInput(VisibilityProject)
+			input.PrivacyMode = "incognito"
+			result, err := engine.ApplyLocal(binding.ID, localCommentChange(), caps, OperationCreate, input, "")
+			if err == nil || result.Persisted || result.Draft != nil || result.Outbox != nil || result.Review == nil {
+				t.Fatalf("Incognito result=%+v err=%v", result, err)
+			}
+			if _, statErr := os.Stat(engine.Native.Path()); !os.IsNotExist(statErr) {
+				t.Fatalf("Incognito created native state: %v", statErr)
+			}
+			after, readErr := os.ReadFile(engine.Operations.Path())
+			if readErr != nil || string(after) != string(before) {
+				t.Fatalf("Incognito mutated operations state: read=%v", readErr)
+			}
+		})
 	}
 }
 
@@ -113,11 +160,13 @@ func TestBidirectionalConcurrentNoteDescendantsCreateVisibleConflict(t *testing.
 		t.Fatal(err)
 	}
 	base := noteChange("note-1", "r1", "", "base", Provenance{Origin: OriginLocal})
-	if _, err := engine.ApplyLocal(binding.ID, base, caps, OperationCreate); err != nil {
+	baseInput, baseApproval := approvedChange(t, engine, binding, base, caps, OperationCreate)
+	if _, err := engine.ApplyLocal(binding.ID, base, caps, OperationCreate, baseInput, baseApproval); err != nil {
 		t.Fatal(err)
 	}
 	local := noteChange("note-1", "r2-local", "r1", "local", Provenance{Origin: OriginLocal})
-	if _, err := engine.ApplyLocal(binding.ID, local, caps, OperationEdit); err != nil {
+	localInput, localApproval := approvedChange(t, engine, binding, local, caps, OperationEdit)
+	if _, err := engine.ApplyLocal(binding.ID, local, caps, OperationEdit, localInput, localApproval); err != nil {
 		t.Fatal(err)
 	}
 	remote := noteChange("note-1", "r2-remote", "r1", "remote", Provenance{Origin: OriginProvider, Provider: binding.Connection.Provider, Account: binding.Connection.Account, RemoteID: "remote-note"})
@@ -140,7 +189,7 @@ func TestBidirectionalConcurrentNoteDescendantsCreateVisibleConflict(t *testing.
 
 func TestAuthorityDirectionCombinationsFailClosed(t *testing.T) {
 	engine, _, binding, caps := authorityFixture(t, AuthorityLocalPrimary, DirectionPull)
-	if _, err := engine.ApplyLocal(binding.ID, localCommentChange(), caps, OperationCreate); err == nil || !strings.Contains(err.Error(), "pull-only") {
+	if _, err := engine.ApplyLocal(binding.ID, localCommentChange(), caps, OperationCreate, allowedPrivacyInput(VisibilityProject), ""); err == nil || !strings.Contains(err.Error(), "pull-only") {
 		t.Fatalf("pull-only local error=%v", err)
 	}
 	invalid := binding
