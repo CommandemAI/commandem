@@ -7,8 +7,27 @@ struct StalledWidgetRow: Decodable, Equatable {
     let idle: String
     var model: String? = nil
     let suggestion: String
+    var source: String? = nil
+    var account: String? = nil
+    var sessionID: String? = nil
+
+    enum CodingKeys: String, CodingKey {
+        case project, owned, idle, model, suggestion, source, account
+        case sessionID = "session_id"
+    }
 
     var nudgeArguments: [String] { ["nudge", project, "--yes"] }
+    var provider: String {
+        guard let source, !source.isEmpty else { return "claude" }
+        return source
+    }
+    var profile: String {
+        guard let account, !account.isEmpty else { return "default" }
+        return account
+    }
+    var providerIdentity: String {
+        profile == "default" ? provider : "\(provider)/\(profile)"
+    }
 }
 struct StalledWidgetEnvelope: Decodable {
     let stalled: [StalledWidgetRow]?
@@ -19,7 +38,8 @@ enum StalledWidgetDocument {
         guard !rows.isEmpty else { return AttributedString("No stalled sessions.") }
         var doc = AttributedString()
         for (index, row) in rows.enumerated() {
-            var heading = AttributedString("\(row.project) · idle \(row.idle) · \(row.model ?? "model unknown") · \(row.owned ? "owned" : "external")\n")
+            let model = row.model.map { " · \($0)" } ?? " · model unknown"
+            var heading = AttributedString("\(row.project) · idle \(row.idle) · \(row.providerIdentity)\(model) · \(row.owned ? "owned" : "external")\n")
             heading.font = .system(size: 12, weight: .medium)
             doc.append(heading)
             var detail = AttributedString(row.suggestion + "\n")

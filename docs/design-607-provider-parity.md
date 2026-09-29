@@ -337,6 +337,20 @@ honestly unavailable to background detection because it exposes neither a
 readable archive nor a Commandem-owned activity record. Interactive owned-
 session continuation remains open in Task 8.
 
+The desktop consumer carries that identity through as well. The trigger was a
+field review of the new wire: both Home stalled surfaces decoded only project,
+ownership, idle time, and suggestion, and the detail list used project alone as
+its SwiftUI identity. Two stalled Profiles for one project therefore collided
+as duplicate rows, while Adopt merely opened whichever provider and Profile the
+pane already held. The widgets now decode provider, Profile, and native session
+id; show the non-secret provider/Profile label; use a provider-scoped stable row
+identity; and load the exact session through `selectSession` before navigation.
+Legacy rows without the additive identity fields keep their former open-project
+behavior. Tests pin missing-field compatibility, duplicate-project identity,
+and the exact provider/Profile/session wire. This proves routing state and
+rendered document content; it does not prove that an archive still has a live
+provider process.
+
 1. Negotiate rich actions rather than hiding or silently ignoring them.
 2. Generalize queued continuity and owned-session recovery without adding a
    second restart path.
