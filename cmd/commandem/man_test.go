@@ -36,3 +36,10 @@ func TestBuildManPage(t *testing.T) {
 		t.Error("expected escaped '.B auto\\-triage' in the man page")
 	}
 }
+
+func TestBuildMarkdownRefEndsWithOneNewline(t *testing.T) {
+	ref := buildMarkdownRef(newRootCmd())
+	if !strings.HasSuffix(ref, "\n") || strings.HasSuffix(ref, "\n\n") {
+		t.Fatalf("generated CLI reference must end with exactly one newline")
+	}
+}
