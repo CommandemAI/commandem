@@ -8786,6 +8786,10 @@ unit_kind = "task"
     text = "2026-09-29 mechanism NAMED and PROVEN from source (docs/design-571-tier-route-restart-drops-live-buffer.md): the still-open restart is routeTierTurn's tier-demotion path (CommandemChat.swift:2298, chat_events.log KEPT-ACROSS-RESTART msgs=92 then KEPT-ON-CONTINUE shown=165 replay=3 -- the 92+3 vs 165 gap is the tell). routeTierTurn calls self.stop() directly with no commitLive() first, unlike send(); prepareTranscriptForStart's preload snapshot reads only messages (never liveBuf) before unconditionally liveBuf.removeAll()'ing for torn-replay protection. A message still settling in liveBuf when a one-word reply gets demoted to a cheaper model (forcing a real restart) is silently wiped and never reaches the keepAcrossRestart preload. This is a THIRD restart path distinct from the two already fixed (2b63e56a plain-continue REPLACE/MERGE; the ChatComposerViews.swift:1150 mode/account-switch path). Proposed fix: one commitLive() call before stop() in routeTierTurn, mirroring send()'s existing ordering guarantee. Full repro test spec + two small test seams + verification plan in the design doc. Not implemented -- filed at 98% weekly quota (resets Tue 15:00) as a handoff; CommandemChat.swift only, no other in-flight work overlaps it."
     at = "2026-09-29T06:49:36Z"
 
+  [[mission.comment]]
+    text = "2026-09-29 HANDOFF (owner decision): implementation assigned to Codex. Spec is docs/design-571-tier-route-restart-drops-live-buffer.md (3af56892): commitLive() before stop() in routeTierTurn's restart branch, RED-first repro test with two seams, existing restart suites unchanged, full menubar swift test. Codex owns CommandemChat.swift until this lands. Claude is out of weekly quota until Tue 15:00 ET."
+    at = "2026-09-29T06:57:12Z"
+
 [[mission]]
   id = "m-1a90564b"
   design = "docs/design-model-capacity-recovery.md"
