@@ -62,6 +62,44 @@ func TestLocalMarkdownProductWriteRequiresPreviewDigestAndUsesReviewedOutbox(t *
 	}
 }
 
+func TestLocalMarkdownOldReplayDoesNotRetargetANewerBinding(t *testing.T) {
+	dir := t.TempDir()
+	store := NewOperationsStore(filepath.Join(dir, "operations.json"), nil)
+	firstPlan, err := PrepareLocalMarkdownWrite(localMarkdownWriteRequest(filepath.Join(dir, "first")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := ApplyLocalMarkdownWrite(context.Background(), store, firstPlan, firstPlan.Review.Digest)
+	if err != nil || first.State != DeliveryDone {
+		t.Fatalf("first write=%+v err=%v", first, err)
+	}
+
+	secondRequest := localMarkdownWriteRequest(filepath.Join(dir, "second"))
+	secondRequest.Account, secondRequest.Profile = "second-account", "second-profile"
+	secondRequest.Source.ID, secondRequest.Source.Revision, secondRequest.Source.Body = "second-comment", "second-revision", "second body"
+	secondPlan, err := PrepareLocalMarkdownWrite(secondRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := ApplyLocalMarkdownWrite(context.Background(), store, secondPlan, secondPlan.Review.Digest)
+	if err != nil || second.State != DeliveryDone {
+		t.Fatalf("second write=%+v err=%v", second, err)
+	}
+
+	replayed, err := ApplyLocalMarkdownWrite(context.Background(), store, firstPlan, firstPlan.Review.Digest)
+	if err != nil || replayed.Created || replayed.OperationID != first.OperationID {
+		t.Fatalf("old replay=%+v err=%v", replayed, err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	binding, ok := capabilityBinding(state, CollaborationCapability, firstPlan.Preview.BindingID)
+	if !ok || binding.RemoteContainer != secondPlan.Preview.RemoteContainer || binding.Account != secondRequest.Account || binding.Profile != secondRequest.Profile {
+		t.Fatalf("old replay retargeted current binding: %+v", binding)
+	}
+}
+
 func TestLocalMarkdownProductWriteRejectsTamperingBeforeMutation(t *testing.T) {
 	dir := t.TempDir()
 	store := NewOperationsStore(filepath.Join(dir, "operations.json"), nil)

@@ -335,10 +335,24 @@ func (s *OperationsStore) SaveCapabilityBinding(binding CapabilityBinding) error
 			if current.Capability != binding.Capability || current.ID != binding.ID {
 				continue
 			}
-			for _, op := range state.CapabilityOutbox {
-				if op.Capability == binding.Capability && op.BindingID == binding.ID && op.State != DeliveryDone && op.State != DeliveryFailed && (current.ContractDigest != binding.ContractDigest || current.CapabilityRevision != binding.CapabilityRevision) {
-					return fmt.Errorf("binding %q has pending outbox operations; contract or capability changes are refused", binding.ID)
+			bindingChanged := current.ContractDigest != binding.ContractDigest || current.CapabilityRevision != binding.CapabilityRevision
+			if bindingChanged {
+				for _, op := range state.CapabilityOutbox {
+					if op.Capability == binding.Capability && op.BindingID == binding.ID && op.State != DeliveryDone && op.State != DeliveryFailed {
+						return fmt.Errorf("binding %q has pending outbox operations; contract or capability changes are refused", binding.ID)
+					}
 				}
+				for _, review := range state.CapabilityReviews {
+					if review.Capability == binding.Capability && review.BindingID == binding.ID && review.State == CapabilityReviewPending {
+						return fmt.Errorf("binding %q has a pending capability review; contract or capability changes are refused", binding.ID)
+					}
+				}
+				checkpoint := &state.Checkpoints[checkpointIndex(state, capabilityCheckpointID(binding.Capability, binding.ID), now)]
+				// Cursors and rate limits belong to the provider/container
+				// contract that produced them. A successful retarget starts a
+				// new pull/push stream while terminal reviews and operations
+				// remain immutable historical evidence.
+				checkpoint.PullCursor, checkpoint.PushCursor, checkpoint.RateLimitedUntil, checkpoint.UpdatedAt = "", "", time.Time{}, now
 			}
 			binding.CreatedAt, binding.UpdatedAt = current.CreatedAt, now
 			*current = binding
@@ -934,11 +948,14 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	reviews := map[string]CapabilityReview{}
 	for _, review := range state.CapabilityReviews {
 		binding, ok := bindings[review.Capability+"\x00"+review.BindingID]
-		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() || validateCapabilityDeletion(review.Deletion) != nil || validateCapabilityAudit(review.Audit) != nil {
+		if !ok || review.ID != stableID("capability-review", review.Capability+"\x00"+review.BindingID+"\x00"+review.ApprovalDigest) || !validProofDigest(review.BindingDigest) || strings.TrimSpace(review.CapabilityRevision) == "" || !validProofDigest(review.PreviewDigest) || !validProofDigest(review.ApprovalDigest) || !json.Valid(review.Payload) || review.PayloadDigest != rawDigest(review.Payload) || review.CreatedAt.IsZero() || validateCapabilityDeletion(review.Deletion) != nil || validateCapabilityAudit(review.Audit) != nil {
 			return fmt.Errorf("invalid capability review %q", review.ID)
 		}
 		if review.State != CapabilityReviewPending && review.State != CapabilityReviewConsumed || review.State == CapabilityReviewConsumed && (review.ConsumedBy == "" || review.ConsumedAt.IsZero()) {
 			return fmt.Errorf("invalid capability review state %q", review.ID)
+		}
+		if review.State == CapabilityReviewPending && (review.BindingDigest != binding.ContractDigest || review.CapabilityRevision != binding.CapabilityRevision) {
+			return fmt.Errorf("pending capability review %q is stale for its binding", review.ID)
 		}
 		if _, exists := reviews[review.ID]; exists {
 			return fmt.Errorf("duplicate capability review %q", review.ID)
@@ -948,11 +965,12 @@ func validateCapabilityOperationsState(state OperationsState) error {
 	operations := map[string]CapabilityOperation{}
 	for _, op := range state.CapabilityOutbox {
 		review, ok := reviews[op.ReviewID]
+		binding := bindings[op.Capability+"\x00"+op.BindingID]
 		validIdempotency := op.IdempotencyKey == stableID("idem", op.ID)
 		if op.LegacyOperationID != "" {
 			validIdempotency = op.Capability == CollaborationCapability && op.IdempotencyKey == stableID("idem", op.LegacyOperationID)
 		}
-		if !ok || op.ID != capabilityOperationIdentity(review) || !validIdempotency || op.BindingID != review.BindingID || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || canonicalJSON(op.Audit) != canonicalJSON(review.Audit) || validateCapabilityAudit(op.Audit) != nil || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
+		if !ok || op.ID != capabilityOperationIdentity(review) || !validIdempotency || op.BindingID != review.BindingID || op.BindingDigest != review.BindingDigest || op.CapabilityRevision != review.CapabilityRevision || op.PayloadDigest != rawDigest(op.Payload) || op.PayloadDigest != review.PayloadDigest || op.ReviewDigest != review.ApprovalDigest || op.PreviewDigest != review.PreviewDigest || canonicalJSON(op.Audit) != canonicalJSON(review.Audit) || validateCapabilityAudit(op.Audit) != nil || op.CreatedAt.IsZero() || op.UpdatedAt.IsZero() || !safeFailureCodeOrEmpty(op.LastFailureCode) {
 			return fmt.Errorf("invalid capability outbox operation %q", op.ID)
 		}
 		if op.State != DeliveryQueued && op.State != DeliveryExecuting && op.State != DeliveryRetry && op.State != DeliveryDone && op.State != DeliveryFailed {
@@ -960,6 +978,9 @@ func validateCapabilityOperationsState(state OperationsState) error {
 		}
 		if op.State == DeliveryExecuting && (op.LeaseID == "" || op.LeaseExpiresAt.IsZero()) || op.State != DeliveryExecuting && (op.LeaseID != "" || !op.LeaseExpiresAt.IsZero()) {
 			return fmt.Errorf("invalid capability outbox lease %q", op.ID)
+		}
+		if op.State != DeliveryDone && op.State != DeliveryFailed && (op.BindingDigest != binding.ContractDigest || op.CapabilityRevision != binding.CapabilityRevision) {
+			return fmt.Errorf("pending capability outbox operation %q is stale for its binding", op.ID)
 		}
 		if _, exists := operations[op.ID]; exists {
 			return fmt.Errorf("duplicate capability outbox operation %q", op.ID)
