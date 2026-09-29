@@ -1,6 +1,7 @@
 package collabsync
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -592,6 +593,58 @@ func (s *OperationsStore) ApplyPullPage(bindingID string, page PullPage) ([]Inbo
 		result = append(result, converted)
 	}
 	return result, nil
+}
+
+// RunCollaborationPullPage is the typed collaboration pull boundary. The
+// shared capability runtime intentionally treats payloads as opaque, so Notes
+// and Comments must decode and validate every RemoteChange before the atomic
+// inbox/cursor commit. This prevents hostile JSON or cross-account provenance
+// from advancing a collaboration cursor.
+func (s *OperationsStore) RunCollaborationPullPage(ctx context.Context, bindingID string, limit int, adapter CapabilityOperationsAdapter) ([]InboxEvent, error) {
+	if adapter == nil {
+		return nil, errors.New("adapter is required")
+	}
+	if limit <= 0 || limit > 500 {
+		return nil, errors.New("pull limit must be between 1 and 500")
+	}
+	state, _, err := s.Load()
+	if err != nil {
+		return nil, err
+	}
+	binding, ok := capabilityBinding(state, CollaborationCapability, bindingID)
+	if !ok {
+		return nil, fmt.Errorf("binding %q not found for capability %q", bindingID, CollaborationCapability)
+	}
+	if !binding.PullEnabled {
+		return nil, errors.New("collaboration binding is push-only")
+	}
+	checkpoint := checkpointFor(state, capabilityCheckpointID(CollaborationCapability, bindingID))
+	page, err := adapter.PullCapability(ctx, CapabilityPullRequest{Binding: binding, Cursor: checkpoint.PullCursor, Limit: limit})
+	if err != nil {
+		return nil, err
+	}
+	if len(page.Events) > limit {
+		return nil, fmt.Errorf("adapter returned %d events for limit %d", len(page.Events), limit)
+	}
+	changes := make([]RemoteChange, 0, len(page.Events))
+	for _, event := range page.Events {
+		var change RemoteChange
+		if err := json.Unmarshal(event.Payload, &change); err != nil {
+			return nil, errors.New("collaboration adapter returned an invalid canonical payload")
+		}
+		if change.EventID != event.EventID || change.RemoteID != event.RemoteID || change.RemoteRevision != event.RemoteRevision {
+			return nil, errors.New("collaboration event envelope does not match its canonical payload")
+		}
+		var expectedDeletion *CapabilityDeletion
+		if change.Source.Tombstone {
+			expectedDeletion = &CapabilityDeletion{ObjectKind: change.Source.Kind.String(), ObjectID: change.Source.ID, Revision: change.Source.Revision}
+		}
+		if canonicalJSON(expectedDeletion) != canonicalJSON(event.Deletion) {
+			return nil, errors.New("collaboration deletion envelope does not match its canonical payload")
+		}
+		changes = append(changes, change)
+	}
+	return s.ApplyPullPage(bindingID, PullPage{Changes: changes, NextCursor: page.NextCursor, Complete: page.Complete})
 }
 
 func inboxEventFromCapability(event CapabilityInboxEvent) (InboxEvent, error) {
