@@ -13,7 +13,7 @@ final class CollaborationSyncContractTests: XCTestCase {
         XCTAssertEqual(snapshot.productAdapters.map(\.id), ["local_markdown"])
         XCTAssertEqual(snapshot.bindingCount, 0)
         XCTAssertEqual(snapshot.operationCount, 0)
-        XCTAssertEqual(snapshot.open.map(\.name), ["product_write_actions", "live_provider_round_trip"])
+        XCTAssertEqual(snapshot.open.map(\.name), ["desktop_write_actions", "live_provider_round_trip"])
         XCTAssertTrue(snapshot.privacy.contentFree)
         XCTAssertTrue(snapshot.privacy.localOnlyDefault)
         XCTAssertTrue(snapshot.privacy.incognitoNoPersistNoSync)
@@ -89,7 +89,7 @@ final class CollaborationSyncContractTests: XCTestCase {
         XCTAssertEqual(presentation.snapshotText, """
         Privacy: Content-free catalog · Local only by default · Incognito does not persist or sync · Outbound review required
         Local Markdown | Reference | On this Mac | No credentials | Notes + Comments | Private resources supported | local-markdown/v1 | polling only | current Markdown plus tombstones; no immutable remote revision history | filesystem-owner permissions only
-        Open: product_write_actions | desktop and CLI expose read-only contract inspection; binding setup and provider writes are not product actions yet
+        Open: desktop_write_actions | the CLI has reviewed Local Markdown preview/apply; desktop binding setup and write actions remain unavailable
         Open: live_provider_round_trip | real providers require opt-in private-resource, credential-revocation, and API evidence
         Excluded fixtures: 1
         """)
