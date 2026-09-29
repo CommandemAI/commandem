@@ -163,6 +163,22 @@ ios-test-sim:
 	cd ios && xcodebuild test -project Commandem.xcodeproj -scheme Commandem \
 		-destination '$(IOS_SIM)' -derivedDataPath build \
 		CODE_SIGNING_ALLOWED=NO -quiet
+# A visible Duo device profile does not prove its iOS 27.1+ runtime exists.
+# This lane fails closed in that state. Pose changes happen in Simulator;
+# captures retain the exact runtime/device/display evidence, and verify requires
+# Mission 595's complete matrix.
+DUO_POSE ?=
+ios-duo-status:
+	./scripts/ios_duo.py status
+ios-duo-prepare:
+	./scripts/ios_duo.py prepare
+ios-duo-test:
+	./scripts/ios_duo.py test
+ios-duo-capture:
+	@test -n '$(DUO_POSE)' || (echo "usage: make ios-duo-capture DUO_POSE=book"; exit 2)
+	./scripts/ios_duo.py capture '$(DUO_POSE)'
+ios-duo-verify:
+	./scripts/ios_duo.py verify
 # Physical-device lane. Xcode/CoreDevice selects Wi-Fi when its paired tunnel
 # is available and falls back to USB automatically. IOS_DEVICE is needed only
 # when more than one paired physical iOS device is connected.
