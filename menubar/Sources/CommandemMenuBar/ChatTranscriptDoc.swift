@@ -1550,6 +1550,14 @@ enum TranscriptDoc {
     /// message would be worse than none).
     struct ActionPolicy {
         var canRetry: Bool
+        /// Whether editing a user message can rewind the session onto a
+        /// branch (claude --resume plus a session-file rewind). false for an
+        /// agent without the "fork" capability, or an ephemeral-retention
+        /// privacy mode -- editAndRewind (ChatActions.swift) already degrades
+        /// to a plain resend in that case, but the action LABEL must say so
+        /// up front (task 607.6's "edit/rewind presentation" gap: the
+        /// mechanism degraded silently while the link still read "Edit").
+        var canRewind: Bool = true
         /// Messages whose folded body is currently expanded.
         var expanded: Set<UUID>
         /// Tool rows currently expanded.
@@ -1609,7 +1617,7 @@ enum TranscriptDoc {
         add("Copy", "copy")
         add("Reply", "reply")
         if m.role == "user" {
-            add("Edit", "edit")
+            add(policy.canRewind ? "Edit" : "Edit (resend)", "edit")
             add("Resend", "resend")
         } else {
             if policy.canRetry { add("Retry", "retry") }
