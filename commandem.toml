@@ -10541,8 +10541,8 @@ unit_kind = "task"
   id = "m-b4c57825"
   design = "docs/design-627-capturable-main-window.md"
   title = "Make visual artifacts capturable from inside the app"
-  status = "now"
-  note = "Trigger: the app-owned cacheDisplay path fabricated black/white blocks by omitting layer-hosted SwiftUI. Evidence: the live harness already had a WindowServer composite path, while Mission 627 capture always used view-only drawing. Mechanism: the private route never attempted composed window pixels. Change: prefer WindowServer composition after an explicit request, retain the coverage-gated fallback, and report source plus coverage. Verification: an empty fallback plus injected composed pixels produced the expected 160x100 mode-0600 artifact at 100% coverage; 30 focused tests passed. Confidence: high in source selection and rejection behavior; reproducing any remaining live artifact is still pending."
+  status = "done"
+  note = "Trigger: app-owned cacheDisplay fabricated black/white blocks by omitting layer-hosted SwiftUI, while a later giant blue region looked visual but came from replayed internal context. Evidence: a real post-relaunch commandem://diagnostics/capture-window request produced a complete 1708x1311 mode-0600 WindowServer PNG with 100% sampled opaque coverage; the sidebar, chat, composer, and Roadmap are intact. Mechanism: WindowServer composition captures hosted surfaces; the blue region was data rendered correctly as a user bubble and was fixed in the provider replay sanitizer (fe145194). Change: prefer composed pixels, retain a coverage-gated view fallback, and report the source and coverage. Confidence: high for the capture path and observed state; no remaining renderer artifact reproduced."
   issue = 0
   estimate = "XS"
 
@@ -10564,6 +10564,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-af39d113"
     title = "Reproduce any remaining live artifact in a faithful native capture"
+    state = "skip"
 
   [[mission.task]]
     id = "t-2186e62d"
@@ -10573,4 +10574,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29: advanced the capture seam without claiming the original visual artifact reproduced. Scripted mode-0600 artifact retained and visually inspected; focused 30/30, full Swift 1,847 with 32 intentional skips, full Go, vet, and build all passed."
     at = "2026-09-29T08:16:49Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 field close-out after ordinary relaunch. Trigger: the prior diagnostic itself rendered huge missing/block surfaces, while a later screenshot showed a giant blue chat region. Evidence: commandem://diagnostics/capture-window now produced a fresh 1708x1311 PNG at mode 0600 with 100% opaque sampled coverage; visual inspection shows the complete sidebar, chat, composer, and Roadmap with no missing or block-composited pane. The newest native macOS screenshot also shows the assembled window normally. Mechanism distinction: the giant blue region was not a compositor artifact; it was an internal recovered-context seed replayed as a right-aligned user bubble and was fixed under Mission 571/provider replay in fe145194. Effect: the faithful capture route is field-proven and no remaining renderer artifact can be reproduced, so Task 4 is deliberately skipped rather than inventing a defect. Confidence: high for this captured app state and the capture path; one field state cannot prove that future visual defects are impossible."
+    at = "2026-09-29T09:10:49Z"
 # <<< commandem roadmap <<<
