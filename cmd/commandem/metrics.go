@@ -111,9 +111,12 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 	}
 	if report.Notifications != nil {
 		n := report.Notifications
-		fmt.Printf("Notification funnel: %d submitted · %d observed presentations · %d opened · %d acted · %d cleared · %d suppressed · %d failed · %.1f%% submission-to-open\n",
-			n.Submitted, n.Presented, n.Opened, n.Acted, n.Cleared, n.Suppressed,
-			n.Failed, n.SubmissionToOpenRate*100)
+		fmt.Printf("Notification funnel: %d requests (%d duplicate, %.1f%%) · %d submitted · %d observed presentations · %d opened (p50/p95 %d/%d ms from submission) · %d acted (p50/p95 %d/%d ms from presentation) · %d/%d native submissions stale after 24h · %d cleared · %d suppressed · %d failed · %.1f%% submission-to-open\n",
+			n.Requests, n.DuplicateRequests, n.DuplicateRequestRate*100,
+			n.Submitted, n.Presented, n.Opened, n.SubmissionToOpenP50,
+			n.SubmissionToOpenP95, n.Acted, n.PresentationActionP50,
+			n.PresentationActionP95, n.StaleSubmissions, n.NativeSubmissions,
+			n.Cleared, n.Suppressed, n.Failed, n.SubmissionToOpenRate*100)
 	}
 	if report.Suggestions != nil {
 		s := report.Suggestions

@@ -116,6 +116,14 @@ final class InteractionEventJournalTests: XCTestCase {
             eventID: "notification-2", family: "notification", stage: "acted",
             notificationID: "notification-2", surface: "notification_center",
             source: "plan", privacyMode: "unknown").line())
+        XCTAssertNotNil(InteractionEventRecord(
+            eventID: "notification-3", family: "notification", stage: "requested",
+            attempt: 2, outcome: "attempted", notificationID: "notification-3",
+            surface: "native", source: "plan", privacyMode: "standard").line())
+        XCTAssertNil(InteractionEventRecord(
+            eventID: "notification-4", family: "notification", stage: "requested",
+            attempt: 0, outcome: "attempted", notificationID: "notification-4",
+            surface: "native", source: "plan", privacyMode: "standard").line())
     }
 
     func testVoiceEvidenceIsContentFreeAndCategorical() throws {

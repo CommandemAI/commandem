@@ -43,6 +43,8 @@ final class ApprovalNotificationTests: XCTestCase {
         XCTAssertEqual(content.userInfo["reference"] as? String, "a1")
         XCTAssertEqual(content.userInfo["project"] as? String, "Commandem")
         XCTAssertEqual(content.userInfo["commandem_kind"] as? String, "system")
+        XCTAssertEqual(content.userInfo["commandem_attempt"] as? String, "1")
+        XCTAssertEqual(content.categoryIdentifier, NotificationManager.evidenceCategory)
         XCTAssertNotNil(content.sound)
         XCTAssertFalse(content.userInfo.values.contains { String(describing: $0).contains("go test") })
     }
@@ -59,5 +61,39 @@ final class ApprovalNotificationTests: XCTestCase {
         XCTAssertEqual(plain, feed)
         XCTAssertTrue(plain.hasPrefix("notification-"))
         XCTAssertFalse(plain.contains("observation"))
+    }
+
+    func testAttemptCounterIsBoundedAndCountsOnlyRetainedIdentities() {
+        let counter = NotificationAttemptCounter(limit: 2)
+        XCTAssertEqual(counter.next(for: "notification-a"), 1)
+        XCTAssertEqual(counter.next(for: "notification-a"), 2)
+        XCTAssertEqual(counter.next(for: "notification-b"), 1)
+        XCTAssertEqual(counter.next(for: "notification-c"), 1)
+        XCTAssertEqual(counter.next(for: "notification-a"), 1,
+                       "an evicted identity starts a new bounded observation window")
+    }
+
+    func testDeliveredObservationRequiresTheExactRequestIdentity() {
+        XCTAssertTrue(NotificationManager.delivered(
+            identifier: "request-2", among: ["request-1", "request-2"]))
+        XCTAssertFalse(NotificationManager.delivered(
+            identifier: "request", among: ["request-1", "request-2"]))
+    }
+
+    func testPrivateRequestsCannotInfluenceLaterStandardAttemptOrdinals() {
+        let project = "notification-privacy-" + UUID().uuidString
+        let key = PrivacyModePrefs.projectKey(project)
+        defer { UserDefaults.standard.removeObject(forKey: key) }
+        UserDefaults.standard.set(PrivacyMode.strict.rawValue, forKey: key)
+        XCTAssertEqual(NotificationEvidence.beginRequest(
+            identifier: project, kind: .plan, project: project), 1)
+        XCTAssertEqual(NotificationEvidence.beginRequest(
+            identifier: project, kind: .plan, project: project), 1)
+
+        UserDefaults.standard.set(PrivacyMode.standard.rawValue, forKey: key)
+        XCTAssertEqual(NotificationEvidence.beginRequest(
+            identifier: project, kind: .plan, project: project), 1)
+        XCTAssertEqual(NotificationEvidence.beginRequest(
+            identifier: project, kind: .plan, project: project), 2)
     }
 }

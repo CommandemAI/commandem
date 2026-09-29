@@ -7,10 +7,26 @@ import UserNotifications
 /// surfaces. The identifier is one-way hashed before it enters the journal;
 /// notification title, body, project, reference, and URL are never recorded.
 enum NotificationEvidence {
+    private static let attempts = NotificationAttemptCounter(limit: 2_048)
+
+    /// Records the exact product request seam and returns a bounded attempt
+    /// ordinal. Private-retention requests never enter or influence the
+    /// Standard-mode counter.
+    static func beginRequest(identifier: String, kind: NotifKind,
+                             project: String?) -> Int {
+        let privacyMode = PrivacyModePrefs.effective(project: project)
+        guard !privacyMode.usesEphemeralRetention else { return 1 }
+        let attempt = attempts.next(for: token(identifier))
+        record(identifier: identifier, kind: kind, stage: "requested",
+               surface: "native", outcome: "attempted", project: project,
+               attempt: attempt)
+        return attempt
+    }
+
     static func record(identifier: String, kind: NotifKind, stage: String,
                        surface: String, action: String? = nil,
                        outcome: String? = nil, failureClass: String? = nil,
-                       project: String? = nil) {
+                       project: String? = nil, attempt: Int = 1) {
         if NSClassFromString("XCTestCase") != nil { return }
         let env = ProcessInfo.processInfo.environment
         if env["POLARIS_SNAPSHOT"] != nil || env["COMMANDEM_SNAPSHOT"] != nil { return }
@@ -19,6 +35,7 @@ enum NotificationEvidence {
         InteractionEventJournal.append(
             InteractionEventRecord(
                 eventID: token, family: "notification", stage: stage,
+                attempt: attempt,
                 outcome: outcome, failureClass: failureClass,
                 notificationID: token, surface: surface, source: kind.rawValue,
                 actionClass: action, privacyMode: privacyMode.rawValue),
@@ -42,6 +59,33 @@ enum NotificationEvidence {
     }
 }
 
+/// App-lifetime duplicate-request evidence. Keys are already one-way hashes;
+/// the bound prevents notification identifiers from becoming an unbounded
+/// process-lifetime set.
+final class NotificationAttemptCounter: @unchecked Sendable {
+    private let lock = NSLock()
+    private let limit: Int
+    private var counts: [String: Int] = [:]
+    private var order: [String] = []
+
+    init(limit: Int) { self.limit = max(1, limit) }
+
+    func next(for token: String) -> Int {
+        lock.lock(); defer { lock.unlock() }
+        if let count = counts[token] {
+            counts[token] = count + 1
+            return count + 1
+        }
+        if order.count >= limit, let oldest = order.first {
+            order.removeFirst()
+            counts.removeValue(forKey: oldest)
+        }
+        order.append(token)
+        counts[token] = 1
+        return 1
+    }
+}
+
 /// Posts macOS notifications ATTRIBUTED TO Commandem.app, so clicking one
 /// activates Commandem -- not Script Editor. The previous path shelled
 /// `osascript display notification`, which macOS attributes to osascript (whose
@@ -57,6 +101,7 @@ enum NotificationEvidence {
 /// non-bundled process, so every touch of it is gated behind `usable`.
 final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
     static let shared = NotificationManager()
+    static let evidenceCategory = "commandem.observed-notification"
 
     private var authorized = false
 
@@ -81,6 +126,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         }
         let center = UNUserNotificationCenter.current()
         center.delegate = self
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.evidenceCategory, actions: [],
+                                   intentIdentifiers: [], options: [.customDismissAction])
+        ])
         center.getNotificationSettings { s in
             Self.log("current auth status=\(s.authorizationStatus.rawValue) (0=notDetermined 1=denied 2=authorized)")
         }
@@ -101,11 +150,13 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
               destination: String? = nil, reference: String? = nil,
               project: String? = nil) {
         let requestID = identifier ?? UUID().uuidString.lowercased()
+        let attempt = NotificationEvidence.beginRequest(
+            identifier: requestID, kind: kind, project: project)
         guard let presentation = NotificationPreferences.nativePresentation(for: kind) else {
             Self.log("suppressed kind=\(kind.rawValue) by delivery preferences")
             NotificationEvidence.record(identifier: requestID, kind: kind,
                                         stage: "suppressed", surface: "native",
-                                        project: project)
+                                        project: project, attempt: attempt)
             return
         }
         guard Self.usable, authorized else {
@@ -113,29 +164,37 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                     playsSound: presentation.playsSound)
             NotificationEvidence.record(identifier: requestID, kind: kind,
                                         stage: "submitted", surface: "osascript",
-                                        outcome: "attempted", project: project)
+                                        outcome: "attempted", project: project,
+                                        attempt: attempt)
             return
         }
         let content = Self.content(title: title, body: body, destination: destination,
                                    reference: reference, project: project,
-                                   playsSound: presentation.playsSound, kind: kind)
+                                   playsSound: presentation.playsSound, kind: kind,
+                                   attempt: attempt)
         let req = UNNotificationRequest(identifier: requestID,
                                         content: content, trigger: nil)
-        UNUserNotificationCenter.current().add(req) { err in
+        let center = UNUserNotificationCenter.current()
+        center.add(req) { err in
             if err != nil {
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "failed", surface: "native",
                                             outcome: "failed", failureClass: "submission",
-                                            project: project)
+                                            project: project, attempt: attempt)
                 Self.osascriptFallback(title: title, body: body,
                                         playsSound: presentation.playsSound)
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "submitted", surface: "osascript",
-                                            outcome: "attempted", project: project)
+                                            outcome: "attempted", project: project,
+                                            attempt: attempt)
             } else {
                 NotificationEvidence.record(identifier: requestID, kind: kind,
                                             stage: "submitted", surface: "native",
-                                            outcome: "accepted", project: project)
+                                            outcome: "accepted", project: project,
+                                            attempt: attempt)
+                Self.observeDelivered(center: center,
+                                      identifier: requestID, kind: kind,
+                                      project: project, attempt: attempt)
             }
         }
     }
@@ -148,9 +207,10 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                     @escaping (UNNotificationPresentationOptions) -> Void) {
         let info = notification.request.content.userInfo
         let kind = NotifKind(rawValue: info["commandem_kind"] as? String ?? "") ?? .system
+        let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
         NotificationEvidence.record(identifier: notification.request.identifier,
                                     kind: kind, stage: "presented", surface: "native",
-                                    project: info["project"] as? String)
+                                    project: info["project"] as? String, attempt: attempt)
         var options: UNNotificationPresentationOptions = [.banner]
         if notification.request.content.sound != nil { options.insert(.sound) }
         handler(options)
@@ -162,14 +222,17 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
                                 withCompletionHandler handler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
         let kind = NotifKind(rawValue: info["commandem_kind"] as? String ?? "") ?? .system
+        let attempt = Int(info["commandem_attempt"] as? String ?? "") ?? 1
         if response.actionIdentifier == UNNotificationDismissActionIdentifier {
             NotificationEvidence.record(identifier: response.notification.request.identifier,
                                         kind: kind, stage: "acted", surface: "native",
-                                        action: "dismiss", project: info["project"] as? String)
+                                        action: "dismiss", project: info["project"] as? String,
+                                        attempt: attempt)
         } else {
             NotificationEvidence.record(identifier: response.notification.request.identifier,
                                         kind: kind, stage: "opened", surface: "native",
-                                        action: "default", project: info["project"] as? String)
+                                        action: "default", project: info["project"] as? String,
+                                        attempt: attempt)
         }
         if info["destination"] as? String == "approval" {
             NotificationCenter.default.post(
@@ -183,18 +246,43 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
 
     static func content(title: String, body: String, destination: String? = nil,
                         reference: String? = nil, project: String? = nil,
-                        playsSound: Bool = true, kind: NotifKind = .system)
+                        playsSound: Bool = true, kind: NotifKind = .system,
+                        attempt: Int = 1)
         -> UNMutableNotificationContent {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
         content.sound = playsSound ? .default : nil
-        var info: [String: String] = ["commandem_kind": kind.rawValue]
+        content.categoryIdentifier = evidenceCategory
+        var info: [String: String] = ["commandem_kind": kind.rawValue,
+                                      "commandem_attempt": String(attempt)]
         if let destination { info["destination"] = destination }
         if let reference { info["reference"] = reference }
         if let project { info["project"] = project }
         content.userInfo = info
         return content
+    }
+
+    /// Acceptance is not delivery. One bounded follow-up asks the OS for its
+    /// delivered set and records presentation only when the exact request is
+    /// present in Notification Center.
+    private static func observeDelivered(center: UNUserNotificationCenter,
+                                         identifier: String, kind: NotifKind,
+                                         project: String?, attempt: Int) {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + .milliseconds(400)) {
+            center.getDeliveredNotifications { notifications in
+                let identifiers = notifications.map { $0.request.identifier }
+                guard delivered(identifier: identifier, among: identifiers) else { return }
+                NotificationEvidence.record(
+                    identifier: identifier, kind: kind, stage: "presented",
+                    surface: "notification_center", outcome: "observed",
+                    project: project, attempt: attempt)
+            }
+        }
+    }
+
+    static func delivered(identifier: String, among deliveredIdentifiers: [String]) -> Bool {
+        deliveredIdentifiers.contains(identifier)
     }
 
     /// The legacy path: `osascript display notification`. Attributed to Script
