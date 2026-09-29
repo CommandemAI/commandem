@@ -1,4 +1,5 @@
 import AppKit
+import CollaborationSyncContract
 import CoreText
 import PDFKit
 import PlanningSyncContract
@@ -405,6 +406,13 @@ enum Snapshot {
             trace("00e-planning-sync")
             shot("00e-planning-sync", into: dir, size: CGSize(width: 720, height: 720)) {
                 PlanningSyncPanel(snapshot: planningSync)
+            }
+        }
+
+        if let collaborationSync = collaborationSyncFixture() {
+            trace("00g-collaboration-adapters")
+            shot("00g-collaboration-adapters", into: dir, size: CGSize(width: 760, height: 760)) {
+                CollaborationAdaptersPanel(snapshot: collaborationSync)
             }
         }
 
@@ -3214,6 +3222,19 @@ enum Snapshot {
               let envelope = try? PlanningSyncEnvelope.decode(data)
         else { return nil }
         return envelope.planningSync
+    }
+
+    private static func collaborationSyncFixture() -> CollaborationSyncSnapshot? {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let fixture = root.appendingPathComponent("testdata/collaboration-sync-surface-v1.json")
+        guard let data = try? Data(contentsOf: fixture),
+              let envelope = try? CollaborationSyncEnvelope.decode(data)
+        else { return nil }
+        return envelope.collaborationSync
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page
