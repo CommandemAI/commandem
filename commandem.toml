@@ -10366,4 +10366,24 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Closed on 2026-09-28. Change: Commandem implementation 263ee086 and stable design metadata bdf2bc66; Pathem implementation 1ac94aa. Effect: one typed preference routes file links to Commandem preview, Pathem preview/reveal, macOS default, VS Code, or a selected app; notebook previews are bounded inert text; all failure paths are visible; Pathem URLs are bound to the resolved Pathem bundle. Verification: 16 focused Swift tests; mandatory full Swift pre-commit gate; 181-view snapshot catalog with both Layout states inspected; full Go and e2e push gate; independent security re-review LAND; installed app byte-matches the immutable worker build, passes deep/strict signing, and all six Mach-O components support arm64; installed CLI reports bdf2bc66. Confidence: high for local routing and delivery. This does not claim notebook execution, editing, kernel management, or remote URL preview."
     at = "2026-09-29T02:00:56Z"
+
+[[mission]]
+  id = "m-b4c57825"
+  design = "docs/design-627-capturable-main-window.md"
+  title = "Make visual artifacts capturable from inside the app"
+  status = "now"
+  note = "Trigger: the owner's artifact screenshot rendered nearly fully transparent. Evidence: its mean alpha was 0.00076563 and the matching live window reported kCGWindowSharingState=0, while older captures contained the full UI. Negative result: a focused AppKit probe proved assigning .readOnly cannot reliably restore a window after .none on the current OS, so that proposed fix was discarded. Mechanism: WindowServer capture is not a trustworthy evidence path for this live surface; app-owned cacheDisplay remains available. Change: add a fixed, private self-capture route that does not need Screen Recording or a shareable surface."
+  issue = 0
+  estimate = "XS"
+
+  [[mission.task]]
+    title = "Disprove and remove the ineffective NSWindow sharing setter"
+    done = true
+
+  [[mission.task]]
+    title = "Add a private app-owned window capture route and regression test"
+    done = true
+
+  [[mission.task]]
+    title = "Install, relaunch, and inspect a live app-owned capture"
 # <<< commandem roadmap <<<

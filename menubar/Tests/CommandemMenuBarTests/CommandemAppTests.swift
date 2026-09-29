@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import CommandemMenuBar
 
@@ -7,6 +8,36 @@ import XCTest
 // the menubar AND the desktop window's sidebar calls; getting them
 // wrong means a misleading glance surface.
 final class CommandemAppTests: XCTestCase {
+
+    func testWindowDiagnosticRouteMatchesOnlyCaptureURL() {
+        XCTAssertTrue(WindowDiagnosticRoute.isCapture(
+            URL(string: "commandem://diagnostics/capture-window")!))
+        XCTAssertFalse(WindowDiagnosticRoute.isCapture(
+            URL(string: "commandem://diagnostics/refresh-window")!))
+        XCTAssertFalse(WindowDiagnosticRoute.isCapture(
+            URL(string: "https://diagnostics/capture-window")!))
+    }
+
+    @MainActor
+    func testWindowSelfCaptureWritesPrivatePNG() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("commandem-window-capture-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 160, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false)
+        let view = NSView(frame: NSRect(x: 0, y: 0, width: 160, height: 100))
+        view.wantsLayer = true
+        view.layer?.backgroundColor = NSColor.systemPurple.cgColor
+        window.contentView = view
+
+        let output = try WindowSelfCapture.captureLatest(window: window, supportDirectory: root)
+
+        XCTAssertEqual(output.lastPathComponent, "window-latest.png")
+        XCTAssertGreaterThan(try Data(contentsOf: output).count, 100)
+        let attributes = try FileManager.default.attributesOfItem(atPath: output.path)
+        XCTAssertEqual((attributes[.posixPermissions] as? NSNumber)?.intValue, 0o600)
+    }
 
     // MARK: - summary(of:)
 
