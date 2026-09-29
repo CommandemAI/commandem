@@ -9782,6 +9782,10 @@ unit_kind = "task"
     text = "2026-09-29 Task 4 complete. Trigger/evidence: the Task 3 entry points exposed a product-language collision—native threads alternated between Comments and Local comments, immutable roadmap history reused the comment bubble, agent entry points shortened Work in Chat to Chat, addressed handoffs appeared as generic Messages, private Notes did not name their privacy, and generic planning UI named GitHub. Mechanism: labels and symbols had evolved independently beside each view. Change: one ConversationLanguage vocabulary now gives Comments, Roadmap history, Work in Chat, Board Messages, Private Notes, and Tracker distinct provider-neutral labels and icons across Roadmap, Plan board, Project/Home, thread, Board, and Notes surfaces. Home preserves the legacy Message a project SceneStorage raw value while displaying Work in Chat. True transcript UI and provider-specific review workflows remain unchanged. Effect: the same icon no longer implies native discussion, stored history, and agent Chat; no action or persistence behavior changed. Verification: focused invariant tests, full Swift suite (1,832 tests, 32 intentional skips, 0 failures), 184-view snapshot harness, release Swift build, full go test ./..., go vet ./..., and uncached e2e passed; Roadmap, Comments, Home, Board Message, and Notes snapshots were inspected without clipping, and inspection caught and removed one remaining New local comment label. Confidence: high for desktop vocabulary and density. Remaining Mission 608 work is Tasks 6-9: destination policy, optional adapters, atomic mirror failure, and cross-platform parity."
     at = "2026-09-29T05:44:49Z"
 
+  [[mission.comment]]
+    text = "Correction to the preceding Task 4 evidence: Mission 608 Task 10, the deliberate multi-user scope-refinement record, also remains open. The exact remaining checklist is Tasks 6, 7, 8, 9, and 10."
+    at = "2026-09-29T05:52:59Z"
+
 [[mission]]
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
