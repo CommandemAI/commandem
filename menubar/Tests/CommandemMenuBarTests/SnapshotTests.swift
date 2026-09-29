@@ -57,6 +57,7 @@ final class SnapshotTests: XCTestCase {
         let expected = [
             "00d-thinking-updates.png",
             "00g-collaboration-adapters.png",
+            "00h-matrix-bridge-feedback.png",
             "01-overview.png",
             "03-detail.png",
             "04-command-palette.png",

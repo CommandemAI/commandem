@@ -402,6 +402,20 @@ enum Snapshot {
                 .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
         }
 
+        trace("00h-matrix-bridge-feedback")
+        shot("00h-matrix-bridge-feedback", into: dir, size: CGSize(width: 600, height: 92)) {
+            MatrixBridgeFeedbackBar(
+                prompt: .init(
+                    receipt: .init(
+                        schemaVersion: 1, transitionID: "transition:fixture",
+                        manifestID: "manifest:fixture", ownerID: "owner:fixture",
+                        sessionID: "session:fixture", turnID: "turn:fixture", turnSequence: 1),
+                    commandemPath: nil, error: "Could not save this rating. Try again."),
+                onRate: { _ in }, onDismiss: {})
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
         if let planningSync = planningSyncFixture() {
             trace("00e-planning-sync")
             shot("00e-planning-sync", into: dir, size: CGSize(width: 720, height: 720)) {
