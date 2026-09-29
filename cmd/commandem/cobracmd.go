@@ -590,6 +590,7 @@ func subcommands() []*cobra.Command {
 				fs.String("preview-file", "", "With review: saved transition preview JSON path, or - for stdin.")
 				fs.StringSlice("select", nil, "With review: exact candidate id to include (repeatable).")
 				fs.Bool("start-clean", false, "With review: approve a fresh session with no Matrix payload.")
+				fs.String("arm-run", "", "With review: durably arm this exact prepared run for one reviewed quota relay.")
 				fs.String("manifest-owner", "", "With feedback: run or session owner of the delivered context manifest.")
 				fs.Int("manifest-turn", 0, "With feedback: positive request turn containing the delivered Matrix bridge.")
 				fs.String("rating", "", "With feedback: useful, distracting, or stale. Dismissal is not a rating.")
