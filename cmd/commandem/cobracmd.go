@@ -1206,11 +1206,13 @@ func subcommands() []*cobra.Command {
 				fs.Duration("interval", 24*time.Hour, "Schedule cadence for --install (default 24h).")
 			}, cmdLinks)),
 		withProjectCompletion(leafCobra("vulns [pattern]",
-			"Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention.",
+			"Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention (--install schedules it).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.Bool("watch", false, "Continuous scanning (Ctrl-C to stop).")
-				fs.String("interval", "24h", "Polling interval for --watch (floor 1m).")
+				fs.String("interval", "24h", "Polling interval for --watch, or schedule cadence for --install (floor 1m for --watch).")
+				fs.Bool("install", false, "Install a launchd/systemd agent that runs the scan on a schedule (default 24h).")
+				fs.Bool("uninstall", false, "Remove the dependency-scan launchd/systemd agent.")
 			}, cmdVulns)),
 		leafCobra("notify", "Watch the attention bucket and send macOS notifications.",
 			func(fs *pflag.FlagSet) {

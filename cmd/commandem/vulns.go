@@ -23,6 +23,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/vulnscan"
 )
@@ -62,11 +63,44 @@ func cmdVulns(cmd *cobra.Command, args []string) int {
 	jsonOut, _ := cmd.Flags().GetBool("json")
 	watch, _ := cmd.Flags().GetBool("watch")
 	intervalStr, _ := cmd.Flags().GetString("interval")
+	install, _ := cmd.Flags().GetBool("install")
+	uninstall, _ := cmd.Flags().GetBool("uninstall")
 
 	interval, err := time.ParseDuration(intervalStr)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: invalid --interval %q: %v\n", intervalStr, err)
 		return 2
+	}
+
+	// Mirrors links --install/--uninstall: vulnerability databases change
+	// daily, not per-commit, so this schedules the existing on-demand scan
+	// rather than adding new scan infra.
+	if uninstall {
+		if err := launchd.VulnsUninstall(); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: vulns launchd uninstall failed: %v\n", err)
+			return 1
+		}
+		fmt.Println("commandem: dependency-scan launchd agent removed.")
+		return 0
+	}
+	if install {
+		bin, err := os.Executable()
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: resolve binary: %v\n", err)
+			return 1
+		}
+		var extra []string
+		if len(args) == 1 {
+			extra = append(extra, args[0]) // schedule a single-project routine
+		}
+		if err := launchd.VulnsInstall(bin, int(interval.Seconds()), extra); err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: vulns launchd install failed: %v\n", err)
+			return 1
+		}
+		plist, _ := launchd.VulnsPlistPath()
+		fmt.Printf("commandem: dependency-scan routine installed (%s), every %s.\n", plist, interval)
+		fmt.Println("commandem: undo with `commandem vulns --uninstall`.")
+		return 0
 	}
 
 	configs, err := registry.Load()
