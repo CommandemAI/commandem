@@ -103,6 +103,26 @@ func recordSessionRoadmap(project, session, source, account, raw string) {
 	})
 }
 
+// recordLastChatSessionForAgent is the resume-per-turn proxy's analog of
+// chat.go's inline SetLastChatSession calls: mission 607 task 8's
+// "owned-session continuation" (commandem nudge, and any future desktop
+// resume-in-place) needs to resolve the right session for a NON-claude
+// agent too. Claude's own key format is untouched (ChatSessionStoreKey's
+// claude branch matches chat.go byte-for-byte); this only adds a
+// namespaced key per non-claude agent so two agents in one project never
+// collide on the same last-chat pointer. Best-effort: a store load/save
+// failure here must never fail the turn that already completed.
+func recordLastChatSessionForAgent(project, agent, account, session string) {
+	if strings.TrimSpace(session) == "" {
+		return
+	}
+	store, err := LoadStore()
+	if err != nil || store == nil {
+		return
+	}
+	_ = store.SetLastChatSession(ChatSessionStoreKey(project, agent, account), session)
+}
+
 func newSessionHandoffRecorder(opts ChatOpts, childAgent string) *sessionHandoffRecorder {
 	parent := strings.TrimSpace(opts.HandoffFromSession)
 	if parent == "" {
@@ -453,6 +473,7 @@ func ChatViaAgent(ctx context.Context, agent TurnAgent, opts ChatOpts, in io.Rea
 				if result.terminal.Event == "result" {
 					handoff.record(result.sid)
 					recordSessionRoadmap(opts.Project, result.sid, agent.Name(), opts.Account, result.roadmapRef)
+					recordLastChatSessionForAgent(opts.Project, agent.Name(), opts.Account, result.sid)
 				}
 				emit(*result.terminal)
 			}
