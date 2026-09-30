@@ -10740,10 +10740,14 @@ unit_kind = "task"
 [[mission]]
   id = "m-6ef67b51"
   title = "Language-server blast radius for structured review (gopls first)"
-  status = "next"
+  status = "done"
   issue = 0
 
   [[mission.comment]]
     text = "2026-09-29 design: docs/design-631-language-server-blast-radius.md. Route to language servers (textDocument/references) instead of building a code graph. Pilot on Go (gopls installed), then TypeScript/Python by fleet coverage. Adds an omitempty Callers field per IntentGroup in review --structured. Lexical reachability only, stated as a floor, never as complete."
     at = "2026-09-29T19:41:23Z"
+
+  [[mission.comment]]
+    text = "2026-09-30 SHIPPED (Go pilot). Trigger: this mission's design -- route CodeRabbit-style blast radius to a language server, not a hand-rolled code graph. Evidence/mechanism: LSP textDocument/references answers 'who calls this' per-language; gopls resolves on this machine (~/go/bin/gopls, though NOT on the GUI PATH). Change: new internal/blastradius -- a minimal LSP JSON-RPC client (Content-Length framing, distinct from mcp's newline framing; initialize/didOpen/references/shutdown+exit; one reader goroutine demuxes responses by id and answers server->client requests, e.g. registerCapability, so gopls never blocks). gopls resolved via COMMANDEM_GOPLS_BIN > PATH > ~/go/bin/gopls (the claudebin precedent). ChangedGoSymbols bridges a gap the design assumed away (the intent pass emits file lists, not function positions): it parses the unified diff's new-side line ranges + go/parser FuncDecls to anchor the query on the changed function's NAME identifier. review --structured now folds the real caller list into the prompt (grounding contracts/migrations reasoning) AND onto each IntentGroup as an additive omitempty Callers []blastradius.Reference -- ABSENT (never an empty array) for non-Go / no-server, so 'not computed' can't misread as 'provably zero callers'. Best-effort: gopls-absent / non-Go / server error degrades to the prior ungrounded review, and it only runs on a cache MISS after the provider cost-gate passes (no new spend, no e2e regression). Effect/verification: real-gopls integration test finds the cross-file caller in ~1.5s; LSP framing+demux, diff/symbol extraction, and attach/note wiring are unit-tested; go build/vet ./... clean and go test ./... green including test/e2e. Confidence: HIGH on the client, extraction, and wiring (all measured/tested). NOT live-smoked through a real LLM turn end-to-end (that would spend cloud quota); every link on that path is tested in isolation. Follow-ons (design scope, NOT this mission): TypeScript/Python servers by fleet coverage. Committed in a worktree; land via commandem workbench land."
+    at = "2026-09-30T01:55:26Z"
 # <<< commandem roadmap <<<

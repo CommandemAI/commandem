@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/Scarcrux/commandem/internal/blastradius"
 )
 
 // The structured-review parser must tolerate the ways models actually wrap
@@ -179,5 +181,64 @@ func TestReviewStructuredFallsBackWithoutRegression(t *testing.T) {
 	}
 	if _, ok := parseStructuredReview(out); !ok {
 		t.Fatal("expected the existing tolerant bracket-scan parse to still handle fenced JSON unchanged")
+	}
+}
+
+// TestAttachCallersMatchesGroupFiles: blast-radius callers (mission 631) fold
+// onto the intent group whose files match by exact path OR path-segment
+// suffix, deduped, and leave a non-matching group's Callers absent (never an
+// empty array -- the omitempty "not computed" vs "provably zero" distinction).
+func TestAttachCallersMatchesGroupFiles(t *testing.T) {
+	byFile := map[string][]blastradius.Reference{
+		"internal/foo/bar.go": {
+			{File: "cmd/commandem/x.go", Line: "10"},
+			{File: "cmd/commandem/x.go", Line: "10"}, // duplicate -> deduped
+			{File: "internal/baz/y.go", Line: "3"},
+		},
+	}
+	groups := []IntentGroup{
+		{Intent: "exact", Files: []string{"internal/foo/bar.go"}},
+		{Intent: "suffix", Files: []string{"bar.go"}}, // suffix match on key
+		{Intent: "unrelated", Files: []string{"internal/other/z.go"}},
+		{Intent: "nofiles"},
+	}
+	got := attachCallers(groups, byFile)
+
+	if n := len(got[0].Callers); n != 2 {
+		t.Errorf("exact group: want 2 deduped callers, got %d: %+v", n, got[0].Callers)
+	}
+	if len(got[1].Callers) != 2 {
+		t.Errorf("suffix group: want 2 callers via suffix match, got %+v", got[1].Callers)
+	}
+	if got[2].Callers != nil {
+		t.Errorf("unrelated group must have NO callers (absent, not empty), got %+v", got[2].Callers)
+	}
+	if got[3].Callers != nil {
+		t.Errorf("file-less group must have NO callers, got %+v", got[3].Callers)
+	}
+}
+
+func TestAttachCallersNilMapIsNoop(t *testing.T) {
+	groups := []IntentGroup{{Intent: "x", Files: []string{"a.go"}}}
+	got := attachCallers(groups, nil)
+	if got[0].Callers != nil {
+		t.Errorf("nil caller map must leave groups untouched, got %+v", got[0].Callers)
+	}
+}
+
+// TestBuildCallerNote: empty in yields no prompt injection; a populated map
+// yields the honest static-only disclaimer plus the referenced files.
+func TestBuildCallerNote(t *testing.T) {
+	if got := buildCallerNote(nil); got != "" {
+		t.Errorf("empty caller map must produce no note, got %q", got)
+	}
+	note := buildCallerNote(map[string][]blastradius.Reference{
+		"internal/foo/bar.go": {{File: "cmd/x.go", Line: "9"}},
+	})
+	if !strings.Contains(note, "STATIC/LEXICAL") {
+		t.Errorf("note must carry the floor-not-ceiling disclaimer: %q", note)
+	}
+	if !strings.Contains(note, "internal/foo/bar.go") || !strings.Contains(note, "cmd/x.go:9") {
+		t.Errorf("note must name the changed file and its caller: %q", note)
 	}
 }

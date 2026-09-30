@@ -17,6 +17,7 @@ package main
 // nothing re-spends until the change set actually changes; --refresh bypasses.
 
 import (
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -28,6 +29,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/blastradius"
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/Scarcrux/commandem/internal/store"
@@ -58,7 +60,21 @@ type IntentGroup struct {
 	Intent  string   `json:"intent"`
 	Files   []string `json:"files,omitempty"`
 	Summary string   `json:"summary,omitempty"`
+	// Callers is the LSP-verified blast radius (mission 631): the real caller
+	// sites of the changed functions in this group's files, from a language
+	// server's textDocument/references. ADDITIVE + omitempty by contract --
+	// absent (never an empty array) when the language has no configured server
+	// or the query didn't run, because an empty list would misread as "provably
+	// no callers," which is false when the tool simply wasn't run. It is a FLOOR
+	// on blast radius (static/lexical callers only), never a ceiling.
+	Callers []blastradius.Reference `json:"callers,omitempty"`
 }
+
+// blastRadiusTimeout bounds the whole gopls session for one structured review.
+// A language server's first query on a cold module can be seconds; this pays
+// only on a cache MISS (a real change), since review --structured caches per
+// (HEAD sha + diff hash).
+const blastRadiusTimeout = 30 * time.Second
 
 const structuredReviewPrompt = `Analyze this code diff as a change-review assistant.
 Group the changes by INTENT (what each cluster of edits is trying to do), and surface what a reviewer needs beyond the lines themselves.
@@ -279,7 +295,18 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 		diff = diff[:budget] + "\n[diff truncated to provider window]"
 	}
 
-	out, qerr := queryForStructuredReview(provider, structuredReviewPrompt+diff, 1600)
+	// Blast radius (mission 631): before spending the model, ground its
+	// contracts/migrations reasoning in a REAL caller list from a language
+	// server, and carry that list into each group's output. Best-effort: a
+	// non-Go project, an absent gopls, or a server error yields nothing and the
+	// review proceeds unchanged.
+	callersByFile, callerNote := blastRadiusForReview(p.WorkingDir, diff)
+	prompt := structuredReviewPrompt + diff
+	if callerNote != "" {
+		prompt = callerNote + "\n" + prompt
+	}
+
+	out, qerr := queryForStructuredReview(provider, prompt, 1600)
 	if qerr != nil {
 		return emit(StructuredReview{Available: false, Head: head, DiffHash: key,
 			Provider: providerName, Reason: fmt.Sprintf("analysis failed: %v", qerr)})
@@ -296,6 +323,7 @@ func cmdReviewStructured(cmd *cobra.Command, args []string) int {
 	sr.DiffHash = key
 	sr.Provider = providerName
 	sr.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
+	sr.Groups = attachCallers(sr.Groups, callersByFile)
 
 	// Persist for the spend-once contract; prune oldest beyond the cap.
 	if b, err := json.Marshal(sr); err == nil {
@@ -356,6 +384,114 @@ func pruneStructuredCache() {
 	}
 }
 
+// blastRadiusForReview computes the LSP-verified caller sites of the changed
+// functions in a Go project's diff and a compact prompt note grounding the
+// model's blast-radius reasoning in that real reference list. It is
+// best-effort by design: a non-Go project, an unresolved gopls, or a server
+// error returns (nil, "") and the caller proceeds with an ungrounded review,
+// exactly as before this feature.
+func blastRadiusForReview(dir, diff string) (map[string][]blastradius.Reference, string) {
+	if !blastradius.Available() || !blastradius.IsGoProject(dir) {
+		return nil, ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), blastRadiusTimeout)
+	defer cancel()
+	byFile, err := blastradius.CallersForDiff(ctx, dir, diff)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: blast-radius analysis skipped: %v\n", err)
+		return nil, ""
+	}
+	return byFile, buildCallerNote(byFile)
+}
+
+// callerNoteMaxLines bounds the prompt injection so a large fan-in can't blow
+// the (already small, on-device) provider window -- a read/scan cap, the same
+// discipline the diff truncation uses.
+const callerNoteMaxLines = 40
+
+// buildCallerNote renders the caller map into a short, deterministic prompt
+// block. Empty in => "".
+func buildCallerNote(byFile map[string][]blastradius.Reference) string {
+	if len(byFile) == 0 {
+		return ""
+	}
+	files := make([]string, 0, len(byFile))
+	for f := range byFile {
+		files = append(files, f)
+	}
+	sort.Strings(files) // deterministic order (a map range is not)
+
+	var b strings.Builder
+	b.WriteString("Language-server reference index (textDocument/references) for the changed Go functions.\n")
+	b.WriteString("These are STATIC/LEXICAL callers only -- a floor on blast radius, not a ceiling (dynamic dispatch, reflection, and config-wired calls are not shown). Use them to ground the contracts/migrations reasoning; do not imply completeness.\n")
+	lines := 0
+	for _, f := range files {
+		refs := byFile[f]
+		if lines >= callerNoteMaxLines {
+			b.WriteString("  (more callers omitted)\n")
+			break
+		}
+		b.WriteString(fmt.Sprintf("  %s is referenced from:\n", f))
+		lines++
+		for _, r := range refs {
+			if lines >= callerNoteMaxLines {
+				b.WriteString("    (more omitted)\n")
+				break
+			}
+			b.WriteString(fmt.Sprintf("    - %s:%s\n", r.File, r.Line))
+			lines++
+		}
+		if len(refs) == 0 {
+			b.WriteString("    - no static callers found\n")
+			lines++
+		}
+	}
+	return b.String()
+}
+
+// attachCallers folds the file-keyed caller map onto each intent group whose
+// listed files match a changed file. Matching is exact-cleaned-path or a
+// path-segment suffix (the model's group.Files and the diff's paths are both
+// project-relative but may differ in leading segments). Deduped per group.
+func attachCallers(groups []IntentGroup, byFile map[string][]blastradius.Reference) []IntentGroup {
+	if len(byFile) == 0 {
+		return groups
+	}
+	for i := range groups {
+		seen := map[string]bool{}
+		var refs []blastradius.Reference
+		for _, gf := range groups[i].Files {
+			for _, r := range callersForFile(byFile, gf) {
+				k := r.File + ":" + r.Line
+				if !seen[k] {
+					seen[k] = true
+					refs = append(refs, r)
+				}
+			}
+		}
+		if len(refs) > 0 {
+			groups[i].Callers = refs
+		}
+	}
+	return groups
+}
+
+// callersForFile returns the callers whose keyed file matches groupFile by a
+// cleaned exact path or a path-segment suffix in either direction.
+func callersForFile(byFile map[string][]blastradius.Reference, groupFile string) []blastradius.Reference {
+	g := filepath.ToSlash(filepath.Clean(strings.TrimSpace(groupFile)))
+	if g == "" || g == "." {
+		return nil
+	}
+	for key, refs := range byFile {
+		k := filepath.ToSlash(filepath.Clean(key))
+		if k == g || strings.HasSuffix(k, "/"+g) || strings.HasSuffix(g, "/"+k) {
+			return refs
+		}
+	}
+	return nil
+}
+
 func printStructuredReview(sr StructuredReview) {
 	if !sr.Available {
 		fmt.Printf("structured review unavailable: %s\n", sr.Reason)
@@ -373,6 +509,12 @@ func printStructuredReview(sr StructuredReview) {
 		}
 		if len(g.Files) > 0 {
 			fmt.Printf("    files: %s\n", strings.Join(g.Files, ", "))
+		}
+		if len(g.Callers) > 0 {
+			fmt.Printf("    blast radius (LSP callers, lexical only): %d site(s)\n", len(g.Callers))
+			for _, c := range g.Callers {
+				fmt.Printf("      - %s:%s\n", c.File, c.Line)
+			}
 		}
 	}
 	section := func(name string, items []string) {
