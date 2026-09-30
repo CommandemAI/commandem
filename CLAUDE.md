@@ -774,15 +774,31 @@ section above or in `commandem <verb> -h`.
   continuation, one-shot unless `--watch`) -- reuses the autopilot
   guardrails (RiskyToolDenylist floor + per-turn quota flock via RunTurn,
   the `commandem kill` stop sentinel, turn/budget caps), confirms once
-  unless `--yes`, OFF by default. REFUSES an external (raw-claude/IDE)
-  session -- commandem holds no stdin handle across the OS boundary and
-  claude won't `--resume` a live-held session, so external is adopt-only
-  (`commandem chat`). Sends your explicit message or a COMPOSED
-  continuation (internal/continuation, the Go twin of the app's
+  unless `--yes`, OFF by default. `--agent claude|codex|gemini|local`
+  (default claude, mission 607 task 8) generalizes the ownership gate: claude
+  keeps its ORIGINAL, stricter test (its last-known chat session must be the
+  project's CURRENT newest transcript -- the guard against resuming a stale
+  conversation while claude, uniquely, might be holding a NEWER one live;
+  commandem holds no stdin handle across the OS boundary and claude won't
+  `--resume` a live-held session, so an external/foreign claude session is
+  adopt-only via `commandem chat`). A non-claude agent has no such live-held
+  concurrency risk (chat.go's resume-per-turn model: every turn is a fresh,
+  short-lived invocation, never a held process), so it uses the same bar the
+  runner's queued-recovery path already applies -- the exact session id must
+  be readable from that Profile/working dir (`internal/agents.
+  ChatSessionStoreKey` namespaces each agent's last-chat pointer so two
+  agents in one project never collide). Sends your explicit message or a
+  COMPOSED continuation (internal/continuation, the Go twin of the app's
   ContinuationPrompt: goal-carrying + tail-classified via a seek-read of the
-  session tail, claude.TailTurns; the two classifiers assert the SHARED
-  contract/continuation_corpus.json so they cannot drift). `--llm` opts into
-  generating it with a FREE local/on-device model (composed prompt is the
+  session tail -- claude.TailTurns, or the codex/gemini/local history reader,
+  through one generic goalAndLastAssistantFrom accessor; the two claude-side
+  classifiers assert the SHARED contract/continuation_corpus.json so they
+  cannot drift). Session-state classification and the preceding-turn-did-
+  work signal stay claude-only (they need per-turn timestamp/model fields
+  the simpler non-claude history types don't carry) -- a non-claude nudge
+  leaves them an honest "unknown"/false rather than a fabricated
+  claude-shaped classification. `--llm` opts into generating the
+  continuation with a FREE local/on-device model (composed prompt is the
   fallback; never spends cloud quota). It deliberately does NOT fabricate a
   decision (use
   `commandem suggest --reply` to pick a real answer). `autopilot`
