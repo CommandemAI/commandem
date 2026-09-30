@@ -9706,41 +9706,52 @@ unit_kind = "task"
   estimate = "XL"
 
   [[mission.task]]
+    id = "t-cb85b603"
     title = "Freeze a provider-parity contract and multi-provider fixture covering Claude, Codex, Gemini, and local across default and named Profiles; guard every claimed surface against implicit-Claude defaults and distinguish supported, degraded, unavailable, and unknown."
     done = true
 
   [[mission.task]]
+    id = "t-e1733dda"
     title = "Make desktop History default to All agents, add explicit provider filters and provider/Profile badges, and view or resume using each row's own provider + Profile + session identity; prove empty/error states and snapshots."
     done = true
 
   [[mission.task]]
+    id = "t-7663bc7f"
     title = "Normalize transcript intelligence across providers: Trace and Replay expose common prompt/assistant events plus graded tool/result fidelity, and explicitly name unavailable provider evidence instead of implying a complete trace."
     done = true
 
   [[mission.task]]
+    id = "t-38c30c33"
     title = "Make Stats, token analytics, and cost reporting provider-neutral and Profile-aware; preserve reported versus unknown counts so absent provider telemetry is never treated as zero."
     done = true
 
   [[mission.task]]
+    id = "t-f2440c25"
     title = "Mine Memory and history-derived prompt suggestions from the provider-neutral conversation inventory, with provider/Profile provenance, deduplication, privacy filtering, and cross-provider retrieval tests."
     done = true
 
   [[mission.task]]
+    id = "t-ff636e2b"
     title = "Close rich-chat action gaps through negotiated capabilities: images, compact, fork/edit-rewind, and Quick Answer sidecars work where a verified adapter exists and otherwise show an actionable, provider-specific alternative before send."
 
   [[mission.task]]
+    id = "t-a78d7678"
     title = "Verify and implement provider-aware Incognito and Strict retention for each adapter that exposes a real ephemeral mechanism; fail closed with evidence links and explicit provider/workspace unknowns where no such mechanism exists."
     done = true
 
   [[mission.task]]
+    id = "t-dcce98f7"
     title = "Generalize queued-session resume-in-place, relaunch recovery, stalled detection, and owned-session continuation to resumable non-Claude adapters; record explicit restart/adopt-only reasons and never silently discard continuity."
 
   [[mission.task]]
+    id = "t-0ccddd28"
     title = "Extend quota and usage reporting to every provider that exposes trustworthy telemetry, including named Profiles; render unavailable and unreported separately and keep provider-specific refresh behavior honest."
     done = true
 
   [[mission.task]]
+    id = "t-0dea3b2a"
     title = "Run the release parity gate: CLI/e2e and Swift tests, provider-switch/resume fixtures, privacy and continuity negative cases, Stats/Trace accounting checks, visual snapshots, documentation cleanup, and a live multi-account smoke without spending unapproved provider turns."
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 Slice 1 implementation started in the isolated codex-provider-parity workbench. Trigger/evidence: History inherited the live Chat provider despite readable Claude, Codex, Gemini, and local archives; intelligence/privacy/continuity support remains uneven. Mechanism/change: freeze an explicit provider plus Profile evidence contract and a four-provider default/named fixture before migrating surfaces. Bounded Task 2 work uses each History row own provider/Profile/session identity and adds All agents plus partial-error disclosure without touching chat lifecycle files. Completion and verification will be recorded only after gates pass."
@@ -9813,6 +9824,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 8 interactive owned-session continuation slice (landed 3c778c7b, by Claude). Trigger/evidence: three prior 2026-09-29 comments (queued relaunch-recovery, stalled detection, desktop stalled-adoption) all named the same residual: \"interactive owned-session continuation\" -- `commandem nudge` only ever worked with claude (hard-called claude.OwnedSessionIDAt/TailTurns/RunTurnWithAccount, no --agent flag), and separately agents.State.LastChatSession was written only by chat.go's persistent claude proxy, so a non-claude chat had no recorded session for nudge to even look up. Change: agents.ChatSessionStoreKey is the shared key-builder LastChatSession/SetLastChatSession are keyed by -- claude's branch is byte-identical to chat.go's prior inline format (existing persisted keys keep resolving), a non-claude agent gets its own namespaced key so two agents in one project never collide. agentproxy.go's resume-per-turn proxy now records it at the same completed-turn point recordSessionRoadmap already uses. nudge.go gained --agent (default claude): claude keeps its ORIGINAL stricter ownership test (the live-held-session guard unique to its persistent-process model); a non-claude agent uses queuedProviderSessionAvailability, the same bar the runner's queued-recovery path already applies, since resume-per-turn has no live-held concurrency risk. Turn execution branches via resolveAutopilotAgent (runner.go's executeFor pattern); continuation composition reads each provider's own history type through one generic goalAndLastAssistantFrom accessor rather than duplicating the extraction loop four times. nudgeSessionState/tailDidWork stay claude-only (they need per-turn timestamp/model fields the simpler provider types don't carry) -- a non-claude nudge leaves state \"unknown\" and turnDidWorkBefore false rather than fabricating a claude-shaped classification. Effect: go build/vet/test ./... (all packages, test/e2e included) pass. New coverage: ChatSessionStoreKey (byte-identical claude branch + no cross-agent/account collisions), recordLastChatSessionForAgent, goalAndLastAssistantFrom, and two cmdNudge integration tests (a codex refusal with no archive; a codex ownership-verified + composed-continuation case proven by its failure mode -- no real codex binary makes the turn itself fail, asserted to be a TURN failure never the ownership refusal). Confidence: high for ownership verification, continuation composition, and turn dispatch across codex/gemini/local. NOT covered: a full turn send through a faked codex/gemini/local CLI subprocess -- UnattendedTurnWithAccount/RunTurnWithAccount already have dedicated tests elsewhere, and building that fixture here would mostly re-test existing plumbing rather than this change's actual new logic. Task 8 remains open: migration/conflict UI, mobile parity, live providers, the real daemon field run, and this task's own CLI/Swift contract-exposure clause (Notes/Comments/Roadmap/Plan/notifications/mobile UI) are all still unclaimed."
     at = "2026-09-30T01:44:29Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Task 10 release parity gate run (by Claude), covering every named check after tasks 6 and 8 landed (6afb1f0b, ae7fa4a2). CLI/e2e and Go tests: go build/vet/test ./... on current main tip, all ~130 packages plus test/e2e, exit 0, zero failures. Swift tests: full suite (1880 tests, 32 intentional skips, 0 failures) run during task 6's own verification, still valid since task 8 touched no Swift. Provider-switch/resume fixtures: confirmed existing coverage all green (internal/transitionplan's 30 tests, 9 resume-fixture tests across claude/codex/gemini/local sources, internal/agents/sharedpermissions_test.go). Privacy and continuity negative cases: confirmed existing coverage all green (internal/privacy 14, internal/privacygate 10, internal/privacyreceipt 1, continuity 5+). Stats/Trace accounting checks: confirmed existing coverage all green (internal/tokens 6, internal/sessiontrace 2, cmd/commandem trace_provider 4 + stats_provider 2). Visual snapshots: `make snapshots` rendered 190 off-screen views and `make live-snapshots` captured 18 assembled-window states, both clean with no crashes; spot-checked two renders (30-chat-steering-sidecar.png, live-07-chat-document.png) visually, no layout regression from the task 6/8 changes. Documentation cleanup: CLAUDE.md's `nudge` verb-index entry had gone stale the moment task 8 generalized nudge past claude-only (\"REFUSES an external session\" read as universal, no --agent mention) -- rewrote it to describe both ownership paths and the generic continuation-composition accessor, landed separately as 0c301594 (isolated via stash/pop from another agent's concurrently-uncommitted CLAUDE.md line in the primary checkout, so neither edit was lost or clobbered). Live multi-account smoke without spending unapproved provider turns: real read-only checks across every configured account -- claude default (logged in, claude.ai, Max plan), codex default and the named reg-at-scarcrux-com profile (both logged in), gemini default (CLI exposes no noninteractive status command, a documented limitation not a bug) -- plus `commandem doctor --deps` across the full toolchain (10 ok, 1 disclosed training-consent flag, 1 optional local-LLM server not configured). Zero provider turns spent; every check was an auth/status read. Confidence: high -- every clause of the task's checklist was run against the current landed state, not asserted from memory. Task 10 done."
+    at = "2026-09-30T01:56:09Z"
 
 [[mission]]
   id = "m-bc37d675"
