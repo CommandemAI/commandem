@@ -107,6 +107,12 @@ type Project struct {
 	// link check is configured. Broken links elevate to attention.
 	Links *LinksInfo `json:"links,omitempty"`
 
+	// Vuln holds the last dependency-vulnerability scan summary. Populated
+	// by merging vulnscan.json; nil until the project has been scanned
+	// (`commandem vulns`). A critical/high finding elevates to attention
+	// (modeled on Monitor, NOT on health -- see rules.vulnCritical).
+	Vuln *VulnInfo `json:"vuln,omitempty"`
+
 	// VSCodeOpen: this project's working_dir is currently open as a
 	// VS Code window (internal/sources/vscode). One input to
 	// rules.Focus. omitempty keeps the snapshot/JSON unchanged when
@@ -175,6 +181,24 @@ type LinksInfo struct {
 	BrokenCount int    `json:"broken_count,omitempty"`
 	LastChecked string `json:"last_checked,omitempty"`
 	Errored     bool   `json:"errored,omitempty"` // the hook couldn't run (not a finding)
+}
+
+// VulnInfo is the per-project dependency-vulnerability summary from
+// vulnscan.json, surfaced in the status view. Counts are the ACTIVE rollup
+// (findings still present in the latest scan). A positive Critical or High
+// count elevates the project to attention (rules.vulnCritical);
+// Medium/Low/Unknown stay visible-but-quiet. ScannedAt carries scan
+// freshness so staleness is visible, not implied.
+type VulnInfo struct {
+	Critical   int    `json:"critical,omitempty"`
+	High       int    `json:"high,omitempty"`
+	Medium     int    `json:"medium,omitempty"`
+	Low        int    `json:"low,omitempty"`
+	Unknown    int    `json:"unknown,omitempty"`
+	Total      int    `json:"total,omitempty"`
+	ScannedAt  string `json:"scanned_at,omitempty"`
+	Skipped    bool   `json:"skipped,omitempty"`
+	SkipReason string `json:"skip_reason,omitempty"`
 }
 
 type CheckResult struct {

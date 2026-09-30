@@ -92,6 +92,29 @@ func buildAttnCorpus() []AttnCase {
 		},
 	)
 
+	// ---- vuln-critical (urgency 78): the last dependency scan found a
+	// critical/high CVE in a shipped dependency. Actionable -- a known
+	// critical CVE in a dependency you ship is page-worthy. A scan with only
+	// medium/low findings is NOT attention (visible-but-quiet) -> true negative.
+	cases = append(cases,
+		AttnCase{
+			Name: "vuln-critical/high-cve",
+			Project: project.Project{Name: "api", Vuln: &project.VulnInfo{
+				Critical: 1, High: 2, Total: 3,
+			}},
+			WantReason: ReasonVulnCritical, Relevant: true,
+			Note: "a critical + two high CVEs in declared deps -- fix or accept before ship",
+		},
+		AttnCase{
+			Name: "vuln-critical/medium-only-quiet",
+			Project: project.Project{Name: "docs-site", Vuln: &project.VulnInfo{
+				Medium: 3, Low: 1, Total: 4,
+			}},
+			WantReason: ReasonNone,
+			Note:       "only medium/low findings -- reported but never page-worthy (burst vs storm)",
+		},
+	)
+
 	// ---- links (urgency 75): the last link-check found broken links.
 	cases = append(cases,
 		AttnCase{
