@@ -23,6 +23,7 @@ var reasonBaseline = map[Reason]prBaseline{
 	ReasonApprovals:     {1.0, 1.0},
 	ReasonStalled:       {1.0, 1.0},
 	ReasonMonitorDown:   {1.0, 1.0},
+	ReasonVulnCritical:  {1.0, 1.0},
 	ReasonLinks:         {1.0, 1.0},
 	ReasonAgentPlan:     {1.0, 1.0},
 	ReasonKilled:        {1.0, 1.0},
