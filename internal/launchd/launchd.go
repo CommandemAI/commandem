@@ -68,6 +68,8 @@ var (
 	LinksLabel = LabelPrefix() + ".links"
 	// AutomationsLabel is the user-armed trigger and schedule watcher.
 	AutomationsLabel = LabelPrefix() + ".automations"
+	// VulnsLabel is the periodic dependency-vulnerability scan routine.
+	VulnsLabel = LabelPrefix() + ".vulns"
 )
 
 // agentSpec parameterizes one service job. The daemon and the runner
@@ -215,6 +217,37 @@ func LinksInstall(binPath string, intervalSeconds int, extra []string) error {
 
 // LinksUninstall stops + removes the link-check routine.
 func LinksUninstall() error { return uninstallFor(LinksLabel) }
+
+// vulnsSpec is the periodic dependency-vulnerability scan routine: a
+// one-shot `commandem vulns` re-run every intervalSeconds (RunAtLoad fires it
+// once at install too). Vulnerability databases change daily, not
+// per-commit, so this defaults to 24h -- the same cadence and one-shot shape
+// as linksSpec, which this mirrors (mission follow-up to 630: the scan +
+// attention-on-critical/high landed on-demand; this is wiring it to the
+// existing schedule infra, not new infra). One-shot (KeepAlive=false);
+// StartInterval drives cadence.
+func vulnsSpec(intervalSeconds int, extra []string) agentSpec {
+	if intervalSeconds <= 0 {
+		intervalSeconds = 86400 // daily
+	}
+	return agentSpec{Label: VulnsLabel,
+		Args:          append([]string{"vulns"}, extra...),
+		LogBase:       "commandem-vulns.log",
+		KeepAlive:     false,
+		StartInterval: intervalSeconds}
+}
+
+// VulnsPlistPath returns the vulnerability-scan service-unit location.
+func VulnsPlistPath() (string, error) { return servicePathFor(VulnsLabel) }
+
+// VulnsInstall installs the periodic dependency-scan routine at the given
+// interval (seconds). extra carries the user's flags (e.g. a pattern).
+func VulnsInstall(binPath string, intervalSeconds int, extra []string) error {
+	return installSpec(vulnsSpec(intervalSeconds, extra), binPath)
+}
+
+// VulnsUninstall stops + removes the dependency-scan routine.
+func VulnsUninstall() error { return uninstallFor(VulnsLabel) }
 
 // SlackPlistPath returns the Slack service-unit location.
 func SlackPlistPath() (string, error) { return servicePathFor(SlackLabel) }

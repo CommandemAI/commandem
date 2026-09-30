@@ -101,6 +101,29 @@ func TestLabelsAreDistinct(t *testing.T) {
 	}
 }
 
+func TestVulnsSpecDefaultsToDailyAndCarriesExtraArgs(t *testing.T) {
+	s := vulnsSpec(0, []string{"myproject"})
+	if s.StartInterval != 86400 {
+		t.Errorf("StartInterval = %d, want 86400 (daily default)", s.StartInterval)
+	}
+	if s.KeepAlive {
+		t.Error("vulnsSpec must be one-shot (KeepAlive=false); StartInterval drives cadence")
+	}
+	if s.Label != VulnsLabel {
+		t.Errorf("Label = %q, want VulnsLabel", s.Label)
+	}
+	want := []string{"vulns", "myproject"}
+	if strings.Join(s.Args, " ") != strings.Join(want, " ") {
+		t.Errorf("Args = %v, want %v", s.Args, want)
+	}
+}
+
+func TestVulnsSpecHonorsExplicitInterval(t *testing.T) {
+	if s := vulnsSpec(3600, nil); s.StartInterval != 3600 {
+		t.Errorf("StartInterval = %d, want 3600", s.StartInterval)
+	}
+}
+
 func TestAutomationsSpecUsesClosedWatcher(t *testing.T) {
 	s := automationsSpec([]string{"--interval", "45s"})
 	want := []string{"triggers", "--watch", "--interval", "45s"}
@@ -123,7 +146,7 @@ func TestLabelPrefixOverride(t *testing.T) {
 }
 
 func TestLabelsShareDefaultPrefix(t *testing.T) {
-	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel} {
+	for _, l := range []string{Label, RunnerLabel, NotifyLabel, SlackLabel, ClaudeCheckLabel, LinksLabel, AutomationsLabel, VulnsLabel} {
 		if !strings.HasPrefix(l, defaultLabelPrefix+".") {
 			t.Errorf("label %q does not derive from the default prefix %q", l, defaultLabelPrefix)
 		}

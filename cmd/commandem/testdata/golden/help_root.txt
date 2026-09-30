@@ -64,7 +64,7 @@ Status & observation:
   trace                  Trace one provider-owned session with explicit message, tool, and result fidelity.
   ui                     Interactive terminal UI (SSH-friendly); live status + dispatch.
   usage                  Aggregate Claude usage across projects. Set ANTHROPIC_ADMIN_KEY to also report ground-truth API tokens + billed cost from a Console org.
-  vulns                  Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention.
+  vulns                  Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention (--install schedules it).
   week                   One concurrent weekly snapshot: needs-you inbox, roadmap candidates, verified completions, reminders, usage, and digest.
 
 Dispatch:
