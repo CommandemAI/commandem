@@ -126,23 +126,23 @@ func TestSessionHandshakeAndReferences(t *testing.T) {
 	go fakeGopls(t, c2sR, s2cW, refs, sawReply)
 
 	sess := &Session{s: newSession(s2cR, c2sW), dir: dir}
-	// 15s, not 5s: this handshake crosses two goroutines over io.Pipe (this
-	// test's fakeGopls and the client's readLoop), so it is real goroutine
-	// scheduling, not an instant channel send. In isolation this test is
-	// reliable (10/10 runs, ~6ms each); the observed flake correlates
-	// specifically with the WHOLE `go test ./...` suite under EXTREME
-	// concurrent contention (this machine at load average 13-18 on 16
-	// cores, from multiple simultaneous full-suite runs plus other users --
-	// well past the project's own soak-testing threshold for "not
-	// evidence," see CLAUDE.md's "A SOAK RATE MEASURED ON A BUSY MACHINE IS
-	// NOT EVIDENCE"). No deadlock was found on inspection: fakeGopls and
+	// No artificial per-call deadline: a fixed real-time timeout on a
+	// goroutine-scheduled io.Pipe handshake (this test's fakeGopls vs. the
+	// client's readLoop) flaked repeatedly at both 5s and 15s specifically
+	// under EXTREME concurrent `go test ./...` contention (this machine at
+	// load average 13-18 on 16 cores, from multiple simultaneous full-suite
+	// runs), while 10/10 isolated runs passed in ~6ms each -- CLAUDE.md's
+	// "A SOAK RATE MEASURED ON A BUSY MACHINE IS NOT EVIDENCE" lesson,
+	// reproduced here. No deadlock was found on inspection (fakeGopls and
 	// the reader are each single sequential loops with no cross-write
-	// dependency, and message-order independence was verified (a reply to
-	// the server->client request and the next real request may arrive in
-	// either order without blocking). 15s gives real headroom without
-	// costing anything on a quiet machine.
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
+	// dependency, and message order is independent -- a reply to the
+	// server->client request and the next real request may arrive in
+	// either order without blocking), so there is nothing here a tighter
+	// deadline protects against; go test's own suite-level timeout is the
+	// correct backstop for a genuine hang in this deterministic, hermetic
+	// fake, not a bespoke per-test clock that produces false failures under
+	// load this test does not control.
+	ctx := context.Background()
 
 	if err := sess.initialize(ctx, dir); err != nil {
 		t.Fatalf("initialize: %v", err)
