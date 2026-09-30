@@ -366,6 +366,8 @@ func Urgency(p project.Project) int {
 		return 85
 	case monitorDown(p):
 		return 80 // a service is down
+	case vulnCritical(p):
+		return 78 // a critical/high CVE in a shipped dependency
 	case linksBroken(p):
 		return 75
 	case budgetExceeded(p):
@@ -493,6 +495,16 @@ func monitorDown(p project.Project) bool {
 	return p.Monitor != nil && p.Monitor.Status == string(monitor.StatusDown) && p.Monitor.ConsecutiveDown >= 3
 }
 
+// vulnCritical: the last dependency scan found a CRITICAL or HIGH severity
+// vulnerability in a declared dependency. Modeled on monitorDown, NOT on
+// health findings (which never raise attention): a known critical/high CVE
+// in a shipped dependency is page-worthy the way a down service is. Medium/
+// low/unknown severities stay in the report but never raise attention -- the
+// burst-vs-storm discipline: don't cry wolf on noise.
+func vulnCritical(p project.Project) bool {
+	return p.Vuln != nil && (p.Vuln.Critical > 0 || p.Vuln.High > 0)
+}
+
 // linksBroken: broken links on the last run are actionable. Errored runs
 // (the hook couldn't execute) don't alarm.
 func linksBroken(p project.Project) bool {
@@ -522,6 +534,9 @@ func baseBucket(p project.Project) string {
 		return BucketAttention
 	}
 	if monitorDown(p) {
+		return BucketAttention
+	}
+	if vulnCritical(p) {
 		return BucketAttention
 	}
 	if linksBroken(p) {
@@ -626,6 +641,14 @@ func Suggest(p project.Project) string {
 	}
 	if monitorDown(p) {
 		return fmt.Sprintf("service is down (check deployment) - `commandem monitor --history %s`", p.Name)
+	}
+	if vulnCritical(p) {
+		n := p.Vuln.Critical + p.Vuln.High
+		noun := "vulnerabilities"
+		if n == 1 {
+			noun = "vulnerability"
+		}
+		return fmt.Sprintf("%d critical/high dependency %s - `commandem vulns %s`", n, noun, p.Name)
 	}
 	if linksBroken(p) {
 		return fmt.Sprintf("broken links found - `commandem links %s`", p.Name)
@@ -750,6 +773,11 @@ func Hash(p project.Project) string {
 	// service goes down (or recovers), re-surfacing it for review.
 	if p.Monitor != nil {
 		fmt.Fprintf(h, "monitor=%s:%d\n", p.Monitor.Status, p.Monitor.ConsecutiveDown)
+	}
+	// vuln counts folded in so an ack auto-invalidates when a new
+	// critical/high finding appears (or is resolved), re-surfacing it.
+	if p.Vuln != nil {
+		fmt.Fprintf(h, "vuln=%d:%d\n", p.Vuln.Critical, p.Vuln.High)
 	}
 	// pending-approval count folded in so an ack auto-invalidates when a new
 	// tool gate appears (or is answered), re-surfacing the blocked chat.

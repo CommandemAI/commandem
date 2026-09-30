@@ -582,7 +582,12 @@ section above or in `commandem <verb> -h`.
   2026-07 hand-diagnosed lag incidents);
   `context` semantic retrieval over one project's code/docs (RAG;
   relevance-ranked, vs `search`'s exact grep); `monitor` HTTP health
-  checks; `links` run link-check hooks; `stalled` list stuck Claude
+  checks; `links` run link-check hooks; `vulns` scan declared
+  dependencies for known vulnerabilities via OSV-Scanner (route,
+  never rebuild; `internal/vulnscan` + vulnscan.json, --json/--watch;
+  a critical/high finding raises attention like a down monitor, NOT
+  folded into `health`; remediation stays a human `enqueue` decision,
+  never auto-staged); `stalled` list stuck Claude
   sessions (a chat left waiting on you past a window, or a session gone
   quiet mid-task) -- rides the existing attention->notify->trigger
   pipeline (no new event source), labels each owned (nudge-able) vs

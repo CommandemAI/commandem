@@ -45,6 +45,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/tokens"
+	"github.com/Scarcrux/commandem/internal/vulnscan"
 	"github.com/Scarcrux/commandem/internal/workbench"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
@@ -277,6 +278,12 @@ func FetchFresh(ctx context.Context) (*Snapshot, error) {
 		mergeMonitorState(snap.Projects, configs)
 		mergeLinksState(snap.Projects, configs)
 	}
+	// Merge dependency-vulnerability scan state from vulnscan.json. Unlike
+	// monitor/links there is no config gate -- any project that has been
+	// scanned (`commandem vulns`) has state; one never scanned stays nil (no
+	// attention). Cheap read (no scanner spawn); a critical/high finding
+	// elevates to attention via rules.vulnCritical.
+	mergeVulnState(snap.Projects)
 	// Merge pending interactive tool-approvals (chat/agent Allow/Deny gates)
 	// from the approvals registry. A positive count elevates a project to
 	// attention (rules.Bucket): the gate blocks the turn until you answer.
@@ -681,6 +688,37 @@ func mergeLinksState(projects []project.Project, configs []registry.ProjectConfi
 			li.LastChecked = ps.LastChecked.Format(time.RFC3339)
 		}
 		projects[i].Links = li
+	}
+}
+
+// mergeVulnState populates project.VulnInfo on each project that has a
+// recorded scan in vulnscan.json. No config gate (unlike monitor/links): a
+// project is scannable if it has lockfiles, and one never scanned simply has
+// no state (nil VulnInfo, no attention). Counts reflect ACTIVE findings only.
+func mergeVulnState(projects []project.Project) {
+	vs := vulnscan.LoadState()
+	if len(vs.Projects) == 0 {
+		return
+	}
+	for i := range projects {
+		pv, ok := vs.Projects[projects[i].Name]
+		if !ok {
+			continue
+		}
+		vi := &project.VulnInfo{
+			Critical:   pv.Counts.Critical,
+			High:       pv.Counts.High,
+			Medium:     pv.Counts.Medium,
+			Low:        pv.Counts.Low,
+			Unknown:    pv.Counts.Unknown,
+			Total:      pv.Counts.Total,
+			Skipped:    pv.Skipped,
+			SkipReason: pv.SkipReason,
+		}
+		if !pv.ScannedAt.IsZero() {
+			vi.ScannedAt = pv.ScannedAt.Format(time.RFC3339)
+		}
+		projects[i].Vuln = vi
 	}
 }
 

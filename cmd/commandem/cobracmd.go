@@ -175,7 +175,7 @@ var verbGroupID = map[string]string{
 	"status": "status", "log": "status", "stream": "status", "ui": "status",
 	"sessions": "status", "trace": "status", "config": "status", "stats": "status", "usage": "status", "metrics": "status",
 	"complexity": "status",
-	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "diff": "status", "repos": "status", "screenshots": "status",
+	"history":    "status", "search": "status", "chatsearch": "status", "context": "status", "context-inspect": "status", "monitor": "status", "observe": "status", "replay": "status", "links": "status", "vulns": "status", "diff": "status", "repos": "status", "screenshots": "status",
 	"activity": "status", "comment": "status", "stalled": "status", "pressure": "status", "gitguard": "status",
 	"board": "status",
 	"stash": "status", "reviews": "status", "inbox": "status", "deps": "status", "time": "status", "pr": "agent",
@@ -1205,6 +1205,13 @@ func subcommands() []*cobra.Command {
 				fs.Bool("uninstall", false, "Remove the link-check launchd agent.")
 				fs.Duration("interval", 24*time.Hour, "Schedule cadence for --install (default 24h).")
 			}, cmdLinks)),
+		withProjectCompletion(leafCobra("vulns [pattern]",
+			"Scan projects' declared dependencies for known vulnerabilities via OSV-Scanner (route, never rebuild). Critical/high findings raise attention.",
+			func(fs *pflag.FlagSet) {
+				fs.Bool("json", false, "Emit machine-readable JSON.")
+				fs.Bool("watch", false, "Continuous scanning (Ctrl-C to stop).")
+				fs.String("interval", "24h", "Polling interval for --watch (floor 1m).")
+			}, cmdVulns)),
 		leafCobra("notify", "Watch the attention bucket and send macOS notifications.",
 			func(fs *pflag.FlagSet) {
 				fs.String("interval", "30s", "Polling interval (floor 5s).")
