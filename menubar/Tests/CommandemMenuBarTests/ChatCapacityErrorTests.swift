@@ -147,6 +147,23 @@ final class ChatCapacityResetParsingTests: XCTestCase {
     func testNoResetHintYieldsNil() {
         XCTAssertNil(ChatCapacityError.resetDate(in: "You've hit your session limit"))
     }
+
+    // Live-verified 2026-09-30: claude's exact wording for a context-window
+    // overflow on resume. Distinct from kind(_:) -- there is no reset to wait
+    // for, so it must NOT classify as .limit/.credits (that would enter a
+    // quotaHold with a meaningless countdown).
+    func testContextOverflowIsDistinctFromLimitOrCredits() {
+        XCTAssertTrue(ChatCapacityError.isContextOverflow("Prompt is too long"))
+        XCTAssertNil(ChatCapacityError.kind("Prompt is too long"))
+        XCTAssertFalse(ChatCapacityError.isContextOverflow("You've hit your session limit · resets 1am"))
+    }
+
+    func testContextOverflowMessageNamesTheRetryAndOffersAnEscape() {
+        let message = ChatCapacityError.message("Prompt is too long")
+        XCTAssertTrue(message.hasPrefix("Prompt is too long"))
+        XCTAssertTrue(message.contains("retried once"))
+        XCTAssertTrue(message.contains("Start a new chat"))
+    }
 }
 
 
@@ -386,5 +403,100 @@ final class ChatQuotaHoldTests: XCTestCase {
         XCTAssertEqual(chat.autoContinueRemaining, 0)
         XCTAssertEqual(resumed, 1, "a second consecutive refusal must not schedule another resume")
         XCTAssertTrue(chat.notice?.contains("second quota interruption") == true)
+    }
+
+    private func contextOverflowError() -> Data {
+        Data(#"{"event":"error","message":"Prompt is too long"}"#.utf8)
+    }
+
+    // Live incident 2026-09-30 (see contextOverflowRetries' doc comment): a
+    // context overflow must retry once (respawn + resend), never enter
+    // quotaHold (there is no reset time for it to show).
+    @MainActor
+    func testContextOverflowRetriesOnceWithATrimmedRespawn() {
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "user", text: "keep going")]
+        chat.setLastStartArgsForTesting()
+        chat.handle(contextOverflowError())
+        XCTAssertNil(chat.quotaHold, "an overflow is not a quota hold")
+        XCTAssertNil(chat.lastError, "the retry is the recovery; nothing to show as an error yet")
+        XCTAssertEqual(chat.contextOverflowRetries, 1)
+        XCTAssertEqual(chat.pendingResend, "keep going")
+        XCTAssertTrue(chat.messages.contains {
+            $0.role == "system" && $0.text.contains("Retrying once with the invisible resume context trimmed")
+        })
+    }
+
+    // A mid-turn resume's failed attempt was the literal auto-continue
+    // sentinel (a real "user" bubble per send()'s own label rule), not
+    // anything the human typed -- the retry must carry that forward, not a
+    // stale earlier prompt.
+    @MainActor
+    func testContextOverflowDuringAutoContinueRetriesTheContinuationPrompt() {
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "user", text: CommandemChat.autoContinuePrompt)]
+        chat.setLastStartArgsForTesting()
+        chat.handle(contextOverflowError())
+        XCTAssertEqual(chat.pendingResend, CommandemChat.autoContinuePrompt)
+    }
+
+    @MainActor
+    func testContextOverflowGivesUpAfterTheRetryCapAndSurfacesAnError() {
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "user", text: "keep going")]
+        chat.setLastStartArgsForTesting()
+        chat.handle(contextOverflowError())
+        XCTAssertEqual(chat.contextOverflowRetries, CommandemChat.maxContextOverflowRetries)
+        chat.handle(contextOverflowError())
+        XCTAssertEqual(chat.contextOverflowRetries, CommandemChat.maxContextOverflowRetries,
+                       "must not retry past the cap")
+        XCTAssertNotNil(chat.lastError, "past the cap this is a real, actionable error")
+        XCTAssertTrue(chat.lastError?.contains("Start a new chat") == true)
+    }
+
+    @MainActor
+    func testContextOverflowRetryBudgetResetsAfterASuccessfulTurn() {
+        let chat = CommandemChat()
+        chat.contextOverflowRetries = CommandemChat.maxContextOverflowRetries
+        chat.handle(Data(#"{"event":"result","text":"done"}"#.utf8))
+        XCTAssertEqual(chat.contextOverflowRetries, 0, "a completed turn earns a fresh retry budget")
+    }
+
+    // Owner report 2026-09-30: a 5-hour session limit should keep waiting
+    // automatically (near reset), but a weekly limit hit early in its window
+    // can be days away -- silently arming a multi-day wait is a worse
+    // surprise than the wall it replaces.
+    @MainActor
+    func testFarResetDefaultsToQueueForMeAndNotifiesInstead() {
+        let key = ChatLifecyclePrefs.sendAtResetKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
+        UserDefaults.standard.set(true, forKey: key)  // the standing default: wait
+
+        let chat = CommandemChat()
+        chat.rateLimit = .init(status: "rejected", type: "seven_day",
+                               resetsAt: Date().addingTimeInterval(4 * 86_400), overage: false)
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.sendAtReset, false,
+                       "a reset days away must not silently arm a multi-day wait")
+        XCTAssertTrue(chat.notice?.contains("won't wait automatically") == true)
+        // The standing preference itself is untouched -- only this episode's
+        // default changed.
+        XCTAssertTrue(ChatLifecyclePrefs.sendAtReset)
+    }
+
+    @MainActor
+    func testNearWeeklyResetStillWaitsByDefault() {
+        let key = ChatLifecyclePrefs.sendAtResetKey
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { if let saved { UserDefaults.standard.set(saved, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) } }
+        UserDefaults.standard.set(true, forKey: key)
+
+        let chat = CommandemChat()
+        chat.rateLimit = .init(status: "rejected", type: "seven_day",
+                               resetsAt: Date().addingTimeInterval(3 * 3600), overage: false)
+        chat.handle(limitError())
+        XCTAssertEqual(chat.quotaHold?.sendAtReset, true, "close enough to wait automatically")
+        XCTAssertNil(chat.notice)
     }
 }

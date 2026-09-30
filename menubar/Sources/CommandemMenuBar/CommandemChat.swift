@@ -529,6 +529,16 @@ final class CommandemChat {
     // The last composed continuation's kind, for the transcript marker.
     @ObservationIgnored private(set) var lastAutoKind = ContinuationPrompt.Kind.general.rawValue
 
+    // A reset this far out is a WEEKLY window hit early, not a 5-hour session
+    // limit (which is always < 24h away by construction). Owner report
+    // 2026-09-30: auto-continue silently arming a multi-day wait is a worse
+    // surprise than the wall it replaces, so a NEW hold whose reset is past
+    // this threshold defaults to "Queue for me" regardless of the standing
+    // "Wait, then send" preference -- see enterQuotaHold. The existing
+    // per-episode menu is the escape hatch, not a new preference: an explicit
+    // "Wait, then send" click still arms it, exactly like any other hold.
+    static let farResetThreshold: TimeInterval = 24 * 3600
+
     // Live rate-limit headroom from claude's own rate_limit_event —
     // hard facts (not an estimate). Persists across turns within the
     // session; cleared on stop(). Drives the header banner.
@@ -637,6 +647,27 @@ final class CommandemChat {
         var midTurn: Bool = false
     }
     var quotaHold: QuotaHold? = nil
+    // A CONTEXT-OVERFLOW ("prompt is too long") is a DIFFERENT failure class
+    // from quotaHold above: there is no reset to wait for, so it is retried
+    // immediately rather than held. Owner report 2026-09-30 (mid-incident,
+    // live-verified from this very session's own transcript): a quota-hold
+    // release resumed at reset exactly on schedule, but the resume carried an
+    // invisible RECOVERED CONTEXT seed (internal/reseed -- the compaction
+    // re-seed / oversize-continue carry) that pushed an already-huge session
+    // over the model's context window. The retry that actually recovered was
+    // the user's own next plain message, which worked ONLY because the
+    // server-side seed hand-off is one-shot (already drained by the failed
+    // attempt) -- i.e. an ORDINARY resend, not a smaller one, happened to be
+    // "trimmed" by accident. This makes that trim DELIBERATE: retry once via
+    // a full respawn with `noSeed: true` (NoSeed already suppresses both
+    // invisible carries; see its doc comment in internal/agents/chat.go),
+    // so the retry is guaranteed lean rather than lucky. Capped at
+    // maxContextOverflowRetries so a session that is durably too large (not
+    // just seed-inflated) still surfaces a clear, actionable error instead of
+    // retrying forever; reset to 0 on any turn that actually completes (see
+    // the "result" case) so a later, unrelated overflow gets its own budget.
+    var contextOverflowRetries = 0
+    static let maxContextOverflowRetries = 1
     // Messages sent while held: kept HERE (never in the proxy's stdin, which
     // would drain them straight into the limit) until release dispatches them
     // in order. Each still has its queued bubble in `messages`.
@@ -3327,19 +3358,31 @@ final class CommandemChat {
     func enterQuotaHold(kind: ChatCapacityError.Kind, raw: String, midTurn: Bool = false, now: Date = Date()) {
         let reason = raw.split(separator: "\n").first.map(String.init) ?? raw
         let reset = rateLimit?.resetsAt ?? ChatCapacityError.resetDate(in: raw, now: now)
+        var farResetNotice: String? = nil
         if var h = quotaHold {
             h.hits += 1
             if h.resetsAt == nil { h.resetsAt = reset }
             h.midTurn = h.midTurn || midTurn
             quotaHold = h
         } else {
+            // A far-out reset (see farResetThreshold) overrides the standing
+            // "Wait, then send" preference to "Queue for me" for THIS episode
+            // only -- it never rewrites the persisted preference, so a normal
+            // 5-hour hold right after still waits by default.
+            let isFarReset = reset.map { $0.timeIntervalSince(now) > Self.farResetThreshold } ?? false
             quotaHold = QuotaHold(kind: kind, reason: reason, resetsAt: reset, hits: 1,
-                                  startedAt: now, sendAtReset: ChatLifecyclePrefs.sendAtReset,
+                                  startedAt: now,
+                                  sendAtReset: ChatLifecyclePrefs.sendAtReset && !isFarReset,
                                   midTurn: midTurn)
             freezeQueuedIntoHold()
+            if isFarReset, let reset {
+                farResetNotice = "This limit resets in \(ChatQuotaHoldBanner.relative(reset, now: now)) -- "
+                    + "long enough that Commandem won't wait automatically. Choose \"Wait, then send\" "
+                    + "above if you want it to wait anyway."
+            }
         }
         lastError = nil   // the hold banner is the one surface for this
-        notice = nil
+        notice = farResetNotice
         scheduleHoldRelease()
     }
 
@@ -4013,6 +4056,7 @@ final class CommandemChat {
             outputTokens = ev.outputTokens ?? 0
         case "result":
             noteTurnCompleted(outputChars: (ev.text ?? "").count + streamingBuf.count)
+            contextOverflowRetries = 0  // a completed turn earns a fresh retry budget
             if isMentionTurn, let sid = ev.sessionID, !sid.isEmpty { sessionID = sid }
             // SALVAGE STREAMED TEXT THAT NO `message` EVENT EVER COMMITTED.
             //
@@ -4119,6 +4163,32 @@ final class CommandemChat {
                 break
             }
             let raw = ev.message ?? "chat error"
+            if ChatCapacityError.isContextOverflow(raw),
+               contextOverflowRetries < Self.maxContextOverflowRetries,
+               let args = lastStartArgs {
+                // See contextOverflowRetries' doc comment above: retry ONCE via
+                // a full respawn with noSeed, so the retry is guaranteed lean
+                // rather than luckily lean (what happened live pre-fix, when a
+                // plain resend only worked because the server-side seed
+                // hand-off had already been drained by the failed attempt).
+                contextOverflowRetries += 1
+                let resendText = messages.last(where: { $0.role == "user" && !$0.queued })?.text
+                let retryText = (resendText?.isEmpty == false) ? resendText! : Self.autoContinuePrompt
+                loading = false
+                streamingBuf = ""; thinkingBuf = ""; flushRender()
+                busy = false
+                pendingConfirm = nil
+                clearSteering()
+                messages.append(ChatMessage(role: "system",
+                    text: "This reply's context was too large to send. Retrying once with the invisible resume context trimmed."))
+                pendingResend = retryText
+                if process != nil { stop() }
+                start(commandemPath: args.commandemPath, project: args.project, mode: args.mode,
+                      resume: sessionID, model: args.model, effort: args.effort,
+                      agent: args.agent, account: args.account,
+                      workbench: args.workbench, noSeed: true, privacyMode: args.privacyMode)
+                break  // NOT advanceQueue: the retry itself is the next turn
+            }
             if let kind = ChatCapacityError.kind(raw) {
                 // Capture BEFORE clearing: `busy` is true here exactly when
                 // this error terminated a turn that was actively running

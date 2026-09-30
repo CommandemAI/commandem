@@ -10,12 +10,23 @@ enum ChatCapacityError {
         "selected model is currently at capacity",
         "model is temporarily at capacity",
     ]
+    // Claude's own wording, verified live (2026-09-30). A context-window
+    // overflow, not a quota/capacity refusal: there is no reset to wait for,
+    // so it is classified separately from `kind(_:)` and retried immediately
+    // (see CommandemChat.contextOverflowRetries) rather than entering a
+    // quotaHold with a meaningless reset countdown.
+    private static let contextOverflowPatterns = ["prompt is too long"]
 
     /// Model saturation is transient provider routing pressure, not evidence
     /// that the selected Profile exhausted a quota window.
     static func isModelCapacity(_ raw: String) -> Bool {
         let lower = sanitized(raw).lowercased()
         return modelCapacityPatterns.contains(where: lower.contains)
+    }
+
+    static func isContextOverflow(_ raw: String) -> Bool {
+        let lower = sanitized(raw).lowercased()
+        return contextOverflowPatterns.contains(where: lower.contains)
     }
 
     // Classify only explicit provider diagnostics, never ordinary tool errors
@@ -33,6 +44,9 @@ enum ChatCapacityError {
         let lower = cleaned.lowercased()
         if isModelCapacity(cleaned) {
             return cleaned + "\nThe selected model is temporarily unavailable. Choose another model to retry this prompt, or retry this model later."
+        }
+        if isContextOverflow(cleaned) {
+            return cleaned + "\nThis session's history is too large for the model to resume, even after Commandem retried once with its invisible resume context trimmed. Start a new chat to continue, or open this session in `commandem sessions --view` to read it."
         }
         // Codex can return its transport worker's stderr as the turn error.
         // HTTP 451/no_biscuit is a provider rejection, not an actionable tool
