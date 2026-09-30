@@ -87,8 +87,27 @@ func (s *session) readLoop(r *bufio.Reader) {
 			// A server->client request needs an answer or the server may block;
 			// a notification does not. We implement no server-invoked methods,
 			// so a null result is the correct, minimal reply.
+			//
+			// The reply is written from its OWN goroutine, never inline here --
+			// this is load-bearing, not a style choice. writeFrame shares one
+			// mutex (wmu) with every client-initiated call() on this session, so
+			// if readLoop blocked on the pipe write while ALSO holding up the
+			// only reader, an unsolicited server request racing against the
+			// client's next call() could deadlock both sides on a write with
+			// neither left reading: reproduced via a 10-minute test hang
+			// (TestSessionHandshakeAndReferences) whose goroutine dump showed
+			// exactly that -- fakeGopls blocked writing a references response
+			// while readLoop was blocked writing this very reply, each waiting
+			// on the other's read. A real gopls talks over an OS pipe (kernel-
+			// buffered, tens of KB), which usually absorbs the race silently;
+			// the test's io.Pipe has zero buffer, so it happens deterministically
+			// whenever the ordering triggers it -- but the underlying race is
+			// real, not a test artifact. Spawning the write keeps readLoop
+			// permanently available to read, so the other side's write always
+			// finds a reader.
 			if hasID {
-				_ = s.writeFrame(map[string]any{"jsonrpc": "2.0", "id": env.ID, "result": nil})
+				reply := map[string]any{"jsonrpc": "2.0", "id": env.ID, "result": nil}
+				go func() { _ = s.writeFrame(reply) }()
 			}
 			continue
 		}

@@ -126,23 +126,27 @@ func TestSessionHandshakeAndReferences(t *testing.T) {
 	go fakeGopls(t, c2sR, s2cW, refs, sawReply)
 
 	sess := &Session{s: newSession(s2cR, c2sW), dir: dir}
-	// No artificial per-call deadline: a fixed real-time timeout on a
-	// goroutine-scheduled io.Pipe handshake (this test's fakeGopls vs. the
-	// client's readLoop) flaked repeatedly at both 5s and 15s specifically
-	// under EXTREME concurrent `go test ./...` contention (this machine at
-	// load average 13-18 on 16 cores, from multiple simultaneous full-suite
-	// runs), while 10/10 isolated runs passed in ~6ms each -- CLAUDE.md's
-	// "A SOAK RATE MEASURED ON A BUSY MACHINE IS NOT EVIDENCE" lesson,
-	// reproduced here. No deadlock was found on inspection (fakeGopls and
-	// the reader are each single sequential loops with no cross-write
-	// dependency, and message order is independent -- a reply to the
-	// server->client request and the next real request may arrive in
-	// either order without blocking), so there is nothing here a tighter
-	// deadline protects against; go test's own suite-level timeout is the
-	// correct backstop for a genuine hang in this deterministic, hermetic
-	// fake, not a bespoke per-test clock that produces false failures under
-	// load this test does not control.
-	ctx := context.Background()
+	// CORRECTION (this comment replaces an earlier, WRONG diagnosis that
+	// blamed machine load and removed this deadline entirely -- that fix
+	// was itself wrong and made things worse; see below). This was a REAL
+	// deadlock, not a load-sensitive flake: a 10-minute go-test panic dump
+	// (once the deadline was removed) showed fakeGopls blocked writing the
+	// "textDocument/references" result while the client's readLoop was
+	// blocked writing ITS OWN queued reply to the earlier unsolicited
+	// registerCapability server-request -- each waiting on the other to
+	// read, neither doing so. Root cause: readLoop used to answer a
+	// server->client request INLINE (lsp.go), sharing the session's write
+	// mutex with any client-initiated call() on the same session; if a
+	// server push races a new client request, both writers can end up
+	// blocked with no reader. Fixed at the source: readLoop now replies
+	// from its own goroutine, so it is never blocked writing and is always
+	// available to drain the other side. This test's io.Pipe has zero
+	// buffer (unlike a real gopls's OS pipe, which usually absorbs the
+	// race silently), so it reproduces the race deterministically -- an
+	// asset, not a flake. 10s is restored as a fast-fail backstop for any
+	// future regression; it is not what fixes this test.
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
 
 	if err := sess.initialize(ctx, dir); err != nil {
 		t.Fatalf("initialize: %v", err)
