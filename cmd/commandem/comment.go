@@ -24,6 +24,9 @@ func cmdComment(cmd *cobra.Command, args []string) int {
 	if len(args) > 0 && args[0] == "destination" {
 		return cmdCommentDestination(cmd, args[1:])
 	}
+	if len(args) > 0 && args[0] == "migrate-legacy" {
+		return cmdCommentMigrateLegacy(cmd, args[1:])
+	}
 	jsonOut, _ := cmd.Flags().GetBool("json")
 
 	if list, _ := cmd.Flags().GetBool("list"); list {
