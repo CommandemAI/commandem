@@ -17,11 +17,13 @@ type collaborationSyncResponse struct {
 	CollaborationSync  *collabsync.CollaborationSurfaceSnapshot `json:"collaboration_sync"`
 	LocalMarkdownPlan  *collabsync.LocalMarkdownWritePlan       `json:"local_markdown_plan,omitempty"`
 	LocalMarkdownWrite *collabsync.LocalMarkdownWriteResult     `json:"local_markdown_write,omitempty"`
+	ForgeCommentPlan   *collabsync.ForgeCommentWritePlan        `json:"forge_comment_plan,omitempty"`
+	ForgeCommentWrite  *collabsync.ForgeCommentWriteResult      `json:"forge_comment_write,omitempty"`
 }
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST]")
 		return 2
 	}
 	for _, name := range []string{"preview", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "api-key-file"} {
@@ -32,19 +34,29 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	}
 	previewPath, _ := cmd.Flags().GetString("preview-local-markdown")
 	applyPath, _ := cmd.Flags().GetString("apply-local-markdown")
+	previewForgePath, _ := cmd.Flags().GetString("preview-forge-comment")
+	applyForgePath, _ := cmd.Flags().GetString("apply-forge-comment")
 	approvedDigest, _ := cmd.Flags().GetString("approve-digest")
-	if strings.TrimSpace(previewPath) != "" && strings.TrimSpace(applyPath) != "" {
+	operations := 0
+	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath} {
+		if strings.TrimSpace(path) != "" {
+			operations++
+		}
+	}
+	if operations > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: choose only one collaboration sync operation")
 		return 2
 	}
-	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" {
-		fmt.Fprintln(os.Stderr, "commandem: --approve-digest requires --apply-local-markdown")
+	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --approve-digest requires --apply-local-markdown or --apply-forge-comment")
 		return 2
 	}
-	if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun && strings.TrimSpace(applyPath) != "" {
-		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown for a no-write preview")
+	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != ""
+	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != ""
+	if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun && anyApply {
+		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown or --preview-forge-comment for a no-write preview")
 		return 2
-	} else if dryRun && strings.TrimSpace(previewPath) == "" {
+	} else if dryRun && !anyPreview {
 		fmt.Fprintln(os.Stderr, "commandem: --dry-run is not needed for the read-only collaboration contract")
 		return 2
 	}
@@ -82,6 +94,38 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		response.Action, response.LocalMarkdownWrite = collabsync.SurfaceApply, &result
 		return printCollaborationSyncResponse(response, jsonOutput)
 	}
+	if strings.TrimSpace(previewForgePath) != "" {
+		var request collabsync.ForgeCommentWriteRequest
+		if err := decodePlanningSyncInput(previewForgePath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: preview forge comment write:", err)
+			return 1
+		}
+		plan, err := collabsync.PrepareForgeCommentWrite(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: preview forge comment write:", err)
+			return 1
+		}
+		response.Action, response.ForgeCommentPlan = collabsync.SurfacePreview, &plan
+		return printCollaborationSyncResponse(response, jsonOutput)
+	}
+	if strings.TrimSpace(applyForgePath) != "" {
+		if strings.TrimSpace(approvedDigest) == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --apply-forge-comment requires --approve-digest from the reviewed preview")
+			return 2
+		}
+		var plan collabsync.ForgeCommentWritePlan
+		if err := decodePlanningSyncInput(applyForgePath, &plan); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: apply forge comment write:", err)
+			return 1
+		}
+		result, err := collabsync.ApplyForgeCommentWrite(cmd.Context(), collabsync.DefaultOperationsStore(), plan, approvedDigest)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: apply forge comment write:", err)
+			return 1
+		}
+		response.Action, response.ForgeCommentWrite = collabsync.SurfaceApply, &result
+		return printCollaborationSyncResponse(response, jsonOutput)
+	}
 	snapshot, err := collabsync.LoadCollaborationSurfaceWithWatchHealth(
 		collabsync.DefaultOperationsStore(), collabsync.DefaultLocalMarkdownWatchHealthStore(), time.Now().UTC())
 	if err != nil {
@@ -115,6 +159,19 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 	if response.LocalMarkdownWrite != nil {
 		result := response.LocalMarkdownWrite
 		fmt.Printf("Local Markdown write %s\n  operation: %s\n  binding: %s\n  state: %s\n", result.State, result.OperationID, result.BindingID, result.State)
+		return 0
+	}
+	if response.ForgeCommentPlan != nil {
+		plan := response.ForgeCommentPlan
+		fmt.Printf("Forge comment write preview\n  binding: %s\n  destination: %s\n  operation: %s %s/%s\n  review: %s\n  allowed: %t\n", plan.Preview.BindingID, plan.Preview.RemoteContainer, plan.Preview.Operation, plan.Preview.SourceKind, plan.Preview.SourceID, plan.Review.Digest, plan.Review.Allowed)
+		for _, denial := range plan.Review.Denials {
+			fmt.Printf("  blocked: %s\n", denial)
+		}
+		return 0
+	}
+	if response.ForgeCommentWrite != nil {
+		result := response.ForgeCommentWrite
+		fmt.Printf("Forge comment write %s\n  operation: %s\n  binding: %s\n  state: %s\n", result.State, result.OperationID, result.BindingID, result.State)
 		return 0
 	}
 	snapshot := response.CollaborationSync

@@ -293,7 +293,9 @@ func subcommands() []*cobra.Command {
 				fs.String("enqueue-review", "", "With planning: atomically consume a durable review into the shared outbox (`-` reads stdin).")
 				fs.String("preview-local-markdown", "", "With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin).")
 				fs.String("apply-local-markdown", "", "With collaboration: apply an exact reviewed Local Markdown plan (`-` reads stdin).")
-				fs.String("approve-digest", "", "With --apply-local-markdown: exact review digest shown by preview.")
+				fs.String("preview-forge-comment", "", "With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none.")
+				fs.String("apply-forge-comment", "", "With collaboration: apply an exact reviewed forge comment plan via gh (`-` reads stdin).")
+				fs.String("approve-digest", "", "With --apply-local-markdown or --apply-forge-comment: exact review digest shown by preview.")
 				fs.String("migrate-github", "", "With planning: preview migration of one project's shipped Mission-to-Issue links into shared bindings.")
 				fs.String("discover-github", "", "With planning: read GitHub Issues, Milestones, and linked Projects capabilities for one project.")
 				fs.String("github-repository", "", "With --migrate-github or --discover-github: exact owner/repo (required).")
@@ -1068,7 +1070,7 @@ func subcommands() []*cobra.Command {
 				fs.IntP("limit", "n", 30, "Max events to show.")
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 			}, cmdActivity)),
-		leafCobra("comment [thread <project>|destination [project]|<event-id> <text...>]", "Comment on a durable local target thread, configure its destination default, or comment on a legacy activity-feed event.",
+		leafCobra("comment [thread <project>|destination [project]|migrate-legacy|<event-id> <text...>]", "Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("list", false, "List recent comments across the feed instead of adding one.")
 				fs.IntP("limit", "n", 30, "With --list: max comments to show.")
@@ -1084,6 +1086,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("counts", false, "With `thread <project>`: emit content-free Project/Campaign/Mission comment counts in one read.")
 				fs.String("destination-set", "", "With `destination [project]`: set local_only, local_and_tracker, or tracker_only (no project sets the global default).")
 				fs.Bool("destination-clear", false, "With `destination [project]`: clear the project override, or the global default when no project is supplied.")
+				fs.Bool("apply", false, "With `migrate-legacy`: perform the durable, backed-up migration (default is a dry-run preview).")
 			}, cmdComment),
 		leafCobra("control", "HTTP control surface (loopback-only, bearer-token, read-only verbs).",
 			func(fs *pflag.FlagSet) {
