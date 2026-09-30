@@ -681,10 +681,11 @@ func subcommands() []*cobra.Command {
 				fs.Bool("llm", false, "Generate the continuation with a FREE local/on-device model (composed prompt is the fallback; never spends cloud quota).")
 				fs.Int("max-turns", 6, "With --watch, the hard cap on continuation turns.")
 				fs.Float64("max-budget-usd", 5.0, "Cumulative cost cap across turns (0 = no cap).")
-				fs.String("account", "", "Named Claude Profile owning the session (empty = inherited default).")
+				fs.String("account", "", "Named provider Profile owning the session (empty = inherited default).")
 				fs.Duration("wait-quota", 6*time.Hour, "With --watch: park for a known quota reset, up to this duration.")
-				fs.String("model", "", "Claude model for the turn (empty = default).")
-				fs.String("effort", "", "Claude effort (low|medium|high; empty = default).")
+				fs.String("model", "", "Model for the turn (empty = default).")
+				fs.String("effort", "", "Reasoning effort (low|medium|high; empty = default).")
+				fs.String("agent", "claude", "Session provider: claude, codex, gemini, or local. A provider with no readable local archive (e.g. antigravity) has no session commandem can verify it owns, and is refused.")
 			}, cmdNudge)),
 		withProjectCompletion(leafCobra("orchestrate [flags] <pattern> --task \"...\" --task \"...\"", "Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.",
 			func(fs *pflag.FlagSet) {

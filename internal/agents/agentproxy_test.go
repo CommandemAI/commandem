@@ -992,3 +992,44 @@ func TestGooseMapEventFixture(t *testing.T) {
 		t.Errorf("banner lines must map to nothing, got %+v", evs)
 	}
 }
+
+// recordLastChatSessionForAgent is the resume-per-turn proxy's analog of
+// chat.go's inline SetLastChatSession calls (mission 607 task 8): `commandem
+// nudge --agent codex|gemini|local` needs to resolve the right owned session,
+// which requires a non-claude chat to actually record one first.
+func TestRecordLastChatSessionForAgent(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+
+	recordLastChatSessionForAgent("proj", "codex", "work", "codex-sess-1")
+
+	st, err := LoadStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, ok := st.LastChatSession(ChatSessionStoreKey("proj", "codex", "work"))
+	if !ok || id != "codex-sess-1" {
+		t.Fatalf("LastChatSession(codex key) = %q,%v; want codex-sess-1,true", id, ok)
+	}
+
+	// A claude session recorded under the ORIGINAL bare-project key (as
+	// chat.go still writes it) must remain independently resolvable -- the
+	// two agents must never collide on one project's last-chat pointer.
+	if err := st.SetLastChatSession("proj", "claude-sess-1"); err != nil {
+		t.Fatal(err)
+	}
+	if id, ok := st.LastChatSession("proj"); !ok || id != "claude-sess-1" {
+		t.Fatalf("claude's own key was disturbed: %q,%v", id, ok)
+	}
+	if id, ok := st.LastChatSession(ChatSessionStoreKey("proj", "codex", "work")); !ok || id != "codex-sess-1" {
+		t.Fatalf("codex's key was disturbed by claude's write: %q,%v", id, ok)
+	}
+
+	// An empty session id (a turn that never produced one) is a no-op, not a
+	// recorded empty string -- mirrors SetLastChatSession's own "" = clear
+	// contract not being invoked by accident.
+	recordLastChatSessionForAgent("proj2", "gemini", "", "")
+	st2, _ := LoadStore()
+	if st2.Get(ChatSessionStoreKey("proj2", "gemini", "")) != nil {
+		t.Error("an empty session id must not create a State record")
+	}
+}

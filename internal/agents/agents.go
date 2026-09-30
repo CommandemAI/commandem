@@ -215,6 +215,30 @@ func (s *Store) SetWaitingInput(project string, waiting bool) error {
 	})
 }
 
+// ChatSessionStoreKey builds the agents.json key LastChatSession/
+// SetLastChatSession are keyed by. Claude's own branch is BYTE-IDENTICAL to
+// what chat.go already built inline before this helper existed (a bare
+// project name, or "project#claude-account:X" for a named account), so
+// existing persisted keys keep resolving unchanged. A non-claude agent gets
+// its own namespaced key ("project#agent:codex[#account:X]") so two agents
+// chatting in the same project never collide on one last-chat pointer --
+// mission 607 task 8's "owned-session continuation" needs to resolve the
+// right session per agent, not whichever one wrote last.
+func ChatSessionStoreKey(project, agent, account string) string {
+	agent = strings.ToLower(strings.TrimSpace(agent))
+	if agent == "" || agent == "claude" {
+		if account != "" && account != "default" {
+			return project + "#claude-account:" + account
+		}
+		return project
+	}
+	key := project + "#agent:" + agent
+	if account != "" && account != "default" {
+		key += "#account:" + account
+	}
+	return key
+}
+
 // LastChatSession returns the project's recorded most-recent chat
 // session id (and whether one is recorded). Used by the chat proxy to
 // resolve "@latest" to Commandem's OWN last conversation rather than the
