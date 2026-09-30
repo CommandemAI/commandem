@@ -348,6 +348,51 @@ func TestLastChatSessionUpsertAndRoundTrip(t *testing.T) {
 	}
 }
 
+// ChatSessionStoreKey's claude branch must be BYTE-IDENTICAL to the inline
+// key-building chat.go used before this helper existed (mission 607 task 8):
+// a drift here would silently orphan every already-persisted claude
+// last-chat-session key on disk. The non-claude branches must never collide
+// with claude's own key, or with each other across agents/accounts.
+func TestChatSessionStoreKey(t *testing.T) {
+	cases := []struct {
+		name, project, agent, account, want string
+	}{
+		{"claude default account bare project", "proj", "claude", "", "proj"},
+		{"claude default account literal", "proj", "claude", "default", "proj"},
+		{"claude named account matches chat.go's inline format", "proj", "claude", "work", "proj#claude-account:work"},
+		{"empty agent treated as claude", "proj", "", "", "proj"},
+		{"empty agent named account treated as claude", "proj", "", "work", "proj#claude-account:work"},
+		{"codex default account", "proj", "codex", "", "proj#agent:codex"},
+		{"codex named account", "proj", "codex", "work", "proj#agent:codex#account:work"},
+		{"gemini default account", "proj", "gemini", "", "proj#agent:gemini"},
+		{"local default account", "proj", "local", "", "proj#agent:local"},
+		{"agent name is case-insensitive", "proj", "CODEX", "", "proj#agent:codex"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if got := ChatSessionStoreKey(c.project, c.agent, c.account); got != c.want {
+				t.Errorf("ChatSessionStoreKey(%q,%q,%q) = %q, want %q", c.project, c.agent, c.account, got, c.want)
+			}
+		})
+	}
+
+	// No two distinct (agent, account) pairs may collide on the same key --
+	// a collision would let one agent's nudge silently resume another
+	// agent's session.
+	seen := map[string]string{}
+	for _, pair := range [][2]string{
+		{"claude", ""}, {"claude", "work"}, {"codex", ""}, {"codex", "work"},
+		{"gemini", ""}, {"gemini", "work"}, {"local", ""}, {"local", "work"},
+	} {
+		key := ChatSessionStoreKey("proj", pair[0], pair[1])
+		label := pair[0] + "/" + pair[1]
+		if prior, ok := seen[key]; ok {
+			t.Errorf("key %q collides between %q and %q", key, prior, label)
+		}
+		seen[key] = label
+	}
+}
+
 // A v1 agents.json (schema_version 1, no run_id) must load cleanly
 // as v2: RunID defaults to "", the legacy phase round-trips, and a
 // subsequent save stamps the new fields without corrupting the file.

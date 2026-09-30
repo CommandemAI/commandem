@@ -25,6 +25,10 @@ type AutoContinueOutcome struct {
 	SessionID string `json:"session_id,omitempty"`
 	// Source is which surface sent it: "cli" (`commandem nudge`) or "gui".
 	Source string `json:"source"`
+	// Agent is the provider the turn ran on: "claude", "codex", "gemini", or
+	// "local" (mission 607 task 8). Additive/omitempty -- every record before
+	// this field existed is implicitly claude, since nudge was claude-only.
+	Agent string `json:"agent,omitempty"`
 	// Composer is where the WORDS came from: "custom" (the user's own text),
 	// "composed" (a corpus-pinned template), "consult" (a model PICKED the
 	// template; it never writes one -- the LF-2x2 invariant).
