@@ -7230,18 +7230,25 @@ unit_kind = "task"
   issue = 0
 
   [[mission.task]]
+    id = "t-762ba00d"
     title = "Freeze nine sanitized scenarios, rubrics, source hashes, and exclusion rules"
+    done = true
 
   [[mission.task]]
+    id = "t-c7810eb0"
     title = "Build three receipt arms and validate balanced assignment"
+    done = true
 
   [[mission.task]]
+    id = "t-de53804f"
     title = "Run the excluded three-participant pilot and refreeze the protocol"
 
   [[mission.task]]
+    id = "t-e64163d2"
     title = "Recruit and run 18 participants without result-based stopping"
 
   [[mission.task]]
+    id = "t-43e2bdc5"
     title = "Publish deidentified reproducible analysis and apply the findings"
 
   [[mission.comment]]
@@ -7251,6 +7258,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-22 numbering correction: the note's 'phase 528 Experiments' is mission 529 after the position-420 insert (27103352). Design doc is docs/design-526-receipt-comprehension-experiment.md (written when this was 526). See docs/design-stable-mission-identity.md."
     at = "2026-09-23T00:53:02Z"
+
+  [[mission.comment]]
+    text = "Built the receipt-comprehension INSTRUMENT (tasks 1-2 done + task-5 analysis half) in internal/receiptstudy. Trigger: 527 needs machinery a human researcher runs; an AI agent cannot recruit/consent/run people, so only the buildable half was attempted. Evidence+mechanism: the phase-525 evidence receipt (arm C) maps field-for-field onto the REAL gatecontract.GateResult + agents.Receipt, so all three arms render the SAME frozen evidence over real types (no mocked receipt). Change: (1) nine sanitized scenarios frozen with per-scenario + manifest sha256 (drift caught by VerifyFreeze) and closed-rubric ground truth DERIVED from the artifact/verifier (DeriveOutcome, test-pinned to each declared outcome), plus preregistered exclusion rules; (2) three arm renderers + a deterministic Latin-square assignment generator whose balance (equal arm/scenario/position counts, full set once, no repeat) is PROVEN by ValidateSchedule; (3) analysis pipeline: deidentification, deterministic scoring, cluster-bootstrap CIs resampling PARTICIPANTS, a within-participant permutation check, the four readiness thresholds, and a reproducible report generator. Effect: full go test ./... green; pipeline validated on SYNTHETIC fixtures only (strong-effect and null arms), stamped DataSource=synthetic with a loud banner, never real data. Confidence: high on the mechanism (unit-tested); the 'one command' report is the repo's env-gated regenerator idiom (no new verb, to avoid churning cobracmd.go/CLAUDE.md while concurrent agents work). BLOCKED, not attempted and NOT faked: task 3 (three-person pilot) and task 4 (18 participants) require real humans; task 5's finding-publication half is blocked on that real data. No participant responses were fabricated."
+    at = "2026-09-30T02:16:07Z"
 
 [[mission]]
   id = "m-947cd496"
@@ -9841,39 +9852,51 @@ unit_kind = "task"
   estimate = "XL"
 
   [[mission.task]]
+    id = "t-cacd0d06"
     title = "Freeze the conversation taxonomy and wire contract: Private Note, Local Comment, Board Message, Agent Chat, and External Tracker Comment each name their target, visibility, persistence, notification behavior, and failure semantics."
     done = true
 
   [[mission.task]]
+    id = "t-6877cdbf"
     title = "Give Projects durable local comment threads alongside the existing Campaign and Mission threads, keyed by stable identities; preserve all existing roadmap comments and private scratchpad Notes without silently merging their meanings."
     done = true
 
   [[mission.task]]
+    id = "t-125ead18"
     title = "Add a real comment button and count to Project, Campaign, and Mission rows/cards across Roadmap list, Plan board, project detail, and relevant Home surfaces; clicking it opens the local thread and composer directly."
     done = true
 
   [[mission.task]]
+    id = "t-ec62153a"
     title = "Replace overloaded iconography and copy: Comment opens discussion, Work in Chat opens agent chat, Note opens the private scratchpad, Board Message sends an addressed handoff, and linked-tracker actions use a link/tracker icon."
     done = true
 
   [[mission.task]]
+    id = "t-8015df44"
     title = "Build one bounded thread sheet with target context, full local history, add/edit/delete controls, draft preservation, immediate count refresh, keyboard submission, and explicit empty/error states; keep long threads document-rendered."
     done = true
 
   [[mission.task]]
+    id = "t-97e43194"
     title = "Offer explicit destinations per comment: Local only as the default, Local + linked tracker, or linked tracker only; add global and per-project defaults while keeping every outbound write reviewable and never silently promoting a Mission."
     done = true
 
   [[mission.task]]
+    id = "t-114bf8c7"
     title = "Implement the external-comment adapter as optional forge capability rather than GitHub assumption; support forge=none, disclose unavailable providers, and make authenticated private GitHub repositories work through gh without requiring a public URL."
+    done = true
 
   [[mission.task]]
+    id = "t-8ea1144b"
     title = "Make local-first failure atomic: persist the local comment before an optional mirror, retain the draft and show retry state on tracker failure, deduplicate retries, and never report a private-repository authorization failure as a missing comment."
+    done = true
 
   [[mission.task]]
+    id = "t-11bb0c56"
     title = "Ship CLI, desktop, and mobile parity plus migration/e2e/private-repo fixtures, forge=none and offline negative tests, visual snapshots, accessibility labels, and documentation that states which comments are local, versioned, addressed, or external."
 
   [[mission.task]]
+    id = "t-465f8d7a"
     title = "Record the deliberate scope refinement: multi-user collaboration is allowed only for Notes and Comments attached to coding objects; it does not add assignees, generic tasks, calendars, or an opaque hosted system of record."
     done = true
 
@@ -9920,6 +9943,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 — Task 9 mobile local-comments slice implemented; Task remains open. Trigger/evidence: paired iOS could read roadmap summaries but had no native thread endpoint or composer, Campaign durable identities were absent from its roadmap contract, and the only mobile conversation write started Agent Chat. Mechanism: the canonical NativeStore stopped at CLI/desktop; the authenticated web router exposed no target-resolved collaboration path. Change: add an additive GET/POST /api/comments contract for exact registered Project/Campaign/Mission identities, expose Campaign and Mission durable ids, require a revocable paired-device token for writes while retaining authenticated legacy reads, assign a privacy-safe local author, and render explicit Local Comment read/post views on iOS. Posts are local-only, 4096-byte bounded, return only the newest 100 current entries with no revision bodies, and never invoke Board, Agent Chat, a forge, or an external credential. The composer clears only after HTTP 201, so network/auth failures retain the draft. Effect: focused Go target/auth/privacy/bounds tests pass; 25 CommandemAPI and 15 model tests pass under the Xcode toolchain; an iPhone 18 Pro / iOS 27.2 UI test passes and its inspected screenshot is unclipped with the local-vs-agent/Board disclosure visible. Confidence: high for the additive server/client contract and simulator rendering. Task 9 remains open for a signed physical-device paired read/post/read round trip and migration/private-repository fixtures. Full Go, race, vet, native/Linux build, e2e, iOS logic, and focused simulator UI gates pass without flake."
     at = "2026-09-29T16:44:06Z"
+
+  [[mission.comment]]
+    text = "2026-09-29 Tasks 7 and 8 complete (GitHub forge comment adapter + local-first failure atomicity). Trigger/evidence: Task 6 shipped the Local + linked tracker destination choice, but no external adapter existed and the failure semantics of an optional mirror were unspecified, so an external destination was inert and a tracker failure had no defined effect on the local comment. Mechanism/change: internal/collabsync/forge_comment.go adds ForgeCommentAdapter, an OPTIONAL forge capability rather than a GitHub assumption. It is gated on the existing forge posture (the manifest/settings.toml 'github'|'none' field, consumed as a raw string so the pure package never imports registry/health), discloses cleanly for forge='none' or an unsupported forge (ForgeUnavailableError + Disclosure(), never a confusing crash), and reaches PRIVATE repositories through the authenticated gh CLI (owner/repo#issue container, gh owns auth, no public URL required) via a deterministic GHRunner seam. Its capabilities are honestly narrower than the canonical contract (comments only; no notes/reactions/webhooks/attachments; inbound pull is a deliberate outbound-only no-op this slice), and it passes the SAME reusable RunConformance suite as Local Markdown and the adversarial fake via ForgeCommentConformanceDriver (Describe/Push delegate to the real adapter over a fake gh; Pull is queue-driven for the hostile-remote checks). Task 8 hardens failure through the existing AuthorityEngine.ApplyLocal + RunNextCapabilityPush seam: the native comment commits BEFORE any mirror attempt; a tracker failure leaves the native comment durable and records a visible retry (transient -> DeliveryRetry/degraded) or failed (permanent -> DeliveryFailed/attention) state in the collaboration surface read contract; retries deduplicate via the CapabilityPushRequest idempotency key plus a mode-0600 sidecar, so an accepted-write crash replay returns the same provider identity with NO second gh POST; and a private-repository authorization failure -- which GitHub masks as HTTP 404 -- classifies as forge_authorization_denied with a message that preserves the local comment, NEVER a missing or lost comment. Effect/verification: go build ./..., go vet ./..., go test ./... (128 ok packages incl test/e2e, 0 failures), and go test -race ./internal/collabsync/... all pass. New tests cover the reusable-conformance pass and a dishonest-discovery negative control; forge=none and unknown-forge clean disclosure; auth-vs-missing error classification (403 and the private-repo 404 both map to authorization, verified red-then-green by temporarily mis-mapping 404 to a missing-comment code and observing both guards go red, then reverting); idempotency no-double-post and collision; and two local-first integration tests (private-repo 404 keeps the local comment and names access-not-missing; a transient failure retains the draft, shows retry state, then delivers exactly once). Confidence: HIGH for the deterministic adapter and failure semantics against a fake gh. Open and OUT of Mission 608 scope: a LIVE authenticated round trip against a real private repository (Mission 611 owns forge certification; the conformance report retains the live_provider_round_trip gap), bidirectional inbound comment reconciliation (a later slice; the binding does not yet carry the local target identity), and Task 9's CLI/desktop/mobile wiring of the adapter into a product surface plus private-repo fixtures -- the adapter is built and proven but not yet reachable from a product call site."
+    at = "2026-09-30T02:11:32Z"
 
 [[mission]]
   id = "m-db5d3c91"
