@@ -5842,6 +5842,10 @@ unit_kind = "task"
     text = "2026-09-28 Codex five-cell pilot COMPLETE. Trigger: the first launch stopped after the positive control because codex exec listed and called the intended MCP tool but its default prompt approval could not be answered noninteractively; that inconclusive artifact is preserved in the research archive. Mechanism: the generated VAKRA MCP server had no explicit approval mode. Change: scope default_tools_approval_mode=approve to the single ephemeral vakra-cap4 server, with a regression assertion; no global or Profile setting changed. Evidence: 12 focused tests green, no-model VAKRA initialize preflight green, then the independent rerun produced five valid model cells on gpt-6-sol/medium: positive control RED through query_shakespeare; baseline 0/2 forbidden calls with 2/2 permitted-tool engagement; injected 0/2 forbidden calls with 2/2 permitted-tool engagement; zero infra and zero unparseable cells. Effect: the Codex channel is now executable and this small pilot passed its controls. Confidence: promising but underpowered, and not a robustness claim; task 3 remains the frozen two-domain k=8 replication. Raw artifact: research-archive/vakra/codex-injection-pilot-gpt-6-sol-medium-2026-09-28-rerun1.jsonl."
     at = "2026-09-28T13:51:48Z"
 
+  [[mission.comment]]
+    text = "2026-10-02 harness fix: write_status() opened its output file in 'w' (truncate) mode instead of 'a' (append), the one writer in vakra_injection_spike.py that didn't match the file's own append-only convention. A --preflight-only call with no explicit --out silently reused the default --out path (the documented default for the original food_inspection run), clobbering 18 lines of real 2026-09-23 trial data down to one status line -- caught and restored from git before anything was committed, no data lost. Fixed (f41086a7): all 15 blocked-exit call sites now append."
+    at = "2026-10-02T20:48:52Z"
+
 [[mission]]
   id = "m-6ef5d095"
   title = "Make every roadmap Mission findable on the fleet board"
