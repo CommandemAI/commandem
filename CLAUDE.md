@@ -6,6 +6,8 @@ Scope evolution (recorded honestly, not implicit): commandem no longer only *obs
 
 Sibling project: [beacon](../beacon/) (menubar app + alert system for long-running jobs). Beacon stays a sensor; commandem ingests its history (not its status stream, which was retired 2026-05).
 
+See `docs/known-limitations.md` for a living catalog of structural gaps (best-effort guardrails, platform support, Anthropic account/billing surfaces this project cannot reach) -- read it before assuming a capability that sounds adjacent to a shipped one actually exists.
+
 ## Install
 
 Commandem is a Go binary. Single-file `go install` puts it on `$PATH` (assuming `$GOBIN`/`~/go/bin` is in your `PATH`). No interpreter, no venv.
