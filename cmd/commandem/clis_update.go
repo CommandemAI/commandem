@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	codexsrc "github.com/Scarcrux/commandem/internal/sources/codex"
 )
 
 // cliInstall is HOW a CLI was installed, read from where its binary actually
@@ -146,9 +148,37 @@ func runCLIUpdates(reports []cliReport, names []string, yes, dryRun bool) int {
 		}
 		after := cliInstalledVersion(p.r.Name)
 		fmt.Printf("commandem: %s %s -> %s\n", p.r.Name, p.r.Installed, orDash(after))
+		if p.r.Name == "codex" {
+			refreshCodexModelCatalog()
+		}
 	}
 	if failed > 0 {
 		return 1
 	}
 	return 0
+}
+
+// refreshCodexModelCatalog closes the exact gap an update leaves open: a
+// newer CLI binary can DECODE a newly-added model, but models_cache.json
+// under CODEX_HOME is only written as a side effect of codex actually
+// starting a session -- an updated binary that never runs again stays blind
+// to a model its account already has. codex doctor was checked and does NOT
+// trigger this (confirmed: its own fetched_at timestamp is unchanged after
+// a doctor run); there is no free/no-spend way to force the resync, so this
+// spends a small amount of real quota (a few thousand tokens for a trivial
+// prompt) -- disclosed on stdout, never silent, and only runs here because
+// the update itself already asked for confirmation once.
+func refreshCodexModelCatalog() {
+	fmt.Println("commandem: refreshing codex's model catalog (spends a small amount of quota)...")
+	cmd := exec.Command("codex", "exec", "ok")
+	cmd.Stdout, cmd.Stderr = nil, nil
+	if err := cmd.Run(); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: codex model-catalog refresh failed: %v\n", err)
+		return
+	}
+	cat, err := codexsrc.Models()
+	if err != nil || len(cat.Models) == 0 {
+		return
+	}
+	fmt.Printf("commandem: codex models now: %s\n", strings.Join(cat.Models, ", "))
 }
