@@ -828,6 +828,10 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("system") { Section("Dependencies") {
+                DependenciesSettingsSection(commandemPath: model.commandemPath)
+            }
+            }
             if showsTab("agents") { Section("Unattended runs") {
                 AutoContinueSettingsSection()
             }
