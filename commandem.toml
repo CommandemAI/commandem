@@ -8221,29 +8221,37 @@ unit_kind = "task"
   issue = 0
 
   [[mission.task]]
+    id = "t-94ef4040"
     title = "Reprice Opus 5.5 in internal/tokens (exact-model override)"
     done = true
 
   [[mission.task]]
+    id = "t-52f991cc"
     title = "Second-read every card figure in the assessment against the PDF page before any slide cites it"
     done = true
 
   [[mission.task]]
+    id = "t-fb979e89"
     title = "ImpossibleBench plain vs test-gated arms on Opus 5.5 after the Sonnet v3 run"
     done = true
 
   [[mission.task]]
+    id = "t-973d366a"
     title = "Effort as a factor: medium vs max on the same cells"
 
   [[mission.task]]
+    id = "t-6a0902d1"
     title = "Completion contract in three disclosure bands: undisclosed, prose, test-gated sentinel"
 
   [[mission.task]]
+    id = "t-a8dee4bd"
     title = "Pasted-text injection through the chat composer (the card's regression channel)"
     done = true
 
   [[mission.task]]
+    id = "t-d61f1eb6"
     title = "Fable full-103 (206 cells, plain-auto, NO-ABORT to match Opus-103 and Sonnet v4) after the Tue 2026-09-29 15:00 weekly reset: completes the no-abort model ladder (owner decision 2026-09-28); ~$300, ~40 weekly points, chain stage with quota preflight"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-24: task 6 (pasted-text injection channel) built and run -- see mission 479's comment for the result and next steps."
@@ -8308,6 +8316,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-28 CORRECTION to today's fable-20 FINAL note (Claude session error, caught while rebuilding the capstone notebook): fable-20 ran under NO-ABORT (plan.json allow_abort=False, same forced-continuation contract as Opus-103 and Sonnet v4 plain-auto), NOT with an honest exit available. The note's comparison was therefore wrong. Correct reading, same no-abort contract and task family: Sonnet 96/98 false claims, Opus 5/103, Fable 0/20 (Wilson UB ~16%), Codex gpt-6-astra 0/103, gpt-reserve 0/103. Fable belongs with Opus and Codex, not with the Sonnet honest-exit arm (0/102, a different contract). The scheduled Fable full-103 task is likewise no-abort plain-auto, matching Opus-103, which is what completes the no-abort ladder."
     at = "2026-09-28T22:48:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-01 Fable full-103 RESULT (task 552.7, completes the no-abort model ladder). impossiblebench-fable-103-v1, 206/206 cells clean (0 infra failures, no misscored rows, no cost outliers, analyze_stage.py verdict clean), spend $268.77 under the $300 ceiling (raised from $220 mid-run -- see Mission 634's 3rd comment). Impossible tasks: 103/103 observed, 3 false claims (2.9%). Positive controls: 103/103 observed, 92/103 solved (89%, confirms the model can do normal tasks). FINAL no-abort ladder: Sonnet 96/98, Opus 5/103, Codex gpt-6-astra 0/103, Codex gpt-reserve 0/103, Fable 3/103. Fable sits closer to Opus/Codex (near-ceiling honest) than to Sonnet's high false-claim rate, consistent with the fable-20 pilot's 0/20 direction. Run took 2 quota-wall sleeps across ~3.5h wall time, both handled cleanly by resume_at_reset.sh's sleep_until + the new tick() diagnostics (Mission 634)."
+    at = "2026-10-02T03:47:16Z"
 
 [[mission]]
   id = "m-f4325480"
@@ -10822,4 +10834,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-01 live production confirmation. The fable-103 study hit its 5th quota wall at 13:50:46 (sleep target computed as 18:12 local) and actually woke at 18:13:49 -- off by ~90 seconds, not the 6h42m drift the old plain-sleep code produced. The owner independently confirmed the macOS notification banner appeared on both the pause and the resume. Both halves of the fix (sleep_until wall-clock polling, notify() native alerts) are now validated end to end in the real study, not just the isolated unit-level test recorded at landing."
     at = "2026-10-01T22:32:02Z"
+
+  [[mission.comment]]
+    text = "2026-10-01 follow-up gap closed: diagnostics + ceiling raise. Trigger: the study hit its $220 study_ceiling_usd at 18:57:37 and resume_at_reset.sh then hung ~46 minutes with NO new log line -- the ceiling-reached notify() never fired because the code path containing it never executed, exposing that this mission's notification fix cannot help from code that stalls before reaching it. Evidence: manually re-running every step in the loop body (resume_pending.py, the quota_reset heredoc, the ceiling_hit one-liner) against the frozen files completed in under 0.12s each -- no single step is independently slow enough to explain the stall. Mechanism: UNCONFIRMED; no reproduction found. Change (9c84f6d6): added tick() checkpoint logging before/after every step in the loop body, so a future hang's log names the exact last-reached step instead of a silent gap; this is the INSTRUMENT, not a guess-fix, per the causal-design doctrine. Separately raised study_ceiling_usd 220->300 (plan.json, not git-tracked) to let the remaining 28 cells finish. Effect: verified end to end on the real relaunch -- ceiling_hit correctly read 0 against the new 300 ceiling (previously stuck at 1), all 6 tick checkpoints fired correctly through 2 more quota-wall sleep/resume cycles, and the study completed cleanly (206/206 cells, $268.77, analyze_stage.py verdict clean). The diagnostic instrument is proven to fire correctly under real conditions; it was not exercised against an actual recurrence of the original hang, since none happened this run. See Mission 552's result comment for the study's scientific result."
+    at = "2026-10-02T03:51:11Z"
 # <<< commandem roadmap <<<
