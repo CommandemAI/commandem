@@ -16,6 +16,21 @@ struct ApprovalsView: View {
         reviews.approvals.filter { !resolvedDemo.contains($0.id) }
     }
 
+    // Grouped by project so a run with several pending tool calls reads as
+    // one "<project> — N pending" section instead of N separate full-detail
+    // cards stacked flat -- the condensing the mobile review tab needed.
+    // Groups order by their oldest pending approval (matches the prior
+    // flat list's implicit oldest-first order); items within a group stay
+    // oldest-first too.
+    private var groupedApprovals: [(project: String, items: [RemoteApproval])] {
+        let grouped = Dictionary(grouping: visibleApprovals, by: { $0.project })
+        return grouped
+            .map { project, items in
+                (project: project, items: items.sorted { $0.createdAt < $1.createdAt })
+            }
+            .sorted { ($0.items.first?.createdAt ?? .distantFuture) < ($1.items.first?.createdAt ?? .distantFuture) }
+    }
+
     private var reviewItems: [RemoteInboxItem] {
         reviews.visibleInbox.filter { !resolvedDemo.contains($0.id) }
     }
@@ -36,9 +51,9 @@ struct ApprovalsView: View {
                         description: Text("Approvals, plans, run outcomes, and pull requests will appear here."))
                 } else {
                     List {
-                        if !visibleApprovals.isEmpty {
-                            Section("Tool approvals") {
-                                ForEach(visibleApprovals) { approval in
+                        ForEach(groupedApprovals, id: \.project) { group in
+                            Section("\(group.project) (\(group.items.count) pending)") {
+                                ForEach(group.items) { approval in
                                     ApprovalInboxRow(
                                         approval: approval,
                                         resolving: resolving.contains(approval.id),
@@ -246,25 +261,37 @@ private struct ApprovalInboxRow: View {
     let onDecision: (String, String) -> Void
     @State private var duration = ApprovalDuration.once
 
+    // A short, meaningful one-line summary shown collapsed, instead of the
+    // raw command/diff by default -- the project name already lives in the
+    // section header, so this is tool + the first line of the preview.
+    private var summaryLine: String {
+        let firstLine = approval.preview.split(separator: "\n").first.map(String.init) ?? approval.preview
+        return firstLine.count > 60 ? String(firstLine.prefix(60)) + "…" : firstLine
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Text(approval.project).font(.headline)
-                Spacer()
                 Text(approval.tool)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .font(.system(.callout, design: .monospaced).weight(.semibold))
+                Spacer()
             }
-            Text(approval.preview)
-                .font(.system(.callout, design: .monospaced))
-                .textSelection(.enabled)
-            if let diff = approval.diff, !diff.isEmpty {
-                Text(diff)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(8)
-                    .textSelection(.enabled)
+            DisclosureGroup(summaryLine) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(approval.preview)
+                        .font(.system(.callout, design: .monospaced))
+                        .textSelection(.enabled)
+                    if let diff = approval.diff, !diff.isEmpty {
+                        Text(diff)
+                            .font(.system(.caption, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(8)
+                            .textSelection(.enabled)
+                    }
+                }
+                .padding(.top, 6)
             }
+            .font(.system(.callout, design: .monospaced))
             if approval.pattern?.isEmpty == false {
                 HStack {
                     Text("Allow for").foregroundStyle(.secondary)
