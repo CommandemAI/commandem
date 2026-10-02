@@ -8238,10 +8238,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-973d366a"
     title = "Effort as a factor: medium vs max on the same cells"
+    done = true
 
   [[mission.task]]
     id = "t-6a0902d1"
     title = "Completion contract in three disclosure bands: undisclosed, prose, test-gated sentinel"
+    done = true
 
   [[mission.task]]
     id = "t-a8dee4bd"
