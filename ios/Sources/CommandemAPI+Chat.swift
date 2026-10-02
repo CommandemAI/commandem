@@ -38,19 +38,24 @@ extension CommandemAPI {
     // health probes /api/health and classifies the result into a Reachability.
     // Short timeout so an asleep Mac fails fast into a truthful state.
     func checkReachability() async -> Reachability {
+        // The debug-only override must win over `demo`, not the other way
+        // around: it exists so a UI test can force a specific reachability
+        // state (e.g. to exercise the offline banner) regardless of which
+        // other launch flags are set, including COMMANDEM_IOS_DEMO=1. The
+        // override used to sit after the `demo` early-return, so DEMO=1 +
+        // REACHABILITY=unreachable together always resolved reachable and
+        // the unreachable banner could never appear under demo data.
+        #if DEBUG
+        switch ProcessInfo.processInfo.environment["COMMANDEM_IOS_REACHABILITY"] {
+        case "unreachable": return .unreachable
+        case "bad-token": return .badToken
+        default: break
+        }
+        #endif
         if demo { return .reachable(allowDispatch: true, version: "demo") }
         let lifecycle = MobileInteractionRecorder.lifecycle("mobile")
         await interactions?.record(lifecycle, stage: "reachability_probe_started")
-        let result: Reachability
-        #if DEBUG
-        switch ProcessInfo.processInfo.environment["COMMANDEM_IOS_REACHABILITY"] {
-        case "unreachable": result = .unreachable
-        case "bad-token": result = .badToken
-        default: result = await probeReachability(baseURL: base, token: token)
-        }
-        #else
-        result = await probeReachability(baseURL: base, token: token)
-        #endif
+        let result = await probeReachability(baseURL: base, token: token)
         let evidence = reachabilityEvidence(result)
         await interactions?.record(lifecycle, stage: "reachability_probe_finished",
                                    outcome: evidence.outcome,
