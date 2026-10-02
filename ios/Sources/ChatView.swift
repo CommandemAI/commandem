@@ -606,8 +606,13 @@ struct MessageBubble: View {
                         .foregroundStyle(.secondary)
                 }
                 if showActivity {
-                    ForEach(message.details ?? []) { detail in
-                        MobileDetailRow(detail: detail)
+                    ForEach(MobileDetailGrouping.group(message.details ?? [])) { group in
+                        switch group {
+                        case .single(let detail):
+                            MobileDetailRow(detail: detail)
+                        case .toolRun(let run):
+                            ToolRunRow(run: run)
+                        }
                     }
                 }
                 MobileRichText(text: message.text)
@@ -696,6 +701,29 @@ struct MobileDetailRow: View {
                 .foregroundStyle(detail.failed ? .red : .secondary)
                 .accessibilityLabel(detail.kind == .thinking ? "Thinking summary" : "Tool \(detail.title)")
                 .accessibilityIdentifier(detail.kind == .thinking ? "chat.thinking" : "chat.tool")
+        }
+        .padding(7)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
+    }
+}
+
+struct ToolRunRow: View {
+    let run: [MobileChatDetail]
+    @State private var expanded = false
+    private var failed: Bool { run.contains { $0.failed } }
+
+    var body: some View {
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(run) { detail in MobileDetailRow(detail: detail) }
+            }
+            .padding(.top, 5)
+        } label: {
+            Label(MobileDetailGrouping.summary(for: run), systemImage: "wrench.and.screwdriver")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(failed ? .red : .secondary)
+                .accessibilityLabel("\(run.count) tool calls, tap to expand")
+                .accessibilityIdentifier("chat.toolrun")
         }
         .padding(7)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 7))
