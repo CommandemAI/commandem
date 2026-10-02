@@ -156,7 +156,7 @@ unit_kind = "task"
   id = "c-fd7e6904"
   title = "Prove the cross-project moat"
   why = "Attention + memory + guardrails across the whole fleet -- the layer above the agents"
-  status = "done"
+  status = "now"
 
 [[campaign]]
   id = "c-3b7a46a1"
@@ -180,7 +180,7 @@ unit_kind = "task"
   id = "c-07752e3e"
   title = "Reach native parity across every surface"
   why = "The CLI is the product; the GUIs are views -- keep them coherent so parity stays cheap to hold. Done = a shared CommandemCore Swift module (no dual hand-maintained wire decoders), iOS brought to Mac parity (theme system + mascot + tests), and the god-view/god-package (CommandemWindowView, internal/agents) decomposed."
-  status = "later"
+  status = "now"
 
 [[campaign]]
   id = "c-baf2f153"
