@@ -16,13 +16,20 @@ final class CommandemUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["root.tabs"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["status.list"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Chat"].tap()
+        // Plain .buttons, not .tabBars.buttons: SwiftUI's adaptive TabView
+        // can render its tab items as a floating/side rail of bare Buttons
+        // inside generic containers rather than a classic UITabBar-typed
+        // element (observed on iPhone Duo's unusually-proportioned outer
+        // display, 466x678pt) -- .tabBars then matches nothing even though
+        // the labeled button genuinely exists and is tappable. Safe here
+        // because the asserts above already pin this to the tabs screen.
+        app.buttons["Chat"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["chat.project.list"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Fleet"].tap()
+        app.buttons["Fleet"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["fleet.list"].waitForExistence(timeout: 5))
 
-        app.tabBars.buttons["Review"].tap()
+        app.buttons["Review"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["review.list"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["review.sync.status"].exists)
         XCTAssertTrue(app.descendants(matching: .any)["approval.demo-approval"].exists)
