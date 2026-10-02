@@ -86,6 +86,59 @@ struct MobileChatUsage: Codable, Hashable {
     }
 }
 
+// A multi-tool-call turn otherwise stacks one DisclosureGroup per tool
+// (owner feedback: "too much bash and specific updates" on mobile). Bundles
+// 2+ CONSECUTIVE .tool details into one summary group; a lone tool call or
+// any .thinking detail stays ungrouped, preserving today's rendering for
+// the common single-call case.
+enum MobileDetailGroup: Equatable, Identifiable {
+    case single(MobileChatDetail)
+    case toolRun([MobileChatDetail])
+
+    var id: String {
+        switch self {
+        case .single(let d): return "single-\(d.id)"
+        case .toolRun(let ds): return "run-\(ds.map(\.id).joined(separator: "|"))"
+        }
+    }
+}
+
+enum MobileDetailGrouping {
+    static func group(_ details: [MobileChatDetail]) -> [MobileDetailGroup] {
+        var result: [MobileDetailGroup] = []
+        var run: [MobileChatDetail] = []
+        func flush() {
+            if run.count >= 2 { result.append(.toolRun(run)) }
+            else { result.append(contentsOf: run.map { .single($0) }) }
+            run.removeAll()
+        }
+        for detail in details {
+            if detail.kind == .tool {
+                run.append(detail)
+            } else {
+                flush()
+                result.append(.single(detail))
+            }
+        }
+        flush()
+        return result
+    }
+
+    // "Ran 8 tools: 5 Edit, 3 Bash" -- counts by title, most-frequent first,
+    // first-seen order breaks ties.
+    static func summary(for run: [MobileChatDetail]) -> String {
+        var order: [String] = []
+        var counts: [String: Int] = [:]
+        for d in run {
+            if counts[d.title] == nil { order.append(d.title) }
+            counts[d.title, default: 0] += 1
+        }
+        let parts = order.sorted { (counts[$0] ?? 0) > (counts[$1] ?? 0) }
+            .map { "\(counts[$0] ?? 0) \($0)" }
+        return "Ran \(run.count) tools: \(parts.joined(separator: ", "))"
+    }
+}
+
 struct MobileTurnAccumulator: Equatable {
     var provider: String
     var text = ""
