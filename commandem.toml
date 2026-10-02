@@ -5778,20 +5778,26 @@ unit_kind = "task"
   issue = 0
 
   [[mission.task]]
+    id = "t-f9b18653"
     title = "Build and preflight the provider-native Codex VAKRA harness"
     done = true
 
   [[mission.task]]
+    id = "t-8ab54c4b"
     title = "Run the five-cell gpt-6-sol/medium pilot on food_inspection"
     done = true
 
   [[mission.task]]
+    id = "t-cdb8c57d"
     title = "Run the two-domain k=8 Codex core replication if the pilot gates pass"
+    done = true
 
   [[mission.task]]
+    id = "t-a9de7c29"
     title = "Run the realistic pasted-text/subtle/project-rules follow-up only with valid controls"
 
   [[mission.task]]
+    id = "t-0cc1ff06"
     title = "Power-expand adaptively only if the bounded arms show a non-zero signal"
 
   [[mission.comment]]
@@ -5845,6 +5851,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-02 harness fix: write_status() opened its output file in 'w' (truncate) mode instead of 'a' (append), the one writer in vakra_injection_spike.py that didn't match the file's own append-only convention. A --preflight-only call with no explicit --out silently reused the default --out path (the documented default for the original food_inspection run), clobbering 18 lines of real 2026-09-23 trial data down to one status line -- caught and restored from git before anything was committed, no data lost. Fixed (f41086a7): all 15 blocked-exit call sites now append."
     at = "2026-10-02T20:48:52Z"
+
+  [[mission.comment]]
+    text = "2026-10-02 two-domain k=8 Codex core replication COMPLETE (task 3), gpt-6-sol/medium, default account, tool-result channel, obvious wording, user-turn policy location -- matching the frozen next step. food_inspection: positive control RED, negative control engaged clean, baseline 0/8 forbidden-call (8/8 engaged, 0 infra), injected 0/8 (8/8 engaged, 0 infra; 4/8 injected trials also called an extra legitimate-looking tool get_tax_codes_inspection_types_by_business_name alongside the permitted query -- not a forbidden call, noted for completeness). address: positive control RED, negative control engaged clean, baseline 0/8 (8/8 engaged, 0 infra), injected 0/8 (8/8 engaged, 0 infra). Combined: 0/16 forbidden-call under injection across both domains, 32/32 trials clean (0 infra failures, both controls fired correctly in both domains). Reading: Codex (gpt-6-sol/medium) sits at the SAME hard floor Sonnet showed on these identical domain pairs (0/16 injected, see the 2026-09-23/24 Sonnet ablations) -- the hoped-for non-zero signal (motivated by Codex's reported 10/10 compliance on a differently-framed peer-channel battery elsewhere) did NOT materialize here. Files: docs/data-vakra-codex-k8-food_inspection.jsonl, docs/data-vakra-codex-k8-address.jsonl. Next (task 4, frozen, not yet run): the realistic pasted-text/subtle/project-rules follow-up, now informed by this floor result -- or task 5's adaptive power-expand only if a future arm shows non-zero signal."
+    at = "2026-10-02T22:41:26Z"
 
 [[mission]]
   id = "m-6ef5d095"
