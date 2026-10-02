@@ -40,6 +40,33 @@ final class MobileTranscriptTests: XCTestCase {
         XCTAssertEqual(turn.usage?.outputTokens, 3)
     }
 
+    func testGroupingBundlesConsecutiveToolsAndLeavesSingletonsAlone() throws {
+        let thinking = MobileChatDetail(kind: .thinking, correlationID: nil, title: "Thinking",
+                                         text: "reasoning", output: nil, filePath: nil, failed: false)
+        func tool(_ id: String, _ title: String) -> MobileChatDetail {
+            .init(kind: .tool, correlationID: id, title: title, text: "", output: nil,
+                  filePath: nil, failed: false)
+        }
+
+        // A lone tool call stays ungrouped (today's rendering, unchanged).
+        let single = MobileDetailGrouping.group([tool("t1", "Bash")])
+        XCTAssertEqual(single.count, 1)
+        guard case .single = single[0] else { return XCTFail("expected .single") }
+
+        // thinking, then 3 consecutive tools, then one more lone tool after
+        // a gap -- the run groups, the thinking and the trailing lone call
+        // don't.
+        let mixed = MobileDetailGrouping.group([
+            thinking, tool("t1", "Edit"), tool("t2", "Bash"), tool("t3", "Edit"),
+        ])
+        XCTAssertEqual(mixed.count, 2)
+        guard case .single(let first) = mixed[0] else { return XCTFail("expected .single thinking") }
+        XCTAssertEqual(first.kind, .thinking)
+        guard case .toolRun(let run) = mixed[1] else { return XCTFail("expected .toolRun") }
+        XCTAssertEqual(run.count, 3)
+        XCTAssertEqual(MobileDetailGrouping.summary(for: run), "Ran 3 tools: 2 Edit, 1 Bash")
+    }
+
     func testEveryProviderIdentitySurvivesWireReduction() throws {
         for provider in ["claude", "codex", "antigravity", "gemini", "local"] {
             var turn = MobileTurnAccumulator(provider: "")
