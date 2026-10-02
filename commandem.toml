@@ -5158,6 +5158,10 @@ unit_kind = "task"
     text = "OWNER CORRECTION 2026-09-26: prior comments describing a physical Deny tap reaching the Mac as Allow are superseded. The owner tapped Allow; the observed allow was correct. There is no proven Deny regression and the updated iOS controls are preventive hardening. Remove rebuilt-app Deny regression from the closure rationale. Mission 435 remains open only for its retained physical cancellation and real run-diff checks; a future Deny check would add branch coverage, not verify a known defect."
     at = "2026-09-27T00:55:13Z"
 
+  [[mission.comment]]
+    text = "2026-10-02 added the iOS app's real app icon (eaac5d3e) -- Assets.xcassets had never been created at all, so Xcode showed the default placeholder. Reused the macOS menubar app's existing mascot art (menubar/Resources/AppIcon.icns -> extracted 1024x1024 via iconutil), wired ASSETCATALOG_COMPILER_APPICON_NAME into project.yml. Verified via a clean build (AppIcon60x60@2x.png + AppIcon76x76@2x~ipad.png in the built bundle, Info.plist CFBundleIconName=AppIcon for both idioms); not yet checked visually on a real springboard."
+    at = "2026-10-02T23:07:27Z"
+
 [[mission]]
   id = "m-c1187f84"
   title = "Cross-vendor false-completion fingerprint study (preregistered)"
