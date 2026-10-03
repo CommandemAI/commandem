@@ -8,14 +8,14 @@ current product vocabulary from regressing to the retired IA.
 
 from html.parser import HTMLParser
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
 REQUIRED = {
     "index.html", "gallery.html", "playground.html", "storefront.html",
-    "privacy.html", "security.html", "404.html", "_redirects", "_headers",
+    "privacy.html", "security.html", "docs.html", "404.html", "_redirects", "_headers",
     "sitemap.xml", "robots.txt", "manifest.webmanifest",
 }
 
@@ -24,9 +24,12 @@ class References(HTMLParser):
     def __init__(self):
         super().__init__()
         self.refs = []
+        self.ids = set()
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if values.get("id"):
+            self.ids.add(values["id"])
         for key in ("href", "src"):
             if key in values:
                 self.refs.append(values[key])
@@ -35,22 +38,43 @@ class References(HTMLParser):
                              for item in values["srcset"].split(","))
 
 
-def local_target(page: Path, ref: str):
+def local_target(page: Path, ref: str, root: Path = DIST):
     parsed = urlparse(ref)
-    if parsed.scheme or parsed.netloc or ref.startswith(("#", "mailto:")):
+    if parsed.scheme or parsed.netloc:
         return None
-    clean = parsed.path
+    clean = unquote(parsed.path)
     if not clean:
-        return None
+        return page if parsed.fragment else None
     if clean.startswith("/"):
         clean = clean[1:]
-        base = DIST
+        base = root
     else:
         base = page.parent
     target = (base / clean).resolve()
-    if clean.endswith("/"):
+    if clean.endswith("/") or clean == "":
         target /= "index.html"
     return target
+
+
+def reference_errors(root: Path):
+    errors = []
+    pages = {}
+    for page in sorted(root.glob("*.html")):
+        parser = References()
+        parser.feed(page.read_text())
+        pages[page.resolve()] = parser
+    for page, parser in pages.items():
+        for ref in parser.refs:
+            target = local_target(page, ref, root)
+            if target is None:
+                continue
+            if not target.is_relative_to(root.resolve()) or not target.exists():
+                errors.append(f"{page.name}: broken local reference {ref}")
+                continue
+            fragment = unquote(urlparse(ref).fragment)
+            if fragment and target in pages and fragment not in pages[target].ids:
+                errors.append(f"{page.name}: missing local fragment {ref}")
+    return errors
 
 
 def main():
@@ -59,13 +83,9 @@ def main():
     if missing:
         errors.append("missing build outputs: " + ", ".join(missing))
 
-    for page in sorted(DIST.glob("*.html")):
-        parser = References()
-        parser.feed(page.read_text())
-        for ref in parser.refs:
-            target = local_target(page, ref)
-            if target is not None and not target.exists():
-                errors.append(f"{page.name}: broken local reference {ref}")
+    # Both layouts are a contract: file:// preview and the published build.
+    errors.extend(reference_errors(ROOT / "gallery"))
+    errors.extend(reference_errors(DIST))
 
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
@@ -94,6 +114,20 @@ def main():
         errors.append("manifest is not aligned to the public product category")
     if 'rel="canonical"' not in homepage:
         errors.append("homepage has no canonical URL")
+    if 'href="./docs.html"' not in homepage:
+        errors.append("homepage has no local-preview-compatible Docs entry")
+    docs_path = DIST / "docs.html"
+    docs = docs_path.read_text() if docs_path.is_file() else ""
+    for phrase in ('aria-label="Primary navigation"', 'aria-current="page"',
+                   'name="commandem-docs-reviewed"', 'name="commandem-docs-source"',
+                   'href="#main"', 'id="main"'):
+        if phrase not in docs:
+            errors.append(f"Docs missing navigation/freshness contract: {phrase}")
+    for category in ("start", "configure", "work", "collaborate", "connect", "recover", "reference"):
+        if f'href="#{category}"' not in docs or f'id="{category}"' not in docs:
+            errors.append(f"Docs missing task category: {category}")
+    if docs_path.is_file() and docs != (ROOT / "gallery" / "docs.html").read_text():
+        errors.append("Docs source and offline build differ")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
     directives = "\n".join(line for line in redirects.splitlines()
                            if line.strip() and not line.lstrip().startswith("#"))

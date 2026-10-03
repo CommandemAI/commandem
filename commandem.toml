@@ -11111,7 +11111,7 @@ unit_kind = "task"
   id = "m-5d574c56"
   design = "docs/design-637-website-documentation-guides.md"
   title = "Website documentation and guides: a searchable, version-aware product handbook"
-  status = "next"
+  status = "now"
   note = "Owner requested a documentation/guides section before release. Build task-oriented guidance grounded in verified product contracts; no blog dependency or public deployment without separate approval."
   issue = 0
   estimate = "M"
@@ -11119,10 +11119,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-4a9ba130"
     title = "Audit website content and freeze task-oriented documentation navigation with capability/version evidence"
+    done = true
 
   [[mission.task]]
     id = "t-dc985e6e"
     title = "Build Docs landing, categories, breadcrumbs and stable local-preview-compatible guide URLs"
+    done = true
 
   [[mission.task]]
     id = "t-cbbc2f3f"
@@ -11139,4 +11141,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner requested release-oriented website documentation. Draft specifies task-oriented guides, shipped-capability/version evidence, static search, local-preview and accessibility gates, and separate publication approval. Blog remains deferred."
     at = "2026-10-03T07:24:45Z"
+
+  [[mission.comment]]
+    text = "Foundation verified locally: actual 7-page site had no Docs; added an eighth self-contained page with seven task categories, breadcrumbs, skip destination, source/date limits and visible Docs links. Corrected the missing Product fragment and added five source/output link-checker fixtures to make site-verify. Chrome initially measured Marketplace 447px and Playground 696px overflow on narrow screens; navigation wrap fixes passed 12 viewport cases, with real CLI examples in isolated HOME. Full Go/e2e passed. Full guide procedures, search/freshness gate and human task finding remain open. No install, experiment control or public deployment. Evidence: docs/design-637-website-documentation-guides.md."
+    at = "2026-10-03T09:47:23Z"
 # <<< commandem roadmap <<<

@@ -4,7 +4,7 @@ mission_id: m-5d574c56
 
 # Website documentation and guides
 
-Status: draft. Owner requested this Mission on 2026-10-03; publication is
+Status: foundation verified locally. Owner requested this Mission on 2026-10-03; publication is
 a separate decision. This is not the deferred blog or editorial calendar.
 
 ## Causal chain
@@ -16,8 +16,8 @@ Mechanism: implementation evidence is organized for contributors rather than
 someone trying to configure a project, recover a session, or resolve a sync.
 Change: create a task-oriented, searchable, version-aware handbook with explicit
 capability limits and verified examples. Confidence: the need is owner-stated;
-task-finding usability and the current website content inventory remain to be
-measured, not assumed.
+task-finding usability remains unmeasured. The inventory and responsive defects
+below are observed, not inferred from older architecture prose.
 
 ## Information architecture
 
@@ -62,3 +62,85 @@ No blog launch, undocumented SaaS promises, automatic public deployment,
 provider-consent claims, account credentials or new training requirements.
 Developer architecture remains in the repository rather than duplicated as a
 second competing source of truth. Guides link to verified reference material.
+
+## First slice: navigation and evidence, 2026-10-03
+
+### Observed inventory and mechanism
+
+The actual `scripts/build-gallery.py` baseline produced seven pages: index,
+recipe gallery, storefront, playground, privacy, security and 404. There was
+no Docs page or primary Docs entry. The older recipe-gallery document's
+two-page inventory and playground-removal statement did not describe the
+current builder; that historical note is retained with an explicit supersession.
+The build already uses self-contained HTML and local assets, so this slice
+does not introduce a documentation framework, remote search or dependency.
+
+The Marketplace Product link targeted `index.html#showcase`, but the homepage
+uses `#product`. The previous checker validated file existence, not fragments.
+It now checks static fragment destinations in both source and built layouts,
+with five hermetic fixtures, and is run by `make site-verify`. Extensionless
+links still fail the local-file contract; no hosting-specific fallback was added.
+
+The initial browser assertions measured horizontal overflow of 447 pixels on
+Marketplace and 696 pixels on Playground at both 390- and 320-pixel viewports.
+The navigation rows were wider than the viewport. Responsive wrapping and
+hiding the non-interactive GitHub-soon badge removed those measured failures;
+Docs remains visible and focusable. Homepage and Docs passed those same
+assertions before the fix. No unrelated page structure was rewritten.
+
+### Frozen navigation and scope
+
+`gallery/docs.html` and built `dist/docs.html` use the seven categories above,
+with stable `docs.html#start`, `#configure`, `#work`, `#collaborate`, `#connect`,
+`#recover` and `#reference` destinations. The page has a Home breadcrumb,
+focusable skip destination, current-page navigation and visible review date
+and source commit. Metadata references `f9c5b7da`, the recovery implementation
+actually reviewed, rather than claiming that all installed builds include it.
+
+The short primers explicitly distinguish local save from external delivery,
+agent completion from verified outcome, native resume from cross-provider
+handoff, and deterministic Matrix retrieval from a trained GNN. Full
+installation, account, Saved Views, notification, collaboration and transition
+procedures remain Task 3. The metadata is not a static search implementation
+or the release-checklist freshness gate; Task 4 remains open.
+
+### Verification and confidence
+
+- `make site-verify`: eight built pages, five checker fixtures, source and built
+  local links/fragments intact. Source and built Docs bytes are identical.
+- `TestSiteDocsCLIExamples`: nine real CLI cases in an empty test HOME passed.
+  Dependency preflight was checked via help only: no provider auth probe or
+  model turn was launched. This proves spellings and safe empty-state wiring,
+  not provider readiness on a physical installation.
+- Opt-in `TestSiteDocsBrowser`: twelve Chrome renders passed across Docs, Home,
+  Marketplace and Playground at 1280, 390 and 320 pixels. No captured JS errors,
+  no document-width overflow, and the Docs entry stayed visible and focusable.
+- Two additional desktop Chrome screenshots opened source and built Docs via `file://`.
+  Desktop and narrow Docs plus corrected narrow navigation pixels were inspected.
+  Evidence remains local; it is not published or represented as a public release.
+- A first attempt at narrow `file://` capture through the older command-line
+  screenshot helper produced clipped images: the layout did not match the
+  requested capture width. A minimum browser window width is a suspected cause,
+  not diagnosed here. Those images were rejected, not
+  accepted as mobile evidence. The direct-file checks use 1280 pixels; mobile
+  evidence uses the verifier's actual DevTools viewport metrics above.
+- Reusing a non-empty offline PNG path also exposed the older helper's early
+  poll: it can accept the existing image before Chrome writes a new one. The
+  test now allocates a fresh empty destination for every capture and checks
+  decoded PNG dimensions. It does not weaken verification or patch the shared
+  capture implementation based on an unmeasured browser-layout hypothesis.
+- Focus assertions prove DOM focusability and a real skip-link destination.
+  They do not certify full keyboard sequencing, screen-reader behavior or human
+  task finding. Task 5 remains open for that broader acceptance and final guides.
+
+Reproduce after building the local site:
+
+```sh
+make site-verify
+COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSiteDocs'
+```
+
+An optional `COMMANDEM_SITE_DOCS_EVIDENCE_DIR` retains the generated PNGs in a
+dedicated local directory. Normal Go runs skip Chrome unless explicitly opted
+in; the command-example test always runs. No app/CLI installation, experiment
+control, account switching or website deployment is part of this slice.

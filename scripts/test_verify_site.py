@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Hermetic fixtures for the existing site's local-preview link contract."""
+import importlib.util
+from pathlib import Path
+import tempfile
+import unittest
+
+spec = importlib.util.spec_from_file_location("verify_site", Path(__file__).with_name("verify-site.py"))
+verify_site = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(verify_site)
+
+
+class SiteReferencesTests(unittest.TestCase):
+    def test_same_and_cross_page_fragments_are_checked(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "index.html").write_text('<a href="./docs.html#start">Docs</a><a href="#home">Home</a><h1 id="home">Home</h1>')
+            (root / "docs.html").write_text('<h1 id="start">Start</h1><a href="./index.html#home">Home</a>')
+            self.assertEqual(verify_site.reference_errors(root), [])
+            (root / "docs.html").write_text('<h1 id="different">Start</h1>')
+            self.assertEqual(verify_site.reference_errors(root), ['index.html: missing local fragment ./docs.html#start'])
+
+    def test_missing_files_and_local_fragments_fail(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "index.html").write_text('<a href="missing.html">Missing</a><a href="#missing">Missing section</a>')
+            errors = verify_site.reference_errors(root)
+            self.assertIn('index.html: broken local reference missing.html', errors)
+            self.assertIn('index.html: missing local fragment #missing', errors)
+
+    def test_root_home_and_encoded_fragment_resolve(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "index.html").write_text('<h1 id="hello-world">Home</h1><a href="/?view=docs#hello%2Dworld">Home</a>')
+            self.assertEqual(verify_site.reference_errors(root), [])
+
+    def test_extensionless_paths_do_not_get_an_invented_file_fallback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "docs.html").write_text('<h1>Docs</h1>')
+            (root / "index.html").write_text('<a href="./docs">Docs</a>')
+            self.assertEqual(verify_site.reference_errors(root), ['index.html: broken local reference ./docs'])
+
+    def test_remote_refs_do_not_contact_the_network(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            (root / "index.html").write_text('<a href="https://example.invalid/#unknown">Remote</a><a href="mailto:help@example.invalid">Mail</a>')
+            self.assertEqual(verify_site.reference_errors(root), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
