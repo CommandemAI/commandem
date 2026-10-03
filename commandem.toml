@@ -9621,6 +9621,10 @@ unit_kind = "task"
     text = "2026-10-03 accelerated batch verification: delivered-manifest feedback fix landed 1289f74f; final uncached go test -count=1 ./... passes all 131 tested packages including e2e (40.376s), with focused bridgefeedback/transitionplan/contextmanifest race checks, vet, native build and Linux compile. Initial integrated failure in the separately recorded permission-socket TempDir cleanup passed 5/5 isolated before the final green run; it is not declared fixed. Tasks 6-8 and learned/live Matrix evidence remain open. No production labels, model activation, installs or experimental roots changed."
     at = "2026-10-03T20:53:32Z"
 
+  [[mission.comment]]
+    text = "Ephemeral delivery RED reproduced: four legitimate reviewed Incognito/Strict bridges persisted readable context manifests. Added writer-entry guard requiring standard privacy AND explicit durable retention before resolving support path or creating any directory/lock/artifact. Pure in-memory SealBridgeDelivery remains available; standard durable mode retains readable 0600 evidence. Focused transitionplan tests, vet and diff checks pass; full integrated gate pending. Task 7 remains partial: no live provider-pair/Cardem/relaunch/latency certificate, no study or installed runtime changes."
+    at = "2026-10-03T22:58:28Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"

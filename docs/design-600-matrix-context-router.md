@@ -300,6 +300,40 @@ promotion, concurrent idempotence, delayed provider-session joining, and
 stop/restart after bytes cross. Confidence remains bounded by those focused
 tests until a live provider run records the resulting manifest.
 
+### Private bridge persistence gate (Task 7 partial, 2026-10-03)
+
+Trigger: release review of the continuity/privacy gates found that suppressing
+Incognito/Strict interaction-journal rows did not gate delivered manifests.
+Evidence: legitimate explicit Matrix-bridge requests resolved to a supported
+Claude ephemeral destination, rendered after matching privacy preflights, and
+pure-sealed successfully. Before the correction, all four isolated fixtures
+(Incognito/Strict with missing/existing support roots) then returned successful
+durable manifest IDs; reading those manifests back confirmed on-disk private
+context, not merely a misleading success receipt. The standard-mode green
+control persisted correctly.
+
+Mechanism: explicit bridge policy does not become automatic Start clean, while
+the durable writer never inspected the plan's privacy mode or delivery retention
+before creating its manifest directory, lock, and manifest. Change: the writer
+now requires both standard privacy and explicitly durable retention before any
+filesystem access. Private, contradictory, missing, and unknown declarations
+fail closed with a fixed-content error and no success identity. Pure sealing is
+unchanged and can still provide in-memory request-boundary evidence without
+persisting it.
+
+Verification scope: the exact private regressions go RED before the guard and
+GREEN after it; missing support roots stay missing, existing empty roots contain
+no manifest directory, lock or artifact, pure sealing creates nothing, and the
+standard delivery remains readable at mode 0600. Additional controls prevent
+changing only one declaration from permitting persistence. These are isolated
+resolver/render/writer fixtures, not live provider retention certification.
+
+Confidence: high for this durable-write boundary. The public CLI already maps
+writer refusal to `delivery_not_proven`; this slice does not add an ephemeral
+receipt store, change chat delivery, certify provider-pair transport or app
+relaunch, collect human labels, activate a scorer/GNN, or run Cardem. Task 7
+remains open for those independent latency, continuity and live gates.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may
