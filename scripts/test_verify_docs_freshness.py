@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+"""Hermetic fail-closed freshness fixtures. No provider calls or installs."""
+from datetime import date, timedelta
+from hashlib import sha256
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import verify_docs_freshness as checker
+
+
+class FreshnessTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.root = Path(self.folder.name)
+        self.today = date(2026, 10, 3)
+        for path in checker.REVIEW_FILES:
+            file = self.root / path
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("fixture contract\n")
+        (self.root / "gallery/docs.html").write_text(
+            '<meta name="commandem-docs-reviewed" content="2026-10-03">'
+            '<meta name="commandem-docs-source" content="12345678">'
+            '<meta name="commandem-docs-release" content="pre-release">')
+        self.manifest = {"schema": 1, "reviewed": "2026-10-03", "source": "12345678", "release": "pre-release",
+                         "sha256": {p: sha256((self.root / p).read_bytes()).hexdigest() for p in checker.REVIEW_FILES}}
+        self.save()
+
+    def save(self):
+        (self.root / "gallery/docs-review.json").write_text(json.dumps(self.manifest))
+
+    def errors(self, today=None):
+        return checker.freshness_errors(self.root, today or self.today)[0]
+
+    def test_fresh_and_boundary(self):
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(self.errors(self.today + timedelta(days=30)), [])
+        self.assertTrue(self.errors(self.today + timedelta(days=31)))
+        self.assertTrue(self.errors(self.today - timedelta(days=1)))
+
+    def test_each_contract_and_content_change_requires_review(self):
+        for path in checker.REVIEW_FILES:
+            with self.subTest(path=path):
+                file = self.root / path
+                original = file.read_bytes()
+                file.write_bytes(original + b"changed")
+                self.assertIn("reviewed file changed: " + path, self.errors())
+                file.write_bytes(original)
+
+    def test_missing_and_extra_coverage_refused(self):
+        self.manifest["sha256"].pop(checker.CONTRACTS[0])
+        self.save()
+        self.assertTrue(self.errors())
+        self.manifest["sha256"]["../other"] = "a" * 64
+        self.save()
+        self.assertTrue(self.errors())
+
+    def test_invalid_schema_date_hash_and_source_refused(self):
+        for field, bad in (("schema", True), ("schema", 2), ("reviewed", "yesterday"),
+                           ("source", "--help"), ("release", ""), ("sha256", [])):
+            with self.subTest(field=field, bad=bad):
+                old = self.manifest[field]
+                self.manifest[field] = bad
+                self.save()
+                self.assertTrue(self.errors())
+                self.manifest[field] = old
+        self.manifest["sha256"][checker.CONTRACTS[0]] = "a"
+        self.save()
+        self.assertTrue(self.errors())
+
+    def test_missing_corrupt_and_duplicate_evidence_refused(self):
+        file = self.root / "gallery/docs-review.json"
+        for raw in ('{', '[]', '{"schema":1,"schema":1}'):
+            file.write_text(raw)
+            self.assertTrue(self.errors())
+        file.unlink()
+        self.assertTrue(self.errors())
+
+    def test_metadata_disagreement_and_duplicate_refused(self):
+        file = self.root / "gallery/docs.html"
+        file.write_text(file.read_text().replace("12345678", "87654321"))
+        self.assertIn("handbook metadata differs from review manifest: source", self.errors())
+        file.write_text(file.read_text() + '<meta name="commandem-docs-source" content="87654321">')
+        self.assertIn("duplicate handbook review metadata", self.errors())
+
+    def test_source_contract_disagreement_is_not_auto_accepted(self):
+        with patch.object(checker.subprocess, "run") as run:
+            run.return_value.stdout = b"unreviewed source"
+            self.assertEqual(len(checker.source_errors(self.root, self.manifest)), len(checker.CONTRACTS))
+            run.side_effect = checker.subprocess.CalledProcessError(1, ["git"])
+            self.assertTrue(checker.source_errors(self.root, self.manifest))
+
+
+if __name__ == "__main__":
+    unittest.main()
