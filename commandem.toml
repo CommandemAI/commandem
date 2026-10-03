@@ -10270,6 +10270,10 @@ unit_kind = "task"
     text = "Final recovery evidence before commit: full Go/e2e, collabsync race and vet passed; actual CLI recovered the same reviewed failed operation with exactly one artifact and preserved identity. Ten focused Swift tests passed; 00j entry and 00l review/error pixels inspected legible and unclipped. Negative fixture corrections and initial design-front-matter failure are recorded in the design. Required full Swift test/snapshot commit gate still pending. 609 remains now for other-provider/device certification; installation is deliberately deferred."
     at = "2026-10-03T09:25:29Z"
 
+  [[mission.comment]]
+    text = "Landed f9c5b7da: relaunch-safe reviewed Local Markdown delivery recovery, preserving original outbox/review/idempotency and exact shared-runtime completion. Required full Swift test/snapshot commit gate passed; full Go/e2e, race and vet passed; 10 focused Swift tests and 00j/00l review pixels verified. No installation; installed CLI SHA-256 is unchanged and experiment runner remains live. Mission stays now for remaining provider/device acceptance."
+    at = "2026-10-03T09:31:16Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
