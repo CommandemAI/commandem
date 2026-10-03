@@ -126,6 +126,12 @@ func Discover(ctx context.Context, runner Runner, repository, account, profile s
 		return Discovery{}, errors.New("GitHub CLI authentication identity is unavailable")
 	}
 	report.AuthenticatedLogin = strings.TrimSpace(string(identityRaw))
+	if bound, ok := runner.(interface{ verifiedGitHubLogin() string }); ok {
+		if !strings.EqualFold(report.AuthenticatedLogin, bound.verifiedGitHubLogin()) {
+			return Discovery{}, errors.New("GitHub discovery identity does not match the selected stored account")
+		}
+		report.AuthenticationSource = "gh_cli_stored_account"
+	}
 
 	projectRaw, projectErr := runner.Run(ctx, "api", "graphql", "-F", "owner="+owner, "-F", "name="+name, "-f", "query="+projectQuery)
 	if projectErr != nil {
