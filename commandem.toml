@@ -10563,22 +10563,29 @@ unit_kind = "task"
   depends_on = ["Commandem@m-fdfba2a1"]
 
   [[mission.task]]
+    id = "t-bb7f037d"
     title = "Inventory the shipped Mission-to-Issue behavior and migrate issue IDs, sync hashes, timestamps, task markers, private-repository auth, and app-wins history without duplicate issues or lost state."
     done = true
 
   [[mission.task]]
+    id = "t-29a5afa8"
     title = "Implement GitHub capability discovery and explicit Campaign mapping to Milestones and/or Projects; never imply Projects support when only Issues/Milestones are configured."
+    done = true
 
   [[mission.task]]
+    id = "t-1add9d15"
     title = "Route Mission fields, tasks, dependencies, dates, designs, and remote links through the common projection preview while preserving the existing issue/checklist fast path."
 
   [[mission.task]]
+    id = "t-114aef2b"
     title = "Compose GitHub issue/discussion comments and attachments through the Notes & Comments capability rather than duplicating conversation synchronization."
 
   [[mission.task]]
+    id = "t-915fbc65"
     title = "Add webhook or bounded polling reconciliation, field-level conflicts, deletion/closure semantics, fork/private-repo handling, and account/Profile-scoped health."
 
   [[mission.task]]
+    id = "t-5abfc2fc"
     title = "Pass migration, conformance, private-repository, concurrent-edit, revoked-auth, rate-limit, and opt-in live round-trip gates before retiring the bespoke sync path."
 
   [[mission.comment]]
@@ -10632,6 +10639,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-03 atomic Campaign discovery slice. Three regression tests reproduced malformed trailing Project rows leaking selectable destinations, GraphQL errors with partial data being accepted as supported, and partial Milestone rows retained after decode failure. Change: validate whole pages before publishing; require selected metadata/pagination, reject GraphQL errors/null/duplicates/oversized pages, preserve independently valid Milestone fallback, and canonicalize identity order for stable mapping digests. Fixed-code focused tests and actual-CLI fake-gh test pass without provider mutations or operations-state creation; fixed reason codes exclude provider error bodies. Full final go test ./... including e2e, githubadapter race, full vet and native/Linux builds passed. Write permissions/runner activation, field conflict UI and live private-repo certification remain open. Installed CLI/helper/app unchanged to protect experiment."
     at = "2026-10-03T07:02:39Z"
+
+  [[mission.comment]]
+    text = "Explicit Campaign selection now prepares the existing shared save-binding contract via --prepare-github-campaign, using exact discovered Milestone number or globally scoped Projects v2 node, durable current local Campaign, account/Profile and evidence revision. No new state store or transport. Replay-save keeps one binding/no outbox; outbound projection is refused because setup is import-only with zero advertised mutations. Incognito, stale snapshot, missing/ambiguous Campaign, retargeting and foreign credential Profile fail closed. Credential values/references are refused for this metadata-only step. Real isolated CLI round trip and focused tests pass; final full Go/race/vet/build gate in progress. 617 remains now; active reconciliation, remote-write evidence/concurrency policy and private live certification remain open. Installed binary and experiment untouched."
+    at = "2026-10-03T08:23:14Z"
+
+  [[mission.comment]]
+    text = "Task 2 complete for capability discovery and explicit Campaign selection: --prepare-github-campaign converts exact supported Milestone/Projects evidence into an inspectable common --save-binding request, checks a unique durable Campaign in the exact registered project and preserves the account/Profile plus repository-scoped/global remote identity. Shared save/replay persists one import-only binding with no outbox. Full Go/e2e, githubadapter race, full vet and native build passed. Same-title Project/Milestone confusion, unavailable Projects, stale snapshot, missing/duplicate Campaign, wrong target, foreign credential Profile, credential-value/reference input and Incognito refusal are pinned. Read selection is not active sync or signed/current permission evidence; Tasks 3-6 still own write/field/concurrency/live certification. See docs/design-617-campaign-binding-workflow.md. No CLI/app install and no GitHub/provider write."
+    at = "2026-10-03T08:25:50Z"
 
 [[mission]]
   id = "m-afb52f79"

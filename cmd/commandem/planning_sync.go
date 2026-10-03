@@ -10,21 +10,24 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
+	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
+	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
 
 const planningSyncInputLimit = 2 << 20
 
 type planningSyncResponse struct {
-	SchemaVersion int                             `json:"schema_version"`
-	Action        planningsync.SurfaceAction      `json:"action"`
-	PlanningSync  *planningsync.SurfaceSnapshot   `json:"planning_sync,omitempty"`
-	Preview       *planningsync.Preview           `json:"preview,omitempty"`
-	Operation     *planningsync.OperationDraft    `json:"operation,omitempty"`
-	Binding       *collabsync.CapabilityBinding   `json:"binding,omitempty"`
-	Review        *collabsync.CapabilityReview    `json:"review,omitempty"`
-	Queued        *collabsync.CapabilityOperation `json:"queued,omitempty"`
-	Created       *bool                           `json:"created,omitempty"`
+	SchemaVersion   int                              `json:"schema_version"`
+	Action          planningsync.SurfaceAction       `json:"action"`
+	PlanningSync    *planningsync.SurfaceSnapshot    `json:"planning_sync,omitempty"`
+	Preview         *planningsync.Preview            `json:"preview,omitempty"`
+	Operation       *planningsync.OperationDraft     `json:"operation,omitempty"`
+	Binding         *collabsync.CapabilityBinding    `json:"binding,omitempty"`
+	Review          *collabsync.CapabilityReview     `json:"review,omitempty"`
+	Queued          *collabsync.CapabilityOperation  `json:"queued,omitempty"`
+	Created         *bool                            `json:"created,omitempty"`
+	CampaignBinding *planningsync.SaveBindingRequest `json:"campaign_binding,omitempty"`
 }
 
 func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
@@ -43,9 +46,10 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	connectionAccount, _ := cmd.Flags().GetString("connection-account")
 	connectionProfile, _ := cmd.Flags().GetString("connection-profile")
 	credentialRef, _ := cmd.Flags().GetString("credential-ref")
+	campaignPath, _ := cmd.Flags().GetString("prepare-github-campaign")
 
 	modes := 0
-	for _, value := range []string{previewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub} {
+	for _, value := range []string{previewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -83,6 +87,42 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}
 	switch {
+	case campaignPath != "":
+		var request githubadapter.CampaignBindingRequest
+		if err := decodePlanningSyncInput(campaignPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: prepare Campaign binding:", err)
+			return 1
+		}
+		project, code := resolveProject(request.LocalProject)
+		if code != 0 {
+			return code
+		}
+		if project.Name != request.LocalProject {
+			fmt.Fprintln(os.Stderr, "commandem: Campaign binding requires the exact registered project identity")
+			return 1
+		}
+		manifest, err := registry.LoadManifest(project.WorkingDir)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: read Campaign identity:", err)
+			return 1
+		}
+		found := 0
+		for _, campaign := range manifest.Campaigns {
+			if campaign.Id == request.Mapping.CampaignID {
+				found++
+			}
+		}
+		if found != 1 {
+			fmt.Fprintln(os.Stderr, "commandem: Campaign identity is absent or ambiguous in the registered project; no binding prepared")
+			return 1
+		}
+		prepared, err := githubadapter.PrepareCampaignBinding(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: prepare Campaign binding:", err)
+			return 1
+		}
+		response.Action = planningsync.SurfacePreview
+		response.CampaignBinding = &prepared
 	case previewPath != "":
 		var request planningsync.PreviewRequest
 		if err := decodePlanningSyncInput(previewPath, &request); err != nil {
@@ -249,6 +289,10 @@ func printPlanningSyncResponse(response planningSyncResponse) {
 			fmt.Print(" (blocked)")
 		}
 		fmt.Println()
+	case response.CampaignBinding != nil:
+		binding := response.CampaignBinding.Setup.Binding
+		fmt.Printf("Campaign binding prepared: %s -> %s %s in %s.\n", binding.RemoteObject.Source.ID, binding.RemoteObject.RemoteKind, binding.RemoteObject.RemoteID, binding.RemoteContainer)
+		fmt.Println("Import-only metadata. No state was saved, no provider call was made and no synchronization worker was activated. Use --json to inspect the exact shared --save-binding request; write permissions remain unproven.")
 	case response.Operation != nil:
 		fmt.Printf("Planning %s preflight prepared for binding %s. No provider request was made.\n", response.Operation.Action, response.Operation.BindingID)
 	case response.Binding != nil:

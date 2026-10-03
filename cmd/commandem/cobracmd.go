@@ -289,6 +289,7 @@ func subcommands() []*cobra.Command {
 				fs.String("prepare-apply", "", "With planning: verify approval and prepare apply (`-` reads stdin); no provider I/O.")
 				fs.String("prepare-pull", "", "With planning: validate and prepare pull (`-` reads stdin); no provider I/O.")
 				fs.String("save-binding", "", "With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin).")
+				fs.String("prepare-github-campaign", "", "With planning: prepare an import-only Campaign binding from exact GitHub discovery and a durable local Campaign (`-` reads stdin); no write or provider call.")
 				fs.String("save-review", "", "With planning: persist an exact approved outbound review (`-` reads stdin).")
 				fs.String("enqueue-review", "", "With planning: atomically consume a durable review into the shared outbox (`-` reads stdin).")
 				fs.String("preview-local-markdown", "", "With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin).")

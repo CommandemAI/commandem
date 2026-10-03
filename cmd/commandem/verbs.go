@@ -1909,6 +1909,10 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 // follow the target (stdlib flag quirk): commandem sync notion --dry-run
 func cmdSync(cmd *cobra.Command, args []string) int {
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
+	if cmd.Flags().Changed("prepare-github-campaign") && (len(args) == 0 || args[0] != "planning") {
+		fmt.Fprintln(os.Stderr, "commandem: --prepare-github-campaign is only used with sync planning")
+		return 2
+	}
 	for _, name := range []string{"preview-note-resolution", "apply-note-resolution"} {
 		if cmd.Flags().Changed(name) && (len(args) == 0 || args[0] != "collaboration") {
 			fmt.Fprintf(os.Stderr, "commandem: --%s is only used with sync collaboration\n", name)
