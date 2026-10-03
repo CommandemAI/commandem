@@ -1,0 +1,54 @@
+---
+mission_id: m-5d574c56
+---
+
+# Website handbook release check
+
+Run this before any approved website publication or product release. This is
+not publication authorization. Keep the deferred blog separate.
+
+1. Run `make site-verify` in the repository. It builds locally, checks links
+   and fragments in both layouts, and verifies handbook freshness. It does
+   not install the app or CLI, contact a provider, or deploy the site.
+2. If the freshness gate fails, review the changed source contracts and the
+   handbook's actual examples. A matching hash is not a correctness proof.
+   Rewrite affected copy, verify examples, then deliberately update the review
+   date, source commit, release label and SHA-256 evidence in
+   `gallery/docs-review.json`. Keep the three corresponding metadata values in
+   `gallery/docs.html` consistent. Never automatically restamp to pass a build.
+3. The reviewed source must be an ancestor of the checkout and contain the
+   four pinned account, roles, transition and retry contracts. The manifest
+   also pins the entire handbook, including its search. A changed pinned file,
+   missing/ambiguous evidence or review older than 30 days fails closed.
+   Expand `CONTRACTS` in `scripts/verify_docs_freshness.py` when new procedures
+   depend on other implementation files. This coverage is a floor, not a claim
+   that every product behavior is captured by those four files.
+4. Run the real CLI/example and Chrome checks after building:
+
+   ```sh
+   COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSiteDocs'
+   ```
+
+   Inspect desktop and narrow screenshots, including result and error states.
+   Search indexes seven page sections with at most 80 query characters and
+   eight words. It never sends or persists a query; the whole handbook remains
+   readable without JavaScript or if index initialization fails.
+5. Open `gallery/docs.html` and `dist/docs.html` directly for offline preview.
+   Keep `.html` navigation; do not require hosting-specific suffix guessing.
+   Check actual keyboard navigation, screen-reader output and human task finding
+   separately. Scripted DOM focusability does not certify those outcomes.
+6. Compare the release label and examples against the artifact being released.
+   `pre-release` and a reviewed source SHA are not an installed app version or
+   a public download promise. Planned guides must remain explicitly planned.
+7. Record verification evidence on Mission 637. Request separate publication
+   approval before deploying, publishing private source, or changing visibility.
+
+## Why this gate exists
+
+Trigger: the owner asked for usable, current website guides. Evidence: the
+first slice had only primers and review metadata; nothing detected a changed
+contract or stale review. Mechanism: date labels alone survive implementation
+changes. Change: bounded offline search derives from visible text, while the
+release check binds that text and named source contracts to explicit review
+evidence. Confidence: hashes and fixtures detect specified drift, not semantic
+truth, screen-reader usability, installed-version parity or training consent.

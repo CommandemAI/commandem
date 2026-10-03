@@ -6,6 +6,7 @@
 <meta name="description" content="Commandem documentation: configure accounts, plan agent work, inspect evidence, collaborate locally, and recover safely." />
 <meta name="commandem-docs-reviewed" content="2026-10-03" />
 <meta name="commandem-docs-source" content="f9c5b7da" />
+<meta name="commandem-docs-release" content="pre-release" />
 <link rel="canonical" href="https://commandem.app/docs" />
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
 <title>Docs and guides · Commandem</title>
@@ -15,6 +16,7 @@
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 var(--sans)}a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}a:focus-visible{outline:2px solid var(--accent);outline-offset:4px;border-radius:4px}.wrap{width:min(1040px,100%);margin:auto;padding:0 22px}nav{border-bottom:1px solid var(--border)}nav .wrap{min-height:64px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}.brand{display:flex;align-items:center;gap:9px;font-size:18px;font-weight:850;color:var(--fg);white-space:nowrap}.brand img{width:25px;height:25px}.em{color:var(--accent)}.spacer{flex:1}.navlink{font-size:14px;font-weight:650;color:var(--muted)}.navlink[aria-current]{color:var(--fg)}.skip{position:absolute;top:-100px;left:16px;background:var(--card);padding:10px;z-index:10}.skip:focus{top:8px}.breadcrumb{font-size:13px;color:var(--muted);margin:24px 0 0}.eyebrow{color:var(--accent);font-size:12px;letter-spacing:.07em;text-transform:uppercase;font-weight:800}header{padding:28px 0 20px}h1,h2,h3{letter-spacing:-.025em;line-height:1.2}h1{font-size:clamp(34px,5vw,48px);max-width:18ch;margin:12px 0 18px}.lead{font-size:19px;color:var(--muted);max-width:64ch}.notice{background:var(--chip);padding:15px 18px;border-radius:12px;font-size:14px;max-width:78ch}.topics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0 42px}.topic{display:block;border:1px solid var(--border);background:var(--card);border-radius:14px;padding:19px;color:var(--fg)}.topic:hover{border-color:var(--accent);text-decoration:none}.topic h3{font-size:19px;color:var(--accent);margin:0 0 8px}.topic p{font-size:14px;color:var(--muted);margin:0}.guide{border-top:1px solid var(--border);padding:27px 0;scroll-margin-top:20px}.guide h2{font-size:25px;margin:0 0 12px}.guide p,.guide ul{max-width:76ch}.guide li{margin-bottom:7px}.limit{color:var(--muted);font-size:14px}pre{background:var(--card);border:1px solid var(--border);border-radius:10px;padding:15px;overflow:auto;max-width:76ch;white-space:pre-wrap;overflow-wrap:anywhere}code{font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}.guide p code{background:var(--chip);padding:2px 5px;border-radius:4px}footer{border-top:1px solid var(--border);margin-top:24px;padding:25px 0 42px;font-size:13px;color:var(--muted)}footer .wrap{display:flex;gap:20px;flex-wrap:wrap}
 @media(max-width:760px){.topics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.wrap{padding:0 16px}.topics{grid-template-columns:1fr}.mobile-hide{display:none}nav .wrap{gap:13px}.lead{font-size:17px}}
+.search{margin:20px 0 30px;max-width:76ch}.search label{display:block;font-weight:700;margin-bottom:8px}.search-row{display:flex;gap:10px}.search input{min-width:0;flex:1;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;padding:12px;font:inherit}.search button{background:var(--card);color:var(--accent);border:1px solid var(--border);border-radius:8px;padding:10px 14px;font:inherit;cursor:pointer}.search :focus-visible{outline:2px solid var(--accent);outline-offset:3px}.search-status{color:var(--muted);font-size:14px}.search-results{list-style:none;padding:0}.search-results li{border-top:1px solid var(--border);padding:10px 0}.search-results a{font-weight:650}.search-results p{font-size:14px;color:var(--muted);margin:4px 0}.search[hidden]{display:none}
 </style>
 </head>
 <body>
@@ -23,6 +25,12 @@
 <main class="wrap" id="main" tabindex="-1">
 <p class="breadcrumb"><a href="./index.html">Home</a> / Docs</p>
 <header><p class="eyebrow">The orchestration handbook</p><h1>Make the next step clear.</h1><p class="lead">Configure the right account, plan bounded work, inspect what happened, and recover without losing the evidence.</p><p class="notice">Early handbook · source reviewed <time datetime="2026-10-03">October 3, 2026</time> at <code>f9c5b7da</code>. Commandem remains pre-release. These primers are not a complete setup guide; your installed build may lag the reviewed source.</p></header>
+<section class="search" id="docs-search" aria-label="Search documentation" hidden>
+<form role="search"><label for="docs-query">Find a topic</label><div class="search-row"><input id="docs-query" type="search" maxlength="80" autocomplete="off" aria-describedby="docs-search-status" placeholder="Accounts, notifications, recovery…" /><button type="reset">Clear</button></div></form>
+<p class="search-status" id="docs-search-status" role="status" aria-live="polite">Type to search these seven primers. Search stays on this page.</p>
+<ul class="search-results" id="docs-search-results" aria-label="Search results"></ul>
+</section>
+<noscript><p class="notice">Search needs JavaScript. All topics and handbook text remain available below.</p></noscript>
 <section aria-labelledby="topics-title"><h2 id="topics-title">What are you trying to do?</h2><div class="topics">
 <a class="topic" href="#start"><h3>Start</h3><p>Check your build and prerequisites before the first project or conversation.</p></a>
 <a class="topic" href="#configure"><h3>Configure</h3><p>Separate Profiles, provider accounts, Loadouts and project-specific Saved Views.</p></a>
@@ -42,8 +50,65 @@ commandem queue --receipts --json</code></pre><p class="limit">A run process fin
 <section class="guide" id="collaborate"><h2>Choose the kind of conversation</h2><ul><li><strong>Private Note:</strong> personal scratchpad; not a project comment.</li><li><strong>Local Comment:</strong> discussion attached to a Project, Campaign or Mission; local only by default.</li><li><strong>Board Message:</strong> addressed coordination or handoff; not an agent turn.</li><li><strong>External destination:</strong> optional adapter delivery that requires an exact review; a local save is not external delivery.</li></ul><pre><code>commandem sync collaboration --json</code></pre><p>Sync Activity shows failures, retry deadlines and preserved Note conflict evidence. In source <code>f9c5b7da</code>, Local Markdown delivery can be reopened for explicit review after relaunch. Your installed CLI/app must include that change; other adapter recovery remains limited.</p><p class="limit">Private GitHub delivery and physical-device collaboration are not certified by this handbook. Never widen an audience merely to make a provider accept a comment.</p></section>
 <section class="guide" id="connect"><h2>Review context before changing engines</h2><p>Native resume requires a compatible provider session and account. Cross-provider continuity instead needs a reviewed context handoff or a clean start; it is not a foreign engine's native session resume.</p><pre><code>commandem transition plan --help</code></pre><p>Matrix retrieval can suggest related context, with provenance and exclusions. It remains deterministic when no trained model is active. A graph index or labeling queue alone does not establish a useful GNN.</p><p class="limit">The detailed transition guide is planned. Provider retention and training settings that Commandem cannot read remain unknown; inspect the provider's own controls.</p></section>
 <section class="guide" id="recover"><h2>Name the failure before retrying</h2><ul><li><strong>Quota:</strong> inspect the named account and reported reset. A different model is not necessarily a different quota pool.</li><li><strong>Model capacity:</strong> distinguish saturation from account exhaustion; preserve the rejected prompt when choosing another model.</li><li><strong>Delivery:</strong> inspect the original binding, deadline and receipt in Sync Activity. Do not create a second comment to retry the first.</li><li><strong>Notifications:</strong> clear/read state is different from silent or priority delivery preferences.</li><li><strong>Stale build:</strong> inspect CLI and app identity separately; choose a safe relaunch time.</li></ul><p class="limit">Reported reset times are provider evidence, not guaranteed capacity. Notification, quota and offline recovery walkthroughs are planned.</p></section>
-<section class="guide" id="reference"><h2>The installed contract is the authority</h2><p>Use <code>commandem &lt;verb&gt; --help</code> to inspect the flags your installed binary actually supports. The handbook will grow verified procedures and static search; neither is represented as complete here.</p><p><a href="./privacy.html">Privacy: what stays local and what can leave</a><br /><a href="./security.html">Security: guardrails and named limits</a><br /><a href="./playground.html">Playground: a simulation, not a real agent run</a></p><p class="limit">No hosted handbook account, analytics dependency or remote search is required. Keep credentials and private transcripts out of screenshots and diagnostic reports.</p></section>
+<section class="guide" id="reference"><h2>The installed contract is the authority</h2><p>Use <code>commandem &lt;verb&gt; --help</code> to inspect the flags your installed binary actually supports. Search covers the seven primers on this page, not a complete manual. Full verified procedures remain in progress.</p><p><a href="./privacy.html">Privacy: what stays local and what can leave</a><br /><a href="./security.html">Security: guardrails and named limits</a><br /><a href="./playground.html">Playground: a simulation, not a real agent run</a></p><p class="limit">No hosted handbook account, analytics dependency or remote search is required. Keep credentials and private transcripts out of screenshots and diagnostic reports.</p></section>
 </main>
 <footer><div class="wrap"><span>Commandem · Documentation in progress</span><a href="./index.html">Home</a><a href="./privacy.html">Privacy</a><a href="./security.html">Security</a></div></footer>
+<script>
+(() => {
+  'use strict';
+  const panel = document.getElementById('docs-search');
+  const query = document.getElementById('docs-query');
+  const status = document.getElementById('docs-search-status');
+  const results = document.getElementById('docs-search-results');
+  const idle = 'Type to search these seven primers. Search stays on this page.';
+  try {
+    // Derive the index from visible content. No fetch, storage, analytics or
+    // second copy of guide text that can drift away from the handbook.
+    const sections = Array.from(document.querySelectorAll('section.guide'));
+    if (sections.length !== 7) throw new Error('Unexpected handbook index');
+    const index = sections.map(section => {
+      const heading = section.querySelector('h2');
+      if (!heading || !section.id) throw new Error('Incomplete handbook entry');
+      const body = Array.from(section.querySelectorAll('h2,p,li,pre'))
+        .map(block => block.textContent).join(' ').replace(/\s+/g, ' ').trim().slice(0, 16000);
+      return {id:section.id, title:heading.textContent.trim(), body,
+        text:body.toLocaleLowerCase('en')};
+    });
+    const render = () => {
+      results.replaceChildren();
+      const raw = query.value.trim().slice(0, 80).toLocaleLowerCase('en');
+      if (!raw) { status.textContent = idle; return; }
+      const terms = raw.split(/\s+/);
+      if (terms.length > 8) { status.textContent = 'Use at most eight search words.'; return; }
+      const matches = index.filter(entry => terms.every(term => entry.text.includes(term)));
+      status.textContent = matches.length ? matches.length + (matches.length === 1 ? ' topic found.' : ' topics found.') : 'No topics found. Try fewer words or browse the categories below.';
+      for (const entry of matches) {
+        const item = document.createElement('li');
+        const link = document.createElement('a');
+        link.href = '#' + entry.id;
+        link.textContent = entry.title;
+        const summary = document.createElement('p');
+        const offset = Math.max(0, entry.text.indexOf(terms[0]) - 45);
+        const start = offset ? entry.body.lastIndexOf(' ', offset) + 1 : 0;
+        summary.textContent = (start ? '…' : '') + entry.body.slice(start, start + 180) +
+          (start + 180 < entry.body.length ? '…' : '');
+        item.append(link, summary);
+        results.append(item);
+      }
+    };
+    query.addEventListener('input', render);
+    panel.querySelector('form').addEventListener('submit', event => { event.preventDefault(); render(); });
+    panel.querySelector('form').addEventListener('reset', () => {
+      query.value = ''; render(); query.focus();
+    });
+    panel.hidden = false;
+  } catch (_) {
+    panel.hidden = false;
+    query.disabled = true;
+    panel.querySelector('button').disabled = true;
+    status.textContent = 'Search is unavailable. Browse the categories and full text below.';
+  }
+})();
+</script>
 </body>
 </html>

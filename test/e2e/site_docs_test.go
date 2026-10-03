@@ -59,6 +59,11 @@ func TestSiteDocsBrowser(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		// Break the derived index before its initializer only for the error
+		// fixture. The category anchors and full guide text remain intact.
+		if r.URL.Query().Get("search-fixture") == "error" {
+			body = []byte(strings.Replace(string(body), `class="guide"`, `class="guide-fixture"`, 1))
+		}
 		_, _ = w.Write([]byte(strings.Replace(string(body), "</body>", siteDocsAssertions+"</body>", 1)))
 	}))
 	defer server.Close()
@@ -76,6 +81,19 @@ func TestSiteDocsBrowser(t *testing.T) {
 				assertSiteScreenshotSize(t, result.Screenshot, width, 1100)
 			})
 		}
+	}
+	for _, state := range []string{"behavior", "error"} {
+		t.Run("search-"+state, func(t *testing.T) {
+			result, err := webverify.Verify(context.Background(), server.URL+"/docs.html?search-fixture="+state, webverify.Options{
+				EvidenceDir: evidence, EvidencePrefix: "docs-search-" + state,
+				Width: 390, Height: 1100, Settle: time.Second,
+			})
+			if err != nil || !result.Passed {
+				t.Fatalf("search behavior: %v; diagnostics: %+v", err, result.Diagnostics)
+			}
+			assertSiteScreenshotSize(t, result.Screenshot, 390, 1100)
+			t.Logf("search screenshot: %s", result.Screenshot)
+		})
 	}
 	for _, layout := range []string{"gallery", "dist"} {
 		t.Run("offline-"+layout, func(t *testing.T) {
@@ -169,6 +187,37 @@ window.addEventListener('load', () => setTimeout(() => {
     if (topics.length !== 7) fail('expected seven task categories');
     for (const topic of topics) if (!document.querySelector(topic.getAttribute('href')))
       fail('missing topic destination');
+    const mode = new URLSearchParams(location.search).get('search-fixture');
+    const panel = document.getElementById('docs-search');
+    const input = document.getElementById('docs-query');
+    const status = document.getElementById('docs-search-status');
+    const results = document.getElementById('docs-search-results');
+    if (!panel || panel.hidden) fail('search is unavailable without a fallback');
+    else if (mode === 'error') {
+      if (!input.disabled || !status.textContent.includes('Search is unavailable')) fail('missing error fallback');
+      if (!document.querySelector('#configure')) fail('error hid handbook text');
+    } else if (mode === 'behavior') {
+      const search = text => { input.value = text; input.dispatchEvent(new Event('input')); };
+      if (!status.textContent.includes('Type to search') || results.children.length) fail('bad empty search state');
+      search('accounts');
+      if (!results.querySelector('a[href="#configure"]')) fail('missing account result');
+      search('account model');
+      if (!results.querySelector('a[href="#recover"]')) fail('multiword matching failed');
+      for (const link of results.querySelectorAll('a')) if (!document.querySelector(link.getAttribute('href')))
+        fail('search result has no destination');
+      search('unfindable-xyz');
+      if (results.children.length || !status.textContent.includes('No topics found')) fail('bad no-result state');
+      search('<img src=x onerror=alert(1)>');
+      if (results.querySelector('img') || results.children.length) fail('query became markup');
+      search('a b c d e f g h i');
+      if (!status.textContent.includes('at most eight') || results.children.length) fail('word bound missing');
+      panel.querySelector('form').reset();
+      if (input.value || results.children.length || document.activeElement !== input) fail('clear did not reset and focus');
+      search('notifications');
+      if (!results.textContent.includes('Notifications: clear/read') || results.textContent.includes('first.Notifications'))
+        fail('result context lost text boundaries');
+      input.blur();
+    }
   }
 }, 150));
 </script>`

@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "reviewed": "2026-10-03",
+  "source": "f9c5b7da",
+  "release": "pre-release",
+  "sha256": {
+    "gallery/docs.html": "43684f649020128ddec4c52d337788ec1655dcf79b762b4b7fa03bccf3315167",
+    "cmd/commandem/account.go": "b2ca08298dc17b4309754bef27938064e7338c4d0058272fa616808bebab91ab",
+    "cmd/commandem/roles.go": "09d4106307bf4f6f3ddf048882f37323e365cfded661c5d970cc37ac9e3c1e5b",
+    "cmd/commandem/transition.go": "0a32693bdc0fed3804404d4c47629c9f0278a081e494ff1c66be43b11a2219d2",
+    "internal/collabsync/delivery_retry.go": "0de0835df8c9255a4a3bea5b80bf156695bcd0882a5c83af4a4ddc774604fc8d"
+  }
+}

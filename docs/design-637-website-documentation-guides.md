@@ -144,3 +144,53 @@ An optional `COMMANDEM_SITE_DOCS_EVIDENCE_DIR` retains the generated PNGs in a
 dedicated local directory. Normal Go runs skip Chrome unless explicitly opted
 in; the command-example test always runs. No app/CLI installation, experiment
 control, account switching or website deployment is part of this slice.
+
+## Search and release freshness slice, 2026-10-03
+
+Trigger: Task 4 remains unfinished after the navigation foundation. Evidence:
+the handbook has seven primers but no search; its review labels alone cannot
+detect a changed source contract. Mechanism: unbound metadata survives code
+and content changes. Change: derive a bounded search index from the visible
+sections and bind handbook review to explicit source/file evidence.
+
+Search is self-contained in `gallery/docs.html`, uses no fetch, storage,
+analytics or dependency, and matches all entered words against the seven
+visible sections. Queries are limited to 80 characters and eight words;
+results never exceed seven. Query text is never interpolated as HTML. Results
+link to existing category anchors and show bounded text around the matched
+term. Empty, no-result, over-limit and initialization-error states are
+explicit. JavaScript-disabled or error states retain the full handbook and
+category navigation, not an empty results-only page.
+
+`gallery/docs-review.json` pins the handbook bytes and the four actual account,
+roles, transition and retry contracts named by the current CLI examples. The
+metadata still describes pre-release source `f9c5b7da`, not an installed build
+or complete handbook. `scripts/verify_docs_freshness.py` checks exact coverage,
+SHA-256 digests, unique schema/metadata, matching review labels, a review age
+of 0 through 30 days and the pinned source's ancestry and contract bytes.
+It fails closed and does not rewrite or automatically restamp evidence.
+`make site-verify` runs this gate; the deliberate review workflow and coverage
+limits are in `docs/website-release-checklist.md`.
+
+Verification:
+
+- Full Go/e2e suite passed. No Swift implementation changed.
+- Site build, five link fixtures and seven freshness fixtures passed. Negative
+  fixtures reject changed content/contracts, stale/future dates, coverage loss,
+  invalid schema/digests/source, duplicate evidence and mismatched source bytes.
+- Sixteen opt-in Chrome captures passed: the twelve existing desktop/narrow
+  renders, two search behavior/error fixtures and two direct-file desktop
+  previews. All nine actual CLI example cases passed again.
+- Browser assertions exercised empty results, account and multiword queries,
+  actual fragment destinations, no-result and markup-shaped queries, the word
+  bound, clearing/focus restoration and deliberate index failure. Desktop,
+  320-pixel and result/error screenshots were inspected. An initial result
+  snippet was legally correct but unhelpfully showed a generic section opening;
+  it was changed to matched context and the browser suite rerun successfully.
+
+Confidence: Task 4's bounded search, metadata and freshness workflow are
+verified locally. Hashes detect specified drift, not semantic truth. Four
+contracts are a coverage floor that must expand with new procedures. Task 3's
+full guides and Task 5's full keyboard, screen-reader and human task-finding
+acceptance remain open. No deployment, blog, installed artifact refresh or
+experiment change is included.

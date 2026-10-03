@@ -51,7 +51,9 @@ gallery: recipes-index
 # are intact. Browser/Lighthouse checks remain an explicit deployment gate.
 site-verify: gallery
 	@python3 scripts/test_verify_site.py
+	@python3 scripts/test_verify_docs_freshness.py
 	@python3 scripts/verify-site.py
+	@python3 scripts/verify_docs_freshness.py
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the

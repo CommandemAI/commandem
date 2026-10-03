@@ -11149,6 +11149,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-79cd9ad8"
     title = "Add static search, release metadata and a release-checklist documentation freshness gate"
+    done = true
 
   [[mission.task]]
     id = "t-60fe6d2c"
@@ -11161,4 +11162,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Foundation verified locally: actual 7-page site had no Docs; added an eighth self-contained page with seven task categories, breadcrumbs, skip destination, source/date limits and visible Docs links. Corrected the missing Product fragment and added five source/output link-checker fixtures to make site-verify. Chrome initially measured Marketplace 447px and Playground 696px overflow on narrow screens; navigation wrap fixes passed 12 viewport cases, with real CLI examples in isolated HOME. Full Go/e2e passed. Full guide procedures, search/freshness gate and human task finding remain open. No install, experiment control or public deployment. Evidence: docs/design-637-website-documentation-guides.md."
     at = "2026-10-03T09:47:23Z"
+
+  [[mission.comment]]
+    text = "Task 4: bounded offline search derives from seven visible primers, with empty/no-result/limit/error states and matched-context results. Release freshness binds handbook bytes and four source contracts, rejects drift or reviews older than 30 days, and never auto-restamps. Verified full Go/e2e, site build, 5 link + 7 freshness fixtures, 16 Chrome captures and 9 real CLI examples. Full guides and human/accessibility acceptance remain open; no deploy, install or experiment mutation."
+    at = "2026-10-03T16:31:35Z"
 # <<< commandem roadmap <<<
