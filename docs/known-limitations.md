@@ -75,13 +75,16 @@ miss.
 
 ## Platform support
 
-- **Public native builds currently require a private dependency.**
-  (2026-10-03, Mission 640) `menubar/Package.swift` points to AppRelaunch;
-  live GitHub metadata confirms that repository is private. A maintainer's
-  cached checkout does not prove public clone/resolve/build readiness. Do not
-  expose a private repository or strip attribution as a workaround. A
-  self-contained solution needs source/license review and separate approval
-  before any additional publication. The portable Go CLI builds independently.
+- **Update detection is best-effort, not release provenance.**
+  (2026-10-03, Mission 640) The independently authored local RelaunchSupport
+  replaces the former private AppRelaunch dependency; no private source was
+  incorporated. Executable mtimes can miss timestamp-preserving replacements.
+  Explicit relaunch waits for the old PID to exit and never kills it, but does
+  not observe canceled quits; a later exit inside its polling window can
+  reopen. See [the design](design-independent-relaunch.md). Cached maintainer
+  builds alone do not prove fresh credential-free native build readiness,
+  signing, redistribution approval or runtime certification. The portable Go
+  CLI builds independently.
 
 - **Windows does not compile.** `internal/store` uses `syscall.Flock`,
   `SysProcAttr.Setpgid`, and Unix signals. This is a deferred-by-design gap,

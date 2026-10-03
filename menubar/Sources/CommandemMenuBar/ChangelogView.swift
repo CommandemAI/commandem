@@ -1,4 +1,4 @@
-import AppRelaunch
+import CommandemRelaunch
 import SwiftUI
 
 struct BuildChangeLedger: Decodable, Equatable {
@@ -179,7 +179,7 @@ struct ChangelogView: View {
         let targetVersion = installedInfo?["CFBundleShortVersionString"] as? String ?? runningVersion
         let targetBuild = Int(installedInfo?["CFBundleVersion"] as? String ?? "") ?? runningBuild ?? 0
         let targetCommit = installedInfo?["CommandemGitCommit"] as? String
-        let installedAt = AppRelaunch.installedBuildDate()
+        let installedAt = CommandemRelaunch.installedBuildDate()
 
         let installedLedger = installed.appendingPathComponent("Contents/Resources/BuildChanges.json")
         let runningLedger = Bundle.main.url(forResource: "BuildChanges", withExtension: "json")
