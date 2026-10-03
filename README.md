@@ -281,10 +281,12 @@ make hooks     # optional maintainer hook; can rebuild/install after commits
 ```
 
 The macOS app builds separately with the selected full Xcode toolchain/SDK.
-It currently requires private AppRelaunch access; a self-contained public
-build is a release blocker tracked by Mission 640. A cached maintainer build
-does not certify a fresh contributor checkout. Do not change a dependency's
-visibility or redistribute it without approval and provenance review.
+The former private AppRelaunch dependency is replaced by independently
+authored local RelaunchSupport; no private source was incorporated. Mission
+640 separately gates fresh credential-free resolution/build and native tests.
+A cached maintainer build does not certify a fresh contributor checkout.
+Do not change a dependency's visibility or redistribute private source
+without approval and provenance review.
 
 ```bash
 ./menubar/build.sh release install   # builds + copies to /Applications
