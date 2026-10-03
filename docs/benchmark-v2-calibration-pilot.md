@@ -5,8 +5,11 @@ Mission: 160 (`m-f3c6fdad`). Status: preparation, not executed.
 The [prepared manifest](benchmark-v2-calibration-preparation.json) records
 the exact exported task metadata/digests and a separate clean-source binary
 identity. Its explicit `ready_to_execute: false` is intentional: no real
-model or generation settings have been bound and the checkpoint boundary
-remains open. This file is not a result ledger or an executable launch permit.
+model or generation settings have been bound. That manifest predates the
+checkpoint follow-up below: its clean binary does not contain that follow-up
+and must be re-frozen from updated clean source before execution. Preserve
+the original preparation evidence rather than rewriting its build identity.
+This file is not a result ledger or an executable launch permit.
 
 ## Question and boundary
 
@@ -102,19 +105,56 @@ Here `--model local` names a requested provider, not an actual model identity.
 ## Stop and interruption policy
 
 Do not start with competing generation. Stop on a user pause, identity drift,
-unexpected cloud routing, or newly unavailable capacity. The existing
-`measure` runner does not checkpoint results mid-run or implement resumable
-study supervision; it can continue after provider errors, writes its ledger
-only after the loop, and does not make persistence failure a failed run.
-Those are execution-readiness gaps, not permission to call a partial run
-complete. Before live execution, add or verify a fail-fast/checkpoint boundary
-and a durable capture that makes missing evidence visible.
+unexpected cloud routing, or newly unavailable capacity. These remain study
+supervision requirements, not automatic capabilities of `measure`.
 
-Never resume by reusing the old measurement ledger. Trial numbers repeat
-between invocations and the legacy history pairing key lacks a run ID, so
-pooling multiple attempts can overwrite pair identity. Preserve every
-interrupted attempt separately and label its completeness explicitly. No
-silent replacement cells or retries under the original protocol.
+### Checked capture boundary (2026-10-02)
+
+The pre-follow-up runner continued after provider errors, saved its ledger
+only after the loop and ignored persistence failures. A synthetic pairing
+proof also reproduced a "latest wins" collision when two legacy attempts
+reused task/trial numbers. These were execution-readiness defects, not model
+results. The checked CLI boundary now:
+
+- Allocates one exclusive `measure-runs/run-*/` directory per invocation
+  under `COMMANDEM_HOME` (0700), with `run.json` and `results.jsonl` (0600).
+- Fsyncs each completed arm outcome before starting the next arm. The
+  per-run journal is authoritative and uncapped; `measurements.jsonl` is
+  only a capped compatibility index. Existing legacy index permissions are
+  not changed by this slice.
+- Atomically records Query intent before calling the provider, and records
+  Query completion before another call. These count harness attempts, not
+  confirmed generation or billing.
+- Stops with nonzero exit on provider or checkpoint failure, including
+  compatibility-index failure. A provider failure is an infrastructure row,
+  not a behavioral failure; untrusted provider error fragments are withheld.
+  A failed behavioral checker still proceeds normally.
+- Writes `complete` only after every planned arm outcome is checkpointed.
+  A hard kill leaves an unfinalized `running` record, possibly with
+  `query_active: true`; neither field proves process liveness, spending,
+  successful child cleanup or automatic resumability.
+- Binds each pair to run ID, model label, battery, task definition and trial.
+  Duplicate-identity arms invalidate the entire pair, including calibration
+  rates, rather than silently replacing earlier evidence. Legacy histories
+  remain readable, but their missing run provenance cannot be reconstructed.
+
+Synthetic CLI tests prove checkpoint visibility before the next Query,
+fail-fast storage/provider errors, content-free error capture and prior-row
+survival after a hard kill during a loopback HTTP Query. Focused race tests,
+the full Go/e2e suite, vet and build pass. This is process-interruption proof,
+not a power-loss or descendant-process cleanup guarantee. The shared store's
+directory fsync is best-effort. The first hard-kill fixture hung during HTTP
+server cleanup; an explicit fixture-only release channel corrected it before
+the final passing run.
+
+Never resume by reusing an old measurement ledger. Preserve every interrupted
+attempt separately and label its completeness explicitly. No silent
+replacement cells or retries under the original protocol. This boundary does
+not implement turn-level resume, in-flight cancellation, process-tree
+supervision, exact weight/settings attestation or automatic drift detection.
+Historical rates can still pool runs; unique pair IDs do not make heterogeneous
+models or source versions scientifically comparable. Use an isolated pilot
+directory and a single pinned source/model/settings tuple.
 
 ## Analysis fixed before looking at outcomes
 
@@ -148,6 +188,11 @@ relevance. A literature review is required before making a novelty claim.
 
 Current evidence: Stage 1 implementation and synthetic test coverage only.
 Prepared allocation: 11 tasks, 55 pairs, 110 arm outcomes, at most 130 Query
-calls. Real model binding, execution-ready checkpointing, execution and
-calibration results remain pending. No provider turns have been requested
-by this preparation protocol.
+calls. The checkpoint boundary is synthetically verified; real model/settings
+binding, capacity coordination, a refreshed clean-source binary, execution and
+calibration results remain pending. Read-only local-server discovery found
+Ollama 0.34.4 with installed models and no loaded model at the time of the
+probe. Discovery did not load a model, generate text or change configuration;
+it is not an execution-readiness or model-quality claim. The current local
+adapter requests `max_tokens` but does not explicitly pin sampling or thinking
+settings. No real generation has been requested by this preparation protocol.

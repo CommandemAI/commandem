@@ -342,6 +342,22 @@ func TestPairUpAndStatVerdict(t *testing.T) {
 	}
 }
 
+func TestPairUpRefusesAmbiguousLegacyDuplicates(t *testing.T) {
+	rows := []Result{
+		{Task: "same", Artifact: "A", Trial: 1, Arm: ArmWithout, Pass: true},
+		{Task: "same", Artifact: "A", Trial: 1, Arm: ArmWith, Pass: false},
+		{Task: "same", Artifact: "A", Trial: 1, Arm: ArmWithout, Pass: false},
+		{Task: "same", Artifact: "A", Trial: 1, Arm: ArmWith, Pass: true},
+	}
+	if pairs := PairUp(rows)["A"].Pairs; pairs != 0 {
+		t.Fatalf("duplicate legacy trial IDs produced %d fabricated/latest-wins pairs", pairs)
+	}
+	summaries := Summarize(rows, []Task{{ID: "same", Artifact: "A"}})
+	if len(summaries) != 1 || summaries[0].WithN != 0 || summaries[0].WithoutN != 0 || summaries[0].AmbiguousPairs != 1 || summaries[0].Verdict != "NO-DATA" {
+		t.Fatalf("ambiguous trials polluted baseline calibration rates: %+v", summaries)
+	}
+}
+
 // --- declared-eval protocol (skilleval.go) ----------------------------------
 
 func TestLoadSkillTasks(t *testing.T) {

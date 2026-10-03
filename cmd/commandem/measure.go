@@ -12,6 +12,7 @@ package main
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -25,7 +26,6 @@ import (
 	"github.com/Scarcrux/commandem/internal/llm"
 	"github.com/Scarcrux/commandem/internal/localchat"
 	"github.com/Scarcrux/commandem/internal/recipe"
-	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -172,21 +172,52 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 
 	// Progress to stderr so --json keeps a clean stdout.
 	modelIdentity := measureModelIdentity(provider)
+	evidence, err := newMeasureEvidence(modelIdentity, tasks, workload)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: cannot establish measurement checkpoint before generation; nothing executed")
+		return 1
+	}
+	defer evidence.journal.Close()
 	queryCalls := 0
 	query := func(prompt string, tokens int) (string, error) {
 		if maxCalls > 0 && queryCalls >= maxCalls {
 			return "", fmt.Errorf("Query call budget exhausted (%d)", maxCalls)
 		}
-		queryCalls++
-		return provider.Query(prompt, tokens)
-	}
-	results := ctxeval.Run(query, tasks, trials, modelIdentity, maxTokens, func(line string) {
-		fmt.Fprintln(os.Stderr, "  "+line)
-	})
-	for _, r := range results {
-		if b, err := json.Marshal(r); err == nil {
-			_ = store.AppendLineCapped(measurementsPath(), b, 0o644, 10000)
+		if err := evidence.queryStarted(queryCalls + 1); err != nil {
+			return "", &ctxeval.StopError{Reason: ctxeval.StopCheckpointError, Cause: err}
 		}
+		queryCalls++
+		response, err := provider.Query(prompt, tokens)
+		if checkpointErr := evidence.queryFinished(); checkpointErr != nil {
+			return "", &ctxeval.StopError{Reason: ctxeval.StopCheckpointError, Cause: checkpointErr}
+		}
+		if err != nil {
+			// Provider errors can contain prompt/output fragments. Durable
+			// measurement evidence records the infrastructure cause only.
+			return "", fmt.Errorf("%s provider query failed; details withheld", provider.Name())
+		}
+		return response, nil
+	}
+	results, runErr := ctxeval.RunWithOptions(query, tasks, trials, modelIdentity, maxTokens, ctxeval.RunOptions{
+		RunID: evidence.state.RunID, FailFast: true,
+		OnResult:   func(result ctxeval.Result) error { return evidence.checkpoint(result, queryCalls) },
+		OnProgress: func(line string) { fmt.Fprintln(os.Stderr, "  "+line) },
+	})
+	stopReason := ""
+	if runErr != nil {
+		stopReason = "run_error"
+		var stopped *ctxeval.StopError
+		if errors.As(runErr, &stopped) {
+			stopReason = stopped.Reason
+		}
+	}
+	if finishErr := evidence.finish(stopReason, queryCalls); finishErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: measurement %s terminal checkpoint failed; do not treat it as complete\n", evidence.state.RunID)
+		return 1
+	}
+	if runErr != nil {
+		fmt.Fprintf(os.Stderr, "commandem: measurement %s stopped: %v; %d/%d outcomes checkpointed, no automatic retry\n", evidence.state.RunID, runErr, evidence.state.OutcomesCheckpointed, workload.Outcomes)
+		return 1
 	}
 	sums := ctxeval.Summarize(results, tasks)
 	calib := ctxeval.Calibrate(sums, modelIdentity)
@@ -202,6 +233,8 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 			"model": modelIdentity, "trials": max(trials, 1),
 			"results": results, "summary": sums, "calibration": calib,
 			"planned_calls": calls, "query_calls": queryCalls,
+			"run_id": evidence.state.RunID, "complete": true,
+			"outcomes_checkpointed": evidence.state.OutcomesCheckpointed,
 		})
 	}
 	fmt.Printf("\nContext measurement (%s, %d trial(s) per arm):\n\n", modelIdentity, max(trials, 1))
@@ -635,6 +668,9 @@ func printMeasureSummary(sums []ctxeval.ArtifactSummary) {
 			s.Pairs, pcol,
 			fmt.Sprintf("~%d", s.ContextTokens),
 			s.Verdict)
+		if s.AmbiguousPairs > 0 {
+			fmt.Printf("    %d duplicate-identity pair(s) excluded from rates and significance; separate run identity is required.\n", s.AmbiguousPairs)
+		}
 	}
 	fmt.Println("\n  Verdicts are exact-McNemar claims on the discordant pairs (alpha 0.05,")
 	fmt.Println("  Wilson CIs in --json); UNDERPOWERED = under 6 pairs -- run more --trials.")
