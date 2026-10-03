@@ -119,11 +119,17 @@ func SealBridgeDelivery(plan Plan, preview BridgePreview, review BridgeReview,
 
 // WriteBridgeDelivery serializes delivery sealing across chats, then refuses
 // to create a second manifest for an already-delivered transition. Identical
-// retries return the original manifest; changed retries fail closed.
+// retries return the original manifest; changed retries fail closed. Private or
+// non-durable deliveries cannot create even a directory or lock. Callers may
+// use SealBridgeDelivery for pure in-memory evidence instead.
 func WriteBridgeDelivery(plan Plan, preview BridgePreview, review BridgeReview,
 	current CurrentBridgeEvidence, reviewed ReviewedBridge,
 	acceptance BridgeDeliveryAcceptance,
 ) (contextmanifest.Manifest, string, bool, error) {
+	if plan.Privacy.Mode != PrivacyStandard || plan.Bridge.Delivery.Retention != "durable" {
+		return contextmanifest.Manifest{}, "", false,
+			errors.New("bridge delivery persistence requires standard privacy and durable retention")
+	}
 	base := support.Path("context_manifests")
 	if base == "" {
 		return contextmanifest.Manifest{}, "", false, errors.New("context manifest support directory unavailable")
