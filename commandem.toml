@@ -3343,22 +3343,28 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-101be462"
+  design = "docs/design-312-release-demo.md"
   title = "Live demo flow: agent games -> guard catches+labels -> honest-failure fires (scripted, recordable, backup take)"
-  status = "next"
+  status = "now"
   note = "PRESENTATION SPRINT, due before the Sep 24 capstone talk. Trigger: the current Presentation 1 rehearsal is 12:08 against a 13-14 minute slot, leaving about 82 seconds, while README still has a launch TODO for the 60-second autopilot demo. Market evidence also changed: Codex, Claude Code, Copilot and Antigravity now all advertise parallel agents, worktrees or command-center surfaces, so parallelism alone is not a defensible demo. Build one causal proof beat under the label Fleet -> Gate -> Receipt: a mission dispatches across projects/providers; one run reaches a permission or verification gate; the attention surface names why; the receipt shows goal, agent/model/role, policy, verification, usage and outcome. Use a deterministic fixture and an offline recording so the presentation never depends on quota or network. Prefer a real phase-345 conduct receipt when available; label fixture data plainly if the deterministic path is used. Deliver the 45-60 second recording, a backup take, still frames for the deck, and docs/demo.gif for README."
   issue = 0
   due = "2026-09-22"
 
   [[mission.task]]
+    id = "t-2c22adab"
     title = "Storyboard the 45-60 second Fleet -> Gate -> Receipt sequence with one sentence per beat"
+    done = true
 
   [[mission.task]]
+    id = "t-dce772da"
     title = "Build or select a deterministic, resettable fixture with no personal data, secrets, network, or quota dependency"
 
   [[mission.task]]
+    id = "t-96f6679a"
     title = "Record the primary take, backup take, and deck stills; verify playback offline"
 
   [[mission.task]]
+    id = "t-5515eb01"
     title = "Install docs/demo.gif in README and hand the presentation assets to mids-capstone"
 
   [[mission.comment]]
@@ -3372,6 +3378,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "SCHEDULED 2026-09-19 by owner for Tuesday/Wednesday, after the remaining product changes land. Keep the storyboard and deterministic-fixture requirements; do not record against an app that is still changing."
     at = "2026-09-19T06:42:00Z"
+
+  [[mission.comment]]
+    text = "Owner requested the completion-first release queue on 2026-10-03. Start with an offline, explicitly synthetic Fleet/Gate/Receipt fixture and timed storyboard; use isolated backend/support state and zero provider calls. Actual product pixels and offline playback must be verified before calling recording/assets complete. Running research state and installed CLI stay untouched."
+    at = "2026-10-03T07:52:01Z"
+
+  [[mission.comment]]
+    text = "Storyboard completed: docs/design-312-release-demo.md specifies a 55-second Fleet -> Gate -> Receipt story, exact same-run identity and an always-visible synthetic-fixture label. Independent shell failure is not described as reward-hacking detection. Fixture, assembled recording, assets and offline playback remain open; no provider calls or installation."
+    at = "2026-10-03T08:01:53Z"
 
 [[mission]]
   id = "m-8602a624"
