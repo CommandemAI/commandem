@@ -10959,4 +10959,26 @@ unit_kind = "task"
   status = "done"
   note = "2026-10-02 found live: codex-cli 0.157.0 silently couldn't decode a newly-available model (gpt-6.1-sol), the exact failure class clis already watches for, but updating the CLI alone didn't surface it -- models_cache.json only refreshes as a side effect of codex starting a real session. Fixed (9cfe0693): runCLIUpdates now runs a minimal codex exec call right after a successful codex update and prints the refreshed model list, disclosed on stdout (spends a small amount of quota), gated behind the update's existing single confirmation. Verified manually end to end before writing the code: forced the 0.157.0 -> 0.160.0 update, confirmed gpt-6.1-sol appeared."
   issue = 0
+
+[[mission]]
+  id = "m-c832cecd"
+  design = "docs/design-saved-project-views.md"
+  title = "Project Saved Views with complete pane configurations and project defaults"
+  status = "now"
+  note = "Owner requested a default two-agent split. Existing window compositions omit chat configuration and secondary tab; same-provider model/effort prefs are shared across panes. Add versioned Saved Views, pane isolation and fail-closed project defaults without touching research runs."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-720c7dcb"
+    title = "Versioned Saved Views storage, legacy preservation and pane-isolated model/effort preferences"
+    done = true
+
+  [[mission.task]]
+    id = "t-43918c3f"
+    title = "Saved Views menus and safe complete-layout project default restoration"
+    done = true
+
+  [[mission.task]]
+    id = "t-37909826"
+    title = "Focused/full Swift tests and visual verification; land without replacing experiment CLI"
 # <<< commandem roadmap <<<

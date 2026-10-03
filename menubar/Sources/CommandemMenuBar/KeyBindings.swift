@@ -197,7 +197,8 @@ struct KBCommandAction: Identifiable, Equatable {
         .init("inbox", "Review inbox", "inbox"),
         .init("receipts", "Run receipts", "receipts"),
         .init("addProject", "Add project", "add"),
-        .init("saveWorkspace", "Save workspace", "saveWorkspace"),
+        // Keep the command ID for existing user key bindings.
+        .init("saveWorkspace", "Save current view", "saveWorkspace"),
         .init("guidedProject", "New project (guided)", "guidedNew"),
     ]
 

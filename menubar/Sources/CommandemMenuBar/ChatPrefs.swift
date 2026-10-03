@@ -797,15 +797,18 @@ enum ChatModelPrefs {
     static func clearModel(for project: String, agent: String = "claude") {
         UserDefaults.standard.removeObject(forKey: key(agent == "claude" ? project : agent + "." + project))
     }
-    static func model(for project: String, agent: String = "claude") -> String {
+    static func model(for project: String, agent: String = "claude", preferenceKey: String? = nil) -> String {
+        if let preferenceKey, preferenceKey != project,
+           let model = explicitModel(for: preferenceKey, agent: agent) { return model }
         if agent != "claude" {
             return explicitModel(for: project, agent: agent) ?? globalModel(for: agent)
         }
         if let m = explicitModel(for: project), !m.isEmpty { return m }
         return defaultModel
     }
-    static func setModel(_ m: String, for project: String, agent: String = "claude") {
-        UserDefaults.standard.set(m, forKey: key(agent == "claude" ? project : agent + "." + project))
+    static func setModel(_ m: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
+        let owner = preferenceKey ?? project
+        UserDefaults.standard.set(m, forKey: key(agent == "claude" ? owner : agent + "." + owner))
     }
 }
 
@@ -935,7 +938,11 @@ enum ChatEffortPrefs {
         default: return ["default"]
         }
     }
-    static func effort(for project: String, agent: String = "claude") -> String {
+    static func effort(for project: String, agent: String = "claude", preferenceKey: String? = nil) -> String {
+        if let preferenceKey, preferenceKey != project,
+           let effort = explicitEffort(for: preferenceKey, agent: agent) {
+            return all(for: agent).contains(effort) ? effort : "default"
+        }
         if agent != "claude" {
             let e = explicitEffort(for: project, agent: agent) ?? globalEffort(for: agent)
             return all(for: agent).contains(e) ? e : "default"
@@ -944,8 +951,9 @@ enum ChatEffortPrefs {
            all.contains(e) { return e }
         return defaultEffort
     }
-    static func setEffort(_ e: String, for project: String, agent: String = "claude") {
-        UserDefaults.standard.set(e, forKey: key(agent == "claude" ? project : agent + "." + project))
+    static func setEffort(_ e: String, for project: String, agent: String = "claude", preferenceKey: String? = nil) {
+        let owner = preferenceKey ?? project
+        UserDefaults.standard.set(e, forKey: key(agent == "claude" ? owner : agent + "." + owner))
     }
 }
 
@@ -1181,20 +1189,20 @@ final class ProjectViewState: ObservableObject {
         didSet { ChatModePrefs.setMode(chatMode, for: prefKey, agent: chatAgent) }
     }
     @Published var chatModel: String {
-        didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent) }
+        didSet { ChatModelPrefs.setModel(chatModel, for: project, agent: chatAgent, preferenceKey: prefKey) }
     }
     @Published var chatEffort: String {
-        didSet { ChatEffortPrefs.setEffort(chatEffort, for: project, agent: chatAgent) }
+        didSet { ChatEffortPrefs.setEffort(chatEffort, for: project, agent: chatAgent, preferenceKey: prefKey) }
     }
     @Published var chatAgent: String {
         didSet {
             ChatAgentPrefs.setAgent(chatAgent, for: prefKey)
             chatMode = ChatModePrefs.mode(for: prefKey, agent: chatAgent)
-            chatModel = ChatModelPrefs.model(for: project, agent: chatAgent)
+            chatModel = ChatModelPrefs.model(for: project, agent: chatAgent, preferenceKey: prefKey)
             // Effort is provider-isolated like the model: switching agents
             // restores THAT provider's effort (395.1), so a Claude "Ultracode"
             // can never ride into a codex session.
-            chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent)
+            chatEffort = ChatEffortPrefs.effort(for: project, agent: chatAgent, preferenceKey: prefKey)
             chatWorkbench = ChatWorkbenchPrefs.enabled(
                 for: project, prefKey: prefKey, agent: chatAgent)
             let account = AgentAccountPrefs.supports(chatAgent)
@@ -1278,8 +1286,8 @@ final class ProjectViewState: ObservableObject {
                 : UserDefaults.standard.string(forKey: "commandem.lastTab"))
         let agent = ChatAgentPrefs.agent(for: project, preferenceKey: pk)
         self.chatMode = ChatModePrefs.mode(for: pk, agent: agent)
-        self.chatModel = ChatModelPrefs.model(for: project, agent: agent)
-        self.chatEffort = ChatEffortPrefs.effort(for: project, agent: agent)
+        self.chatModel = ChatModelPrefs.model(for: project, agent: agent, preferenceKey: pk)
+        self.chatEffort = ChatEffortPrefs.effort(for: project, agent: agent, preferenceKey: pk)
         self.chatAgent = agent
         self.chatWorkbench = ChatWorkbenchPrefs.enabled(
             for: project, prefKey: pk, agent: agent)

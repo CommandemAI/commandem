@@ -384,11 +384,15 @@ struct CommandemWindowView: View {
     @State private var secondPaneFollowsSelection = true
     // Persisted encoding of secondaryContent so the exact 2nd-pane composition
     // survives a relaunch (restored once projects load; see restoreSecondaryContent).
-    // Named workspaces (customizable-surfaces phase): saved window
-    // compositions -- project, tab, second pane, split direction -- applied
-    // from the palette. Stored as a [name: encoded] dict in defaults.
+    // Saved Views are complete project/pane configurations. The legacy
+    // saveWorkspace command ID remains compatible with user key bindings;
+    // purpose-scoped project-set Workspaces are a different feature.
     @State private var workspaceNamePrompt = false
     @State private var workspaceName = ""
+    @StateObject private var savedViews = ProjectSavedViewsStore.shared
+    @State private var showSavedViews = false
+    @State private var defaultConsideredProject: String?
+    @State private var savedViewApplyRequest = UUID()
     // Guards the one-time session restore so it doesn't fight the user afterward.
     @State private var didRestoreSession = false
     // When the second pane is otherwise free, it defaults to the selected
@@ -644,6 +648,7 @@ struct CommandemWindowView: View {
             }
             restoreSecondaryContent()
         }
+        considerProjectSavedViewDefault()
         applyDefaultPanesIfNeeded() // no-ops if restore established a layout
         updateDisplayedChats()
     }
@@ -1017,10 +1022,11 @@ struct CommandemWindowView: View {
             PaletteCommand(title: "Review inbox") { showInbox = true },
             PaletteCommand(title: "Run receipts") { openReceipts() },
             PaletteCommand(title: "Add project…") { showingAdd = true },
-            PaletteCommand(title: "Save workspace…") {
+            PaletteCommand(title: "Save current view…") {
                 workspaceName = ""
                 workspaceNamePrompt = true
             },
+            PaletteCommand(title: "Saved Views…") { showSavedViews = true },
             PaletteCommand(title: "New project (guided)") { showGuidedNew = true },
             PaletteCommand(title: "Guide (help / concepts)") { showHelp = true },
             PaletteCommand(title: "Keyboard shortcuts") { showShortcuts = true },
@@ -1299,6 +1305,8 @@ struct CommandemWindowView: View {
             AnyHashable(roadmapCompanionProject != nil),
             AnyHashable(model.pendingApprovals.count),
             AnyHashable(hostAccentName), AnyHashable(hostThemeGen),
+            AnyHashable(savedViews.revision),
+            AnyHashable(showSavedViews),
         ])
         return key
     }
@@ -2346,6 +2354,8 @@ struct CommandemWindowView: View {
                 Button { showGuidedNew = true } label: { Label("New project (guided)…", systemImage: "wand.and.stars") }
                 Button { showChangelog = true } label: { Label("What's new", systemImage: "sparkles") }
                 Divider()
+                Button("Saved Views…") { showSavedViews = true }
+                    .disabled(selection == nil)
                 Toggle(isOn: preferenceBinding(\.paneSplitVertical)) {
                     Label("Stack split panes vertically", systemImage: "rectangle.split.1x2")
                 }
@@ -2356,6 +2366,24 @@ struct CommandemWindowView: View {
                 Image(systemName: "ellipsis.circle")
             }
             .menuStyle(.borderlessButton).fixedSize()
+            .popover(isPresented: $showSavedViews) {
+                if let project = selection {
+                    ProjectSavedViewsPanel(
+                        project: project, views: savedViews.views(for: project),
+                        defaultID: savedViews.defaultView(for: project)?.id,
+                        storageError: savedViews.loadError,
+                        onSave: {
+                            showSavedViews = false
+                            workspaceName = ""; workspaceNamePrompt = true
+                        },
+                        onOpen: { view in showSavedViews = false; applySavedView(view) },
+                        onDefault: { setSavedViewDefault($0, for: project) },
+                        onDelete: { id in
+                            do { try savedViews.delete(id) }
+                            catch { model.flash(error.localizedDescription) }
+                        })
+                }
+            }
             .help("Overview, Usage, Activity, Agents, Runner, Directives, Health, Monitor, Pane layout, Shortcuts")
         }
         .buttonStyle(.borderless).font(.body).foregroundStyle(.secondary)
@@ -2778,12 +2806,12 @@ struct CommandemWindowView: View {
             .sheet(isPresented: $showInsights) {
                 InsightsView(model: model)
             }
-            .alert("Save workspace", isPresented: $workspaceNamePrompt) {
+            .alert("Save current view", isPresented: $workspaceNamePrompt) {
                 TextField("Name", text: $workspaceName)
                 Button("Save") { saveWorkspace(named: workspaceName) }
                 Button("Cancel", role: .cancel) {}
             } message: {
-                Text("Saves the current project, tab, second pane, and split as a palette-switchable preset.")
+                Text("Saves both panes' tabs, agents, accounts, models and split layout. Saved Views can be assigned as this project's default.")
             }
             .alert("Tags for \(tagEditProject ?? "")", isPresented: Binding(
                 get: { tagEditProject != nil }, set: { if !$0 { tagEditProject = nil } })) {
@@ -2991,7 +3019,9 @@ struct CommandemWindowView: View {
             // Idempotent + skipped under the snapshot harness.
             ProjectSwitcherController.shared.start(model: model)
             LiveSnapshot.run(model: model) // COMMANDEM_LIVE_SNAPSHOT: drive + capture the real window, then quit
-            LiveSoak.run(model: model) // COMMANDEM_SOAK: typing+churn soak, verdict from RenderWatch, then quit
+            if !LiveSnapshot.savedViewsOnly {
+                LiveSoak.run(model: model) // COMMANDEM_SOAK: typing+churn soak, verdict from RenderWatch, then quit
+            }
             // Full Dock app: ensure the Dock icon + menu bar are present
             // (idempotent; also restores them if a "Minimize to Tray" had
             // dropped to .accessory). Inert under the snapshot harness.
@@ -3280,6 +3310,28 @@ struct CommandemWindowView: View {
             case "broadcast": openHome(inlet: "goal")
             case "announce": openHome(inlet: "announce")
             case "saveWorkspace": workspaceName = ""; workspaceNamePrompt = true
+            case "savedViews": showSavedViews = true
+            case "savedViewsFixture" where LiveSnapshot.savedViewsOnly:
+                let view = LiveSnapshot.savedViewFixture()
+                do {
+                    try savedViews.save(view)
+                    try savedViews.setDefault(view, for: view.primary.project)
+                    applySavedView(view)
+                } catch { model.flash(error.localizedDescription) }
+            case "savedViewsFixtureLeave" where LiveSnapshot.savedViewsOnly:
+                showSavedViews = false
+                // Deliberately perturb the primary preference before leaving:
+                // re-entry must restore the assigned view, not last-used state.
+                if let project = selection { chatRegistry.viewState(for: project).chatModel = "default" }
+                selection = model.projects.last?.name
+            case "savedViewsFixtureReopen" where LiveSnapshot.savedViewsOnly:
+                selection = LiveSnapshot.savedViewFixture().primary.project
+            case "savedViewsFixtureVerify" where LiveSnapshot.savedViewsOnly:
+                do {
+                    let actual = try captureSavedView(named: "Build + review")
+                    try JSONEncoder().encode(actual).write(to:
+                        URL(fileURLWithPath: LiveSnapshot.dir!).appendingPathComponent("saved-view-restored.json"))
+                } catch { model.flash(error.localizedDescription) }
             case "palette:overview": selection = nil
             // The assembled home (the command-center super-pane over a cleared
             // selection). Used by the live-snapshot harness to capture the
@@ -3795,45 +3847,115 @@ struct CommandemWindowView: View {
         return seen.sorted()
     }
 
-    // -- Named workspaces --------------------------------------------------
-    private static let workspacesKey = "commandem.workspaces"
-
+    // -- Project Saved Views (not the project-set Workspace switcher) -------
     private var workspaceCommands: [PaletteCommand] {
-        let dict = (UserDefaults.standard.dictionary(forKey: Self.workspacesKey) as? [String: String]) ?? [:]
-        return dict.keys.sorted().map { name in
-            PaletteCommand(title: "Workspace: \(name)") { applyWorkspace(named: name) }
+        savedViews.document.views.sorted { $0.name < $1.name }.map { view in
+            PaletteCommand(title: "Saved View: \(view.primary.project) / \(view.name)") {
+                applySavedView(view)
+            }
         }
     }
 
     private func saveWorkspace(named name: String) {
-        guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        var parts = [selection ?? ""]
-        if let sel = selection {
-            parts.append(chatRegistry.viewState(for: sel).tab.rawValue)
-        } else {
-            parts.append("")
-        }
-        parts.append(secondaryContent?.encoded ?? "")
-        parts.append(paneSplitVertical ? "v" : "h")
-        var dict = (UserDefaults.standard.dictionary(forKey: Self.workspacesKey) as? [String: String]) ?? [:]
-        dict[name] = parts.joined(separator: "\u{1}")
-        UserDefaults.standard.set(dict, forKey: Self.workspacesKey)
-        model.flash("Workspace \(name) saved")
+        do {
+            let view = try captureSavedView(named: name)
+            try savedViews.save(view)
+            model.flash("Saved View \(view.name) saved")
+        } catch { model.flash(error.localizedDescription) }
     }
 
-    private func applyWorkspace(named name: String) {
-        let dict = (UserDefaults.standard.dictionary(forKey: Self.workspacesKey) as? [String: String]) ?? [:]
-        guard let enc = dict[name] else { return }
-        let parts = enc.components(separatedBy: "\u{1}")
-        guard parts.count >= 4 else { return }
-        if !parts[0].isEmpty { selection = parts[0] }
-        if !parts[0].isEmpty, !parts[1].isEmpty,
-           let t = ProjectDetailView.Tab(rawValue: parts[1]) {
-            chatRegistry.viewState(for: parts[0]).tab = t
+    private func captureSavedView(named name: String) throws -> ProjectSavedView {
+        guard let project = selection else { throw SavedViewError.invalid("Select a project before saving a view.") }
+        // Capture the actually visible companion, not just the explicit pin.
+        let content = simpleLayout ? nil : secondaryContent ?? roadmapCompanionProject.map(PaneContent.project)
+        var view = ProjectSavedView(name: name,
+            primary: .init(state: chatRegistry.viewState(for: project)),
+            vertical: paneSplitVertical, fraction: min(0.9, max(0.1, paneSplit)),
+            followsSelection: secondPaneFollowsSelection)
+        switch content {
+        case .project(let project):
+            view.secondary = .init(state: chatRegistry.viewState(for: project, secondary: true))
+            if secondaryContent == nil { view.secondary?.tab = ProjectDetailView.Tab.roadmap.rawValue }
+        case .file:
+            view.secondaryFile = content?.encoded
+        case .image:
+            throw SavedViewError.invalid("Image previews are temporary. Close the image pane before saving a view.")
+        case nil: break
         }
-        secondaryContent = parts[2].isEmpty ? nil : PaneContent(encoded: parts[2])
-        paneSplitVertical = parts[3] == "v"
-        model.flash("Workspace \(name)")
+        return view
+    }
+
+    private func setSavedViewDefault(_ view: ProjectSavedView?, for project: String) {
+        do {
+            try savedViews.setDefault(view, for: project)
+            if let view {
+                ProjectDefaultViewPrefs.set(nil, for: project)
+                model.flash("\(project) opens with Saved View \(view.name)")
+                if selection == project { applySavedView(view) }
+            } else { model.flash("\(project) uses its ordinary default view") }
+        } catch { model.flash(error.localizedDescription) }
+    }
+
+    private func considerProjectSavedViewDefault() {
+        guard let project = selection else { defaultConsideredProject = nil; return }
+        guard model.projects.contains(where: { $0.name == project }),
+              defaultConsideredProject != project else { return }
+        defaultConsideredProject = project
+        if let view = savedViews.defaultView(for: project) { applySavedView(view, automatic: true) }
+    }
+
+    private func applySavedView(_ view: ProjectSavedView, automatic: Bool = false) {
+        let request = UUID()
+        savedViewApplyRequest = request
+        // A manual palette recall must not be overwritten by the destination's
+        // different default when its selection onChange subsequently fires.
+        let startingSelection = selection
+        Task { @MainActor in
+            let providers = Set([view.primary, view.secondary].compactMap { $0?.chat?.agent })
+            for provider in providers where AgentAccountPrefs.supports(provider) {
+                await AgentAccountProfiles.refresh(provider, commandemPath: model.commandemPath)
+            }
+            guard savedViewApplyRequest == request, selection == startingSelection else { return }
+            if automatic, savedViews.defaultView(for: view.primary.project)?.id != view.id { return }
+            do {
+                let accounts = Dictionary(uniqueKeysWithValues: providers.map { provider in
+                    (provider, Set(AgentAccountProfiles.accounts(for: provider).map(\.name)))
+                })
+                let projects = Set(model.projects.map(\.name))
+                let affectedProjects = Set([view.primary.project, view.secondary?.project,
+                                           selection, resolvedSecondProject?.name].compactMap { $0 })
+                let busyPanes = Set(affectedProjects.flatMap { project in
+                    chatRegistry.runningChats(for: project)
+                        .filter { $0.busy || $0.pendingConfirm != nil || $0.pendingPlan != nil || $0.flaggedTurn != nil }
+                        .map(\.registryPreferenceKey)
+                })
+                // Includes currently displayed panes that are about to close.
+                if !busyPanes.isEmpty {
+                    throw SavedViewError.invalid("An affected chat has an active turn. Open the Saved View after it finishes.")
+                }
+                try view.validate(projects: projects, agents: Set(ChatAgentPrefs.all),
+                                  accounts: accounts, busyPanes: busyPanes)
+                defaultConsideredProject = view.primary.project
+                @MainActor func restore(_ pane: SavedProjectPane, secondary: Bool) {
+                    let state = chatRegistry.viewState(for: pane.project, secondary: secondary)
+                    pane.chat?.apply(to: state)
+                    state.tab = ProjectDetailView.Tab(rawValue: pane.tab)!
+                }
+                restore(view.primary, secondary: false)
+                if let pane = view.secondary { restore(pane, secondary: true) }
+                selection = view.primary.project
+                secondaryContent = view.secondary.map { .project($0.project) }
+                    ?? view.secondaryFile.flatMap(PaneContent.init(encoded:))
+                secondPaneFollowsSelection = view.followsSelection
+                paneSplitVertical = view.vertical
+                paneSplit = view.fraction
+                roadmapCompanionHidden = true // explicit single means single
+                if secondaryContent != nil { simpleLayoutPref = false }
+                didDefaultPanes = true
+                updateDisplayedChats()
+                model.flash("Opened Saved View \(view.name)\(automatic ? " (project default)" : "")")
+            } catch { model.flash("Saved View not applied: \(error.localizedDescription)") }
+        }
     }
 
     /// Drives the notification-restore arm/fire/cancel cycle armed by
@@ -3995,18 +4117,48 @@ struct CommandemWindowView: View {
         // Per-project landing view: "beacon always opens on Roadmap" as a
         // setting instead of a habit. "Last used" (the default) keeps the
         // long-standing reopen-where-you-were behavior.
+        Menu("Saved Views") {
+            if selection == p.name {
+                Button("Save current view…") { workspaceName = ""; workspaceNamePrompt = true }
+                Button("Manage Saved Views…") { showSavedViews = true }
+                Divider()
+            }
+            ForEach(savedViews.views(for: p.name)) { view in
+                Menu(view.name) {
+                    Button("Open") { applySavedView(view) }
+                    Button("Set as project default") { setSavedViewDefault(view, for: p.name) }
+                        .disabled(view.isLegacy)
+                    Button("Delete", role: .destructive) {
+                        do { try savedViews.delete(view.id) }
+                        catch { model.flash(error.localizedDescription) }
+                    }
+                }
+            }
+            if savedViews.views(for: p.name).isEmpty { Text("No Saved Views for this project") }
+            if savedViews.defaultView(for: p.name) != nil {
+                Button("Use ordinary default view") { setSavedViewDefault(nil, for: p.name) }
+            }
+        }
         Menu("Default view") {
             let current = ProjectDefaultViewPrefs.tab(for: p.name)
+            if let saved = savedViews.defaultView(for: p.name) {
+                Text("Saved View: \(saved.name)")
+                Divider()
+            }
             Button {
+                do { try savedViews.setDefault(nil, for: p.name) }
+                catch { model.flash(error.localizedDescription); return }
                 ProjectDefaultViewPrefs.set(nil, for: p.name)
                 model.flash("\(p.name) reopens on its last-used view")
             } label: {
-                if current == nil { menuCheck("Last used", selected: true) }
+                if current == nil && savedViews.defaultView(for: p.name) == nil { menuCheck("Last used", selected: true) }
                 else { Text("Last used") }
             }
             Divider()
             ForEach(ProjectDetailView.Tab.allCases, id: \.self) { t in
                 Button {
+                    do { try savedViews.setDefault(nil, for: p.name) }
+                    catch { model.flash(error.localizedDescription); return }
                     ProjectDefaultViewPrefs.set(t, for: p.name)
                     // Apply live too -- setting a default then switching to
                     // the project and NOT seeing it would read as broken.
