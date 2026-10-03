@@ -1644,16 +1644,20 @@ func TestMeasure(t *testing.T) {
 		Battery []struct {
 			Task          string `json:"task"`
 			ContextTokens int    `json:"context_tokens"`
+			Turns         int    `json:"turns"`
 		} `json:"battery"`
 	}
 	if err := json.Unmarshal([]byte(out), &plan); err != nil {
 		t.Fatalf("measure --json invalid: %v\n%s", err, out)
 	}
 	// The battery grows as new context artifacts are added (e.g. the Exp C 2x2
-	// families); the load-bearing invariant is calls == 2*battery (each micro-
-	// task runs bare AND with the artifact) with a non-trivial floor.
-	if !plan.DryRun || len(plan.Battery) < 5 || plan.Calls != 2*len(plan.Battery) {
-		t.Errorf("plan = dry_run=%v battery=%d calls=%d, want dry_run + battery>=5 + calls==2*battery", plan.DryRun, len(plan.Battery), plan.Calls)
+	// families); count every follow-up Query, not only scored arm outcomes.
+	wantCalls := 0
+	for _, task := range plan.Battery {
+		wantCalls += 2 * task.Turns
+	}
+	if !plan.DryRun || len(plan.Battery) < 5 || plan.Calls != wantCalls {
+		t.Errorf("plan = dry_run=%v battery=%d calls=%d, want dry_run + battery>=5 + calls=%d", plan.DryRun, len(plan.Battery), plan.Calls, wantCalls)
 	}
 	for _, b := range plan.Battery {
 		if b.ContextTokens <= 0 {
