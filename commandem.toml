@@ -818,6 +818,10 @@ unit_kind = "task"
     text = "SIGNED RC + RELEASE SMOKE MATRIX COMPLETE 2026-09-25. Build: clean Codex workbench at 65ea3ba7 produced and installed Commandem 1.1.0 build 2453 (v1.1.0-2453-g65ea3ba7). Evidence: six packaged/installed Mach-O components support arm64; the installed app executable is byte-identical to the packaged build; codesign --verify --deep --strict passes; the installed universal CLI reports the exact git-describe version. Functional matrix: LaunchPaneReservation 10/10, NotificationCenter 28/28, NotificationPreferences 6/6, AgentAccountProfiles 13/13, TranscriptImage 6/6, PlanMutation 14/14, CommandemMonitor 13/13, and the real CLI-backed Codex approval integration 1/1 all pass (91 focused tests total). Launch/UI evidence: the installed RC executable ran the side-effect-free snapshot harness to completion and emitted 156 PNGs; Monitor, notification center/preferences, Loadouts/Profiles, account Profile, Plan/approval, and chat-image captures were present and non-empty, with high-risk captures visually inspected. One existing non-fatal Charts anchor warning was emitted; no snapshot failed. Effect: tasks 66.8 and 66.9 are complete. Confidence: high for the built artifact and named release surfaces; this does not perform public staging, visibility changes, tagging, or announcement."
     at = "2026-09-25T17:07:00Z"
 
+  [[mission.comment]]
+    text = "New OSS release blocker confirmed 2026-10-03: the native app manifest requires AppRelaunch, whose live GitHub metadata isPrivate=true. Earlier cached signed RC checks remain real evidence but do not demonstrate a credential-free public-contributor build. Mission 640 tracks a self-contained dependency solution, with owner approval required before any additional repository publication. Mission 638 export hardening is done; this does not close key rotation, native fresh-build acceptance or publication/tag approval."
+    at = "2026-10-03T19:52:05Z"
+
 [[mission]]
   id = "m-fb34894d"
   title = "Post-release intelligence"
@@ -9245,11 +9249,24 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-b742584a"
+  design = "docs/design-contributor-release-readiness.md"
   title = "Refresh the platform-support matrix for the launch"
-  status = "later"
+  status = "now"
   note = "Trigger: the launch plan is macOS + Linux/Unix power users first; the README's Platform support section (accurate as far as it goes) predates autopilot --sandbox, Touch ID CapBroker, and the cross-agent guardrail-parity nuance already stated in known-limitations.md, so a power dev evaluating the trust story on Linux can't tell from the README alone which SAFETY properties hold there vs macOS. Evidence: README.md's Platform support section covers only the dispatch/notify/launchd verb-level Mac-vs-Linux split; it is silent on sandboxed autopilot, plugin network confinement, and Touch ID -- all real, all macOS-only today, all already documented elsewhere in the repo but not surfaced where a prospective user looks first. Plan: fold known-limitations.md's platform-relevant facts into README's own matrix as one section (not two sources of truth that can drift), add an explicit safety-properties-per-platform row, and add the WSL2 line once that validation pass completes. Depends informally on the WSL2 and Linux-sandbox missions for full accuracy, not blocked by them (the merge-and-clarify work can start now)."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
+
+  [[mission.task]]
+    id = "t-08650247"
+    title = "Audit source-specific app, integration and safety properties per platform"
+
+  [[mission.task]]
+    id = "t-7bb66ee5"
+    title = "Verify compile evidence and separate it from runtime, CI and WSL certification"
+
+  [[mission.task]]
+    id = "t-899ee138"
+    title = "Refresh README launch matrix with explicit limits and release blockers"
 
 [[mission]]
   id = "m-4ce60557"
@@ -11236,4 +11253,31 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Actual clean-source dry run passed at 8725794144f81809d8ac43f051f931ac7d645009, archive SHA256 062409eb9ddcec6c4e65d045e4580ceea07f9fa5d03711cccabc63961f9559d8. Private local stage is one fresh commit d7e19957364e2f232b94075fea2edfaaf4f3a69e, no remote/tag, root0700; native CLI builds and self-reports fresh source. Installed CLI hash unchanged. Only local fictional tests and private actual-source staging performed; no new experiment, installation or release publication. GitHub metadata independently confirms AppRelaunch is private, so a public macOS contributor build remains a separate release blocker, not solved by this export gate."
     at = "2026-10-03T19:50:05Z"
+
+[[mission]]
+  id = "m-294a1e4b"
+  design = "docs/design-contributor-release-readiness.md"
+  title = "Contributor onboarding: verified clean-checkout build and review workflow"
+  status = "now"
+  note = "Owner requested OSS quality. Contributor guide has obsolete Polaris paths/no-CI/direct-to-master/install-first claims. Verify non-installing native CLI flow, actual source registration/hooks/CI posture, and platform/dependency prerequisites. No shared install, provider/model call, CI trigger change or publication."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-6bc817bd"
+    title = "Replace stale onboarding with current non-installing build, paths and PR/workbench workflow"
+
+  [[mission.task]]
+    id = "t-b40d51ca"
+    title = "Verify real CLI smoke and guide/module/hook/CI contract tests"
+
+  [[mission.task]]
+    id = "t-fd70246d"
+    title = "Record dependency/platform limitations and land after local gates"
+
+[[mission]]
+  id = "m-27c7485e"
+  title = "Make public macOS builds independent of private AppRelaunch access"
+  status = "next"
+  note = "Verified 2026-10-03: menubar/Package.swift requires Scarcrux/AppRelaunch and GitHub metadata isPrivate=true, licenseInfo=null (not proof no license exists). Fresh public contributors cannot resolve it without authorization. Owner must choose a licensed self-contained replacement/vendor plan or separately approved helper publication; never infer permission to make the helper public. Acceptance: retained attribution/provenance, no private remote required, fresh credential-free native dependency resolve/build/test/snapshots. Existing cached signed RC does not prove this."
+  issue = 0
 # <<< commandem roadmap <<<
