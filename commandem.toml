@@ -10401,6 +10401,10 @@ unit_kind = "task"
     text = "Git prerequisite slice: exact canonical checkout/branch/namespace inspection is read-only and content-free; auth remains unknown and sync unsupported, not a completed Git adapter. Real fixtures convict hidden dirty index flags, ignored tracked children and executable filters; linked/separate/submodule metadata distinguished. Live oversized subprocess caught a promoted bytes.Buffer.ReadFrom guard bypass; corrected and retained as a negative result. 20 focused tests/subcases, full collabsync race and vet passed. Full integrated parent gate pending; no provider calls, installs or study changes."
     at = "2026-10-03T20:47:21Z"
 
+  [[mission.comment]]
+    text = "Integration correction: the first full Go/e2e gate rejected the new Git prerequisite design because its required stable Mission YAML header was missing. Added mission_id m-2fc6d03d; guard stays unchanged. The same run also hit the separately recorded permission-socket TempDir cleanup race, which passed 5/5 isolated; neither failure is erased. Git code focused/race checks passed; full final rerun follows this correction."
+    at = "2026-10-03T20:50:43Z"
+
 [[mission]]
   id = "m-1c5df524"
   design = "docs/design-608-notes-comments-adapter-platform.md"

@@ -1,3 +1,7 @@
+---
+mission_id: m-2fc6d03d
+---
+
 # Mission 610: content-free Git workspace prerequisite
 
 ## Causal contract
