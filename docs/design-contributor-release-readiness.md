@@ -4,9 +4,11 @@ Trigger: owner requested open-source release quality. Source evidence:
 CONTRIBUTING still calls the product Polaris, points to nonexistent
 `cmd/polaris`, claims no CI and recommends installation as the first build.
 README says no Xcode is required and omits platform-specific security limits.
-The current Package.swift also points to AppRelaunch; a read-only GitHub
-metadata check on 2026-10-03 confirms that dependency is private. A cached
-maintainer build cannot prove an anonymous contributor can resolve it.
+The audited Package.swift also pointed to AppRelaunch; a read-only GitHub
+metadata check on 2026-10-03 confirmed that dependency is private. A cached
+maintainer build could not prove an anonymous contributor could resolve it.
+Mission 640 now replaces it with independently authored local RelaunchSupport;
+the original audit evidence is retained, not relabeled as a fresh-build proof.
 
 Mechanism: newcomer documentation drift hides genuine prerequisites and
 confuses build capability, runtime support and security properties.
@@ -57,6 +59,6 @@ documentation-only slice. No CI policy, dependency visibility, installed
 artifact, model account or experiment was changed.
 
 Mission 590 is a completed matrix refresh, **not** closure of Missions 588/589,
-Windows/WSL certification or the private-helper blocker (640). A fresh
+Windows/WSL certification or the native fresh-build gate (640). A fresh
 credential-free native dependency resolve/build is still required before
 calling the macOS open-source source distribution self-contained.

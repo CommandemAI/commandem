@@ -11334,19 +11334,21 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-27c7485e"
+  design = "docs/design-independent-relaunch.md"
   title = "Make public macOS builds independent of private AppRelaunch access"
-  status = "next"
+  status = "now"
   note = "Verified 2026-10-03: menubar/Package.swift requires Scarcrux/AppRelaunch and GitHub metadata isPrivate=true, licenseInfo=null (not proof no license exists). Fresh public contributors cannot resolve it without authorization. Owner must choose a licensed self-contained replacement/vendor plan or separately approved helper publication; never infer permission to make the helper public. Acceptance: retained attribution/provenance, no private remote required, fresh credential-free native dependency resolve/build/test/snapshots. Existing cached signed RC does not prove this."
   issue = 0
 
   [[mission.task]]
     id = "t-13b1fbab"
     title = "Choose authorized self-contained helper path after source/license/provenance review; no visibility change inferred"
-    state = "ask"
+    done = true
 
   [[mission.task]]
     id = "t-d02b3cb4"
     title = "Implement reviewed local helper package or independent replacement with retained provenance and behavior tests"
+    done = true
 
   [[mission.task]]
     id = "t-c671ae8d"
@@ -11355,4 +11357,38 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-a99c61ff"
     title = "Record dependency/redistribution evidence and release limits; keep publication separately owner-gated"
+
+  [[mission.comment]]
+    text = "Owner approved an independent system-framework-only relaunch helper, not private-source vendoring or publication. Implementing from Commandem call-site behavior and existing tests; no private implementation incorporated. Six standalone tests pass, including atomic bundle swap and actual no-open-while-parent-live versus one-open-after-exit controls. Full app integration and fresh credential-free resolve/build remain pending; installed runtime and research lane unchanged."
+    at = "2026-10-03T22:53:07Z"
+
+  [[mission.comment]]
+    text = "Independent helper behavior implemented and verified: eight standalone plus thirteen integrated focused tests pass, including actual parent-live/no-open and parent-exited/literal-open subprocess controls. Fresh credential-free resolution and contributor/structural/design e2e pass. Initial full native gate has three failures in pre-existing Log and Matrix delivery tests; broad Go gate failed CapBroker socket deadlines. These negatives are retained, not blamed on load without proof. Full native rerun and fresh app build remain required; no install or research changes."
+    at = "2026-10-03T23:41:46Z"
+
+  [[mission.comment]]
+    text = "Correction: the initial full native gate had FOUR failures across Log, two Matrix cases and thinking, not three; 1928 tests with 32 skips. Convicted fixture weaknesses corrected without chat lifecycle changes: atomically publish completed Matrix JSON, interpolate and assert the actual thinking provider, wait for observed content. Combined focused gate now passes 38 tests; unresolved timing evidence is retained on Mission 641."
+    at = "2026-10-03T23:53:08Z"
+
+[[mission]]
+  id = "m-e0dd02d8"
+  design = "docs/design-release-gate-fixture-integrity.md"
+  title = "Certify release gates with discriminating fixture and timing evidence"
+  status = "now"
+  note = "Trigger: native public-build validation exposed four native failures and repeated CapBroker socket-deadline failures. Convicted fixture defects: Matrix file-exists is not completed JSON, and thinking provider was literal (provider) with fixed-delay observation. Log throughput and CapBroker deadline causes remain unproven; traced broker controls pass with 63-199ms process-table collection while standalone samples were 310-630ms. Correct only convicted fixtures, retain all negative evidence, add discriminating controls and run isolated/full gates. No authorization, chat lifecycle, installed runtime or experiment changes inferred."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-02cacd55"
+    title = "Correct convicted Matrix completion and actual-provider fixtures; preserve assertions"
+    done = true
+
+  [[mission.task]]
+    id = "t-664b340a"
+    title = "Record negative gate runs and content-free runtime trace evidence"
+    done = true
+
+  [[mission.task]]
+    id = "t-5eb70a99"
+    title = "Instrument failed request and reader progress stages before changing unproven timing behavior"
 # <<< commandem roadmap <<<

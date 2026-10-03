@@ -39,12 +39,15 @@ The desktop app targets macOS 14+. Building it requires the selected full
 Xcode toolchain/SDK and the repository wrappers, not an arbitrary standalone
 Swift installation. Some on-device features require newer macOS/hardware.
 
-**Current public-build blocker:** [menubar/Package.swift](menubar/Package.swift)
-requires the private AppRelaunch repository. A maintainer's cached dependency
-build is not proof that a fresh public contributor can resolve it. Mission 640
-tracks a self-contained solution; do not request broad credentials or make a
-repository public as a workaround. Dependency licensing/provenance must be
-reviewed before any replacement or redistribution.
+The app uses the repository-owned, system-framework-only
+[RelaunchSupport](menubar/RelaunchSupport/Package.swift) package. Mission 640
+replaces the former private AppRelaunch dependency with independently authored
+code, not a copy of that repository. See its
+[design and verification limits](docs/design-independent-relaunch.md).
+A maintainer's cached build alone is not public-contributor build evidence;
+fresh credential-free resolution/build remains a separate release gate.
+No additional repository publication or private-source redistribution is
+authorized by this replacement.
 
 For an authorized native checkout with those prerequisites:
 

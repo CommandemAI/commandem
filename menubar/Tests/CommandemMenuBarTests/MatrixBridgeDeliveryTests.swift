@@ -60,7 +60,8 @@ final class MatrixBridgeDeliveryTests: XCTestCase {
     try """
     #!/bin/sh
     if [ "$1" = transition ] && [ "$2" = deliver ]; then
-      cat > \(shellQuote(deliveryPath.path))
+      cat > \(shellQuote(deliveryPath.path + ".tmp"))
+      mv \(shellQuote(deliveryPath.path + ".tmp")) \(shellQuote(deliveryPath.path))
       printf '%s\n' '{"schema_version":1,"transition_id":"transition:test","manifest_id":"manifest:test","owner_id":"owner","session_id":"provider-session-new","turn_id":"turn","turn_sequence":1,"duplicate":false}'
       exit 0
     fi
@@ -68,7 +69,8 @@ final class MatrixBridgeDeliveryTests: XCTestCase {
     printf '%s\n' '{"event":"session","session_id":"provider-session-new"}'
     printf '%s\n' '{"event":"ready"}'
     while IFS= read -r line; do
-      printf '%s' "$line" > \(shellQuote(requestPath.path))
+      printf '%s' "$line" > \(shellQuote(requestPath.path + ".tmp"))
+      mv \(shellQuote(requestPath.path + ".tmp")) \(shellQuote(requestPath.path))
       printf '%s\n' '{"event":"result"}'
     done
     """.write(to: fixture, atomically: true, encoding: .utf8)
@@ -136,7 +138,8 @@ final class MatrixBridgeDeliveryTests: XCTestCase {
       at: fixture,
       body: """
         if [ "$1" = transition ] && [ "$2" = deliver ]; then
-          cat > \(shellQuote(deliveryPath.path))
+          cat > \(shellQuote(deliveryPath.path + ".tmp"))
+          mv \(shellQuote(deliveryPath.path + ".tmp")) \(shellQuote(deliveryPath.path))
           printf '%s\n' '{"schema_version":1,"transition_id":"transition:delayed","manifest_id":"manifest:delayed","owner_id":"owner","session_id":"provider-session-delayed","turn_id":"turn","turn_sequence":1,"duplicate":false}'
           exit 0
         fi

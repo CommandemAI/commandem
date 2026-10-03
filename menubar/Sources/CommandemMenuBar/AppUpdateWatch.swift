@@ -1,13 +1,10 @@
 import AppKit
-import AppRelaunch
+import CommandemRelaunch
 import Foundation
 
-/// Commandem's binding to the shared `AppRelaunch` package.
+/// Commandem's binding to the repository-owned, independent relaunch helper.
 ///
-/// The detection + relaunch mechanics now live in the standalone AppRelaunch
-/// package (Scarcrux/AppRelaunch) so sibling apps (pathem) get the same
-/// behavior by depending on the same repo instead of re-deriving it --
-/// including the non-obvious parts that took an incident to learn: read the
+/// This binding retains the behaviors pinned by Commandem's incident tests: read the
 /// bundle by PATH so an atomic install swap is visible, never let an install
 /// force-restart a running app, and surface the result PERSISTENTLY because a
 /// transient notification is exactly what went unnoticed for nine hours.
@@ -15,9 +12,8 @@ import Foundation
 /// This file keeps only what is commandem-specific: the app name in logs and
 /// the snapshot-harness env vars that must suppress the nag.
 enum AppUpdateWatch {
-    private static var config: AppRelaunch.Config {
-        .init(appName: "commandem",
-              interval: 30,
+    private static var config: CommandemRelaunch.Config {
+        .init(interval: 30,
               suppressWhenEnvSet: ["COMMANDEM_SNAPSHOT", "POLARIS_SNAPSHOT",
                                    "COMMANDEM_LIVE_SNAPSHOT", "POLARIS_LIVE_SNAPSHOT"])
     }
@@ -31,7 +27,7 @@ enum AppUpdateWatch {
         // code did not settle which. NSLog does not reach a launched app's
         // stderr, so this writes where it can actually be read.
         note("watch armed (launch=\(ISO8601DateFormatter().string(from: Date())))")
-        AppRelaunch.watch(config) { info in
+        CommandemRelaunch.watch(config) { info in
             note("STALE detected: installed=\(ISO8601DateFormatter().string(from: info.installedAt)) " +
                  "launched=\(ISO8601DateFormatter().string(from: info.launchedAt))")
             onStale()
@@ -54,17 +50,13 @@ enum AppUpdateWatch {
 
     /// Quits and reopens the installed bundle -- after the graceful chat pause.
     ///
-    /// AppRelaunch spawns `sleep 1; open <bundle>` and then calls
-    /// NSApp.terminate. With the preference-driven quit
-    /// (SnapshotDelegate.applicationShouldTerminate), a busy chat holds the
-    /// termination open for up to ~8s (or unbounded under .drain), so the
-    /// helper's `open` would fire while the OLD process was still alive --
-    /// which just re-activates it -- and then it quits, leaving no app. Run
-    /// the pause FIRST: stopAllForQuit empties the registry before its
-    /// completion, so by the time AppRelaunch terminates there is nothing to
-    /// wait on and the quit is immediate, inside the helper's 1s window.
+    /// Keep the graceful pause FIRST. The independent helper additionally waits
+    /// for this PID to exit (bounded, no forced kill), instead of guessing that
+    /// a one-second sleep is enough for the termination delegate.
     @MainActor static func relaunch() {
-        ChatRegistry.shared.stopAllForQuit { AppRelaunch.relaunch() }
+        ChatRegistry.shared.stopAllForQuit {
+            if !CommandemRelaunch.relaunch() { note("relaunch helper refused or failed; application remains open") }
+        }
     }
 
     /// Re-checks staleness on demand, independent of the background poll.
@@ -127,7 +119,7 @@ enum AppUpdateWatch {
         recheckHookBuild(model)
         let launched = ProcessInfo.processInfo.systemUptime
         _ = launched  // (uptime unused; kept for future logging)
-        guard let installed = AppRelaunch.installedBuildDate(),
+        guard let installed = CommandemRelaunch.installedBuildDate(),
               installed > processStart else { return }
         let revision = observationRevision(installed)
         guard !model.updateAvailable || model.updateObservationRevision != revision else { return }
@@ -143,10 +135,10 @@ enum AppUpdateWatch {
 
     /// Exposed for the existing unit tests, which pin the policy here.
     static func isStale(installed: Date?, launched: Date) -> Bool {
-        AppRelaunch.isStale(installed: installed, launched: launched)
+        CommandemRelaunch.isStale(installed: installed, launched: launched)
     }
 
-    static func installedBuildDate() -> Date? { AppRelaunch.installedBuildDate() }
+    static func installedBuildDate() -> Date? { CommandemRelaunch.installedBuildDate() }
 
     static func observationRevision() -> String {
         observationRevision(installedBuildDate())

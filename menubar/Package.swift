@@ -27,12 +27,9 @@ let package = Package(
         .library(name: "CollaborationSyncContract", targets: ["CollaborationSyncContract"]),
     ],
     dependencies: [
-        // The shared stale-build watcher (detection + user-chosen relaunch), now its own repo so
-        // a second consumer (pathem) can adopt it by URL -- SwiftPM can't consume a package that
-        // lives in a subdirectory of a git URL, so an in-tree path could never be shared. One
-        // canonical source: both apps track `main` here. Private for now; goes public when either
-        // app does. Local builds clone it via the git credential helper.
-        .package(url: "https://github.com/Scarcrux/AppRelaunch.git", branch: "main"),
+        // Independent system-framework-only helper; no private remote or
+        // private-source redistribution is required for contributor builds.
+        .package(path: "RelaunchSupport"),
         .package(url: "https://github.com/migueldeicaza/SwiftTerm", from: "1.13.0"),
         // Pinned repository-owned copy of CodeEditSourceEditor 0.15.2. Its
         // manifest uses the local CodeEditSymbols compatibility target and
@@ -54,7 +51,7 @@ let package = Package(
             dependencies: [
                 "PlanningSyncContract",
                 "CollaborationSyncContract",
-                .product(name: "AppRelaunch", package: "AppRelaunch"),
+                .product(name: "CommandemRelaunch", package: "RelaunchSupport"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
                 .product(name: "CodeEditLanguages", package: "CodeEditLanguages"),
@@ -88,6 +85,13 @@ let package = Package(
         .executableTarget(
             name: "CommandemTouchID",
             path: "Sources/CommandemTouchID"
+        ),
+        // Run the independent helper's real process controls in the normal
+        // application gate too, not only when its standalone package is tested.
+        .testTarget(
+            name: "RelaunchSupportTests",
+            dependencies: [.product(name: "CommandemRelaunch", package: "RelaunchSupport")],
+            path: "RelaunchSupport/Tests/CommandemRelaunchTests"
         ),
         .testTarget(
             name: "CommandemMenuBarTests",

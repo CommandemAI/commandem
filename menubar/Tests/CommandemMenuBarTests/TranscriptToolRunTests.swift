@@ -159,12 +159,17 @@ final class TranscriptToolRunTests: XCTestCase {
         XCTAssertEqual(CommandemChat.readableThinkingText(text, provider: "claude"), text)
     }
 
-    @MainActor func testActualProviderKeepsLiveAndSettledThinkingByteExactOutsideCodex() async {
+    @MainActor func testActualProviderKeepsLiveAndSettledThinkingByteExactOutsideCodex() async throws {
         for provider in ["claude", "gemini", "antigravity", "local"] {
             let chat = CommandemChat()
-            chat.handle(Data("{\"event\":\"hello\",\"provider\":\"(provider)\"}".utf8))
+            defer { chat.stop() }
+            chat.handle(Data("{\"event\":\"hello\",\"provider\":\"\(provider)\"}".utf8))
+            XCTAssertEqual(chat.thinkingProvider, provider)
             chat.handle(Data(#"{"event":"thinking","text":"literal **** separator"}"#.utf8))
-            try? await Task.sleep(nanoseconds: 120_000_000)
+            let deadline = Date().addingTimeInterval(4)
+            while chat.thinking.isEmpty && Date() < deadline {
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
             XCTAssertEqual(chat.thinking, "literal **** separator", provider)
             chat.handle(Data(#"{"event":"message","role":"assistant","text":"answer"}"#.utf8))
             XCTAssertTrue(chat.messages.contains {
