@@ -16,10 +16,21 @@ import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS = (
+    "Makefile",
+    "menubar/build.sh",
     "cmd/commandem/account.go",
+    "cmd/commandem/cobracmd.go",
+    "cmd/commandem/comment.go",
+    "cmd/commandem/comments.go",
+    "cmd/commandem/notes.go",
     "cmd/commandem/roles.go",
     "cmd/commandem/transition.go",
     "internal/collabsync/delivery_retry.go",
+    "menubar/Sources/CommandemMenuBar/ProjectSavedViews.swift",
+    "menubar/Sources/CommandemMenuBar/SettingsWindow.swift",
+    "menubar/Sources/CommandemMenuBar/AgentModelPreferences.swift",
+    "menubar/Sources/CommandemMenuBar/NotificationPreferences.swift",
+    "menubar/Sources/CommandemMenuBar/NotificationCenterView.swift",
 )
 REVIEW_FILES = ("gallery/docs.html",) + CONTRACTS
 MAX_AGE_DAYS = 30
