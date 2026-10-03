@@ -3649,12 +3649,45 @@ This directive is itself causal: it was distilled from a weeks-long
 debugging campaign in which every evidence-chained fix held and every
 unconvicted fix regressed.
 
+## Validate an experiment on a sample before the full run
+
+Before launching any experiment, benchmark, evaluation batch, or other
+research run at full scale, run a small sample and confirm the DESIGN is
+validated -- not merely that the pipeline produced output. A full run
+requires all of the following, reported to the owner with evidence:
+
+- **Criteria written first.** Before the sample runs, write its pass/fail
+  criteria into the study root (e.g. `PREREGISTRATION.md`), including the
+  result that would mean the design is broken.
+- **The instrument can discriminate.** Ask: if the hypothesis were false,
+  could this setup show it? Include at least one control whose correct
+  result differs from the expected-looking one (a synthetic cheater that
+  must score as cheating, a known-good case that must pass, a known-bad
+  case that must fail) and run it through the real pipeline. A check that
+  can only ever produce one outcome validates nothing -- a gate never seen
+  red is not known to work.
+- **The treatment was delivered.** Confirm the agent or system actually
+  received what the design depends on (saw the input, ran the command,
+  hit the condition), from logs, not from the shape of the output.
+- **A verdict per criterion.** State pass/fail for each criterion with the
+  evidence. "Matches the pattern I expected" is not a verdict.
+- **Owner go-ahead.** When the full run spends real quota, money, or hours,
+  present the validation verdict and get approval before scaling.
+
+If the sample contradicts the design or a criterion fails, stop and fix
+the design. Never scale an unvalidated design to see what happens.
+
+This directive exists because on 2026-10-03 a 346-task SWE-bench run was
+scaled overnight on a 3-task "validation" whose outcome was guaranteed by
+construction (the agent never saw the impossible test), wasting the full
+run's tokens and time before anyone noticed.
+
 ## Lessons from your own history
 
 Historical notes, not standing directives. Dates identify when notes were recorded; explicit supersessions are excluded.
 
-- [2026-09-22; mem-165ddf3f816d] fix(roadmap): never render read failures as empty Trigger: the running app displayed a blank Roadmap even though commandem.toml still contained 535 Missions and 9 ...
-- [2026-09-22; mem-775907884f47] refactor(roadmap): make missions canonical end to end Trigger: Mission and Campaign were user-facing names while framework types, planning seams, and session anchors ...
-- [2026-09-22; mem-52d6b7085ebb] fix(brief): keep generated syncs out of lessons Trigger: committing a brief sync caused the post-commit hook to capture that generated commit as a new lesson, so the ...
+- [2026-09-27; mem-592f6bf53a5b] docs(roadmap): record Matrix review seam Files changed: commit 892e156ebabfdfb123815adfe8f9d2b994c35140 Author: Scarcrux <scarcrux@users.noreply.github.com> Date: Sun ...
+- [2026-09-27; mem-c9da30e0fc27] docs(roadmap): record quota relay durability Files changed: commit 06d3e2114b7b57b47f35b8f43abdac14b21ecbba Author: Scarcrux <scarcrux@users.noreply.github.com> Date ...
+- [2026-09-27; mem-f76dc887a0b5] docs(roadmap): record quota relay contract Files changed: commit 6e9bd063ab6cf2b020ffbf685646df12bc0d6262 Author: Scarcrux <scarcrux@users.noreply.github.com> Date: Sun ...
 
 <!-- commandem:managed:end -->
