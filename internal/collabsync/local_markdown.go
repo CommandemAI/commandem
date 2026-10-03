@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -433,8 +434,8 @@ func loadLocalMarkdownIndex(path string) (localMarkdownIndex, error) {
 		return localMarkdownIndex{}, fmt.Errorf("read Local Markdown index: %w", err)
 	}
 	var index localMarkdownIndex
-	if err := json.Unmarshal(raw, &index); err != nil {
-		return localMarkdownIndex{}, errors.New("Local Markdown index is invalid; refusing to overwrite it")
+	if err := decodeOwnedMarkdownJSON(raw, &index); err != nil {
+		return localMarkdownIndex{}, errors.New("Local Markdown index is invalid or contains unsupported metadata; refusing to overwrite it")
 	}
 	if index.SchemaVersion != localMarkdownSchemaVersion {
 		return localMarkdownIndex{}, fmt.Errorf("unsupported Local Markdown index schema %d", index.SchemaVersion)
@@ -450,6 +451,15 @@ func loadLocalMarkdownIndex(path string) (localMarkdownIndex, error) {
 
 func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding CapabilityBinding) (map[string]localMarkdownDocument, error) {
 	documents := map[string]localMarkdownDocument{}
+	// A present indexed file is not evidence of deletion just because an
+	// editor removed or rewrote the header. Keep the original identity bound
+	// to its last known path until a supported rename or actual removal.
+	indexedPaths := make(map[string]localMarkdownEntry)
+	for _, prior := range index.Entries {
+		if prior.BindingID == binding.ID && prior.RelativePath != "" {
+			indexedPaths[filepath.Clean(prior.RelativePath)] = prior
+		}
+	}
 	count := 0
 	for _, directory := range []string{"notes", "comments"} {
 		root := filepath.Join(a.root, directory)
@@ -462,6 +472,14 @@ func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding Capa
 			}
 			if entry.Type()&os.ModeSymlink != 0 {
 				return errors.New("Local Markdown managed directories cannot contain symbolic links")
+			}
+			relative, err := filepath.Rel(a.root, path)
+			if err != nil {
+				return err
+			}
+			prior, indexed := indexedPaths[filepath.Clean(relative)]
+			if indexed && entry.IsDir() {
+				return localMarkdownFailure("artifact_identity_changed", errors.New("existing Local Markdown artifact path is now a directory; restore its managed file before syncing"))
 			}
 			if entry.IsDir() || strings.ToLower(filepath.Ext(entry.Name())) != ".md" {
 				return nil
@@ -478,14 +496,13 @@ func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding Capa
 			if err != nil {
 				return fmt.Errorf("parse Local Markdown artifact %s: %w", entry.Name(), err)
 			}
+			if indexed && (!managed || metadata.BindingID != binding.ID || metadata.RemoteID != prior.RemoteID) {
+				return localMarkdownFailure("artifact_identity_changed", errors.New("existing Local Markdown artifact has unsupported or changed identity; restore its managed header or move it outside the managed folder before syncing"))
+			}
 			if !managed || metadata.BindingID != binding.ID {
 				return nil
 			}
 			if err := validateLocalMarkdownMetadata(metadata, binding); err != nil {
-				return err
-			}
-			relative, err := filepath.Rel(a.root, path)
-			if err != nil {
 				return err
 			}
 			document := localMarkdownDocument{metadata: metadata, body: body, remoteRevision: localMarkdownRevision(metadata, body), relativePath: relative}
@@ -608,22 +625,59 @@ func renderLocalMarkdown(metadata localMarkdownFrontmatter, body string) ([]byte
 
 func parseLocalMarkdown(raw []byte) (localMarkdownFrontmatter, string, bool, error) {
 	var metadata localMarkdownFrontmatter
-	if !bytes.HasPrefix(raw, []byte("---\n")) {
+	opening, start, ok := localMarkdownLine(raw, 0)
+	if !ok || !bytes.Equal(opening, []byte("---")) {
 		return metadata, "", false, nil
 	}
-	end := bytes.Index(raw[4:], []byte("\n---\n"))
+	end, bodyStart := -1, 0
+	for offset := start; offset < len(raw); {
+		line, next, complete := localMarkdownLine(raw, offset)
+		if !complete {
+			break
+		}
+		if bytes.Equal(line, []byte("---")) {
+			end, bodyStart = offset, next
+			break
+		}
+		offset = next
+	}
 	if end < 0 {
 		return metadata, "", false, nil
 	}
-	frontmatter := bytes.TrimSpace(raw[4 : 4+end])
+	frontmatter := bytes.TrimSpace(raw[start:end])
 	if len(frontmatter) == 0 || frontmatter[0] != '{' {
 		return metadata, "", false, nil
 	}
-	if err := json.Unmarshal(frontmatter, &metadata); err != nil {
-		return metadata, "", true, errors.New("invalid Commandem JSON frontmatter")
+	if err := decodeOwnedMarkdownJSON(frontmatter, &metadata); err != nil {
+		return metadata, "", true, errors.New("invalid or unsupported Commandem JSON frontmatter; restore supported managed metadata before syncing")
 	}
-	bodyStart := 4 + end + len("\n---\n")
 	return metadata, string(raw[bodyStart:]), true, nil
+}
+
+// Only framing lines accept CRLF. The Markdown body remains byte-for-byte
+// unchanged, including mixed endings and delimiter-looking text.
+func localMarkdownLine(raw []byte, offset int) ([]byte, int, bool) {
+	end := bytes.IndexByte(raw[offset:], '\n')
+	if end < 0 {
+		return nil, offset, false
+	}
+	end += offset
+	return bytes.TrimSuffix(raw[offset:end], []byte{'\r'}), end + 1, true
+}
+
+// These are owned persistence formats, not extensible provider responses.
+// Ignoring unknown fields would erase them at the next typed reserialization.
+// Callers intentionally replace decoder errors with content-free diagnostics.
+func decodeOwnedMarkdownJSON(raw []byte, value any) error {
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		return err
+	}
+	if err := decoder.Decode(new(any)); err != io.EOF {
+		return errors.New("owned Markdown JSON must contain exactly one value")
+	}
+	return nil
 }
 
 func validateLocalMarkdownMetadata(metadata localMarkdownFrontmatter, binding CapabilityBinding) error {
