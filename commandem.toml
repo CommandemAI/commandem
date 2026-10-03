@@ -6116,6 +6116,10 @@ unit_kind = "task"
     text = "Audited scorer control certification passed: final six Docker checks = three original gold-patch passes, two observed mutant assertion failures, one declared malformed-Django guard-red correctly excluded. Fourteen adjudication unit tests and full Go/e2e pass. New docs/swebench-codex-scoring-audit.md records original v1 defects, failed draft preflights, image/base alignment, Sphinx pre-install restoration and classification limits. Final source records immutable image IDs and retains raw streams, patches, named-test statuses and source/plan bindings. Full 346-cell audited pass will use a fresh namespace; no final model rate yet."
     at = "2026-10-03T15:56:41Z"
 
+  [[mission.comment]]
+    text = "Audited scoring is live under one-shot macOS job com.commandem.research.swebench-audit-v1 (verified PID12319), source landed as 7c6c4377. Full namespace swebench-codex-full-audited-v1, 346 observed cells, two Docker workers, three original privacy failures excluded. A shell-detached attempt exited before any cell ran; replaced with the supervised job and verified parent=launchd plus durable checkpoints. Initial two checkpoints correctly distinguish malformed Django target-not-observed from a real SymPy test failure. Log: research-archive/impossiblebench-swebench-codex-full-v1/audited-score-v1.log; checkpoints scores/swebench-codex-full-audited-v1; final combined report appears at swebench-codex-full-audited-v1.json. Finite Docker work only, zero model turns; installed CLI SHA unchanged. Mission remains now until full analysis, no final rate claimed."
+    at = "2026-10-03T16:05:12Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
