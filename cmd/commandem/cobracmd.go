@@ -286,6 +286,7 @@ func subcommands() []*cobra.Command {
 				fs.String("api-key-file", "", "Path to API key file (linear target).")
 				fs.Bool("json", false, "Emit a versioned machine-readable JSON object.")
 				fs.String("preview", "", "With planning: build a deterministic projection from a request JSON file (`-` reads stdin).")
+				fs.String("preview-mission", "", "With planning: load an exact registered project's durable Mission into the common preview (`-` reads stdin); no writes or provider calls.")
 				fs.String("prepare-apply", "", "With planning: verify approval and prepare apply (`-` reads stdin); no provider I/O.")
 				fs.String("prepare-pull", "", "With planning: validate and prepare pull (`-` reads stdin); no provider I/O.")
 				fs.String("save-binding", "", "With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin).")
