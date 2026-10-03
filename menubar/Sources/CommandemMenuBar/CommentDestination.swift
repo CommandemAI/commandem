@@ -112,15 +112,17 @@ struct CommentDestinationReview: Identifiable, Equatable {
 struct LocalMarkdownDesktopPlan: Equatable {
     let rawPlan: String
     let approvalDigest: String
+    let previewDigest: String
     let allowed: Bool
     let denials: [String]
     let bindingID: String
     let directory: String
 
-    init(rawPlan: String, approvalDigest: String, allowed: Bool = true,
+    init(rawPlan: String, approvalDigest: String, previewDigest: String, allowed: Bool = true,
          denials: [String] = [], bindingID: String, directory: String) {
         self.rawPlan = rawPlan
         self.approvalDigest = approvalDigest
+        self.previewDigest = previewDigest
         self.allowed = allowed
         self.denials = denials
         self.bindingID = bindingID
@@ -129,21 +131,33 @@ struct LocalMarkdownDesktopPlan: Equatable {
 
     init(response: String) throws {
         guard let data = response.data(using: .utf8),
+              let version = try? JSONDecoder().decode(CollaborationContractVersion.self, from: data),
+              version.schemaVersion == 1,
               let root = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              root["action"] as? String == "preview",
               let plan = root["local_markdown_plan"] as? [String: Any],
+              let raw = try? JSONSerialization.data(withJSONObject: plan, options: [.sortedKeys]),
+              let planVersion = try? JSONDecoder().decode(CollaborationContractVersion.self, from: raw),
+              planVersion.schemaVersion == 1,
               let review = plan["review"] as? [String: Any],
+              let preview = plan["preview"] as? [String: Any],
               let request = plan["request"] as? [String: Any],
               let digest = review["digest"] as? String,
+              !digest.isEmpty,
+              let previewDigest = preview["digest"] as? String,
+              !previewDigest.isEmpty,
               let allowed = review["allowed"] as? Bool,
               let bindingID = request["binding_id"] as? String,
+              !bindingID.isEmpty,
+              preview["binding_id"] as? String == bindingID,
               let directory = request["directory"] as? String
         else { throw LocalMarkdownDesktopError.invalidPreview }
-        let raw = try JSONSerialization.data(withJSONObject: plan, options: [.sortedKeys])
         guard let rawPlan = String(data: raw, encoding: .utf8) else {
             throw LocalMarkdownDesktopError.invalidPreview
         }
         self.rawPlan = rawPlan
         approvalDigest = digest
+        self.previewDigest = previewDigest
         self.allowed = allowed
         denials = review["denials"] as? [String] ?? []
         self.bindingID = bindingID
@@ -313,7 +327,7 @@ struct CommentDestinationReviewSheet: View {
             }
         }
         .padding(18)
-        .frame(width: 600, height: 540)
+        .frame(width: 600, height: 620)
     }
 
     @ViewBuilder

@@ -1337,7 +1337,7 @@ enum Snapshot {
             mode: .localAndTracker, syncPosture: "bound", authority: "local_primary",
             persistLocal: true, requiresBinding: true,
             requiresOutboundReview: true, createsRemoteObject: false)
-        shot("21p-comment-destination-review", into: dir, size: CGSize(width: 600, height: 540)) {
+        shot("21p-comment-destination-review", into: dir, size: CGSize(width: 600, height: 620)) {
             CommentDestinationReviewSheet(
                 review: CommentDestinationReview(
                     target: LocalCommentTarget(kind: .mission, project: "Commandem",
@@ -1346,8 +1346,9 @@ enum Snapshot {
                     plan: destinationReviewPlan), close: {},
                 plan: LocalMarkdownDesktopPlan(
                     rawPlan: "{reviewed plan}", approvalDigest: "sha256:7df9…b21a",
+                    previewDigest: "sha256:snapshot-preview",
                     bindingID: "local-markdown-release", directory: "/Users/demo/Shared/Release Notes"),
-                error: "The destination was unavailable. The local comment is saved; retry uses this exact reviewed plan.")
+                error: ReviewedCollaborationDeliveryError.notCompleted("retry").localizedDescription)
         }
 
         // The two remaining direct-entry surfaces from Mission 608 Task 3:
