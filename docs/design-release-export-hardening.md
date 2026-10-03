@@ -72,3 +72,16 @@ cover them. Tightening those exemptions needs a separate reviewed fixture
 inventory, not a claim that a pattern pass proves there are no secrets.
 Symlinks/submodules are explicitly unsupported, not silently omitted. This is
 not a hostile-same-user filesystem boundary or a license/notarization audit.
+
+## Actual source check
+
+Clean source `8725794144f81809d8ac43f051f931ac7d645009` passed the actual
+owner-managed identity rules with 2,765 exported files, zero findings and
+635 disclosed legacy secret-fixture exclusions. Archive SHA-256:
+`062409eb9ddcec6c4e65d045e4580ceea07f9fa5d03711cccabc63961f9559d8`.
+A local 0700 fresh stage produced one commit
+`d7e19957364e2f232b94075fea2edfaaf4f3a69e`, no remote/tag, and a separately
+built CLI reported that fresh source identity on darwin/arm64. This is a local
+source/build smoke test, not an installed RC or a public release. Full Go/e2e,
+the focused real-export e2e, all ten Python controls, shell syntax, diff checks
+and mandatory commit hooks passed; no Swift implementation changed.

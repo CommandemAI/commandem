@@ -11210,8 +11210,8 @@ unit_kind = "task"
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
   title = "Release export hardening: scan immutable artifacts and fail closed"
-  status = "now"
-  note = "Owner requested OSS release quality. Source inspection: release-public scans mutable files but exports HEAD, uses shared /tmp files, prints findings and conflates scan errors with clean results. Pin and scan the exact export, content-free fail-closed diagnostics and private no-clobber staging; no publish/visibility/tag/install authorization."
+  status = "done"
+  note = "Complete: immutable exact-export scan, content-free fail-closed diagnostics and private no-clobber fresh-history staging. All 10 real-entry-point controls, full Go/e2e, focused e2e and hooks pass. Actual source 87257941: 2765 exported files, zero findings, 635 disclosed legacy secret-fixture exclusions; private one-commit stage builds working CLI. No shared install, remote/tag, publication or research mutation. This heuristic is not a licensing/history/secrets-completeness audit; actual public macOS builds still have a private AppRelaunch dependency."
   issue = 0
 
   [[mission.task]]
@@ -11227,8 +11227,13 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-c0c820b9"
     title = "Run local gates, record release limitations and land without install or publication"
+    done = true
 
   [[mission.comment]]
     text = "Implemented exact export boundary with pinned clean HEAD and single archive scan, private unique scratch, fixed content-free errors, external nonempty identity rules, credential-path refusals and unsupported symlink/submodule refusal. Real staging builds raw no-filter blobs/index, preserving tracked ignored files and CRLF without git-add normalization. Ten real Git/entry-point controls pass, including clean and deliberate red fixtures, substitution delivery, actual missing Git, malformed rules, no-clobber/symlink destinations and concurrent invocations; full Go/e2e passed. Initial fixture setup/diagnostic failures documented. No actual product export staged, no install/remote/tag/publication or research mutation. Task 3 stays open until clean-source actual-tree dry-run is checked after landing."
     at = "2026-10-03T19:43:51Z"
+
+  [[mission.comment]]
+    text = "Actual clean-source dry run passed at 8725794144f81809d8ac43f051f931ac7d645009, archive SHA256 062409eb9ddcec6c4e65d045e4580ceea07f9fa5d03711cccabc63961f9559d8. Private local stage is one fresh commit d7e19957364e2f232b94075fea2edfaaf4f3a69e, no remote/tag, root0700; native CLI builds and self-reports fresh source. Installed CLI hash unchanged. Only local fictional tests and private actual-source staging performed; no new experiment, installation or release publication. GitHub metadata independently confirms AppRelaunch is private, so a public macOS contributor build remains a separate release blocker, not solved by this export gate."
+    at = "2026-10-03T19:50:05Z"
 # <<< commandem roadmap <<<
