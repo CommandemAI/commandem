@@ -167,7 +167,7 @@ func ApplyLocalMarkdownWrite(ctx context.Context, store *OperationsStore, plan L
 		}
 	}
 	if queued.State != DeliveryDone {
-		if _, found, pushErr := store.RunNextCapabilityPush(ctx, CollaborationCapability, adapter, RetryPolicy{}); pushErr != nil {
+		if _, found, pushErr := store.RunCapabilityPush(ctx, CollaborationCapability, queued.ID, adapter, RetryPolicy{}); pushErr != nil {
 			return LocalMarkdownWriteResult{}, fmt.Errorf("deliver Local Markdown write (operation %s; inspect sync collaboration for durable failure state): %w", queued.ID, pushErr)
 		} else if !found {
 			return LocalMarkdownWriteResult{}, fmt.Errorf("Local Markdown operation %s was queued but no due operation was claimable", queued.ID)

@@ -67,11 +67,6 @@ func TestForgeCommentWriteSharedVisibilityIsAllowedPrivateIsDenied(t *testing.T)
 func TestForgeCommentWriteApplyDeliversThroughGHAndIsIdempotent(t *testing.T) {
 	dir := t.TempDir()
 	gh := &stubGH{}
-	adapter, err := NewGitHubForgeCommentAdapter("github", gh, dir+"/forge-state")
-	if err != nil {
-		t.Fatalf("adapter: %v", err)
-	}
-	_ = adapter // constructed once here purely to fail fast on bad stateDir wiring
 
 	request := forgeCommentWriteRequest("github", VisibilityShared, dir+"/forge-state")
 	plan, err := PrepareForgeCommentWrite(request)
@@ -80,15 +75,43 @@ func TestForgeCommentWriteApplyDeliversThroughGHAndIsIdempotent(t *testing.T) {
 	}
 	store := NewOperationsStore(dir+"/operations.json", nil)
 
-	// ApplyForgeCommentWrite builds its OWN adapter from plan.Request (mirroring
-	// ApplyLocalMarkdownWrite), so gh is exercised through RunNextCapabilityPush,
-	// not through the adapter constructed above; NewGitHubForgeCommentAdapter
-	// defaults to the real gh only when runner is nil, which the CLI path uses.
-	// This test therefore only proves the review-gated apply path is wired
-	// end to end against forge=none/denied inputs; delivery success/failure
-	// classification is already covered by forge_comment_test.go's adapter
-	// tests against the same stubGH.
-	if _, err := ApplyForgeCommentWrite(context.Background(), store, plan, "sha256:wrong-digest"); err == nil || !strings.Contains(err.Error(), "approval") {
+	if _, err := applyForgeCommentWrite(context.Background(), store, plan, "sha256:wrong-digest", gh); err == nil || !strings.Contains(err.Error(), "approval") {
 		t.Fatalf("wrong approval digest error = %v", err)
+	}
+	if gh.callCount() != 0 {
+		t.Fatal("unapproved apply invoked gh")
+	}
+	result, err := applyForgeCommentWrite(context.Background(), store, plan, plan.Review.Digest, gh)
+	if err != nil || result.State != DeliveryDone || result.RemoteID == "" || !result.Created || gh.callCount() != 1 {
+		t.Fatalf("apply: result=%+v calls=%d err=%v", result, gh.callCount(), err)
+	}
+	replay, err := applyForgeCommentWrite(context.Background(), store, plan, plan.Review.Digest, gh)
+	if err != nil || replay.State != DeliveryDone || replay.Created || replay.OperationID != result.OperationID || gh.callCount() != 1 {
+		t.Fatalf("replay: result=%+v calls=%d err=%v", replay, gh.callCount(), err)
+	}
+}
+
+func TestForgeCommentApplyLeavesQueuedMarkdownWriteUntouched(t *testing.T) {
+	store, _, binding, caps := localMarkdownRuntimeFixture(t)
+	preview := previewFixture(t, store, binding, caps, OperationCreate)
+	first, _, err := enqueueApproved(t, store, preview, caps.EvidenceRevision)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PrepareForgeCommentWrite(forgeCommentWriteRequest("github", VisibilityShared, t.TempDir()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gh := &stubGH{}
+	result, err := applyForgeCommentWrite(context.Background(), store, plan, plan.Review.Digest, gh)
+	if err != nil || result.State != DeliveryDone || gh.callCount() != 1 {
+		t.Fatalf("forge apply: result=%+v calls=%d err=%v", result, gh.callCount(), err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if op := operationByID(t, state, first.ID); op.State != DeliveryQueued || op.Attempts != 0 {
+		t.Fatalf("forge apply consumed unrelated Markdown write: %+v", op)
 	}
 }

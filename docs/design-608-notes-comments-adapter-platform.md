@@ -985,6 +985,44 @@ search/Matrix/context provenance, migrations, docs, and release evidence.
 
 ## Acceptance evidence
 
+### Exact reviewed-operation delivery (Missions 608/609, 2026-10-02)
+
+Trigger: resume the near-complete collaboration Missions after a quota reset,
+without touching the experiment running in another account. Source inspection
+found both product Apply paths passing a destination-specific adapter to
+`RunNextCapabilityPush`, which selects from the entire collaboration queue.
+
+Evidence: a fixture queues a reviewed comment for folder A, then applies a
+reviewed comment for folder B. The original code fails with "binding container
+does not match the configured root" and consumes the unrelated operation's
+attempt. The queue is sorted by opaque operation identity, so insertion order
+does not make this safe. The same call exists in the forge-comment Apply path.
+
+Mechanism: the approved operation identity survives enqueue, but is discarded
+at claim. Adapter validation refuses an incompatible destination after the
+wrong operation has already been leased and attempted.
+
+Change: `ClaimCapabilityOperation` and `RunCapabilityPush` select the exact
+capability and operation id under the existing store lock. Both product Apply
+paths pass their reviewed operation id. Selection never falls back to another
+operation, expires only the requested operation's lease, and preserves the
+existing retry, rate-limit, idempotency, completion, and receipt rules. General
+queue-draining callers retain their existing API. The forge Apply function has
+an internal injected `GHRunner` seam so its complete apply/replay behavior can
+be exercised without a network write.
+
+Effect gate: folder A remains queued with zero attempts while the real CLI
+writes the reviewed comment to folder B; a forge Apply likewise leaves queued
+Markdown work untouched. Tests cover exact payload selection within one
+binding, unknown and cross-capability ids, an empty id, terminal replay,
+backoff, rate limits, expired leases, and competing store instances.
+
+Confidence: the original folder regression failed before the change, and the
+new selection and delivery checks pass. This establishes local operation
+isolation. It does not certify a live GitHub round trip, credential routing,
+desktop forge setup, physical-device parity, or a complete adapter catalog;
+those remain separate acceptance requirements.
+
 ### Mobile local-thread parity slice (Task 9 partial, 2026-09-29)
 
 **Trigger and evidence.** The paired iOS client rendered roadmap summaries and
