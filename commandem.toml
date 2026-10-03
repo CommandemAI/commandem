@@ -2024,6 +2024,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-7647497f"
     title = "Ship exact task selection, turn-aware call caps and offline definition manifests with synthetic and CLI proof"
+    done = true
 
   [[mission.task]]
     id = "t-6258faff"
@@ -2044,6 +2045,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: owner requested revival after backlog review. Evidence: implemented Stage 1 contradicts the design status; measure counts each multi-turn outcome as one provider call and cannot select exact tasks. Change planned: reconcile documentation; add exact task selection, turn-aware call budgeting and an offline definition manifest; prepare an 11-task five-trial pilot (110 arm outcomes, up to 130 Query calls). No live model run, installation, or shared-study mutation is authorized by this preparation step."
     at = "2026-10-03T02:18:16Z"
+
+  [[mission.comment]]
+    text = "2026-10-02 verified preparation slice. Evidence: reproduced the existing planner reporting 10 Query calls for a five-trial three-turn scenario that makes 30. Change: exact task IDs reject unknown/duplicate/empty selections and preserve battery order; turn-aware budgets distinguish outcomes from calls, reject overflow and undersized caps before provider probing, and guard Query invocations at runtime. Offline plans perform no provider probe and expose bounded metadata plus length-framed byte-exact task-definition digests, not private prompt/context bodies or executable-checker identity. Synthetic pilot proof is 11 tasks, 110 outcomes, 130 calls; real-binary e2e proves offline helper suppression and budget rejection. Initial JSON-based draft hashing collapsed different malformed UTF-8 bytes; an explicit red test convicted it and raw length-framed hashing fixes the collision. Full Go/e2e, ctxeval race, vet, native build and diff checks passed. Model binding, durable fail-fast execution readiness and live calibration remain pending; no generation or installation was performed and the installed executable hash is unchanged."
+    at = "2026-10-03T02:33:43Z"
 
 [[mission]]
   id = "m-bb59e170"

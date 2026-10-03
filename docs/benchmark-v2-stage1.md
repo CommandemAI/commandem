@@ -7,6 +7,12 @@ of scope -- running it against an uncalibrated battery would report a table
 of uninformative cells, which is the exact overclaim stage 1 exists to
 prevent.
 
+Mission 160 was revived on 2026-10-02 for
+[bounded calibration preparation](benchmark-v2-calibration-pilot.md).
+The design's former "nothing implemented" status is corrected. This is
+implementation evidence, not a live calibration result; corpus work remains
+gated independently.
+
 This stays a **single-turn proxy** for in-session behaviour except where
 noted (the one multi-turn task below), and n is small per run; evidence
 accumulates in `measurements.jsonl` across runs, per `commandem measure

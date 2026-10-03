@@ -62,6 +62,33 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	history, _ := cmd.Flags().GetBool("history")
 	costs, _ := cmd.Flags().GetBool("costs")
 	md, _ := cmd.Flags().GetBool("md")
+	taskIDs, _ := cmd.Flags().GetStringSlice("task")
+	maxCalls, _ := cmd.Flags().GetInt("max-calls")
+	offlinePlan, _ := cmd.Flags().GetBool("offline-plan")
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: measure accepts at most one battery subject")
+		return 2
+	}
+	if trials <= 0 || maxTokens <= 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --trials and --max-tokens must be positive")
+		return 2
+	}
+	if maxCalls < 0 || (cmd.Flags().Changed("max-calls") && maxCalls == 0) {
+		fmt.Fprintln(os.Stderr, "commandem: an explicit --max-calls must be positive")
+		return 2
+	}
+	if cmd.Flags().Changed("task") && len(taskIDs) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: --task must select at least one exact task ID")
+		return 2
+	}
+	if offlinePlan && (execute || history || costs || yes || md || cmd.Flags().Changed("post") || skillRef != "") {
+		fmt.Fprintln(os.Stderr, "commandem: --offline-plan is preparation only; no execute, history, costs, skill, post, yes, or md")
+		return 2
+	}
+	if (history || costs) && (cmd.Flags().Changed("task") || cmd.Flags().Changed("max-calls")) {
+		fmt.Fprintln(os.Stderr, "commandem: --task and --max-calls apply only to plans and execution")
+		return 2
+	}
 
 	kind, ok := measureKind(args)
 	if !ok {
@@ -106,9 +133,24 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	if history {
 		return measureHistory(tasks, jsonOut, md)
 	}
+	var err error
+	tasks, err = ctxeval.SelectTasks(tasks, taskIDs)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	workload, err := ctxeval.PlanWorkload(tasks, trials)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
+	if maxCalls > 0 && workload.Calls > maxCalls {
+		fmt.Fprintf(os.Stderr, "commandem: plan needs up to %d Query calls, exceeding --max-calls %d; nothing executed\n", workload.Calls, maxCalls)
+		return 2
+	}
 
 	if !execute {
-		return measurePlan(tasks, trials, model, jsonOut)
+		return measurePlan(tasks, trials, model, jsonOut, offlinePlan, maxTokens, maxCalls)
 	}
 
 	provider, why, rerr := resolveMeasureProvider(model)
@@ -116,10 +158,10 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", rerr)
 		return 1
 	}
-	calls := len(tasks) * 2 * max(trials, 1)
+	calls := workload.Calls
 	if !yes {
 		identity := measureModelIdentity(provider)
-		fmt.Fprintf(os.Stderr, "About to make %d calls to %s (%s). This spends that provider's tokens/quota. Proceed? [y/N] ",
+		fmt.Fprintf(os.Stderr, "About to make up to %d Query calls to %s (%s). This spends that provider's tokens/quota. Proceed? [y/N] ",
 			calls, identity, why)
 		line, _ := bufio.NewReader(os.Stdin).ReadString('\n')
 		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
@@ -130,7 +172,15 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 
 	// Progress to stderr so --json keeps a clean stdout.
 	modelIdentity := measureModelIdentity(provider)
-	results := ctxeval.Run(provider.Query, tasks, trials, modelIdentity, maxTokens, func(line string) {
+	queryCalls := 0
+	query := func(prompt string, tokens int) (string, error) {
+		if maxCalls > 0 && queryCalls >= maxCalls {
+			return "", fmt.Errorf("Query call budget exhausted (%d)", maxCalls)
+		}
+		queryCalls++
+		return provider.Query(prompt, tokens)
+	}
+	results := ctxeval.Run(query, tasks, trials, modelIdentity, maxTokens, func(line string) {
 		fmt.Fprintln(os.Stderr, "  "+line)
 	})
 	for _, r := range results {
@@ -151,6 +201,7 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 		return emitJSON(map[string]any{
 			"model": modelIdentity, "trials": max(trials, 1),
 			"results": results, "summary": sums, "calibration": calib,
+			"planned_calls": calls, "query_calls": queryCalls,
 		})
 	}
 	fmt.Printf("\nContext measurement (%s, %d trial(s) per arm):\n\n", modelIdentity, max(trials, 1))
@@ -244,15 +295,21 @@ func resolveMeasureProvider(model string) (llm.Provider, string, error) {
 // measurePlan is the free dry-run: the battery, each artifact's token cost, and
 // the exact command that would spend. Deterministic; Route reads only
 // availability, so no tokens move.
-func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) int {
-	calls := len(tasks) * 2 * max(trials, 1)
+func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut, offline bool, maxTokens, maxCalls int) int {
+	workload, err := ctxeval.PlanWorkload(tasks, trials)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 2
+	}
 	providerName, why := "(none available)", ""
-	if p, w, err := resolveMeasureProvider(model); err == nil {
+	if offline {
+		providerName, why = model, "availability not checked"
+	} else if p, w, err := resolveMeasureProvider(model); err == nil {
 		providerName, why = p.Name(), w
 	}
 
 	if jsonOut {
-		return emitJSON(measurePlanPayload(tasks, trials, model))
+		return emitJSON(measurePlanPayloadOptions(tasks, trials, model, offline, maxTokens, maxCalls))
 	}
 
 	fmt.Println("Context measurement battery (with/without A/B, deterministic checkers):")
@@ -263,14 +320,16 @@ func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) i
 			t.Kind, t.ID, t.Artifact, fmt.Sprintf("~%d", ctxeval.EstTokens(t.Context)), t.CheckDoc)
 	}
 	fmt.Println()
-	fmt.Printf("Plan: %d task(s) x 2 arms x %d trial(s) = %d provider calls (%s", len(tasks), max(trials, 1), calls, providerName)
+	fmt.Printf("Plan: %d task(s) x 2 arms x %d trial(s) = %d scored outcomes; up to %d Query calls including follow-up turns (%s", len(tasks), trials, workload.Outcomes, workload.Calls, providerName)
 	if why != "" {
 		fmt.Printf(", %s", why)
 	}
 	fmt.Println(").")
-	fmt.Println("Dry-run (free). Execute the A/B with:  commandem measure --execute")
-	if n := len(loadMeasurements()); n > 0 {
-		fmt.Printf("Accumulated evidence: %d measurement(s) on file (commandem measure --history).\n", n)
+	fmt.Println("Dry-run (free). Keep the same task/model/budget flags and add --execute; remove --offline-plan.")
+	if !offline {
+		if n := len(loadMeasurements()); n > 0 {
+			fmt.Printf("Accumulated evidence: %d measurement(s) on file (commandem measure --history).\n", n)
+		}
 	}
 	return 0
 }
@@ -280,25 +339,46 @@ func measurePlan(tasks []ctxeval.Task, trials int, model string, jsonOut bool) i
 // count and the provider that WOULD run (Route reads only availability, so no
 // tokens move). Shared with the MCP tool.
 func measurePlanPayload(tasks []ctxeval.Task, trials int, model string) map[string]any {
-	calls := len(tasks) * 2 * max(trials, 1)
+	return measurePlanPayloadOptions(tasks, max(trials, 1), model, false, 800, 0)
+}
+
+func measurePlanPayloadOptions(tasks []ctxeval.Task, trials int, model string, offline bool, maxTokens, maxCalls int) map[string]any {
+	workload, err := ctxeval.PlanWorkload(tasks, trials)
+	if err != nil {
+		return map[string]any{"dry_run": true, "plan_error": err.Error()}
+	}
 	providerName := "(none available)"
-	if p, _, err := resolveMeasureProvider(model); err == nil {
+	if offline {
+		providerName = model
+	} else if p, _, err := resolveMeasureProvider(model); err == nil {
 		providerName = p.Name()
 	}
 	type planTask struct {
-		Task          string `json:"task"`
-		Kind          string `json:"kind"`
-		Artifact      string `json:"artifact"`
-		ContextTokens int    `json:"context_tokens"`
-		Check         string `json:"check"`
+		Task             string `json:"task"`
+		Kind             string `json:"kind"`
+		Artifact         string `json:"artifact"`
+		ContextTokens    int    `json:"context_tokens"`
+		Check            string `json:"check"`
+		Turns            int    `json:"turns"`
+		Family           string `json:"family,omitempty"`
+		Rung             int    `json:"rung,omitempty"`
+		Relevance        string `json:"relevance,omitempty"`
+		DefinitionDigest string `json:"definition_digest"`
 	}
 	plan := make([]planTask, 0, len(tasks))
 	for _, t := range tasks {
 		plan = append(plan, planTask{Task: t.ID, Kind: t.Kind, Artifact: t.Artifact,
-			ContextTokens: ctxeval.EstTokens(t.Context), Check: t.CheckDoc})
+			ContextTokens: ctxeval.EstTokens(t.Context), Check: t.CheckDoc,
+			Turns: len(t.Steps) + 1, Family: t.Family, Rung: t.Rung, Relevance: t.Relevance,
+			DefinitionDigest: ctxeval.TaskDefinitionDigest(t)})
 	}
 	return map[string]any{
-		"dry_run": true, "battery": plan, "calls": calls, "model": providerName,
+		"dry_run": true, "battery": plan, "calls": workload.Calls, "model": providerName,
+		"schema_version": 1, "battery_version": ctxeval.BatteryVersion,
+		"outcomes": workload.Outcomes, "trials": trials,
+		"requested_provider": model, "availability_checked": !offline,
+		"max_tokens": maxTokens, "max_calls": maxCalls,
+		"task_definitions_digest": ctxeval.TaskDefinitionsDigest(tasks),
 	}
 }
 
