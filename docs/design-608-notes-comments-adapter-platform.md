@@ -985,6 +985,30 @@ search/Matrix/context provenance, migrations, docs, and release evidence.
 
 ## Acceptance evidence
 
+### Content-free Sync Activity (Mission 609 Task 8 partial, 2026-10-03)
+
+Trigger/evidence: the catalog decoded operations and conflicts into counts,
+discarding the existing CLI's retry deadline, failure code, binding identity
+and divergent revision identities. Mechanism: `IgnoredSurfaceRecord` prevented
+the desktop from explaining why a local edit had not reached its destination.
+
+Change: decode only content-free operation/conflict projections and present
+Sync Activity inside the existing Collaboration adapters panel. Failures and
+retries precede completed history; each list shows at most 30 rows, with exact
+total/truncation disclosure. Selectable evidence preserves binding, operation,
+deadline and local/base/remote revision identities. Duplicate identities,
+negative attempt counts and missing required evidence fail visibly rather
+than creating colliding UI rows. Unknown delivery states never infer success.
+
+This surface is inspection, not authorization: Refresh makes one catalog read,
+no provider call or outbox rewrite. Retry guidance points to the retained
+original reviewed comment; it does not fabricate a durable plan after relaunch.
+Conflicts explicitly disclose that resolution controls are not yet available.
+No keep-local/remote button is offered without a revision-checked resolver.
+Fixture tests and a dedicated retry/conflict snapshot are the verification
+gate. Live recovery, conflict resolution and physical-device evidence remain
+open; neither Mission 609 nor the adapter catalog is declared complete.
+
 ### Exact reviewed-operation delivery (Missions 608/609, 2026-10-02)
 
 Trigger: resume the near-complete collaboration Missions after a quota reset,

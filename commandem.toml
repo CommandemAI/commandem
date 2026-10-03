@@ -10193,6 +10193,14 @@ unit_kind = "task"
     text = "Landed outcome: 5e88f14f confirms exact delivery before draft clearing and restores an unclipped 600x620 review sheet. Required full Swift commit hook passed; captured full rerun: 1,890 tests, 32 intentional skips, zero failures. Both clipped-before and corrected-after snapshots inspected; header/Close, causal retry message and Retry button are visible after correction. The earlier first hook failure remains unexplained and recorded, not silently classified as fixed. Shared account prerequisite dfe7f7ee and read-only Planning discovery db60812f also landed. Installation deliberately deferred; installed CLI hash remained unchanged. Missions 608/609/617 remain open for remaining controls and live/field certification."
     at = "2026-10-03T00:57:52Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 scoped offline continuation: catalog inspection proves operations/conflicts are decoded as counts only, hiding retry deadlines and revision identities. Implement bounded content-free Sync Activity with explicit recovery guidance; do not claim conflict resolution or live certification. Subsequent slices inspect Local Markdown/Obsidian compatibility and strengthen offline Campaign mapping. Installed CLI/helpers and frozen experiment remain untouched."
+    at = "2026-10-03T06:34:58Z"
+
+  [[mission.comment]]
+    text = "2026-10-03 Sync Activity slice: content-free operation/conflict identities now survive decoding and appear in a bounded desktop inspector, with failed/retrying work first, exact retry deadline, revision branches and explicit no-resolution disclosure. Nine focused tests pass; retry/conflict pixels inspected unclipped. Initial negative tests failed because XCTUnwrap recorded expected decode exceptions; evaluate decoding before unwrapping, then all pass. Full required Swift commit gate follows. No external writes, outbox edits, install or experiment changes."
+    at = "2026-10-03T06:40:43Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"

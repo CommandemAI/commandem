@@ -197,6 +197,7 @@ struct CollaborationAdaptersPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyPosture(presentation)
+                    CollaborationRecoveryPanel(presentation: .init(snapshot: snapshot))
                     if !presentation.watchers.isEmpty {
                         watcherHealth(presentation.watchers)
                     }
