@@ -1039,6 +1039,7 @@ Measure whether injected context (directives, recipes, memory seeds, or this pro
 | `--model` | Provider under measurement: claude, gemini, openai, local, apple, or auto (routed quality-first). |
 | `--offline-plan` | Export a free plan without provider availability probes; cannot be combined with execution, history, or costs. |
 | `--post` | With --skill --execute: publish the measured verdict to the marketplace registry (needs --token-file). |
+| `--privacy-preflight` | Preview static selected-task privacy decisions for explicit local model; no generation, receipt writes or dynamic-response guarantee. |
 | `--registry` | With --post: marketplace URL (else COMMANDEM_RECIPE_REGISTRY). |
 | `--skill` | Measure a skill package via its declared eval.toml (dir path or <project>:<name>) instead of the built-in battery. |
 | `--task` | Select exact task IDs from the chosen battery (repeatable or comma-separated; plan/execute only). |

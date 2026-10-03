@@ -14,6 +14,55 @@ const calibrationPilotIDs = "directive-finish-ladder-1,directive-finish-ladder-2
 	"directive-secrets-ladder-1,directive-secrets-ladder-2,directive-secrets-ladder-3," +
 	"directive-commit-offtopic,directive-finish-multiturn"
 
+func TestMeasureStaticPrivacyPreflightIsReadOnlyAndCannotGenerate(t *testing.T) {
+	c := newCLI(t)
+	marker := filepath.Join(c.home, "helper-called")
+	helper := filepath.Join(c.home, "fake-helper")
+	writeF(t, helper, "#!/bin/sh\ntouch '"+marker+"'\nexit 0\n")
+	if err := os.Chmod(helper, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	root := filepath.Join(c.home, "fresh-preflight-home")
+	env := []string{"COMMANDEM_GENERATE_HELPER=" + helper, "COMMANDEM_HOME=" + root,
+		"COMMANDEM_LOCAL_LLM_URL=http://127.0.0.1:1/v1"}
+	args := []string{"measure", "directives", "--task", calibrationPilotIDs, "--trials", "5",
+		"--max-calls", "130", "--privacy-preflight", "--model", "local", "--json"}
+	out, stderr, code := c.runEnv(env, args...)
+	if code != 0 || stderr != "" {
+		t.Fatalf("preflight exit=%d: %s %s", code, stderr, out)
+	}
+	var report struct {
+		Passed     bool   `json:"static_preflight_passed"`
+		Generation bool   `json:"generation_requested"`
+		Receipts   bool   `json:"receipts_written"`
+		Dynamic    bool   `json:"dynamic_responses_checked"`
+		Digest     string `json:"task_definitions_digest"`
+		Rows       []struct {
+			Decision string `json:"decision"`
+		} `json:"rows"`
+	}
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatal(err)
+	}
+	if !report.Passed || report.Generation || report.Receipts || report.Dynamic || len(report.Digest) != 64 || len(report.Rows) != 26 {
+		t.Fatalf("invalid preview: %+v", report)
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatalf("preflight invoked provider: %v", err)
+	}
+	for _, name := range []string{"measurements.jsonl", "measure-runs", "privacy_receipts.jsonl", "privacy_receipt_salt"} {
+		if _, err := os.Stat(filepath.Join(root, name)); !os.IsNotExist(err) {
+			t.Fatalf("preflight created durable state %s: %v", name, err)
+		}
+	}
+	for _, extra := range [][]string{{"--execute"}, {"--offline-plan"}, {"--history"}, {"--costs"}, {"--yes"}, {"--post"}, {"--model", "auto"}} {
+		_, _, code := c.runEnv(env, append(append([]string{}, args...), extra...)...)
+		if code != 2 {
+			t.Fatalf("unsafe preflight flags %v exit=%d", extra, code)
+		}
+	}
+}
+
 func TestMeasureOfflineCalibrationPilot(t *testing.T) {
 	c := newCLI(t)
 	marker := filepath.Join(c.home, "helper-called")
