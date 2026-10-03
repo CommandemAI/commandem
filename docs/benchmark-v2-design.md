@@ -4,7 +4,10 @@ Status: revived for bounded calibration preparation on 2026-10-02. Stage 1
 is implemented in `internal/ctxeval` and `commandem measure`; see
 [the implementation and independent-audit record](benchmark-v2-stage1.md).
 The first live local pilot has [incomplete calibration evidence](benchmark-v2-calibration-mistral-v1.md):
-60 observed outcomes, followed by a synthetic-fixture privacy refusal. Stage 2, the
+60 observed outcomes, followed by a synthetic-fixture privacy refusal. The separately
+amended [v2 pilot](benchmark-v2-calibration-mistral-v2.md) completed 110 outcomes:
+one provisional secrets rung, uninformative finish/commit ladders, and no efficacy
+claim. Stage 2, the
 comparative corpus and `commandem measure --corpus`, remains unimplemented.
 The historical motivation below is retained, not presented as a new result.
 

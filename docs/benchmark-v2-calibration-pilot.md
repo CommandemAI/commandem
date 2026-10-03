@@ -1,7 +1,9 @@
 # Benchmark v2: bounded calibration pilot
 
-Mission: 160 (`m-f3c6fdad`). Status: first pilot executed, incomplete; see
-[Mistral v1 evidence and stop mechanism](benchmark-v2-calibration-mistral-v1.md).
+Mission: 160 (`m-f3c6fdad`). Status: amended pilot complete, screening only; see
+[Mistral v2 results and remaining gate](benchmark-v2-calibration-mistral-v2.md).
+The [incomplete v1 evidence](benchmark-v2-calibration-mistral-v1.md) is preserved
+separately, without pooling its observations with v2.
 
 The [original prepared manifest](benchmark-v2-calibration-preparation.json) records
 the exact exported task metadata/digests and a separate clean-source binary
@@ -283,4 +285,5 @@ are allowed, content-free and correctly bound. The private root retains the
 preflight proof as well as the plan, model/settings binding and native evidence.
 No model is loaded by preparation. V2 remains one fresh invocation, no retries,
 five pairs per task, 110 outcomes and at most 130 Query calls on the same Mistral
-model. Findings and verdicts will follow only after verified execution.
+model. The completed allocation, mixed descriptive results and remaining
+corpus gate are recorded in the [v2 report](benchmark-v2-calibration-mistral-v2.md).

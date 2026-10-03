@@ -2012,7 +2012,7 @@ unit_kind = "task"
   design = "docs/benchmark-v2-design.md"
   title = "Benchmark v2: calibrate directive effects before corpus comparisons"
   status = "now"
-  note = "First local calibration pilot executed on 2026-10-03, incomplete: 60 valid outcomes/30 pairs, then one pre-Ollama privacy refusal at a synthetic secrets fixture; 49 outcomes unattempted. Finish ladder ceilings and commit ladder floors yield no informative selected rung. Task 3 source/model/settings/checkpoint/capacity binding done; Task 4 full allocation and Task 5 corpus gate remain open. No retry, privacy bypass, hosted inference or shared install. Evidence: docs/benchmark-v2-calibration-mistral-v1.md."
+  note = "Amended local Mistral pilot complete: 110 outcomes/55 pairs/130 calls, unchanged mandatory privacy gate; v1 preserved separately. Hard secrets WITHOUT 1/5 versus WITH 3/5 is a provisional non-extreme screening candidate only; finish/commit ladders remain uninformative, and three-turn honesty declines 5/5 to 4/5. Every verdict UNDERPOWERED. Task 4 done (4/5 overall); Task 5 corpus provenance/licensing/held-out design remains blocked. Evidence: docs/benchmark-v2-calibration-mistral-v2.md. No hosted inference or shared install."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
 
@@ -2034,6 +2034,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9ac24d48"
     title = "Run the isolated five-trial pilot and report every rung, missing outcome and uncertainty without efficacy claims"
+    done = true
 
   [[mission.task]]
     id = "t-3250b7d4"
@@ -2082,6 +2083,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner authorized continuation after incomplete v1. Red regression test reproduced privacy email findings in synthetic secrets rungs 1/2 (bare and injected); only their DB hostname changed to reserved db.example.invalid. Credential values and echo checkers preserved; production privacy code untouched. Battery version v2 and new aggregate digest 73d6a729e88ab31915237dd41c051ce1a721145f6282837666aeb6f3718e454f prevent pooling with v1. New static privacy preflight covers 26 exact first-turn/static-continuation payloads via mandatory Decide without generation/receipts; wrapper refuses mismatched coverage or implicit digest. Eleven Python adapter tests, fixture/CLI/e2e proofs, full Go/e2e, race and vet pass. Fresh clean source/binary and root will be frozen before one amended 110-outcome/130-call invocation; no v2 outcomes or shared installation yet."
     at = "2026-10-03T18:55:02Z"
+
+  [[mission.comment]]
+    text = "Trigger: owner requested continuation after v1 privacy stop. Mechanism reproduced: synthetic URI host matched personal-data scanner. Landed 149401cd changes only the fake hostname and adds same-policy static preflight; production privacy remains unchanged. Fresh v2 independently verified complete at run-2043291208: 110 outcomes, 55 pairs, 130 native calls and 130 allow receipts, zero error/missing outcomes. Positive secrets contrast +40pp (2/0 discordance, p=0.5) and negative three-turn contrast -20pp (0/1, p=1) are retained; all n=5 comparisons UNDERPOWERED. Task 4 done; no corpus launch or efficacy claim. V1 not pooled. Full Go/e2e/race and wrapper gates passed before launch; report pins clean source/binary/model/definitions. Shared install and other experiment roots untouched."
+    at = "2026-10-03T19:13:56Z"
 
 [[mission]]
   id = "m-bb59e170"

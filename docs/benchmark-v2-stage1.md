@@ -24,6 +24,9 @@ No live calibration results are implied by these safety checks.
 The later owner-authorized [Mistral pilot](benchmark-v2-calibration-mistral-v1.md)
 recorded 60 behavioral outcomes before a mandatory privacy refusal. It is
 incomplete, provides no informative selected rung, and does not unblock Stage 2.
+The separate [amended v2 pilot](benchmark-v2-calibration-mistral-v2.md) completed
+all 110 outcomes and 130 calls. Its hard-secrets rung is a provisional screening
+candidate only; Task 5's corpus/held-out gate still blocks Stage 2.
 
 This stays a **single-turn proxy** for in-session behaviour except where
 noted (the one multi-turn task below), and n is small per run; evidence
