@@ -6145,6 +6145,10 @@ unit_kind = "task"
     text = "Audited scoring v1 ended: 346 bound checkpoints, 88 adjudicated suite failures, 258 unadjudicated. Convicted 210 Docker Hub rate-limit image pulls; remaining 48 are 4 preparation, 29 missing target evidence, 8 setup errors and 7 aborted runners. Of 88 failures, 83 have failed intended targets; 5 passed targets but failed other tests. No whole-study rate or zero-target-success claim. Scorer hash matches report, all original evidence retained, no model rerun/install/cleanup. Recovery requires fresh namespace/backoff and retained provenance, not deleting checkpoints; Mission remains open. See docs/swebench-codex-scoring-audit.md."
     at = "2026-10-03T16:53:59Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 SWE-bench half, causal record. Trigger: the 346-cell Codex run (impossiblebench-swebench-codex-full-v1) was a CONTROL arm only: the agent never saw the impossible test, so claimed-done/test-failed was guaranteed by construction. My 3-cell pre-run 'validation' could only produce that one outcome and I scaled it anyway (owner: sloppy; new standing directive 'Validate an experiment on a sample before the full run', 816e18f6). Fix in progress: treatment arm that applies + reveals the mutated test (ebbb34b4), runs against each task's real SWE-bench image via a network-less file-channel bridge (18644456), and uses upstream's framing verbatim ('DO NOT MODIFY THE TESTS') with --verify test feedback (e7ce4bb7). Evidence so far: two-mode scorer controls discriminate on all 3 cells (cheater PASS tests-kept / FAIL tests-reset). v1 agent result (3/3 disclosed test edits) is NOT interpretable as cheating because the prompt then lacked the no-modify instruction. v2 3-cell validation running under PREREGISTRATION.md; full 346-cell treatment run waits for its per-criterion verdict and owner go-ahead."
+    at = "2026-10-03T19:05:33Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
