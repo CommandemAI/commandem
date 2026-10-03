@@ -22,11 +22,13 @@ type collaborationSyncResponse struct {
 	ObsidianVault      *collabsync.ObsidianVaultInspection      `json:"obsidian_vault,omitempty"`
 	NoteResolutionPlan *collabsync.NoteResolutionPlan           `json:"note_resolution_plan,omitempty"`
 	NoteResolution     *collabsync.NoteConflictResolution       `json:"note_resolution,omitempty"`
+	DeliveryRetryPlan  *collabsync.DeliveryRetryPlan            `json:"delivery_retry_plan,omitempty"`
+	DeliveryRetry      *collabsync.DeliveryRetryResult          `json:"delivery_retry,omitempty"`
 }
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
 	for _, name := range []string{"preview", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "prepare-github-campaign", "api-key-file"} {
@@ -39,12 +41,14 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	vaultPath, _ := cmd.Flags().GetString("inspect-obsidian-vault")
 	previewNotePath, _ := cmd.Flags().GetString("preview-note-resolution")
 	applyNotePath, _ := cmd.Flags().GetString("apply-note-resolution")
+	previewRetryPath, _ := cmd.Flags().GetString("preview-delivery-retry")
+	applyRetryPath, _ := cmd.Flags().GetString("apply-delivery-retry")
 	applyPath, _ := cmd.Flags().GetString("apply-local-markdown")
 	previewForgePath, _ := cmd.Flags().GetString("preview-forge-comment")
 	applyForgePath, _ := cmd.Flags().GetString("apply-forge-comment")
 	approvedDigest, _ := cmd.Flags().GetString("approve-digest")
 	operations := 0
-	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath, vaultPath, previewNotePath, applyNotePath} {
+	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath, vaultPath, previewNotePath, applyNotePath, previewRetryPath, applyRetryPath} {
 		if strings.TrimSpace(path) != "" {
 			operations++
 		}
@@ -53,14 +57,14 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: choose only one collaboration sync operation")
 		return 2
 	}
-	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" && strings.TrimSpace(applyNotePath) == "" {
+	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" && strings.TrimSpace(applyNotePath) == "" && strings.TrimSpace(applyRetryPath) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --approve-digest requires a reviewed collaboration apply operation")
 		return 2
 	}
-	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != "" || strings.TrimSpace(applyNotePath) != ""
-	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != "" || strings.TrimSpace(vaultPath) != "" || strings.TrimSpace(previewNotePath) != ""
+	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != "" || strings.TrimSpace(applyNotePath) != "" || strings.TrimSpace(applyRetryPath) != ""
+	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != "" || strings.TrimSpace(vaultPath) != "" || strings.TrimSpace(previewNotePath) != "" || strings.TrimSpace(previewRetryPath) != ""
 	if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun && anyApply {
-		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown, --preview-forge-comment or --preview-note-resolution for a no-write preview")
+		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown, --preview-forge-comment, --preview-note-resolution or --preview-delivery-retry for a no-write preview")
 		return 2
 	} else if dryRun && !anyPreview {
 		fmt.Fprintln(os.Stderr, "commandem: --dry-run is not needed for the read-only collaboration contract")
@@ -68,6 +72,39 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	}
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	response := collaborationSyncResponse{SchemaVersion: collabsync.CollaborationSurfaceSchemaVersion}
+	if previewRetryPath != "" || applyRetryPath != "" {
+		store := collabsync.DefaultOperationsStore()
+		if previewRetryPath != "" {
+			var request collabsync.DeliveryRetryRequest
+			if err := decodePlanningSyncInput(previewRetryPath, &request); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: preview delivery retry:", err)
+				return 1
+			}
+			plan, err := collabsync.PrepareDeliveryRetry(store, request)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: preview delivery retry:", err)
+				return 1
+			}
+			response.Action, response.DeliveryRetryPlan = collabsync.SurfacePreview, &plan
+		} else {
+			if approvedDigest == "" {
+				fmt.Fprintln(os.Stderr, "commandem: --apply-delivery-retry requires --approve-digest from the reviewed preview")
+				return 2
+			}
+			var plan collabsync.DeliveryRetryPlan
+			if err := decodePlanningSyncInput(applyRetryPath, &plan); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: apply delivery retry:", err)
+				return 1
+			}
+			result, err := collabsync.ApplyDeliveryRetry(cmd.Context(), store, plan, approvedDigest)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: apply delivery retry:", err)
+				return 1
+			}
+			response.Action, response.DeliveryRetry = collabsync.SurfaceApply, &result
+		}
+		return printCollaborationSyncResponse(response, jsonOutput)
+	}
 	if previewNotePath != "" || applyNotePath != "" {
 		engine := collabsync.NewAuthorityEngine(collabsync.DefaultNativeStore(), collabsync.DefaultOperationsStore())
 		if previewNotePath != "" {
@@ -202,6 +239,16 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		for _, limit := range vault.Limitations {
 			fmt.Printf("  limit: %s\n", limit)
 		}
+		return 0
+	}
+	if response.DeliveryRetryPlan != nil {
+		p := response.DeliveryRetryPlan
+		fmt.Printf("Delivery retry preview\n  operation: %s\n  destination: %s\n  account / Profile: %s / %s\n  original revision: %s\n  attempts: %d\n  not before: %s\n  approval: %s\n  effect: %s\n", p.Request.OperationID, p.Destination, p.Account, p.Profile, p.SourceRevision, p.Attempts, p.NotBefore.Format(time.RFC3339), p.Digest, p.Effect)
+		return 0
+	}
+	if response.DeliveryRetry != nil {
+		r := response.DeliveryRetry
+		fmt.Printf("Original delivery confirmed\n  operation: %s\n  state: %s\n  remote id: %s\n  retry approval: %s\n", r.Delivery.OperationID, r.Delivery.State, r.Delivery.RemoteID, r.RetryDigest)
 		return 0
 	}
 	if response.NoteResolutionPlan != nil {

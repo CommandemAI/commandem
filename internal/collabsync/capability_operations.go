@@ -598,10 +598,22 @@ func (s *OperationsStore) ClaimCapabilityOperation(capability, operationID strin
 }
 
 func (s *OperationsStore) claimCapabilityDue(capability, operationID string, policy RetryPolicy) (CapabilityOperation, bool, error) {
+	return s.claimCapabilityDueChecked(capability, operationID, policy, nil)
+}
+
+// A product recovery review must be checked under the SAME lock as its lease
+// claim. Checking a snapshot before RunCapabilityPush leaves a substitution
+// window for a concurrent binding/operation update.
+func (s *OperationsStore) claimCapabilityDueChecked(capability, operationID string, policy RetryPolicy, check func(OperationsState, time.Time) error) (CapabilityOperation, bool, error) {
 	policy = policy.normalized()
 	var claimed CapabilityOperation
 	found := false
 	err := s.update(func(state *OperationsState, now time.Time) error {
+		if check != nil {
+			if err := check(*state, now); err != nil {
+				return err
+			}
+		}
 		for i := range state.CapabilityOutbox {
 			op := &state.CapabilityOutbox[i]
 			if op.Capability == capability && (operationID == "" || op.ID == operationID) && op.State == DeliveryExecuting && !op.LeaseExpiresAt.After(now) {

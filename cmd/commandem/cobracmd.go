@@ -296,6 +296,8 @@ func subcommands() []*cobra.Command {
 				fs.String("inspect-obsidian-vault", "", "With collaboration: inspect an existing Obsidian vault's dedicated Markdown folder; no files are created or read for content.")
 				fs.String("preview-note-resolution", "", "With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches.")
 				fs.String("apply-note-resolution", "", "With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write.")
+				fs.String("preview-delivery-retry", "", "With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes.")
+				fs.String("apply-delivery-retry", "", "With collaboration: retry the exact reviewed durable delivery (`-` reads stdin); preserves deadlines, leases and idempotency.")
 				fs.String("apply-local-markdown", "", "With collaboration: apply an exact reviewed Local Markdown plan (`-` reads stdin).")
 				fs.String("preview-forge-comment", "", "With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none.")
 				fs.String("apply-forge-comment", "", "With collaboration: apply an exact reviewed forge comment plan via gh (`-` reads stdin).")

@@ -1913,7 +1913,7 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --prepare-github-campaign is only used with sync planning")
 		return 2
 	}
-	for _, name := range []string{"preview-note-resolution", "apply-note-resolution"} {
+	for _, name := range []string{"preview-note-resolution", "apply-note-resolution", "preview-delivery-retry", "apply-delivery-retry"} {
 		if cmd.Flags().Changed(name) && (len(args) == 0 || args[0] != "collaboration") {
 			fmt.Fprintf(os.Stderr, "commandem: --%s is only used with sync collaboration\n", name)
 			return 2
