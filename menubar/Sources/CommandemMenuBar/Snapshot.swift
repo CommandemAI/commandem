@@ -442,6 +442,14 @@ enum Snapshot {
                 CollaborationAdaptersPanel(snapshot: collaborationSync)
             }
         }
+        if let recovery = collaborationSyncFixture(withRecovery: true) {
+            shot("00j-collaboration-recovery", into: dir, size: CGSize(width: 650, height: 620)) {
+                CollaborationRecoveryPanel(presentation: .init(snapshot: recovery))
+                    .padding(16)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
+        }
 
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
@@ -3298,15 +3306,29 @@ enum Snapshot {
         return envelope.planningSync
     }
 
-    private static func collaborationSyncFixture() -> CollaborationSyncSnapshot? {
+    private static func collaborationSyncFixture(withRecovery: Bool = false) -> CollaborationSyncSnapshot? {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
             .deletingLastPathComponent()
         let fixture = root.appendingPathComponent("testdata/collaboration-sync-surface-v1.json")
-        guard let data = try? Data(contentsOf: fixture),
-              let envelope = try? CollaborationSyncEnvelope.decode(data)
+        guard var data = try? Data(contentsOf: fixture) else { return nil }
+        if withRecovery {
+            guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  var snapshot = root["collaboration_sync"] as? [String: Any] else { return nil }
+            snapshot["operations"] = [["id": "op-reviewed-comment", "binding_id": "local-docs",
+                "state": "retry", "attempts": 2, "failure_code": "rate_limited",
+                "next_attempt_at": "2026-10-03T12:05:00Z", "updated_at": "2026-10-03T12:00:00Z"]]
+            snapshot["conflicts"] = [["id": "conflict-note-branches", "binding_id": "local-docs",
+                "kind": "note", "object_id": "note-release", "base_revision": "revision-1",
+                "local_revision": "revision-local-2", "remote_revision": "revision-remote-2",
+                "state": "pending", "created_at": "2026-10-03T12:00:00Z"]]
+            root["collaboration_sync"] = snapshot
+            guard let encoded = try? JSONSerialization.data(withJSONObject: root) else { return nil }
+            data = encoded
+        }
+        guard let envelope = try? CollaborationSyncEnvelope.decode(data)
         else { return nil }
         return envelope.collaborationSync
     }
