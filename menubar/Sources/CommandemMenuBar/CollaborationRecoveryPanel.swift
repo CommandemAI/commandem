@@ -1,0 +1,108 @@
+import CollaborationSyncContract
+import SwiftUI
+
+struct CollaborationRecoveryPresentation {
+    static let rowLimit = 30
+    let operations: [CollaborationSyncOperation]
+    let conflicts: [CollaborationSyncConflict]
+    let operationTotal: Int
+    let conflictTotal: Int
+
+    init(snapshot: CollaborationSyncSnapshot) {
+        operationTotal = snapshot.operationCount
+        conflictTotal = snapshot.conflictCount
+        // Pending/problematic deliveries come first; completed history cannot
+        // bury an actionable failure. Stable IDs break ties reproducibly.
+        func rank(_ state: String) -> Int {
+            switch state {
+            case "failed": return 0
+            case "retry": return 1
+            case "executing": return 2
+            case "queued": return 3
+            case "done": return 5
+            default: return 4
+            }
+        }
+        operations = Array(snapshot.operations.sorted {
+            if rank($0.state) != rank($1.state) { return rank($0.state) < rank($1.state) }
+            if $0.updatedAt != $1.updatedAt { return $0.updatedAt > $1.updatedAt }
+            return $0.id < $1.id
+        }.prefix(Self.rowLimit))
+        conflicts = Array(snapshot.conflicts.sorted {
+            if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
+            return $0.id < $1.id
+        }.prefix(Self.rowLimit))
+    }
+
+    static func guidance(_ state: String) -> String {
+        switch state {
+        case "queued": return "Waiting for delivery. A local save is not proof of external delivery."
+        case "executing": return "Delivery is in progress. Do not create a duplicate operation."
+        case "retry": return "Retry is pending. Reopen the original reviewed comment to retry the same plan; respect the deadline below."
+        case "failed": return "Delivery stopped. Keep the local edit and review the destination/account before preparing another attempt."
+        case "done": return "The shared runtime recorded completed delivery."
+        default: return "This delivery state is not recognized. Refresh with a compatible CLI; no recovery action is inferred."
+        }
+    }
+}
+
+/// Inspect, refresh and select/copy evidence. No raw state mutation, provider
+/// call or implicit retry is authorized by opening this surface.
+struct CollaborationRecoveryPanel: View {
+    let presentation: CollaborationRecoveryPresentation
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Sync Activity", systemImage: "arrow.triangle.2.circlepath").font(.headline)
+            Text("Deliveries: \(presentation.operationTotal) · Conflicts: \(presentation.conflictTotal)")
+                .font(.caption).foregroundStyle(.secondary)
+            if presentation.operationTotal == 0 && presentation.conflictTotal == 0 {
+                Text("No recorded deliveries or conflicts. This does not certify an external connection.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(presentation.operations) { operation in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(operation.state.capitalized) · \(operation.attempts) attempts")
+                        .font(.caption.weight(.semibold))
+                    Text(CollaborationRecoveryPresentation.guidance(operation.state))
+                        .font(.caption).foregroundStyle(.secondary)
+                    evidence("Operation", operation.id)
+                    evidence("Binding", operation.bindingID)
+                    if let deadline = operation.nextAttemptAt { evidence("Not before", deadline) }
+                    if let code = operation.failureCode { evidence("Failure code", code) }
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.secondary.opacity(0.07), in: RoundedRectangle(cornerRadius: 8))
+            }
+            ForEach(presentation.conflicts) { conflict in
+                VStack(alignment: .leading, spacing: 4) {
+                    Label("\(conflict.kind.capitalized) conflict · \(conflict.state)", systemImage: "exclamationmark.triangle")
+                        .font(.caption.weight(.semibold))
+                    Text("Both branches remain preserved. Resolution controls are not available yet; opening this evidence never chooses a winner.")
+                        .font(.caption).foregroundStyle(.secondary)
+                    evidence("Conflict", conflict.id)
+                    evidence("Binding", conflict.bindingID)
+                    evidence("Object", conflict.objectID)
+                    evidence("Base revision", conflict.baseRevision ?? "Not recorded")
+                    evidence("Local revision", conflict.localRevision)
+                    evidence("Remote revision", conflict.remoteRevision)
+                }
+                .padding(10)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+            }
+            if presentation.operationTotal > presentation.operations.count || presentation.conflictTotal > presentation.conflicts.count {
+                Text("Showing up to 30 deliveries and 30 conflicts. The CLI retains the complete evidence.")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .textSelection(.enabled)
+        .padding(12)
+        .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func evidence(_ label: String, _ value: String) -> some View {
+        Text("\(label): \(value)").font(.caption2.monospaced())
+            .fixedSize(horizontal: false, vertical: true)
+    }
+}

@@ -9,6 +9,7 @@ public enum CollaborationSyncContractError: Error, Equatable {
     case incompleteAvailability([CollaborationSyncAction])
     case duplicateAdapter(String)
     case invalidAdapter(String)
+    case invalidRecoveryEvidence
 }
 
 public enum CollaborationSyncAction: String, Codable, CaseIterable, Sendable {
@@ -66,11 +67,13 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
     public let privacy: CollaborationPrivacyPosture
     public let adapters: [CollaborationAdapterRecord]
     public let bindingCount: Int
-    public let operationCount: Int
+    public let operations: [CollaborationSyncOperation]
+    public var operationCount: Int { operations.count }
     public let inboxCount: Int
     public let health: [CollaborationSyncHealth]
     public var healthCount: Int { health.count }
-    public let conflictCount: Int
+    public let conflicts: [CollaborationSyncConflict]
+    public var conflictCount: Int { conflicts.count }
     public let receiptCount: Int
     public let tombstoneCount: Int
     public let open: [CollaborationSyncGap]
@@ -100,13 +103,21 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
         }
         adapters = try values.decode([CollaborationAdapterRecord].self, forKey: .adapters)
         bindingCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .bindings).count
-        operationCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .operations).count
+        operations = try values.decode([CollaborationSyncOperation].self, forKey: .operations)
         inboxCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .inbox).count
         health = try values.decode([CollaborationSyncHealth].self, forKey: .health)
-        conflictCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .conflicts).count
+        conflicts = try values.decode([CollaborationSyncConflict].self, forKey: .conflicts)
         receiptCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .receipts).count
         tombstoneCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .tombstones).count
         open = try values.decode([CollaborationSyncGap].self, forKey: .open)
+
+        guard Set(operations.map(\.id)).count == operations.count,
+              Set(conflicts.map(\.id)).count == conflicts.count,
+              operations.allSatisfy({ !$0.id.isEmpty && !$0.bindingID.isEmpty && $0.attempts >= 0 }),
+              conflicts.allSatisfy({ !$0.id.isEmpty && !$0.bindingID.isEmpty && !$0.objectID.isEmpty
+                  && !$0.localRevision.isEmpty && !$0.remoteRevision.isEmpty }) else {
+            throw CollaborationSyncContractError.invalidRecoveryEvidence
+        }
 
         var seenActions = Set<CollaborationSyncAction>()
         for item in availability {
