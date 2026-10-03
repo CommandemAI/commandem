@@ -1119,6 +1119,47 @@ iOS logic, and focused simulator UI gates passed without flake.
 - The full Go/e2e, Swift, iOS, privacy, conformance, snapshot, and live smoke
   gates pass before a provider family is called complete.
 
+### Reviewed GitHub account binding (Missions 608/609, 2026-10-02)
+
+Trigger: exposing tracker-comment delivery controls must not confuse the
+reviewed connection account with the CLI's ambient active account.
+
+Evidence: the public forge-comment apply path constructed an `ExecGHRunner`
+with inherited credentials. The request recorded an account, but no provider
+identity check tied that account to the credential used for the write. GitHub
+documents that environment tokens override stored credentials and that token
+lookup without `--user` selects the active account:
+[environment contract](https://cli.github.com/manual/gh_help_environment),
+[stored-account lookup](https://cli.github.com/manual/gh_auth_token).
+
+Mechanism and change: preview requires a GitHub login, remains offline, and
+continues to bind account, Profile, destination and source in the review.
+Public apply resolves that login using `gh auth token --hostname github.com
+--user LOGIN` with ambient token/host overrides removed. It verifies `/user`
+with the resolved credential before any provider delivery, then pins that same
+credential and host for the API write. It never switches gh's active account.
+Credentials are passed through child-process environment in memory, not argv,
+the operation store or receipts. Debug logging is disabled for this runner;
+credential/identity lookup errors do not echo provider output. Command host,
+header and absolute-endpoint overrides are refused.
+
+Effect and confidence: hermetic executor tests cover credential selection,
+identity mismatch, lookup failure, ambient overrides and blocked command
+overrides. A fake-gh executable exercises the actual public apply path: an
+unapproved request performs no auth lookup, identity mismatch performs no POST
+and preserves the queued source without counting a provider delivery attempt,
+a corrected identity delivers once, and completed replay performs neither auth
+lookup nor POST. These are local contract proofs, not live provider
+certification. No real account or repository is mutated by verification.
+
+Scope limits: this slice binds the public forge-comment apply path only. The
+raw adapter remains injectable; callers of it must supply their own correctly
+bound runner. `Profile` remains a reviewed connection label, not a claim of
+isolated `GH_CONFIG_DIR` routing. Enterprise hosts, desktop tracker controls,
+sync recovery UI and live private-repository smoke evidence remain open.
+Installation is deliberately deferred while the separate Codex experiment
+depends on the installed commandem executable.
+
 ## Decisions fixed by this design
 
 - Local only is the default destination.
