@@ -10142,6 +10142,10 @@ unit_kind = "task"
     text = "Gate note: the first required full Swift hook exited nonzero; its truncated output did not preserve the failing assertion. A captured complete rerun passed 1,890 Swift tests, 32 skips, zero failures. Do not claim the initial failure was explained. Visual inspection separately reproduced clipping at 600x540 (heading/Close and retry button); review sheet and fixture expanded to 600x620. The required hook will run again on the corrected layout; no gate bypass or install."
     at = "2026-10-03T00:45:18Z"
 
+  [[mission.comment]]
+    text = "Landed outcome: 5e88f14f confirms exact delivery before draft clearing and restores an unclipped 600x620 review sheet. Required full Swift commit hook passed; captured full rerun: 1,890 tests, 32 intentional skips, zero failures. Both clipped-before and corrected-after snapshots inspected; header/Close, causal retry message and Retry button are visible after correction. The earlier first hook failure remains unexplained and recorded, not silently classified as fixed. Shared account prerequisite dfe7f7ee and read-only Planning discovery db60812f also landed. Installation deliberately deferred; installed CLI hash remained unchanged. Missions 608/609/617 remain open for remaining controls and live/field certification."
+    at = "2026-10-03T00:57:52Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
