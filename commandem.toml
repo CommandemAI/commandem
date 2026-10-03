@@ -10099,6 +10099,10 @@ unit_kind = "task"
     text = "Advance: tracker-comment controls prerequisite binds public forge apply to the exact reviewed GitHub login, verifies /user with a pinned credential, strips ambient auth/host overrides and refuses host/header/absolute endpoint overrides. Offline preview and review approval remain mandatory. Hermetic public-apply proof covers mismatch with no POST/source retained, successful retry and terminal replay without auth. Desktop tracker UI/live private-repo and mobile certification remain open; installation deferred to protect the separate running Codex experiment."
     at = "2026-10-03T00:20:31Z"
 
+  [[mission.comment]]
+    text = "Release closeout boundary 2026-10-03: 607 and 552 audited/closed; 609 Note conflict review, 312 storyboard/offline fixture and 617 explicit Campaign binding advanced independently. 608 remains open for actual desktop tracker destination controls and signed physical-device/private-repository certification. The Local Markdown-only review sheet is not presented as a GitHub selector, and fixture success is not live certification. Remaining queue and verification limits: docs/release-closeout-2026-10-03.md."
+    at = "2026-10-03T08:30:39Z"
+
 [[mission]]
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -10647,6 +10651,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 2 complete for capability discovery and explicit Campaign selection: --prepare-github-campaign converts exact supported Milestone/Projects evidence into an inspectable common --save-binding request, checks a unique durable Campaign in the exact registered project and preserves the account/Profile plus repository-scoped/global remote identity. Shared save/replay persists one import-only binding with no outbox. Full Go/e2e, githubadapter race, full vet and native build passed. Same-title Project/Milestone confusion, unavailable Projects, stale snapshot, missing/duplicate Campaign, wrong target, foreign credential Profile, credential-value/reference input and Incognito refusal are pinned. Read selection is not active sync or signed/current permission evidence; Tasks 3-6 still own write/field/concurrency/live certification. See docs/design-617-campaign-binding-workflow.md. No CLI/app install and no GitHub/provider write."
     at = "2026-10-03T08:25:50Z"
+
+  [[mission.comment]]
+    text = "Campaign mapping slice landed as 7e184ab9. Final real-CLI test also rejects a duplicated local Campaign identity. Full Go/e2e, race, vet, build and commit gates passed; Task 2 is done and Tasks 3-6 remain open. Batch handoff and limits are in docs/release-closeout-2026-10-03.md. Import-only metadata is not worker activation; installed artifact refresh remains deferred for the running research account."
+    at = "2026-10-03T08:30:39Z"
 
 [[mission]]
   id = "m-afb52f79"

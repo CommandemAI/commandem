@@ -1,0 +1,50 @@
+# Release closeout: evidence and remaining gates
+
+Owner request: complete the recommended release queue and create a website
+documentation/guides Mission. This is a progress handoff, not a declaration
+that the entire queue or release is finished.
+
+| Mission | Verified advance | Remaining gate |
+| --- | --- | --- |
+| 607 | Closed. Provider edit/resend/rewind behavior and Trace/continuity claims match supported ownership and privacy contracts. | Installed artifact refresh deferred; unavailable provider features remain explicitly unavailable. |
+| 552 | Closed. Independently inspected frozen wording-arm reports and the completed 206-cell Fable root; earlier failed/partial readings remain recorded. | No new research stage authorized or launched. |
+| 547 | Only two GUI halt rows, zero consult decisions and no next-turn measurements in the canonical log. Consult remains opt-in. | A real one-week comparative outcome sample; do not default-enable from absent data. |
+| 609 | Exact local Note conflict preview/apply, immutable branch retention, crash-safe replay, stale-review refusal, and desktop review controls landed. | Relaunch-safe reviewed retry restoration and final certification. |
+| 312 | Storyboard and resettable real-CLI offline fixture landed; three scenarios repeated with fresh state and zero provider calls. | Actual assembled primary/backup recordings, deck stills, GIF, offline playback and presentation handoff. JSON evidence is not a recording. |
+| 617 | Exact discovery selection prepares the common Campaign binding; explicit save/replay uses shared Connections state. | Field/write/concurrency/reconciliation/live private-repository gates. Import-only configuration does not activate a worker. |
+| 608 | Existing local desktop/mobile thread contracts remain intact; the new Note review composes with their shared runtime. | Desktop tracker destination controls and signed physical-device/private-repository certification. Not marked done. |
+| 637 | New five-task Docs/Guides Mission and design recorded. | Website inventory, navigation/content, static search/freshness, accessibility and visual/link checks. No blog or deployment. |
+
+## Verification
+
+The Note resolution slice passed full Go/e2e, collabsync race, vet, focused
+native tests and the required full Swift test/snapshot commit gate. Snapshot
+00k shows both branches and the explicit local-only action; 00j shows retained
+conflict evidence and explains disabled preview-only controls.
+
+The provider audit has a disclosed visual limitation: the existing off-screen
+34b transcript fixture rendered no message content, while the steering sidecar
+fixture was legible. A blank off-screen native host is not evidence that the
+live transcript is broken or that its pixels are clean. Use scripted policy
+tests for this edit/resend change and capture an assembled, populated fixture
+before using that surface in the release video; do not invent an unmeasured fix.
+
+The release fixture and Campaign mapping passed full Go/e2e. Mapping also
+passed adapter race, vet and native build. The fixture exports only fictional,
+path-free same-run JSON at mode 0600 into an explicitly empty directory.
+The failures during fixture development were incorrect session-id, phase and
+sentinel-format assumptions, corrected against the documented contracts.
+
+## Isolation and next work
+
+All implementation was committed in durable workbenches and landed in coherent
+slices; primary edits from other sessions were not discarded. Post-commit
+installation was suppressed, not the required verification hooks. No research
+runner, root, account state, stop sentinel, installed binary or app was changed.
+
+Continue offline tracker/retry UI and assembled demo capture before expanding
+the provider catalog. A live private-provider write needs an owner-designated
+target and audience, and physical-device proof needs the intended signed/paired
+device; neither can be inferred from a fixture. Refresh the installed artifact
+only at a safe research boundary. Public deployment, repository visibility and
+the release tag remain separate owner decisions.

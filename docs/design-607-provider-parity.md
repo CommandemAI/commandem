@@ -4,7 +4,9 @@ mission_id: m-8b34bb13
 
 # Provider parity: one history, intelligence, privacy, and continuity layer
 
-Status: implementation complete subject to the final 2026-10-03 release gate.
+Status: implementation complete. The 2026-10-03 full Go/e2e and required
+Swift test/snapshot commit gates passed; Mission 607 is closed on the roadmap.
+Installation is deliberately deferred while the account experiment runs.
 The provider-neutral contract includes explicit degraded/unavailable behavior;
 completion does not mean every provider supports every Claude-native action.
 
