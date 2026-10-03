@@ -644,6 +644,45 @@ must consume this source through discovered write capabilities before the
 bespoke issue/checklist path can be retired. No claim is made about GitHub write
 parity or a live remote round trip.
 
+#### Task 3 executable authored-Mission preview, 2026-10-03
+
+Trigger: continue unfinished release Missions without disturbing research.
+Evidence: `ProjectMission` and `PreviewProjection` were connected only inside
+fixtures; the CLI's `--preview` still required hand-authored source JSON.
+Mechanism: a complete pure conversion is not an executable read boundary.
+
+Change: `commandem sync planning --preview-mission FILE --json` (or `-` for
+stdin) accepts schema 1, `local_project`, `mission_id`, `binding`, `capabilities`
+and `operation`. It resolves one exact registered project, loads its authored
+manifest, finds exactly one durable Mission and invokes the existing
+`ProjectMission` then `PreviewProjection`. The additive `mission_source` result
+contains the immutable Mission, identified Tasks and content-free omissions;
+the ordinary `preview` carries the same source revision, remote target, loss
+report and approval digest as the existing pure command. Text output explicitly
+discloses omissions and the no-write boundary. Display positions, fuzzy project
+matches, unknown/missing/duplicate identity, corrupt source, wrong binding/remote
+owner, unsupported operations and conflicting flags fail closed.
+
+Verification: focused CLI/source tests and full Go/e2e passed. The real binary
+accepts stdin, produces the same digest as the existing `--preview`, preserves
+the exact authored manifest and Task omissions, and invokes none of the fixture
+provider executables. No shared operations file is created. Changing even a
+deferred legacy Task changes the source revision and digest. The generated CLI
+reference was regenerated from the current tree, including previously stale
+entries, rather than hand-edited. Initial fixtures used a nonexistent read
+operation enum, the old Campaign-field assumption and a missing private-resource
+support declaration; the tests refused them and the fixtures were corrected
+before the green runs. No validator was weakened.
+
+Confidence: high for this local read/projection boundary. Supplied capability
+descriptors are caller evidence, not a live permission probe. Identified Tasks
+are sources for their separately reviewed mappings, not implicitly queued
+checklist writes. Legacy Issue identity remains owned by explicit migration;
+it is not guessed from a repository-local number. This does not approve a send,
+persist a binding, enqueue work, refresh credentials, enable the disabled GitHub
+writer or retire the bespoke path. Task 3 remains partial until those separate
+write/concurrency/private-provider gates pass.
+
 #### Task 3 durable Task identity prerequisite
 
 Trigger: the first source slice had to report every checklist row as an

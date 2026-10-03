@@ -11,6 +11,7 @@ import (
 	"github.com/Scarcrux/commandem/internal/collabsync"
 	"github.com/Scarcrux/commandem/internal/planningsync"
 	"github.com/Scarcrux/commandem/internal/planningsync/githubadapter"
+	"github.com/Scarcrux/commandem/internal/planningsync/roadmapsource"
 	"github.com/Scarcrux/commandem/internal/registry"
 	"github.com/spf13/cobra"
 )
@@ -28,11 +29,13 @@ type planningSyncResponse struct {
 	Queued          *collabsync.CapabilityOperation  `json:"queued,omitempty"`
 	Created         *bool                            `json:"created,omitempty"`
 	CampaignBinding *planningsync.SaveBindingRequest `json:"campaign_binding,omitempty"`
+	MissionSource   *roadmapsource.MissionProjection `json:"mission_source,omitempty"`
 }
 
 func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	previewPath, _ := cmd.Flags().GetString("preview")
+	missionPath, _ := cmd.Flags().GetString("preview-mission")
 	applyPath, _ := cmd.Flags().GetString("prepare-apply")
 	pullPath, _ := cmd.Flags().GetString("prepare-pull")
 	saveBindingPath, _ := cmd.Flags().GetString("save-binding")
@@ -47,9 +50,13 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	connectionProfile, _ := cmd.Flags().GetString("connection-profile")
 	credentialRef, _ := cmd.Flags().GetString("credential-ref")
 	campaignPath, _ := cmd.Flags().GetString("prepare-github-campaign")
+	if cmd.Flags().Changed("preview-mission") && strings.TrimSpace(missionPath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --preview-mission requires a request file or - for stdin")
+		return 2
+	}
 
 	modes := 0
-	for _, value := range []string{previewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
+	for _, value := range []string{previewPath, missionPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -87,6 +94,20 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}
 	switch {
+	case missionPath != "":
+		var request missionPlanningPreviewRequest
+		if err := decodePlanningSyncInput(missionPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Mission planning preview:", err)
+			return 1
+		}
+		projection, preview, err := previewRegisteredMission(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Mission planning preview:", err)
+			return 1
+		}
+		response.Action = planningsync.SurfacePreview
+		response.MissionSource = &projection
+		response.Preview = &preview
 	case campaignPath != "":
 		var request githubadapter.CampaignBindingRequest
 		if err := decodePlanningSyncInput(campaignPath, &request); err != nil {
@@ -289,6 +310,13 @@ func printPlanningSyncResponse(response planningSyncResponse) {
 			fmt.Print(" (blocked)")
 		}
 		fmt.Println()
+		if response.MissionSource != nil {
+			fmt.Printf("Source %s@%s: %d identified Task sources (not applied).\n", response.MissionSource.Source.Ref.Project, response.MissionSource.Source.Ref.ID, len(response.MissionSource.Tasks))
+			for _, omission := range response.MissionSource.Omissions {
+				fmt.Printf("  Omitted %s (%d): %s\n", omission.Kind, omission.Count, omission.Reason)
+			}
+			fmt.Println("Read-only projection. No roadmap change, binding save, queued operation or provider call.")
+		}
 	case response.CampaignBinding != nil:
 		binding := response.CampaignBinding.Setup.Binding
 		fmt.Printf("Campaign binding prepared: %s -> %s %s in %s.\n", binding.RemoteObject.Source.ID, binding.RemoteObject.RemoteKind, binding.RemoteObject.RemoteID, binding.RemoteContainer)

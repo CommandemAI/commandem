@@ -10684,6 +10684,10 @@ unit_kind = "task"
     text = "Campaign mapping slice landed as 7e184ab9. Final real-CLI test also rejects a duplicated local Campaign identity. Full Go/e2e, race, vet, build and commit gates passed; Task 2 is done and Tasks 3-6 remain open. Batch handoff and limits are in docs/release-closeout-2026-10-03.md. Import-only metadata is not worker activation; installed artifact refresh remains deferred for the running research account."
     at = "2026-10-03T08:30:39Z"
 
+  [[mission.comment]]
+    text = "Task 3 partial: sync planning --preview-mission now loads one exact registered project and durable Mission into the existing source adapter/common planner. Returns Tasks and explicit legacy omissions beside the ordinary digest-bound preview; no hand-built source, fuzzy/ordinal fallback, roadmap writes, operations state or provider calls. Focused tests, real CLI stdin/common-digest/no-side-effect proof and full Go/e2e passed. Write capabilities, concurrency and private live roundtrip remain gates; no install or experiment mutation."
+    at = "2026-10-03T16:49:24Z"
+
 [[mission]]
   id = "m-afb52f79"
   design = "docs/design-616-planning-sync-connections.md"
