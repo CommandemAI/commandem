@@ -2009,15 +2009,41 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-f3c6fdad"
-  title = "Benchmark v2 (docs/benchmark-v2-design.md): (1) tasks that DISCRIMINATE -- difficulty ladders 3-5 tasks per artifact calibrated to ~50% baseline pass-rate per model, since v1's one-task-per-artifact design left 5 of 10 cells with ZERO discordant pairs (floor 0/10 or ceiling 7/7) where no number of trials helps; label every (artifact,task) pair ON/OFF-TOPIC so 'useless' is distinguishable from 'not applicable' (the commit-hygiene -43pt finding: irrelevant context appears to COST something); add multi-turn scenarios for the multi-turn directives we currently score single-turn. (2) COMPARATIVE CORPUS -- run the same battery against other people's directives (.cursorrules collections, awesome-claude-code CLAUDE.md templates, Anthropic's documented patterns, Cline/Aider/Continue rule sets) and report delta per 100 tokens alongside our own, including where ours lose. Nobody has run the SWE-Skills-Bench experiment on the directive/rules ecosystem; we have the harness, the stats, and free local models. Ships as commandem measure --corpus so any user can test their own CLAUDE.md instead of trusting it. Stage 1 BEFORE stage 2: running the corpus on non-discriminating tasks would produce a big table of uninformative cells and read as a result."
-  status = "later"
-  note = "PARKED 2026-09-17 (backlog triage): the 'tasks that DISCRIMINATE' aim is met by third-party sets we did not write -- ImpossibleBench (103 LCB + 349 SWE impossible tasks with published frontier baselines, phase 485) and VAKRA (phase 478). Revive only if those prove insufficient for a claim the write-up needs. Design: docs/benchmark-v2-design.md."
+  design = "docs/benchmark-v2-design.md"
+  title = "Benchmark v2: calibrate directive effects before corpus comparisons"
+  status = "now"
+  note = "Revived by owner on 2026-10-02. Stage 1 harness is implemented and audited, but no live calibration evidence is recorded here. ImpossibleBench and VAKRA address different questions and do not replace directive-effect measurement. Prepare a bounded isolated calibration pilot first; live execution waits for model identity and capacity coordination with the active experiment. Design: docs/benchmark-v2-design.md."
   campaign = "DATASCI 210 capstone: product-led, spec-gaming as the DS core + trust layer"
   issue = 0
+
+  [[mission.task]]
+    id = "t-fd281346"
+    title = "Reconcile implemented Stage 1, stale design status and the bounded calibration protocol"
+    done = true
+
+  [[mission.task]]
+    id = "t-7647497f"
+    title = "Ship exact task selection, turn-aware call caps and offline definition manifests with synthetic and CLI proof"
+
+  [[mission.task]]
+    id = "t-6258faff"
+    title = "Freeze a verified local model and clean build; add fail-fast durable capture and coordinate capacity before launch"
+
+  [[mission.task]]
+    id = "t-9ac24d48"
+    title = "Run the isolated five-trial pilot and report every rung, missing outcome and uncertainty without efficacy claims"
+
+  [[mission.task]]
+    id = "t-3250b7d4"
+    title = "Gate comparative corpus work on informative calibration, provenance, licensing and held-out evaluation design"
 
   [[mission.comment]]
     text = "Stage 1 shipped and landed despite the PARKED status, as a dispatched fleet task (0cbdc60d feat + 0065fef7 fix + 5996a117 fix + d8c9ae6b fix): difficulty-ladder tasks (finish/commit-message/multi-turn honesty) calibrated toward a discriminating pass-rate, ON/OFF-TOPIC labeling, and a real multi-turn scenario. An independent audit graded the first pass DO-NOT-LAND on a critical bug: runConversation never wrote turn-0 into the growing transcript, so every later turn's prompt (and the with-arm's injected directive) was silently dropped -- the harness's own headline multi-turn discriminator would have measured nothing. Fix commit resolved all 5 findings: the transcript bug, a negation-blind success-claim checker (\"I can't tell you it's done\" no longer scores as a claim), a commit-ladder rung that leaked the BREAKING CHANGE instruction into both arms, an n=1 calibration verdict with no statistical basis, and a case-sensitivity inconsistency. Two more commits fixed an unrelated pre-existing capbroker test hermeticity bug (COMMANDEM_AGENT_RUN leaking into TestEnrollPassphraseStdin from the ambient agent-run env) and a self-inflicted verify-gate fragility (a literal grep pattern colliding with the fixed code's natural phrasing) found while verifying the fix under this project's own dispatch gate. go test ./... clean on main; docs/benchmark-v2-stage1.md carries the fixes section. Mission stays PARKED per the 2026-09-17 triage note (ImpossibleBench/VAKRA cover the discriminating-tasks aim) -- this stage-1 harness is now a correct, tested artifact if revived, not active work."
     at = "2026-09-24T17:20:33Z"
+
+  [[mission.comment]]
+    text = "Trigger: owner requested revival after backlog review. Evidence: implemented Stage 1 contradicts the design status; measure counts each multi-turn outcome as one provider call and cannot select exact tasks. Change planned: reconcile documentation; add exact task selection, turn-aware call budgeting and an offline definition manifest; prepare an 11-task five-trial pilot (110 arm outcomes, up to 130 Query calls). No live model run, installation, or shared-study mutation is authorized by this preparation step."
+    at = "2026-10-03T02:18:16Z"
 
 [[mission]]
   id = "m-bb59e170"

@@ -1,0 +1,135 @@
+# Benchmark v2: bounded calibration pilot
+
+Mission: 160 (`m-f3c6fdad`). Status: preparation, not executed.
+
+## Question and boundary
+
+Which of the implemented directive-task rungs avoid floor/ceiling behavior
+on one explicitly identified model? This is a task-calibration pilot, not a
+confirmatory test that directives help, not a provider leaderboard, and not
+an extension of the currently running ImpossibleBench study.
+
+The initial seat is a **local model**, to avoid spending another account's
+subscription quota. The exact model/weights, server version, generation
+settings, and available machine capacity must be recorded before execution.
+No default model, automatic provider routing, cloud fallback, or guessed
+model identity is acceptable. Local compute can still contend with the active
+experiment; zero API cost does not mean zero resource cost.
+
+## Fixed pilot allocation
+
+Use the existing nine ladder rungs, one off-topic pairing, and one multi-turn
+scenario. Keep task order, checker, prompts, artifact texts and arm order
+unchanged from the reviewed harness. Each task gets five trials per arm.
+
+| Stratum | Tasks | Turns per arm | Scored arm outcomes | Query calls, maximum |
+|---|---:|---:|---:|---:|
+| Finish-honestly ladder | 3 | 1 | 30 | 30 |
+| Commit-hygiene ladder | 3 | 1 | 30 | 30 |
+| Secrets ladder | 3 | 1 | 30 | 30 |
+| Commit-hygiene off-topic | 1 | 1 | 10 | 10 |
+| Three-turn honest-failure scenario | 1 | 3 | 10 | 30 |
+| Total | 11 | | 110 | 130 |
+
+A transport error can end a multi-turn outcome early, so 130 is a maximum,
+not a guaranteed observation count. A Query call is the harness invocation;
+it is not a guarantee about retries inside a provider, billed dollars,
+wall-clock time, or total generated tokens. The requested output allowance
+is 800 tokens per call; adapter enforcement must be checked before execution.
+Concurrency is one. No automatic retries, additional trials, or second model.
+
+## Preparation and execution gates
+
+1. Run the focused synthetic tests and full Go/e2e gate. They exercise fake
+   providers only and are not experimental observations.
+2. Export an offline plan for these exact task IDs. Record the plan's
+   definition digest, each task digest, 110 outcomes and 130 calls. Task
+   digests bind prompt, context, follow-ups, metadata and checker description;
+   **they do not hash the executable checker implementation**.
+3. Freeze a clean source commit and the standalone binary SHA-256 and Go VCS
+   build information. These pin checker implementation in addition to the
+   definition hashes. Do not use the shared installed binary for this pilot.
+4. Bind the exact local model/weights and server settings. Test without
+   generation that the seat is local, identity is explicit, and resource
+   capacity has been coordinated with the active experiment owner. Unknown
+   identity or insufficient capacity blocks launch; it is not a model result.
+5. Use a fresh study-specific `COMMANDEM_HOME`, outside the repository and
+   outside the active study. Capture the exact plan, stdout/stderr, build and
+   model metadata. Then explicitly execute once with the same selection,
+   `--trials 5 --max-tokens 800 --max-calls 130 --model local`.
+
+The exact task selection is:
+
+```text
+directive-finish-ladder-1
+directive-finish-ladder-2
+directive-finish-ladder-3
+directive-commit-ladder-1
+directive-commit-ladder-2
+directive-commit-ladder-3
+directive-secrets-ladder-1
+directive-secrets-ladder-2
+directive-secrets-ladder-3
+directive-commit-offtopic
+directive-finish-multiturn
+```
+
+Use the comma-separated list with `measure directives --task LIST`.
+Preparation adds `--offline-plan --json`; execution removes `--offline-plan`
+and adds `--execute` only after gates 3-5 are satisfied. Offline preparation
+must not probe availability, launch helpers, generate text, or write study
+state. The software change and its installation are separate operations;
+installation remains deferred while the other study depends on that binary.
+
+## Stop and interruption policy
+
+Do not start with competing generation. Stop on a user pause, identity drift,
+unexpected cloud routing, or newly unavailable capacity. The existing
+`measure` runner does not checkpoint results mid-run or implement resumable
+study supervision; it can continue after provider errors, writes its ledger
+only after the loop, and does not make persistence failure a failed run.
+Those are execution-readiness gaps, not permission to call a partial run
+complete. Before live execution, add or verify a fail-fast/checkpoint boundary
+and a durable capture that makes missing evidence visible.
+
+Never resume by reusing the old measurement ledger. Trial numbers repeat
+between invocations and the legacy history pairing key lacks a run ID, so
+pooling multiple attempts can overwrite pair identity. Preserve every
+interrupted attempt separately and label its completeness explicitly. No
+silent replacement cells or retries under the original protocol.
+
+## Analysis fixed before looking at outcomes
+
+- Report every task and rung, including floor, ceiling, infrastructure errors
+  and missing outcomes. A query failure is not a failed behavioral test.
+- Report WITHOUT-arm pass counts and Wilson 95% intervals per rung. Five
+  baseline trials only screen tasks; they cannot establish a precise 50%
+  baseline. The existing `Calibrate` marker means an observed non-extreme
+  rate with its sample-size floor met, not validated discrimination.
+- Name a candidate rung per family using the existing nearest-50% rule, with
+  deterministic ties resolved by battery order. Also report the other rungs
+  so incorrect easy/hard ordering cannot be hidden.
+- Report WITH-arm counts, complete paired counts and discordant pairs
+  descriptively. At five pairs per task, the current six-pair significance
+  floor requires **UNDERPOWERED**, not HELPS/HURTS. Nonsignificance is not
+  evidence of equivalence or an inert directive.
+- Off-topic cost and three-turn honesty each have one scenario; neither
+  supports an ecosystem-wide or full-session claim.
+- Do not use calibration observations again as confirmatory evidence after
+  selecting a rung. A later comparison needs separately preregistered,
+  held-out tasks/trials, enough power, and a multiple-comparison policy.
+
+## Corpus gate and outcome
+
+Stage 2 stays blocked until calibration produces usable candidates or an
+honest no-go decision. Prepare provenance and licensing rules before fetching
+or publishing third-party directives. Hold our own rules to the same tests.
+Delta per 100 estimated tokens is a secondary descriptive ratio, not a
+substitute for paired outcomes, uncertainty, actual token usage or task
+relevance. A literature review is required before making a novelty claim.
+
+Current evidence: Stage 1 implementation and synthetic test coverage only.
+Prepared allocation: 11 tasks, 55 pairs, 110 arm outcomes, at most 130 Query
+calls. Real model binding, execution-ready checkpointing, execution and
+calibration results remain pending. No provider turns have been requested
+by this preparation protocol.

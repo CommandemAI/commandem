@@ -1,7 +1,14 @@
 # Context benchmark v2: discriminating tasks + a comparative corpus
 
-Status: design. Nothing implemented. Supersedes nothing — v1 (`internal/ctxeval`,
-`commandem measure`) keeps working while this is built alongside it.
+Status: revived for bounded calibration preparation on 2026-10-02. Stage 1
+is implemented in `internal/ctxeval` and `commandem measure`; see
+[the implementation and independent-audit record](benchmark-v2-stage1.md).
+No live Stage 1 calibration result is recorded on Mission 160. Stage 2, the
+comparative corpus and `commandem measure --corpus`, remains unimplemented.
+The historical motivation below is retained, not presented as a new result.
+
+Next protocol: [Benchmark v2 calibration pilot](benchmark-v2-calibration-pilot.md).
+Preparation does not launch models or change the installed application.
 
 Motivating result: [measure-analysis-2026-08.md](measure-analysis-2026-08.md).
 v1 produced one real finding (the memory seed HELPS at p=0.031 on two models)
@@ -82,19 +89,20 @@ manifest of sources, not copied text, so anyone can rebuild it.
 ## Why this is worth doing
 
 The SWE-Skills-Bench result (39/49 public skills add zero measurable benefit)
-is precisely this experiment, run on skills. **Nobody has run it on the
-directive/rules ecosystem**, which is larger, entirely uncurated, copied
-between repos by hand, and universally assumed to work. We already have the
-harness, the statistics, and the local models to run it for free.
+motivated the original proposal to extend this question to the directive/rules
+ecosystem. Its novelty relative to other research has not been re-verified;
+do not publish the historical "nobody has run it" claim without a literature
+review. We have a harness, but its new tasks still need live calibration.
 
 The honest expectation is that most of the corpus is inert, including some of
 ours — that is the finding, and it is publishable precisely because it is
 unflattering. The credible version reports our own artifacts losing where they
 lose.
 
-It also feeds the product directly: `commandem measure --corpus` lets anyone
-test *their* CLAUDE.md instead of trusting it, which is a capability no other
-agent tool offers and is squarely on the "measured, not stockpiled" thesis.
+The proposed product extension is `commandem measure --corpus`, allowing a
+user to evaluate a specified directive corpus. That flag is not shipped.
+The existing `measure brief` path measures project-guide retrieval/compliance,
+not this comparative corpus and not full-session coding effectiveness.
 
 ## Risks, stated plainly
 
@@ -115,3 +123,18 @@ agent tool offers and is squarely on the "measured, not stockpiled" thesis.
 Stage 1 first. Running the comparative corpus on today's non-discriminating
 tasks would produce a large table of uninformative cells and read as a result
 — the exact overclaim the analysis doc was written to prevent.
+
+## Revival decision (2026-10-02)
+
+Mission 160 was parked because ImpossibleBench and VAKRA provided independent
+tasks. Those studies do not themselves estimate the effect of adding or
+omitting a directive, nor the cost of irrelevant always-on instructions.
+They complement this question rather than replace it.
+
+The owner authorized revival. First reconcile the implemented harness with
+the roadmap, prepare an exact task subset and turn-aware budget, and freeze
+the preparation evidence. Binding a real model and running the pilot is a
+separate coordinated step: another account's experiment currently relies on
+the installed executable, so do not install, replace that executable, or
+start competing generation while preparing this protocol. Stage 2 remains
+gated on informative calibration and separate held-out evaluation.
