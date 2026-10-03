@@ -3,12 +3,14 @@
 Status: revived for bounded calibration preparation on 2026-10-02. Stage 1
 is implemented in `internal/ctxeval` and `commandem measure`; see
 [the implementation and independent-audit record](benchmark-v2-stage1.md).
-No live Stage 1 calibration result is recorded on Mission 160. Stage 2, the
+The first live local pilot has [incomplete calibration evidence](benchmark-v2-calibration-mistral-v1.md):
+60 observed outcomes, followed by a synthetic-fixture privacy refusal. Stage 2, the
 comparative corpus and `commandem measure --corpus`, remains unimplemented.
 The historical motivation below is retained, not presented as a new result.
 
 Next protocol: [Benchmark v2 calibration pilot](benchmark-v2-calibration-pilot.md).
-Preparation does not launch models or change the installed application.
+Original preparation did not launch models; the authorized pilot used a separate
+clean-source binary without changing the installed application.
 
 Motivating result: [measure-analysis-2026-08.md](measure-analysis-2026-08.md).
 v1 produced one real finding (the memory seed HELPS at p=0.031 on two models)

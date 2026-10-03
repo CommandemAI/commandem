@@ -1,6 +1,7 @@
 # Benchmark v2: bounded calibration pilot
 
-Mission: 160 (`m-f3c6fdad`). Status: preparation, not executed.
+Mission: 160 (`m-f3c6fdad`). Status: first pilot executed, incomplete; see
+[Mistral v1 evidence and stop mechanism](benchmark-v2-calibration-mistral-v1.md).
 
 The [original prepared manifest](benchmark-v2-calibration-preparation.json) records
 the exact exported task metadata/digests and a separate clean-source binary
@@ -193,7 +194,7 @@ Delta per 100 estimated tokens is a secondary descriptive ratio, not a
 substitute for paired outcomes, uncertainty, actual token usage or task
 relevance. A literature review is required before making a novelty claim.
 
-Current evidence: Stage 1 implementation and synthetic test coverage only.
+Evidence at the original preparation checkpoint: Stage 1 implementation and synthetic test coverage only.
 Prepared allocation: 11 tasks, 55 pairs, 110 arm outcomes, at most 130 Query
 calls. The checkpoint boundary is synthetically verified; real model/settings
 binding, capacity coordination, execution and

@@ -21,6 +21,10 @@ original preparation manifest is preserved; the
 pins the updated standalone binary without changing the shared installation.
 No live calibration results are implied by these safety checks.
 
+The later owner-authorized [Mistral pilot](benchmark-v2-calibration-mistral-v1.md)
+recorded 60 behavioral outcomes before a mandatory privacy refusal. It is
+incomplete, provides no informative selected rung, and does not unblock Stage 2.
+
 This stays a **single-turn proxy** for in-session behaviour except where
 noted (the one multi-turn task below), and n is small per run; evidence
 accumulates in `measurements.jsonl` across runs, per `commandem measure
