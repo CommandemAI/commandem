@@ -10249,6 +10249,10 @@ unit_kind = "task"
     text = "Local Note resolution slice verified 2026-10-03: exact preview/digest/apply via the existing authority engine, immutable local/remote evidence retained, inbox/merge/receipt atomic operations state, schema-6 old-writer refusal, stale/competing reviews rejected, and native-first crash replay preserves a later edit. Desktop forwards the reviewed JSON rather than deriving policy. Full Go/e2e, collabsync race and vet passed; real isolated CLI round-trip passed. Snapshot 00k shows both branches and local-only action; 00j shows preserved conflict evidence. Required Swift commit gate still pending. No installation or provider turn; this does not close external destination UI, relaunch retry restoration or live/device certification."
     at = "2026-10-03T08:02:48Z"
 
+  [[mission.comment]]
+    text = "Landed as d5d6dc90 after rebasing the coherent Note-resolution slice over the demo storyboard. Required full Swift test/snapshot commit gate passed, as did full Go/e2e, race and vet; review pixels 00j/00k inspected. Installation intentionally deferred so the active 349-cell experiment keeps the exact installed CLI. 609 remains now for relaunch-safe reviewed retry restoration and final provider/device certification; neither is falsely marked complete."
+    at = "2026-10-03T08:09:00Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
