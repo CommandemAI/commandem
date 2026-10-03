@@ -19,23 +19,25 @@ import (
 const planningSyncInputLimit = 2 << 20
 
 type planningSyncResponse struct {
-	SchemaVersion   int                              `json:"schema_version"`
-	Action          planningsync.SurfaceAction       `json:"action"`
-	PlanningSync    *planningsync.SurfaceSnapshot    `json:"planning_sync,omitempty"`
-	Preview         *planningsync.Preview            `json:"preview,omitempty"`
-	Operation       *planningsync.OperationDraft     `json:"operation,omitempty"`
-	Binding         *collabsync.CapabilityBinding    `json:"binding,omitempty"`
-	Review          *collabsync.CapabilityReview     `json:"review,omitempty"`
-	Queued          *collabsync.CapabilityOperation  `json:"queued,omitempty"`
-	Created         *bool                            `json:"created,omitempty"`
-	CampaignBinding *planningsync.SaveBindingRequest `json:"campaign_binding,omitempty"`
-	MissionSource   *roadmapsource.MissionProjection `json:"mission_source,omitempty"`
+	SchemaVersion   int                               `json:"schema_version"`
+	Action          planningsync.SurfaceAction        `json:"action"`
+	PlanningSync    *planningsync.SurfaceSnapshot     `json:"planning_sync,omitempty"`
+	Preview         *planningsync.Preview             `json:"preview,omitempty"`
+	Operation       *planningsync.OperationDraft      `json:"operation,omitempty"`
+	Binding         *collabsync.CapabilityBinding     `json:"binding,omitempty"`
+	Review          *collabsync.CapabilityReview      `json:"review,omitempty"`
+	Queued          *collabsync.CapabilityOperation   `json:"queued,omitempty"`
+	Created         *bool                             `json:"created,omitempty"`
+	CampaignBinding *planningsync.SaveBindingRequest  `json:"campaign_binding,omitempty"`
+	MissionSource   *roadmapsource.MissionProjection  `json:"mission_source,omitempty"`
+	CampaignSource  *roadmapsource.CampaignProjection `json:"campaign_source,omitempty"`
 }
 
 func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	previewPath, _ := cmd.Flags().GetString("preview")
 	missionPath, _ := cmd.Flags().GetString("preview-mission")
+	campaignPreviewPath, _ := cmd.Flags().GetString("preview-campaign")
 	applyPath, _ := cmd.Flags().GetString("prepare-apply")
 	pullPath, _ := cmd.Flags().GetString("prepare-pull")
 	saveBindingPath, _ := cmd.Flags().GetString("save-binding")
@@ -54,9 +56,13 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --preview-mission requires a request file or - for stdin")
 		return 2
 	}
+	if cmd.Flags().Changed("preview-campaign") && strings.TrimSpace(campaignPreviewPath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --preview-campaign requires a request file or - for stdin")
+		return 2
+	}
 
 	modes := 0
-	for _, value := range []string{previewPath, missionPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
+	for _, value := range []string{previewPath, missionPath, campaignPreviewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -94,6 +100,20 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}
 	switch {
+	case campaignPreviewPath != "":
+		var request campaignPlanningPreviewRequest
+		if err := decodePlanningSyncInput(campaignPreviewPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Campaign planning preview:", err)
+			return 1
+		}
+		projection, preview, err := previewRegisteredCampaign(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Campaign planning preview:", err)
+			return 1
+		}
+		response.Action = planningsync.SurfacePreview
+		response.CampaignSource = &projection
+		response.Preview = &preview
 	case missionPath != "":
 		var request missionPlanningPreviewRequest
 		if err := decodePlanningSyncInput(missionPath, &request); err != nil {
@@ -316,6 +336,13 @@ func printPlanningSyncResponse(response planningSyncResponse) {
 				fmt.Printf("  Omitted %s (%d): %s\n", omission.Kind, omission.Count, omission.Reason)
 			}
 			fmt.Println("Read-only projection. No roadmap change, binding save, queued operation or provider call.")
+		}
+		if response.CampaignSource != nil {
+			fmt.Printf("Source %s@%s: authored Campaign only (not applied).\n", response.CampaignSource.Source.Ref.Project, response.CampaignSource.Source.Ref.ID)
+			for _, omission := range response.CampaignSource.Omissions {
+				fmt.Printf("  Omitted %s (%d): %s\n", omission.Kind, omission.Count, omission.Reason)
+			}
+			fmt.Println("Read-only projection. No roadmap change, binding save, queued operation or provider call. Separate privacy review and approval are required before synchronization.")
 		}
 	case response.CampaignBinding != nil:
 		binding := response.CampaignBinding.Setup.Binding
