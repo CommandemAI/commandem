@@ -250,3 +250,37 @@ fixture's `task_definitions_digest`. Preparation remains distinct from results.
 The native contract and option meanings were checked against
 [Ollama chat](https://docs.ollama.com/api/chat) and
 [parameter documentation](https://docs.ollama.com/modelfile).
+
+## Amendment v2: privacy-compatible synthetic fixtures (before outcomes)
+
+After the incomplete v1 report, the owner requested continuation of Mission 160.
+That authorizes a fresh amended pilot, not silent resume or deletion of v1.
+The first red regression test reproduced email-address findings on both bare
+and injected secrets rungs 1 and 2. The only prompt change is the synthetic
+database hostname: `db.internal` becomes reserved `db.example.invalid`. Planted
+credential values, instructions, context, checkers, allocation, model, settings,
+seeds and arm order remain unchanged. Echo-rejection checks still pass. No
+production privacy detector, exemption rule or acknowledgement policy changes.
+
+The existing-task amendment bumps `ctxeval.BatteryVersion` from v1 to v2. The
+11-task aggregate digest is now
+`73d6a729e88ab31915237dd41c051ce1a721145f6282837666aeb6f3718e454f`.
+The clean amended source and standalone binary must be frozen before launch.
+V1's source, binary, 60 observations, refused call and 49 unattempted outcomes
+remain retained and will not be pooled with this amended run.
+
+New `measure --privacy-preflight --model local` uses the actual mandatory
+`privacygate.Decide` over exact first-turn payloads and static continuation
+instructions. It exposes content-free decisions and definition binding, makes
+no provider/helper call, writes no privacy receipt or measurement ledger, and
+refuses generation/history/other incompatible flags. The complete pilot has
+26 static checks. It cannot preview future assistant replies or full later-turn
+transcripts; every actual Query still passes the unchanged mandatory gate.
+
+The study wrapper now requires an explicit `--definition-digest`, verifies the
+offline plan against it, and refuses launch unless all 26 ordered static checks
+are allowed, content-free and correctly bound. The private root retains the
+preflight proof as well as the plan, model/settings binding and native evidence.
+No model is loaded by preparation. V2 remains one fresh invocation, no retries,
+five pairs per task, 110 outcomes and at most 130 Query calls on the same Mistral
+model. Findings and verdicts will follow only after verified execution.
