@@ -2,6 +2,7 @@ package githubadapter
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -117,6 +118,110 @@ func TestDiscoverRefusesToMisattributeAnUnknownCLIIdentity(t *testing.T) {
 }
 
 type authFailureRunner struct{ delegate Runner }
+
+func TestDiscoverNeverPublishesPartiallyValidatedProjects(t *testing.T) {
+	valid := map[string]any{"id": "PVT_1", "number": 1, "title": "Roadmap", "public": false, "owner": map[string]any{"login": "owner"}}
+	invalid := map[string]any{"id": "PVT_bad", "number": 0, "title": "Invalid", "public": false, "owner": map[string]any{"login": "owner"}}
+	for _, rows := range [][]map[string]any{{valid, invalid}, {valid, valid}} {
+		raw := discoveryProjectPayload(t, rows)
+		report, err := Discover(context.Background(), &fakeRunner{projects: raw, milestones: []byte(`[]`)}, "owner/repo", "acct", "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !report.Partial || report.ProjectV2Operations.Read != Unavailable || len(report.ProjectsV2) != 0 {
+			t.Fatalf("invalid Project page became supported evidence: %#v", report)
+		}
+		for _, option := range report.CampaignDestinations {
+			if option.Kind == "project_v2" {
+				t.Fatal("invalid page produced a selectable Campaign destination")
+			}
+		}
+	}
+}
+
+func TestDiscoverRejectsGraphQLErrorsAndMissingSelectedEvidence(t *testing.T) {
+	valid := map[string]any{"id": "PVT_1", "number": 1, "title": "Roadmap", "public": false, "owner": map[string]any{"login": "owner"}}
+	for _, mutate := range []func(map[string]any){
+		func(root map[string]any) { root["errors"] = []any{map[string]any{"message": "must-not-enter-report"}} },
+		func(root map[string]any) {
+			root["data"].(map[string]any)["repository"].(map[string]any)["isPrivate"] = nil
+		},
+		func(root map[string]any) {
+			root["data"].(map[string]any)["repository"].(map[string]any)["projectsV2"].(map[string]any)["pageInfo"] = nil
+		},
+		func(root map[string]any) {
+			root["data"].(map[string]any)["repository"].(map[string]any)["projectsV2"].(map[string]any)["nodes"] = nil
+		},
+	} {
+		var root map[string]any
+		if err := json.Unmarshal(discoveryProjectPayload(t, []map[string]any{valid}), &root); err != nil {
+			t.Fatal(err)
+		}
+		mutate(root)
+		raw, _ := json.Marshal(root)
+		report, err := Discover(context.Background(), &fakeRunner{projects: raw, milestones: []byte(`[]`)}, "owner/repo", "acct", "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !report.Partial || report.ProjectV2Operations.Read != Unavailable || len(report.ProjectsV2) != 0 {
+			t.Fatalf("incomplete GraphQL evidence accepted: %#v", report)
+		}
+		serialized, _ := json.Marshal(report)
+		if strings.Contains(string(serialized), "must-not-enter-report") {
+			t.Fatal("provider error body leaked")
+		}
+	}
+}
+
+func TestDiscoverRejectsIncompleteMilestonePageAtomically(t *testing.T) {
+	for _, raw := range []string{
+		`[{"number":1,"node_id":"MI_1","title":"Good","state":"open"},{"number":0,"node_id":"bad","title":"Bad","state":"open"}]`,
+		`[{"number":1,"node_id":"MI_1","title":"Good","state":"open"},{"number":1,"node_id":"MI_1","title":"Good","state":"open"}]`,
+		`null`,
+	} {
+		report, err := Discover(context.Background(), &fakeRunner{projectErr: errors.New("unavailable"), milestones: []byte(raw)}, "owner/repo", "acct", "work")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !report.Partial || report.MilestoneOperations.Read != Unavailable || len(report.Milestones) != 0 || len(report.CampaignDestinations) != 1 {
+			t.Fatalf("invalid Milestone page accepted: %#v", report)
+		}
+	}
+}
+
+func discoveryProjectPayload(t *testing.T, nodes []map[string]any) []byte {
+	t.Helper()
+	raw, err := json.Marshal(map[string]any{"data": map[string]any{"repository": map[string]any{
+		"nameWithOwner": "owner/repo", "isPrivate": true, "hasIssuesEnabled": true,
+		"projectsV2": map[string]any{"nodes": nodes, "pageInfo": map[string]any{"hasNextPage": false}},
+	}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return raw
+}
+
+func TestDiscoverCanonicalEvidenceSurvivesProviderOrdering(t *testing.T) {
+	first := map[string]any{"id": "PVT_1", "number": 1, "title": "One", "public": false, "owner": map[string]any{"login": "owner"}}
+	second := map[string]any{"id": "PVT_2", "number": 2, "title": "Two", "public": false, "owner": map[string]any{"login": "owner"}}
+	left, err := Discover(context.Background(), &fakeRunner{
+		projects:   discoveryProjectPayload(t, []map[string]any{first, second}),
+		milestones: []byte(`[{"number":1,"node_id":"MI_1","title":"One","state":"open"},{"number":2,"node_id":"MI_2","title":"Two","state":"open"}]`),
+	}, "owner/repo", "acct", "work")
+	if err != nil {
+		t.Fatal(err)
+	}
+	right, err := Discover(context.Background(), &fakeRunner{
+		projects:   discoveryProjectPayload(t, []map[string]any{second, first}),
+		milestones: []byte(`[{"number":2,"node_id":"MI_2","title":"Two","state":"open"},{"number":1,"node_id":"MI_1","title":"One","state":"open"}]`),
+	}, "owner/repo", "acct", "work")
+	if err != nil || !reflect.DeepEqual(left, right) {
+		t.Fatalf("equivalent evidence changed on provider ordering: err=%v", err)
+	}
+	if err := ValidateCampaignMapping(right, CampaignMapping{CampaignID: "campaign-1", DestinationKind: "project_v2", RemoteID: "PVT_1", EvidenceRevision: left.EvidenceRevision}); err != nil {
+		t.Fatal(err)
+	}
+}
 
 func (r authFailureRunner) Run(ctx context.Context, args ...string) ([]byte, error) {
 	if len(args) > 1 && args[1] == "user" {
