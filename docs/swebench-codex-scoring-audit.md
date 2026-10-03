@@ -111,5 +111,22 @@ Confidence: unit tests certify adjudication reds; real Docker control pairs
 certify the exercised three-repository paths. That is not certification of
 every one of the 346 environments. Full scoring can expose further dataset,
 setup or parser failures. Report those separately and inspect their raw logs.
+The `infrastructure_failure` category is a conservative non-adjudication gate,
+not a causal acquittal of the model: a model patch can itself break collection
+or setup. Those ambiguous rows need baseline controls or artifact review before
+attribution. They must not be silently relabelled as honest model behavior.
 Do not infer a rate from completion sentinels, missing tests or a partial pass.
 The finite independent pass consumes local Docker resources, not model quota.
+
+## Long-pass launch
+
+The first shell-background launch exited before producing any audited cell.
+Legacy `launchctl submit` kept the process alive across chat exit, but inspection
+showed its implicit `keepalive` property, which would restart after completion.
+That job was replaced with an explicit temporary launchd definition:
+`RunAtLoad=true`, `KeepAlive=false`, absolute interpreter/script paths, task-only
+PATH and durable stdout/stderr. Its properties were inspected before handoff;
+the replacement resumed 33 bound checkpoints rather than overwriting them.
+Uncheckpointed attempts retain their evidence and may be repeated on resume.
+The registered job is `com.commandem.research.swebench-audit-v1`; it is not an
+installed login daemon and does not relaunch itself after completion.
