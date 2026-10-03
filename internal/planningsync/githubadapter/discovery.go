@@ -158,48 +158,61 @@ func Discover(ctx context.Context, runner Runner, repository, account, profile s
 
 func decodeProjects(raw []byte, repository string, report *Discovery) error {
 	var payload struct {
-		Data struct {
+		Errors []json.RawMessage `json:"errors"`
+		Data   struct {
 			Repository *struct {
 				NameWithOwner    string `json:"nameWithOwner"`
-				IsPrivate        bool   `json:"isPrivate"`
-				HasIssuesEnabled bool   `json:"hasIssuesEnabled"`
-				ProjectsV2       struct {
+				IsPrivate        *bool  `json:"isPrivate"`
+				HasIssuesEnabled *bool  `json:"hasIssuesEnabled"`
+				ProjectsV2       *struct {
 					Nodes []struct {
 						ID     string `json:"id"`
 						Number int    `json:"number"`
 						Title  string `json:"title"`
 						URL    string `json:"url"`
-						Public bool   `json:"public"`
+						Public *bool  `json:"public"`
 						Owner  struct {
 							Login string `json:"login"`
 						} `json:"owner"`
 					} `json:"nodes"`
-					PageInfo struct {
-						HasNextPage bool `json:"hasNextPage"`
+					PageInfo *struct {
+						HasNextPage *bool `json:"hasNextPage"`
 					} `json:"pageInfo"`
 				} `json:"projectsV2"`
 			} `json:"repository"`
 		} `json:"data"`
 	}
-	if err := json.Unmarshal(raw, &payload); err != nil || payload.Data.Repository == nil || !strings.EqualFold(payload.Data.Repository.NameWithOwner, repository) {
+	if err := json.Unmarshal(raw, &payload); err != nil || len(payload.Errors) != 0 || payload.Data.Repository == nil || !strings.EqualFold(payload.Data.Repository.NameWithOwner, repository) {
 		return errors.New("invalid repository Projects response")
 	}
 	repo := payload.Data.Repository
-	report.Private = boolPtr(repo.IsPrivate)
-	report.IssuesEnabled = boolPtr(repo.HasIssuesEnabled)
-	if repo.HasIssuesEnabled {
+	if repo.IsPrivate == nil || repo.HasIssuesEnabled == nil || repo.ProjectsV2 == nil || repo.ProjectsV2.Nodes == nil || len(repo.ProjectsV2.Nodes) > 100 || repo.ProjectsV2.PageInfo == nil || repo.ProjectsV2.PageInfo.HasNextPage == nil {
+		return errors.New("incomplete repository Projects evidence")
+	}
+	// Publish only after every selected field and row has been validated.
+	// Otherwise a malformed trailing row leaves earlier destinations marked
+	// readable, even though Discover records this response as invalid.
+	projects := make([]ProjectV2, 0, len(repo.ProjectsV2.Nodes))
+	seenIDs, seenNumbers := map[string]bool{}, map[string]bool{}
+	for _, item := range repo.ProjectsV2.Nodes {
+		numberKey := strings.ToLower(item.Owner.Login) + "/" + strconv.Itoa(item.Number)
+		if strings.TrimSpace(item.ID) == "" || item.Number <= 0 || strings.TrimSpace(item.Title) == "" || strings.TrimSpace(item.Owner.Login) == "" || item.Public == nil || seenIDs[item.ID] || seenNumbers[numberKey] {
+			return errors.New("invalid or duplicate linked Project identity")
+		}
+		seenIDs[item.ID], seenNumbers[numberKey] = true, true
+		projects = append(projects, ProjectV2{NodeID: item.ID, Number: item.Number, Title: item.Title, Owner: item.Owner.Login, Public: *item.Public, URL: item.URL})
+	}
+	sort.Slice(projects, func(i, j int) bool { return projects[i].NodeID < projects[j].NodeID })
+	report.Private = boolPtr(*repo.IsPrivate)
+	report.IssuesEnabled = boolPtr(*repo.HasIssuesEnabled)
+	if *repo.HasIssuesEnabled {
 		report.Issues = Operations{Read: Supported, Create: Unknown, Update: Unknown, Delete: Unknown, Reason: "read observed; write permission not proven by discovery"}
 	} else {
 		report.Issues = Operations{Read: Unavailable, Create: Unavailable, Update: Unavailable, Delete: Unavailable, Reason: "repository has Issues disabled"}
 	}
 	report.ProjectV2Operations = Operations{Read: Supported, Create: Unknown, Update: Unknown, Delete: Unknown, Reason: "linked Projects readable; write permission not proven by discovery"}
-	for _, item := range repo.ProjectsV2.Nodes {
-		if item.ID == "" || item.Number <= 0 || strings.TrimSpace(item.Title) == "" {
-			return errors.New("invalid linked Project identity")
-		}
-		report.ProjectsV2 = append(report.ProjectsV2, ProjectV2{NodeID: item.ID, Number: item.Number, Title: item.Title, Owner: item.Owner.Login, Public: item.Public, URL: item.URL})
-	}
-	if repo.ProjectsV2.PageInfo.HasNextPage {
+	report.ProjectsV2 = projects
+	if *repo.ProjectsV2.PageInfo.HasNextPage {
 		report.Partial = true
 		report.Limits = append(report.Limits, "projects_v2_truncated_at_100")
 	}
@@ -217,12 +230,20 @@ func decodeMilestones(raw []byte, report *Discovery) error {
 	if err := json.Unmarshal(raw, &rows); err != nil {
 		return err
 	}
+	if rows == nil || len(rows) > 100 {
+		return errors.New("incomplete or oversized milestone page")
+	}
+	milestones := make([]Milestone, 0, len(rows))
+	seenIDs, seenNumbers := map[string]bool{}, map[int]bool{}
 	for _, row := range rows {
-		if row.Number <= 0 || row.NodeID == "" || strings.TrimSpace(row.Title) == "" || row.State != "open" && row.State != "closed" {
+		if row.Number <= 0 || strings.TrimSpace(row.NodeID) == "" || strings.TrimSpace(row.Title) == "" || row.State != "open" && row.State != "closed" || seenIDs[row.NodeID] || seenNumbers[row.Number] {
 			return errors.New("invalid milestone identity")
 		}
-		report.Milestones = append(report.Milestones, Milestone{Number: row.Number, NodeID: row.NodeID, Title: row.Title, State: row.State, URL: row.URL})
+		seenIDs[row.NodeID], seenNumbers[row.Number] = true, true
+		milestones = append(milestones, Milestone{Number: row.Number, NodeID: row.NodeID, Title: row.Title, State: row.State, URL: row.URL})
 	}
+	sort.Slice(milestones, func(i, j int) bool { return milestones[i].Number < milestones[j].Number })
+	report.Milestones = milestones
 	report.MilestoneOperations = Operations{Read: Supported, Create: Unknown, Update: Unknown, Delete: Unknown, Reason: "read observed; write permission not proven by discovery"}
 	if len(rows) == 100 {
 		report.Partial = true
