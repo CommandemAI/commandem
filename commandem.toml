@@ -6884,33 +6884,44 @@ unit_kind = "task"
   issue = 0
 
   [[mission.task]]
+    id = "t-f41f9247"
     title = "Choose the exact legal name, registered agent, and public-safe business address"
+    done = true
 
   [[mission.task]]
+    id = "t-3dd3f694"
     title = "Set up the domain, work-domain email, and functional public website"
 
   [[mission.task]]
+    id = "t-8a455fdc"
     title = "File the New Mexico domestic LLC online and privately retain the approved Articles"
 
   [[mission.task]]
+    id = "t-8bd8bd7b"
     title = "Obtain the free IRS EIN after formation and store its confirmation privately"
 
   [[mission.task]]
+    id = "t-148be099"
     title = "Request and verify the free D-U-N-S record for the exact legal entity"
 
   [[mission.task]]
+    id = "t-6eb04d24"
     title = "Wait for the D-U-N-S record to synchronize to Apple"
 
   [[mission.task]]
+    id = "t-a10088c6"
     title = "Submit Apple Developer Program organization enrollment and complete verification"
 
   [[mission.task]]
+    id = "t-08d20a93"
     title = "Accept the Apple agreement, pay the annual fee, and confirm App Store Connect access"
 
   [[mission.task]]
+    id = "t-1951a740"
     title = "Configure local organization signing without committing identifiers or credentials"
 
   [[mission.task]]
+    id = "t-2a861ec8"
     title = "Upload and install one private internal TestFlight build on the physical iPhone"
 
 [[mission]]
