@@ -82,6 +82,21 @@ func TestSiteDocsBrowser(t *testing.T) {
 			})
 		}
 	}
+	for _, guide := range []string{"configure", "collaborate", "recover"} {
+		for _, width := range []int{1280, 320} {
+			t.Run(fmt.Sprintf("guide-%s-%d", guide, width), func(t *testing.T) {
+				result, err := webverify.Verify(context.Background(), server.URL+"/docs.html#"+guide, webverify.Options{
+					EvidenceDir: evidence, EvidencePrefix: fmt.Sprintf("guide-%s-%d", guide, width),
+					Width: width, Height: 1100, Settle: time.Second,
+				})
+				if err != nil || !result.Passed {
+					t.Fatalf("guide browser check: %v; diagnostics: %+v", err, result.Diagnostics)
+				}
+				assertSiteScreenshotSize(t, result.Screenshot, width, 1100)
+				t.Logf("guide screenshot: %s", result.Screenshot)
+			})
+		}
+	}
 	for _, state := range []string{"behavior", "error"} {
 		t.Run("search-"+state, func(t *testing.T) {
 			result, err := webverify.Verify(context.Background(), server.URL+"/docs.html?search-fixture="+state, webverify.Options{
@@ -144,6 +159,8 @@ func TestSiteDocsCLIExamples(t *testing.T) {
 		{"account", "--agent", "codex", "list", "--json"}, {"roles", "--json"},
 		{"queue", "--json"}, {"queue", "--receipts", "--json"},
 		{"sync", "collaboration", "--json"}, {"transition", "plan", "--help"},
+		{"transition", "preview", "--help"}, {"transition", "review", "--help"},
+		{"account", "--agent", "codex", "login", "--help"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			out, stderr, code := c.run(args...)
@@ -152,6 +169,32 @@ func TestSiteDocsCLIExamples(t *testing.T) {
 			}
 			if args[0] == "doctor" && !strings.Contains(out, "--deps") {
 				t.Fatal("dependency preflight flag is not in the installed contract")
+			}
+		})
+	}
+	project := c.gitRepo("HandbookDemo")
+	writeF(t, filepath.Join(project, "commandem.toml"), `name = "HandbookDemo"
+[[mission]]
+id = "m-12345678"
+title = "Review acceptance criteria"
+status = "next"
+`)
+	for _, args := range [][]string{
+		{"account", "--agent", "codex", "add", "demo-codex"},
+		{"account", "--agent", "codex", "list", "--json"},
+		{"comment", "destination", "HandbookDemo", "--json"},
+		{"comment", "thread", "HandbookDemo", "--json"},
+		{"comment", "thread", "HandbookDemo", "--mission-id", "m-12345678", "--add", "Please review the acceptance criteria.", "--json"},
+		{"comment", "thread", "HandbookDemo", "--mission-id", "m-12345678", "--json"},
+		{"notes", "HandbookDemo", "--json"},
+	} {
+		t.Run(strings.Join(args, " "), func(t *testing.T) {
+			out, stderr, code := c.run(args...)
+			if code != 0 {
+				t.Fatalf("handbook workflow exited %d: %s", code, stderr)
+			}
+			if args[0] == "comment" && args[1] == "thread" && len(args) > 4 && !strings.Contains(out, "Please review the acceptance criteria.") {
+				t.Fatal("local Mission comment did not survive the write/read workflow")
 			}
 		})
 	}
@@ -187,6 +230,10 @@ window.addEventListener('load', () => setTimeout(() => {
     if (topics.length !== 7) fail('expected seven task categories');
     for (const topic of topics) if (!document.querySelector(topic.getAttribute('href')))
       fail('missing topic destination');
+    for (const id of ['start', 'configure', 'collaborate', 'connect', 'recover']) {
+      const guide = document.getElementById(id);
+      if (!guide || !guide.querySelector('ol li')) fail('missing steps for ' + id);
+    }
     const mode = new URLSearchParams(location.search).get('search-fixture');
     const panel = document.getElementById('docs-search');
     const input = document.getElementById('docs-query');
