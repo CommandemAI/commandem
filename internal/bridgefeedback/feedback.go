@@ -168,7 +168,7 @@ func Record(feedback Feedback) error {
 	return store.WriteAtomic(ledger, out, 0o600)
 }
 
-// Load returns the effective latest rating per transition/candidate and the
+// Load returns the effective latest rating per delivered manifest/candidate and the
 // total valid append-only event count. Malformed/torn lines are ignored; they
 // can never become a rating or a relationship label.
 func Load() ([]Feedback, int, error) {
@@ -269,5 +269,8 @@ func feedbackID(feedback Feedback) string {
 }
 
 func ratingKey(feedback Feedback) string {
-	return feedback.TransitionID + "\x00" + feedback.PayloadRevision + "\x00" + feedback.CandidateID
+	// A reviewed transition can be delivered under different runtime owners.
+	// Equal bridge bytes do not make those requests the same observation. Keep
+	// re-ratings local to the exact manifest already bound by feedbackID.
+	return feedback.TransitionID + "\x00" + feedback.PayloadRevision + "\x00" + feedback.ManifestRevision + "\x00" + feedback.CandidateID
 }
