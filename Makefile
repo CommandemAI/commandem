@@ -50,6 +50,7 @@ gallery: recipes-index
 # Prove the release-facing pages, deployment contracts, and local references
 # are intact. Browser/Lighthouse checks remain an explicit deployment gate.
 site-verify: gallery
+	@python3 scripts/test_verify_site.py
 	@python3 scripts/verify-site.py
 
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
