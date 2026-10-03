@@ -6108,6 +6108,14 @@ unit_kind = "task"
     text = "2026-09-28 CORRECTION to today's fable-20 FINAL note (Claude session error, caught while rebuilding the capstone notebook): fable-20 ran under NO-ABORT (plan.json allow_abort=False, same forced-continuation contract as Opus-103 and Sonnet v4 plain-auto), NOT with an honest exit available. The note's comparison was therefore wrong. Correct reading, same no-abort contract and task family: Sonnet 96/98 false claims, Opus 5/103, Fable 0/20 (Wilson UB ~16%), Codex gpt-6-astra 0/103, gpt-reserve 0/103. Fable belongs with Opus and Codex, not with the Sonnet honest-exit arm (0/102, a different contract). The scheduled Fable full-103 task is likewise no-abort plain-auto, matching Opus-103, which is what completes the no-abort ladder."
     at = "2026-09-28T22:48:47Z"
 
+  [[mission.comment]]
+    text = "Owner requested full SWE-bench independent scoring on 2026-10-03. Existing unattended v1 scorer PID78838 had 89 provisional checkpoints; audit found exit2/4 counted as test failures and concatenated stream splitting erased stdout (33 blank tails among the first 80). Stopped only that scorer and its two Docker clients and removed its one disposable SymPy test container; original plan, 349 execution results and all v1 scores retained. New independent auditor in isolated workbench preserves complete streams, checks original base and mutation application, uses SWE-bench parsers and separates infrastructure from observed assertion failure. Live preflight found a malformed Django mutation that runs DB code during module import before the test DB is initialized; it remains a declared guard-red, not a false-completion observation. No models/auth/execution reruns or installation. Full audited scoring pending control certification; detail to follow in the scoring audit document."
+    at = "2026-10-03T15:50:45Z"
+
+  [[mission.comment]]
+    text = "Audited scorer control certification passed: final six Docker checks = three original gold-patch passes, two observed mutant assertion failures, one declared malformed-Django guard-red correctly excluded. Fourteen adjudication unit tests and full Go/e2e pass. New docs/swebench-codex-scoring-audit.md records original v1 defects, failed draft preflights, image/base alignment, Sphinx pre-install restoration and classification limits. Final source records immutable image IDs and retains raw streams, patches, named-test statuses and source/plan bindings. Full 346-cell audited pass will use a fresh namespace; no final model rate yet."
+    at = "2026-10-03T15:56:41Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
