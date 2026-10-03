@@ -23,7 +23,7 @@ import (
 // OperationsStoreSchemaVersion versions delivery state independently from the
 // collaboration content store and the adapter wire contract. Future state is
 // inspectable but cannot be rewritten by an older binary.
-const OperationsStoreSchemaVersion = 5
+const OperationsStoreSchemaVersion = 6
 
 type Clock interface{ Now() time.Time }
 

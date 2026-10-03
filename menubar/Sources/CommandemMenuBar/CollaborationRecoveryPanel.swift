@@ -29,6 +29,7 @@ struct CollaborationRecoveryPresentation {
             return $0.id < $1.id
         }.prefix(Self.rowLimit))
         conflicts = Array(snapshot.conflicts.sorted {
+            if ($0.state == "pending") != ($1.state == "pending") { return $0.state == "pending" }
             if $0.createdAt != $1.createdAt { return $0.createdAt > $1.createdAt }
             return $0.id < $1.id
         }.prefix(Self.rowLimit))
@@ -50,6 +51,15 @@ struct CollaborationRecoveryPresentation {
 /// call or implicit retry is authorized by opening this surface.
 struct CollaborationRecoveryPanel: View {
     let presentation: CollaborationRecoveryPresentation
+    @StateObject private var resolution: CollaborationNoteResolutionModel
+    let onResolved: () -> Void
+
+    init(presentation: CollaborationRecoveryPresentation, commandemPath: String = "",
+         onResolved: @escaping () -> Void = {}) {
+        self.presentation = presentation
+        _resolution = StateObject(wrappedValue: CollaborationNoteResolutionModel(commandemPath: commandemPath))
+        self.onResolved = onResolved
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Sync Activity", systemImage: "arrow.triangle.2.circlepath").font(.headline)
@@ -78,7 +88,9 @@ struct CollaborationRecoveryPanel: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Label("\(conflict.kind.capitalized) conflict · \(conflict.state)", systemImage: "exclamationmark.triangle")
                         .font(.caption.weight(.semibold))
-                    Text("Both branches remain preserved. Resolution controls are not available yet; opening this evidence never chooses a winner.")
+                    Text(conflict.state == "resolved"
+                         ? "Resolved locally. Both original branches remain preserved; this does not prove external delivery."
+                         : "Both branches remain preserved. Review a local choice before applying; opening this evidence never chooses a winner.")
                         .font(.caption).foregroundStyle(.secondary)
                     evidence("Conflict", conflict.id)
                     evidence("Binding", conflict.bindingID)
@@ -86,6 +98,22 @@ struct CollaborationRecoveryPanel: View {
                     evidence("Base revision", conflict.baseRevision ?? "Not recorded")
                     evidence("Local revision", conflict.localRevision)
                     evidence("Remote revision", conflict.remoteRevision)
+                    if conflict.kind == "note" && conflict.state == "pending" {
+                        HStack {
+                            Button("Review keep local") {
+                                Task { await resolution.preview(conflictID: conflict.id, choice: "keep_local") }
+                            }
+                            Button("Review use remote") {
+                                Task { await resolution.preview(conflictID: conflict.id, choice: "use_remote") }
+                            }
+                        }
+                        .font(.caption)
+                        .disabled(resolution.working || resolution.commandemPath.isEmpty)
+                        if resolution.commandemPath.isEmpty {
+                            Text("Review requires a connected Commandem CLI. This preview cannot apply a choice.")
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -95,10 +123,18 @@ struct CollaborationRecoveryPanel: View {
                 Text("Showing up to 30 deliveries and 30 conflicts. The CLI retains the complete evidence.")
                     .font(.caption2).foregroundStyle(.secondary)
             }
+            if let error = resolution.error, resolution.plan == nil {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
         }
         .textSelection(.enabled)
         .padding(12)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .sheet(item: $resolution.plan) { plan in
+            CollaborationNoteResolutionSheet(plan: plan, working: resolution.working,
+                error: resolution.error, close: { resolution.plan = nil },
+                apply: { Task { if await resolution.apply() { onResolved() } } })
+        }
     }
 
     private func evidence(_ label: String, _ value: String) -> some View {

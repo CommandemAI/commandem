@@ -10241,6 +10241,14 @@ unit_kind = "task"
     text = "Sync Activity landed 503c3ee8; required full Swift gate and collabsync race tests passed. Nine focused tests passed and retry/conflict snapshot inspected. Read-only evidence only: durable conflict resolution and live certification remain open; no CLI/app installation."
     at = "2026-10-03T06:46:58Z"
 
+  [[mission.comment]]
+    text = "Release recovery implementation: existing authority engine now prepares exact local Note branch choices, redacts before bounded display, rejects stale review/target/audience/provenance and commits an immutable result plus durable resolution/inbox/receipt evidence. Deterministic result identity recovers the native-first crash seam without overwriting later edits. CLI and desktop review controls share this one operation; no provider/outbox write is inferred. Focused core, actual-CLI and 8 Swift tests pass; initial e2e fixture omitted the sha256: body-hash prefix and correctly failed, then corrected. Full final gates and review pixels pending; 609 remains now for the larger integration/retry/mobile acceptance."
+    at = "2026-10-03T07:55:35Z"
+
+  [[mission.comment]]
+    text = "Local Note resolution slice verified 2026-10-03: exact preview/digest/apply via the existing authority engine, immutable local/remote evidence retained, inbox/merge/receipt atomic operations state, schema-6 old-writer refusal, stale/competing reviews rejected, and native-first crash replay preserves a later edit. Desktop forwards the reviewed JSON rather than deriving policy. Full Go/e2e, collabsync race and vet passed; real isolated CLI round-trip passed. Snapshot 00k shows both branches and local-only action; 00j shows preserved conflict evidence. Required Swift commit gate still pending. No installation or provider turn; this does not close external destination UI, relaunch retry restoration or live/device certification."
+    at = "2026-10-03T08:02:48Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
