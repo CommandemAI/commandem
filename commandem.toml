@@ -10964,7 +10964,7 @@ unit_kind = "task"
   id = "m-c832cecd"
   design = "docs/design-saved-project-views.md"
   title = "Project Saved Views with complete pane configurations and project defaults"
-  status = "now"
+  status = "done"
   note = "Owner requested a default two-agent split. Existing window compositions omit chat configuration and secondary tab; same-provider model/effort prefs are shared across panes. Add versioned Saved Views, pane isolation and fail-closed project defaults without touching research runs."
   issue = 0
 
@@ -10981,8 +10981,13 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-37909826"
     title = "Focused/full Swift tests and visual verification; land without replacing experiment CLI"
+    done = true
 
   [[mission.comment]]
     text = "Verification record: foundational full Swift gate passed. Final hardening run passed all 15 Saved Views tests and release-binary project re-entry/popover verification, but the full 1905-test suite reported one CancellationError in existing MatrixBridgeDeliveryTests.testDelayedProviderSessionSealsTheAlreadyWrittenRequestInSameGeneration. That entire 5-test class passed in isolation on immediate recheck. Cause is not attributed to Saved Views or declared harmless; a fresh full commit gate is required before completion."
     at = "2026-10-03T05:08:57Z"
+
+  [[mission.comment]]
+    text = "Completed: 8d2d6c22 adds versioned project Saved Views, pane-specific models/effort, full configurations and default/menu actions; a82bdaee requires successful current account-catalog proof and shares exact divider bounds. Verification: all 15 Saved Views tests passed, the full Swift commit gate passed on fresh retry, targeted Go roadmap/design e2e tests passed, and the optimized release binary restored both configurations and split after project re-entry with its popover confirmed open. The earlier Matrix CancellationError remains recorded and was not bypassed; its 5-test class passed in isolation and the subsequent full gate passed. The panel render was visually inspected; assembled cacheDisplay pixels remain partial without native capture permission. Shared CLI SHA256 is unchanged; real provider generation, research scripts and study state were not exercised or modified."
+    at = "2026-10-03T05:13:26Z"
 # <<< commandem roadmap <<<
