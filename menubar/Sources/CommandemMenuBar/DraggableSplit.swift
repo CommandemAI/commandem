@@ -1,6 +1,10 @@
 import AppKit
 import SwiftUI
 
+enum PaneSplitGeometry {
+    static let defaultMinFraction: Double = 0.18
+}
+
 // DraggableSplit shows two panes split by a draggable divider with a PERSISTED
 // fraction (defaults 50/50, remembers a drag). The axis chooses orientation:
 //   .horizontal -> panes side by side, a VERTICAL divider, resize left/right
@@ -11,7 +15,7 @@ import SwiftUI
 struct DraggableSplit<First: View, Second: View>: View {
     var axis: Axis = .horizontal
     @Binding var fraction: Double          // first pane fraction, 0...1
-    var minFraction: Double = 0.18
+    var minFraction: Double = PaneSplitGeometry.defaultMinFraction
     // When collapsed, the first pane fills the whole area and the divider +
     // second pane shrink to zero -- but the view TREE stays identical (always
     // three framed children in the same H/VStack). That structural constancy is

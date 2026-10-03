@@ -148,15 +148,23 @@ enum AgentAccountProfiles {
     }
 
     @MainActor static func refresh(_ provider: String, commandemPath: String?) async {
-        guard supports(provider) else { return }
+        _ = await refreshVerified(provider, commandemPath: commandemPath)
+    }
+
+    /// A configuration restore needs proof of THIS read succeeding, not just
+    /// a cache populated by some earlier picker. Keep ordinary refresh callers
+    /// source-compatible while exposing that freshness verdict explicitly.
+    @MainActor static func refreshVerified(_ provider: String, commandemPath: String?) async -> Bool {
+        guard supports(provider) else { return false }
         let result = await CommandemExec.capture(
             commandemPath: commandemPath,
             ["account", "--agent", provider, "--json", "list"])
         guard result.ok,
               let data = result.output.data(using: .utf8),
               let decoded = try? JSONDecoder().decode(Envelope.self, from: data),
-              !decoded.accounts.isEmpty else { return }
+              !decoded.accounts.isEmpty else { return false }
         cache[provider] = decoded.accounts
+        return true
     }
 
     @MainActor static func add(_ name: String, provider: String,
