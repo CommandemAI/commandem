@@ -38,6 +38,7 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	migrateGitHub, _ := cmd.Flags().GetString("migrate-github")
 	discoverGitHub, _ := cmd.Flags().GetString("discover-github")
 	githubRepository, _ := cmd.Flags().GetString("github-repository")
+	githubLogin, _ := cmd.Flags().GetString("github-login")
 	applyMigration, _ := cmd.Flags().GetBool("apply-migration")
 	connectionAccount, _ := cmd.Flags().GetString("connection-account")
 	connectionProfile, _ := cmd.Flags().GetString("connection-profile")
@@ -51,6 +52,10 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	}
 	if modes > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: choose only one planning sync operation")
+		return 2
+	}
+	if cmd.Flags().Changed("github-login") && (strings.TrimSpace(discoverGitHub) == "" || strings.TrimSpace(githubLogin) == "") {
+		fmt.Fprintln(os.Stderr, "commandem: a non-empty --github-login is only used with --discover-github PROJECT")
 		return 2
 	}
 	if applyMigration && strings.TrimSpace(migrateGitHub) == "" {
@@ -73,7 +78,7 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 		return cmdGitHubPlanningMigration(migrateGitHub, githubRepository, connectionAccount, connectionProfile, credentialRef, applyMigration, jsonOutput)
 	}
 	if discoverGitHub != "" {
-		return cmdGitHubPlanningDiscovery(discoverGitHub, githubRepository, connectionAccount, connectionProfile, jsonOutput)
+		return cmdGitHubPlanningDiscovery(discoverGitHub, githubRepository, connectionAccount, connectionProfile, githubLogin, jsonOutput)
 	}
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}

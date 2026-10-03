@@ -299,6 +299,7 @@ func subcommands() []*cobra.Command {
 				fs.String("migrate-github", "", "With planning: preview migration of one project's shipped Mission-to-Issue links into shared bindings.")
 				fs.String("discover-github", "", "With planning: read GitHub Issues, Milestones, and linked Projects capabilities for one project.")
 				fs.String("github-repository", "", "With --migrate-github or --discover-github: exact owner/repo (required).")
+				fs.String("github-login", "", "With --discover-github: select and verify a stored github.com login without switching the active gh account.")
 				fs.Bool("apply-migration", false, "With --migrate-github: atomically import the previewed identities into local shared state; never contacts GitHub.")
 				fs.String("connection-account", "default", "With GitHub migration/discovery: Connection account identity.")
 				fs.String("connection-profile", "default", "With GitHub migration/discovery: Connection Profile identity.")

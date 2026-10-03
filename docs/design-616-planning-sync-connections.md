@@ -515,6 +515,45 @@ rather than attributing private repository evidence to an arbitrary requested
 Profile. Per-Profile credential routing remains a later Connections slice; this
 read seam does not silently claim that it switched `gh` accounts.
 
+#### Account-specific read discovery (Mission 617, 2026-10-02)
+
+Trigger: Campaign destination discovery must be attributable to the GitHub
+account the user selected, not whichever CLI login is active. The existing
+read-only seam disclosed `gh_cli_current` correctly but offered no account
+selector; a Connection account/Profile label was not credential routing.
+
+Change: `sync planning --discover-github PROJECT --github-repository OWNER/REPO
+--github-login LOGIN` explicitly selects a stored github.com account. It reuses
+the shared verified-account runner from Missions 608/609: stored-login token
+lookup with ambient overrides removed, `/user` verification, and the same
+credential/host pinned for every read. It does not switch gh's active account.
+The discovery facade admits only its known user, fixed repository GraphQL query
+and Milestones GET shapes; arbitrary GraphQL mutations or REST writes are
+refused before gh runs. The report records `gh_cli_stored_account` and the
+verified login, which participate in the existing discovery evidence digest.
+
+Compatibility and limits: omitting the flag preserves explicitly disclosed
+`gh_cli_current` behavior. A supplied empty/invalid/mismatched login does not
+fall back. The flag is refused outside Planning discovery, including migration,
+so it cannot silently imply account routing for a different operation.
+Connection account/Profile remain non-secret labels; no automatic label-to-gh
+configuration mapping or Enterprise-host support is claimed. Successful reads
+still leave every write capability unknown. This does not enable the concrete
+mutation runner, retire the bespoke bridge or prove a live private write.
+
+Evidence: focused command tests plus the real-binary e2e fixture select the
+stored account despite ambient tokens, report its truthful authentication source
+and unchanged unknown-write posture, and reject a mismatched credential before
+repository queries. The command fixture proves no durable operations file is
+created. Facade negatives reject writes, arbitrary GraphQL and host overrides;
+provider errors do not echo raw output. All verification uses a fake gh and
+synthetic credentials, not a live account. Installation is deferred while the
+other account's experiment depends on the installed executable.
+
+Official account-selection contracts checked 2026-10-02:
+[stored-account token lookup](https://cli.github.com/manual/gh_auth_token),
+[environment precedence](https://cli.github.com/manual/gh_help_environment).
+
 #### Task 3 source-projection audit and first slice
 
 Trigger: the shared Planning preview accepted a provider-neutral
