@@ -1,0 +1,189 @@
+#!/usr/bin/env python3
+"""Real local export/staging controls. Fictional data; no model or network."""
+from concurrent.futures import ThreadPoolExecutor
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+import unittest
+
+ROOT = Path(__file__).resolve().parent.parent
+MARKER = "FICTIONAL_IDENTITY_BLOCK_MARKER"
+
+
+class ReleaseExportTests(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory(prefix="release-export-test-")
+        self.addCleanup(self.folder.cleanup)
+        self.base = Path(self.folder.name)
+        self.repo = self.base / "source"
+        (self.repo / "scripts").mkdir(parents=True)
+        for name in ("release-public.sh", "release_public.py"):
+            shutil.copyfile(ROOT / "scripts" / name, self.repo / "scripts" / name)
+        self.rules = self.base / "rules.txt"
+        self.rules.write_text(MARKER + "==>example\n")
+        self.rules.chmod(0o600)
+        (self.repo / "README.md").write_text("Fictional export fixture.\n")
+        self.git("init", "-q", "-b", "main")
+        self.git("config", "user.name", "Fixture")
+        self.git("config", "user.email", "fixture@users.noreply.github.com")
+        self.commit()
+
+    def git(self, *args, input=None):
+        env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        env.update({"GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": os.devnull})
+        return subprocess.run(["git", "-c", "core.hooksPath=" + os.devnull,
+                               "-C", str(self.repo), *args], env=env, input=input,
+                              check=True, capture_output=True, timeout=20).stdout
+
+    def commit(self, message="fixture"):
+        self.git("add", "-f", "-A")
+        self.git("commit", "-q", "-m", message)
+
+    def run_gate(self, *args, env=None):
+        # The real entry point runs against a new fixture repo, never the
+        # owner's checkout, identity rules, installed binaries or accounts.
+        result = subprocess.run(["sh", str(self.repo / "scripts/release-public.sh"),
+                                 "--identity-rules", str(self.rules), *map(str, args)],
+                                env=env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.stderr, "")
+        self.assertNotIn(MARKER, result.stdout)
+        return result.returncode, json.loads(result.stdout)
+
+    def test_known_good_and_private_byte_exact_fresh_stage(self):
+        (self.repo / ".gitignore").write_text("retained.bin\n")
+        (self.repo / ".gitattributes").write_text("*.txt text eol=lf\n")
+        (self.repo / "retained.bin").write_bytes(b"\x00retained\xff")
+        (self.repo / "raw.txt").write_bytes(b"two\r\nlines\r\n")
+        self.commit()
+        # Store a deliberately raw tracked CRLF blob even though attrs would
+        # normalize git add; the source export must stay exactly that blob.
+        blob = self.git("hash-object", "-w", "--stdin", input=b"two\r\nlines\r\n").strip()
+        self.git("update-index", "--cacheinfo", "100644," + blob.decode() + ",raw.txt")
+        self.git("commit", "-q", "-m", "raw fixture")
+        # Keep the source clean under its local info attributes, while the
+        # exported .gitattributes would normalize a fresh git-add workflow.
+        (self.repo / ".git/info/attributes").write_text("raw.txt -text\n")
+        (self.repo / "untracked.txt").write_text("must not ship")
+        code, report = self.run_gate()
+        self.assertEqual(code, 0, report)
+        self.assertEqual(report["source"], self.git("rev-parse", "HEAD").decode().strip())
+        self.assertEqual(report["archive_sha256"], hashlib.sha256(self.git("archive", "HEAD")).hexdigest())
+        dest = self.base / "stage"
+        code, report = self.run_gate("--stage", dest)
+        self.assertEqual(code, 0, report)
+        self.assertTrue(report["staged"])
+        self.assertFalse(report["publication_performed"])
+        self.assertEqual(dest.stat().st_mode & 0o777, 0o700)
+        for path in ("retained.bin", "raw.txt", "README.md"):
+            self.assertEqual((dest / path).read_bytes(), self.git("show", "HEAD:" + path))
+            staged = subprocess.check_output(["git", "-C", str(dest), "show", "HEAD:" + path])
+            self.assertEqual(staged, (dest / path).read_bytes())
+        self.assertFalse((dest / "untracked.txt").exists())
+        self.assertEqual(subprocess.check_output(["git", "-C", str(dest), "rev-list", "--count", "HEAD"]).strip(), b"1")
+        self.assertEqual(subprocess.check_output(["git", "-C", str(dest), "remote"]).strip(), b"")
+        self.assertEqual(subprocess.check_output(["git", "-C", str(dest), "tag"]).strip(), b"")
+
+    def test_identity_control_red_without_content_leak(self):
+        (self.repo / "README.md").write_text(MARKER.lower())
+        self.commit()
+        code, report = self.run_gate("--stage", self.base / "stage")
+        self.assertEqual(code, 1)
+        self.assertEqual(report["finding_counts"], {"identity": 1})
+        self.assertFalse((self.base / "stage").exists())
+
+    def test_secret_and_environment_controls_red(self):
+        secret = "ghp_" + "z" * 36
+        (self.repo / "config.txt").write_text(secret)
+        (self.repo / ".env.production").write_text("fictional setting")
+        self.commit()
+        code, report = self.run_gate()
+        self.assertEqual(code, 1)
+        self.assertEqual(report["finding_counts"], {"credential_file": 1, "secret_pattern": 1})
+        self.assertNotIn(secret, json.dumps(report))
+
+    def test_dirty_source_cannot_scan_clean_worktree_and_export_bad_head(self):
+        (self.repo / "README.md").write_text(MARKER)
+        self.commit()
+        (self.repo / "README.md").write_text("apparently safe replacement")
+        code, report = self.run_gate("--stage", self.base / "stage")
+        self.assertEqual((code, report["reason"]), (1, "tracked_source_dirty"))
+        self.assertFalse((self.base / "stage").exists())
+
+    def test_export_substitution_is_scanned(self):
+        (self.repo / ".gitattributes").write_text("expanded.txt export-subst\n")
+        (self.repo / "expanded.txt").write_text("$Format:%B$")
+        self.commit(MARKER)
+        code, report = self.run_gate()
+        self.assertEqual(code, 1)
+        self.assertEqual(report["finding_counts"], {"identity": 1})
+
+    def test_missing_empty_and_malformed_rules_fail_closed(self):
+        for value, reason in (("", "identity_rules_empty"), ("# comment\n", "identity_rules_empty"),
+                              ("malformed", "identity_rules_malformed"), ("==>example", "identity_rules_malformed")):
+            self.rules.write_text(value)
+            code, report = self.run_gate()
+            self.assertEqual((code, report["reason"]), (1, reason))
+        self.rules.unlink()
+        code, report = self.run_gate()
+        self.assertEqual((code, report["reason"]), (1, "identity_rules_unreadable"))
+
+    def test_git_failure_and_archival_tag_fail_closed(self):
+        self.git("tag", "pre-scarcrux-rewrite")
+        code, report = self.run_gate()
+        self.assertEqual((code, report["reason"]), (1, "archival_tag_present"))
+        self.git("tag", "-d", "pre-scarcrux-rewrite")
+        env = dict(os.environ, GIT_EXEC_PATH="/nonexistent/fixture-git-core")
+        # Empty PATH still supplies Python through an absolute local shim;
+        # Git is genuinely missing, not a mocked successful empty scan.
+        shim = self.base / "bin"
+        shim.mkdir()
+        (shim / "python3").symlink_to(shutil.which("python3"))
+        (shim / "dirname").symlink_to(shutil.which("dirname"))
+        env["PATH"] = str(shim)
+        result = subprocess.run(["/bin/sh", str(self.repo / "scripts/release-public.sh"),
+                                 "--identity-rules", str(self.rules)], env=env,
+                                capture_output=True, text=True, timeout=20)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(json.loads(result.stdout)["reason"], "git_operation_failed")
+
+    def test_symlink_and_submodule_exports_refused(self):
+        (self.repo / "link").symlink_to("README.md")
+        self.commit()
+        code, report = self.run_gate()
+        self.assertEqual((code, report["reason"]), (1, "unsupported_archive_entry"))
+        (self.repo / "link").unlink()
+        self.commit()
+        head = self.git("rev-parse", "HEAD").decode().strip()
+        self.git("update-index", "--add", "--cacheinfo", "160000," + head + ",submodule")
+        self.git("commit", "-q", "-m", "submodule fixture")
+        code, report = self.run_gate()
+        self.assertEqual((code, report["reason"]), (1, "unsupported_submodule_export"))
+
+    def test_existing_and_dangling_link_destination_preserved(self):
+        dest = self.base / "stage"
+        dest.mkdir()
+        (dest / "preserve.txt").write_text("existing owner data")
+        code, report = self.run_gate("--stage", dest)
+        self.assertEqual((code, report["reason"]), (1, "destination_exists"))
+        self.assertEqual((dest / "preserve.txt").read_text(), "existing owner data")
+        link = self.base / "dangling"
+        link.symlink_to(self.base / "missing")
+        code, report = self.run_gate("--stage", link)
+        self.assertEqual((code, report["reason"]), (1, "destination_exists"))
+        self.assertTrue(link.is_symlink())
+
+    def test_concurrent_invocations_and_unknown_arguments(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda _: self.run_gate(), range(2)))
+        self.assertTrue(all(code == 0 for code, _ in results))
+        self.assertEqual(results[0][1]["archive_sha256"], results[1][1]["archive_sha256"])
+        code, report = self.run_gate("--unrecognized", MARKER)
+        self.assertEqual((code, report["reason"]), (2, "invalid_arguments"))
+
+
+if __name__ == "__main__":
+    unittest.main()

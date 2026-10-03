@@ -1,6 +1,6 @@
 # Release export: validate the artifact that will ship
 
-Status: implementing locally; not publication authorization.
+Status: implemented and fixture-verified locally; not publication authorization.
 
 ## Cause and boundary
 
@@ -40,3 +40,35 @@ Run these through the real shell/Python entry point in isolated Git fixtures.
 Then run the local Go/e2e suite and required hooks. The owner must separately
 rotate compromised credentials, approve the intended public artifact/audience,
 and approve publication. A passing dry-run is only the specified heuristic gate.
+
+## Verification and limitations
+
+Ten real-entry-point fixture tests pass: clean/dirty exports, identity and
+secret reds, credential-file rejection, missing/empty/malformed rules, actual
+missing Git, export substitution, symlink/submodule refusal, destination
+preservation and concurrent invocations. The safe stage preserves raw CRLF and
+tracked ignored binary files in both disk contents and committed blobs; it has
+one commit, no remote/tag, a 0700 root and no untracked source files.
+Go e2e invokes these checks too (explicit skip only when Python is absent).
+
+Initial fixture failures are retained here: the missing-Git PATH also omitted
+`dirname`; its local shim was corrected. A CRLF source fixture was genuinely
+dirty under its text attributes; a local info-attribute override now establishes
+the intended clean raw source. An uninitialized submodule was first diagnosed
+as dirty; known unsupported submodules now fail with their specific reason
+before status. No source cleanliness or policy refusal was relaxed.
+
+The engine scans archive bytes, including export substitutions, once and
+constructs the fresh index with no-filter raw blob hashes. It never uses
+`git add` normalization/ignore rules as its serialization boundary. Unknown
+arguments and Git exceptions have fixed content-free refusals; unique private
+scratch replaces shared `/tmp/rel*` files. Failed private staging may leave its
+partial destination for inspection and never silently overwrites or deletes it.
+
+The legacy secret-fixture exemptions remain a known limitation: all `_test.go`
+files and the previously sanctioned secret/ctxeval/SecretRedact paths are
+excluded from that heuristic only. Identity and credential-file checks still
+cover them. Tightening those exemptions needs a separate reviewed fixture
+inventory, not a claim that a pattern pass proves there are no secrets.
+Symlinks/submodules are explicitly unsupported, not silently omitted. This is
+not a hostile-same-user filesystem boundary or a license/notarization audit.

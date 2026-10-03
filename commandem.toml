@@ -11217,12 +11217,18 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-bc7d449f"
     title = "Freeze and scan exact clean exports with content-free fail-closed diagnostics"
+    done = true
 
   [[mission.task]]
     id = "t-54f5bf6d"
     title = "Prove safe/red controls, Git failures, substitutions, concurrency and no-clobber staging"
+    done = true
 
   [[mission.task]]
     id = "t-c0c820b9"
     title = "Run local gates, record release limitations and land without install or publication"
+
+  [[mission.comment]]
+    text = "Implemented exact export boundary with pinned clean HEAD and single archive scan, private unique scratch, fixed content-free errors, external nonempty identity rules, credential-path refusals and unsupported symlink/submodule refusal. Real staging builds raw no-filter blobs/index, preserving tracked ignored files and CRLF without git-add normalization. Ten real Git/entry-point controls pass, including clean and deliberate red fixtures, substitution delivery, actual missing Git, malformed rules, no-clobber/symlink destinations and concurrent invocations; full Go/e2e passed. Initial fixture setup/diagnostic failures documented. No actual product export staged, no install/remote/tag/publication or research mutation. Task 3 stays open until clean-source actual-tree dry-run is checked after landing."
+    at = "2026-10-03T19:43:51Z"
 # <<< commandem roadmap <<<
