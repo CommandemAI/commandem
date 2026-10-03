@@ -150,3 +150,54 @@ func TestLocalMarkdownProductWritePersistsVisibleFailureState(t *testing.T) {
 		t.Fatalf("outside file changed=%q err=%v", raw, err)
 	}
 }
+
+func TestLocalMarkdownApplyDoesNotConsumeAnotherReviewedDestination(t *testing.T) {
+	dir := t.TempDir()
+	store := NewOperationsStore(filepath.Join(dir, "operations.json"), nil)
+	firstRequest := localMarkdownWriteRequest(filepath.Join(dir, "first"))
+	firstRequest.BindingID = "first-binding"
+	firstPlan, err := PrepareLocalMarkdownWrite(firstRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.SaveBinding(Binding{
+		ID: firstRequest.BindingID, Connection: firstPlan.Preview.Connection,
+		LocalProjectID:  firstRequest.Source.Target.ProjectID,
+		RemoteContainer: firstPlan.Request.Directory, Direction: DirectionBoth,
+		Authority: AuthorityLocalPrimary, Mapping: LocalMarkdownMapping(),
+	}, CredentialReference{Profile: firstRequest.Profile}, LocalMarkdownCapabilities().EvidenceRevision); err != nil {
+		t.Fatal(err)
+	}
+	first, _, err := store.EnqueueReviewed(firstPlan.Preview, LocalMarkdownCapabilities().EvidenceRevision, firstPlan.Review, firstPlan.Review.Digest)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	secondRequest := localMarkdownWriteRequest(filepath.Join(dir, "second"))
+	secondRequest.BindingID = "second-binding"
+	secondRequest.Source.ID = "second-comment"
+	secondPlan, err := PrepareLocalMarkdownWrite(secondRequest)
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := ApplyLocalMarkdownWrite(context.Background(), store, secondPlan, secondPlan.Review.Digest)
+	if err != nil || result.State != DeliveryDone {
+		t.Fatalf("second reviewed write: result=%+v err=%v", result, err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, op := range state.CapabilityOutbox {
+		if op.ID == first.ID && (op.State != DeliveryQueued || op.Attempts != 0 || op.LastFailureCode != "") {
+			t.Fatalf("apply consumed unrelated reviewed operation: %+v", op)
+		}
+	}
+	if _, err := os.Stat(firstPlan.Request.Directory); !os.IsNotExist(err) {
+		t.Fatalf("unrelated destination was touched: %v", err)
+	}
+	files, err := filepath.Glob(filepath.Join(secondPlan.Request.Directory, "comments", "*.md"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("reviewed destination files=%v err=%v", files, err)
+	}
+}
