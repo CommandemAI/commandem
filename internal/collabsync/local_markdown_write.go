@@ -23,6 +23,7 @@ type LocalMarkdownWriteRequest struct {
 	Account            string       `json:"account"`
 	Profile            string       `json:"profile"`
 	Directory          string       `json:"directory"`
+	ObsidianVault      string       `json:"obsidian_vault,omitempty"`
 	Source             Source       `json:"source"`
 	Operation          Operation    `json:"operation"`
 	PrivacyMode        privacy.Mode `json:"privacy_mode,omitempty"`
@@ -58,17 +59,19 @@ func PrepareLocalMarkdownWrite(request LocalMarkdownWriteRequest) (LocalMarkdown
 	if request.SchemaVersion != LocalMarkdownWriteSchemaVersion {
 		return LocalMarkdownWritePlan{}, fmt.Errorf("unsupported Local Markdown write schema version %d", request.SchemaVersion)
 	}
+	if strings.TrimSpace(request.Directory) == "" && strings.TrimSpace(request.ObsidianVault) == "" {
+		return LocalMarkdownWritePlan{}, errors.New("directory is required")
+	}
 	for name, value := range map[string]string{
 		"binding id": request.BindingID,
 		"account":    request.Account,
 		"Profile":    request.Profile,
-		"directory":  request.Directory,
 	} {
 		if strings.TrimSpace(value) == "" {
 			return LocalMarkdownWritePlan{}, fmt.Errorf("%s is required", name)
 		}
 	}
-	adapter, err := NewLocalMarkdownAdapter(request.Directory)
+	adapter, err := localMarkdownWriteAdapter(request)
 	if err != nil {
 		return LocalMarkdownWritePlan{}, err
 	}
@@ -105,6 +108,7 @@ func PrepareLocalMarkdownWrite(request LocalMarkdownWriteRequest) (LocalMarkdown
 		return LocalMarkdownWritePlan{}, err
 	}
 	request.Directory = adapter.Root()
+	request.ObsidianVault = adapter.vaultRoot
 	request.PrivacyMode = mode
 	return LocalMarkdownWritePlan{SchemaVersion: LocalMarkdownWriteSchemaVersion, Request: request, Preview: preview, Review: review}, nil
 }
@@ -138,7 +142,7 @@ func ApplyLocalMarkdownWrite(ctx context.Context, store *OperationsStore, plan L
 		return LocalMarkdownWriteResult{}, err
 	}
 
-	adapter, err := NewLocalMarkdownAdapter(plan.Request.Directory)
+	adapter, err := localMarkdownWriteAdapter(plan.Request)
 	if err != nil {
 		return LocalMarkdownWriteResult{}, err
 	}
