@@ -160,4 +160,20 @@ final class ProjectSavedViewsTests: XCTestCase {
             XCTAssertFalse(string.contains(field))
         }
     }
+
+    func testFailedCatalogReadDoesNotCountAsFreshAccountVerification() async {
+        let failed = await AgentAccountProfiles.refreshVerified("codex", commandemPath: "/usr/bin/false")
+        XCTAssertFalse(failed, "A populated cache must not turn a failed current read into a verified restore")
+        let unsupported = await AgentAccountProfiles.refreshVerified("local", commandemPath: "/usr/bin/false")
+        XCTAssertFalse(unsupported)
+    }
+
+    func testSavedGeometryUsesTheActualSplitBounds() throws {
+        var saved = view()
+        let accounts: [String: Set<String>] = ["codex": ["work"], "claude": ["default"]]
+        saved.fraction = PaneSplitGeometry.defaultMinFraction
+        try saved.validate(projects: ["Demo"], agents: ["codex", "claude"], accounts: accounts, busyPanes: [])
+        saved.fraction -= 0.01
+        XCTAssertThrowsError(try saved.validate(projects: ["Demo"], agents: ["codex", "claude"], accounts: accounts, busyPanes: []))
+    }
 }

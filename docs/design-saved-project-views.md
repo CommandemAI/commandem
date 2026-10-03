@@ -30,6 +30,9 @@ Contract:
 - Validate the complete view before mutation: project/provider/account exists,
   tabs/geometry are valid, and affected interactive chats have no active turn.
   Account catalogs are refreshed read-only; missing accounts never fall back.
+  A failed current catalog read refuses restoration, even if a previous picker
+  populated a cached account list. Model strings remain explicit selections;
+  Saved Views do not probe model capacity or promise provider availability.
 - Saved Views is available in window actions and project context menus; each
   record exposes Open, Set as project default and Delete. Choosing an ordinary
   default tab or Last used clears the Saved View default explicitly.

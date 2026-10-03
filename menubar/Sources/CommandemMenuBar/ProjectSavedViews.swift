@@ -80,7 +80,8 @@ struct ProjectSavedView: Codable, Equatable, Identifiable {
     func validate(projects: Set<String>, agents: Set<String>,
                   accounts: [String: Set<String>], busyPanes: Set<String>) throws {
         guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-              name.count <= 80, fraction.isFinite, (0.1...0.9).contains(fraction),
+              name.count <= 80, fraction.isFinite,
+              (PaneSplitGeometry.defaultMinFraction...(1 - PaneSplitGeometry.defaultMinFraction)).contains(fraction),
               secondary == nil || secondaryFile == nil else {
             throw SavedViewError.invalid("Invalid Saved View name or split geometry.")
         }

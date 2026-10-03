@@ -3870,7 +3870,8 @@ struct CommandemWindowView: View {
         let content = simpleLayout ? nil : secondaryContent ?? roadmapCompanionProject.map(PaneContent.project)
         var view = ProjectSavedView(name: name,
             primary: .init(state: chatRegistry.viewState(for: project)),
-            vertical: paneSplitVertical, fraction: min(0.9, max(0.1, paneSplit)),
+            vertical: paneSplitVertical,
+            fraction: min(1 - PaneSplitGeometry.defaultMinFraction, max(PaneSplitGeometry.defaultMinFraction, paneSplit)),
             followsSelection: secondPaneFollowsSelection)
         switch content {
         case .project(let project):
@@ -3912,15 +3913,23 @@ struct CommandemWindowView: View {
         let startingSelection = selection
         Task { @MainActor in
             let providers = Set([view.primary, view.secondary].compactMap { $0?.chat?.agent })
+            var accounts: [String: Set<String>] = [:]
             for provider in providers where AgentAccountPrefs.supports(provider) {
-                await AgentAccountProfiles.refresh(provider, commandemPath: model.commandemPath)
+                if LiveSnapshot.savedViewsOnly {
+                    accounts[provider] = ["default"] // fixture-only, no real account catalog
+                } else {
+                    guard await AgentAccountProfiles.refreshVerified(provider, commandemPath: model.commandemPath) else {
+                        if savedViewApplyRequest == request, selection == startingSelection {
+                            model.flash("Saved View not applied: couldn't verify \(provider) accounts. No configuration was changed.")
+                        }
+                        return
+                    }
+                    accounts[provider] = Set(AgentAccountProfiles.accounts(for: provider).map(\.name))
+                }
             }
             guard savedViewApplyRequest == request, selection == startingSelection else { return }
             if automatic, savedViews.defaultView(for: view.primary.project)?.id != view.id { return }
             do {
-                let accounts = Dictionary(uniqueKeysWithValues: providers.map { provider in
-                    (provider, Set(AgentAccountProfiles.accounts(for: provider).map(\.name)))
-                })
                 let projects = Set(model.projects.map(\.name))
                 let affectedProjects = Set([view.primary.project, view.secondary?.project,
                                            selection, resolvedSecondProject?.name].compactMap { $0 })

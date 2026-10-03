@@ -10981,4 +10981,8 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-37909826"
     title = "Focused/full Swift tests and visual verification; land without replacing experiment CLI"
+
+  [[mission.comment]]
+    text = "Verification record: foundational full Swift gate passed. Final hardening run passed all 15 Saved Views tests and release-binary project re-entry/popover verification, but the full 1905-test suite reported one CancellationError in existing MatrixBridgeDeliveryTests.testDelayedProviderSessionSealsTheAlreadyWrittenRequestInSameGeneration. That entire 5-test class passed in isolation on immediate recheck. Cause is not attributed to Saved Views or declared harmless; a fresh full commit gate is required before completion."
+    at = "2026-10-03T05:08:57Z"
 # <<< commandem roadmap <<<
