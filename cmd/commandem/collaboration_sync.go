@@ -31,7 +31,7 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
-	for _, name := range []string{"preview", "preview-mission", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "prepare-github-campaign", "api-key-file"} {
+	for _, name := range []string{"preview", "preview-mission", "preview-campaign", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "prepare-github-campaign", "api-key-file"} {
 		if value, _ := cmd.Flags().GetString(name); value != "" {
 			fmt.Fprintf(os.Stderr, "commandem: --%s is not a collaboration sync operation in schema v%d\n", name, collabsync.CollaborationSurfaceSchemaVersion)
 			return 2

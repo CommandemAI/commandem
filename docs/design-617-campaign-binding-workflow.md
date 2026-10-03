@@ -55,3 +55,65 @@ Campaign or refresh GitHub after preparation. Recheck before saving if either
 changed. Concrete worker activation, stale/concurrent remote editing, field
 mapping and private-repository live round-trip certification remain open in
 Mission 617. Do not retire the existing issue/checklist path from this evidence.
+
+## Authored Campaign preview (local-only slice)
+
+Trigger: accelerate the remaining real-source Planning seams without spending
+provider quota or colliding with experiments. Evidence: `--preview-mission`
+loads an authored Mission, while Campaigns previously had only an import-only
+destination binding preparation. The common planner already supports Campaigns;
+the missing mechanism is the authored-source adapter, not another sync engine.
+
+`sync planning --preview-campaign FILE --json` accepts schema 1, an exact
+registered `local_project`, a durable `campaign_id` (`c-xxxxxxxx`), `binding`,
+`capabilities`, and `operation`. `-` reads stdin. Optional
+`expected_source_revision` must equal the freshly read authored Campaign hash;
+otherwise reopen the preview. It is not a provider revision or authorization.
+
+The adapter projects title, Why as description, authored status, due and design.
+It invents neither a Project parent id nor a roll-up status or recursive Mission
+export. Campaign comments are explicitly omitted because collaboration owns
+their thread semantics. A content-free omission count/reason is returned; the
+full authored Campaign tuple, including comments, binds the source revision.
+Consequently an omitted comment edit invalidates a previously reviewed source.
+Comments are not shown or merged into the description. Provider field losses
+remain the existing common planner's responsibility and stay visible.
+
+Acceptance criteria, written before validation:
+
+- Valid source preview is byte-stable and digest-identical to `--preview` for
+  that same projected object; only the selected Campaign is included.
+- Unknown/ordinal/title ids, fuzzy projects, duplicate identities, malformed
+  manifests, wrong binding owners and unavailable capabilities are refused.
+- Source edits, including omitted comment content/timestamps, alter the revision
+  and preview digest; supplying the old revision refuses with clean stdout.
+- Flags are Planning-only, empty input and combined operation flags refuse.
+- Real isolated CLI calls leave the authored manifest and shared operations
+  bytes unchanged and never call provider executables.
+- Pure preview is not privacy/send approval. Existing shared privacy review
+  still rejects Incognito, local-only, and unauthorized audience widening;
+  no Incognito override or new privacy policy is introduced here.
+
+Limitations: caller-supplied capability evidence is not a fresh remote probe;
+there is no live Campaign write, worker activation, apply-time reread, private
+repository certification, or child Mission export. The optional expected hash
+binds only this local read. A concurrent subsequent edit requires a new source
+read/review before any send; the shared runtime binds supplied reviewed bytes
+but does not re-read the authored Campaign. This does not close Mission 617.
+
+Validation: the focused source/CLI tests, existing Mission regression tests,
+Planning package race suite, CLI race tests, real isolated Campaign/Mission/
+binding e2e tests, existing golden/surface tests, build, vet and diff checks
+pass. Valid output matches the common planner digest; invalid ids, stale
+comment edits, duplicate ids, corrupt source and conflicting modes refuse.
+Roadmap/operations bytes stay unchanged, and Incognito/local-only review is
+denied by the existing privacy function. These are local controls, not live
+provider permission or delivery evidence. Full-tree integration and handbook
+source freshness are owned by the coordinating parent after landing.
+
+Instrument correction: the first e2e draft reused a provider tripwire whose
+marker came from an environment variable, but the isolated CLI harness passes
+only HOME/PATH. That draft could not prove the marker worked. The final test
+embeds a fixture-private marker path, invokes the fake provider as a positive
+control, proves it records/refuses, clears that fixture marker, then verifies
+all preview calls leave it absent. No real provider or model is invoked.

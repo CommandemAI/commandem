@@ -10754,6 +10754,10 @@ unit_kind = "task"
     text = "Task 3 partial: sync planning --preview-mission now loads one exact registered project and durable Mission into the existing source adapter/common planner. Returns Tasks and explicit legacy omissions beside the ordinary digest-bound preview; no hand-built source, fuzzy/ordinal fallback, roadmap writes, operations state or provider calls. Focused tests, real CLI stdin/common-digest/no-side-effect proof and full Go/e2e passed. Write capabilities, concurrency and private live roundtrip remain gates; no install or experiment mutation."
     at = "2026-10-03T16:49:24Z"
 
+  [[mission.comment]]
+    text = "Real-source Campaign preview slice: --preview-campaign loads an exact registered project and durable c-id, projects authored fields through the existing common planner, exposes comment omissions and hashes omitted content for stale-source detection. No title/ordinal fallback, invented parent/rollup, provider call, store write or live sync activation. Focused CLI/domain race, actual isolated CLI and Mission/binding regressions, vet/build/contracts passed. Provider-call tripwire was corrected after detecting its ambient env marker was not forwarded; verified positive control now proves the instrument works. Parent full integrated Go/e2e and handbook source review follow landing. Tasks 3-6 remain open for live permissions/concurrency/apply-time source reread and adapter activation; no install or study change."
+    at = "2026-10-03T20:39:26Z"
+
 [[mission]]
   id = "m-afb52f79"
   design = "docs/design-616-planning-sync-connections.md"
