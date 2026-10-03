@@ -339,17 +339,35 @@ entry delivered by that manifest. Dismissal and the relationship vocabulary
 The bounded 0600 `matrix_bridge_feedback.jsonl` ledger contains only stable
 transition, payload, manifest, project, provider/Profile, turn, candidate, and
 outcome provenance. It contains no transcript or suggestion text. Re-rating
-the same transition/candidate appends a new event while the status projection
-uses the newest rating. `transition feedback-status` reports both append-only
+the same delivered manifest/candidate appends a new event while the status
+projection uses the newest appended rating for that exact request. Independent
+runtime owners, sessions, turns, or Profile/provider bindings remain distinct
+observations even if their transition and reviewed payload revisions match.
+`transition feedback-status` reports both append-only
 event count and effective rating count and explicitly identifies relationship
 training as separate. The implementation does not import or write
 `sessiongraph` feedback, so a bridge outcome cannot alter the 120-label model
 gate by construction.
 
-This foundation does not claim live collection yet: Task 5 must first persist
-the reviewed bridge as delivered at fresh-session startup, and the app must
-then expose the three outcome choices. Until those land, the CLI correctly
-rejects Task 4 preview/review artifacts as not delivered.
+Release attribution correction (2026-10-03): a real temporary-ledger
+regression reproduced three events for two request-boundary manifests being
+collapsed to one rating. Event identity already included `manifest_revision`,
+but the effective-rating key included only transition/payload/candidate.
+Delivery deduplication is scoped per runtime owner, so equal reviewed context
+does not establish equal delivery. The projection now also keys by the exact
+manifest revision. The schema, event IDs, retained ledger bytes, and newest
+append semantics are unchanged. Existing schema-1 rows already have manifest
+revisions and gain corrected counts on read without migration: effective
+ratings/outcome counts can increase, while event count and distinct transition
+count remain unchanged. This is attribution integrity, not evidence of bridge
+usefulness, human-label collection, or an active GNN.
+
+The initial foundation did not claim live collection: Task 5 first had to
+persist the reviewed bridge at fresh-session startup and the app had to expose
+the three outcome choices. Those delivery and feedback surfaces subsequently
+landed as described below. They do not establish a sampled live outcome corpus
+or measured usefulness. The CLI continues to reject Task 4 preview/review
+artifacts as not delivered.
 
 ### Post-delivery app feedback
 

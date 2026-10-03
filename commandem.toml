@@ -9613,6 +9613,10 @@ unit_kind = "task"
     text = "2026-09-29 Post-delivery Matrix feedback prompt landed as 430a7eab: Useful / Distracting / Stale offered only after a verified transition-deliver receipt and a completed provider turn, saved through transition feedback and accepted only on an exact confirming reply, retryable on failure, content-free. Built by a Codex sub-agent that hit its usage limit before its final test run; rebased, verified (MatrixBridgeFeedbackTests + delivery suite + full menubar suite), extended with chip-slot height checks, and committed by Claude. Snapshot 00h checked."
     at = "2026-09-29T19:54:53Z"
 
+  [[mission.comment]]
+    text = "Task 6 attribution correction: a real temporary ledger regression reproduced 3 events for 2 delivered request-boundary manifests collapsing to 1 effective rating because the projection key omitted manifest revision. Exact manifest revision now separates independent delivery outcomes; latest same-manifest re-rating, candidate/whole-bridge separation, schema-1 ledger bytes and IDs are preserved. Persisted manifest roundtrip, red-before-green, focused core/CLI, race and vet checks passed. Integrated full Go/e2e remains the parent batch gate. No human labels, training/GNN activation, user corpus, installs or study changes; broader Tasks 6-8 remain open."
+    at = "2026-10-03T20:34:52Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
