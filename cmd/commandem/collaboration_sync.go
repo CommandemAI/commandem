@@ -20,11 +20,13 @@ type collaborationSyncResponse struct {
 	ForgeCommentPlan   *collabsync.ForgeCommentWritePlan        `json:"forge_comment_plan,omitempty"`
 	ForgeCommentWrite  *collabsync.ForgeCommentWriteResult      `json:"forge_comment_write,omitempty"`
 	ObsidianVault      *collabsync.ObsidianVaultInspection      `json:"obsidian_vault,omitempty"`
+	NoteResolutionPlan *collabsync.NoteResolutionPlan           `json:"note_resolution_plan,omitempty"`
+	NoteResolution     *collabsync.NoteConflictResolution       `json:"note_resolution,omitempty"`
 }
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST]")
 		return 2
 	}
 	for _, name := range []string{"preview", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "api-key-file"} {
@@ -35,12 +37,14 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	}
 	previewPath, _ := cmd.Flags().GetString("preview-local-markdown")
 	vaultPath, _ := cmd.Flags().GetString("inspect-obsidian-vault")
+	previewNotePath, _ := cmd.Flags().GetString("preview-note-resolution")
+	applyNotePath, _ := cmd.Flags().GetString("apply-note-resolution")
 	applyPath, _ := cmd.Flags().GetString("apply-local-markdown")
 	previewForgePath, _ := cmd.Flags().GetString("preview-forge-comment")
 	applyForgePath, _ := cmd.Flags().GetString("apply-forge-comment")
 	approvedDigest, _ := cmd.Flags().GetString("approve-digest")
 	operations := 0
-	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath, vaultPath} {
+	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath, vaultPath, previewNotePath, applyNotePath} {
 		if strings.TrimSpace(path) != "" {
 			operations++
 		}
@@ -49,14 +53,14 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: choose only one collaboration sync operation")
 		return 2
 	}
-	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" {
-		fmt.Fprintln(os.Stderr, "commandem: --approve-digest requires --apply-local-markdown or --apply-forge-comment")
+	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" && strings.TrimSpace(applyNotePath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --approve-digest requires a reviewed collaboration apply operation")
 		return 2
 	}
-	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != ""
-	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != "" || strings.TrimSpace(vaultPath) != ""
+	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != "" || strings.TrimSpace(applyNotePath) != ""
+	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != "" || strings.TrimSpace(vaultPath) != "" || strings.TrimSpace(previewNotePath) != ""
 	if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun && anyApply {
-		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown or --preview-forge-comment for a no-write preview")
+		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown, --preview-forge-comment or --preview-note-resolution for a no-write preview")
 		return 2
 	} else if dryRun && !anyPreview {
 		fmt.Fprintln(os.Stderr, "commandem: --dry-run is not needed for the read-only collaboration contract")
@@ -64,6 +68,39 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	}
 	jsonOutput, _ := cmd.Flags().GetBool("json")
 	response := collaborationSyncResponse{SchemaVersion: collabsync.CollaborationSurfaceSchemaVersion}
+	if previewNotePath != "" || applyNotePath != "" {
+		engine := collabsync.NewAuthorityEngine(collabsync.DefaultNativeStore(), collabsync.DefaultOperationsStore())
+		if previewNotePath != "" {
+			var request collabsync.NoteResolutionRequest
+			if err := decodePlanningSyncInput(previewNotePath, &request); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: preview Note resolution:", err)
+				return 1
+			}
+			plan, err := engine.PrepareNoteResolution(request)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: preview Note resolution:", err)
+				return 1
+			}
+			response.Action, response.NoteResolutionPlan = collabsync.SurfacePreview, &plan
+		} else {
+			if approvedDigest == "" {
+				fmt.Fprintln(os.Stderr, "commandem: --apply-note-resolution requires --approve-digest from the reviewed preview")
+				return 2
+			}
+			var plan collabsync.NoteResolutionPlan
+			if err := decodePlanningSyncInput(applyNotePath, &plan); err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: apply Note resolution:", err)
+				return 1
+			}
+			result, err := engine.ApplyNoteResolution(plan, approvedDigest)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "commandem: apply Note resolution:", err)
+				return 1
+			}
+			response.Action, response.NoteResolution = collabsync.SurfaceApply, &result
+		}
+		return printCollaborationSyncResponse(response, jsonOutput)
+	}
 	if strings.TrimSpace(vaultPath) != "" {
 		inspection, err := collabsync.InspectObsidianVault(vaultPath)
 		if err != nil {
@@ -165,6 +202,16 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		for _, limit := range vault.Limitations {
 			fmt.Printf("  limit: %s\n", limit)
 		}
+		return 0
+	}
+	if response.NoteResolutionPlan != nil {
+		p := response.NoteResolutionPlan
+		fmt.Printf("Note resolution preview\n  choice: %s\n  conflict: %s\n  local: %s\n  remote: %s\n  review: %s\n  effect: %s\n", p.Request.Choice, p.Request.ConflictID, p.LocalRevision, p.RemoteRevision, p.Digest, p.Effect)
+		return 0
+	}
+	if response.NoteResolution != nil {
+		r := response.NoteResolution
+		fmt.Printf("Note conflict resolved locally\n  choice: %s\n  result revision: %s\n  external delivery: not requested\n", r.Choice, r.ResultRevision)
 		return 0
 	}
 	if response.LocalMarkdownPlan != nil {

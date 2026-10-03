@@ -52,22 +52,26 @@ type MergeRecord struct {
 
 type ConflictState string
 
-const ConflictPending ConflictState = "pending"
+const (
+	ConflictPending  ConflictState = "pending"
+	ConflictResolved ConflictState = "resolved"
+)
 
 // NoteConflict retains the losing-neither-side evidence. Resolution is a
 // separate future operation; merely observing the conflict never mutates the
 // current Note revision.
 type NoteConflict struct {
-	ID             string          `json:"id"`
-	BindingID      string          `json:"binding_id"`
-	InboxEventID   string          `json:"inbox_event_id"`
-	DocumentID     string          `json:"document_id"`
-	BaseRevision   string          `json:"base_revision,omitempty"`
-	LocalRevision  string          `json:"local_revision"`
-	RemoteRevision string          `json:"remote_revision"`
-	RemoteChange   CanonicalChange `json:"remote_change"`
-	State          ConflictState   `json:"state"`
-	CreatedAt      time.Time       `json:"created_at"`
+	ID             string                  `json:"id"`
+	BindingID      string                  `json:"binding_id"`
+	InboxEventID   string                  `json:"inbox_event_id"`
+	DocumentID     string                  `json:"document_id"`
+	BaseRevision   string                  `json:"base_revision,omitempty"`
+	LocalRevision  string                  `json:"local_revision"`
+	RemoteRevision string                  `json:"remote_revision"`
+	RemoteChange   CanonicalChange         `json:"remote_change"`
+	State          ConflictState           `json:"state"`
+	CreatedAt      time.Time               `json:"created_at"`
+	Resolution     *NoteConflictResolution `json:"resolution,omitempty"`
 }
 
 type LocalApplyResult struct {
@@ -494,8 +498,11 @@ func validateAuthorityState(state OperationsState, _ map[string]RuntimeBinding) 
 		binding, ok := bindings[conflict.BindingID]
 		_, eventOK := inbox[conflict.InboxEventID]
 		source, sourceErr := conflict.RemoteChange.Source()
-		if !ok || !eventOK || binding.Binding.Authority == AuthorityExternalPrimary || sourceErr != nil || source.Kind != ArtifactNote || conflict.DocumentID == "" || conflict.LocalRevision == "" || conflict.RemoteRevision != source.Revision || conflict.State != ConflictPending || conflict.CreatedAt.IsZero() {
+		if !ok || !eventOK || binding.Binding.Authority == AuthorityExternalPrimary || sourceErr != nil || source.Kind != ArtifactNote || conflict.DocumentID == "" || conflict.LocalRevision == "" || conflict.RemoteRevision != source.Revision || conflict.CreatedAt.IsZero() {
 			return fmt.Errorf("note conflict %q is invalid", conflict.ID)
+		}
+		if err := validateNoteResolution(conflict); err != nil {
+			return err
 		}
 		want := stableID("conflict", conflict.BindingID+"\x00"+conflict.DocumentID+"\x00"+conflict.LocalRevision+"\x00"+conflict.RemoteRevision)
 		if conflict.ID != want || conflicts[conflict.ID] {

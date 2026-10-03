@@ -184,7 +184,7 @@ struct CollaborationAdaptersPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Read only")
+                Text("Read catalog · Reviewed recovery")
                     .font(.caption.weight(.semibold))
                     .padding(.horizontal, 8).padding(.vertical, 3)
                     .background(Color.secondary.opacity(0.12), in: Capsule())
@@ -197,7 +197,9 @@ struct CollaborationAdaptersPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyPosture(presentation)
-                    CollaborationRecoveryPanel(presentation: .init(snapshot: snapshot))
+                    CollaborationRecoveryPanel(presentation: .init(snapshot: snapshot),
+                        commandemPath: model.commandemPath,
+                        onResolved: { Task { await model.load() } })
                     if !presentation.watchers.isEmpty {
                         watcherHealth(presentation.watchers)
                     }
