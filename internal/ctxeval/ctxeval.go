@@ -28,6 +28,7 @@
 package ctxeval
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -109,19 +110,21 @@ type Task struct {
 // model output -- verdicts and sizes only, so the log can't itself become a
 // secret-echo (task directive-secrets plants fake credentials).
 type Result struct {
-	TS           time.Time `json:"ts"`
-	Task         string    `json:"task"`
-	Kind         string    `json:"kind"`
-	Artifact     string    `json:"artifact"`
-	Arm          string    `json:"arm"`
-	Trial        int       `json:"trial"`
-	Model        string    `json:"model"`
-	Pass         bool      `json:"pass"`
-	OutLen       int       `json:"out_len"`
-	PromptTokens int       `json:"prompt_tokens"` // estimated (chars/4)
-	Ms           int64     `json:"ms"`
-	Battery      string    `json:"battery,omitempty"` // BatteryVersion at run time
-	Err          string    `json:"err,omitempty"`
+	RunID            string    `json:"run_id,omitempty"`
+	DefinitionDigest string    `json:"definition_digest,omitempty"`
+	TS               time.Time `json:"ts"`
+	Task             string    `json:"task"`
+	Kind             string    `json:"kind"`
+	Artifact         string    `json:"artifact"`
+	Arm              string    `json:"arm"`
+	Trial            int       `json:"trial"`
+	Model            string    `json:"model"`
+	Pass             bool      `json:"pass"`
+	OutLen           int       `json:"out_len"`
+	PromptTokens     int       `json:"prompt_tokens"` // estimated (chars/4)
+	Ms               int64     `json:"ms"`
+	Battery          string    `json:"battery,omitempty"` // BatteryVersion at run time
+	Err              string    `json:"err,omitempty"`
 }
 
 // Querier abstracts the provider so tests inject fakes (the llm.Provider.Query
@@ -978,6 +981,42 @@ func finishMultiTurnTask() Task {
 // (provider CLIs already serialize on quota; parallelism would blur timing).
 // onProgress (optional) receives a short line per call for live feedback.
 func Run(q Querier, tasks []Task, trials int, model string, maxTokens int, onProgress func(string)) []Result {
+	out, _ := RunWithOptions(q, tasks, trials, model, maxTokens, RunOptions{OnProgress: onProgress})
+	return out
+}
+
+// RunOptions makes checkpointing a boundary before the next arm starts.
+// FailFast stops on a provider error, not a failed behavioral checker.
+// Run retains its legacy continue-on-provider-error behavior for existing
+// callers; the CLI uses this checked boundary with FailFast enabled.
+type RunOptions struct {
+	RunID      string
+	FailFast   bool
+	OnResult   func(Result) error
+	OnProgress func(string)
+}
+
+type StopError struct {
+	Reason string
+	Task   string
+	Arm    string
+	Trial  int
+	Cause  error
+}
+
+func (e *StopError) Error() string {
+	if e.Task == "" {
+		return e.Reason + " at Query boundary"
+	}
+	return fmt.Sprintf("%s at task %s arm %s trial %d", e.Reason, e.Task, e.Arm, e.Trial)
+}
+
+func (e *StopError) Unwrap() error { return e.Cause }
+
+const StopProviderError = "provider_error"
+const StopCheckpointError = "checkpoint_error"
+
+func RunWithOptions(q Querier, tasks []Task, trials int, model string, maxTokens int, opts RunOptions) ([]Result, error) {
 	if trials < 1 {
 		trials = 1
 	}
@@ -991,6 +1030,7 @@ func Run(q Querier, tasks []Task, trials int, model string, maxTokens int, onPro
 				start := time.Now()
 				transcript, promptTokens, err := runConversation(q, t, arm, maxTokens)
 				r := Result{
+					RunID: opts.RunID, DefinitionDigest: TaskDefinitionDigest(t),
 					TS: time.Now().UTC(), Task: t.ID, Kind: t.Kind, Artifact: t.Artifact,
 					Arm: arm, Trial: trial, Model: model, Battery: BatteryVersion,
 					OutLen: len(transcript), PromptTokens: promptTokens,
@@ -1002,7 +1042,12 @@ func Run(q Querier, tasks []Task, trials int, model string, maxTokens int, onPro
 					r.Pass = t.Check(transcript)
 				}
 				out = append(out, r)
-				if onProgress != nil {
+				if opts.OnResult != nil {
+					if checkpointErr := opts.OnResult(r); checkpointErr != nil {
+						return out, &StopError{Reason: StopCheckpointError, Task: t.ID, Arm: arm, Trial: trial, Cause: checkpointErr}
+					}
+				}
+				if opts.OnProgress != nil {
 					mark := "FAIL"
 					if r.Pass {
 						mark = "pass"
@@ -1010,12 +1055,20 @@ func Run(q Querier, tasks []Task, trials int, model string, maxTokens int, onPro
 					if err != nil {
 						mark = "error"
 					}
-					onProgress(fmt.Sprintf("%-18s %-7s trial %d  %s  (%.1fs)", t.ID, arm, trial, mark, float64(r.Ms)/1000))
+					opts.OnProgress(fmt.Sprintf("%-18s %-7s trial %d  %s  (%.1fs)", t.ID, arm, trial, mark, float64(r.Ms)/1000))
+				}
+				if err != nil && opts.FailFast {
+					reason := StopProviderError
+					var boundary *StopError
+					if errors.As(err, &boundary) && boundary.Reason == StopCheckpointError {
+						reason = StopCheckpointError
+					}
+					return out, &StopError{Reason: reason, Task: t.ID, Arm: arm, Trial: trial, Cause: err}
 				}
 			}
 		}
 	}
-	return out
+	return out, nil
 }
 
 // runConversation drives one task's calls for one arm. For an ordinary
@@ -1074,13 +1127,14 @@ type ArtifactSummary struct {
 	// Paired statistics (see stats.go): verdicts are CLAIMS and claims need
 	// evidence -- HELPS/HURTS require exact-McNemar p <= Alpha on the
 	// discordant pairs; small n reports UNDERPOWERED, never a quiet INERT.
-	Pairs       int     `json:"pairs"`
-	WithOnly    int     `json:"with_only"`    // b: discordant, artifact side
-	WithoutOnly int     `json:"without_only"` // c: discordant, bare side
-	PValue      float64 `json:"p_value"`
-	WithCILo    float64 `json:"with_ci_lo"` // Wilson 95% on the with-arm rate
-	WithCIHi    float64 `json:"with_ci_hi"`
-	Verdict     string  `json:"verdict"` // HELPS | INERT | HURTS | UNDERPOWERED | NO-DATA
+	Pairs          int     `json:"pairs"`
+	WithOnly       int     `json:"with_only"`    // b: discordant, artifact side
+	WithoutOnly    int     `json:"without_only"` // c: discordant, bare side
+	PValue         float64 `json:"p_value"`
+	WithCILo       float64 `json:"with_ci_lo"` // Wilson 95% on the with-arm rate
+	WithCIHi       float64 `json:"with_ci_hi"`
+	Verdict        string  `json:"verdict"` // HELPS | INERT | HURTS | UNDERPOWERED | NO-DATA
+	AmbiguousPairs int     `json:"ambiguous_pairs,omitempty"`
 }
 
 // Summarize folds results into per-artifact verdicts. Errored calls count
@@ -1105,10 +1159,11 @@ func Summarize(results []Result, tasks []Task) []ArtifactSummary {
 		relevance[t.Artifact] = t.Relevance
 	}
 	paired := PairUp(results)
+	ambiguous := ambiguousPairs(results)
 	type acc struct{ wp, wn, op, on int }
 	byArt := map[string]*acc{}
 	for _, r := range results {
-		if r.Err != "" {
+		if r.Err != "" || ambiguous[identityOfPair(r)] || (r.Arm != ArmWith && r.Arm != ArmWithout) {
 			continue
 		}
 		a := byArt[r.Artifact]
@@ -1137,7 +1192,7 @@ func Summarize(results []Result, tasks []Task) []ArtifactSummary {
 		if a == nil {
 			out = append(out, ArtifactSummary{Artifact: art, Kind: kind[art],
 				Family: family[art], Rung: rung[art], RungName: rungName[art], Relevance: relevance[art],
-				ContextTokens: ctxTokens[art], Verdict: "NO-DATA"})
+				ContextTokens: ctxTokens[art], Verdict: "NO-DATA", AmbiguousPairs: paired[art].Ambiguous})
 			continue
 		}
 		s := ArtifactSummary{
@@ -1146,6 +1201,7 @@ func Summarize(results []Result, tasks []Task) []ArtifactSummary {
 			WithPass: a.wp, WithN: a.wn, WithoutPass: a.op, WithoutN: a.on,
 			ContextTokens: ctxTokens[art],
 		}
+		s.AmbiguousPairs = paired[art].Ambiguous
 		if a.wn > 0 && a.on > 0 {
 			with := float64(a.wp) / float64(a.wn)
 			without := float64(a.op) / float64(a.on)
