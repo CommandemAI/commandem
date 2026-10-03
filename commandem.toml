@@ -11205,4 +11205,24 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 3: source review caught an invented destination show argument; real-binary tests then caught an invented plural comments verb, corrected to comment destination PROJECT and comment thread PROJECT before landing. Procedures now give prerequisites, steps, expected result and recovery, distinguishing native resume from reviewed handoff and local comments from external delivery. Deliberately expanded freshness coverage to 15 reviewed contracts, including CLI routing, Saved Views and notification controls. Verified 19 isolated CLI cases (local account creation and durable Mission comment write/read; sign-in/dependency help only), 22 browser captures including six guide-fragment desktop/narrow cases, full Go/e2e, 5 link/7 freshness fixtures and local site build. Inspected actual pixels. Task 5 remains open: DOM focusability/agent inspection are not human task finding or screen-reader certification. No install, deployment, live provider auth/generation or experimental-root change."
     at = "2026-10-03T19:21:17Z"
+
+[[mission]]
+  id = "m-3a351b78"
+  design = "docs/design-release-export-hardening.md"
+  title = "Release export hardening: scan immutable artifacts and fail closed"
+  status = "now"
+  note = "Owner requested OSS release quality. Source inspection: release-public scans mutable files but exports HEAD, uses shared /tmp files, prints findings and conflates scan errors with clean results. Pin and scan the exact export, content-free fail-closed diagnostics and private no-clobber staging; no publish/visibility/tag/install authorization."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-bc7d449f"
+    title = "Freeze and scan exact clean exports with content-free fail-closed diagnostics"
+
+  [[mission.task]]
+    id = "t-54f5bf6d"
+    title = "Prove safe/red controls, Git failures, substitutions, concurrency and no-clobber staging"
+
+  [[mission.task]]
+    id = "t-c0c820b9"
+    title = "Run local gates, record release limitations and land without install or publication"
 # <<< commandem roadmap <<<
