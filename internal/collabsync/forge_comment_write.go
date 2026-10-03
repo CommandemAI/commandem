@@ -141,6 +141,10 @@ func PrepareForgeCommentWrite(request ForgeCommentWriteRequest) (ForgeCommentWri
 }
 
 func ApplyForgeCommentWrite(ctx context.Context, store *OperationsStore, plan ForgeCommentWritePlan, approvedDigest string) (ForgeCommentWriteResult, error) {
+	return applyForgeCommentWrite(ctx, store, plan, approvedDigest, nil)
+}
+
+func applyForgeCommentWrite(ctx context.Context, store *OperationsStore, plan ForgeCommentWritePlan, approvedDigest string, runner GHRunner) (ForgeCommentWriteResult, error) {
 	if store == nil {
 		return ForgeCommentWriteResult{}, errors.New("collaboration operations store is required")
 	}
@@ -169,7 +173,7 @@ func ApplyForgeCommentWrite(ctx context.Context, store *OperationsStore, plan Fo
 		return ForgeCommentWriteResult{}, err
 	}
 
-	adapter, err := NewGitHubForgeCommentAdapter(plan.Request.Forge, nil, plan.Request.StateDir)
+	adapter, err := NewGitHubForgeCommentAdapter(plan.Request.Forge, runner, plan.Request.StateDir)
 	if err != nil {
 		return ForgeCommentWriteResult{}, err
 	}
@@ -191,7 +195,7 @@ func ApplyForgeCommentWrite(ctx context.Context, store *OperationsStore, plan Fo
 		}
 	}
 	if queued.State != DeliveryDone {
-		if _, found, pushErr := store.RunNextCapabilityPush(ctx, CollaborationCapability, adapter, RetryPolicy{}); pushErr != nil {
+		if _, found, pushErr := store.RunCapabilityPush(ctx, CollaborationCapability, queued.ID, adapter, RetryPolicy{}); pushErr != nil {
 			return ForgeCommentWriteResult{}, fmt.Errorf("deliver forge comment write (operation %s; inspect sync collaboration for durable failure state): %w", queued.ID, pushErr)
 		} else if !found {
 			return ForgeCommentWriteResult{}, fmt.Errorf("forge comment operation %s was queued but no due operation was claimable", queued.ID)

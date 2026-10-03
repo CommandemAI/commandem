@@ -584,19 +584,33 @@ func (s *OperationsStore) ConsumeCapabilityReview(capability, reviewID, approved
 }
 
 func (s *OperationsStore) ClaimCapabilityDue(capability string, policy RetryPolicy) (CapabilityOperation, bool, error) {
+	return s.claimCapabilityDue(capability, "", policy)
+}
+
+// ClaimCapabilityOperation claims only the reviewed operation requested by a
+// product Apply action. It never falls back to another due operation, nor
+// expires leases belonging to other operations in the shared capability queue.
+func (s *OperationsStore) ClaimCapabilityOperation(capability, operationID string, policy RetryPolicy) (CapabilityOperation, bool, error) {
+	if !validCapabilityName(capability) || strings.TrimSpace(operationID) == "" {
+		return CapabilityOperation{}, false, errors.New("capability and operation id are required")
+	}
+	return s.claimCapabilityDue(capability, operationID, policy)
+}
+
+func (s *OperationsStore) claimCapabilityDue(capability, operationID string, policy RetryPolicy) (CapabilityOperation, bool, error) {
 	policy = policy.normalized()
 	var claimed CapabilityOperation
 	found := false
 	err := s.update(func(state *OperationsState, now time.Time) error {
 		for i := range state.CapabilityOutbox {
 			op := &state.CapabilityOutbox[i]
-			if op.Capability == capability && op.State == DeliveryExecuting && !op.LeaseExpiresAt.After(now) {
+			if op.Capability == capability && (operationID == "" || op.ID == operationID) && op.State == DeliveryExecuting && !op.LeaseExpiresAt.After(now) {
 				op.State, op.LeaseID, op.LeaseExpiresAt, op.NextAttemptAt, op.LastFailureCode, op.UpdatedAt = DeliveryRetry, "", time.Time{}, now, "lease_expired", now
 			}
 		}
 		for i := range state.CapabilityOutbox {
 			op := &state.CapabilityOutbox[i]
-			if op.Capability != capability || op.State != DeliveryQueued && op.State != DeliveryRetry || op.NextAttemptAt.After(now) {
+			if op.Capability != capability || operationID != "" && op.ID != operationID || op.State != DeliveryQueued && op.State != DeliveryRetry || op.NextAttemptAt.After(now) {
 				continue
 			}
 			checkpoint := checkpointFor(*state, capabilityCheckpointID(capability, op.BindingID))
@@ -687,6 +701,17 @@ func (s *OperationsStore) FailCapabilityPush(operationID, leaseID string, failur
 
 func (s *OperationsStore) RunNextCapabilityPush(ctx context.Context, capability string, adapter CapabilityOperationsAdapter, policy RetryPolicy) (CapabilityOperation, bool, error) {
 	op, found, err := s.ClaimCapabilityDue(capability, policy)
+	return s.runClaimedCapabilityPush(ctx, capability, op, found, err, adapter, policy)
+}
+
+// RunCapabilityPush delivers only operationID. A not-yet-due retry, active
+// lease, or missing operation returns found=false without invoking an adapter.
+func (s *OperationsStore) RunCapabilityPush(ctx context.Context, capability, operationID string, adapter CapabilityOperationsAdapter, policy RetryPolicy) (CapabilityOperation, bool, error) {
+	op, found, err := s.ClaimCapabilityOperation(capability, operationID, policy)
+	return s.runClaimedCapabilityPush(ctx, capability, op, found, err, adapter, policy)
+}
+
+func (s *OperationsStore) runClaimedCapabilityPush(ctx context.Context, capability string, op CapabilityOperation, found bool, err error, adapter CapabilityOperationsAdapter, policy RetryPolicy) (CapabilityOperation, bool, error) {
 	if err != nil || !found {
 		return op, found, err
 	}
