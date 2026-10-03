@@ -4,9 +4,9 @@ mission_id: m-8b34bb13
 
 # Provider parity: one history, intelligence, privacy, and continuity layer
 
-Status: executable design; Slice 1, the bounded History portion of Slice 2,
-provider-neutral Trace/Replay, Stats/tokens/cost, and provider-neutral
-Memory/prompt suggestions are implemented.
+Status: implementation complete subject to the final 2026-10-03 release gate.
+The provider-neutral contract includes explicit degraded/unavailable behavior;
+completion does not mean every provider supports every Claude-native action.
 
 ## Causal chain
 
@@ -243,9 +243,14 @@ guards remain as defense in depth, so a stale view cannot submit an unsupported
 payload.
 
 This slice proves explicit hello negotiation and pre-action composer behavior.
-Task 6 remains open for edit/rewind presentation and any provider adapter that
-later gains a verified native rich-action implementation; no unsupported
-adapter is promoted by UI similarity.
+The document action now says Edit (resend) when branching is unavailable.
+The 2026-10-03 completion audit found its click banner and ephemeral send guard
+still contradicted that label. One shared edit decision now governs document
+copy, mouse selection, keyboard recall and send. Unsupported or ephemeral
+conversations resend without changing earlier history or creating a retained
+branch; capable standard conversations retain exact rewind behavior. Future
+native-action adapter additions are not prerequisites for this negotiated-
+capability task: unavailable actions already have an explicit alternative.
 
 ### Profile-scoped usage slice
 
@@ -356,6 +361,32 @@ provider process.
    second restart path.
 3. Run the multi-account release gate, including negative privacy and
 continuity cases.
+
+## Completion audit, 2026-10-03
+
+Task 8's queued and interactive ownership paths are implemented in the landed
+runner, resume-per-turn session recording and provider-aware nudge. Archive
+ownership is checked against provider, Profile, project and native session.
+Stalled rows preserve that identity through desktop adoption. Stateless API
+providers restart explicitly; unreadable archives are not silently resumed;
+archive-less native providers remain adopt-only with unverified evidence.
+Non-Claude turn-state and tool-work classification remain unknown, not an
+invented Claude-shaped inference.
+
+The audited baseline had fallen behind these slices: it still described
+non-Claude Trace as Claude-only and continuity as missing queued ownership.
+A regression test convicted the stale claims. It now points to the actual
+Trace/Replay and ownership tests, retains fidelity limits and refuses named
+local Profiles for surfaces without a local named-archive namespace.
+
+The unrelated Notes/Comments migration, conflict UI and mobile certification
+sentence copied into the 2026-09-29 Task 8 roadmap comment is not a provider-
+continuity acceptance criterion. Those requirements remain on 608/609 and
+are not claimed complete here. This correction preserves the old comment.
+
+Verification is recorded on the Mission only after local gates pass. No live
+provider turns, installed CLI replacement or research-run changes are needed
+to prove the deterministic capability and exact-owner contracts.
 
 ### Fleet usage evidence audit
 

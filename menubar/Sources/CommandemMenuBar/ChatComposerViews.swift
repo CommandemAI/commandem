@@ -865,9 +865,11 @@ extension ChatPaneView {
             if entering { historyStash = draft }  // protect the in-progress draft (Esc restores)
             historyIndex = i
             draft = users[i].text
-            rewindBeforeIndex = userIndex(of: users[i]) // nil for an unresolved historical turn
+            rewindBeforeIndex = canEditWithRewind ? userIndex(of: users[i]) : nil
             if entering {
-                model.flash("History (↑/↓ to cycle, Esc to cancel; edit + send to rewind)")
+                model.flash(canEditWithRewind
+                    ? "History (↑/↓ to cycle, Esc to cancel; edit + send to rewind)"
+                    : "History (↑/↓ to cycle, Esc to cancel; edit + send as a new message)")
             }
         }
     }
@@ -883,7 +885,7 @@ extension ChatPaneView {
         case .show(let i):
             historyIndex = i
             draft = users[i].text
-            rewindBeforeIndex = userIndex(of: users[i])
+            rewindBeforeIndex = canEditWithRewind ? userIndex(of: users[i]) : nil
         }
     }
 

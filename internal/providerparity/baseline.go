@@ -13,7 +13,7 @@ func claim(surface Surface, provider string, d, n Support) Claim {
 	return Claim{Surface: surface, Provider: provider, Default: d, Named: n}
 }
 
-// Baseline is the audited 2026-09-27 shipped state. It is intentionally
+// Baseline is the audited 2026-10-03 shipped state. It is intentionally
 // conservative: future Missions promote claims only with adapter evidence.
 func Baseline() Contract {
 	var claims []Claim
@@ -41,19 +41,16 @@ func Baseline() Contract {
 		claims = append(claims, claim(HistoryResume, provider, d, n))
 	}
 
-	// Older intelligence and rich-action surfaces are recorded exactly as
-	// shipped. Mission 607 promotes these rows as adapters replace direct
-	// Claude transcript consumers.
-	for _, surface := range []Surface{Trace} {
-		for _, provider := range Providers {
-			if provider == "claude" {
-				d, n := same(Supported, "The shipped implementation reads Claude transcripts with Profile ownership.", "cmd/commandem")
-				claims = append(claims, claim(surface, provider, d, n))
-			} else {
-				d, n := same(Unavailable, "The shipped implementation still consumes the Claude transcript schema.", "")
-				claims = append(claims, claim(surface, provider, d, n))
-			}
+	for _, provider := range Providers {
+		detail := "Provider/Profile-owned message trace is observed; tool and result detail are unavailable."
+		if provider == "claude" {
+			detail = "Profile-owned messages and tools are observed; result detail is degraded and missing results are explicit."
 		}
+		d, n := same(Degraded, detail, "cmd/commandem/trace_provider_test.go")
+		if provider == "local" {
+			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
+		}
+		claims = append(claims, claim(Trace, provider, d, n))
 	}
 	for _, provider := range Providers {
 		d, n := same(Supported, "Stats, tokens, and cost preserve provider/Profile ownership and reported, estimated, unknown, and unavailable evidence.", "cmd/commandem/provider_accounting_test.go")
@@ -72,7 +69,10 @@ func Baseline() Contract {
 		claims = append(claims, claim(Memory, provider, d, n))
 	}
 	for _, provider := range Providers {
-		d, n := same(Degraded, "Run receipts are provider-aware, but Replay is not a complete provider transcript trace.", "cmd/commandem/replay_test.go")
+		d, n := same(Degraded, "Replay joins exact provider/Profile archives with separate message/tool/result fidelity and explicit missing-archive gaps.", "cmd/commandem/replay_provider_trace_test.go")
+		if provider == "local" {
+			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
+		}
 		claims = append(claims, claim(Replay, provider, d, n))
 	}
 	for _, surface := range []Surface{Images, Compact, ForkRewind, QuickAnswer} {
@@ -103,12 +103,15 @@ func Baseline() Contract {
 	}
 	for _, provider := range Providers {
 		level := Degraded
-		detail := "Native interactive resume exists, but queued resume-in-place and owned-session recovery are not at parity."
-		evidence := "docs/design-603-quota-context-relay.md"
+		detail := "Queued resume-in-place and owned-session continuation verify provider/Profile/project identity; turn-state and work classification remain unknown."
+		evidence := "cmd/commandem/runner_receipt_test.go; cmd/commandem/nudge_agent_ownership_test.go"
 		if provider == "claude" {
 			level, detail, evidence = Supported, "Queued and interactive continuity paths are implemented.", "internal/agents/continuity.go"
 		}
 		d, n := same(level, detail, evidence)
+		if provider == "local" {
+			n = support(Unavailable, "Local chat storage has no named-Profile archive namespace.", "")
+		}
 		claims = append(claims, claim(Continuity, provider, d, n))
 	}
 	for _, provider := range Providers {
