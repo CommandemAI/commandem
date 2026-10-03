@@ -185,6 +185,22 @@ enum LiveSnapshot {
     }
     static var enabled: Bool { dir != nil }
 
+    // Fixture-only assembled Saved Views verification. SOAK is required so
+    // CommandemChat.start's existing central guard suppresses every provider.
+    static var savedViewsOnly: Bool {
+        enabled && LiveSoak.enabled
+            && ProcessInfo.processInfo.environment["COMMANDEM_SAVED_VIEWS_ONLY"] == "1"
+            && ProcessInfo.processInfo.environment["COMMANDEM_SUPPORT_DIR"] != nil
+    }
+
+    @MainActor static func savedViewFixture() -> ProjectSavedView {
+        ProjectSavedView(name: "Build + review", primary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
+            chat: .init(agent: "codex", account: "default", model: "gpt-6.1-sol", effort: "high", mode: "plan")),
+            secondary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
+                chat: .init(agent: "claude", account: "default", model: "opus", effort: "high", mode: "default")),
+            vertical: false, fraction: 0.55, followsSelection: true)
+    }
+
     private static var hasRun = false
 
     private static func log(_ s: String) {
@@ -324,6 +340,46 @@ enum LiveSnapshot {
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            if savedViewsOnly {
+                await settle(2)
+                model.pendingWindowCommand = "savedViewsFixture"
+                await settle(2)
+                capture("saved-views-01-two-agents")
+                model.pendingWindowCommand = "savedViews"
+                await settle(1)
+                capture("saved-views-02-menu")
+                guard let popover = NSApp.windows.first(where: {
+                    $0.isVisible && String(describing: type(of: $0)).contains("Popover")
+                }) else { log("Saved Views popover did not open"); exit(1) }
+                do {
+                    _ = try WindowSelfCapture.captureViewHierarchy(window: popover, to:
+                        URL(fileURLWithPath: dir!).appendingPathComponent("saved-views-panel.png"))
+                } catch {
+                    log("Popover opened; composited pixels are unavailable: \(error). Rendering the same panel off-screen instead.")
+                }
+                Snapshot.renderSavedViewPanel(savedViewFixture(), into: dir!)
+                model.pendingWindowCommand = "savedViewsFixtureLeave"
+                await settle(1)
+                model.pendingWindowCommand = "savedViewsFixtureReopen"
+                await settle(2)
+                model.pendingWindowCommand = "savedViewsFixtureVerify"
+                await settle(1)
+                capture("saved-views-03-default-restored")
+                let path = URL(fileURLWithPath: dir!).appendingPathComponent("saved-view-restored.json")
+                do {
+                    let actual = try JSONDecoder().decode(ProjectSavedView.self, from: Data(contentsOf: path))
+                    let expected = savedViewFixture()
+                    guard actual.primary == expected.primary, actual.secondary == expected.secondary,
+                          actual.secondaryFile == expected.secondaryFile, actual.vertical == expected.vertical,
+                          abs(actual.fraction - expected.fraction) < 0.001,
+                          actual.followsSelection == expected.followsSelection else {
+                        log("Saved View default did not restore the complete configuration")
+                        exit(1)
+                    }
+                    log("Saved View default restored both agents/models, tabs and split after project re-entry")
+                    exit(0)
+                } catch { log("Saved View verification failed: \(error)"); exit(1) }
+            }
             let originalSidebarDensity = UserDefaults.standard.bool(forKey: "commandem.sidebarCollapsed")
 
             await settle(2.6) // window up + first stream snapshot loaded
