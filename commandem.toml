@@ -2066,6 +2066,10 @@ unit_kind = "task"
     text = "Checkpoint-aware standalone preparation frozen in docs/benchmark-v2-checkpoint-preparation.json: clean source 0027f902945d9062796ca18a14b9b4e72508eeb1, go1.27.1 darwin/arm64, vcs.modified=false, binary SHA-256 cd59afda2ee891089d80ce0d0904963d37a645b1ec94c51d50297f66c4a19cac. Its offline plan is identical to the original preparation: 11 tasks, 110 outcomes, at most 130 Query attempts, digest cf1840a190f06be803713c28ced7594741e730515a8d24521beb769237e5aee4, availability_checked=false. Original manifest preserved. This closes only the refreshed source/build portion of Task 3: exact real model/weights/settings and capacity coordination remain unbound, ready_to_execute=false, no real generation or shared install."
     at = "2026-10-03T04:03:51Z"
 
+  [[mission.comment]]
+    text = "Owner authorized the five-trial local pilot. Pre-outcome binding selects installed Mistral 7B Instruct Q8_0 on Ollama 0.34.4, preserves frozen 11-task/110-outcome/130-call allocation, and pins native generation options with paired deterministic seed schedule. Study-only authenticated loopback adapter retains native intent/responses and refuses identity drift, competing loaded models and extra calls; nine synthetic tests pass. Claude confirmed no competing local generation and holds CPU-heavy re-scoring until completion; unrelated host load makes timing noisy. Clean standalone source/build and isolated evidence root are being frozen before execution; no live outcomes yet, no shared install or account quota. See docs/benchmark-v2-calibration-pilot.md."
+    at = "2026-10-03T17:39:35Z"
+
 [[mission]]
   id = "m-bb59e170"
   title = "B3 Retrieval quality benchmark (docs/benchmark-roadmap.md): recall/--seed is the ONE artifact measured to help (+100pt, p=0.031, both models) and the retrieval feeding it is untested. Labelled (query, relevant-lesson) pairs from real memory; precision@k / MRR / nDCG for term-overlap vs embeddings vs the apple on-device embedder; regression gate so ranker changes cannot silently degrade it. Highest value after B1 -- it improves a PROVEN winner instead of a hoped-for one."

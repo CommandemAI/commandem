@@ -203,3 +203,49 @@ probe. Discovery did not load a model, generate text or change configuration;
 it is not an execution-readiness or model-quality claim. The current local
 adapter requests `max_tokens` but does not explicitly pin sampling or thinking
 settings. No real generation has been requested by this preparation protocol.
+
+## Owner-authorized launch binding (2026-10-03, before outcomes)
+
+The owner explicitly requested the calibration pilot. The study-only adapter
+`scripts/capstone/calibration_pilot.py` binds installed
+`mistral:7b-instruct-v0.3-q8_0` (7.2B Q8_0), manifest digest
+`7aae4c4eed1138ce92b028bcd348f9fee635025f6ee2a41792c0fb4b3db55b54`,
+to local Ollama 0.34.4. It does not create or alter model tags, update shared
+preferences, install a binary, or route to a hosted provider. The launch still
+requires a freshly frozen clean standalone binary and matching offline plan.
+
+Generation requests use the native `/api/chat` endpoint, preserving the one
+user message produced by the reviewed harness. Fixed options are temperature
+0.7, top_p 0.9, top_k 40, min_p 0, repeat_penalty 1.1, num_ctx 8192,
+num_predict 800 and num_thread 4. Seeds are `20261003 + 3 * pair_index +
+turn_index`, with zero-based indices and the same seed for both arms of a
+task/trial/turn. Distinct trials use distinct seeds. This is a reproducibility
+choice, not proof of independent outcomes or cross-hardware determinism.
+The inherited model template and stop parameters are bound in private evidence.
+Mistral is the explicitly chosen non-thinking seat, not an inferred best model.
+
+The authenticated loopback adapter runs one request at a time, has no retries,
+refuses manifest/version drift and competing loaded models, and retains each
+native request intent and response before returning it to the CLI. Responses
+must be complete, name the selected model, report at most 800 generated tokens,
+and contain neither tool calls nor separate thinking content. It cannot prove
+exclusive server ownership or promptly cancel an in-flight Ollama generation.
+CPU threads are capped; Metal/GPU utilization is not. Keep-alive is two minutes,
+without an explicit unload that could interfere with another user of the model.
+The whole invocation has a 45-minute wall-clock limit and no automatic resume.
+
+Capacity coordination: Claude's operator reply confirms no competing local
+generation and agrees to hold its heavy Docker re-score until this pilot ends.
+The host is nevertheless busy (reported load around 10-12 on 16 cores, with
+unrelated containers), so timings are not a controlled performance benchmark.
+The adapter checks that no model is loaded immediately before execution.
+
+Nine synthetic tests cover the real preparation-plan schema, paired seed
+allocation, option/prompt preservation, request/response refusal, identity
+drift, retained evidence and HTTP authentication/call budget. An initial draft
+assumed a nonexistent top-level `definition_digest`; inspection convicted the
+mistake before generation, and the test now uses the actual frozen preparation
+fixture's `task_definitions_digest`. Preparation remains distinct from results.
+The native contract and option meanings were checked against
+[Ollama chat](https://docs.ollama.com/api/chat) and
+[parameter documentation](https://docs.ollama.com/modelfile).
