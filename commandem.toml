@@ -10572,6 +10572,14 @@ unit_kind = "task"
     text = "Advance: account-specific read-only Campaign destination discovery now has --github-login, reusing the shared stored-account resolver and verified pinned credential without gh auth switching. Authentication source distinguishes selected stored account from legacy current-account reads; explicit missing/mismatched login never falls back. The facade allows only known read queries and keeps all write capabilities unknown. Focused CLI and real-binary e2e prove ambient tokens cannot retarget reads, wrong identity stops before private repository queries, and no operations file is created. Full Go/e2e, race, vet and build pass; installation deferred for the running experiment. Live write certification/concurrency policy and adapter activation remain open."
     at = "2026-10-03T00:50:31Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 offline continuation: inspect and adversarially test Campaign destination discovery. Suspected mechanism: decodeProjects mutates support and appends rows before validating the whole response, so malformed trailing data may still yield selectable Project destinations. Reproduce before changing; no GitHub/account/network write and no installed CLI replacement."
+    at = "2026-10-03T06:55:23Z"
+
+  [[mission.comment]]
+    text = "2026-10-03 atomic Campaign discovery slice. Three regression tests reproduced malformed trailing Project rows leaking selectable destinations, GraphQL errors with partial data being accepted as supported, and partial Milestone rows retained after decode failure. Change: validate whole pages before publishing; require selected metadata/pagination, reject GraphQL errors/null/duplicates/oversized pages, preserve independently valid Milestone fallback, and canonicalize identity order for stable mapping digests. Fixed-code focused tests and actual-CLI fake-gh test pass without provider mutations or operations-state creation; fixed reason codes exclude provider error bodies. Full final go test ./... including e2e, githubadapter race, full vet and native/Linux builds passed. Write permissions/runner activation, field conflict UI and live private-repo certification remain open. Installed CLI/helper/app unchanged to protect experiment."
+    at = "2026-10-03T07:02:39Z"
+
 [[mission]]
   id = "m-afb52f79"
   design = "docs/design-616-planning-sync-connections.md"

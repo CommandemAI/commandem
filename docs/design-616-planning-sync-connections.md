@@ -541,6 +541,39 @@ configuration mapping or Enterprise-host support is claimed. Successful reads
 still leave every write capability unknown. This does not enable the concrete
 mutation runner, retire the bespoke bridge or prove a live private write.
 
+#### Atomic Campaign destination evidence (Mission 617 partial, 2026-10-03)
+
+Trigger: continue GitHub planning using offline fixtures while the frozen Codex
+experiment is running. Evidence: three new regression tests fail on the prior
+source. A valid Project followed by an invalid row still becomes a selectable
+Campaign destination; a GraphQL `errors` response with partial data becomes
+fully readable; a malformed Milestone page retains earlier rows. Mechanism:
+decoders publish capabilities and append rows before complete validation, and
+missing booleans/pagination evidence silently become false defaults.
+
+Change: validate each entire selected response before publishing any of its
+rows or capability evidence. Refuse GraphQL errors, absent/null selected
+privacy/Issues/Projects/pagination fields, missing Project owner/public data,
+duplicate identities and pages exceeding the requested 100-row bound. Reject
+null or invalid Milestone pages atomically. Verified Milestone reads remain
+available when Projects are unavailable; they never imply Projects support.
+Canonical identity ordering makes equivalent response ordering byte-stable
+for the discovery digest and existing mapping review.
+
+GitHub documents that GraphQL can produce partial results with errors under
+resource limits ([official limits](https://docs.github.com/en/graphql/overview/rate-limits-and-query-limits-for-the-graphql-api), checked 2026-10-03).
+The report exposes only fixed reason codes, not provider error bodies. Tests
+cover malformed trailing rows, duplicates, nulls/missing evidence, GraphQL
+errors, reorder-invariant digests and mapping validation. A real-binary fake-gh
+fixture verifies safe Campaign destinations and independent Milestone fallback
+with no provider mutation or operations-state creation.
+
+This fixes discovery evidence, not live write permission: create/update/delete
+remain unknown, the mutation runner remains disabled and the bespoke bridge
+remains in place. Field-level conflicts, Campaign binding controls and live
+private-repository certification remain open. No experiment/account state or
+installed CLI/helper is changed.
+
 Evidence: focused command tests plus the real-binary e2e fixture select the
 stored account despite ambient tokens, report its truthful authentication source
 and unchanged unknown-write posture, and reject a mismatched credential before
