@@ -351,12 +351,25 @@ enum Snapshot {
         }
     }
 
+    static func renderSavedViewPanel(_ saved: ProjectSavedView, into dir: String) {
+        shot("00i-project-saved-views", into: dir, size: CGSize(width: 540, height: 310)) {
+            ProjectSavedViewsPanel(project: saved.primary.project, views: [saved], defaultID: saved.id,
+                storageError: nil, onSave: {}, onOpen: { _ in }, onDefault: { _ in }, onDelete: { _ in })
+        }
+    }
+
     static func renderAll(into dir: String) {
         // Tray-icon sanity: render every mascot expression at the real menu-bar
         // point size on a bar-like strip, so a size/zoom change is eyeballable.
         renderTrayStrip(into: dir)
         renderTrayLayers(into: dir)
         let m = fixtureModel()
+        let saved = ProjectSavedView(name: "Build + review", primary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
+            chat: .init(agent: "codex", account: "work", model: "gpt-6.1-sol", effort: "high", mode: "plan")),
+            secondary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
+                chat: .init(agent: "claude", account: "default", model: "opus", effort: "high", mode: "default")),
+            vertical: false, fraction: 0.55, followsSelection: true)
+        renderSavedViewPanel(saved, into: dir)
         let attn = m.attentionProjects.first
             ?? m.projects.first ?? CommandemProject(
                 name: "Demo", workingDir: "/tmp/demo", isPeriodic: true,
