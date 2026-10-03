@@ -10397,6 +10397,10 @@ unit_kind = "task"
     text = "Task 2 editor-integrity slice verified: regression tests reproduced ignored artifact/index fields, CRLF header loss and present-file identity/header/directory rewrites becoming deletion evidence. Strict owned JSON decoding refuses unknown metadata without echo; LF/CRLF framing preserves exact body bytes; indexed-path identity checks refuse false tombstones and retain original files/index/cursor. Actual CLI negative cases preserve edited files and durable failed operations; known-good CRLF reviewed edit succeeds. The first full gate exposed an ID-sorted outbox assertion mistake, corrected to exact preview-digest lookup. Final full Go/e2e (38.250s), collabsync race, vet and native/Linux builds pass. Evidence docs/design-610-markdown-editor-integrity.md. Broader Task 2/editor/application certification and other adapters stay open; no install, model turn, Docker or study change."
     at = "2026-10-03T20:27:03Z"
 
+  [[mission.comment]]
+    text = "Git prerequisite slice: exact canonical checkout/branch/namespace inspection is read-only and content-free; auth remains unknown and sync unsupported, not a completed Git adapter. Real fixtures convict hidden dirty index flags, ignored tracked children and executable filters; linked/separate/submodule metadata distinguished. Live oversized subprocess caught a promoted bytes.Buffer.ReadFrom guard bypass; corrected and retained as a negative result. 20 focused tests/subcases, full collabsync race and vet passed. Full integrated parent gate pending; no provider calls, installs or study changes."
+    at = "2026-10-03T20:47:21Z"
+
 [[mission]]
   id = "m-1c5df524"
   design = "docs/design-608-notes-comments-adapter-platform.md"
