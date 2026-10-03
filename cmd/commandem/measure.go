@@ -65,6 +65,7 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	taskIDs, _ := cmd.Flags().GetStringSlice("task")
 	maxCalls, _ := cmd.Flags().GetInt("max-calls")
 	offlinePlan, _ := cmd.Flags().GetBool("offline-plan")
+	privacyPreflight, _ := cmd.Flags().GetBool("privacy-preflight")
 	if len(args) > 1 {
 		fmt.Fprintln(os.Stderr, "commandem: measure accepts at most one battery subject")
 		return 2
@@ -83,6 +84,14 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 	}
 	if offlinePlan && (execute || history || costs || yes || md || cmd.Flags().Changed("post") || skillRef != "") {
 		fmt.Fprintln(os.Stderr, "commandem: --offline-plan is preparation only; no execute, history, costs, skill, post, yes, or md")
+		return 2
+	}
+	if privacyPreflight && (offlinePlan || execute || history || costs || yes || md || cmd.Flags().Changed("post") || skillRef != "") {
+		fmt.Fprintln(os.Stderr, "commandem: --privacy-preflight is a read-only static preview; no execute, history, costs, skill, post, yes, md, or offline-plan")
+		return 2
+	}
+	if privacyPreflight && model != "local" {
+		fmt.Fprintln(os.Stderr, "commandem: --privacy-preflight currently requires explicit --model local")
 		return 2
 	}
 	if (history || costs) && (cmd.Flags().Changed("task") || cmd.Flags().Changed("max-calls")) {
@@ -149,6 +158,9 @@ func cmdMeasure(cmd *cobra.Command, args []string) int {
 		return 2
 	}
 
+	if privacyPreflight {
+		return measurePrivacyPreflight(tasks, jsonOut)
+	}
 	if !execute {
 		return measurePlan(tasks, trials, model, jsonOut, offlinePlan, maxTokens, maxCalls)
 	}
