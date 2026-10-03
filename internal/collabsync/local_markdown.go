@@ -32,7 +32,8 @@ const (
 // frontmatter. The private sidecar retains only delivery identities, digests,
 // cursors, and tombstone metadata; it never duplicates a Markdown body.
 type LocalMarkdownAdapter struct {
-	root string
+	root      string
+	vaultRoot string // optional explicit file-compatibility scope, not a provider
 }
 
 func NewLocalMarkdownAdapter(root string) (*LocalMarkdownAdapter, error) {
@@ -371,6 +372,12 @@ func (a *LocalMarkdownAdapter) validateRequestBinding(binding CapabilityBinding,
 }
 
 func (a *LocalMarkdownAdapter) ensureRoot() error {
+	if a.vaultRoot != "" {
+		inspection, err := InspectObsidianVault(a.vaultRoot)
+		if err != nil || inspection.ManagedDirectory != a.root {
+			return errors.New("Obsidian vault scope is no longer valid")
+		}
+	}
 	if err := os.MkdirAll(a.root, 0o700); err != nil {
 		return fmt.Errorf("create Local Markdown root: %w", err)
 	}

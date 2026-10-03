@@ -1009,6 +1009,41 @@ Fixture tests and a dedicated retry/conflict snapshot are the verification
 gate. Live recovery, conflict resolution and physical-device evidence remain
 open; neither Mission 609 nor the adapter catalog is declared complete.
 
+### Obsidian vault file compatibility (Mission 610 partial, 2026-10-03)
+
+Trigger: continue local-file adapters without consuming provider quota or
+changing the CLI serving the active experiment. Evidence: the reviewed Local
+Markdown reference already preserves stable frontmatter identity, exact body
+bytes, attachment references, renames, replay and explicit conflicts. Obsidian
+documents a vault as a filesystem folder of Markdown notes with a `.obsidian`
+configuration folder ([official storage documentation](https://help.obsidian.md/Files+and+folders/How+Obsidian+stores+data), checked 2026-10-03).
+
+Change: `sync collaboration --inspect-obsidian-vault PATH` validates an existing
+real vault/config directory and returns a no-write inspection. The existing
+Local Markdown request accepts optional `obsidian_vault`; preview resolves the
+canonical `VAULT/Commandem` destination and rejects a conflicting `directory`.
+Apply recomputes the exact review and revalidates the vault before creating
+state or files. The adapter writes only managed `Commandem/notes` and
+`Commandem/comments`; it never reads settings/plugin state or imports ordinary
+vault notes. Credentials, outbox, privacy review, digests, idempotency, typed
+pull and conflict handling stay in the existing shared transport.
+
+Verification gates: no-write inspection/preview, rejected digest, missing
+settings before apply, symlink/retarget refusal, real reviewed write/replay,
+typed pull, rename identity, direct file edits, exact Unicode/body preservation,
+and unchanged unrelated notes/settings. A hermetic real-CLI test exercises the
+new inspection flag and stdin preview/apply, not a mocked command handler.
+
+Limits: this is local Markdown file compatibility, not certified Obsidian app,
+plugin, Properties, or Obsidian Sync integration. Keep managed frontmatter
+intact; Properties rewrites are not validated. Attachments remain references;
+attachment file copying, vault-wide import and wiki-link rewriting are not
+claimed. A vault may be cloud-synced independently of Commandem, so no local
+filesystem action can prove a vault has no external replication. Namespace
+symlinks are refused; the existing filesystem adapter remains best-effort
+against a hostile concurrent path replacement, not a kernel security boundary.
+Generic Git, WebDAV/Nextcloud, CloudKit and peer adapters remain open.
+
 ### Exact reviewed-operation delivery (Missions 608/609, 2026-10-02)
 
 Trigger: resume the near-complete collaboration Missions after a quota reset,

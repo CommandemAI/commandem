@@ -10201,11 +10201,15 @@ unit_kind = "task"
     text = "2026-10-03 Sync Activity slice: content-free operation/conflict identities now survive decoding and appear in a bounded desktop inspector, with failed/retrying work first, exact retry deadline, revision branches and explicit no-resolution disclosure. Nine focused tests pass; retry/conflict pixels inspected unclipped. Initial negative tests failed because XCTUnwrap recorded expected decode exceptions; evaluate decoding before unwrapping, then all pass. Full required Swift commit gate follows. No external writes, outbox edits, install or experiment changes."
     at = "2026-10-03T06:40:43Z"
 
+  [[mission.comment]]
+    text = "Sync Activity landed 503c3ee8; required full Swift gate and collabsync race tests passed. Nine focused tests passed and retry/conflict snapshot inspected. Read-only evidence only: durable conflict resolution and live certification remain open; no CLI/app installation."
+    at = "2026-10-03T06:46:58Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
   title = "Ship local, file, Git, and peer Notes & Comments adapters"
-  status = "later"
+  status = "now"
   note = "Deliver the sovereign/offline wave: Local Markdown folders, Obsidian vaults, generic Git repositories, WebDAV, Nextcloud, iCloud/CloudKit, and Commandem peer/Tailscale synchronization. These are first-class adapters, not special-case export buttons, and each must state which note/comment/revision features it actually preserves."
   campaign = "Make Notes & Comments collaborative everywhere"
   issue = 0
@@ -10233,6 +10237,14 @@ unit_kind = "task"
 
   [[mission.task]]
     title = "Pass conformance and opt-in live round trips for every adapter across two writers, offline edits, concurrent Note conflicts, comment reply ordering, attachments, private resources, and recovery after interruption."
+
+  [[mission.comment]]
+    text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
+    at = "2026-10-03T06:46:58Z"
+
+  [[mission.comment]]
+    text = "2026-10-03 Obsidian file-compatibility slice verified: shared Local Markdown preview/apply accepts an explicit vault, canonicalizes its dedicated Commandem namespace, rechecks existing real vault/config directories before mutation and refuses symlink/retarget/stale evidence. Existing review/privacy/outbox/idempotency/pull engine unchanged. Tests prove Unicode/body preservation, replay, rename/direct edits, unrelated notes/settings unchanged and wrong-digest zero writes; real-CLI e2e proves inspection plus stdin preview/apply and cross-mode refusal. Focused tests, full go test ./... including e2e, collabsync race and full vet passed. Obsidian application/Properties/Sync, attachment copying and other providers remain unclaimed. CLI/helpers installation deferred for the experiment."
+    at = "2026-10-03T06:53:51Z"
 
 [[mission]]
   id = "m-1c5df524"
