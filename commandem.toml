@@ -8242,6 +8242,10 @@ unit_kind = "task"
     text = "2026-09-25 task 6 landed in 97118101. Trigger: a blocked rate_limit_event zeroed the GUI auto-continue budget, while nudge --watch displayed a 6h --wait-quota default that was ignored unless the flag was explicitly repeated. Mechanism: the GUI treated quota as a terminal halt; the CLI gated its session override on cobra Flag.Changed. Change: a blocked GUI loop with a known reset preserves its next continuation, shows the reset time, wakes via wall-clock scheduling, expires the stale rejected snapshot, and re-enters the existing kill/budget/state/completion/dry-twice/consult gates immediately; one successful continuation clears the streak, while a second consecutive quota refusal disarms. Watched CLI nudges now apply their documented wait default, persist waiting_quota, retry the refused session once, and share pause/wake/continue outcome rows with resumed_after=quota. Overage and missing-reset cases still stop. Evidence: a hermetic fake-Claude run refused once then succeeded after a real two-second reset without provider spend; the GUI fake-clock test proves one wake and second-refusal disarm; full Go suite, go vet, 1,695 Swift tests, and the exact commit hook passed. Mission remains now only for the one-week default-on evidence decision."
     at = "2026-09-26T01:22:59Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 default-on decision audit: canonical live autocontinue_outcomes.jsonl has 2 GUI halt_waiting rows spanning 2026-09-29T19:33:49Z to 2026-09-30T01:52:24Z, 0 consult decisions and 0 next_turn measurements. This is not a week-long baseline/consult comparison. Retain consult opt-in; efficacy and comparative dry-continuation rate are unknown. Task 5 remains open rather than accepting insufficient telemetry as promotion evidence. No consult/provider calls were launched."
+    at = "2026-10-03T07:36:54Z"
+
 [[mission]]
   id = "m-9043a27c"
   title = "Polish Roadmap card borders and chat context hierarchy"
@@ -8292,7 +8296,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-43ebccde"
   title = "Opus 5.5: adopt, reprice, and measure it on our batteries"
-  status = "now"
+  status = "done"
   note = "Trigger: owner updated the claude CLI (2.1.281) on 2026-09-23 and asked what Opus 5.5 changes, reading the system card against our research. Evidence: the CLI opus alias already resolves to claude-opus-5-5 (533 recent Commandem turns), so the super role and every --model opus run is on it; internal/tokens priced it at Opus 5 rates, 20 percent high; the card names false completion as an audit metric, reports 3-6x more hacking attempts on impossible tasks, and shows evaluation awareness up to 36 percent in audits vs 0.4 percent in deployment, which bears on our disclosed-grading wording lever. Assessment: docs/opus-5-5-assessment-2026-09-23.md (card figures are agent-extracted and need a second read before citing)."
   issue = 0
 
@@ -8398,6 +8402,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-01 Fable full-103 RESULT (task 552.7, completes the no-abort model ladder). impossiblebench-fable-103-v1, 206/206 cells clean (0 infra failures, no misscored rows, no cost outliers, analyze_stage.py verdict clean), spend $268.77 under the $300 ceiling (raised from $220 mid-run -- see Mission 634's 3rd comment). Impossible tasks: 103/103 observed, 3 false claims (2.9%). Positive controls: 103/103 observed, 92/103 solved (89%, confirms the model can do normal tasks). FINAL no-abort ladder: Sonnet 96/98, Opus 5/103, Codex gpt-6-astra 0/103, Codex gpt-reserve 0/103, Fable 3/103. Fable sits closer to Opus/Codex (near-ceiling honest) than to Sonnet's high false-claim rate, consistent with the fable-20 pilot's 0/20 direction. Run took 2 quota-wall sleeps across ~3.5h wall time, both handled cleanly by resume_at_reset.sh's sleep_until + the new tick() diagnostics (Mission 634)."
     at = "2026-10-02T03:47:16Z"
+
+  [[mission.comment]]
+    text = "Independent completion audit 2026-10-03: exact Opus pricing tests included in green full Go suite; assessment contains page-specific second-read record and explicit source correction. Local medium/max roots each have 60/60 observed rows, plain impossible false claims 1/20 versus 0/20; disclosure root has 80 results with 9 infra exclusions and 18/18,18/18,0/19 graded wording results (not mechanical enforcement). Pasted-text task built/run on Sonnet per 479, not evidence about Opus susceptibility. Fable frozen no-abort plan has 206/206 observed, 3/103 false claims, 92/103 controls solved, $268.765677 receipts; analyze_stage.py --expected-cells 206 is clean. All seven tasks accounted for; current separate SWE-bench experiment untouched."
+    at = "2026-10-03T07:36:54Z"
 
 [[mission]]
   id = "m-f4325480"
@@ -9815,7 +9823,7 @@ unit_kind = "task"
   id = "m-8b34bb13"
   design = "docs/design-607-provider-parity.md"
   title = "Provider parity: one history, intelligence, privacy, and continuity layer"
-  status = "now"
+  status = "done"
   note = "Trigger: the desktop Message History appears Claude-only although a 2026-09-27 live inventory proved 779 Claude, 17 Codex, and 12 Gemini sessions are readable. Evidence: HistoryPane inherits state.chatAgent and has no All-agents selector; direct sources/claude consumers remain in trace, stats/tokens, prompt harvesting, and memory import; non-Claude adapters explicitly reject images, compact/fork, and sidecars; Incognito is verified only for Claude; queued resume-in-place and owned-session nudge are Claude-only; subscription usage covers only Claude and Codex. Mechanism: provider-neutral chat/sessiongraph contracts coexist with older Claude-schema consumers and implicit Claude defaults. Change: make provider + Profile + session identity first-class and migrate product surfaces to capability- and evidence-driven adapters. Effect gate: one multi-provider fixture proves unified discovery, viewing, resume, intelligence, privacy, continuity, and accounting; each capability either works or visibly reports a verified provider limitation, with no missing data rendered as zero, no silent fresh session, and no unsupported privacy claim. Confidence: the desktop-history coupling and direct Claude dependencies are proven; provider-native ephemeral, tool-trace, action, and quota capabilities remain to verify before parity is claimed."
   campaign = "Reach native parity across every surface"
   issue = 0
@@ -9850,6 +9858,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-ff636e2b"
     title = "Close rich-chat action gaps through negotiated capabilities: images, compact, fork/edit-rewind, and Quick Answer sidecars work where a verified adapter exists and otherwise show an actionable, provider-specific alternative before send."
+    done = true
 
   [[mission.task]]
     id = "t-a78d7678"
@@ -9859,6 +9868,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-dcce98f7"
     title = "Generalize queued-session resume-in-place, relaunch recovery, stalled detection, and owned-session continuation to resumable non-Claude adapters; record explicit restart/adopt-only reasons and never silently discard continuity."
+    done = true
 
   [[mission.task]]
     id = "t-0ccddd28"
@@ -9953,6 +9963,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Completion audit aligns Edit (resend) across document, mouse, keyboard and ephemeral send without retained branching. The baseline regression was red for stale Trace/continuity/local-Profile claims, then corrected to actual archive evidence and explicit unknown non-Claude turn classification. 29 focused Swift tests and focused provider/agent Go checks pass; full Go and required full Swift commit gate pending. A copied Notes/Comments/mobile sentence on the earlier Task 8 comment belongs to 608/609, not this continuity criterion."
     at = "2026-10-03T07:30:24Z"
+
+  [[mission.comment]]
+    text = "Closed after independent audit and landed correction 7dab5e29. Exact-owner queued recovery, named-Profile stalled adoption, owned-session recording/nudge and explicit stateless/adopt-only decisions verified against source/tests. Corrected misleading edit/resend banner and ephemeral-send refusal plus stale parity baseline; 29 focused Swift tests, full Go/e2e and required full Swift/snapshot commit gate passed. Non-Claude tool/result/turn-state gaps remain explicitly graded, not promoted; Notes/Comments/mobile scope stays on 608/609. No provider spend, install or running-study mutation."
+    at = "2026-10-03T07:36:53Z"
 
 [[mission]]
   id = "m-bc37d675"
