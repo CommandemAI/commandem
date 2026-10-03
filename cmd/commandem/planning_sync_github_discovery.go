@@ -18,14 +18,23 @@ type githubDiscoveryResponse struct {
 	Discovery     githubadapter.Discovery `json:"discovery"`
 }
 
-func cmdGitHubPlanningDiscovery(projectPattern, repository, account, profile string, jsonOutput bool) int {
+func cmdGitHubPlanningDiscovery(projectPattern, repository, account, profile, login string, jsonOutput bool) int {
 	project, code := resolveProject(projectPattern)
 	if code != 0 {
 		return code
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	response, err := runGitHubPlanningDiscovery(ctx, githubadapter.GHCLI{}, project.Name, repository, account, profile)
+	var runner githubadapter.Runner = githubadapter.GHCLI{}
+	if login = strings.TrimSpace(login); login != "" {
+		var err error
+		runner, err = githubadapter.NewAccountGHCLI(ctx, login)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: select GitHub planning discovery account:", err)
+			return 1
+		}
+	}
+	response, err := runGitHubPlanningDiscovery(ctx, runner, project.Name, repository, account, profile)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "commandem: GitHub planning discovery:", err)
 		return 1
