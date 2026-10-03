@@ -3,9 +3,96 @@ package collabsync
 import (
 	"context"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestForgeCommentPublicApplyVerifiesAccountPreservesQueueAndReplaysWithoutAuth(t *testing.T) {
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "gh-calls")
+	// A hermetic executable exercises ExecGHRunner and the public production
+	// path without consulting real accounts, credentials, or GitHub services.
+	script := `#!/bin/sh
+printf '%s\n' "$*" >> "$FIXTURE_GH_CALLS"
+case "$*" in
+  'auth token --hostname github.com --user octo')
+    test -z "$GH_TOKEN" && test -z "$GITHUB_TOKEN" || exit 11
+    printf 'fixture-credential\n' ;;
+  'api --hostname github.com --method GET user --jq .login')
+    test "$GH_TOKEN" = fixture-credential || exit 12
+    printf '%s\n' "$FIXTURE_GH_IDENTITY" ;;
+  'api --hostname github.com --method POST repos/octo/commandem/issues/42/comments --input -')
+    test "$GH_TOKEN" = fixture-credential || exit 13
+    test "$GH_HOST" = github.com && test -z "$GH_DEBUG" || exit 14
+    printf '{"id":17,"updated_at":"2026-10-02T00:00:00Z"}\n' ;;
+  *) exit 15 ;;
+esac
+`
+	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte(script), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("FIXTURE_GH_CALLS", logPath)
+	t.Setenv("FIXTURE_GH_IDENTITY", "other-login")
+	t.Setenv("GH_TOKEN", "ambient-fixture")
+	t.Setenv("GITHUB_TOKEN", "ambient-fixture")
+	t.Setenv("GH_DEBUG", "api")
+	plan, err := PrepareForgeCommentWrite(forgeCommentWriteRequest("github", VisibilityShared, filepath.Join(dir, "forge")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	store := NewOperationsStore(filepath.Join(dir, "operations.json"), nil)
+	if _, err := ApplyForgeCommentWrite(context.Background(), store, plan, "wrong-approval"); err == nil {
+		t.Fatal("unreviewed apply passed")
+	}
+	if _, err := os.Stat(logPath); !os.IsNotExist(err) {
+		t.Fatal("unreviewed apply invoked gh")
+	}
+	if _, err := ApplyForgeCommentWrite(context.Background(), store, plan, plan.Review.Digest); err == nil || !strings.Contains(err.Error(), "reviewed account") {
+		t.Fatalf("mismatched credential error = %v", err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(state.CapabilityOutbox) != 1 || state.CapabilityOutbox[0].State != DeliveryQueued || state.CapabilityOutbox[0].Attempts != 0 {
+		t.Fatal("auth failure consumed the queued source or counted a provider attempt")
+	}
+	before, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(before), "POST") {
+		t.Fatal("identity mismatch performed a provider mutation")
+	}
+	t.Setenv("FIXTURE_GH_IDENTITY", "octo")
+	result, err := ApplyForgeCommentWrite(context.Background(), store, plan, plan.Review.Digest)
+	if err != nil || result.State != DeliveryDone || result.RemoteID != "17" {
+		t.Fatalf("verified delivery: result=%+v err=%v", result, err)
+	}
+	after, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(after), "--method POST") != 1 {
+		t.Fatal("verified delivery did not create exactly one comment")
+	}
+	// A completed replay does not require working credentials or invoke gh.
+	t.Setenv("FIXTURE_GH_IDENTITY", "other-login")
+	replay, err := ApplyForgeCommentWrite(context.Background(), store, plan, plan.Review.Digest)
+	if err != nil || replay.State != DeliveryDone || replay.OperationID != result.OperationID || replay.Created {
+		t.Fatalf("completed replay: result=%+v err=%v", replay, err)
+	}
+	replayed, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(replayed) {
+		t.Fatal("completed replay invoked authentication or provider mutation")
+	}
+}
 
 func forgeCommentWriteRequest(forge string, visibility Visibility, stateDir string) ForgeCommentWriteRequest {
 	source := testCommentSource()

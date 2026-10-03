@@ -103,6 +103,9 @@ func PrepareForgeCommentWrite(request ForgeCommentWriteRequest) (ForgeCommentWri
 	if request.Issue <= 0 {
 		return ForgeCommentWritePlan{}, errors.New("issue is required")
 	}
+	if !githubAccountLogin.MatchString(request.Account) || strings.Contains(request.Account, "--") {
+		return ForgeCommentWritePlan{}, errors.New("the reviewed GitHub account must be a login, not an email or credential")
+	}
 	adapter, err := NewGitHubForgeCommentAdapter(request.Forge, nil, request.StateDir)
 	if err != nil {
 		return ForgeCommentWritePlan{}, err
@@ -173,10 +176,6 @@ func applyForgeCommentWrite(ctx context.Context, store *OperationsStore, plan Fo
 		return ForgeCommentWriteResult{}, err
 	}
 
-	adapter, err := NewGitHubForgeCommentAdapter(plan.Request.Forge, runner, plan.Request.StateDir)
-	if err != nil {
-		return ForgeCommentWriteResult{}, err
-	}
 	binding := forgeCommentBindingFor(plan.Request)
 	binding.Connection = plan.Preview.Connection
 	caps := ForgeGitHubCapabilities()
@@ -195,6 +194,16 @@ func applyForgeCommentWrite(ctx context.Context, store *OperationsStore, plan Fo
 		}
 	}
 	if queued.State != DeliveryDone {
+		if runner == nil {
+			runner, err = NewAccountGHRunner(ctx, plan.Request.Account)
+			if err != nil {
+				return ForgeCommentWriteResult{}, fmt.Errorf("authenticate forge comment write (operation %s is retained; no provider delivery attempted): %w", queued.ID, err)
+			}
+		}
+		adapter, err := NewGitHubForgeCommentAdapter(plan.Request.Forge, runner, plan.Request.StateDir)
+		if err != nil {
+			return ForgeCommentWriteResult{}, err
+		}
 		if _, found, pushErr := store.RunCapabilityPush(ctx, CollaborationCapability, queued.ID, adapter, RetryPolicy{}); pushErr != nil {
 			return ForgeCommentWriteResult{}, fmt.Errorf("deliver forge comment write (operation %s; inspect sync collaboration for durable failure state): %w", queued.ID, pushErr)
 		} else if !found {

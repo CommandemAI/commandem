@@ -108,12 +108,15 @@ type GHRunner interface {
 // ExecGHRunner shells the real `gh` CLI. Authentication is `gh`'s own concern
 // (gh auth / GH_TOKEN), which is exactly why a PRIVATE repository works without
 // a public URL: gh carries the authenticated identity to the GitHub API.
-type ExecGHRunner struct{}
+type ExecGHRunner struct {
+	environment []string
+}
 
 func NewExecGHRunner() ExecGHRunner { return ExecGHRunner{} }
 
-func (ExecGHRunner) Run(ctx context.Context, command GHCommand) (GHResult, error) {
+func (r ExecGHRunner) Run(ctx context.Context, command GHCommand) (GHResult, error) {
 	cmd := exec.CommandContext(ctx, "gh", command.Args...)
+	cmd.Env = r.environment
 	if len(command.Stdin) > 0 {
 		cmd.Stdin = bytes.NewReader(command.Stdin)
 	}
