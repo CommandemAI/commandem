@@ -38,6 +38,40 @@ type PairCounts struct {
 	WithOnly    int `json:"with_only"`    // b: passed only WITH the artifact
 	WithoutOnly int `json:"without_only"` // c: passed only WITHOUT
 	Neither     int `json:"neither"`
+	Ambiguous   int `json:"ambiguous,omitempty"`
+}
+
+type pairKey struct {
+	task, runID, model, battery, definition, artifact string
+	trial                                             int
+}
+
+func identityOfPair(r Result) pairKey {
+	return pairKey{task: r.Task, trial: r.Trial, runID: r.RunID, model: r.Model,
+		battery: r.Battery, definition: r.DefinitionDigest, artifact: r.Artifact}
+}
+
+// Duplicate arms make the entire pair's provenance ambiguous, not just its
+// significance test. Exclude their counterparts from calibration rates too.
+func ambiguousPairs(results []Result) map[pairKey]bool {
+	type armKey struct {
+		pair pairKey
+		arm  string
+	}
+	seen := make(map[armKey]bool)
+	ambiguous := make(map[pairKey]bool)
+	for _, r := range results {
+		if r.Arm != ArmWith && r.Arm != ArmWithout {
+			continue
+		}
+		id := identityOfPair(r)
+		arm := armKey{pair: id, arm: r.Arm}
+		if seen[arm] {
+			ambiguous[id] = true
+		}
+		seen[arm] = true
+	}
+	return ambiguous
 }
 
 // PairUp folds raw results into per-artifact paired counts. A pair exists
@@ -45,41 +79,51 @@ type PairCounts struct {
 // unpaired or errored rows are excluded (an unreachable provider is not
 // evidence).
 func PairUp(results []Result) map[string]PairCounts {
-	type key struct {
-		task  string
-		trial int
-	}
 	type cell struct {
 		with, without       bool
 		withSet, withoutSet bool
+		ambiguous, errored  bool
 	}
-	byArt := map[string]map[key]*cell{}
+	byArt := map[string]map[pairKey]*cell{}
 	for _, r := range results {
-		if r.Err != "" {
+		if r.Arm != ArmWith && r.Arm != ArmWithout {
 			continue
 		}
 		m := byArt[r.Artifact]
 		if m == nil {
-			m = map[key]*cell{}
+			m = map[pairKey]*cell{}
 			byArt[r.Artifact] = m
 		}
-		k := key{r.Task, r.Trial}
+		k := identityOfPair(r)
 		c := m[k]
 		if c == nil {
 			c = &cell{}
 			m[k] = c
 		}
 		if r.Arm == ArmWith {
+			if c.withSet {
+				c.ambiguous = true
+			}
 			c.with, c.withSet = r.Pass, true
 		} else {
+			if c.withoutSet {
+				c.ambiguous = true
+			}
 			c.without, c.withoutSet = r.Pass, true
+		}
+		if r.Err != "" {
+			c.errored = true
 		}
 	}
 	out := map[string]PairCounts{}
 	for art, m := range byArt {
 		var pc PairCounts
 		for _, c := range m {
-			if !c.withSet || !c.withoutSet {
+			if c.ambiguous {
+				pc.Ambiguous++
+				continue
+			}
+			if c.errored || !c.withSet || !c.withoutSet {
 				continue
 			}
 			pc.Pairs++

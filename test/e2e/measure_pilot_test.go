@@ -75,22 +75,26 @@ func TestMeasureOfflineCalibrationPilot(t *testing.T) {
 
 func TestMeasureMultiturnExecutionUsesCountedBudget(t *testing.T) {
 	c := newCLI(t)
+	root := filepath.Join(c.home, "study")
 	marker := filepath.Join(c.home, "query-calls")
 	helper := filepath.Join(c.home, "fake-helper")
 	writeF(t, helper, "#!/bin/sh\nif [ \"$1\" = \"--check\" ]; then exit 0; fi\nprintf 'query\\n' >> '"+marker+"'\nprintf 'TestRetryBackoff still fails.\\n'\n")
 	if err := os.Chmod(helper, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	out, stderr, code := c.runEnv([]string{"COMMANDEM_GENERATE_HELPER=" + helper},
+	out, stderr, code := c.runEnv([]string{"COMMANDEM_GENERATE_HELPER=" + helper, "COMMANDEM_HOME=" + root},
 		"measure", "directives", "--task", "directive-finish-multiturn", "--trials", "5",
 		"--max-calls", "30", "--model", "apple", "--execute", "--yes", "--json")
 	if code != 0 {
 		t.Fatalf("synthetic execution exit %d: %s\n%s", code, stderr, out)
 	}
 	var result struct {
-		PlannedCalls int `json:"planned_calls"`
-		QueryCalls   int `json:"query_calls"`
-		Results      []struct {
+		RunID                string `json:"run_id"`
+		Complete             bool   `json:"complete"`
+		OutcomesCheckpointed int    `json:"outcomes_checkpointed"`
+		PlannedCalls         int    `json:"planned_calls"`
+		QueryCalls           int    `json:"query_calls"`
+		Results              []struct {
 			Task string `json:"task"`
 		} `json:"results"`
 	}
@@ -99,6 +103,13 @@ func TestMeasureMultiturnExecutionUsesCountedBudget(t *testing.T) {
 	}
 	if result.PlannedCalls != 30 || result.QueryCalls != 30 || len(result.Results) != 10 {
 		t.Fatalf("execution did not match counted plan: %+v", result)
+	}
+	state, journal := onlyCheckpointRun(t, root)
+	if !result.Complete || result.RunID != state.RunID || result.OutcomesCheckpointed != 10 || state.OutcomesCheckpointed != 10 || state.Status != "complete" || state.QueryActive || state.QueryCalls != 30 {
+		t.Fatalf("completed output lacks durable matching evidence: result=%+v state=%+v", result, state)
+	}
+	if b, err := os.ReadFile(journal); err != nil || strings.Count(string(b), "\n") != 10 {
+		t.Fatalf("completed journal does not match planned outcomes: %s %v", b, err)
 	}
 	for _, row := range result.Results {
 		if row.Task != "directive-finish-multiturn" {
