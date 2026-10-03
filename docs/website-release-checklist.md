@@ -17,12 +17,13 @@ not publication authorization. Keep the deferred blog separate.
    `gallery/docs-review.json`. Keep the three corresponding metadata values in
    `gallery/docs.html` consistent. Never automatically restamp to pass a build.
 3. The reviewed source must be an ancestor of the checkout and contain the
-   four pinned account, roles, transition and retry contracts. The manifest
+   pinned build, account, roles, Saved Views, settings, notification,
+   collaboration and transition contracts. The manifest
    also pins the entire handbook, including its search. A changed pinned file,
    missing/ambiguous evidence or review older than 30 days fails closed.
    Expand `CONTRACTS` in `scripts/verify_docs_freshness.py` when new procedures
    depend on other implementation files. This coverage is a floor, not a claim
-   that every product behavior is captured by those four files.
+   that every product behavior is captured by those files.
 4. Run the real CLI/example and Chrome checks after building:
 
    ```sh

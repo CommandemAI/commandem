@@ -11162,7 +11162,7 @@ unit_kind = "task"
   design = "docs/design-637-website-documentation-guides.md"
   title = "Website documentation and guides: a searchable, version-aware product handbook"
   status = "now"
-  note = "Owner requested a documentation/guides section before release. Build task-oriented guidance grounded in verified product contracts; no blog dependency or public deployment without separate approval."
+  note = "Task-oriented pre-release handbook procedures verified against source 149401cd: first project/install instructions, Profiles/accounts, project-default two-agent Saved Views, notifications, Notes/Comments and reviewed transitions. 4/5 tasks done. Task 5 human task-finding/screen-reader acceptance remains open. Nineteen isolated real CLI cases, 22 Chrome captures, full Go/e2e and site/freshness checks pass. No website deployment, shared install or other experiment mutation."
   issue = 0
   estimate = "M"
 
@@ -11179,6 +11179,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-cbbc2f3f"
     title = "Write and verify first-run, Profiles/accounts, Saved Views, notifications, collaboration and transition guides"
+    done = true
 
   [[mission.task]]
     id = "t-79cd9ad8"
@@ -11200,4 +11201,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 4: bounded offline search derives from seven visible primers, with empty/no-result/limit/error states and matched-context results. Release freshness binds handbook bytes and four source contracts, rejects drift or reviews older than 30 days, and never auto-restamps. Verified full Go/e2e, site build, 5 link + 7 freshness fixtures, 16 Chrome captures and 9 real CLI examples. Full guides and human/accessibility acceptance remain open; no deploy, install or experiment mutation."
     at = "2026-10-03T16:31:35Z"
+
+  [[mission.comment]]
+    text = "Task 3: source review caught an invented destination show argument; real-binary tests then caught an invented plural comments verb, corrected to comment destination PROJECT and comment thread PROJECT before landing. Procedures now give prerequisites, steps, expected result and recovery, distinguishing native resume from reviewed handoff and local comments from external delivery. Deliberately expanded freshness coverage to 15 reviewed contracts, including CLI routing, Saved Views and notification controls. Verified 19 isolated CLI cases (local account creation and durable Mission comment write/read; sign-in/dependency help only), 22 browser captures including six guide-fragment desktop/narrow cases, full Go/e2e, 5 link/7 freshness fixtures and local site build. Inspected actual pixels. Task 5 remains open: DOM focusability/agent inspection are not human task finding or screen-reader certification. No install, deployment, live provider auth/generation or experimental-root change."
+    at = "2026-10-03T19:21:17Z"
 # <<< commandem roadmap <<<

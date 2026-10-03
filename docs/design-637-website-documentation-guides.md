@@ -4,7 +4,8 @@ mission_id: m-5d574c56
 
 # Website documentation and guides
 
-Status: foundation verified locally. Owner requested this Mission on 2026-10-03; publication is
+Status: procedures and automated checks verified locally; human/accessibility
+acceptance remains open. Owner requested this Mission on 2026-10-03; publication is
 a separate decision. This is not the deferred blog or editorial calendar.
 
 ## Causal chain
@@ -55,6 +56,45 @@ private projects, credentials or transcript content from real users.
 5. Run the site build/link checks, desktop and narrow-screen screenshots,
    keyboard/accessibility checks, stale-example checks and task-finding review.
    Prepare an offline preview. Deploy only after separate publication approval.
+
+## Guide procedures slice, 2026-10-03
+
+Trigger: Task 3 was still a set of primers, not usable procedures. Change:
+the handbook now names prerequisites, steps, expected outcomes, recovery and
+capability limits for installation/first project, named accounts/Profiles,
+project-default two-agent Saved Views, notification controls, local
+Notes/Comments versus external delivery, and reviewed provider transitions.
+The Work section still labels guided dispatch examples as planned; this slice
+does not imply a complete product manual.
+
+Source review caught the incorrect `comment destination show PROJECT` example;
+the real-binary test then rejected the invented plural `comments` command.
+The corrected contract is `comment destination PROJECT` and
+`comment thread PROJECT`. Both failures informed the guide before landing.
+Nineteen real CLI cases now run in an isolated HOME, including account-root
+creation and durable Mission-comment write/read. Provider login and dependency
+readiness are help-only; no live authentication or model generation is tested.
+
+Review coverage deliberately expands from four to fifteen source contracts:
+build commands, CLI routing, account/roles, comment/notes, transitions/retries,
+Saved Views, Settings/Profile controls and notification policy/feed. The
+handbook metadata and byte manifest reference reviewed source `149401cd`.
+Hashes detect specified drift, not semantic correctness or installed parity.
+
+Browser verification adds six fragment-targeted guide captures at 1280 and
+320 pixels to the existing sixteen page/search/offline captures. Twenty live
+DevTools renders passed JS-error, overflow, visible navigation and DOM-focus
+checks, including the search behavior/error fixtures; two direct-file captures
+passed PNG dimension checks, not JavaScript diagnostics. Actual ordered
+procedure presence is asserted. Desktop collaboration
+and narrow account/notification pixels were inspected; no clipping was observed
+in those captures. These are scripted and agent-inspected results, not a human
+task-finding or screen-reader study. Task 5 remains open for that acceptance.
+
+Build/link checks, five link fixtures, seven expanded freshness fixtures and
+the real CLI cases pass. Installation examples are documented but not executed;
+no shared binary replacement, live private-provider write, website deployment
+or other experiment intervention is part of this slice.
 
 ## Non-goals
 
