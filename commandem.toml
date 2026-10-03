@@ -10385,6 +10385,14 @@ unit_kind = "task"
     text = "2026-10-03 Obsidian file-compatibility slice verified: shared Local Markdown preview/apply accepts an explicit vault, canonicalizes its dedicated Commandem namespace, rechecks existing real vault/config directories before mutation and refuses symlink/retarget/stale evidence. Existing review/privacy/outbox/idempotency/pull engine unchanged. Tests prove Unicode/body preservation, replay, rename/direct edits, unrelated notes/settings unchanged and wrong-digest zero writes; real-CLI e2e proves inspection plus stdin preview/apply and cross-mode refusal. Focused tests, full go test ./... including e2e, collabsync race and full vet passed. Obsidian application/Properties/Sync, attachment copying and other providers remain unclaimed. CLI/helpers installation deferred for the experiment."
     at = "2026-10-03T06:53:51Z"
 
+  [[mission.comment]]
+    text = "Product continuation: investigate Local Markdown editor integrity for Task 2. Source shows unknown JSON fields ignored before typed reserialization, and unrecognized headers omit existing artifacts from reconciliation. Acceptance/design at docs/design-610-markdown-editor-integrity.md; reproduce with real shared outbox/pull tests before fixing. No model generation, provider write, study changes or shared installation."
+    at = "2026-10-03T20:19:21Z"
+
+  [[mission.comment]]
+    text = "Task 2 editor-integrity slice verified: regression tests reproduced ignored artifact/index fields, CRLF header loss and present-file identity/header/directory rewrites becoming deletion evidence. Strict owned JSON decoding refuses unknown metadata without echo; LF/CRLF framing preserves exact body bytes; indexed-path identity checks refuse false tombstones and retain original files/index/cursor. Actual CLI negative cases preserve edited files and durable failed operations; known-good CRLF reviewed edit succeeds. The first full gate exposed an ID-sorted outbox assertion mistake, corrected to exact preview-digest lookup. Final full Go/e2e (38.250s), collabsync race, vet and native/Linux builds pass. Evidence docs/design-610-markdown-editor-integrity.md. Broader Task 2/editor/application certification and other adapters stay open; no install, model turn, Docker or study change."
+    at = "2026-10-03T20:27:03Z"
+
 [[mission]]
   id = "m-1c5df524"
   design = "docs/design-608-notes-comments-adapter-platform.md"
