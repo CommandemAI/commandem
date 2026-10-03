@@ -2029,6 +2029,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-6258faff"
     title = "Freeze a verified local model and clean build; add fail-fast durable capture and coordinate capacity before launch"
+    done = true
 
   [[mission.task]]
     id = "t-9ac24d48"
@@ -2069,6 +2070,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner authorized the five-trial local pilot. Pre-outcome binding selects installed Mistral 7B Instruct Q8_0 on Ollama 0.34.4, preserves frozen 11-task/110-outcome/130-call allocation, and pins native generation options with paired deterministic seed schedule. Study-only authenticated loopback adapter retains native intent/responses and refuses identity drift, competing loaded models and extra calls; nine synthetic tests pass. Claude confirmed no competing local generation and holds CPU-heavy re-scoring until completion; unrelated host load makes timing noisy. Clean standalone source/build and isolated evidence root are being frozen before execution; no live outcomes yet, no shared install or account quota. See docs/benchmark-v2-calibration-pilot.md."
     at = "2026-10-03T17:39:35Z"
+
+  [[mission.comment]]
+    text = "Launch readiness proven and live pilot started: clean source e14ff77b97f46b8f62aedaa4dfc071443f95a4e7, standalone Go VCS modified=false; private binding.json retains binary/wrapper hashes, pinned Mistral manifest, Ollama version, explicit generation options and seed allocation. Root benchmark-v2-mistral-calibration-20261003-v1 is fresh and private, offline definitions match cf1840a190f06be803713c28ced7594741e730515a8d24521beb769237e5aee4. First six native responses and CLI outcomes are durable; no provider error at this snapshot. Task 3 is done; Task 4 remains open until all outcomes and analysis are verified. Installed CLI hash unchanged; no shared install, hosted model calls or SWE-bench root mutation."
+    at = "2026-10-03T17:42:22Z"
 
 [[mission]]
   id = "m-bb59e170"
