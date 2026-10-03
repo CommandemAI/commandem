@@ -9617,6 +9617,10 @@ unit_kind = "task"
     text = "Task 6 attribution correction: a real temporary ledger regression reproduced 3 events for 2 delivered request-boundary manifests collapsing to 1 effective rating because the projection key omitted manifest revision. Exact manifest revision now separates independent delivery outcomes; latest same-manifest re-rating, candidate/whole-bridge separation, schema-1 ledger bytes and IDs are preserved. Persisted manifest roundtrip, red-before-green, focused core/CLI, race and vet checks passed. Integrated full Go/e2e remains the parent batch gate. No human labels, training/GNN activation, user corpus, installs or study changes; broader Tasks 6-8 remain open."
     at = "2026-10-03T20:34:52Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 accelerated batch verification: delivered-manifest feedback fix landed 1289f74f; final uncached go test -count=1 ./... passes all 131 tested packages including e2e (40.376s), with focused bridgefeedback/transitionplan/contextmanifest race checks, vet, native build and Linux compile. Initial integrated failure in the separately recorded permission-socket TempDir cleanup passed 5/5 isolated before the final green run; it is not declared fixed. Tasks 6-8 and learned/live Matrix evidence remain open. No production labels, model activation, installs or experimental roots changed."
+    at = "2026-10-03T20:53:32Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
@@ -10405,6 +10409,10 @@ unit_kind = "task"
     text = "Integration correction: the first full Go/e2e gate rejected the new Git prerequisite design because its required stable Mission YAML header was missing. Added mission_id m-2fc6d03d; guard stays unchanged. The same run also hit the separately recorded permission-socket TempDir cleanup race, which passed 5/5 isolated; neither failure is erased. Git code focused/race checks passed; full final rerun follows this correction."
     at = "2026-10-03T20:50:43Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 accelerated batch verification: read-only Git prerequisite landed 64d8c0b6, required stable design header corrected b3fc488d. Final uncached Go/e2e gate passes 131 tested packages (e2e 40.376s), focused 20 inspector tests/subcases and full collabsync race, vet and native/Linux builds pass. Independent adversarial review approved after real false-green controls. Initial integration failures are retained: missing design front matter was fixed; existing socket TempDir cleanup passed 5/5 isolated but is not fixed by this batch. Authentication unknown, synchronization unsupported: generic Git adapter task remains partial. No remote writes, installation, study activity or publication."
+    at = "2026-10-03T20:53:32Z"
+
 [[mission]]
   id = "m-1c5df524"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -10765,6 +10773,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Real-source Campaign preview slice: --preview-campaign loads an exact registered project and durable c-id, projects authored fields through the existing common planner, exposes comment omissions and hashes omitted content for stale-source detection. No title/ordinal fallback, invented parent/rollup, provider call, store write or live sync activation. Focused CLI/domain race, actual isolated CLI and Mission/binding regressions, vet/build/contracts passed. Provider-call tripwire was corrected after detecting its ambient env marker was not forwarded; verified positive control now proves the instrument works. Parent full integrated Go/e2e and handbook source review follow landing. Tasks 3-6 remain open for live permissions/concurrency/apply-time source reread and adapter activation; no install or study change."
     at = "2026-10-03T20:39:26Z"
+
+  [[mission.comment]]
+    text = "2026-10-03 accelerated batch verification: Campaign-source preview landed 805fbdfb; full uncached Go/e2e suite passes after integration (131 tested packages, e2e 40.376s), plus planning-domain/CLI race checks, vet, native and Linux builds. Handbook source review and 19 isolated guide commands plus 320/1280 browser checks pass; source remains 805fbdfb. Task 3 is partial: no live provider request, fresh permission certificate or apply-time source reread claimed; Tasks 3-6 remain open. Installed app/CLI deliberately unchanged."
+    at = "2026-10-03T20:53:32Z"
 
 [[mission]]
   id = "m-afb52f79"
