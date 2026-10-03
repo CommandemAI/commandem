@@ -11246,6 +11246,10 @@ unit_kind = "task"
     text = "Task 3: source review caught an invented destination show argument; real-binary tests then caught an invented plural comments verb, corrected to comment destination PROJECT and comment thread PROJECT before landing. Procedures now give prerequisites, steps, expected result and recovery, distinguishing native resume from reviewed handoff and local comments from external delivery. Deliberately expanded freshness coverage to 15 reviewed contracts, including CLI routing, Saved Views and notification controls. Verified 19 isolated CLI cases (local account creation and durable Mission comment write/read; sign-in/dependency help only), 22 browser captures including six guide-fragment desktop/narrow cases, full Go/e2e, 5 link/7 freshness fixtures and local site build. Inspected actual pixels. Task 5 remains open: DOM focusability/agent inspection are not human task finding or screen-reader certification. No install, deployment, live provider auth/generation or experimental-root change."
     at = "2026-10-03T19:21:17Z"
 
+  [[mission.comment]]
+    text = "Manual handbook source review after the additive Campaign CLI flag landed at 805fbdfb: existing guide commands/semantics are unchanged; updated only reviewed source metadata and the changed Cobra contract hash, retaining all 15 required contracts. Old freshness check correctly failed on CLI drift; updated check and all site/link/freshness fixtures pass. Nineteen real isolated CLI examples and two Chrome DevTools desktop/narrow captures pass, with actual pixels inspected. No auto-restamp, site deployment or install; human task-finding/screen-reader acceptance remains open."
+    at = "2026-10-03T20:43:30Z"
+
 [[mission]]
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
