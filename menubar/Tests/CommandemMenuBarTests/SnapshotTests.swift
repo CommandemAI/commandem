@@ -61,6 +61,7 @@ final class SnapshotTests: XCTestCase {
             "00i-project-saved-views.png",
             "00j-collaboration-recovery.png",
             "00k-note-conflict-review.png",
+            "00l-delivery-retry-review.png",
             "01-overview.png",
             "03-detail.png",
             "04-command-palette.png",

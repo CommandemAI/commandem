@@ -32,7 +32,7 @@ final class CollaborationRecoveryTests: XCTestCase {
         XCTAssertEqual(snapshot.conflicts.first?.localRevision, "local-2")
         XCTAssertEqual(snapshot.conflicts.first?.remoteRevision, "remote-2")
         XCTAssertFalse(String(reflecting: snapshot).contains("must never appear"))
-        XCTAssertTrue(CollaborationRecoveryPresentation.guidance("retry").contains("same plan"))
+        XCTAssertTrue(CollaborationRecoveryPresentation.guidance("retry").contains("original durable delivery"))
     }
 
     func testUnknownStateNeverInfersSuccessOrRecoveryAndMissingEvidenceFails() throws {

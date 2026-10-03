@@ -987,6 +987,13 @@ search/Matrix/context provenance, migrations, docs, and release evidence.
 
 ### Content-free Sync Activity (Mission 609 Task 8 partial, 2026-10-03)
 
+Follow-up: [durable delivery recovery](design-609-durable-delivery-recovery.md)
+supersedes the original in-memory-only retry guidance below. It reopens the
+exact approved Local Markdown operation after relaunch, with a new explicit
+review before the existing runtime lease/attempt/deadline checks. Other adapter
+configuration is not inferred. Reviewed Note choice controls are separately
+documented in [Note conflict resolution](design-609-note-conflict-resolution.md).
+
 Trigger/evidence: the catalog decoded operations and conflicts into counts,
 discarding the existing CLI's retry deadline, failure code, binding identity
 and divergent revision identities. Mechanism: `IgnoredSurfaceRecord` prevented

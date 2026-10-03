@@ -10262,6 +10262,14 @@ unit_kind = "task"
     text = "Landed as d5d6dc90 after rebasing the coherent Note-resolution slice over the demo storyboard. Required full Swift test/snapshot commit gate passed, as did full Go/e2e, race and vet; review pixels 00j/00k inspected. Installation intentionally deferred so the active 349-cell experiment keeps the exact installed CLI. 609 remains now for relaunch-safe reviewed retry restoration and final provider/device certification; neither is falsely marked complete."
     at = "2026-10-03T08:09:00Z"
 
+  [[mission.comment]]
+    text = "Relaunch recovery slice: Sync Activity previously retained durable approved operations but pointed to an in-memory comment-sheet plan lost on restart. New exact operation preview/apply reuses the shared capability outbox, original approval/payload/idempotency and receipt; evidence is compared under the same lease lock, with deadline/rate-limit/attempt ceilings and stale/terminal/Incognito refusal. Desktop forwards exact reviewed JSON and confirms original delivery identity. Local Markdown only; historical GitHub adapter state is not guessed. Core and actual isolated-CLI tests pass; 10 focused Swift tests and review/entry pixels pass. Full final gates pending. Design docs/design-609-durable-delivery-recovery.md. No install, provider call, experiment mutation or physical-device certification."
+    at = "2026-10-03T09:24:02Z"
+
+  [[mission.comment]]
+    text = "Final recovery evidence before commit: full Go/e2e, collabsync race and vet passed; actual CLI recovered the same reviewed failed operation with exactly one artifact and preserved identity. Ten focused Swift tests passed; 00j entry and 00l review/error pixels inspected legible and unclipped. Negative fixture corrections and initial design-front-matter failure are recorded in the design. Required full Swift test/snapshot commit gate still pending. 609 remains now for other-provider/device certification; installation is deliberately deferred."
+    at = "2026-10-03T09:25:29Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"

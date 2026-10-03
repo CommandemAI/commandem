@@ -460,6 +460,17 @@ enum Snapshot {
             }
         }
 
+        if let retryPlan = try? CollaborationDeliveryRetryPlan(response: """
+            {"schema_version":1,"action":"preview","delivery_retry_plan":{"schema_version":1,"request":{"schema_version":1,"operation_id":"operation:release-note"},"binding_id":"folder:release","account":"local-folder","profile":"Release","destination":"/fixture/Release notes","visibility":"project","original_privacy_mode":"standard","source_id":"comment:checklist","source_revision":"revision:2","operation":"create","state":"retry","attempts":1,"not_before":"2026-10-03T12:05:00Z","preview_digest":"sha256:\(String(repeating: "1", count: 64))","review_digest":"sha256:\(String(repeating: "2", count: 64))","text":"body\\tbody\\tCheck the local receipt before marking delivery complete.\\nvisibility\\tvisibility\\tproject","display_truncated":false,"effect":"Deliver the original approved revision to the original Local Markdown folder. Later local edits are not included. Preserve the operation and idempotency key; respect leases and retry deadlines. Folder replication outside Commandem is not certified.","digest":"\(String(repeating: "0", count: 64))"}}
+            """) {
+            shot("00l-delivery-retry-review", into: dir, size: CGSize(width: 620, height: 600)) {
+                CollaborationDeliveryRetrySheet(plan: retryPlan, working: false,
+                    error: "Delivery is not due before 12:05. No retry was started.", close: {}, apply: {})
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
+        }
+
         trace("01-overview")
         shot("01-overview", into: dir, size: CGSize(width: 720, height: 760)) {
             OverviewView(model: m, chatRegistry: ChatRegistry.shared,

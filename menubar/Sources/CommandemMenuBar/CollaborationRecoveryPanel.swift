@@ -39,7 +39,7 @@ struct CollaborationRecoveryPresentation {
         switch state {
         case "queued": return "Waiting for delivery. A local save is not proof of external delivery."
         case "executing": return "Delivery is in progress. Do not create a duplicate operation."
-        case "retry": return "Retry is pending. Reopen the original reviewed comment to retry the same plan; respect the deadline below."
+        case "retry": return "Retry is pending. Review the original durable delivery; leases and the deadline below still apply."
         case "failed": return "Delivery stopped. Keep the local edit and review the destination/account before preparing another attempt."
         case "done": return "The shared runtime recorded completed delivery."
         default: return "This delivery state is not recognized. Refresh with a compatible CLI; no recovery action is inferred."
@@ -52,12 +52,14 @@ struct CollaborationRecoveryPresentation {
 struct CollaborationRecoveryPanel: View {
     let presentation: CollaborationRecoveryPresentation
     @StateObject private var resolution: CollaborationNoteResolutionModel
+    @StateObject private var retry: CollaborationDeliveryRetryModel
     let onResolved: () -> Void
 
     init(presentation: CollaborationRecoveryPresentation, commandemPath: String = "",
          onResolved: @escaping () -> Void = {}) {
         self.presentation = presentation
         _resolution = StateObject(wrappedValue: CollaborationNoteResolutionModel(commandemPath: commandemPath))
+        _retry = StateObject(wrappedValue: CollaborationDeliveryRetryModel(commandemPath: commandemPath))
         self.onResolved = onResolved
     }
     var body: some View {
@@ -79,6 +81,15 @@ struct CollaborationRecoveryPanel: View {
                     evidence("Binding", operation.bindingID)
                     if let deadline = operation.nextAttemptAt { evidence("Not before", deadline) }
                     if let code = operation.failureCode { evidence("Failure code", code) }
+                    if ["queued", "retry", "executing"].contains(operation.state) {
+                        Button("Review original delivery") {
+                            Task { await retry.preview(operationID: operation.id) }
+                        }
+                        .font(.caption)
+                        .disabled(retry.working || resolution.working || retry.commandemPath.isEmpty)
+                        Text("Local Markdown recovery only. Other providers require their original adapter review; no account is inferred.")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(10)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -108,7 +119,7 @@ struct CollaborationRecoveryPanel: View {
                             }
                         }
                         .font(.caption)
-                        .disabled(resolution.working || resolution.commandemPath.isEmpty)
+                        .disabled(resolution.working || retry.working || resolution.commandemPath.isEmpty)
                         if resolution.commandemPath.isEmpty {
                             Text("Review requires a connected Commandem CLI. This preview cannot apply a choice.")
                                 .font(.caption2).foregroundStyle(.secondary)
@@ -126,6 +137,9 @@ struct CollaborationRecoveryPanel: View {
             if let error = resolution.error, resolution.plan == nil {
                 Text(error).font(.caption).foregroundStyle(.red)
             }
+            if let error = retry.error, retry.plan == nil {
+                Text(error).font(.caption).foregroundStyle(.red)
+            }
         }
         .textSelection(.enabled)
         .padding(12)
@@ -134,6 +148,11 @@ struct CollaborationRecoveryPanel: View {
             CollaborationNoteResolutionSheet(plan: plan, working: resolution.working,
                 error: resolution.error, close: { resolution.plan = nil },
                 apply: { Task { if await resolution.apply() { onResolved() } } })
+        }
+        .sheet(item: $retry.plan) { plan in
+            CollaborationDeliveryRetrySheet(plan: plan, working: retry.working,
+                error: retry.error, close: { retry.plan = nil },
+                apply: { Task { if await retry.apply() { onResolved() } } })
         }
     }
 
