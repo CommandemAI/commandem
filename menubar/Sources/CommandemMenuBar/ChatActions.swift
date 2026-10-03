@@ -2,10 +2,28 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+// One decision for document labels, mouse edits, keyboard recall and send.
+// A resend does not create the retained session branch forbidden by privacy.
+enum ChatEditPolicy {
+    static func canRewind(privacy: PrivacyMode, supportsFork: Bool) -> Bool {
+        !privacy.usesEphemeralRetention && supportsFork
+    }
+
+    static func notice(message: Int, canRewind: Bool) -> String {
+        canRewind
+            ? "Editing message \(message); send to rewind the conversation to here"
+            : "Editing message \(message); send as a new message. Earlier history is unchanged."
+    }
+}
+
 // ChatPaneView: session/turn actions (reconnect, stop, fork, edit-rewind,
 // flagged-turn retry) and image attachment plumbing (drop / paste / picker).
 // Split verbatim from CommandemChatPane.swift; pure code motion.
 extension ChatPaneView {
+    var canEditWithRewind: Bool {
+        ChatEditPolicy.canRewind(privacy: privacyMode,
+                                supportsFork: chat.supportsAction("fork", agent: chatAgent))
+    }
     /// Ask the provider-neutral transition contract for a bounded Matrix
     /// preview before changing pane identity. The provider is not changed and
     /// no context is sent while retrieval/review is pending.
@@ -319,12 +337,8 @@ extension ChatPaneView {
     // original session is untouched; on any failure it degrades to a normal
     // send so the message is never lost.
     func editAndRewind(text: String, beforeUserIndex: Int, roadmapRef: String? = nil) {
-        guard !privacyMode.usesEphemeralRetention else {
-            chat.notice = "Rewind is unavailable in (privacyMode.label) because it creates a retained session branch."
-            return
-        }
-        guard chat.supportsAction("fork", agent: chatAgent) else {
-            chat.notice = "Rewind is unavailable for this agent; sent as a new message."
+        guard canEditWithRewind else {
+            chat.notice = "Rewind is unavailable for this provider or privacy mode; sent as a new message. Earlier history is unchanged."
             chat.send(text, roadmapRef: roadmapRef); return
         }
         guard let sid = chat.sessionID, !sid.isEmpty else {

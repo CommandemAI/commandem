@@ -75,6 +75,34 @@ func TestMemoryParityTracksProviderProfileCoverage(t *testing.T) {
 	}
 }
 
+func TestTraceAndContinuityClaimsTrackLandedOwnershipEvidence(t *testing.T) {
+	contract := Baseline()
+	for _, identity := range FixtureIdentities() {
+		for _, surface := range []Surface{Trace, Replay, Continuity} {
+			got, err := contract.Resolve(surface, identity)
+			if err != nil {
+				t.Fatal(err)
+			}
+			want := Degraded
+			if surface == Continuity && identity.Provider == "claude" {
+				want = Supported
+			}
+			if identity.Provider == "local" && identity.NamedProfile() {
+				want = Unavailable
+			}
+			if got.Level != want {
+				t.Errorf("%+v/%s = %s, want %s", identity, surface, got.Level, want)
+			}
+			if got.Level == Degraded && got.Evidence == "" {
+				t.Errorf("%+v/%s has no evidence", identity, surface)
+			}
+			if surface == Continuity && want == Degraded && !strings.Contains(got.Detail, "unknown") {
+				t.Errorf("non-Claude classification limits were hidden: %+v", got)
+			}
+		}
+	}
+}
+
 func TestIncognitoParityNamesEachProviderMechanism(t *testing.T) {
 	contract := Baseline()
 	for _, provider := range Providers {

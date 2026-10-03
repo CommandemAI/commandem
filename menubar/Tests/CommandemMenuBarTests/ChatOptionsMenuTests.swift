@@ -5,6 +5,22 @@ import XCTest
 
 @MainActor
 final class ChatOptionsMenuTests: XCTestCase {
+    func testEditPolicyNeverPromisesARewindForAnEphemeralOrUnsupportedConversation() {
+        for privacy in [PrivacyMode.standard, .strict, .incognito] {
+            for supportsFork in [false, true] {
+                let allowed = ChatEditPolicy.canRewind(privacy: privacy, supportsFork: supportsFork)
+                XCTAssertEqual(allowed, supportsFork && !privacy.usesEphemeralRetention)
+                let notice = ChatEditPolicy.notice(message: 3, canRewind: allowed)
+                XCTAssertEqual(notice.contains("send to rewind"), allowed)
+                XCTAssertEqual(notice.contains("Earlier history is unchanged"), !allowed)
+                let message = CommandemChat.ChatMessage(role: "user", text: "Original prompt")
+                let line = TranscriptDoc.actionLine(message, style: .init(bodySize: 13, designName: "System"),
+                    policy: .init(canRetry: true, canRewind: allowed, expanded: [], expandedTools: []))
+                XCTAssertEqual(line.string.contains("Edit (resend)"), !allowed)
+            }
+        }
+    }
+
     func testClaudeRichActionsFollowAdvertisedCapabilities() {
         let chat = CommandemChat()
         chat.handle(Data(#"{"event":"hello","provider":"claude","capabilities":["interrupt","images","compact","fork","quick_answer"]}"#.utf8))
