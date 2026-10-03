@@ -1,122 +1,124 @@
-# Contributing to Polaris
+# Contributing to Commandem
 
-Concise guide for contributors. See [CLAUDE.md](CLAUDE.md) for detailed conventions, architecture, and scope boundaries.
+Start with a small, verified change. The [product handbook](gallery/docs.html)
+explains user workflows; [CLAUDE.md](CLAUDE.md) is the shared architecture and
+contribution guide, and [known limitations](docs/known-limitations.md) names
+capabilities that are not yet supported.
 
-## Your first contribution
+## First contribution: build without installing
 
-New here? Welcome. Polaris has opinions — the [CLAUDE.md](CLAUDE.md) doctrine,
-the anti-goals — and those exist to keep a large surface coherent, **not to
-gatekeep**. You do not need to absorb all of it to contribute. The short path:
+Use an authorized checkout while the release is private. You need Git and the
+Go version/toolchain declared in [go.mod](go.mod); Go may download that toolchain
+and module dependencies. Provider accounts, Xcode, Docker and a running agent
+are not required for the portable CLI build and its fictional smoke fixture.
 
-1. **Build it:** `make install`. Run tests: `go test ./...`. That's the whole loop.
-2. **Grab a `good first issue`** (labeled). They're scoped so you can land a
-   change without touching the doctrine.
-3. **Don't over-think the conventions.** Open the PR — the pre-commit hook runs
-   gofmt/vet/tests, and we'll sort the rest in review. Real-but-imperfect beats
-   perfect-but-never.
-
-### Good first issues we'd love help with
-
-- **Linux parity** for a macOS-only verb (graceful degradation).
-- **A small `--json` consumer** or a new `eval` / `recall` output format.
-- **An example plugin** (`examples/plugins/`) — a self-contained executable.
-- **Docs**: a quickstart, a recipe, or a screenshot refresh.
-- **A test for an untested verb** — the surface is large; coverage gaps are
-  genuine entry points.
-
-### What we'll push back on (so you don't waste effort)
-
-The [scope boundary](CLAUDE.md) is real: no PM/task-tracking, no SaaS/hosted
-service, no reimplementing single-repo agents (we *dispatch* to the native
-CLIs). If your idea is cross-project coordination, it's probably in scope —
-**open an issue first** and we'll sanity-check the fit before you build.
-
-## Prerequisites
-
-- **Go 1.25+** (check `go.mod` for the exact toolchain line)
-- **Swift toolchain** (Xcode CLI tools or full Xcode) for the macOS menubar app
-- **pre-commit** (`pip install pre-commit` or `brew install pre-commit`)
-
-## Build
-
-```bash
-# CLI (Go binary, version-stamped via git describe)
-make install
-
-# macOS menubar app (Swift, no Xcode project required)
-./menubar/build.sh release              # build only
-./menubar/build.sh release install      # build + copy to /Applications
-```
-
-## Test
-
-```bash
-# Go tests
+```sh
+make build
+./commandem version
+./commandem --help
 go test ./...
-
-# Swift tests (menubar)
-cd menubar && swift test
 ```
 
-No CI -- tests run locally via pre-commit hooks and manual invocation.
+`make build` creates the ignored native `./commandem` executable. It does not
+replace your installed CLI, launch a provider, register your projects or install
+the app. The full Go suite uses temporary fixture state; tests requiring absent
+optional capabilities disclose skips. Python 3 is needed for the release-export
+fixture checks; without it that e2e check explicitly skips. Before release, run
+`python3 scripts/test_release_public.py` explicitly.
 
-## Adding a new CLI command
+Pick one bounded issue or propose a small change, add a regression test, and
+open a pull request from your branch. Do not work directly on the integration
+checkout while another agent is editing it. Coding agents in registered
+projects must use the durable workbench workflow in [CLAUDE.md](CLAUDE.md)
+and honor their applicable AGENTS.md instructions.
+Never discard or stash another contributor's work.
 
-1. Create `cmd/polaris/<verb>.go` with a handler. If the verb takes flags,
-   its signature is `cmdXxx(cmd *cobra.Command, args []string) int`; read
-   each flag off `cmd.Flags()` with the typed getter matching how it was
-   registered (`GetBool`/`GetString`/`GetInt`/`GetFloat64`/`GetDuration`).
-   A flag-less verb uses `cmdXxx(args []string) int`.
-2. Register it in the `subcommands()` list in `cmd/polaris/cobracmd.go`:
-   `leafCobra` for a flag-carrying verb (declare its flags in the register
-   func), or plain `leaf` for a flag-less one.
-3. Add the verb to its `polaris -h` group in `verbGroupID`.
-4. Add tests in `cmd/polaris/<verb>_test.go` (drive the verb through the
-   real tree via the `execVerb` helper) or the appropriate `internal/`
-   package.
-5. Keep the CLAUDE.md verb index in step (`TestEveryVerbDocumented` guards it).
+## Optional native app and installation
 
-## Commit conventions
+The desktop app targets macOS 14+. Building it requires the selected full
+Xcode toolchain/SDK and the repository wrappers, not an arbitrary standalone
+Swift installation. Some on-device features require newer macOS/hardware.
 
-Polaris follows [Conventional Commits 1.0](https://www.conventionalcommits.org/en/v1.0.0/) on a trunk-based workflow. All work commits directly to `master`.
+**Current public-build blocker:** [menubar/Package.swift](menubar/Package.swift)
+requires the private AppRelaunch repository. A maintainer's cached dependency
+build is not proof that a fresh public contributor can resolve it. Mission 640
+tracks a self-contained solution; do not request broad credentials or make a
+repository public as a workaround. Dependency licensing/provenance must be
+reviewed before any replacement or redistribution.
 
-**Format:** `<type>(<scope>): <subject>` -- imperative mood, 72 chars max.
+For an authorized native checkout with those prerequisites:
 
-**Types:** `feat`, `fix`, `refactor`, `chore`, `docs`, `test`, `style`.
-
-**Scopes:** `cli`, `lang`, `admin`, `ui`, `ux`, `install`, `claude` (see the scopes table in CLAUDE.md for details).
-
-Rules:
-- No force-push to `master`.
-- No `--no-verify` to skip pre-commit hooks. Fix the issue instead.
-- Small, atomic commits per module/feature.
-- No `Co-Authored-By` trailers (single-author project).
-
-## Pre-commit hooks
-
-```bash
-pre-commit install   # run once after cloning
+```sh
+./menubar/build.sh release
+(cd menubar && ./swiftpm.sh test)
 ```
 
-Hooks: `gofmt` + `go vet` (defined in `.pre-commit-config.yaml`).
+UI changes also need scripted visual evidence; see the snapshot and assembled
+window instructions in CLAUDE.md. Building the app packages a local bundle but
+is not a public notarization or physical-device acceptance result.
 
-## Code style
+Only when you intend to change installed artifacts:
 
-- **stdlib-first.** Add a dependency only when stdlib genuinely does not fit.
-- **`gofmt -w`** and **`go vet ./...`** must pass (enforced by pre-commit).
-- Errors flow up via `return ..., fmt.Errorf("context: %w", err)`.
-- No em-dashes in user-facing strings; use periods or parenthetical detail.
-
-## Architecture (30-second version)
-
-```
-polaris CLI (Go)          -- owns ALL business logic
-    |
-    +-- NDJSON stream     -- the protocol between CLI and app
-    |
-Polaris.app (Swift/SwiftUI) -- pure rendering shell, no business logic
+```sh
+make install
+./menubar/build.sh release install
 ```
 
-The Go CLI is the source of truth. The macOS app consumes `polaris stream` for display and shells back to `polaris <verb>` for actions. If you are adding a feature, the logic goes in Go; the Swift side only renders it.
+Do not install over a binary used by a frozen study. `make hooks` is an optional
+maintainer workflow that can rebuild/install after commits, not a first-clone
+prerequisite. Signing/Keychain setup is a separate deliberate local action.
 
-See CLAUDE.md for the full project layout, migration triggers, and dependency policy.
+## Checks and CI
+
+Install pre-commit if you want the local framework, then configure both stages:
+
+```sh
+pre-commit install --hook-type pre-commit --hook-type pre-push
+```
+
+[Local hooks](.pre-commit-config.yaml) run gofmt, vet, tidy, secret and roadmap
+checks plus workbench isolation; Swift tests run for changed native sources
+when the Xcode toolchain is available. Full Go tests are a **pre-push** gate,
+not guaranteed by a successful commit. The secret hook can skip when the CLI
+is missing; that is disclosed, not a clean security verdict. Never bypass
+verification with `--no-verify` or report a skipped check as passed.
+
+[CI](.github/workflows/ci.yml) exists for pull requests and manual dispatch, not
+every push. It builds/tests/vets/formats on Ubuntu and runs vulnerability/lint
+jobs. Linux full-suite portability remains open on Mission 589; a successful
+Linux cross-build is not a green runtime or full-suite certificate. Consult the
+[platform matrix](README.md#platform-support) before assuming macOS integrations
+or security properties exist on another OS. Windows/WSL support is not certified.
+
+## Adding a CLI command
+
+1. Add `cmd/commandem/<verb>.go`. A flag-carrying handler is
+   `cmdXxx(cmd *cobra.Command, args []string) int`; read typed getters from
+   `cmd.Flags()`. A flagless handler can use `cmdXxx(args []string) int`.
+2. Register it in `subcommands()` in `cmd/commandem/cobracmd.go`, using
+   `leafCobra` for flags or `leaf` otherwise. Add it to `verbGroupID`.
+3. Add command-tree tests via `execVerb` and package tests where appropriate.
+   Use `test/e2e` for real-binary/flag/fixture proof. No real credentials or
+   provider quota belong in a routine test.
+4. Update help/reference and the CLAUDE.md verb index; `TestEveryVerbDocumented`
+   guards the latter. UI consumers should reuse the shared contract and explain
+   failed, unavailable and pending states rather than duplicating a data path.
+
+## Review and privacy
+
+- Use Conventional Commits: `<type>(<scope>): <subject>`, imperative and concise.
+  Land one coherent workbench unit at a time; preserve concurrent edits.
+- Include the causal chain: trigger, evidence, mechanism, change, measured
+  effect and confidence. Keep failed trials and untested limits visible.
+- Use a GitHub noreply author address. Do not commit personal identifying data,
+  credentials, private transcripts or `Co-Authored-By` trailers.
+- No force-push or history rewrite. Public exports use a separately validated
+  fresh history; changing visibility or publishing is an owner decision.
+- Stdlib-first; use gofmt/vet and add dependencies only for a documented need.
+  Local release staging is not permission to push, tag or deploy.
+
+Useful first changes: a small regression test, a clear error/empty state, a
+verified guide, or an example plugin. Discuss larger routing, safety, storage
+or provider changes before implementing them. For security issues use the
+private reporting policy in [SECURITY.md](SECURITY.md), not a public exploit
+report. Do not assume an unpublished reporting channel is enabled.

@@ -67,5 +67,29 @@ the release tag remain separate owner decisions.
   scoring, not a whole-study rate. Recovery and analysis remain on Mission 486;
   see `docs/swebench-codex-scoring-audit.md` for the retained evidence and limits.
 
+### Later release-quality advances
+
+- Mission 160 is 4/5: the separately amended Mistral pilot completed 110
+  outcomes and 130 calls. One provisional secrets rung and a negative
+  three-turn pair are retained; all comparisons are underpowered. Corpus work
+  remains gated. V1's incomplete attempt is preserved, not pooled.
+- Mission 637 is 4/5: six requested workflow procedures, 19 isolated CLI
+  cases and 22 desktop/narrow/search/offline captures are verified. Human
+  task-finding and screen-reader acceptance remain open; nothing was deployed.
+- Mission 638 closes immutable export validation/private staging. The actual
+  2,765-file clean export passed the specified heuristic; a private one-commit
+  stage builds a working CLI. Legacy secret-fixture exemptions remain explicit,
+  and no public remote/tag or installed artifact was created.
+- Contributor/platform guidance is refreshed under 639/590. Linux compile
+  success is not full-suite or sandbox certification; Windows compilation
+  still fails. The native app's private AppRelaunch dependency is independently
+  confirmed and tracked as release blocker 640. Cached maintainer builds do not
+  prove fresh anonymous contributor readiness.
+- The earlier SWE-bench scoring taxonomy remains historical instrument
+  evidence only. The later control-arm flaw recorded on Mission 486 means it
+  must not be presented as a validated impossible-task treatment result or
+  model gaming rate. Revised treatment work requires separate design validation
+  and owner approval before scaling.
+
 These advances are landed source, not installed artifact refreshes. Installed
 CLI identity was checked unchanged; no research execution was relaunched.

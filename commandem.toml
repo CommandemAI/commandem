@@ -9251,22 +9251,29 @@ unit_kind = "task"
   id = "m-b742584a"
   design = "docs/design-contributor-release-readiness.md"
   title = "Refresh the platform-support matrix for the launch"
-  status = "now"
-  note = "Trigger: the launch plan is macOS + Linux/Unix power users first; the README's Platform support section (accurate as far as it goes) predates autopilot --sandbox, Touch ID CapBroker, and the cross-agent guardrail-parity nuance already stated in known-limitations.md, so a power dev evaluating the trust story on Linux can't tell from the README alone which SAFETY properties hold there vs macOS. Evidence: README.md's Platform support section covers only the dispatch/notify/launchd verb-level Mac-vs-Linux split; it is silent on sandboxed autopilot, plugin network confinement, and Touch ID -- all real, all macOS-only today, all already documented elsewhere in the repo but not surfaced where a prospective user looks first. Plan: fold known-limitations.md's platform-relevant facts into README's own matrix as one section (not two sources of truth that can drift), add an explicit safety-properties-per-platform row, and add the WSL2 line once that validation pass completes. Depends informally on the WSL2 and Linux-sandbox missions for full accuracy, not blocked by them (the merge-and-clarify work can start now)."
+  status = "done"
+  note = "Launch matrix refreshed with source-reviewed CLI/app/integration, Seatbelt, managed-plugin deny-network and Touch ID differences. Linux amd64 CGO-off compile passes at20d8323e/Go1.27.1; Windows compile fails on Unix APIs/integration implementations and remains unsupported. Runtime/full-suite/WSL/provider/physical-device certification is not inferred. Native public-build private helper blocker640 named. 588/589 and WSL missions remain separate."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
 
   [[mission.task]]
     id = "t-08650247"
     title = "Audit source-specific app, integration and safety properties per platform"
+    done = true
 
   [[mission.task]]
     id = "t-7bb66ee5"
     title = "Verify compile evidence and separate it from runtime, CI and WSL certification"
+    done = true
 
   [[mission.task]]
     id = "t-899ee138"
     title = "Refresh README launch matrix with explicit limits and release blockers"
+    done = true
+
+  [[mission.comment]]
+    text = "Verified matrix refresh, not new platform support: 2026-10-03 source20d8323e Go1.27.1 CGO-disabled Linux/amd64 build succeeds; Windows/amd64 fails on Flock, process groups, process priority and missing OS integration functions. Source-reviewed sandbox.Available/runtime fail-closed behavior, managed-plugin network=false refusal/logged COMMANDEM_NO_SANDBOX override, and Touch ID helper requirement are now explicit in README. Known-limitations obsolete plugin override name corrected. Full Go/e2e plus contributor/platform doc contract and native CLI smoke pass. No Linux runtime/Docker study, sandbox implementation, Windows shell, CI trigger, app install or provider quota used."
+    at = "2026-10-03T20:05:52Z"
 
 [[mission]]
   id = "m-4ce60557"
@@ -11258,21 +11265,28 @@ unit_kind = "task"
   id = "m-294a1e4b"
   design = "docs/design-contributor-release-readiness.md"
   title = "Contributor onboarding: verified clean-checkout build and review workflow"
-  status = "now"
-  note = "Owner requested OSS quality. Contributor guide has obsolete Polaris paths/no-CI/direct-to-master/install-first claims. Verify non-installing native CLI flow, actual source registration/hooks/CI posture, and platform/dependency prerequisites. No shared install, provider/model call, CI trigger change or publication."
+  status = "done"
+  note = "Verified OSS contributor entry point: non-installing make-build/version/help flow; current commandem source paths, selected-Xcode wrapper, PR/workbench workflow, pre-push full-suite gate and actual PR/manual CI triggers. SECURITY/private-reporting and platform/dependency limits corrected. Real link/source/CI/CLI e2e plus full Go/e2e/vet and handbook freshness pass. No installed artifact, private dependency, CI trigger, model account or research change."
   issue = 0
 
   [[mission.task]]
     id = "t-6bc817bd"
     title = "Replace stale onboarding with current non-installing build, paths and PR/workbench workflow"
+    done = true
 
   [[mission.task]]
     id = "t-b40d51ca"
     title = "Verify real CLI smoke and guide/module/hook/CI contract tests"
+    done = true
 
   [[mission.task]]
     id = "t-fd70246d"
     title = "Record dependency/platform limitations and land after local gates"
+    done = true
+
+  [[mission.comment]]
+    text = "Causal closure: source review convicted stale Polaris paths/no-CI/install-first/direct-to-master claims. Updated contributor entry and README/SECURITY prerequisites, workflow and limits; no change to CI policy or runtime. Verified native make build, version/help without installed replacement, tracked-file link integrity, real CLI in isolated HOME, current hook/CI/source contracts, two full Go/e2e runs and vet/freshness/diff gates. Removed stale source/test-size counts rather than inventing totals. Native UI source unchanged; no app build/snapshot certification implied. Private AppRelaunch is independently confirmed and remains blocker640; no private helper copied or published."
+    at = "2026-10-03T20:05:52Z"
 
 [[mission]]
   id = "m-27c7485e"
@@ -11280,4 +11294,21 @@ unit_kind = "task"
   status = "next"
   note = "Verified 2026-10-03: menubar/Package.swift requires Scarcrux/AppRelaunch and GitHub metadata isPrivate=true, licenseInfo=null (not proof no license exists). Fresh public contributors cannot resolve it without authorization. Owner must choose a licensed self-contained replacement/vendor plan or separately approved helper publication; never infer permission to make the helper public. Acceptance: retained attribution/provenance, no private remote required, fresh credential-free native dependency resolve/build/test/snapshots. Existing cached signed RC does not prove this."
   issue = 0
+
+  [[mission.task]]
+    id = "t-13b1fbab"
+    title = "Choose authorized self-contained helper path after source/license/provenance review; no visibility change inferred"
+    state = "ask"
+
+  [[mission.task]]
+    id = "t-d02b3cb4"
+    title = "Implement reviewed local helper package or independent replacement with retained provenance and behavior tests"
+
+  [[mission.task]]
+    id = "t-c671ae8d"
+    title = "Resolve and build from fresh credential-free source without private checkouts; run full native tests and visual gate"
+
+  [[mission.task]]
+    id = "t-a99c61ff"
+    title = "Record dependency/redistribution evidence and release limits; keep publication separately owner-gated"
 # <<< commandem roadmap <<<

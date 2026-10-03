@@ -65,13 +65,23 @@ miss.
   never market or rely on them for real coding capability. "Local-first" in
   this project means architecture and execution stay user-owned, not that
   model quality is competitive.
-- **Marketplace plugin network confinement fails closed only when
-  `sandbox-exec` is present**, and `POLARIS_NO_SANDBOX=1` is a disclosed,
-  logged override, not a hard block. The write-confinement half of the
+- **Managed marketplace plugins declaring `network = false` refuse to run
+  when `sandbox-exec` is unavailable**, unless `COMMANDEM_NO_SANDBOX=1` is
+  deliberately chosen as the disclosed, logged unconfined override. A
+  hand-dropped executable is not covered by that managed-plugin contract.
+  The write-confinement half of the
   profile is deliberately staged until deny-network proves reliable in the
   field.
 
 ## Platform support
+
+- **Public native builds currently require a private dependency.**
+  (2026-10-03, Mission 640) `menubar/Package.swift` points to AppRelaunch;
+  live GitHub metadata confirms that repository is private. A maintainer's
+  cached checkout does not prove public clone/resolve/build readiness. Do not
+  expose a private repository or strip attribution as a workaround. A
+  self-contained solution needs source/license review and separate approval
+  before any additional publication. The portable Go CLI builds independently.
 
 - **Windows does not compile.** `internal/store` uses `syscall.Flock`,
   `SysProcAttr.Setpgid`, and Unix signals. This is a deferred-by-design gap,

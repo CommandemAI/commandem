@@ -254,6 +254,19 @@ evidence trail -- including the retractions, of which there are several -- is in
 
 Commandem is a single Go binary. No interpreter, no venv, no Docker.
 
+**Pre-release:** repository access still requires authorization; these are
+source-build instructions, not a promise of a public installer. Start from an
+authorized checkout without changing installed artifacts:
+
+```sh
+make build
+./commandem version
+./commandem --help
+```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the non-installing test/review workflow.
+After an approved public module/tag is available, the tagged CLI installation is:
+
 ```bash
 go install github.com/Scarcrux/commandem/cmd/commandem@latest
 ```
@@ -264,10 +277,14 @@ For local development with version stamping:
 git clone https://github.com/Scarcrux/commandem.git
 cd commandem
 make install
-make hooks     # optional: git hook that rebuilds/installs after each commit
+make hooks     # optional maintainer hook; can rebuild/install after commits
 ```
 
-The macOS menubar app builds separately (Swift, no Xcode required):
+The macOS app builds separately with the selected full Xcode toolchain/SDK.
+It currently requires private AppRelaunch access; a self-contained public
+build is a release blocker tracked by Mission 640. A cached maintainer build
+does not certify a fresh contributor checkout. Do not change a dependency's
+visibility or redistribute it without approval and provenance review.
 
 ```bash
 ./menubar/build.sh release install   # builds + copies to /Applications
@@ -280,19 +297,25 @@ local-only Commandem certificate; no developer account is required.
 
 ## Platform support
 
-Commandem is **macOS-first**. The full experience (the menubar app, plus the
-dispatch / notification / launchd / VS Code / statusline verbs) is
-macOS 14+ (the menubar app requires macOS 14; the CLI itself runs on
-older macOS too).
+Commandem is **macOS-first**, not security-equivalent across platforms. The
+desktop app targets macOS 14+; optional on-device generation needs newer
+hardware/macOS. The native source-build blocker above is independent of OS support.
 
-- **macOS 14+** — everything.
-- **Linux** — the CLI core cross-compiles and runs: `status`, the registry
-  verbs, `search`, `health`, `stream`, the agent runtime, and the
-  read-only servers. The macOS-only verbs (`open`, `notify`, the launchd
-  `--install` flows, the VS Code source, `statusline`) degrade rather than
-  drive their integrations; the menubar app is macOS-only.
-- **Windows** — not supported (the durability layer uses `syscall.Flock`
-  and POSIX process groups, which don't compile on Windows).
+| Capability | macOS | Linux / Unix | Windows / WSL |
+| --- | --- | --- | --- |
+| CLI core | Native build and local Go/e2e verified | Linux amd64 cross-build verified; full-suite portability remains Mission 589 | Native Windows compile fails on Unix APIs; WSL runtime certification remains open |
+| Desktop app | macOS 14+ target; full Xcode and currently private helper access | No native shell released | No native shell released |
+| Terminal/app dispatch, launchd, VS Code focus | Native integrations, subject to tool/permission readiness | Mac-specific integrations degrade or return no-op/empty state | Not certified |
+| Commandem `autopilot --sandbox` | Seatbelt when `sandbox-exec` is available; detached helpers remain a caveat | Requested protection refuses without the OS sandbox; not a Linux isolation guarantee | Not available/certified |
+| Managed plugin `network = false` | Deny-network sandbox when available | Refuses without sandbox support unless the explicit logged `COMMANDEM_NO_SANDBOX=1` override is chosen | Not available/certified |
+| CapBroker Touch ID factor | Requires enrolled Secure Enclave helper and live fingerprint; no hostile-same-user guarantee | No Touch ID helper; terminal/passphrase presence is not an equivalent unforgeable factor | Not available/certified |
+
+Compile evidence is from 2026-10-03 source `20d8323e`, Go 1.27.1, CGO disabled:
+Linux/amd64 succeeds; Windows/amd64 fails on Flock, process groups, priority and
+platform integrations. Cross-compilation does **not** prove runtime behavior,
+the full Ubuntu CI suite, paired devices or a provider's native sandbox.
+Provider-native isolation differs by agent/transport; do not transfer one
+provider's safety claims to another. See [known limitations](docs/known-limitations.md).
 
 ## Quick start
 
@@ -373,19 +396,22 @@ User
  |     |-- dispatch (open/run/stop/ask/chat)
  |     +-- NDJSON stream server
  |
- +-- Polaris.app (Swift/SwiftUI, macOS menubar)
+ +-- Commandem.app (Swift/SwiftUI, macOS)
  |     |-- consumes commandem stream (NDJSON)
  |     |-- dispatches via commandem <verb> subprocesses
- |     +-- no business logic (pure rendering shell)
+ |     +-- native rendering/interaction over shared contracts
  |
  +-- Sources (read-only, parallel fan-out)
        |-- git (branch, dirty, ahead/behind)
        |-- gh (PRs, reviews, checks)
-       |-- claude (sessions, activity, waiting-input)
+       |-- agent sessions/history (provider-capability scoped)
        +-- vscode (open editors, focus detection)
 ```
 
-The Go CLI owns all business logic. The macOS app is a thin SwiftUI shell that consumes the CLI's NDJSON stream for display and shells back to `commandem <verb>` for actions. This separation means the CLI is fully usable standalone, and the app can be rebuilt (or replaced) without touching the core.
+The Go CLI owns portable project/runtime contracts. The macOS app consumes the
+CLI's NDJSON stream and routes actions back to it while owning native interaction
+state such as pane layouts and presentation preferences. The CLI is usable
+standalone; native UI state is not a second provider/runtime authority.
 
 ## CLI reference
 
@@ -553,15 +579,18 @@ Available tools: `commandem_status`, `commandem_projects`, `commandem_search`, `
 
 ## Stack
 
-| Layer | Tech | LOC |
-|-------|------|-----|
-| CLI + core | Go 1.25, cobra, bubbletea | ~48K |
-| macOS app | Swift, SwiftUI, SwiftPM | ~24K |
-| State | JSON/JSONL files (local, atomic writes) | - |
-| Tests | go test + Swift Testing | 1,400+ |
-| Protocol | NDJSON (stream), JSON-RPC 2.0 (MCP) | - |
+| Layer | Tech |
+|-------|------|
+| CLI + core | Go version/toolchain in [go.mod](go.mod), cobra, bubbletea |
+| macOS app | Swift, SwiftUI, SwiftPM and the selected Xcode SDK |
+| State | JSON/JSONL files (local, atomic writes) |
+| Tests | Go tests/e2e, Swift Testing/XCTest and opt-in visual checks |
+| Protocol | NDJSON (stream), JSON-RPC 2.0 (MCP) |
 
-750+ commits. 44 internal packages. No external database, no web server, no Docker.
+No external database or container runtime is required for the CLI. Optional
+web/control servers, local inference and Docker-based research have their own
+readiness and privacy requirements. Source size and test totals change;
+stale hand-maintained counts are not release evidence.
 
 ## Changelog
 

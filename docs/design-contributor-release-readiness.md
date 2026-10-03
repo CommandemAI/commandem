@@ -24,3 +24,39 @@ contracts; no installation, model call, research run or public write.
 
 Out of scope: changing CI's owner-approved triggers, Linux runtime/sandbox
 implementation, WSL certification, live provider sign-in, or publication.
+
+## Observed results and scope
+
+On 2026-10-03, source `20d8323e` cross-builds the CLI for Linux/amd64 with
+Go 1.27.1, CGO disabled. Windows/amd64 fails on `syscall.Flock`, process
+groups, priority APIs and absent Windows integration implementations. Those
+are recorded failures, not patched or relabelled as platform support. Native
+`make build`, version and help pass without changing the installed CLI;
+the development version honestly carries the dirty suffix before commit.
+
+README now distinguishes compiled core, native app, platform integrations,
+Commandem sandbox, managed-plugin network isolation and Touch ID. Its sources
+are sandbox availability, runtime fail-closed setup, plugin execution and the
+helper enrollment path, not an inference that all providers share isolation.
+The outdated plugin override name in known-limitations is corrected to the
+actual `COMMANDEM_NO_SANDBOX` contract. Stale source/test/LOC counts are removed
+rather than replaced by numbers that would drift again.
+
+CONTRIBUTING gives a non-installing build loop, current paths, selected-Xcode
+wrapper, PR/workbench workflow and real hook/CI posture. SECURITY uses the
+current product/trunk names, conditional private reporting instead of an
+unverified email/SLA, and disclosed safety limits rather than an immutable
+blanket-floor promise. This does not enable a reporting channel remotely.
+
+The new real-binary e2e checks version/help in isolated HOME, tracks every
+local contributor link in Git, pins source-path and guide claims, and compares
+the documented CI triggers/hook stage to their actual files. Native help and
+the full Go/e2e suite pass. Handbook freshness remains unchanged and passes.
+No Swift source changed, so a new full native UI gate is not required for this
+documentation-only slice. No CI policy, dependency visibility, installed
+artifact, model account or experiment was changed.
+
+Mission 590 is a completed matrix refresh, **not** closure of Missions 588/589,
+Windows/WSL certification or the private-helper blocker (640). A fresh
+credential-free native dependency resolve/build is still required before
+calling the macOS open-source source distribution self-contained.
