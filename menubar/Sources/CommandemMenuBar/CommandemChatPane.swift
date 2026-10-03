@@ -830,8 +830,7 @@ struct ChatPaneView: View {
                     // privacy mode or an agent without "fork" cannot branch the
                     // session, so the action label should say "resend" rather
                     // than imply a true rewind that will not happen.
-                    canRewind: !privacyMode.usesEphemeralRetention
-                        && chat.supportsAction("fork", agent: chatAgent),
+                    canRewind: canEditWithRewind,
                     windowBase: showAllHistory ? chat.messages.count
                         : ChatTranscriptView.visibleCount(chat.messages),
                     onShowAllHistory: { showAllHistory = true },

@@ -1850,8 +1850,8 @@ extension ChatPaneView {
                 // session to before here and re-sends the edit.
                 guard let n = userIndex(of: m) else { return }
                 draft = m.text
-                rewindBeforeIndex = n
-                model.flash("Editing message \(n); send to rewind the conversation to here")
+                rewindBeforeIndex = canEditWithRewind ? n : nil
+                model.flash(ChatEditPolicy.notice(message: n, canRewind: canEditWithRewind))
             },
             copyToComposer: { draft = $0; composerFocusNonce += 1 },
             resend: { chat.send($0) },
