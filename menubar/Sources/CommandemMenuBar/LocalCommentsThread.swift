@@ -347,6 +347,15 @@ final class LocalCommentThreadModel: ObservableObject {
                 : result.combined
             return
         }
+        do {
+            _ = try ReviewedCollaborationDelivery.confirmed(
+                response: result.output, resultKey: "local_markdown_write",
+                bindingID: plan.bindingID, previewDigest: plan.previewDigest,
+                reviewDigest: plan.approvalDigest)
+        } catch {
+            externalWriteError = error.localizedDescription
+            return
+        }
         destinationStatus = "Written to Local Markdown"
         draft = ""
         pendingDestinationReview = nil

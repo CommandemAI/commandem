@@ -1160,6 +1160,41 @@ sync recovery UI and live private-repository smoke evidence remain open.
 Installation is deliberately deferred while the separate Codex experiment
 depends on the installed commandem executable.
 
+### Desktop delivery confirmation (Missions 608/609, 2026-10-02)
+
+Trigger and evidence: inspection of `applyLocalMarkdown` found that it cleared
+the draft and displayed “Written” after any zero-exit CLI response. The model's
+own success fixture contained only `{"action":"apply"}`. A regression test
+fed that response through the actual desktop model and reproduced premature
+draft clearing and loss of the reviewed retry plan.
+
+Mechanism: subprocess success was mistaken for provider delivery success. The
+surface discarded the shared runtime's version, operation identity, delivery
+state, binding and approval proof rather than confirming them.
+
+Change: a provider-neutral receipt decoder requires the supported envelope and
+result versions, apply action, operation identity, exact reviewed binding and
+both digests, `done` state, and remote identity/revision before the model clears
+anything. Queued, executing, retry, failed, unknown, malformed or mismatched
+results keep the draft, review, exact plan and already-saved local comment.
+Error text distinguishes pending delivery, mismatched review and an invalid
+contract without echoing unknown provider fields. Preview also retains its
+digest and checks version plus request/preview binding agreement. The decoder
+does not reimplement write authority, retry policy or provider business logic.
+
+Effect and confidence: the red regression now passes across 17 unconfirmed
+result fixtures followed by an exact completed result, with one local save and
+no duplicated local comment. Preview negative checks cover unsupported/mistyped
+versions, missing digest and retargeted binding. All 11 focused desktop comment
+tests pass. The existing review snapshot uses the actual retry error text.
+Visual inspection of the 600×540 snapshot also proved that the sheet's fixed
+height was below its content minimum: the heading/Close control and bottom
+retry button were clipped. The sheet and matching snapshot are now 600×620,
+retaining the bounded comment body and folder/digest rows. This is a measured
+fixture correction, not a claim about every accessibility font or screen size.
+This is a desktop contract/draft-preservation proof, not a live adapter smoke
+test or completion of the remaining tracker/recovery/mobile interfaces.
+
 ## Decisions fixed by this design
 
 - Local only is the default destination.

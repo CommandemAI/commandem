@@ -63,10 +63,23 @@ final class LocalCommentsThreadTests: XCTestCase {
           "id":"comment-mirror","target":{"kind":"mission","project_id":"Demo","object_id":"m-12345678"},
           "revision":"revision-mirror","body":"Mirror this exact body","visibility":"project",
           "provenance":{"origin":"local"}},"operation":"create","acknowledged":true},
-      "preview":{"binding_id":"binding-test"},
+      "preview":{"binding_id":"binding-test","digest":"sha256:preview"},
       "review":{"digest":"sha256:approved","allowed":true,"denials":[]}
     }}
     """
+
+    nonisolated private static func markdownWrite(_ overrides: [String: Any] = [:],
+                                                  envelopeOverrides: [String: Any] = [:]) -> String {
+        var write: [String: Any] = [
+            "schema_version": 1, "operation_id": "operation-test", "binding_id": "binding-test",
+            "state": "done", "preview_digest": "sha256:preview", "review_digest": "sha256:approved",
+            "remote_id": "comment-mirror.md", "remote_revision": "revision-written", "created": true,
+        ]
+        write.merge(overrides) { _, replacement in replacement }
+        var root: [String: Any] = ["schema_version": 1, "action": "apply", "local_markdown_write": write]
+        root.merge(envelopeOverrides) { _, replacement in replacement }
+        return String(decoding: try! JSONSerialization.data(withJSONObject: root), as: UTF8.self)
+    }
 
     func testTargetsUseStableIdentitiesAndProjectNeedsNoSyntheticSelector() {
         let project = LocalCommentTarget(kind: .project, project: "Demo",
@@ -250,7 +263,7 @@ final class LocalCommentsThreadTests: XCTestCase {
             Self.result(false, stderr: "preview unavailable"),
             Self.result(true, output: Self.markdownPreview),
             Self.result(false, stderr: "destination unavailable"),
-            Self.result(true, output: "{\"action\":\"apply\"}"),
+            Self.result(true, output: Self.markdownWrite()),
         ])
         let plan = CommentDestinationPlan.safeFallback(for: .localAndTracker)
         let model = LocalCommentThreadModel(
@@ -314,5 +327,80 @@ final class LocalCommentsThreadTests: XCTestCase {
         XCTAssertTrue(localCalls.isEmpty)
         XCTAssertEqual(model.draft, "Mirror this exact body")
         XCTAssertEqual(model.externalWriteError, "write refused")
+    }
+
+    func testSuccessfulCLIExitRequiresExactCompletedReceiptBeforeClearingDraft() async {
+        let unconfirmed = [
+            "{\"action\":\"apply\"}",
+            Self.markdownWrite(["state": "queued"]),
+            Self.markdownWrite(["state": "executing"]),
+            Self.markdownWrite(["state": "retry"]),
+            Self.markdownWrite(["state": "failed"]),
+            Self.markdownWrite(["state": "future-state"]),
+            Self.markdownWrite(["binding_id": "other-binding"]),
+            Self.markdownWrite(["preview_digest": "other-preview"]),
+            Self.markdownWrite(["review_digest": "other-review"]),
+            Self.markdownWrite(["schema_version": 2]),
+            Self.markdownWrite(["operation_id": ""]),
+            Self.markdownWrite(["remote_id": ""]),
+            Self.markdownWrite(["remote_revision": ""]),
+            Self.markdownWrite(envelopeOverrides: ["schema_version": 2]),
+            Self.markdownWrite(envelopeOverrides: ["schema_version": true]),
+            Self.markdownWrite(envelopeOverrides: ["action": "preview"]),
+            Self.markdownWrite(["state": "retry", "remote_id": NSNull(), "remote_revision": NSNull()]),
+        ]
+        let comments = ResultQueue([Self.result(true, output: Self.mirroredComment)])
+        let sync = SyncResultQueue([Self.result(true, output: Self.markdownPreview)]
+            + unconfirmed.map { Self.result(true, output: $0) }
+            + [Self.result(true, output: Self.markdownWrite())])
+        let model = LocalCommentThreadModel(
+            target: .init(kind: .mission, project: "Demo", objectID: "m-12345678", title: "Audit"),
+            commandemPath: nil, runner: { await comments.run($0) },
+            syncRunner: { await sync.run($0, stdin: $1) },
+            preview: .init(exists: false, comments: [], revisions: []),
+            plansPreview: [.safeFallback(for: .localAndTracker)])
+        model.selectDestination(.localAndTracker)
+        model.draft = "Mirror this exact body"
+        await model.submit()
+        await model.prepareLocalMarkdown(directory: "/tmp/shared")
+        let exactPlan = model.pendingMarkdownPlan
+        XCTAssertNotNil(exactPlan)
+        for (index, _) in unconfirmed.enumerated() {
+            await model.applyLocalMarkdown()
+            XCTAssertEqual(model.draft, "Mirror this exact body", "unconfirmed result \(index)")
+            XCTAssertEqual(model.pendingMarkdownPlan, exactPlan, "unconfirmed result \(index)")
+            XCTAssertNotNil(model.pendingDestinationReview)
+            XCTAssertNotNil(model.externalWriteError)
+            XCTAssertEqual(model.comments.map(\.id), ["comment-mirror"])
+            XCTAssertNotEqual(model.destinationStatus, "Written to Local Markdown")
+        }
+        await model.applyLocalMarkdown()
+        XCTAssertEqual(model.destinationStatus, "Written to Local Markdown")
+        XCTAssertEqual(model.draft, "")
+        XCTAssertNil(model.pendingMarkdownPlan)
+        XCTAssertNil(model.pendingDestinationReview)
+        XCTAssertNil(model.externalWriteError)
+        let localCalls = await comments.calls
+        XCTAssertEqual(localCalls.count, 1, "receipt retry must not duplicate the local comment")
+    }
+
+    func testMarkdownPreviewRequiresVersionAndExactBindingProof() throws {
+        let root = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(Self.markdownPreview.utf8)) as? [String: Any])
+        for replacement in [2 as Any, true as Any, "1" as Any] {
+            var invalid = root
+            invalid["schema_version"] = replacement
+            let response = String(decoding: try JSONSerialization.data(withJSONObject: invalid), as: UTF8.self)
+            XCTAssertThrowsError(try LocalMarkdownDesktopPlan(response: response))
+        }
+        for field in ["binding_id", "digest"] {
+            var invalid = root
+            var plan = try XCTUnwrap(invalid["local_markdown_plan"] as? [String: Any])
+            var preview = try XCTUnwrap(plan["preview"] as? [String: Any])
+            preview[field] = field == "binding_id" ? "other-binding" : ""
+            plan["preview"] = preview
+            invalid["local_markdown_plan"] = plan
+            let response = String(decoding: try JSONSerialization.data(withJSONObject: invalid), as: UTF8.self)
+            XCTAssertThrowsError(try LocalMarkdownDesktopPlan(response: response))
+        }
     }
 }

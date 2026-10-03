@@ -10134,6 +10134,14 @@ unit_kind = "task"
     text = "2026-10-02 Task 8 exact-operation delivery slice implemented in d1e90470. Trigger/evidence: the original two-folder regression failed because applying one reviewed write claimed unrelated work from the shared queue; both Markdown and forge Apply discarded the approved operation id. Change: add atomic exact-capability/operation claim and delivery, use it in both product Apply paths, and retain existing idempotency, leases, retry/backoff, rate limits, and content-free receipts. Effect: the actual CLI writes only folder B while folder A remains queued with zero attempts; an injected forge Apply likewise leaves pending Markdown untouched. Checks cover same-binding payload identity, missing/wrong/blank ids, replay, backoff/throttling, targeted lease recovery, and competing store instances. Full Go/e2e, collaboration/planning race, vet, native and Linux builds pass. The hook installed the universal CLI from d1e90470. No experiment changes or live provider writes occurred. Task 8 remains open for desktop forge controls, migration/conflict/mobile/field certification."
     at = "2026-10-03T00:04:17Z"
 
+  [[mission.comment]]
+    text = "Advance: desktop comment delivery now validates the versioned shared result and exact binding/preview/review proof before declaring Written or clearing draft. Evidence: the former zero-exit action-only response reproduced premature clearing; regression now preserves draft/review/exact plan/local comment across 17 non-completed or mismatched fixtures, then accepts a proven done result. 11 focused Swift comment tests pass. Provider-neutral receipt decoder; recovery/conflict controls and field/mobile certification remain open. Install remains deferred to protect the other account experiment."
+    at = "2026-10-03T00:33:14Z"
+
+  [[mission.comment]]
+    text = "Gate note: the first required full Swift hook exited nonzero; its truncated output did not preserve the failing assertion. A captured complete rerun passed 1,890 Swift tests, 32 skips, zero failures. Do not claim the initial failure was explained. Visual inspection separately reproduced clipping at 600x540 (heading/Close and retry button); review sheet and fixture expanded to 600x620. The required hook will run again on the corrected layout; no gate bypass or install."
+    at = "2026-10-03T00:45:18Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
