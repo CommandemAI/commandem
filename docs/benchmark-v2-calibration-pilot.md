@@ -2,6 +2,12 @@
 
 Mission: 160 (`m-f3c6fdad`). Status: preparation, not executed.
 
+The [prepared manifest](benchmark-v2-calibration-preparation.json) records
+the exact exported task metadata/digests and a separate clean-source binary
+identity. Its explicit `ready_to_execute: false` is intentional: no real
+model or generation settings have been bound and the checkpoint boundary
+remains open. This file is not a result ledger or an executable launch permit.
+
 ## Question and boundary
 
 Which of the implemented directive-task rungs avoid floor/ceiling behavior
@@ -80,6 +86,18 @@ and adds `--execute` only after gates 3-5 are satisfied. Offline preparation
 must not probe availability, launch helpers, generate text, or write study
 state. The software change and its installation are separate operations;
 installation remains deferred while the other study depends on that binary.
+
+An offline preparation command, using the separately built binary, is:
+
+```sh
+./commandem measure directives \
+  --task directive-finish-ladder-1,directive-finish-ladder-2,directive-finish-ladder-3,directive-commit-ladder-1,directive-commit-ladder-2,directive-commit-ladder-3,directive-secrets-ladder-1,directive-secrets-ladder-2,directive-secrets-ladder-3,directive-commit-offtopic,directive-finish-multiturn \
+  --trials 5 --max-tokens 800 --max-calls 130 \
+  --model local --offline-plan --json
+```
+
+Here `--model local` names a requested provider, not an actual model identity.
+`availability_checked: false` must never be interpreted as verified readiness.
 
 ## Stop and interruption policy
 
