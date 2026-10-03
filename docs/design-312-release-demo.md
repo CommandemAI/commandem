@@ -12,8 +12,8 @@ not be interrupted. Mechanism: a live provider-dependent demonstration couples
 presentation reliability to quota, credentials and network availability.
 Change: capture a resettable, explicitly synthetic product verification loop
 through the real CLI and product views, with an offline primary and backup take.
-Confidence: the storyboard is complete; fixture execution, assembled pixels,
-recording and offline playback must still be proved.
+Confidence: the storyboard is complete; assembled pixels, recording and offline
+playback must still be proved. The real-CLI fixture below tests the causal loop.
 
 ## 55-second storyboard
 
@@ -57,3 +57,23 @@ This authorizes local/private preparation, not deployment, publication or a
 release tag. External presentation-repository edits require resolving its
 location and instructions first. Human usability and live private-provider
 certification remain separate from the deterministic demo proof.
+
+## Resettable verification fixture
+
+Run `go test ./test/e2e -run TestOfflineReleaseDemoFixture -count=1` from the
+repository. TestMain builds a temporary CLI; every scenario uses a fresh,
+credential-free HOME and a pinned local synthetic executable. It exercises
+failed verification, a baseline passing check and an honest stop twice each.
+
+To retain path-free same-run JSON for capture, first create an empty temporary
+directory, then set `COMMANDEM_DEMO_EXPORT_DIR` to its absolute path for that
+test. Export refuses an absent or populated directory and writes only
+`evidence.json` at mode 0600. It is not a PNG, recording or retained application
+registry, and cannot be passed off as those assets.
+
+The fixture exposed two assumptions to reject: a synthetic receipt need not
+have a portable session id, and queue phase `done` means process-finished, not
+goal-passed. Capture must show the queue/receipt's exact `reason` and verification
+failure count, never infer success from phase or a zero CLI exit status. The
+honest-stop sentinel must be on its own line; an inline mention is correctly
+not accepted as a stop. These are contract observations, not live model results.

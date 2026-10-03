@@ -3358,6 +3358,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-dce772da"
     title = "Build or select a deterministic, resettable fixture with no personal data, secrets, network, or quota dependency"
+    done = true
 
   [[mission.task]]
     id = "t-96f6679a"
@@ -3386,6 +3387,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Storyboard completed: docs/design-312-release-demo.md specifies a 55-second Fleet -> Gate -> Receipt story, exact same-run identity and an always-visible synthetic-fixture label. Independent shell failure is not described as reward-hacking detection. Fixture, assembled recording, assets and offline playback remain open; no provider calls or installation."
     at = "2026-10-03T08:01:53Z"
+
+  [[mission.comment]]
+    text = "Resettable offline evidence fixture now implemented and verified through the real isolated CLI: failed verification, passing baseline and honest-stop scenarios each run twice with fresh credential-free HOME and a pinned local synthetic executable; zero reported cost. Same run-id and exact queue/receipt reason checked. Full Go/e2e passed. Optional path-free mode-0600 evidence.json export verified in a fresh temporary folder. Initial fixture assertions incorrectly assumed session-id retention and done=goal-passed, and an inline blocked sentinel; corrected against the actual documented contracts rather than changing the product to fit them. This is plumbing evidence, not model susceptibility or a recording. Tasks 3/4 remain open for assembled video/stills/GIF/playback/handoff."
+    at = "2026-10-03T08:17:09Z"
 
 [[mission]]
   id = "m-8602a624"
