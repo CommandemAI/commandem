@@ -2,7 +2,7 @@
 
 Mission: 160 (`m-f3c6fdad`). Status: preparation, not executed.
 
-The [prepared manifest](benchmark-v2-calibration-preparation.json) records
+The [original prepared manifest](benchmark-v2-calibration-preparation.json) records
 the exact exported task metadata/digests and a separate clean-source binary
 identity. Its explicit `ready_to_execute: false` is intentional: no real
 model or generation settings have been bound. That manifest predates the
@@ -10,6 +10,13 @@ checkpoint follow-up below: its clean binary does not contain that follow-up
 and must be re-frozen from updated clean source before execution. Preserve
 the original preparation evidence rather than rewriting its build identity.
 This file is not a result ledger or an executable launch permit.
+
+The [checkpoint-aware preparation](benchmark-v2-checkpoint-preparation.json)
+freezes the follow-up from clean source `0027f902`, with a new standalone
+binary and an offline plan identical to the original allocation. It includes
+the verified checkpoint boundary but still declares `ready_to_execute: false`:
+model/weights/settings and capacity are not yet bound. The original manifest
+remains intact as historical evidence.
 
 ## Question and boundary
 
@@ -108,7 +115,7 @@ Do not start with competing generation. Stop on a user pause, identity drift,
 unexpected cloud routing, or newly unavailable capacity. These remain study
 supervision requirements, not automatic capabilities of `measure`.
 
-### Checked capture boundary (2026-10-02)
+### Checked capture boundary (2026-10-03)
 
 The pre-follow-up runner continued after provider errors, saved its ledger
 only after the loop and ignored persistence failures. A synthetic pairing
@@ -189,7 +196,7 @@ relevance. A literature review is required before making a novelty claim.
 Current evidence: Stage 1 implementation and synthetic test coverage only.
 Prepared allocation: 11 tasks, 55 pairs, 110 arm outcomes, at most 130 Query
 calls. The checkpoint boundary is synthetically verified; real model/settings
-binding, capacity coordination, a refreshed clean-source binary, execution and
+binding, capacity coordination, execution and
 calibration results remain pending. Read-only local-server discovery found
 Ollama 0.34.4 with installed models and no loaded model at the time of the
 probe. Discovery did not load a model, generate text or change configuration;

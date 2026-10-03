@@ -13,11 +13,13 @@ The design's former "nothing implemented" status is corrected. This is
 implementation evidence, not a live calibration result; corpus work remains
 gated independently.
 
-The 2026-10-02 follow-up adds a synthetically verified per-outcome checkpoint,
+The 2026-10-03 follow-up adds a synthetically verified per-outcome checkpoint,
 fail-fast CLI boundary and run-scoped pair identity. Its interruption and
 historical-provenance limits are recorded in the linked pilot protocol. The
-older preparation manifest's binary must be refreshed before launch; no live
-calibration results are implied by these safety checks.
+original preparation manifest is preserved; the
+[checkpoint-aware preparation](benchmark-v2-checkpoint-preparation.json)
+pins the updated standalone binary without changing the shared installation.
+No live calibration results are implied by these safety checks.
 
 This stays a **single-turn proxy** for in-session behaviour except where
 noted (the one multi-turn task below), and n is small per run; evidence
