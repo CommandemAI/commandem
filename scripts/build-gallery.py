@@ -233,7 +233,7 @@ registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
 
 for name in [
     "index.html", "gallery.html", "storefront.html", "playground.html",
-    "privacy.html", "security.html", "404.html",
+    "privacy.html", "security.html", "docs.html", "404.html",
 ]:
     src = root / "gallery" / name
     if not src.is_file():

@@ -100,19 +100,25 @@ dark). It provides:
 Build it with:
 
 ```bash
-make gallery        # -> dist/{index,gallery}.html + dist/recipes.json
+make gallery        # -> dist/*.html + inlined catalog data and local assets
+make site-verify    # -> build, checker fixtures and source/output links
 open dist/index.html   # the landing page; links to the recipe gallery
 ```
 
-The site is two self-contained pages whose source and dist filenames match, so
-cross-links work in both layouts: `index.html` (the landing / front door,
-static — no recipe data) and `gallery.html` (this searchable gallery).
-`build-gallery.py` inlines the recipe data into the gallery.
+As reviewed on 2026-10-03, the builder emits eight self-contained pages: the
+landing, recipe gallery, marketplace, playground, privacy, security, Docs and
+404 page. Source and dist filenames match, so `.html` cross-links work in both
+layouts, including direct `file://` preview. `build-gallery.py` inlines the
+recipe data into the gallery and marketplace data into the storefront. The
+Docs landing has task primers; full procedures and handbook search remain open
+under [Mission 637](design-637-website-documentation-guides.md).
 
-> **Removed (2026-07):** the interactive `playground.html` (a client-side
+> **Historical removal (2026-07), superseded by the current build:** the old
+> interactive `playground.html` (a client-side
 > recipe-templating demo + a JS port of the model-router) was dropped — it was
 > a fragile toy next to the real library, and the site now focuses squarely on
-> the recipes. The `commandem recipe run` CLI is the real thing.
+> the recipes. The current builder includes a later playground simulation;
+> neither that simulation nor the historical toy runs a real agent.
 
 ## Community recipes (`gallery/community/`)
 

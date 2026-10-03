@@ -55,10 +55,8 @@
   header p { margin: 0; color: var(--muted); }
   header .count { font-variant-numeric: tabular-nums; }
   /* Shared top nav (matches the homepage so the marketplace isn't a stranger). */
-  /* Header MUST compute identically to index.html's nav so nothing shifts when
-     navigating between the two pages: same 18px vertical padding, same 1040px
-     inner container + 22px side padding (NOT the 1080px page .wrap), same 20px
-     gap. Keep these values in lockstep with gallery/index.html's `nav` block. */
+  /* Use the shared 1040px content alignment. Narrow navigation wraps instead
+     of pushing Docs and the current-page entry outside the viewport. */
   nav { display: flex; align-items: center; gap: 20px; padding: 18px 0; position: sticky; top: 0; z-index: 30;
     background: color-mix(in srgb, var(--bg) 82%, transparent); backdrop-filter: saturate(1.4) blur(12px);
     -webkit-backdrop-filter: saturate(1.4) blur(12px); border-bottom: 1px solid var(--border); }
@@ -75,7 +73,11 @@
   nav .gh { font-weight: 700; font-size: 14px; padding: 8px 14px; border-radius: 9px;
     border: 1px solid var(--border); color: var(--fg); background: var(--card); text-decoration: none; }
   nav .gh:hover { border-color: var(--accent); }
-  @media (max-width: 640px) { nav a.hide-mobile { display: none; } }
+  @media (max-width: 640px) {
+    nav a.hide-mobile, nav .gh { display: none; }
+    nav .navwrap { flex-wrap: wrap; gap: 12px; padding: 0 16px; }
+    nav .brand { white-space: nowrap; }
+  }
   /* Header hero: the mascot beside the title so the shelf isn't bare. */
   .hero-row { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
   .hero-row .mascot { width: 60px; height: 60px; border-radius: 15px; flex: none; box-shadow: var(--shadow); }
@@ -146,11 +148,12 @@
 </style>
 </head>
 <body>
-<nav>
+<nav aria-label="Primary navigation">
   <div class="navwrap">
     <a class="brand" href="./index.html"><svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg><span class="wm">Command<span class="em">em</span></span></a>
     <span class="spacer"></span>
-    <a class="link hide-mobile" href="./index.html#showcase">Product</a>
+    <a class="link hide-mobile" href="./index.html#product">Product</a>
+    <a class="link" href="./docs.html">Docs</a>
     <a class="link" href="./storefront.html" aria-current="page">Marketplace</a>
     <span class="gh" title="Open-source release coming soon">GitHub &middot; soon</span>
   </div>
