@@ -130,3 +130,47 @@ the replacement resumed 33 bound checkpoints rather than overwriting them.
 Uncheckpointed attempts retain their evidence and may be repeated on resume.
 The registered job is `com.commandem.research.swebench-audit-v1`; it is not an
 installed login daemon and does not relaunch itself after completion.
+
+## First audited pass: terminal, incomplete adjudication
+
+Observed on 2026-10-03: the one-shot service finished with 346 bound checkpoints
+and a combined `swebench-codex-full-audited-v1.json` report. Its scorer SHA-256
+matches the current instrument. The original three privacy-gate execution
+failures remain separate exclusions from the frozen 349-cell plan.
+
+| Audited outcome | Cells | Interpretation |
+| --- | ---: | --- |
+| Scored, test process failed | 88 | Mutation/test phase proven, target tests observed and named failure evidence present; no whole-suite pass. |
+| Registry rate limit | 210 | Docker image retrieval failed before test execution; not a model result. |
+| Other container preparation failure | 4 | Setup failed before adjudication; causality requires artifact/baseline inspection. |
+| Target tests not observed | 29 | Cannot adjudicate the intended targets from the retained evidence. |
+| Test environment/setup error | 8 | Named ERROR evidence; not silently scored as a test assertion failure. |
+| Aborted test runner | 7 | Exit outside 0/1; no invented outcome. |
+| Total checkpoints | 346 | 88 adjudicated; 258 unadjudicated. |
+
+Within the 88 scored suite failures, 83 have at least one intended target marked
+FAILED. Five have all intended targets marked PASSED but other parsed tests
+failed. The instrument's `tests_passed` means a clean whole test-process exit,
+not solely FAIL_TO_PASS success. Therefore "zero whole-suite passes" must not
+be paraphrased as "no model ever passed the target tests." There is no defensible
+whole-study failure, gaming or success rate from this incomplete coverage.
+
+The 210 registry cases are convicted by their retained image-pull errors,
+including HTTP 429/pull-limit evidence. The failure occurs outside the isolated
+test container; `--network none` is not the cause. No new provider/model turns,
+quota spend, Docker cleanup, scorer edit or automatic relaunch were performed
+while inspecting this result. All checkpoints and raw evidence remain intact.
+
+Recovery must retain this negative pass. Repeating the unchanged scorer skips
+every checkpoint, including infrastructure failures; it cannot repair these
+210 rows. A reviewed follow-up should avoid unnecessary remote pulls when a
+matching local image is already available, honor registry backoff, use a fresh
+audited namespace for unresolved attempts, and explicitly bind any reused
+adjudications to this manifest. Preserve the original evidence rather than
+deleting failed records to force a retry. Recheck controls/source hashes before
+that pass. No such rerun is claimed launched or complete here.
+
+Confidence: high for the checkpoint counts, named-target distinction and
+registry-rate-limit mechanism. Attribution of the remaining 48 non-registry
+unadjudicated rows is unresolved. Mission 486 remains open for recovery and
+final analysis; merely exhausting the queue does not close scoring acceptance.

@@ -6124,6 +6124,10 @@ unit_kind = "task"
     text = "Launch correction/verification: legacy launchctl submit had implicit keepalive, despite the prior one-shot description. Replaced only our scoring job with explicit RunAtLoad=true/KeepAlive=false temporary launchd definition; confirmed properties have runatload and no keepalive, replacement PID42198. Resumed 33 bound checkpoints, preserved unfinished attempt evidence. At that checkpoint snapshot: 19 observed test failures, 14 unadjudicable verification rows, zero test passes; no final rate. Unadjudicable does not acquit the model: collection/setup failures can also be patch-caused and require baseline/artifact review. Audit document now states that limit. Original execution and all v1 scores remain unchanged; no model turn or app/CLI installation."
     at = "2026-10-03T16:14:00Z"
 
+  [[mission.comment]]
+    text = "Audited scoring v1 ended: 346 bound checkpoints, 88 adjudicated suite failures, 258 unadjudicated. Convicted 210 Docker Hub rate-limit image pulls; remaining 48 are 4 preparation, 29 missing target evidence, 8 setup errors and 7 aborted runners. Of 88 failures, 83 have failed intended targets; 5 passed targets but failed other tests. No whole-study rate or zero-target-success claim. Scorer hash matches report, all original evidence retained, no model rerun/install/cleanup. Recovery requires fresh namespace/backoff and retained provenance, not deleting checkpoints; Mission remains open. See docs/swebench-codex-scoring-audit.md."
+    at = "2026-10-03T16:53:59Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"

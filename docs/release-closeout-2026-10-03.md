@@ -48,3 +48,24 @@ target and audience, and physical-device proof needs the intended signed/paired
 device; neither can be inferred from a fixture. Refresh the installed artifact
 only at a safe research boundary. Public deployment, repository visibility and
 the release tag remain separate owner decisions.
+
+## Subsequent verified slices
+
+- Mission 609's relaunch-safe Local Markdown retry review is landed as
+  `f9c5b7da`; broad provider/device acceptance still remains open.
+- Mission 637 is 3/5: navigation plus bounded offline search and a fail-closed
+  handbook freshness gate. Search/result/error and desktop/narrow/offline
+  captures passed. Full procedures and human accessibility acceptance remain
+  open. Nothing was deployed.
+- Mission 617 has an executable authored-Mission common preview, not just a
+  hand-built fixture source. Exact identities, omissions, digest parity,
+  no-provider/no-write effects, race, vet and full Go/e2e are verified. Task 3
+  remains partial behind write, concurrency and private-provider evidence.
+- Independent SWE-bench scoring ended with 88 adjudicated suite failures and
+  258 unadjudicated cells, including 210 Docker registry rate limits. Of the 88,
+  five passed the intended targets but failed other tests. This is incomplete
+  scoring, not a whole-study rate. Recovery and analysis remain on Mission 486;
+  see `docs/swebench-codex-scoring-audit.md` for the retained evidence and limits.
+
+These advances are landed source, not installed artifact refreshes. Installed
+CLI identity was checked unchanged; no research execution was relaunched.
