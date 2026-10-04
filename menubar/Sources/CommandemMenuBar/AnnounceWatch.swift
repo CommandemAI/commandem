@@ -111,17 +111,40 @@ enum AnnounceWatch {
             text += "\n\nSuggested replies: " + opts.joined(separator: " | ")
         }
         if !from.isEmpty {
-            text += "\n\n(To reply to \(from) only: commandem announce \(rec.project) --to \(from) --draft --yes \"<your reply>\")"
+            let provider = from.components(separatedBy: "@")[0].lowercased()
+            if ChatAgentPrefs.all.contains(provider) {
+                let project = rec.from_project?.isEmpty == false ? rec.from_project! : rec.project
+                // Exact instance addresses cannot survive a vanished lane or
+                // relaunch. Never turn an absent exact target into another pane.
+                let draft = from.contains("@") ? "" : " --draft"
+                text += "\n\n(To reply to \(from) only: commandem announce --to \(shellArgument(from))\(draft) --yes -- \(shellArgument(project)) \"<your reply>\")"
+            } else {
+                text += "\n\n(Sender label \(from) is not a chat address; coordinate through the project board.)"
+            }
         }
         return text
     }
 
-    /// Whether a live lane running `agent` should receive the note: `to`, if
-    /// set, must match; the sender's own lanes never receive it.
+    // Keep ordinary commands readable while preserving argument boundaries
+    // for spaces, quotes, substitutions, and punctuation in project names.
+    static func shellArgument(_ value: String) -> String {
+        if !value.isEmpty && value.range(of: "^[a-zA-Z0-9_./@-]+$", options: .regularExpression) != nil {
+            return value
+        }
+        return "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
+    }
+
+    /// `agent` is a provider or provider@UUID instance address. Exact senders
+    /// exclude only that instance; legacy senders exclude the whole provider.
     static func accepts(agent: String, to: String?, from: String?) -> Bool {
-        let a = agent.lowercased()
-        if let from, !from.isEmpty, a == from.lowercased() { return false }
-        if let to, !to.isEmpty { return a == to.lowercased() }
+        let address = agent.lowercased()
+        let provider = address.components(separatedBy: "@")[0]
+        func matches(_ target: String) -> Bool {
+            let normalized = target.lowercased()
+            return normalized.contains("@") ? address == normalized : provider == normalized
+        }
+        if let from, !from.isEmpty, matches(from) { return false }
+        if let to, !to.isEmpty { return matches(to) }
         return true
     }
 
@@ -143,7 +166,7 @@ enum AnnounceWatch {
             return Resolution(outcome: .delivered, matchingLanes: liveLaneCount,
                               reason: .liveLaneAccepted)
         }
-        if rec.draft ?? false {
+        if (rec.draft ?? false) && !(rec.to?.contains("@") ?? false) {
             return Resolution(outcome: .drafted, matchingLanes: 0,
                               reason: .pendingNoteSaved)
         }
@@ -189,7 +212,7 @@ enum AnnounceWatch {
         // Every running lane for the project (both panes, every agent), not
         // just the pane's preferred agent -- see runningChats(for:).
         let running = reg.runningChats(for: rec.project).filter {
-            accepts(agent: $0.registryAgent, to: rec.to, from: rec.from)
+            accepts(agent: $0.announceAddress, to: rec.to, from: rec.from)
         }
         let result = resolution(rec, liveLaneCount: running.count, now: now)
         let text = composed(rec)
@@ -232,6 +255,7 @@ struct AnnounceRecord: Codable {
     var to: String? = nil
     var from: String? = nil
     var options: [String]? = nil
+    var from_project: String? = nil
 
     var createdDate: Date? {
         guard let s = created_at, !s.isEmpty else { return nil }

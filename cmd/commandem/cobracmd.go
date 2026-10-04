@@ -446,8 +446,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the staged records as JSON (machine mode; no interactive confirm).")
 				fs.Bool("history", false, "Show durable delivered/drafted/skipped/expired outcomes; stage nothing.")
 				fs.IntP("n", "n", 20, "With --history: maximum recent outcomes (0 = all).")
-				fs.String("to", "", "Deliver only to the project's chat lanes running this agent (claude, codex, gemini, ...).")
-				fs.String("from", "", "Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set.")
+				fs.String("to", "", "Deliver to this provider (claude, codex, ...) or one exact live provider@UUID chat address.")
+				fs.String("from", "", "Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT.")
 				fs.String("options", "", "Suggested replies shown on the note, separated by | (e.g. \"yes|no|later\").")
 			}, cmdAnnounce),
 			"Broadcast an operator note into LIVE chat sessions -- the missing third\n"+

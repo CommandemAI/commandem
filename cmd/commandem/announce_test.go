@@ -160,6 +160,7 @@ func TestAnnounceAgentAddressing(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	registerForTest(t, "repoA", t.TempDir())
 	t.Setenv("COMMANDEM_CHAT_AGENT", "Claude")
+	t.Setenv("COMMANDEM_CHAT_ADDRESS", "")
 
 	code, out := execVerb(t, "announce", "repoA", "status?", "--to", "codex",
 		"--options", " yes | no ||later ", "--json")
@@ -219,5 +220,71 @@ func TestAnnounceHistoryTakesNoProjectOrMessage(t *testing.T) {
 	t.Setenv("HOME", t.TempDir())
 	if code, _ := execVerb(t, "announce", "repoA", "--history"); code != 2 {
 		t.Fatalf("history with positional arg exit = %d, want 2", code)
+	}
+}
+
+func TestAnnounceSameProviderUsesInheritedLaneIdentity(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	t.Setenv("COMMANDEM_CHAT_AGENT", "codex")
+	t.Setenv("COMMANDEM_CHAT_ADDRESS", "codex@11111111-1111-4111-8111-111111111111")
+	t.Setenv("COMMANDEM_CHAT_PROJECT", "sourceRepo")
+	code, out := execVerb(t, "announce", "repoA", "coordinate", "--to", "codex", "--json")
+	if code != 0 {
+		t.Fatalf("same provider exit %d: %s", code, out)
+	}
+	recs, err := announce.List()
+	if err != nil || len(recs) != 1 {
+		t.Fatalf("staged = %v, %v", recs, err)
+	}
+	if recs[0].FromProject != "sourceRepo" {
+		t.Fatalf("reply project = %q", recs[0].FromProject)
+	}
+	if recs[0].From != "codex@11111111-1111-4111-8111-111111111111" {
+		t.Fatalf("sender identity = %q", recs[0].From)
+	}
+	if code, _ := execVerb(t, "announce", "repoA", "self", "--to", recs[0].From, "--json"); code != 2 {
+		t.Fatalf("exact self exit = %d", code)
+	}
+	if code, out := execVerb(t, "announce", "repoA", "other", "--to", "codex@22222222-2222-4222-8222-222222222222", "--json"); code != 0 {
+		t.Fatalf("exact peer exit %d: %s", code, out)
+	}
+	if code, _ := execVerb(t, "announce", "repoA", "wrong fallback", "--to", "codex@22222222-2222-4222-8222-222222222222", "--draft", "--json"); code != 2 {
+		t.Fatalf("exact draft exit = %d, want fail closed", code)
+	}
+}
+
+func TestAnnounceRefusesMalformedOrMismatchedLaneIdentity(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	t.Setenv("COMMANDEM_CHAT_AGENT", "codex")
+	for _, address := range []string{"codex@bad", "claude@11111111-1111-4111-8111-111111111111"} {
+		t.Setenv("COMMANDEM_CHAT_ADDRESS", address)
+		if code, _ := execVerb(t, "announce", "repoA", "hold", "--to", "claude", "--json"); code != 2 {
+			t.Fatalf("identity %q accepted", address)
+		}
+	}
+	t.Setenv("COMMANDEM_CHAT_ADDRESS", "")
+	if code, _ := execVerb(t, "announce", "repoA", "hold", "--to", "codex@bad", "--json"); code != 2 {
+		t.Fatal("malformed destination accepted")
+	}
+	recs, err := announce.List()
+	if err != nil || len(recs) != 0 {
+		t.Fatalf("invalid routing staged notes: %v, %v", recs, err)
+	}
+}
+
+func TestAnnounceExactBroadcastNeedsUpgradedAppIdentity(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	t.Setenv("COMMANDEM_CHAT_ADDRESS", "")
+	sender := "codex@11111111-1111-4111-8111-111111111111"
+	for _, target := range []string{"", "codex"} {
+		if code, _ := execVerb(t, "announce", "repoA", "hold", "--from", sender, "--to", target, "--json"); code != 2 {
+			t.Fatalf("unproven app broadcast to %q accepted", target)
+		}
+	}
+	if code, out := execVerb(t, "announce", "repoA", "exact peer", "--from", sender, "--to", "codex@22222222-2222-4222-8222-222222222222", "--json"); code != 0 {
+		t.Fatalf("exact pair exit %d: %s", code, out)
 	}
 }
