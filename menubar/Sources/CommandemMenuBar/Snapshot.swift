@@ -1397,10 +1397,11 @@ enum Snapshot {
                 author: commentAuthor, createdAt: "2026-09-28T02:00:00Z",
                 editedAt: nil, tombstone: false),
             LocalCommentEntry(
-                id: "comment-2", threadID: "thread-1", parentID: nil,
+                id: "comment-2", threadID: "thread-1", parentID: "comment-1",
                 revision: "revision-2",
                 body: "The native thread remains available offline and preserves its draft.",
-                author: commentAuthor, createdAt: "2026-09-28T02:01:00Z",
+                author: LocalCommentAuthor(kind: "agent", id: "agent-fixture", displayName: "Assistant"),
+                createdAt: "2026-09-28T02:01:00Z",
                 editedAt: "2026-09-28T02:02:00Z", tombstone: false),
         ], revisions: nil)
         shot("21m-local-comments", into: dir, size: CGSize(width: 620, height: 590)) {
@@ -1408,6 +1409,15 @@ enum Snapshot {
                 target: LocalCommentTarget(kind: .mission, project: "Commandem",
                                            objectID: "m-snapshot", title: "Release evidence"),
                 commandemPath: nil, preview: commentPreview)
+        }
+
+        trace("21q-comments-load-failure")
+        shot("21q-comments-load-failure", into: dir, size: CGSize(width: 620, height: 590)) {
+            LocalCommentThreadSheet(
+                target: LocalCommentTarget(kind: .campaign, project: "Commandem",
+                                           objectID: "c-snapshot", title: "Release readiness"),
+                commandemPath: nil,
+                previewError: "Could not refresh comments. Your draft and previously loaded comments are kept.")
         }
 
         // External destinations never jump from the composer into a provider
