@@ -952,6 +952,7 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		Item struct {
 			Type    string `json:"type"`
 			Text    string `json:"text"`
+			Message string `json:"message"`
 			Command string `json:"command"`
 		} `json:"item"`
 		Usage *struct {
@@ -980,6 +981,18 @@ func (codexAgent) MapEvent(line []byte, now time.Time) ([]ChatEvent, string) {
 		return nil, e.ThreadID // session id for resume; no visible event
 	case "item.completed":
 		switch e.Item.Type {
+		case "error":
+			message := e.Item.Message
+			if strings.TrimSpace(message) == "" {
+				message = e.Item.Text
+			}
+			if strings.TrimSpace(message) == "" {
+				message = "Codex reported an error item without an error description"
+			}
+			// This is a provider diagnostic, not tool activity. The turn drain
+			// retains errors until exit: a successful completion supersedes a
+			// recovered warning, while a failed exit preserves its explanation.
+			return []ChatEvent{{Event: "error", Message: message, Ts: ts}}, ""
 		case "agent_message":
 			return []ChatEvent{{Event: "message", Role: "assistant", Text: e.Item.Text, Ts: ts}}, ""
 		case "reasoning":
