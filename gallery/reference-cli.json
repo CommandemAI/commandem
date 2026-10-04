@@ -549,7 +549,7 @@
     },
     {
       "name": "new",
-      "short": "Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.",
+      "short": "Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.",
       "group": "registry",
       "group_title": "Registry & hygiene",
       "takes_project": false
