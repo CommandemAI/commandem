@@ -279,6 +279,8 @@ func appendRetained(path string, line []byte, perm os.FileMode, maxLines int, ma
 }
 
 type ReadStats struct {
+	Missing        bool  `json:"missing,omitempty"`
+	Unavailable    bool  `json:"unavailable,omitempty"`
 	Rows           int   `json:"rows"`
 	Unique         int   `json:"unique"`
 	Duplicates     int   `json:"duplicates"`
@@ -310,6 +312,8 @@ func ReadBounded(path string, opts ReadOptions) ([]Event, ReadStats) {
 	var stats ReadStats
 	data, skipped, err := readTail(path, opts.MaxBytes)
 	if err != nil {
+		stats.Missing = os.IsNotExist(err)
+		stats.Unavailable = !stats.Missing
 		return nil, stats
 	}
 	stats.TruncatedBytes = skipped
