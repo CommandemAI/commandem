@@ -54,7 +54,12 @@ func SealBridgeDelivery(plan Plan, preview BridgePreview, review BridgeReview,
 		plan.Destination.Session.MatrixNodeID != "" {
 		return contextmanifest.Manifest{}, errors.New("bridge delivery destination is not fresh")
 	}
-	if plan.Source != nil && acceptance.SessionID == plan.Source.Session.NativeSessionID {
+	// Native session IDs belong to a provider/Profile namespace. A matching
+	// opaque string in another namespace is not a resume of the source session.
+	// Project/workspace changes, however, do not create another native namespace.
+	if plan.Source != nil && acceptance.Provider == plan.Source.Provider &&
+		normalizedBridgeAccount(acceptance.Account) == normalizedBridgeAccount(plan.Source.Account) &&
+		acceptance.SessionID == plan.Source.Session.NativeSessionID {
 		return contextmanifest.Manifest{}, errors.New("bridge delivery reused the source provider session")
 	}
 	if acceptance.ProjectID != plan.Destination.ProjectID ||

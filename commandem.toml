@@ -9633,6 +9633,10 @@ unit_kind = "task"
     text = "Private durable-write guard landed 60359b3b. Final integrated Go/e2e and focused transitionplan/contextmanifest race checks pass; private modes refuse before directory/lock effects and standard persistence remains valid. Provider-pair resume/relaunch and broad transfer certification stay open; no learned GNN, training run or installed runtime change claimed."
     at = "2026-10-04T00:28:35Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 Task 7 partial identity gate: isolated reviewed bridges reproduced twelve equal-opaque-ID cross-provider/Profile refusals under the old global session-ID guard; adding reverse named/default Profile controls brought the validated baseline to eighteen RED cases. Same provider plus normalized Profile remains the native-session namespace: the minimal guard now permits independent namespaces while preserving eight rejection controls for actual reuse across project/workbench routes, blank/default equivalence, and destination provider/Profile rebinding. An initial reverse-default fixture lacked the canonical default privacy proof and was corrected fixture-only before the eighteen-case RED was recorded. Focused transitionplan and contextmanifest race gates, vet, the full Go suite including e2e, and diff checks pass. No chat/transport/provider/study/model changes or installs; synthetic gates do not prove live provider-pair transport, relaunch, latency, Cardem continuity, human labels or a GNN. Task 7 remains pending."
+    at = "2026-10-04T01:00:21Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"

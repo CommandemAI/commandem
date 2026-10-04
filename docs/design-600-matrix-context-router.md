@@ -334,6 +334,43 @@ receipt store, change chat delivery, certify provider-pair transport or app
 relaunch, collect human labels, activate a scorer/GNN, or run Cardem. Task 7
 remains open for those independent latency, continuity and live gates.
 
+### Provider/Profile-scoped delivery identity gate (Task 7 partial, 2026-10-03)
+
+Trigger: the remaining transition-matrix coverage required proving that native
+session identity is scoped to its provider and Profile, including at delivery.
+Evidence: six ordered Claude/Codex/Gemini fixtures and six same-provider,
+different-Profile fixtures all resolved, previewed, and rendered reviewed
+bridges successfully. Before this correction, sealing rejected all twelve
+because their intentionally equal opaque native-session strings were treated
+as source-session reuse. Same-provider/same-Profile reuse and wrong destination
+provider/Profile controls already rejected correctly. The older delivery test
+had incorrectly required rejection for equal IDs in a Claude-to-Codex bridge;
+that false global-uniqueness assumption is now replaced by discriminating
+namespace controls rather than preserved as an acceptance criterion.
+
+Mechanism and change: the reuse guard compared only the source native-session
+string. It now also requires equal provider and normalized Profile before
+rejecting that string as source reuse. A project or workspace change does not
+create a new provider/Profile namespace: reuse is still rejected across those
+routes. Empty/default Profile spelling remains equivalent. Exact reviewed
+destination checks, source/privacy revisions, byte-once checks, durable-write
+privacy refusal, and manifest schema are unchanged.
+
+Verification scope: isolated resolver-to-preview-to-review-to-seal fixtures
+cover every ordered pair of the three providers, named/default source Profiles
+crossing to another Profile in both directions, same-namespace reuse across
+projects/workbenches, blank/default normalization, and wrong destination
+provider/Profile refusal.
+The reverse named-to-default fixture extension initially failed the privacy
+preflight because its proof omitted the resolved default Profile; correcting
+that fixture proof, without changing production normalization, brought all
+eighteen namespace controls to the intended pre-fix RED at the reuse guard.
+These are executable provider-neutral identity gates, not live transport,
+provider retention, or relaunch certification. Task 7 remains pending for its
+other continuity/latency gates and the separately approved frozen Cardem
+evaluation; no labels, scorer/model activation, or GNN claim result from this
+slice.
+
 ## Matrix bridge contract
 
 Retrieval ranks evidence, not just whole transcripts. Candidate features may

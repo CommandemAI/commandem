@@ -58,7 +58,6 @@ func TestSealBridgeDeliveryRequiresExactReviewedBytesAndFreshRuntimeIdentity(t *
 		{"missing payload", func(a *BridgeDeliveryAcceptance) { a.RequestText = "Please continue." }},
 		{"duplicate payload", func(a *BridgeDeliveryAcceptance) { a.RequestText = reviewed.Payload + reviewed.Payload }},
 		{"missing session", func(a *BridgeDeliveryAcceptance) { a.SessionID = "" }},
-		{"source session reused", func(a *BridgeDeliveryAcceptance) { a.SessionID = plan.Source.Session.NativeSessionID }},
 		{"missing turn", func(a *BridgeDeliveryAcceptance) { a.TurnID = "" }},
 		{"wrong provider", func(a *BridgeDeliveryAcceptance) { a.Provider = "provider:other" }},
 		{"no write time", func(a *BridgeDeliveryAcceptance) { a.WrittenAt = time.Time{} }},
