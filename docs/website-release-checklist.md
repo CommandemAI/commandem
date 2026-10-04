@@ -15,10 +15,16 @@ Mission 646 adds the complete declared-feature reference to this build. Follow
 `docs/reference-maintenance.md` when changing registries, controls or CLI help.
 Coverage of selected declarations is not certification of every runtime path.
 
-Before deployment, disable unwanted Cloudflare Insights injection rather than
-widening the CSP. Production previously injected a script CSP blocked. Require
+Before deployment, prevent unwanted Cloudflare Insights injection rather than
+widening the CSP. Keep the versioned `public, no-transform` response contract
+or verify a scoped hosting configuration disables it. Inspect real browser
+requests: a Pages project read and ordinary curl can miss conditional injection.
+Production previously injected a script CSP blocked. Require
 same-origin `/api/registry` for catalog requests and inspect degraded states.
 Never publish a catalog compiled with an obsolete external registry override.
+Workers supports `redirect: "manual"`, not `"error"`; reject the resulting
+3xx status explicitly. A Node mock alone does not certify edge compatibility.
+Inspect finite proxy failure codes and verify all three real registry routes.
 
 1. Run `make site-verify` in the repository. It builds locally, checks links
    and fragments in both layouts, and verifies handbook freshness. It does

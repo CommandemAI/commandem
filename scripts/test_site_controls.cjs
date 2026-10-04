@@ -47,7 +47,7 @@ function fixture(fetch, clipboard, protocol = 'https:') {
     let proxyCalls = 0;
     global.fetch = async (url, options) => {
       proxyCalls++; assert.equal(url, 'https://registry.commandem.app/v1/recipes');
-      assert.equal(options.redirect, 'error'); assert.ok(options.signal);
+      assert.equal(options.redirect, 'manual'); assert.ok(options.signal);
       return {ok: true, status: 200, json: async () => ({recipes: []})};
     };
     const context = (method, path) => ({request: {method}, params: {path}});
@@ -63,6 +63,10 @@ function fixture(fetch, clipboard, protocol = 'https:') {
     assert.deepEqual(await unavailable.json(), {error: 'Community registry unavailable', reason: 'fetch_failed'});
     global.fetch = async () => ({ok:false, status:503});
     assert.equal((await onRequest(context('GET', ['v1', 'recipes']))).headers.get('x-commandem-registry-failure'), 'upstream_http_503');
+    global.fetch = async () => ({ok:false, status:302});
+    const redirectRejected = await onRequest(context('GET', ['v1', 'recipes']));
+    assert.equal(redirectRejected.status, 502);
+    assert.equal(redirectRejected.headers.get('x-commandem-registry-failure'), 'upstream_http_302');
     global.fetch = async () => ({ok:true, status:200, json:async()=>{throw Error('private upstream body');}});
     assert.equal((await onRequest(context('GET', ['v1', 'recipes']))).headers.get('x-commandem-registry-failure'), 'json_failed');
     global.fetch = async () => {throw new DOMException('private diagnostic', 'TimeoutError');};

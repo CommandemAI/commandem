@@ -11869,6 +11869,10 @@ unit_kind = "task"
     text = "Website deployment approved by owner. Existing polaris-gallery/main/commandem.app target verified; prior deployment b99c1b6d retained as recovery reference. Initial freshness failure on new Mission644 CLI flags convicted handbook drift; collaboration guide/reference updated after source and real-help review. CLI summary contract unchanged. Publishing the 39-page pre-release website only; no app/CLI install or study mutation."
     at = "2026-10-04T14:59:17Z"
 
+  [[mission.comment]]
+    text = "Production deployed source8762abbd: all39 pages and76 served assets byte-identical, one-hop clean redirects/custom404/headers and live514-row search pass. Strict browser gate caught conditional Cloudflare beacon injection missed by project metadata; registry502 caught unsupported redirect:error, reproduced in real Miniflare/workerd (manual accepted). Preview public-routing flag hypothesis failed and was reverted. Fix retains reject-redirect privacy boundary and adds documented no-transform payload preservation; no CSP exception, account-level analytics mutation, source publication, installed CLI change or study intervention. Final corrected live verification pending."
+    at = "2026-10-04T15:25:49Z"
+
 [[mission]]
   id = "m-cebc0bc3"
   design = "docs/design-complete-feature-reference.md"

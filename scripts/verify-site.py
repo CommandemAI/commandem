@@ -176,6 +176,8 @@ def main():
             errors.append(f"deployment headers missing {header}")
     if "immutable" in headers:
         errors.append("unversioned site assets must not be cached immutable")
+    if "Cache-Control: public, no-transform" not in headers:
+        errors.append("reviewed payload preservation missing: hosting must not inject analytics")
 
     if errors:
         print("site verification failed:", file=sys.stderr)

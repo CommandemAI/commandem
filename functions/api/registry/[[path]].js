@@ -18,7 +18,9 @@ export async function onRequest(context) {
   stage = "fetch";
   const upstream = await fetch(target, {
     method: request.method,
-    redirect: "error",
+    // Workers rejects redirect:"error" before making a request. Manual mode
+    // preserves the no-follow boundary: every 3xx fails the ok check below.
+    redirect: "manual",
     signal,
     headers: { accept: "application/json" },
   });

@@ -59,3 +59,28 @@ without changing production: deployment `79103151`. All three endpoints still
 returned 502. This did not support the routing hypothesis. Revert the preview
 flag; instrument only finite public failure codes to identify the actual stage
 without leaking exception text, credentials or upstream bodies.
+
+## Convicted runtime defect and correction
+
+The finite preview failure code identifies the fetch stage. A local control
+through the installed Cloudflare Miniflare/workerd runtime reproduces a
+`TypeError` for `new Request(..., {redirect:"error"})`: the edge runtime
+supports only follow/manual. The manual control is accepted. The earlier Node
+fetch mock accepted the unsupported option, so it did not validate edge-runtime
+compatibility. Change only to manual mode; the existing non-2xx check still
+rejects every redirect. Node controls explicitly retain a 302 failure case,
+finite failure codes and no credential/exception-body disclosure.
+
+Cloudflare documents that `Cache-Control: public, no-transform` prevents
+automatic beacon injection. Add this versioned payload-preservation contract,
+not a CSP exception or account-level analytics change. Existing specific cache
+lifetimes remain. It can also prevent intermediary compression/optimization;
+verify actual browser headers and rendering rather than assume a zero-cost
+change. Source: https://developers.cloudflare.com/web-analytics/faq/
+
+A second handbook reminder caught two newly landed metrics flags, not a new
+command or reference surface. Reviewed their actual help and read-only privacy
+implementation, documented Strict/Incognito and incomplete evidence, and bound
+product contracts to `70bbf6c9`. Hosting headers/proxy are separately pinned
+authored website assets. Public copy now distinguishes publishing the Journal
+from releasing the app. Final corrected production verification is pending.
