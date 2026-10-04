@@ -109,3 +109,27 @@ them; publish negative results as readily as positive ones. Release notes track
 actual approved releases, not every internal build. A backlog or failed study
 does not justify an invented result. Human review, privacy/export review and
 explicit publication approval are required before the initial public launch.
+
+## Reliability foundation verification
+
+The shared helper passes actual success/rejection/unavailable clipboard
+controls, registry success/schema/error/offline/deadline controls and proxy
+method/path/upstream-failure controls. Bundled items render before community
+requests finish. Remote artifact source is explicitly unavailable, not claimed
+reviewed. The proxy admits only catalog GET/HEAD and refuses upstream redirects.
+The site builder refuses an external registry override.
+
+The first build correctly rejected this session's inherited obsolete registry
+override. A prematurely parallel browser run then failed because that rejected
+build had produced no Docs page; its CLI cases passed. With both registry
+override variables explicitly unset, site build, six link/control fixtures,
+seven freshness fixtures, 22 Chrome captures and 19 real CLI cases passed.
+Actual 390-pixel degraded-catalog and 320-pixel handbook pixels were inspected.
+Full Go/e2e passed, including the 47.170-second e2e package. No tests were
+weakened and no installed executable changed.
+
+Manual freshness review compared source 805fbdfb with 9254d714: only the
+additive exact-address announce help descriptions changed in the pinned CLI
+contract, with no handbook command change. The reviewed metadata and hash were
+deliberately updated after that inspection, and the browser/CLI gates rerun.
+Hosting analytics removal, final Lighthouse and public deployment remain open.

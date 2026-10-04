@@ -11788,4 +11788,8 @@ unit_kind = "task"
     id = "t-9b2a88cc"
     title = "Owner-approved production deployment and live routing, registry, CSP, support and release-artifact verification"
     state = "ask"
+
+  [[mission.comment]]
+    text = "Reliability foundation verified locally: truthful clipboard failure, bounded same-origin registry with explicit degraded freshness, bundled-first rendering, remote-source disclosure, readable badges/card names and read-only proxy allowlist. External registry override correctly failed the first build; premature browser run failed on its missing output. Neutral-environment rebuild, 6 checker/control fixtures, 7 freshness fixtures, 22 Chrome captures, 19 real CLI cases and full Go/e2e passed; actual narrow pixels inspected. Manual CLI drift review updated handbook evidence without changing example semantics. Hosting removal, expanded pages and final acceptance still open; no install, deployment or study mutation."
+    at = "2026-10-04T07:19:30Z"
 # <<< commandem roadmap <<<

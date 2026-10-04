@@ -18,6 +18,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+<link rel="canonical" href="https://commandem.app/storefront" />
+<meta name="description" content="Browse Commandem recipes, plugins and skills with explicit trust boundaries and community freshness." />
 <title>Commandem Marketplace</title>
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://commandem.app/storefront" />
@@ -146,6 +148,8 @@
   .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
   .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
+<link rel="stylesheet" href="./site.css" />
+<script src="./site.js"></script>
 </head>
 <body>
 <nav aria-label="Primary navigation">
@@ -177,6 +181,8 @@
     <div class="facets" id="facets" role="group" aria-label="Filters"></div>
   </div>
 
+  <p id="catalog-status" role="status">Showing the bundled catalog. Community freshness is unknown.</p>
+  <noscript><p class="notice">Catalog search needs JavaScript. Use <code>commandem recipe ls</code>, <code>commandem plugins --help</code> or <code>commandem skills --help</code> to inspect your installed capabilities. No installation occurs on this page.</p></noscript>
   <main id="grid" class="grid" aria-live="polite"></main>
   <p class="empty" id="empty" hidden></p>
 </div>
@@ -338,7 +344,7 @@
   function card(a) {
     var c = document.createElement("button");
     c.className = "card k-" + a.kind; c.type = "button";
-    c.setAttribute("aria-label", "Open " + a.name);
+    c.setAttribute("aria-haspopup", "dialog");
 
     var head = document.createElement("div"); head.className = "card-head";
     var thumb = document.createElement("div"); thumb.className = "thumb k-" + a.kind;
@@ -375,10 +381,10 @@
     var cmd = a.install || "";
     var hint = document.getElementById("dlg-hint");
     if (a.kind === "plugin") {
-      hint.textContent = "A plugin is an executable. Its full source is shown below — review it before installing; it runs under a network-off sandbox by default.";
+      hint.textContent = a.sourceUnavailable ? "Source is unavailable in this catalog response. Inspect the package source and declared permissions before installing. No source review is certified here." : "A plugin is executable code. Inspect its source and permissions before installing. Managed network-off confinement is platform-specific; a disclosed unconfined override is not a sandbox.";
       hint.hidden = false;
     } else if (a.kind === "skill") {
-      hint.textContent = "A skill is written into .claude/skills/ and loaded natively by your agent — commandem never runs it.";
+      hint.textContent = a.sourceUnavailable ? "Skill contents are unavailable in this catalog response. Inspect the package before installing; its displayed verdict does not certify your use case." : "A skill supplies agent instructions. This catalog does not certify provider compatibility, tool permissions or effectiveness for your task.";
       hint.hidden = false;
     } else if (a.source === "community") {
       hint.textContent = "Community recipe. Save the template below as " + a.name + ".md, then import it.";
@@ -386,17 +392,14 @@
     } else { hint.hidden = true; }
     document.getElementById("dlg-cmd").textContent = cmd;
     document.getElementById("dlg-body-label").textContent = BODY_LABEL[a.kind] || "";
-    document.getElementById("dlg-body").textContent = a.body || "";
+    document.getElementById("dlg-body").textContent = a.body || "No source supplied by this catalog entry.";
+    document.getElementById("copy-body").disabled = !a.body;
     document.getElementById("copy-cmd").onclick = function () { copy(cmd, this); };
     document.getElementById("copy-body").onclick = function () { copy(a.body || "", this); };
     document.getElementById("detail").showModal();
   }
 
-  function copy(text, btn) {
-    var prev = btn.textContent;
-    var done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = prev; }, 1200); };
-    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, done); } else { done(); }
-  }
+  function copy(text, btn) { return CommandemSite.copy(text, btn); }
 
   function wire() {
     document.getElementById("search").addEventListener("input", function () { state.q = this.value.trim().toLowerCase(); render(); });
@@ -422,44 +425,27 @@
         if (a.name && !seen[k]) { seen[k] = 1; baked.push(a); }
       });
     }
-    function pull(path, map) {
-      return fetch(url + path).then(function (r) { return r.ok ? r.json() : {}; })
-        .then(function (d) { add(map(d)); }).catch(function () {});
-    }
-    Promise.all([
-      pull("/v1/recipes", function (d) {
-        return (d.recipes || []).map(function (e) {
-          var rc = e.recipe || {};
-          return {
-            kind: "recipe", name: rc.name || e.slug, description: rc.description || "",
-            category: rc.category || "community", tags: rc.tags || [], source: "community",
-            install: "commandem recipe import " + (rc.name || e.slug) + ".md",
-            body: rc.template || "", downloads: e.downloads
-          };
-        });
-      }),
-      pull("/v1/plugins", function (d) {
-        return (d.plugins || []).map(function (e) {
-          return {
-            kind: "plugin", name: e.slug, description: e.description || "", source: "community",
-            install: "commandem plugins install " + e.slug, downloads: e.downloads
-          };
-        });
-      }),
-      pull("/v1/skills", function (d) {
-        return (d.skills || []).map(function (e) {
-          return {
-            kind: "skill", name: e.slug, description: e.description || "", source: "community",
-            install: "commandem skills install " + e.slug,
-            verdict: e.verdict, downloads: e.downloads
-          };
-        });
-      })
-    ]).then(function () { done(baked); });
+    CommandemSite.registry(url, ["/v1/recipes", "/v1/plugins", "/v1/skills"]).then(function (rows) {
+      (rows[0] && rows[0].recipes || []).forEach(function (e) {
+        var rc = e.recipe || {};
+        add([{kind: "recipe", name: rc.name || e.slug, description: rc.description || "",
+          category: rc.category || "community", tags: rc.tags || [], source: "community",
+          install: "commandem recipe import " + (rc.name || e.slug) + ".md", body: rc.template || ""}]);
+      });
+      (rows[1] && rows[1].plugins || []).forEach(function (e) {
+        add([{kind: "plugin", name: e.slug, description: e.description || "", source: "community",
+          install: "commandem plugins install " + e.slug, body: "", sourceUnavailable: true}]);
+      });
+      (rows[2] && rows[2].skills || []).forEach(function (e) {
+        add([{kind: "skill", name: e.slug, description: e.description || "", source: "community",
+          install: "commandem skills install " + e.slug, body: "", sourceUnavailable: true, verdict: e.verdict}]);
+      });
+      done(baked);
+    });
   }
 
   var inline = loadInline();
-  if (inline) { mergeRegistry(inline, boot); }
+  if (inline) { boot(inline); mergeRegistry(inline.slice(), function (items) { state.items = items; buildFacets(); ["kind", "category", "source"].forEach(syncFacet); render(); }); }
   else {
     fetch("./storefront.json").then(function (r) { return r.json(); })
       .then(function (d) { mergeRegistry(d.artifacts || [], boot); })

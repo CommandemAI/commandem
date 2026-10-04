@@ -7,6 +7,15 @@ mission_id: m-5d574c56
 Run this before any approved website publication or product release. This is
 not publication authorization. Keep the deferred blog separate.
 
+Mission 645 now includes an owner-approved local Commandem Journal build.
+Publishing it remains separately approved. Node is required for the site's
+dependency-free JavaScript failure controls; no npm package install is needed.
+
+Before deployment, disable unwanted Cloudflare Insights injection rather than
+widening the CSP. Production previously injected a script CSP blocked. Require
+same-origin `/api/registry` for catalog requests and inspect degraded states.
+Never publish a catalog compiled with an obsolete external registry override.
+
 1. Run `make site-verify` in the repository. It builds locally, checks links
    and fragments in both layouts, and verifies handbook freshness. It does
    not install the app or CLI, contact a provider, or deploy the site.

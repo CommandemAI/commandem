@@ -230,6 +230,8 @@ print("storefront: " + ", ".join("%d %s" % (n, k) for k, n in sorted(_by_kind.it
 registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
                 or os.environ.get("POLARIS_RECIPE_REGISTRY")
                 or "/api/registry").strip().rstrip("/")
+if registry_url != "/api/registry":
+    raise SystemExit("Website registry must use /api/registry; external client endpoints are refused.")
 
 for name in [
     "index.html", "gallery.html", "storefront.html", "playground.html",
@@ -282,7 +284,7 @@ if fav.exists():
 # Static passthrough assets: PWA manifest + Apple touch icon (referenced from
 # the <head>), plus robots.txt / sitemap.xml for crawlers. Each is copied
 # verbatim if present so the built site is self-contained.
-for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "sitemap.xml"):
+for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "sitemap.xml", "site.js", "site.css"):
     _src = root / "gallery" / _name
     if _src.is_file():
         shutil.copy2(_src, root / "dist" / _name)

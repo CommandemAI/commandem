@@ -1,0 +1,64 @@
+/* Actual shared helper controls, without network, browser permissions or quota. */
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+const source = fs.readFileSync(require('node:path').join(__dirname, '../gallery/site.js'), 'utf8');
+function fixture(fetch, clipboard, protocol = 'https:') {
+  const status = {textContent: ''};
+  const parent = {querySelector: () => status, appendChild() {}};
+  const button = {textContent: 'Copy', closest: () => parent};
+  const window = {fetch, navigator: clipboard ? {clipboard} : {}, location: {protocol},
+    setTimeout, clearTimeout};
+  vm.runInNewContext(source, {window, document: {getElementById: () => status}, AbortController});
+  return {api: window.CommandemSite, status, button};
+}
+(async () => {
+  const success = fixture(null, {writeText: async text => assert.equal(text, 'safe fixture')});
+  await success.api.copy('safe fixture', success.button);
+  assert.equal(success.button.textContent, 'Copied');
+  for (const clipboard of [null, {writeText: async () => {throw Error('Denied');}}]) {
+    const f = fixture(null, clipboard);
+    await f.api.copy('safe fixture', f.button);
+    assert.equal(f.button.textContent, 'Copy failed');
+    assert.match(f.status.textContent, /manually/);
+  }
+  let calls = 0;
+  const f = fixture(async url => {
+    calls++; assert.equal(url, '/api/registry/v1/recipes');
+    return {ok: true, json: async () => ({recipes: []})};
+  });
+  const result = await f.api.registry('/api/registry', ['/v1/recipes'], 10);
+  assert.equal(result.length, 1); assert.match(f.status.textContent, /checked/);
+  await f.api.registry('https://example.invalid', ['/v1/recipes'], 10);
+  assert.equal(calls, 1); assert.match(f.status.textContent, /invalid registry/);
+  const offline = fixture(() => {throw Error('Must not fetch');}, null, 'file:');
+  await offline.api.registry('/api/registry', ['/v1/recipes'], 10);
+  assert.match(offline.status.textContent, /Offline preview/);
+  for (const fetch of [async () => ({ok: false}), async () => ({ok: true, json: async () => ({})}),
+    () => new Promise(() => {}), async () => {throw Error('Offline');}]) {
+    const failed = fixture(fetch);
+    assert.equal((await failed.api.registry('/api/registry', ['/v1/recipes'], 10)).length, 1);
+    assert.match(failed.status.textContent, /incomplete/);
+  }
+  const proxySource = fs.readFileSync(require('node:path').join(__dirname, '../functions/api/registry/[[path]].js'), 'utf8');
+  const {onRequest} = await import('data:text/javascript;base64,' + Buffer.from(proxySource).toString('base64'));
+  const originalFetch = global.fetch;
+  try {
+    let proxyCalls = 0;
+    global.fetch = async (url, options) => {
+      proxyCalls++; assert.equal(url, 'https://registry.commandem.app/v1/recipes');
+      assert.equal(options.redirect, 'error'); assert.ok(options.signal);
+      return {ok: true, status: 200, json: async () => ({recipes: []})};
+    };
+    const context = (method, path) => ({request: {method}, params: {path}});
+    assert.equal((await onRequest(context('POST', ['v1', 'recipes']))).status, 405);
+    assert.equal((await onRequest(context('GET', ['admin']))).status, 404);
+    assert.equal(proxyCalls, 0);
+    assert.equal((await onRequest(context('GET', ['v1', 'recipes']))).status, 200);
+    global.fetch = async () => {throw Error('Upstream error');};
+    const unavailable = await onRequest(context('GET', ['v1', 'recipes']));
+    assert.equal(unavailable.status, 502);
+    assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+  } finally {global.fetch = originalFetch;}
+  console.log('site control tests passed: clipboard failure controls; registry deadline/config/schema/offline; read-only proxy allowlist/failure');
+})().catch(error => {console.error(error); process.exitCode = 1;});

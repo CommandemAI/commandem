@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "reviewed": "2026-10-03",
-  "source": "805fbdfb",
+  "reviewed": "2026-10-04",
+  "source": "9254d714",
   "release": "pre-release",
   "sha256": {
-    "gallery/docs.html": "8670702a113bf1eb6c18268234052757b043183589f385848d98c22aa3f3506a",
+    "gallery/docs.html": "db90ad8f5db7e6a6ff749845e84deaaa16d5dd0ad7ad497158b3876d24d165c8",
     "Makefile": "57ebbb976a1fda2475af35484c8fe8226afb548087bd1dc2cda52b445ae1e59e",
     "menubar/build.sh": "05899de906391708c6e6eae5591d52731dcd2077c8eed510add92d21d34f878d",
     "cmd/commandem/account.go": "b2ca08298dc17b4309754bef27938064e7338c4d0058272fa616808bebab91ab",
-    "cmd/commandem/cobracmd.go": "a4e1df2dd7dec8f3197e4918769df0ca9067148e5bdbd40e4c871c4bacfb6cbf",
+    "cmd/commandem/cobracmd.go": "b3af27a8d500902c8e9875d0d43bb20a9eeac53b07aea0896fe11b8a48a89229",
     "cmd/commandem/comment.go": "0f3bef0f098b31540cc331e4fa525dcd33132cb4359a21c8cdf9b7b78d61f6d4",
     "cmd/commandem/comments.go": "467db5773d8f1583bb5240ef8bad67c93022de0eeeb8ef10b7ccca732b89034a",
     "cmd/commandem/notes.go": "01811cdb37296566162b91aeee22fb5f40120ff79dae0783453ffc31db74f64b",

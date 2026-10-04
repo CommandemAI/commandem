@@ -13,6 +13,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+<link rel="canonical" href="https://commandem.app/gallery" />
+<meta name="description" content="Search Commandem prompt recipes and inspect their templates before running them." />
 <title>Commandem Recipes</title>
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://commandem.app/gallery" />
@@ -112,6 +114,8 @@
   .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--border); }
   .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 </style>
+<link rel="stylesheet" href="./site.css" />
+<script src="./site.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -127,6 +131,8 @@
     <div class="facets" id="facets" role="group" aria-label="Filters"></div>
   </div>
 
+  <p id="catalog-status" role="status">Showing the bundled catalog. Community freshness is unknown.</p>
+  <noscript><p class="notice">Catalog search needs JavaScript. Use <code>commandem recipe ls</code>, <code>commandem plugins --help</code> or <code>commandem skills --help</code> to inspect your installed capabilities. No installation occurs on this page.</p></noscript>
   <main id="grid" class="grid" aria-live="polite"></main>
   <p class="empty" id="empty" hidden></p>
 </div>
@@ -251,7 +257,7 @@
   function card(r) {
     var c = document.createElement("button");
     c.className = "card"; c.type = "button";
-    c.setAttribute("aria-label", "Open " + r.name);
+    c.setAttribute("aria-haspopup", "dialog");
     var h = document.createElement("h2"); h.textContent = r.name; c.appendChild(h);
     var badges = document.createElement("div"); badges.className = "badges";
     badges.appendChild(badge(r.category, "cat-" + r.category));
@@ -299,11 +305,7 @@
     document.getElementById("detail").showModal();
   }
 
-  function copy(text, btn) {
-    var prev = btn.textContent;
-    var done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = prev; }, 1200); };
-    if (navigator.clipboard) { navigator.clipboard.writeText(text).then(done, done); } else { done(); }
-  }
+  function copy(text, btn) { return CommandemSite.copy(text, btn); }
 
   function wire() {
     var search = document.getElementById("search");
@@ -323,8 +325,8 @@
     var url = (REGISTRY_URL || "").replace(/\/+$/, "");
     if (!url || url.indexOf("__") === 0) { done(baked); return; }
     var seen = {}; baked.forEach(function (r) { seen[r.name] = 1; });
-    fetch(url + "/v1/recipes")
-      .then(function (r) { return r.ok ? r.json() : { recipes: [] }; })
+    CommandemSite.registry(url, ["/v1/recipes"])
+      .then(function (rows) { return rows[0] || { recipes: [] }; })
       .then(function (d) {
         (d.recipes || []).forEach(function (e) {
           var rec = e.recipe || {};
@@ -341,7 +343,7 @@
       .catch(function () { done(baked); });
   }
 
-  function start(recipes) { mergeRegistry(recipes || [], boot); }
+  function start(recipes) { if (!recipes) { boot(null); return; } boot(recipes); mergeRegistry(recipes.slice(), function (all) { state.recipes = all; buildFacets(); ["category", "level", "stack"].forEach(syncFacet); render(); }); }
 
   var inline = loadInline();
   if (inline) { start(inline); }

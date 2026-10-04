@@ -7,12 +7,20 @@ export async function onRequest(context) {
   const { params, request } = context;
   const parts = Array.isArray(params.path) ? params.path : (params.path ? [params.path] : []);
   const path = parts.join("/");
+  if (!["GET", "HEAD"].includes(request.method))
+    return new Response("Method not allowed", {status: 405, headers: {allow: "GET, HEAD"}});
+  if (!["v1/recipes", "v1/plugins", "v1/skills"].includes(path))
+    return new Response("Not found", {status: 404});
   const target = "https://registry.commandem.app/" + path;
+  try {
   const upstream = await fetch(target, {
-    method: request.method === "GET" ? "GET" : "GET", // read-only proxy
+    method: request.method,
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
     headers: { accept: "application/json" },
   });
-  const body = await upstream.text();
+  if (!upstream.ok) throw new Error("Registry unavailable");
+  const body = request.method === "HEAD" ? null : JSON.stringify(await upstream.json());
   return new Response(body, {
     status: upstream.status,
     headers: {
@@ -20,4 +28,9 @@ export async function onRequest(context) {
       "cache-control": "public, max-age=300",
     },
   });
+  } catch (_) {
+    return Response.json({error: "Community registry unavailable"}, {
+      status: 502, headers: {"cache-control": "no-store"},
+    });
+  }
 }
