@@ -15,6 +15,78 @@ final class AnnounceWatchTests: XCTestCase {
                        draft: draft, created_at: createdAt)
     }
 
+    func testExactLaneRoutingExcludesOnlyTheSender() {
+        let sender = "codex@11111111-1111-4111-8111-111111111111"
+        let peer = "codex@22222222-2222-4222-8222-222222222222"
+        XCTAssertTrue(AnnounceWatch.accepts(agent: peer, to: "codex", from: sender))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: sender, to: "codex", from: sender))
+        XCTAssertTrue(AnnounceWatch.accepts(agent: peer, to: peer, from: sender))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: sender, to: peer, from: nil))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: "claude@22222222-2222-4222-8222-222222222222", to: peer, from: nil))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: peer, to: "codex", from: "codex"),
+                       "legacy provider-only exclusion stays conservative")
+    }
+
+    func testExactMissingTargetNeverDraftsIntoPreferredPane() {
+        let project = "announce-exact-missing-\(UUID().uuidString)"
+        let count = ChatRegistry.shared.allChats().count
+        let source = AnnounceRecord(id: "exact-missing", project: project, message: "coordinate",
+                                    draft: true, created_at: nil,
+                                    to: "codex@22222222-2222-4222-8222-222222222222")
+        let result = AnnounceWatch.deliverResolved(source)
+        XCTAssertEqual(result.outcome, .skipped)
+        XCTAssertEqual(result.reason, .noMatchingLiveLane)
+        XCTAssertEqual(ChatRegistry.shared.allChats().count, count,
+                       "missing exact recipients must never create a fallback chat")
+    }
+
+    func testRegistryChatInstancesHaveDistinctStableAddresses() {
+        let project = "announce-address-\(UUID().uuidString)"
+        let primary = ChatRegistry.shared.chat(for: project, agent: "codex")
+        let secondary = ChatRegistry.shared.chat(for: project, secondary: true, agent: "codex")
+        XCTAssertNotEqual(primary.announceAddress, secondary.announceAddress)
+        XCTAssertTrue(primary.announceAddress.hasPrefix("codex@"))
+        XCTAssertNotNil(UUID(uuidString: primary.announceLaneID))
+        let address = primary.announceAddress
+        primary.stop()
+        XCTAssertEqual(primary.announceAddress, address, "process stop cannot change instance identity")
+        XCTAssertTrue(AnnounceWatch.accepts(agent: secondary.announceAddress, to: "codex", from: address))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: primary.announceAddress, to: "codex", from: address))
+    }
+
+    func testExactReplyReturnsToSourceProjectWithSafeShellArguments() throws {
+        let project = "-Source $(printf INJECTED)'s project"
+        let sender = "codex@11111111-1111-4111-8111-111111111111"
+        let source = AnnounceRecord(id: "reply", project: "Destination", message: "status?",
+                                    draft: false, created_at: nil, from: sender,
+                                    from_project: project)
+        let text = AnnounceWatch.composed(source)
+        XCTAssertTrue(text.contains("--to \(sender) --yes --"), text)
+        XCTAssertFalse(text.contains("--draft"), text)
+        XCTAssertTrue(text.contains("--yes -- \(AnnounceWatch.shellArgument(project))"), text)
+        let start = try XCTUnwrap(text.range(of: "commandem announce "))
+        let command = String(text[start.lowerBound...].dropLast())
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", "commandem() { printf '%s\\n' \"$@\"; }; " + command]
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        try process.run()
+        let output = pipe.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        XCTAssertEqual(process.terminationStatus, 0)
+        XCTAssertEqual(String(decoding: output, as: UTF8.self),
+                       "announce\n--to\n" + sender + "\n--yes\n--\n" + project + "\n<your reply>\n")
+    }
+
+    func testSenderNicknameDoesNotInventAnUnroutableReplyCommand() {
+        let source = AnnounceRecord(id: "label", project: "Commandem", message: "status?",
+                                    draft: false, created_at: nil, from: "codex-render-oct4")
+        let text = AnnounceWatch.composed(source)
+        XCTAssertTrue(text.contains("not a chat address"), text)
+        XCTAssertFalse(text.contains("--to codex-render-oct4"), text)
+    }
+
     // The marker is applied by the delivering app so a live send and a
     // pendingDraft tee are marked identically; the record carries the RAW text.
     func testOperatorMarker() {
@@ -162,7 +234,7 @@ final class AnnounceWatchTests: XCTestCase {
         let text = AnnounceWatch.composed(rec)
         XCTAssertTrue(text.hasPrefix("[operator from claude] which mission?"), text)
         XCTAssertTrue(text.contains("Suggested replies: 558 | none"), text)
-        XCTAssertTrue(text.contains("commandem announce Commandem --to claude --draft --yes"), text)
+        XCTAssertTrue(text.contains("commandem announce --to claude --draft --yes -- Commandem"), text)
     }
 
     func testUnaddressedNoteKeepsTheClassicMarker() {
