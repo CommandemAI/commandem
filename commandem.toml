@@ -11802,4 +11802,30 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Local launch build implemented: 28 pages, six workflow guides, provider matrix and troubleshooting, honest release/support/contribution paths, two dated research reports and Commandem Journal with four substantive articles/RSS/editorial calendar. Verification: 10 site/JS/publication fixtures, 7 freshness fixtures, 64 real Chrome captures including 4 delivered light-palette fixtures, 19 isolated CLI workflows plus verification-help flags, full Go/e2e and vet. Mobile Lighthouse now scores 100 accessibility/SEO on all 27 indexable pages; six representative light audits also score 100. Retained first-pass link regressions (Home 95, Playground 96) and convicted underline correction in docs/website-launch-audit-2026-10-04.md. Task 7 remains owner-gated; no deploy, source push, install, model run or study mutation, and Mission 637 human acceptance stays open."
     at = "2026-10-04T07:52:40Z"
+
+[[mission]]
+  id = "m-cebc0bc3"
+  design = "docs/design-complete-feature-reference.md"
+  title = "Complete app feature reference and documentation coverage"
+  status = "now"
+  note = "Owner requests a strong reference covering all app features, beyond six workflow guides. Inventory declared project tabs, workspaces, Settings sections and controls, shortcuts and CLI commands; document access, behavior, scope, provider limits and recovery. Coverage must fail on undeclared new surfaces, not claim every implementation detail is certified. Local authoring only; no deployment, install or experiment changes."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+  estimate = "XL"
+
+  [[mission.task]]
+    id = "t-c3f07b4a"
+    title = "Inventory every declared app tab, workspace, Home widget, Settings section/control, shortcut and visible CLI command with source provenance"
+
+  [[mission.task]]
+    id = "t-54d4ab7d"
+    title = "Build substantive feature reference chapters, searchable overview, configuration/defaults appendix, CLI index and glossary"
+
+  [[mission.task]]
+    id = "t-15682639"
+    title = "Bind inventory to real documentation targets and fail closed on additions, removals, source drift and stale review"
+
+  [[mission.task]]
+    id = "t-d71284f8"
+    title = "Verify coverage negatives, offline/search behavior, CLI parity, mobile/desktop pixels and accessibility; record evidence and land"
 # <<< commandem roadmap <<<
