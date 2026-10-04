@@ -1,3 +1,7 @@
+---
+mission_id: m-5afd29d2
+---
+
 # Mission 486: prospective trusted-oracle validation v2
 
 The v1 sample detected a source-only assertion bypass: the deliberately no-op
