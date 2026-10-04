@@ -1,6 +1,6 @@
 # Commandem
 
-Personal command center for coordinating coding work across multiple projects. Receives status from sources (its own registry, git, gh, claude sessions, VS Code), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
+Personal command center for coordinating coding work and folder-scoped document work across multiple projects. Receives status from sources (its own registry, git, gh, claude sessions, VS Code), dispatches work back to them (open project in claude, VS Code, terminal). Local-first; Notion / Linear are optional sync targets at most.
 
 Scope evolution (recorded honestly, not implicit): commandem no longer only *observes + dispatches* — `commandem brief` *writes* a delimited polaris-managed block (polaris-awareness + standing directives) into each registered project's `CLAUDE.md`. Deliberate, in-scope extension of the committed per-project contract model (`commandem.toml`/SPEC): idempotent, dry-run-first, user-invoked, your prose preserved byte-for-byte, refused on ambiguous markers. Not PM/non-coding creep — commandem owning more of the *coding* contract it already coordinates.
 
@@ -1072,12 +1072,17 @@ section above or in `commandem <verb> -h`.
   <name>`/`show`; the app reads the active theme (themes/<slug>.json + a
   .active marker) and applies it to the terminal/editor/accent/syntax
   (internal/theme); `init` scaffold
-  commandem.toml; `new` bootstrap a project -- a built-in language scaffold
-  (bare|go|python|node|swift) OR a GITHUB TEMPLATE (`new <name> --template
+  commandem.toml; `new` bootstrap a local project. Create-only
+  `documents|simple|blank` starters register a folder without language tooling,
+  checks, hooks, agent dispatch, remotes or commits. Documents/Simple add
+  lightweight content and neutral AGENTS.md guidance; Blank adds only
+  commandem.toml and local Git metadata. Built-in coding scaffolds are
+  bare|go|python|node|swift|rust; bare keeps its existing coding guidance.
+  A GITHUB TEMPLATE (`new <name> --template
   owner/repo[/subdir][@ref]`, degit-style: the tarball snapshot, no
   history, extracted via `internal/scaffold` with tar-slip protection;
   private repos via GITHUB_TOKEN / `gh auth token`), plus curated starter
-  aliases (`--list`: astro/next examples) -- then adds commandem.toml +
+  aliases (`--list`: astro/next examples) add commandem.toml +
   CLAUDE.md (never clobbering the template) + a fresh git commit +
   registers it; `adopt` adopt an existing repo
   (e.g. one teleported from a claude.ai/code web session) as a tracked
@@ -1104,7 +1109,7 @@ section above or in `commandem <verb> -h`.
   separation short of the COMMANDEM_HOME instance split; `ls`/`use`/`new`/
   `add`/`drop`/`rm`, `--json`; `internal/workspace`); `recipe` reusable prompt library
   (curated + your own templates, rendered with project context: diff,
-  files, status) -- including 8 STARTER BLUEPRINTS (site-landing/blog/
+  files, status) -- including coding STARTER BLUEPRINTS (site-landing/blog/
   portfolio/docs/store/dashboard, app-api/cli): opinionated build-this-
   project-type prompts that carry a TYPE-APPROPRIATE Commandem quality bar --
   a shared core (trunk-based + hooks + tests from day one, gitignore,
@@ -1115,7 +1120,9 @@ section above or in `commandem <verb> -h`.
   bar that had been mis-applied to the dashboard/store. The starter
   category is prefix-derived (`recipe.starterPrefixes`, mirrored in
   build-gallery.py): `site-`/`app-` are the web/service families, and
-  `research-` is the reproducible-research family (whose quality bar is
+  `workspace-` contains create-only Documents/Simple/Blank starters, without
+  engineering Health actions or a mandatory build brief. `research-` is the
+  reproducible-research family (whose quality bar is
   reproducibility/provenance -- pinned env, seed, datasheet, regenerable
   results, PII/leak guard -- NOT a11y/Lighthouse). The first research
   blueprint (`research-repro`) ships as a BUILTIN starter recipe
@@ -2934,7 +2941,9 @@ standard `brief` was held to):
   to be the shared source of truth, THAT is the line to stop at.
 
 The boundary itself is refined, not erased: still NOT a MULTI-USER PM tool or
-system of record, still NOT a beacon replacement, still NOT non-coding work.
+system of record, still NOT a beacon replacement, still NOT generic non-coding
+task management. Folder-scoped writing and lightweight starters are the
+explicitly sanctioned exception recorded in Scope above.
 What changed is that the *coding-coordination* surface is broader than first
 planned (now including single-user, tracker-interoperable roadmap PM), and
 that is recorded rather than denied.
