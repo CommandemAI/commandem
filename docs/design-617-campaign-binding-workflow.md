@@ -158,6 +158,50 @@ comment identity, attachment mapping, live private-repository round trip,
 worker activation or retirement of the legacy Issue/checklist path is claimed.
 Mission 617 Tasks 3-6 remain open.
 
+## Desktop preview inspection (local-only)
+
+Trigger: the owner asked for visible product progress. Evidence: Planning Sync
+rendered only writes/coercions/losses counts; the Swift reader discarded remote
+object identity, representation, container field and private-resource evidence.
+The authored Mission/Campaign omission envelope was also inaccessible there.
+
+Affordance ledger: existing Binding/Health/Conflict/Receipt sections and adapter
+entry remain. Preview summaries gain an Inspect link, rendered as one bounded
+document rather than new live rows. A read-only review sheet shows source and
+target identity, account/Profile, representation, field values, relations,
+coercions, losses, capability evidence and digest. Open preview imports one local
+schema-1 CLI preview JSON (at most 2 MiB) without saving, applying or calling any
+provider. Authored omissions are displayed only when their source identity,
+kind and revision match that preview. A snapshot without source evidence says
+omissions are unknown, not zero. Imported bytes are not freshness/permission
+proofs or an approval. No send control exists.
+
+The inspector is one selectable attributed document, with 4,096-byte UTF-8
+field and 80-item section limits and a 64-KiB document budget. Every
+display truncation is explicit and directs the user to the original JSON;
+inspection of a clipped document is never presented as a complete review.
+File reads/decoding run outside the main thread and error messages do not echo
+file paths or payloads. Compatibility previews may omit the additive fields;
+the inspector labels those missing rather than guessing a target or posture.
+
+Acceptance: preserve supplied target/representation/privacy metadata; display
+all four projection lists and content-free omissions; refuse foreign/stale or
+ambiguous source evidence; retain old-schema-1 compatibility; bound file/read
+and rendering work; preserve file bytes and create no operations; inspect
+normal and blocked/omission snapshots at actual sheet sizes. Whole-Mission
+live private delivery and concurrency certification remain open.
+
+Validation so far: 12 focused native tests pass, including non-mutating file
+inspection, stale/foreign source rejection, byte-budget and giant-combining-
+character controls. Normal and blocked/omission 700-by-840 inspector captures
+and the 720-by-720 Planning panel were inspected: mapped values, exact target,
+loss reason and source omissions remain legible, with no toolbar clipping.
+An intermediate incremental build mixed the previous character-budget module
+with newly renamed byte-budget test fields because the correction was made
+during compilation; it failed compilation and was rerun against stable sources.
+That failed run is not a test pass. Full native commit verification and the
+additional ambiguous-source regression remain required before landing.
+
 Validation: all acceptance criteria pass through focused domain/CLI tests and
 real isolated Mission/Campaign e2e (4.499s). Full e2e passes (43.687s), focused
 source/CLI race checks pass, and full vet/native Go build/diff checks pass.

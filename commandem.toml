@@ -10777,6 +10777,11 @@ unit_kind = "task"
     id = "t-5abfc2fc"
     title = "Pass migration, conformance, private-repository, concurrent-edit, revoked-auth, rate-limit, and opt-in live round-trip gates before retiring the bespoke sync path."
 
+  [[mission.task]]
+    id = "t-8beebe8b"
+    title = "Inspect complete Planning previews in the desktop: target identity, representation, mapped values, coercions, losses and authored-source omissions; local review only."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -10856,6 +10861,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-03 Task 3 partial, Mission source-review staleness: RED tests proved omitted Mission comments had no disclosure and text/time/order/add/remove edits preserved source revision and common digest. Added content-free mission_comments count/reason, thread-bound source hashing and optional expected_source_revision on --preview-mission; matching replay is byte-stable and stale revisions refuse before common review. Collaboration still owns comments; no thread contents leak into description/JSON/text. Real isolated Mission/Campaign e2e pass (4.499s); existing corrupt operations bytes and authored roadmap remain untouched, and a positively validated provider tripwire records no preview calls. Full e2e passes (43.687s), focused source/CLI race and full vet/native Go build pass. First full Go run hit unchanged randomized TestHoneypotInputsNeverEnterTheRepo false positive: answer 2 matched != 2 through its = 2 substring check; isolated rerun and one cached full-suite retry pass. No verifier/research code, live GitHub writes, model inference or installed artifacts changed. Tasks 3-6 remain open for apply-time reread, real permissions, live private round trip and legacy-path retirement."
     at = "2026-10-04T02:57:05Z"
+
+  [[mission.comment]]
+    text = "Visible product slice started: current desktop previews show only three counts and the Swift reader drops remote-object and projection fields present in the Go contract. Add a bounded read-only inspector using the existing preview bytes; no send approval, provider writes or study changes."
+    at = "2026-10-04T04:03:32Z"
+
+  [[mission.comment]]
+    text = "Bounded desktop preview inspector implemented. Source evidence: old panel reduced previews to counts and ignored remote-object/representation/private-resource fields. New read-only inspector preserves those fields, writes/relations/coercions/losses and optional authored omissions; source identity/revision mismatch refuses import, missing evidence remains unknown. Local JSON import is bounded and creates no state/provider calls. 12 focused tests pass including giant combining-character UTF-8 cap; normal and blocked700x840 plus panel720x720 pixels inspected clean; full manual198-PNG catalog completed. One incremental compile mixed old module/new byte-budget test names after a mid-build edit, retained as failed, stable rerun passes. Additional ambiguous-source regression and mandatory full native hook still gate landing; broad617 Tasks3-6 remain open. Installed CLI/app and study unchanged so far."
+    at = "2026-10-04T04:25:52Z"
 
 [[mission]]
   id = "m-afb52f79"

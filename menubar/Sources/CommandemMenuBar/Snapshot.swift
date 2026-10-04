@@ -434,6 +434,16 @@ enum Snapshot {
             shot("00e-planning-sync", into: dir, size: CGSize(width: 720, height: 720)) {
                 PlanningSyncPanel(snapshot: planningSync)
             }
+            if let preview = planningSync.previews.first {
+                shot("00m-planning-preview", into: dir, size: CGSize(width: 700, height: 840)) {
+                    PlanningPreviewReview(selection: .init(preview: preview, authored: nil))
+                }
+                if let draft = planningAuthoredPreviewFixture(preview) {
+                    shot("00n-planning-preview-blocked", into: dir, size: CGSize(width: 700, height: 840)) {
+                        PlanningPreviewReview(selection: draft)
+                    }
+                }
+            }
         }
 
         if let collaborationSync = collaborationSyncFixture() {
@@ -3335,6 +3345,25 @@ enum Snapshot {
               let envelope = try? PlanningSyncEnvelope.decode(data)
         else { return nil }
         return envelope.planningSync
+    }
+
+    private static func planningAuthoredPreviewFixture(_ preview: PlanningSyncPreview) -> PlanningPreviewSelection? {
+        guard let bytes = try? JSONEncoder().encode(preview),
+              var object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any] else { return nil }
+        object["blocked"] = true
+        object["remote_object"] = ["source": object["source"]!, "remote_kind": "issue", "remote_id": "42"]
+        object["losses"] = [["field": "design", "severity": "blocking",
+                             "reason": "This mapping does not preserve the design reference."]]
+        let envelope: [String: Any] = [
+            "schema_version": 1, "action": "preview", "preview": object,
+            "mission_source": [
+                "source": ["ref": object["source"]!, "revision": object["source_revision"]!],
+                "omissions": [["kind": "mission_comments", "count": 3,
+                               "reason": "Comments remain owned by the collaboration thread contract."]],
+            ],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
+        return try? PlanningPreviewFile.decode(data)
     }
 
     private static func collaborationSyncFixture(withRecovery: Bool = false) -> CollaborationSyncSnapshot? {
