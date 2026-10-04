@@ -11464,6 +11464,10 @@ unit_kind = "task"
     text = "Owner-approved product queue 3/4 staged as Codex plan-mode run 1791097258-4cb63f6e9548; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-637-website-documentation-guides.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
     at = "2026-10-04T07:01:24Z"
 
+  [[mission.comment]]
+    text = "Owner assigned a website audit to the other Codex lane, potentially including the handbook. This lane cancelled duplicate queued run1791097258-4cb63f6e9548 while it was still queued (no worker/PID) and verified terminal state. Mission637 remains open for that audit; editable acceptance spec retained for handback if gaps remain. Other queued slices644/602/592 continue unchanged. Coordination posted on the shared board."
+    at = "2026-10-04T07:04:59Z"
+
 [[mission]]
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
