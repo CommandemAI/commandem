@@ -12092,16 +12092,35 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-5cdfd091"
     title = "Add preservative documents/simple/blank CLI scaffolds, neutral recipes and registry safety tests"
+    done = true
 
   [[mission.task]]
     id = "t-e25c2699"
     title = "Add supported create-only picker choices, policy tests and visible review/completion snapshots"
+    done = true
 
   [[mission.task]]
     id = "t-05e40229"
     title = "Verify integrated source, help and documentation contracts with full required gates"
+    done = true
 
   [[mission.task]]
     id = "t-b5a6a7f6"
     title = "Install coordinated app and CLI safely or record a proven runtime blocker without disturbing research"
+
+  [[mission.comment]]
+    text = "CLI slice landed as 70109793. Documents/Simple/Blank are create-only with no tools, commits, remotes or agent dispatch. Final full cmd/recipe suites passed, plus preservation, registry collision/failure, special-name TOML reload and symlink controls. The broader Go gate found two unrelated Mission 486 source designs missing identity metadata; source-only repair 93fb9bdb retains design bodies/private study inputs, and the focused identity gate passed. Integrated full gate and UI proof follow. Installed CLI preserved because a separate validation pilot uses it."
+    at = "2026-10-04T19:40:23Z"
+
+  [[mission.comment]]
+    text = "Picker source landed as 28f803ae. Three workspace choices require only name/location and run exactly new, without Health/design/recipe execution/queue actions. Capability checks intersect successful recipe listing and exact built-in new --list rows. Open Files/Chat wait for exact name/path registration; partial-registration errors preserve selectable quoted recovery. Focused Swift 16/16, full mandatory Swift commit gate passed, independent 215-case catalog exited 0 and actual picker/name-only/review/completion/refresh/error states were inspected. Installed artifacts still held for study-owner confirmation."
+    at = "2026-10-04T19:58:43Z"
+
+  [[mission.comment]]
+    text = "Integration verified: full Go rerun exited 0, e2e passed, and full affected agents rerun passed after incorporating trunk teardown repair. Retain initial full-run failure: CloseDrainsPendingToDeny TempDir contained only a queued terminal-denial interaction_go.jsonl; test-only cleanup now drains the existing journal before teardown, 10 focused repetitions pass. Required full Swift gate passed; focused 16/16 and 215 rendered snapshots reviewed. Site verify passes all 39 pages, 22 static fixtures and seven freshness fixtures; exact new CLI guide examples execute in fictional state, desktop/mobile guide browser checks pass, automated guide accessibility/SEO 100. Reviewed docs bind source 28f803ae and explicitly cover the new scaffold/recipe/picker contracts. No failed evidence deleted or study input changed."
+    at = "2026-10-04T20:02:12Z"
+
+  [[mission.comment]]
+    text = "Install remains pending, not shipped: reviewer observed the protected installed CLI used by validation v3, so both source lanes suppressed only auto-install hooks. Generation/scoring now appear finished and the source report records no further provider calls, but study-owner confirmation requested via operator notes has not arrived. Installed CLI remains SHA256 5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12. Do not close deployment until paired app/CLI build, runtime boundary confirmation and artifact verification; no app/session restart or research mutation."
+    at = "2026-10-04T20:02:15Z"
 # <<< commandem roadmap <<<

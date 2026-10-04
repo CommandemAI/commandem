@@ -38,14 +38,16 @@ entry-point references as appropriate. Writing guidance preserves originals,
 separates notes from source material and avoids invented evidence/citations.
 It does not masquerade as a language project.
 
-Only recipe identities actually returned by the CLI enable these choices.
-An older installed CLI or failed recipe-list request must not advertise an
+Only recipe identities returned successfully by the CLI, intersected with
+exact built-in template names from a successful `new --list`, enable these
+choices. A custom recipe shadow or older installed CLI cannot advertise an
 unsupported scaffold. Site/app starters retain their current real templates,
 required briefs, design support, engineering setup and approval queue.
 
 Preserve existing files under `--force`. Refuse a same-name/different-folder
 registry collision before creating files. A failed registration must report
 the created folder and manual registration recovery, not claim success.
+Collision preflight is not an atomic cross-process registry transaction.
 Existing language/bare compatibility remains separate from these new types.
 
 ## Scope and verification

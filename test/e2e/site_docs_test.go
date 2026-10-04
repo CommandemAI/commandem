@@ -156,6 +156,7 @@ func TestSiteDocsCLIExamples(t *testing.T) {
 	c := newCLI(t)
 	for _, args := range [][]string{
 		{"version"}, {"--help"}, {"doctor", "--help"},
+		{"new", "--list"},
 		{"account", "--agent", "codex", "list", "--json"}, {"roles", "--json"},
 		{"queue", "--json"}, {"queue", "--receipts", "--json"},
 		{"sync", "collaboration", "--json"}, {"transition", "plan", "--help"},
@@ -195,6 +196,39 @@ status = "next"
 			}
 			if args[0] == "comment" && args[1] == "thread" && len(args) > 4 && !strings.Contains(out, "Please review the acceptance criteria.") {
 				t.Fatal("local Mission comment did not survive the write/read workflow")
+			}
+		})
+	}
+}
+
+// Run the first-project guide's create-only examples with fictional local
+// state. These must not need provider authentication or a language toolchain.
+func TestSiteDocsWorkspaceExamples(t *testing.T) {
+	c := newCLI(t)
+	for _, example := range []struct{ name, template string }{
+		{"writing", "documents"}, {"scratch", "simple"}, {"empty", "blank"},
+	} {
+		t.Run(example.template, func(t *testing.T) {
+			dir := filepath.Join(c.home, example.name)
+			out, stderr, code := c.run("new", dir, "--template", example.template)
+			if code != 0 {
+				t.Fatalf("workspace guide example exited %d: %s", code, stderr)
+			}
+			if !strings.Contains(out, "No build setup or automated agent task was started.") {
+				t.Fatalf("missing create-only completion: %s", out)
+			}
+			for _, file := range []string{"commandem.toml", ".git"} {
+				if _, err := os.Stat(filepath.Join(dir, file)); err != nil {
+					t.Fatalf("missing workspace metadata %s: %v", file, err)
+				}
+			}
+			if example.template == "blank" {
+				entries, err := os.ReadDir(dir)
+				if err != nil || len(entries) != 2 {
+					t.Fatalf("blank must contain only metadata, got %v: %v", entries, err)
+				}
+			} else if _, err := os.Stat(filepath.Join(dir, "AGENTS.md")); err != nil {
+				t.Fatalf("missing shared workspace guidance: %v", err)
 			}
 		})
 	}
