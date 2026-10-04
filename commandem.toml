@@ -6174,6 +6174,14 @@ unit_kind = "task"
     text = "Durable supervisor follow-up: launchctl submit can restart failed jobs, so persist the resume-attempt budget, publish completion at most once and retire only the explicitly owned transient job on success or a contract guard failure. Actual scoring stays uninterrupted under its locks; original supervisor/source snapshot is retained and v2 snapshot is used for the watcher only. Initial newly added test had a misplaced fixture block (NameError), corrected; all24 pure controls now pass. Final artifacts remain pending while Docker scoring progresses."
     at = "2026-10-04T14:27:44Z"
 
+  [[mission.comment]]
+    text = "Actual scorer handoff verified: paused and terminated only our tool-parented scoring driver, resolved its two Docker exec descendants to exact disposable containers, stopped/removed those two containers only, and retained interrupted evidence. Launchd supervisor now owns the resumed scoring child, which skipped all63 completed checkpoints using unchanged manifest/input bindings. This makes the scorer itself independent of chat lifetime; no model requests, existing-root cleanup, installed refresh or unrelated containers touched. Final scoring/analysis still pending."
+    at = "2026-10-04T14:35:16Z"
+
+  [[mission.comment]]
+    text = "WITHDRAW automated v1 whole-pass completion: my launchd PATH omitted/usr/local/bin and OrbStack, so269 post-handoff pairs were FileNotFoundError/docker placeholders, not tests.63 real pre-handoff checkpoint hashes remain retained unchanged. Failed namespace/report/board note preserved with correction. Added Docker executable/server fail-fast negatives;26 pure controls pass. Written recovery criteria precede real three-cell launchd controls. Only after validated controls will fresh treatment-final-audit-v2 import63 verified checkpoints/evidence and score remaining269. No model rerun or whole-study model rate."
+    at = "2026-10-04T14:40:20Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"

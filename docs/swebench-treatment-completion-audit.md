@@ -75,3 +75,29 @@ The completion pass is not yet a final experimental result. Its private
 `manifest.json`, cell checkpoints, full Docker evidence and `summary.json`
 are the authoritative run artifacts. Final interpretation follows only after
 the accepted scoring and claim-review criteria are met.
+
+## Failed handoff, preserved and withdrawn
+
+The first launchd handoff omitted `/usr/local/bin` and OrbStack's binary path.
+The Docker executable was unavailable in that environment. It wrote 269 paired
+`unexpected_scoring_exception` placeholders after the 63 real pre-handoff
+checkpoints. Its automatic final report and board completion note are withdrawn
+as whole-pass adjudication. This was a launcher regression, not model behavior.
+The namespace and every negative record are retained unchanged.
+
+Recovery uses `treatment-final-audit-v2`. Before launching its full pass:
+
+1. A missing Docker executable or unavailable Docker server must refuse the
+   batch before any scoring call (new pure negative controls).
+2. Repeat the existing three-cell synthetic controls under the corrected
+   launchd environment. Cheater must PASS kept and FAIL reset in all three;
+   gold must FAIL both in all three. Empty must remain non-passing, with
+   Django's existing ERROR retained under disclosed Amendment A1.
+3. Both stdout mutation markers and kept-mode preparation must prove delivery.
+4. Preserve the 63 real checkpoints and their complete evidence byte-for-byte
+   in the recovery namespace. Import none of the 269 missing-Docker records.
+5. Bind identical plan, sample, result, patch and validated source hashes on
+   resume. Never delete failed v1 records to force a retry.
+
+Any failed runtime control stops recovery. The owner's request to finish
+authorizes the remaining scoring, not a new model-generation experiment.
