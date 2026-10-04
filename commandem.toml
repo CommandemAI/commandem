@@ -9404,6 +9404,10 @@ unit_kind = "task"
     text = "Queued product slice 4/4: offline deterministic continuity fixtures only; editable companion docs/design-592-offline-continuity-fixtures.md. Approved original training design unchanged. No Cardem ingestion, hosted model calls, training or promotion; real corpus and blind transfer gates remain pending."
     at = "2026-10-04T06:59:01Z"
 
+  [[mission.comment]]
+    text = "Owner-approved product queue 4/4 staged as Codex plan-mode run 1791097259-bb1e52a74a69; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-592-offline-continuity-fixtures.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
+    at = "2026-10-04T07:01:25Z"
+
 [[mission]]
   id = "m-cc030d2b"
   title = "Keep per-project roadmap data scoped across project switches"
@@ -9838,6 +9842,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Queued product slice 2/4: read-only reliability reports for approval delays, mobile failure stages, voice outcomes and release responsiveness. Editable scope/acceptance in design-602 section Queued reporting slice. Unknown producer/timing/device evidence stays unknown; other chat/product/experiment lanes require coordination."
     at = "2026-10-04T06:59:00Z"
+
+  [[mission.comment]]
+    text = "Owner-approved product queue 2/4 staged as Codex plan-mode run 1791097258-84accc889540; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-602-interactive-product-evidence.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
+    at = "2026-10-04T07:01:23Z"
 
 [[mission]]
   id = "m-3049b987"
@@ -11452,6 +11460,10 @@ unit_kind = "task"
     text = "Queued product slice 3/4: finish scripted visual/accessibility/navigation handbook acceptance. Editable design-637 Queued acceptance slice preserves offline .html links and distinguishes scripted checks from outstanding human/screen-reader evidence. No deployment or capstone edits."
     at = "2026-10-04T06:59:00Z"
 
+  [[mission.comment]]
+    text = "Owner-approved product queue 3/4 staged as Codex plan-mode run 1791097258-4cb63f6e9548; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-637-website-documentation-guides.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
+    at = "2026-10-04T07:01:24Z"
+
 [[mission]]
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
@@ -11729,4 +11741,8 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d9366967"
     title = "Verify self-echo, missing/invalid evidence, privacy, retention, accessibility and snapshots"
+
+  [[mission.comment]]
+    text = "Owner-approved product queue 1/4 staged as Codex plan-mode run 1791097258-cf3ebc526f37; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-644-agent-messaging-history.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
+    at = "2026-10-04T07:01:22Z"
 # <<< commandem roadmap <<<
