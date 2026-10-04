@@ -11400,7 +11400,7 @@ unit_kind = "task"
   id = "m-e0dd02d8"
   design = "docs/design-release-gate-fixture-integrity.md"
   title = "Certify release gates with discriminating fixture and timing evidence"
-  status = "next"
+  status = "now"
   note = "Trigger: native public-build validation exposed four native failures and repeated CapBroker socket-deadline failures. Convicted fixture defects: Matrix file-exists is not completed JSON, and thinking provider was literal (provider) with fixed-delay observation. Log throughput and CapBroker deadline causes remain unproven; traced broker controls pass with 63-199ms process-table collection while standalone samples were 310-630ms. Correct only convicted fixtures, retain all negative evidence, add discriminating controls and run isolated/full gates. No authorization, chat lifecycle, installed runtime or experiment changes inferred."
   issue = 0
 
@@ -11421,4 +11421,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Corrected native fixture contracts, 38 focused tests and both mandatory full native gates pass; final integrated Go/e2e also passes (CapBroker10.781s, e2e45.976s). No broker deadlines, authorization or Log source changed. Earlier failures and their unknown causes are retained; next task is bounded content-free failed-stage instrumentation, not a guessed production fix."
     at = "2026-10-04T00:25:04Z"
+
+  [[mission.comment]]
+    text = "Owner requested continued product and experiment missions. Advancing bounded content-free request/reader progress diagnostics for retained timeout negatives; no authorization/deadline changes or guessed timing fix. Studies, local inference, installed CLI/app and Claude scorer lane remain untouched."
+    at = "2026-10-04T00:34:12Z"
 # <<< commandem roadmap <<<
