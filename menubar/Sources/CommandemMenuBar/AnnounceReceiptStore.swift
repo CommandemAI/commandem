@@ -37,7 +37,7 @@ enum AnnounceReceiptStore {
     static let maxReceipts = 500
     static let maxReceiptBytes = 16 * 1024
     static let maxIDBytes = 128
-    static let maxLaneBytes = 64
+    static let maxLaneBytes = 128
     static let maxProjectBytes = 512
     static let maxMatchingLanes = 1024
 
@@ -119,8 +119,8 @@ enum AnnounceReceiptStore {
               validProject(rec.project),
               validTimestamp(rec.staged_at), validTimestamp(rec.resolved_at),
               rec.matching_lanes >= 0, rec.matching_lanes <= maxMatchingLanes,
-              rec.to.map({ validToken($0, maxBytes: maxLaneBytes) }) ?? true,
-              rec.from.map({ validToken($0, maxBytes: maxLaneBytes) }) ?? true else {
+              rec.to.map({ validLane($0) }) ?? true,
+              rec.from.map({ validLane($0) }) ?? true else {
             return false
         }
         switch rec.outcome {
@@ -143,6 +143,20 @@ enum AnnounceReceiptStore {
             ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90)
                 || ($0 >= 97 && $0 <= 122) || $0 == 45 || $0 == 46 || $0 == 95
         }
+    }
+
+    // These fields never become filenames. IDs keep the stricter token grammar.
+    private static func validLane(_ value: String) -> Bool {
+        guard !value.isEmpty, value.utf8.count <= maxLaneBytes,
+              value.utf8.allSatisfy({
+                  ($0 >= 48 && $0 <= 57) || ($0 >= 65 && $0 <= 90)
+                      || ($0 >= 97 && $0 <= 122) || [45, 46, 58, 64, 95].contains($0)
+              }) else { return false }
+        if !value.contains("@"), validToken(value, maxBytes: maxLaneBytes) { return true }
+        let provider = "[a-z][a-z0-9_:-]*"
+        let uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+        let pattern = value.contains("@") ? "^" + provider + "@" + uuid + "$" : "^" + provider + "$"
+        return value.range(of: pattern, options: .regularExpression) != nil
     }
 
     private static func validProject(_ value: String) -> Bool {

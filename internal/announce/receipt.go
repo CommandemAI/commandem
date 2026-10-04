@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -22,7 +23,7 @@ const (
 	maxReceipts          = 500
 	maxReceiptBytes      = 16 * 1024
 	maxReceiptIDBytes    = 128
-	maxLaneBytes         = 64
+	maxLaneBytes         = 128
 	maxProjectBytes      = 512
 	maxMatchingLanes     = 1024
 )
@@ -131,6 +132,23 @@ func validBoundedToken(s string, max int) bool {
 	return true
 }
 
+// Lane routing tokens have a separate grammar from receipt IDs, which become
+// filenames. Preserve legacy names while admitting exact and API provider IDs.
+var receiptProviderPattern = regexp.MustCompile(`^[a-z][a-z0-9_:-]*$`)
+
+func validReceiptLane(s string) bool {
+	if len(s) > maxLaneBytes {
+		return false
+	}
+	if strings.Contains(s, "@") {
+		return ValidLaneAddress(s)
+	}
+	if validBoundedToken(s, maxLaneBytes) {
+		return true
+	}
+	return receiptProviderPattern.MatchString(s)
+}
+
 func validProject(s string) bool {
 	if strings.TrimSpace(s) == "" || len(s) > maxProjectBytes || !utf8.ValidString(s) {
 		return false
@@ -166,8 +184,8 @@ func validateReceipt(r Receipt) error {
 		return errors.New("receipt matching lane count is out of range")
 	}
 	for name, lane := range map[string]string{"to": r.To, "from": r.From} {
-		if lane != "" && !validBoundedToken(lane, maxLaneBytes) {
-			return fmt.Errorf("receipt %s lane must be a bounded token", name)
+		if lane != "" && !validReceiptLane(lane) {
+			return fmt.Errorf("receipt %s lane must be a bounded routing identity", name)
 		}
 	}
 	switch r.Outcome {
