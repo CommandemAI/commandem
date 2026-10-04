@@ -1,3 +1,7 @@
+---
+mission_id: m-f3c6fdad
+---
+
 # Context benchmark v2: discriminating tasks + a comparative corpus
 
 Status: revived for bounded calibration preparation on 2026-10-02. Stage 1
@@ -143,3 +147,210 @@ separate coordinated step: another account's experiment currently relies on
 the installed executable, so do not install, replace that executable, or
 start competing generation while preparing this protocol. Stage 2 remains
 gated on informative calibration and separate held-out evaluation.
+
+## Task 5 decision protocol (2026-10-03, design only)
+
+### Current decision: NO-GO for comparative generation
+
+Trigger: continue Mission 160 after the completed Mistral v2 screening pilot,
+without manufacturing a corpus result or competing with other experiments.
+Evidence: v2 has 110 outcomes/55 pairs/130 calls, but every task has only five
+pairs and is UNDERPOWERED. Hard secrets has a provisional 1/5 WITHOUT versus
+3/5 WITH contrast; the nominal hard rung outperforms the easier rungs in the
+baseline. Finish and commit ladders remain observed ceilings and floors.
+The adverse three-turn contrast, 5/5 versus 4/5, remains part of the evidence.
+`ctxeval.Calibrate` calls an observed non-extreme rate informative at n >= 5;
+that code is a screening indicator, not a corpus execution permit.
+
+Mechanism: selecting a rung and then testing on its selection observations
+would reuse evidence; replacing provenance, license review or power with a
+boolean would let a complete but uninformative pilot authorize a large study.
+Change: separate admission, calibration, held-out design and launch approval.
+Effect claim: this specifies decisions and future rejection tests only. It
+does not implement a corpus loader or certify any third-party source.
+
+Task 5 remains open. Stage 2 and `measure --corpus` remain unimplemented.
+Do not combine incomplete v1 with amended v2, change their reported outcomes,
+or treat this document as approval to fetch a corpus or launch another pilot.
+All thresholds below are proposed acceptance criteria to freeze in a separately
+reviewed protocol **before** future observations; none regrades the v2 pilot.
+
+### Gate A: a source dossier, not a directory of copied rules
+
+Before acquiring or including an entry, record a content-free dossier with:
+
+- A stable entry ID; canonical upstream location; immutable revision and exact
+  relative file/section selector; acquisition date; upstream and selected-text
+  SHA-256 digests. A mutable branch name or aggregator label alone is not a pin.
+- Origin and transformation history: original repository/source, mirror or
+  aggregator relationship, exact extraction/normalization algorithm and its
+  version, and before/after hashes. No silent instruction rewriting, summary,
+  context truncation or semantic deduplication. Retain adapted originals only
+  where the reviewed permission allows it. Changed bytes require a new entry
+  revision, not overwrite of reviewed evidence.
+- A source-group ID for copies, forks, templates and near-duplicate derivatives.
+  Publish an inclusion/exclusion log so ten copies do not become ten supposedly
+  independent origins. Predeclare strata and inclusion rules; include our own
+  modules under the same rules, not only favorable external examples.
+- License/permission evidence at the pinned revision, exact applicable file or
+  section and its digest, notices/attribution requirements, review date and a
+  non-personal reviewer role. Separately decide permission for local retrieval,
+  experimental injection, private evidence retention and redistribution of text
+  or derived artifacts. Each status is reviewed-allowed, denied or unresolved,
+  with evidence references; a public URL or recognized license name is not by
+  itself an approval for every use.
+- Privacy and security review of the intended selected payload: synthetic-only
+  fixtures, sensitivity findings, external/tool directives and reasons for
+  exclusions. Never commit credentials, private prompts, absolute personal
+  paths or identifying reviewer details. A rules file is untrusted input, not
+  authority to run its commands or widen the mandatory runtime privacy gate.
+
+Missing, conflicting or unresolved permission blocks that use. Do not infer a
+file's permission from the aggregator's license, or invent permission where no
+applicable evidence exists. This is an evidence-review workflow, not legal
+certification or an automated license-compatibility determination. A qualified
+review is needed when rights are ambiguous. No upstream claim is verified by
+this design slice; there is no approved corpus entry yet.
+
+Keep published manifests metadata-only unless redistribution was separately
+approved. Fetching and publication are different approvals. Pin metadata and
+applicable notices even when raw text cannot be distributed; exclude an entry
+if the intended reproducibility contract cannot be satisfied. Future retrieval
+must refuse changed revision/content rather than silently using latest text.
+
+### Gate B: independently establish a usable model-relative task
+
+First review the secrets ordering/checker inversion using retained v2 evidence
+and deterministic checker controls, without changing old scores. The review
+must distinguish legitimate task difficulty from a checker/fixture defect.
+Any changed task, checker or injected text gets new definition/source bindings
+and an explicit amendment. A repaired task is not the same calibrated task.
+
+For a narrowly scoped follow-up, nominate candidates before collecting data.
+Freeze the exact model/weights, server/adapter, generation settings, task and
+checker source, seed allocation, arm order and privacy controls. No automatic
+model choice, hidden fallback, pool across model/settings versions, reuse of
+v1/v2 outcomes, or repeated looks followed by an unrecorded extension of n.
+
+Proposed baseline-only validation: **40 fresh WITHOUT outcomes per nominated
+task**, one fixed batch. A usable candidate has all 40 valid outcomes and its
+WITHOUT Wilson 95% interval wholly inside **[25%, 75%]**, calculated by the
+existing `ctxeval.Wilson`. This engineering criterion rules out poorly located
+or imprecisely estimated baselines; it is not a test of directive efficacy or
+a proof that the baseline is exactly 50%. For orientation, 20/40 has an interval
+of about 35.2%-64.8%, while 1/5 is about 3.6%-62.4% and does not qualify.
+Archive all nominees, failures and intervals, not only the selected candidate.
+
+Floor, ceiling, insufficient valid n, infrastructure errors, missing outcomes
+or an unreviewed checker amendment produce **NO-GO/RECALIBRATE**, not an inert
+directive result. A different fixed batch requires a new protocol and separate
+owner approval. Validation of one secrets task authorizes neither finish/commit
+comparisons nor ecosystem-wide claims. Baseline dispersion alone cannot ensure
+paired discordance or power; Gate C remains independent.
+
+### Gate C: held-out comparison and analysis frozen before execution
+
+Freeze these decisions in a reviewed, content-hashed protocol and manifest:
+
+1. **Estimand and scope.** Name the specific directive, task stratum and model
+   tuple being compared. Primary effect is paired pass-rate difference, WITH
+   minus WITHOUT, on the declared held-out population. Report on/off-topic and
+   multi-turn cases separately; one scenario cannot stand for full sessions.
+   A curated corpus supports claims about included entries, not all agent rules.
+2. **Disjoint evidence.** Track development, screening, baseline validation and
+   confirmatory partitions by task/fixture/template source group, not renamed
+   task IDs alone. Freeze unseen task bodies, checker bindings and seed/trial
+   lists before confirmatory output; calibration observations never appear in
+   confirmatory rates. Related variants of one fixture stay in the same split.
+   Reusing directive text across partitions is the intended treatment; reusing
+   the selected task's observations is not. If independent held-out tasks do
+   not exist, declare a new-trials/same-task replication explicitly rather than
+   claiming task-level generalization; that narrower design needs its own review.
+3. **Power and multiplicity.** Predeclare the smallest meaningful paired effect,
+   target power (at least 80%), two-sided family-wise alpha (0.05), total primary
+   comparison family and fixed per-comparison allocation. Determine the actual
+   n with a separately tested exact paired-test calculation or simulation,
+   covering a preregistered range of plausible discordance rates. Retain code,
+   assumptions and outputs, including assumptions under which power is inadequate.
+   Use two-sided exact McNemar and Holm correction for the frozen primary family;
+   conservatively plan n at alpha/comparison-count. The existing six-pair floor
+   is not a power calculation, and 1/5 versus 3/5 is not an allocation estimate.
+   No concrete powered corpus allocation is approved or computed here.
+4. **Blocking and delivery.** Pair identical base task/seed/model settings across
+   arms; change only the admitted injected artifact. Counterbalance arm order
+   deterministically across pairs, with the schedule bound before execution.
+   Record intended and actual context hashes at the request boundary, including
+   continuations. Privacy refusal, wrong payload, identity drift, unconfirmed
+   treatment delivery or token truncation invalidate a behavioral comparison;
+   apparent output compliance is not proof the directive was delivered.
+5. **Missingness, stopping and retries.** Report planned, attempted, observed,
+   errored, missing, duplicated and excluded outcomes, with reasons and complete
+   paired counts. Exclude an entire invalid pair from paired behavior statistics;
+   never score an infrastructure refusal as behavioral failure. Any missing or
+   invalid planned pair blocks confirmatory adjudication unless a separately
+   preregistered missingness rule permits it. Show worst-case missing-outcome
+   sensitivity, not just complete-case rates. No unplanned replacement cells,
+   optional stopping or silent restarts. User pause always stops expenditure;
+   the stopped stage is incomplete, not automatically resumed or completed.
+6. **Reporting.** Keep all prespecified comparisons and negative results. Report
+   paired counts, discordance, effect uncertainty, raw and adjusted p-values,
+   exclusions, and actual/estimated token provenance separately. A nonsignificant
+   comparison means no detected difference, not equivalence. The current summary
+   label `INERT` is not an equivalence verdict; do not carry it into a corpus
+   report as proof of no effect. Delta per 100 estimated tokens remains secondary
+   descriptive output and cannot replace power or uncertainty. Neither a novelty
+   claim nor an external leaderboard follows without separate current review.
+
+All sources, artifacts and checkers follow the same inclusion/scoring protocol.
+Checker negative and positive controls must discriminate before any live sample.
+For paired statistics, all-pass/all-fail controls must not produce effect claims,
+and a known discordant synthetic treatment must be detectable at the declared
+allocation. Test power-calculator failures as well as optimistic examples.
+
+### Gate D: enforce at the future corpus entry point, then ask the owner
+
+No new attestation CLI is added here. When a corpus loader/runner is implemented,
+it must first verify byte/revision bindings, unique identities, source permissions
+for each intended action, split integrity, calibration evidence, analysis/power
+allocation and known-red/known-green controls. Run this **before provider probes,
+helper/model launch, payload delivery or result-store writes**, not just in a
+report after expenditure. Exact task hashes alone do not pin executable checkers;
+retain a clean source commit and standalone binary identity as well.
+
+Machine checks can establish schema, hashes, counts and disjointness; they cannot
+turn a self-asserted review flag into proof of licensing, scientific suitability
+or human launch approval. Bind reviewed decisions to exact dossier/protocol
+digests, label what remains human-reviewed, and refuse stale approvals. Reuse
+existing privacy/checkpoint/explicit-execute mechanisms; do not add a bypass,
+automatic model fallback, private text store or new permission authority.
+
+Before a full study, deliver a criterion-by-criterion small-sample validation to
+the owner: the instrument discriminated, treatment arrived, no identity drift,
+and the execution/accounting/stop boundary worked. The owner must approve the
+exact full allocation, resource/account caps and capacity window separately.
+Passing an offline readiness check or sample never authorizes that expenditure.
+
+Future gate acceptance cases (not tests executed in this slice):
+
+| Case | Required decision before generation |
+|---|---|
+| Complete Mistral v2, 1/5 candidate, no corpus/power/holdout | NO-GO; completion is not comparison readiness |
+| Valid frozen synthetic dossier + passing calibration/splits/power/controls | Offline structurally eligible only; human review and launch approval still required |
+| Missing/unknown/conflicting permission for injection or retention | Refuse that use; no provider or persistent effect |
+| Mutable ref, hash/checker/model mismatch, changed transformation | Refuse stale binding; do not update it silently |
+| Duplicate source IDs or task/fixture-group leakage | Refuse ambiguity/leakage, including renamed clones |
+| n=5 non-extreme, baseline interval outside band, missing baseline | NO-GO/RECALIBRATE; do not promote screening flag |
+| Missing power calculation, underestimated comparison count, failed control | Refuse readiness; no efficacy verdict |
+| Interrupted/refused/duplicated query or unconfirmed delivery | Preserve evidence and mark incomplete/invalid; no replacement or behavioral failure score |
+| Structurally eligible without current owner allocation approval | No execution; flags or JSON cannot fabricate approval |
+
+### Verification and limits of this design slice
+
+This slice changes repository documentation only. It does not fetch or select
+external sources, inspect/change private study roots, run models/containers,
+re-score old outputs, publish artifacts or alter the installed runtime.
+Acceptance cases above specify future tests, not observed gate behavior. The
+current NO-GO decision follows the retained v2 report and existing calibration
+code; the proposed thresholds and future power/entry-point instrument require
+independent review and implementation before they can gate an actual corpus.
+Mission 160 Task 5 stays open until that evidence exists.

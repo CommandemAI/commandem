@@ -192,6 +192,10 @@ directory and a single pinned source/model/settings tuple.
 Stage 2 stays blocked until calibration produces usable candidates or an
 honest no-go decision. Prepare provenance and licensing rules before fetching
 or publishing third-party directives. Hold our own rules to the same tests.
+The [Task 5 decision protocol](benchmark-v2-design.md#task-5-decision-protocol-2026-10-03-design-only)
+now specifies the current NO-GO, source dossiers, independent baseline criteria,
+held-out/power design and future entry-point rejection tests. It is design-only:
+no corpus source is admitted, powered allocation approved or new run authorized.
 Delta per 100 estimated tokens is a secondary descriptive ratio, not a
 substitute for paired outcomes, uncertainty, actual token usage or task
 relevance. A literature review is required before making a novelty claim.
