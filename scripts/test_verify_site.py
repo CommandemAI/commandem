@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Hermetic fixtures for the existing site's local-preview link contract."""
 import importlib.util
+import ast
 from pathlib import Path
 import tempfile
 import subprocess
@@ -22,6 +23,20 @@ spec.loader.exec_module(verify_site)
 
 
 class SiteReferencesTests(unittest.TestCase):
+    def test_workspace_recipe_category_matches_existing_starter_families(self):
+        # Importing the builder would write dist. Execute only its production
+        # category function, not a second copy of the classifier.
+        source = Path(__file__).with_name("build-gallery.py").read_text()
+        category = next(node for node in ast.parse(source).body
+                        if isinstance(node, ast.FunctionDef) and node.name == "category")
+        namespace = {}
+        exec(compile(ast.Module(body=[category], type_ignores=[]), "build-gallery.py", "exec"), namespace)
+        for name in ("workspace-documents", "workspace-simple", "workspace-blank",
+                     "site-blog", "app-cli", "research-repro"):
+            self.assertEqual(namespace["category"](name), "starter")
+        for name in ("write-tests", "workspace", "workspaces-documents", "review-diff"):
+            self.assertEqual(namespace["category"](name), "analysis")
+
     def test_shared_browser_controls_have_real_failure_controls(self):
         subprocess.run(["node", str(Path(__file__).with_name("test_site_controls.cjs"))], check=True)
         subprocess.run(["node", str(Path(__file__).with_name("test_reference_search.cjs"))], check=True)

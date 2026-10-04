@@ -36,8 +36,8 @@ DESC_RE = re.compile(r"<!--\s*(.*?)\s*-->\s*\n")
 
 def category(name):
     # Mirrors recipe.Category / starterPrefixes: the build-a-new-project
-    # blueprints carry a site-/app-/research- prefix. Keep in lockstep with Go.
-    return "starter" if name.startswith(("site-", "app-", "research-")) else "analysis"
+    # blueprints carry a site-/app-/research-/workspace- prefix. Match Go.
+    return "starter" if name.startswith(("site-", "app-", "research-", "workspace-")) else "analysis"
 
 
 def parse_recipe_md(name, raw):

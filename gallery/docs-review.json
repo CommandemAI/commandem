@@ -5,7 +5,7 @@
   "release": "pre-release",
   "sha256": {
     "scripts/site_styles.py": "24184ce0e73de02f7b5c318387c58fa73abc8a6b395ee5561d851eac69c41cc7",
-    "scripts/build-gallery.py": "7c612dfe11c147dd7e65284b932118b65886dd4b6b22a5d4fc43aa7cb47cf65e",
+    "scripts/build-gallery.py": "ae8d443ce6f5de61387fdc147736bed724afc17b62817e38b4d478a1653fa083",
     "gallery/docs.html": "0a83409ed06644db928ce71d80f8149d8f5210616bc64b8146b6b93b8e9701e4",
     "gallery/journal.json": "32faf8919988fa4ee9307309d32aa11277c501cd63599e44692859ba9f4f9b2e",
     "gallery/content.css": "619256967aa93d2d5ae68cc28a137116701702a69cf902ff8da89565996435eb",

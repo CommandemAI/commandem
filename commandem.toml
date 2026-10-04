@@ -12059,4 +12059,28 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Published5142cf79 from landed e5fbdee8 (original676bbee4 tree unchanged). All39 custom-domain HTML bodies and2 content-versioned CSS digests match build. Full28 live actual-pointer/theme/viewport cases pass with zero browser errors, preserved inline cues, protected Playground states, stable presses, visible focus and reduced motion. Live desktop/mobile pixels inspected. Landing changed commit identity; reissued metadata-bound deployment uploaded0 extra assets. Installed study CLI hash unchanged; no source push, app install, experiment/account edits. Local fixtures/negative controls and representative audit scope retained in docs/website-interactions-2026-10-04.md; human637/broader hosting647 remain open."
     at = "2026-10-04T18:34:20Z"
+
+[[mission]]
+  id = "m-fc242977"
+  design = "docs/design-general-purpose-starters.md"
+  title = "General-purpose starters: Documents, Simple workspace and Blank"
+  status = "now"
+  note = "Owner requested documents/simple/blank choices. Evidence: guided picker filters site/app recipes and universally requires a build brief, quality tooling and staged build; bare also creates coding guidance. Add honest create-only local workspace templates, preserving coding starters, blank footprint and registry safety. No language tooling, no implied Health pass, no unattended run."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-5cdfd091"
+    title = "Add preservative documents/simple/blank CLI scaffolds, neutral recipes and registry safety tests"
+
+  [[mission.task]]
+    id = "t-e25c2699"
+    title = "Add supported create-only picker choices, policy tests and visible review/completion snapshots"
+
+  [[mission.task]]
+    id = "t-05e40229"
+    title = "Verify integrated source, help and documentation contracts with full required gates"
+
+  [[mission.task]]
+    id = "t-b5a6a7f6"
+    title = "Install coordinated app and CLI safely or record a proven runtime blocker without disturbing research"
 # <<< commandem roadmap <<<

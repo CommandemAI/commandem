@@ -2588,11 +2588,13 @@ genuinely wrecked without it.
 
 ## Scope boundary
 
-Commandem coordinates work across coding projects. It does **not**:
+Commandem coordinates coding projects and lightweight, folder-scoped document
+workspaces. It does **not**:
 
 - Replace beacon (beacon stays the alert/notification surface for long-running jobs; commandem reads beacon's history as one status source)
 - Become a full PM tool (Notion / Linear stay in their lanes; commandem can optionally sync *out* to them but is not the system of record)
-- Manage non-coding work (calendar, email, etc. — out of scope)
+- Manage calendars, email or unrelated administrative work. Folder-scoped
+  writing/research starters are the explicit exception recorded below.
 
 If a feature idea pulls commandem toward general PM / task tracking, reject it.
 
@@ -2602,6 +2604,15 @@ The verb surface grew well past what the layout section enumerates, and
 the scope doctrine had gone unmaintained against it. Recording the
 in-scope extensions here so they are sanctioned, not silent (the same
 standard `brief` was held to):
+
+- **Documents, Simple workspace and Blank starters** (owner request,
+  2026-10-04) extend the existing local manifest/registry and Files/Chat
+  surfaces to folder-scoped writing, research and lightweight work. They
+  create a workspace, not a coding toolchain or automatically queued build.
+  Blank means no starter content beyond the manifest and local Git metadata.
+  This is not a calendar, email or general PM extension. Explicit engineering
+  Health still evaluates coding hygiene; do not claim a document workspace
+  passes those checks merely because it was created successfully.
 
 - **MCP server (`commandem mcp`)** is a **third programmatic contact
   surface** alongside `commandem stream` and `commandem <verb>` subprocess
