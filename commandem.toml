@@ -11497,4 +11497,31 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final verified source0831ac1c: mandatory native commit gate passed including snapshot contract; full Go/e2e passed (e2e43.029s), focused broker race2.375s, eleven focused Log tests0.628s, vet/Linux compile/freshness/diff passed. No historical cause inferred. Installed CLI SHA unchanged; no experimental roots/processes/scorers touched. Task4 preserves actual-failure capture before production timing changes."
     at = "2026-10-04T00:51:04Z"
+
+[[mission]]
+  id = "m-5f610447"
+  design = "docs/design-codex-item-error-recovery.md"
+  title = "Stop recovered Codex item errors persisting as chat tool rows"
+  status = "now"
+  note = "Trigger: owner screenshot on 2026-10-04 shows an error tool row surviving a model switch. Evidence: codexAgent.MapEvent treats item.completed/type=error as a generic tool and does not decode item.message; start clears lastError only. Reproduce the mapper and subprocess completion paths before fixing. Successful turns must supersede transient diagnostics; failed exits must retain the actual diagnostic. No installed CLI or experiment changes."
+  issue = 0
+  estimate = "XS"
+
+  [[mission.task]]
+    id = "t-c9ded146"
+    title = "Route Codex item errors through deferred diagnostics rather than transcript tools"
+    done = true
+
+  [[mission.task]]
+    id = "t-29d51f53"
+    title = "Prove recovered completion and failed exit behavior with red/green subprocess controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-b1c7d0a3"
+    title = "Verify the installed CLI after a research-safe refresh and transcript reload"
+
+  [[mission.comment]]
+    text = "2026-10-04 source fix verified. Trigger: owner screenshot shows an error tool row after a model switch. Mechanism reproduced RED: item.completed/type=error fell into generic tool mapping and item.message was discarded, leaving a row after recovered success and an empty diagnostic on failed exit. Change: decode message and map the item to the existing deferred error path, so successful completion supersedes the diagnostic while unsuccessful exit retains it. GREEN: five mapper/subprocess cases plus existing Codex mapping/failure/model-routing controls, focused race, full Go including e2e, vet, and native Go build pass. No Swift or installed artifact changed, no experimental worker/scorer touched. Tasks 1-2 complete; Task 3 remains open for coordinated installation and transcript reload. Exact original stdout was unavailable; the screenshot is consistent with the reproduced defect, not claimed as a recovered provider diagnostic."
+    at = "2026-10-04T04:24:03Z"
 # <<< commandem roadmap <<<
