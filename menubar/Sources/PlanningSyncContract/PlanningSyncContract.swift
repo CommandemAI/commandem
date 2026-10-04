@@ -6,6 +6,7 @@ public enum PlanningSyncContractError: Error, Equatable {
     case missingPayload(String)
     case incompleteAvailability([PlanningSyncAction])
     case duplicateAvailability(PlanningSyncAction)
+    case inconsistentAuthoredSource
 }
 
 public enum PlanningSyncAction: String, Codable, CaseIterable, Sendable {
@@ -29,6 +30,8 @@ public struct PlanningSyncEnvelope: Decodable, Sendable {
     public let planningSync: PlanningSyncSnapshot?
     public let preview: PlanningSyncPreview?
     public let operation: PlanningSyncOperation?
+    public let missionSource: PlanningSyncAuthoredSource?
+    public let campaignSource: PlanningSyncAuthoredSource?
 
     enum CodingKeys: String, CodingKey {
         case schemaVersion = "schema_version"
@@ -36,6 +39,8 @@ public struct PlanningSyncEnvelope: Decodable, Sendable {
         case planningSync = "planning_sync"
         case preview
         case operation
+        case missionSource = "mission_source"
+        case campaignSource = "campaign_source"
     }
 
     public init(from decoder: Decoder) throws {
@@ -48,6 +53,18 @@ public struct PlanningSyncEnvelope: Decodable, Sendable {
         planningSync = try values.decodeIfPresent(PlanningSyncSnapshot.self, forKey: .planningSync)
         preview = try values.decodeIfPresent(PlanningSyncPreview.self, forKey: .preview)
         operation = try values.decodeIfPresent(PlanningSyncOperation.self, forKey: .operation)
+        missionSource = try values.decodeIfPresent(PlanningSyncAuthoredSource.self, forKey: .missionSource)
+        campaignSource = try values.decodeIfPresent(PlanningSyncAuthoredSource.self, forKey: .campaignSource)
+        if missionSource != nil || campaignSource != nil {
+            guard action == .preview, let preview,
+                  !(missionSource != nil && campaignSource != nil),
+                  let authored = missionSource ?? campaignSource,
+                  authored.source.ref == preview.source,
+                  authored.source.revision == preview.sourceRevision,
+                  preview.source.kind == (missionSource != nil ? "mission" : "campaign") else {
+                throw PlanningSyncContractError.inconsistentAuthoredSource
+            }
+        }
 
         switch action {
         case .contract:
@@ -140,6 +157,39 @@ public struct PlanningSyncObjectRef: Codable, Equatable, Hashable, Sendable {
     public let id: String
 }
 
+/// Optional source evidence accompanies authored preview envelopes, not runtime
+/// snapshots. Decode only identity and content-free omissions; never invent an
+/// empty omission list for a snapshot that did not supply source evidence.
+public struct PlanningSyncAuthoredSource: Decodable, Equatable, Sendable {
+    public struct Source: Decodable, Equatable, Sendable {
+        public let ref: PlanningSyncObjectRef
+        public let revision: String
+    }
+    public struct Omission: Decodable, Equatable, Sendable {
+        public let kind: String
+        public let count: Int
+        public let reason: String
+    }
+    public let source: Source
+    public let omissions: [Omission]
+}
+
+public struct PlanningSyncRemoteObject: Codable, Equatable, Sendable {
+    public let source: PlanningSyncObjectRef
+    public let remoteKind: String
+    public let remoteID: String
+    enum CodingKeys: String, CodingKey {
+        case source
+        case remoteKind = "remote_kind"
+        case remoteID = "remote_id"
+    }
+}
+
+public struct PlanningSyncPrivateResources: Codable, Equatable, Sendable {
+    public let support: String
+    public let reason: String?
+}
+
 public struct PlanningSyncMapping: Codable, Equatable, Sendable {
     public let version: String
 }
@@ -222,6 +272,11 @@ public struct PlanningSyncPreview: Codable, Equatable, Sendable {
     public let sourceRevision: String
     public let operation: String
     public let remoteKind: String
+    public let remoteObject: PlanningSyncRemoteObject?
+    public let projectionMode: String?
+    public let container: PlanningSyncObjectRef?
+    public let containerField: String?
+    public let privateResources: PlanningSyncPrivateResources?
     public let remoteContainer: String
     public let direction: String
     public let authority: String
@@ -239,6 +294,11 @@ public struct PlanningSyncPreview: Codable, Equatable, Sendable {
         case bindingID = "binding_id"
         case sourceRevision = "source_revision"
         case remoteKind = "remote_kind"
+        case remoteObject = "remote_object"
+        case projectionMode = "projection_mode"
+        case container
+        case containerField = "container_field"
+        case privateResources = "private_resources"
         case remoteContainer = "remote_container"
         case mappingVersion = "mapping_version"
         case capabilityEvidence = "capability_evidence"

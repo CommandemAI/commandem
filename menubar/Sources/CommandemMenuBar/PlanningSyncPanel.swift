@@ -42,6 +42,9 @@ final class PlanningSyncPanelModel: ObservableObject {
 struct PlanningSyncPanel: View {
     @StateObject private var model: PlanningSyncPanelModel
     @State private var showingCollaborationAdapters = false
+    @State private var selectedPreview: PlanningPreviewSelection?
+    @State private var importingPreview = false
+    @State private var previewImportError: String?
 
     init(commandemPath: String) {
         _model = StateObject(wrappedValue: PlanningSyncPanelModel(commandemPath: commandemPath))
@@ -70,6 +73,35 @@ struct PlanningSyncPanel: View {
         .sheet(isPresented: $showingCollaborationAdapters) {
             CollaborationAdaptersPanel(commandemPath: model.commandemPath)
         }
+        .sheet(item: $selectedPreview) { PlanningPreviewReview(selection: $0) }
+        .fileImporter(isPresented: $importingPreview, allowedContentTypes: [.json]) { result in
+            switch result {
+            case .success(let url):
+                Task {
+                    let scoped = url.startAccessingSecurityScopedResource()
+                    defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                    do {
+                        selectedPreview = try await Task.detached(priority: .utility) {
+                            try PlanningPreviewFile.read(url)
+                        }.value
+                    } catch {
+                        previewImportError = "Could not inspect this file. Choose a schema-1 Planning preview JSON under 2 MiB. Authored source identity and revision must match the preview. No state was changed."
+                    }
+                }
+            case .failure:
+                previewImportError = "The preview file could not be opened. No state was changed."
+            }
+        }
+        .alert("Preview unavailable", isPresented: Binding(
+            get: { previewImportError != nil },
+            set: { if !$0 { previewImportError = nil } }
+        )) { Button("OK") { previewImportError = nil } }
+        message: { Text(previewImportError ?? "") }
+        .overlay(alignment: .bottomTrailing) {
+            if model.snapshot == nil {
+                Button("Open preview JSON…") { importingPreview = true }.padding(16)
+            }
+        }
     }
 
     private func syncContent(_ snapshot: PlanningSyncSnapshot) -> some View {
@@ -84,6 +116,11 @@ struct PlanningSyncPanel: View {
                     .background(summary.state == .attention ? Color.orange.opacity(0.18) : Color.accentColor.opacity(0.14),
                                 in: Capsule())
                 Spacer()
+                Button("Open preview…", systemImage: "doc.text.magnifyingglass") {
+                    importingPreview = true
+                }
+                .buttonStyle(.borderless)
+                .help("Inspect a local Planning preview JSON without saving or sending it")
                 Button("Adapters", systemImage: "externaldrive.connected.to.line.below") {
                     showingCollaborationAdapters = true
                 }
@@ -110,11 +147,16 @@ struct PlanningSyncPanel: View {
                         }
                     }
                     contractSection("Previews", count: snapshot.previews.count, icon: "eye") {
-                        ForEach(Array(snapshot.previews.enumerated()), id: \.offset) { _, preview in
-                            contractRow(
-                                preview.source.kind + " " + preview.source.id,
-                                detail: "\(preview.writes.count) writes · \(preview.coercions.count) coercions · \(preview.losses.count) losses")
-                        }
+                        Text(PlanningPreviewDocument.index(snapshot.previews))
+                            .font(.callout).textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .environment(\.openURL, OpenURLAction { url in
+                                guard url.scheme == "commandem-planning", url.host == "inspect",
+                                      let index = Int(url.lastPathComponent),
+                                      snapshot.previews.indices.contains(index) else { return .discarded }
+                                selectedPreview = .init(preview: snapshot.previews[index], authored: nil)
+                                return .handled
+                            })
                     }
                     contractSection("Apply & Pull", count: snapshot.operations.count,
                                     icon: "arrow.left.arrow.right") {
