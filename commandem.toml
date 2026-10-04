@@ -8346,6 +8346,10 @@ unit_kind = "task"
     text = "Final focused reviewed source passes73 native contracts (17 exact-attribution/privacy/file tests plus continuation, state, consult and quota controls), full Go/e2e64.332s, actual standalone CLI identity inspection2.129s, focused Go race1.140s and vet. Retained red fixtures include cross-chat corruption and three reviewer findings. Mandatory full native/visual gate will run during source commit; install suppressed to preserve the study CLI."
     at = "2026-10-04T03:00:00Z"
 
+  [[mission.comment]]
+    text = "Landed2d5a6a0f after all mandatory hooks including full native/visual gate PASS (commit9518714e rebased over disjoint610/617). Reviewed focused73 native contracts include18 attribution/privacy/file controls; full Go/e2e64.332s, CLI identity2.129s, focused Go race1.140s and vet pass. Native gate was unusually slow under host load peaking347/16; no timeout/cause or quiet-host performance certification inferred. Installed CLI hash remains unchanged, no app install, inference or study edit. Remaining547 comparative one-week consult decision stays open."
+    at = "2026-10-04T03:48:22Z"
+
 [[mission]]
   id = "m-9043a27c"
   title = "Polish Roadmap card borders and chat context hierarchy"
