@@ -11639,6 +11639,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-edfb56e5"
     title = "Validate exact addresses during cross-provider tier changes and custom API routing"
+    done = true
 
   [[mission.comment]]
     text = "Go regression reproduced exit2 on same-provider peer addressing before the fix and passes after exact inherited sender routing. Initial full Go gate caught missing stable Mission YAML front matter in the new design; corrected to m-a2f79e4a and design-contract plus announce tests pass. Focused announce race passes. Native red receiver fixture compiling jobs2; installed CLI SHA unchanged. Delivery receipt proves two live lanes accepted CM-RT-643, but no independent acknowledgement has appeared, so round-trip remains unverified."
@@ -11663,4 +11664,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Post-land source review caught my initial address regression before installation: tier routing can launch Codex inside a Claude registry slot; sender env used Codex while receiver incorrectly used the static slot. Existing accepted-launch seam reproduced three native assertion failures. Address now follows lastStartArgs.agent and preserves the UUID. Custom api:PROFILE address validation also reproduced exit2 and was corrected to support colon-qualified keys; display lookup normalization aligned. This is a follow-up to the first source slice; prior passing coverage omitted these cases. Task5 tracks final gates/land. No installed artifact or experiment changed."
     at = "2026-10-04T05:19:11Z"
+
+  [[mission.comment]]
+    text = "Provider-transition/API follow-up landed after normal commit gate passed, including full native test/snapshot checks. Native accepted-launch fixture was RED with3 failures, corrected29-test announce/restart/history subset GREEN; custom API real-CLI fixture RED then GREEN under focused race. Exact recipient now matches accepted live provider, not static registry slot. Same UUID survives model/account and tier process changes; old-provider exact replies do not rebound. Task5 complete. Task4 remains pending: original CM-RT-643 accepted by2 lanes but no independent ACK, and installed CLI SHA still unchanged. Both source slices were verified before installation; no experimental execution changed."
+    at = "2026-10-04T05:25:17Z"
 # <<< commandem roadmap <<<
