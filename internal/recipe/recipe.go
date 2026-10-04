@@ -62,9 +62,11 @@ const (
 // starterPrefixes are the build-a-new-project blueprint families: a web/service
 // surface ("site-"/"app-") or a reproducible-research repo ("research-", the
 // reproducible-research family: research-repro, research-pipeline, research-ml, ...
-// whose quality bar is reproducibility/provenance rather than a11y/Lighthouse).
+// whose quality bar is reproducibility/provenance rather than a11y/Lighthouse),
+// plus create-only lightweight workspaces ("workspace-"). Workspace starters
+// deliberately assume no language toolchain or coding-health requirements.
 // build-gallery.py mirrors this list -- keep them in lockstep.
-var starterPrefixes = []string{"site-", "app-", "research-"}
+var starterPrefixes = []string{"site-", "app-", "research-", "workspace-"}
 
 // Category derives a recipe's category from its name: the starter blueprints
 // carry a starterPrefixes prefix by convention; everything else is an analysis
