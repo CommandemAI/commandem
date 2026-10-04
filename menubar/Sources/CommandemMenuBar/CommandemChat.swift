@@ -1530,7 +1530,9 @@ final class CommandemChat {
     // App-instance routing only: survives provider-process restarts, expires
     // when this chat is replaced. Never a provider session or permission ID.
     @ObservationIgnored let announceLaneID = UUID().uuidString.lowercased()
-    var announceAddress: String { registryAgent + "@" + announceLaneID }
+    // Tier routing may temporarily run another provider inside this registry
+    // slot. Match the accepted launch, exactly as the child environment does.
+    var announceAddress: String { (lastStartArgs?.agent ?? registryAgent) + "@" + announceLaneID }
     // The pane-owned preference namespace. Primary panes keep the historical
     // project key; a secondary pane gets its own key so provider/session/draft
     // state cannot overwrite or resume the primary pane's conversation.

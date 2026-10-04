@@ -11636,6 +11636,10 @@ unit_kind = "task"
     id = "t-40d9c0b8"
     title = "Verify a real two-way acknowledgement after research-safe integrated refresh"
 
+  [[mission.task]]
+    id = "t-edfb56e5"
+    title = "Validate exact addresses during cross-provider tier changes and custom API routing"
+
   [[mission.comment]]
     text = "Go regression reproduced exit2 on same-provider peer addressing before the fix and passes after exact inherited sender routing. Initial full Go gate caught missing stable Mission YAML front matter in the new design; corrected to m-a2f79e4a and design-contract plus announce tests pass. Focused announce race passes. Native red receiver fixture compiling jobs2; installed CLI SHA unchanged. Delivery receipt proves two live lanes accepted CM-RT-643, but no independent acknowledgement has appeared, so round-trip remains unverified."
     at = "2026-10-04T04:51:13Z"
@@ -11655,4 +11659,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Routing configuration audit: prefs JSON uses settings envelope; a2a_enabled is absent/default false. The governed autopilot bus is separate from interactive AnnounceWatch and gated to measured routes. This probe uses owner-authorized interactive announce plus the durable board; no global bus setting was changed during active research. The installed interactive watcher accepted the probe, but no independent ACK has arrived. Exact-address source commits are pushed; installation/live verification stays Task4."
     at = "2026-10-04T05:13:11Z"
+
+  [[mission.comment]]
+    text = "Post-land source review caught my initial address regression before installation: tier routing can launch Codex inside a Claude registry slot; sender env used Codex while receiver incorrectly used the static slot. Existing accepted-launch seam reproduced three native assertion failures. Address now follows lastStartArgs.agent and preserves the UUID. Custom api:PROFILE address validation also reproduced exit2 and was corrected to support colon-qualified keys; display lookup normalization aligned. This is a follow-up to the first source slice; prior passing coverage omitted these cases. Task5 tracks final gates/land. No installed artifact or experiment changed."
+    at = "2026-10-04T05:19:11Z"
 # <<< commandem roadmap <<<

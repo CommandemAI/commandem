@@ -288,3 +288,18 @@ func TestAnnounceExactBroadcastNeedsUpgradedAppIdentity(t *testing.T) {
 		t.Fatalf("exact pair exit %d: %s", code, out)
 	}
 }
+
+func TestAnnounceInheritsCustomAPIProviderAddress(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	registerForTest(t, "repoA", t.TempDir())
+	t.Setenv("COMMANDEM_CHAT_AGENT", "api:custom")
+	t.Setenv("COMMANDEM_CHAT_ADDRESS", "api:custom@11111111-1111-4111-8111-111111111111")
+	code, out := execVerb(t, "announce", "repoA", "peer", "--to", "api:custom", "--json")
+	if code != 0 {
+		t.Fatalf("custom API provider exit %d: %s", code, out)
+	}
+	recs, err := announce.List()
+	if err != nil || len(recs) != 1 || recs[0].From != "api:custom@11111111-1111-4111-8111-111111111111" {
+		t.Fatalf("API address = %v, %v", recs, err)
+	}
+}
