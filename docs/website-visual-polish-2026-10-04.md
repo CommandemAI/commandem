@@ -89,7 +89,22 @@ A fresh-browser attempt could no longer reproduce the old warm-cache baseline
 and was not counted as cache acceptance. Reopening the retained audit profile
 from the first failed live check did reproduce seven underlined navigation
 links on the current public homepage. That same running browser is retained
-for the second publication's warm-cache proof; its result is recorded below.
+for the second publication's retained-profile proof.
+
+Final publication: `c6337bd5.polaris-gallery.pages.dev`, source `a9e21adb`.
+Custom-domain GET checks match all 39 built HTML pages and both versioned
+stylesheet digests exactly. The retained audit profile now passes eight actual
+light/dark Chrome checks across Home, Docs, Journal and Reference. Navigation,
+card titles, outlines, breadcrumbs and footer have no permanent underline;
+inline cues, focus, palette and viewport bounds pass, with zero browser errors
+or injected analytics. Live Journal and mobile Docs PNGs were inspected.
+
+The execution tool had closed the staging process's stdin, so the planned
+in-memory publication handshake could not be resumed. Only that owned headless
+browser was stopped, and the same private audit profile was reopened. This is
+a retained-profile cache proof, not an uninterrupted-window acceptance test.
+No user Chrome session or installed app was restarted. Mission 647's general
+warm-cache, screenshot and clean-HTML tasks remain open.
 
 The work stays in the website workbench. No installed app/CLI, agent accounts,
 model, experiment root, scorer or container is changed. The study CLI remains

@@ -11954,7 +11954,7 @@ unit_kind = "task"
   id = "m-028227a0"
   design = "docs/design-website-visual-polish.md"
   title = "Website visual polish: contextual links, navigation and reading hierarchy"
-  status = "now"
+  status = "done"
   note = "Trigger: owner rejected blanket underlines on newly deployed website. Evidence: desktop Journal and mobile Docs screenshots plus both stylesheet families show navigation, cards and outlines styled as prose. Replace only contextual link treatment; preserve inline cues, focus, offline links and study isolation."
   issue = 0
 
@@ -11971,10 +11971,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-4c34de9d"
     title = "Record measured evidence and land the isolated visual slice without app or experiment changes"
+    done = true
 
   [[mission.task]]
     id = "t-04a45c77"
     title = "Publish cache-safe stylesheet identities and prove the updated visual hierarchy on the live site"
+    done = true
 
   [[mission.comment]]
     text = "Visual implementation and real-browser controls pass: no blanket structural underlines, preserved inline cues and visible focus, current page/location distinction, card hit targets, both palettes and final two-row 320-pixel navigation. Original style control failed RED. Static 39-page site, 17 fixture tests and 7 freshness fixtures pass; broad Docs/Launch/offline browser checks pass. Full-site Lighthouse audit remains in flight; publication not yet performed. Installed study CLI hash unchanged."
@@ -11987,4 +11989,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "First publication dd8ff9bb exposed an actual release blocker: custom-domain base CSS returned the exact original stylesheet digests with cf-cache-status HIT and ages3192/3194s, while the deployment host and version-query URLs matched the new source. Exact two-URL purge failed401 with existing OAuth authority. Fix is bounded deterministic versioned stylesheet URLs in the reviewed static build, with no credential hunt or broader cache/account changes. Static stale-build control is RED; source filenames and offline preview remain intact."
     at = "2026-10-04T18:00:34Z"
+
+  [[mission.comment]]
+    text = "Published cache-safe visual update c6337bd5 from a9e21adb after implementation013bd271 and audit9ea5fc01. All39 custom-domain HTML pages plus both content-versioned stylesheet byte digests match build. Retained audit profile first proved7 old underlined nav links; after publication/reopen it passes8 live Home/Docs/Journal/Reference dark-light checks with clean structural links, inline cues, focus, palette, no overflow, no JS errors or analytics. Live pixels inspected. Tool-closed stdin prevented uninterrupted-browser staging; exact limitation retained in website-visual-polish-2026-10-04.md. 38-page and9 light automated a11y/SEO100,25 browser cases+4 negatives,21 fixtures+7 freshness pass. No source visibility change, installed refresh or study mutation. Human637 and broad cache647 remain open."
+    at = "2026-10-04T18:10:16Z"
 # <<< commandem roadmap <<<
