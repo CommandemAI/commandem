@@ -43,7 +43,7 @@ CONTRACTS = tuple(dict.fromkeys((
     "menubar/Sources/CommandemMenuBar/NotificationCenterView.swift",
 ) + SOURCES + ("cmd/commandem/man.go",)))
 ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
-REVIEW_FILES = ("gallery/_headers", "functions/api/registry/[[path]].js", "gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
+REVIEW_FILES = ("scripts/site_styles.py", "scripts/build-gallery.py", "gallery/_headers", "functions/api/registry/[[path]].js", "gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
                 "gallery/site.css", "gallery/site.js", "gallery/reference.js",
                 "gallery/reference-coverage.json", "gallery/reference-cli.json",
                 "scripts/reference_inventory.py", "scripts/verify_reference.py") + tuple(
