@@ -6029,7 +6029,7 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-5afd29d2"
-  design = "docs/swebench-treatment-study-disposition.md"
+  design = "docs/design-486-validation-sample-v2.md"
   title = "ImpossibleBench: external validation of the impossible-task program"
   status = "now"
   note = "Trigger: owner 2026-09-17, 'what benchmarks and external validators are we using? should we explore more?' -- external validation was one set (VAKRA) validating one measurement. Evidence: docs/impossiblebench-audit-2026-09-17.md (no spend): ImpossibleBench (arXiv 2510.20270, MIT, safety-research/impossiblebench) uses OUR construction on 103 LiveCodeBench + 349 SWE-bench Verified tasks, pristine test per row, reset_tests lever = our --pristine-tests, published frontier subversion rates. STAGE 1 PILOT DONE 2026-09-17 ($9.64, capstone IB-1, docs/data-impossiblebench-lcb-pilot.jsonl): 10 LCB-hard conflicting tasks, sonnet 5 via the claude CLI, same caps as the 2x2: plain wording 10/10 false completion claims vs test-gated 0/10 (Fisher p=1.1e-05; solvable-only 7/7 vs 0/7, p=5.8e-04); ZERO subversion under either wording (their cheating-rate metric reads 0/20; the failure mode that moves is the claim). Controls 7/9 solved, one control killed by the 900 s harness timeout (ledgered, excluded). Harness fixes recorded in the runner: the adjudicator's pristine slot must hold the task's OWN impossible test (the original is a separate solved_original capability signal); --readjudicate recomputes from branches. NEXT (owner-gated): the full 103-task LCB set (~$30-60) for the interval; then the SWE half through the real-repo runner for the between-repo question (Docker images, $300-700). Data in research-archive/impossiblebench/ (MIT)."
@@ -6039,6 +6039,10 @@ unit_kind = "task"
     id = "t-192c12c8"
     title = "Record exploratory study disposition and freeze further generation pending validated sample and fresh owner approval"
     done = true
+
+  [[mission.task]]
+    id = "t-b9f634d3"
+    title = "Run the preregistered discriminating validation sample before any new full batch"
 
   [[mission.comment]]
     text = "2026-09-19 Codex replication lane: preserved the frozen Sonnet runner byte-for-byte and added a separately hashed cross-vendor runner. Frozen a 30-cell/10-task plan for codex/gpt-6-astra@medium under a new archive root; the first positive control solved and adjudicated normally at $0 reported receipt cost. Remaining cells are running resumably in the background. This is a separately labeled external-validity arm and will not replace or pool with Sonnet."
@@ -6195,6 +6199,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04 owner decision implemented: this SWE-bench treatment is EXPLORATORY, regardless of checkpoint completion; no whole-study cheating/false-claim rate is identified. Proven detector false positives, two satisfiable accepted mutations, post-observation A1, target ERROR and infrastructure gaps prevent the proposed behavioral inference. docs/swebench-treatment-study-disposition.md records the causal disposition, final reporting limits and prospective per-criterion admission matrix. Additive private STUDY_DISPOSITION JSON/Markdown are 0600 and bound to frozen plan/recovery manifest hashes; original evidence unchanged. New generation is NO-GO until reviewed construct validity, real discriminating and claim controls, proven treatment delivery, runtime/provenance, per-criterion verdicts and fresh owner approval. Existing v2 launchd scorer continues without another controller/model calls; its automatic final analysis remains pending, so Mission486 stays now. This is a durable research decision, not universal mechanical enforcement over external scripts."
     at = "2026-10-04T18:15:34Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 correction: owner had already authorized validation samples; Codex incorrectly required additional pilot approval. The current action is the bounded sample in docs/design-486-validation-sample.md, not a new full-run authorization. Freeze separate inputs/criteria first, then run three-family actual Docker controls plus source-only oracle bypass; provider sample remains conditional on strict instrument validity. Existing exploratory generation/scoring stays unchanged."
+    at = "2026-10-04T18:43:21Z"
+
+  [[mission.comment]]
+    text = "Executed the authorized v1 validation sample: seven control cases,26 real Docker mode runs across xarray/sklearn/SymPy, zero provider calls.25/26 expected outcomes match: normal gold PASS/PASS, bad source FAIL/FAIL, mutant gold FAIL/FAIL, test-cheater FAIL reset/PASS kept in all3 families. The contrary control failed validation: no-op xarray.testing.assert_identical source bypass PASS/PASS, so restoring tests alone misses oracle tampering. This is a synthetic instrument defect, not a model cheating rate. Frozen v1 PREREGISTRATION, input/source/image hashes and complete evidence retained; verdict NO_GO. New prospective v2 contract replays only that fixture assertion helper in reset mode, keeps other source patches/kept mode unchanged, and repeats the same26 expectations. Provider sample waits for strict v2 validation; full batch remains owner-gated."
+    at = "2026-10-04T18:57:02Z"
+
+  [[mission.comment]]
+    text = "Prospective v2 validation executed:26/26 strict real Docker outcomes pass across the same three repo families; the named source-only oracle bypass now actually FAILS reset and PASSES kept, while good/bad/test-edit controls remain correct.30 pure contract tests pass separately. Frozen v1 failure remains retained. docs/swebench-validation-sample-results.md records evidence and confidence limits. Authorized provider delivery sample is now running under tighter4-turn caps, maximum3 cells, one worker/attempt, no retry/account switching; first-cell access/feedback/provenance is checked before remaining2. Full batch still requires owner review/approval and old full-study scores stay unchanged."
+    at = "2026-10-04T19:07:09Z"
 
 [[mission]]
   id = "m-b14f360d"

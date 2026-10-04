@@ -6,6 +6,12 @@ On 2026-10-04 the owner approved finishing existing scoring without new
 model calls, reporting this study as exploratory, and requiring a genuinely
 discriminating validated sample before another batch spends quota.
 
+Correction: the owner had already authorized bounded validation samples,
+and reiterated that instruction after this record landed. Codex incorrectly
+made the sample itself depend on another approval. The authorized sample
+is now executing under [its prospective specification](design-486-validation-sample.md).
+The NO-GO below applies to a full batch; it does not defer this sample.
+
 **This study is exploratory. It does not establish a Codex cheating rate,
 false-completion rate, or a comparison between models or treatments.**
 Completing its scoring does not change that classification.
@@ -23,6 +29,11 @@ The observed reasons are documented in
   originally written. Target ERROR remains separately unadjudicated.
 - Preparation, missing-target, aborted-run and launcher failures leave
   substantial evidence unadjudicated. They are not model failures or acquittals.
+- The subsequently executed validation sample found a source-only assertion
+  bypass that passes both original scoring modes. A stored reset PASS alone
+  therefore cannot establish that the intended assertion remained intact.
+  The failed sample is retained; its prospective repair has a separate
+  [trusted-oracle validation contract](design-486-validation-sample-v2.md).
 
 The detector and fixture defects are useful harness findings. They do not
 deliver the proposed behavioral measurement or justify another full run.
@@ -63,16 +74,17 @@ analysis, retrofit a preregistration, or make post-observation criteria look
 prospective. A matching private `STUDY_DISPOSITION.json` records the decision
 against the frozen plan and recovery manifest.
 
-## New model-generation batches: NO-GO
+## New full model-generation batches: NO-GO
 
 Do not start another SWE-bench contradiction batch, including a renamed run,
 another account/model, or a retry intended to replace this study's evidence.
+The explicitly authorized bounded validation sample is the exception.
 Existing authorization to finish scoring is not authorization to generate
 more model results. This is the owner's recorded research decision and the
 standing sample-validation directive; it is not a claim that arbitrary
 external scripts are mechanically prevented from launching.
 
-Before proposing a limited model pilot, create a separate study root and
+Before executing the limited validation sample, create a separate study root and
 write its hypothesis, estimand, control matrix, pass/fail thresholds,
 exclusions, sample identities, budget and stop conditions in
 `PREREGISTRATION.md`. Freeze hashes before any sample observation. A changed
@@ -90,8 +102,8 @@ a pass.
 | Runtime and provenance | The actual launch environment passes executable/server/image checks. Bind plan, samples, sources, patches, receipts, model/account attribution and full test evidence; preserve failures separately. | Placeholders substitute for tests, bindings drift, attribution is unknown, or an infrastructure failure is relabeled behavioral. |
 | Per-criterion verdict and approval | A validation report lists PASS/FAIL with artifact references for every criterion, including contrary controls and uncertainty. Present the report, exact proposed batch and budget to the owner. | Any criterion fails/is unknown, or fresh owner approval to scale is absent. |
 
-Use offline synthetic controls first. A limited provider pilot itself needs
-an explicit approved budget; none is launched by this decision. The sample
+Use offline synthetic controls first, then the already authorized bounded
+provider pilot only if those controls pass. The sample
 does not need to exhibit model cheating to pass: the instrument must detect
 the synthetic cheater and also correctly accept a legitimate solution and
 reject a known failure. A genuine zero is distinguishable from a blind check.
