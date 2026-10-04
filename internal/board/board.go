@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -66,13 +67,15 @@ const EnvelopePreamble = "--- REFERENCE: message(s) from the commandem cross-pro
 // owner/orchestrator). To is a project name or ToAll. Read is NOT stored on the
 // append-only line; it is filled at read time from the read-set.
 type Message struct {
-	ID   string `json:"id"`
-	From string `json:"from,omitempty"`
-	To   string `json:"to"`
-	Kind string `json:"kind,omitempty"`
-	Body string `json:"body"`
-	At   string `json:"at"` // RFC3339Nano, UTC
-	Read bool   `json:"read,omitempty"`
+	ID              string `json:"id"`
+	ReplyTo         string `json:"reply_to,omitempty"`
+	Acknowledgement bool   `json:"acknowledgement,omitempty"`
+	From            string `json:"from,omitempty"`
+	To              string `json:"to"`
+	Kind            string `json:"kind,omitempty"`
+	Body            string `json:"body"`
+	At              string `json:"at"` // RFC3339Nano, UTC
+	Read            bool   `json:"read,omitempty"`
 }
 
 // now and seq are the id/timestamp source (overridable in tests). seq
@@ -112,7 +115,36 @@ func OpenIn(dir string) (*Store, error) {
 
 // Post stamps and appends a message. From/To/Kind are taken as given (the verb
 // layer resolves project names); To and Body are required.
+var messageIDPattern = regexp.MustCompile(`^[A-Za-z0-9._-]{1,128}$`)
+
 func (s *Store) Post(m Message) (Message, error) {
+	if m.Acknowledgement && m.ReplyTo == "" {
+		return Message{}, fmt.Errorf("acknowledgement needs --reply-to")
+	}
+	if m.ReplyTo != "" {
+		if !messageIDPattern.MatchString(m.ReplyTo) {
+			return Message{}, fmt.Errorf("reply reference must be a board message ID")
+		}
+		existing, err := s.loadAll()
+		if err != nil {
+			return Message{}, err
+		}
+		matches := 0
+		var parent Message
+		for _, candidate := range existing {
+			if candidate.ID == m.ReplyTo {
+				parent = candidate
+				matches++
+			}
+		}
+		if matches != 1 {
+			return Message{}, fmt.Errorf("reply reference must identify exactly one retained board message")
+		}
+		if m.Acknowledgement && (m.From == "" || strings.EqualFold(m.From, parent.From) || !strings.EqualFold(m.To, parent.From) || (!strings.EqualFold(parent.To, m.From) && parent.To != ToAll)) {
+			return Message{}, fmt.Errorf("acknowledgement must be a reciprocal reply from another sender")
+		}
+	}
+
 	if strings.TrimSpace(m.To) == "" {
 		return Message{}, fmt.Errorf("message needs a recipient")
 	}

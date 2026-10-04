@@ -274,11 +274,19 @@ func subcommands() []*cobra.Command {
 				fs.Bool("unread", false, "Only unread messages.")
 				fs.Bool("mark-read", false, "Mark the shown messages read.")
 				fs.Bool("json", false, "Emit JSON.")
+				fs.Bool("history", false, "Read unified board, announce and governed-bus history (read-only).")
+				fs.String("source", "", "With --history: board|announce|bus.")
+				fs.String("outcome", "", "With --history: filter the recorded outcome.")
+				fs.String("lane", "", "With --history: exact sender/recipient or provider.")
+				fs.Bool("include-bodies", false, "With --history: request bounded local board excerpts.")
+				fs.String("history-privacy", "standard", "With --history: standard|strict|incognito.")
 			}, cmdBoard)),
 		withProjectCompletion(leafCobra("tell [flags] <project|all> <message>", "Post a note to another project on the message board (pull-based; never triggers a run).",
 			func(fs *pflag.FlagSet) {
 				fs.String("kind", "note", "Message kind: note|handoff|status.")
 				fs.String("from", "", "Sender project (default: the project the cwd is in, else you).")
+				fs.String("reply-to", "", "Record an explicit reply to this retained board message ID.")
+				fs.Bool("acknowledge", false, "Record a reciprocal peer acknowledgement (requires --reply-to).")
 			}, cmdTell)),
 		leafCobra("sync", "Sync status to notion/linear, or inspect provider-neutral planning and collaboration sync.",
 			func(fs *pflag.FlagSet) {
