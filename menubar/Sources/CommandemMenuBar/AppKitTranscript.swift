@@ -410,6 +410,13 @@ struct AppKitTranscriptView: NSViewRepresentable {
                 actions?.openRoadmapRef?(ref)
                 return true
             }
+            // Local Markdown links belong to the pane's file-opening policy.
+            // Returning false for a scheme-less /path sends it to macOS and
+            // produces "The application can't be opened" instead of a preview.
+            if let actions,
+               FileLinkOpen.routeMarkdownURL(url, open: actions.openFile) {
+                return true
+            }
             guard let hit = TranscriptDoc.parseLink(url) else { return false }
             return dispatch(hit.action, id: hit.id)
         }

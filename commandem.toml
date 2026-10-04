@@ -12219,4 +12219,25 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Published a2397701 to existing polaris-gallery/main deployment3110d573. All76 servedresources/39HTML match reviewed build at actual authored versioned assetURLs. Live browser exits0:44 page/theme/width cases,3 native links,4 discriminating controls, plus11 local offline/noJS previews;0 unexpected browser errors/external attempts. Live mobile pixels inspected. Bare content.css/js remain prior CDN HIT copies; exact digest URLs prove fresh, no broadpurge.41 static/7freshness and opt-in websitee2e pass. CLI SHA256held unchanged, no app/CLI install, source push or study mutation. Evidence docs/website-reference-richness-2026-10-04.md."
     at = "2026-10-04T21:17:01Z"
+
+[[mission]]
+  id = "m-026f7e35"
+  design = "docs/design-653-local-report-links.md"
+  title = "Open local recovery reports from the active chat renderer"
+  status = "now"
+  note = "Owner still receives macOS The application cannot be opened when clicking recovery reports. Live preference enables AppKitTranscriptView; its NSTextView delegate omits local Markdown routing present in TranscriptDocView. Route exact rendered file links through existing pane actions, prove native delegate RED/GREEN and preserve external links, then install and verify integrated app."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-471d3eaa"
+    title = "Reproduce active AppKit report click and verify shared local routing with external controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-e80d495f"
+    title = "Verify preview request, full native gates and installed release artifact"
+
+  [[mission.comment]]
+    text = "Convicted active renderer gap: rendered report URLs returned false and never invoked pane action on current source (17 tests; 9 assertions failed in the two new controls). Shared route added to active AppKit delegate. Focused GREEN:18/18, including exact paths/single dispatch, external URL controls and a temporary registered project producing docs/recovery report.md FileOpenRequest. Full native gate and installed artifact remain pending."
+    at = "2026-10-04T23:22:09Z"
 # <<< commandem roadmap <<<
