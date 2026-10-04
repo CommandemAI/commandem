@@ -11836,4 +11836,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Implemented 11-page feature reference with offline search/glossary, 304 declared app surfaces and 161 visible CLI commands. Exact source-to-anchor/index coverage rejects additions, removals, changed evidence and missing/duplicate targets; reviewed defaults are not private stored values. Verified 39-page site, 17 coverage/publication/site fixtures, JS search controls, 7 freshness fixtures, real CLI parity, full Go/e2e/vet, mobile/desktop/light and source/dist offline browser controls. All 38 indexable pages and 9 light fixtures score 100 automated accessibility/SEO; final overview rerun passes. Initial lowercase-anchor and Chrome completion/exit failures plus layout correction retained in docs/reference-audit-2026-10-04.md. No deploy, push, install, model run or study mutation; publication remains 645 and human acceptance 637."
     at = "2026-10-04T08:33:57Z"
+
+  [[mission.comment]]
+    text = "Owner style follow-up: reduce em-dash-heavy prose. Rewrote authored website explanations, shortcut separators, captions and Playground display strings with short sentences/commas/colons; preserved command syntax, CLI summaries and exact source labels. Visible text scan now leaves only two instances of the same verbatim app placeholder. Style preference is recorded in website-editorial-calendar.md and reference-maintenance.md. 39-page site verification, 17 site/coverage fixtures, JS controls, 7 freshness fixtures, isolated CLI parity/examples and 45 focused desktop/narrow/light/offline browser captures pass. No deployment, source push, install or study mutation."
+    at = "2026-10-04T08:43:51Z"
 # <<< commandem roadmap <<<

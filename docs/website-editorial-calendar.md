@@ -25,6 +25,12 @@ deployment, public repository visibility and release announcements are not.
 
 ## Editorial and publication workflow
 
+Use em dashes sparingly in articles, guides and website copy. Prefer short
+sentences, periods, commas or colons when they read naturally. Do not use
+repeated em dashes as the default separator for captions or explanations.
+Preserve exact app labels, source quotations and command syntax. Do not swap
+prose em dashes for spaced double hyphens.
+
 1. Write under a permanent `journal-...` slug with an explicit draft boolean,
    category and preparation date in `gallery/journal.json`.
 2. Name the source contracts or dated research evidence. Separate observation,

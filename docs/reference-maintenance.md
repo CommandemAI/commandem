@@ -19,6 +19,10 @@ limits. Conditional controls and unavailable provider capabilities must remain
 explicit. Exact labels/defaults belong in the appendix; readers should not need
 to understand Swift storage keys to configure the app.
 
+Keep punctuation restrained. Prefer short sentences, commas and colons to
+repeated em dashes. Retain exact source labels, quotations and command syntax;
+the reference should not paraphrase an app label merely to satisfy a style rule.
+
 ## Coverage contract
 
 `scripts/reference_inventory.py` reads only its explicitly selected source

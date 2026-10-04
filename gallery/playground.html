@@ -8,18 +8,18 @@
 <link rel="manifest" href="./manifest.webmanifest" />
 <meta name="theme-color" content="#0b0d12" media="(prefers-color-scheme: dark)" />
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-<title>Commandem — orchestration playground: watch conduct + the guardrails fire</title>
-<meta name="description" content="A simulated conduct run — decompose, per-project worker lanes, integrate — with the real shipped guardrails firing: the hard-floor denial, the verify-gate reject, and the kill switch. Plus the fleet → execution surfaces → policy floor architecture. Deterministic client-side demo; nothing runs." />
+<title>Commandem · orchestration playground: watch conduct + the guardrails fire</title>
+<meta name="description" content="A simulated conduct run with decomposition, per-project worker lanes and integration. Real shipped guardrails fire: the hard-floor denial, the verify-gate reject, and the kill switch. Plus the fleet → execution surfaces → policy floor architecture. Deterministic client-side demo; nothing runs." />
 <meta property="og:type" content="website" />
 <meta property="og:url" content="https://commandem.app/playground" />
-<meta property="og:title" content="Commandem — orchestration playground" />
+<meta property="og:title" content="Commandem · orchestration playground" />
 <meta property="og:description" content="Watch a simulated conduct run and the real guardrails fire: hard-floor denial, verify reject, kill switch. Plus the fleet → execution surfaces → policy floor diagram." />
 <meta property="og:image" content="https://commandem.app/og-card.png" />
 <meta property="og:image:width" content="1200" />
 <meta property="og:image:height" content="630" />
 <meta property="og:site_name" content="Commandem" />
 <meta name="twitter:card" content="summary_large_image" />
-<meta name="twitter:title" content="Commandem — orchestration playground" />
+<meta name="twitter:title" content="Commandem · orchestration playground" />
 <meta name="twitter:description" content="Watch a simulated conduct run and the real guardrails fire: hard-floor denial, verify reject, kill switch." />
 <meta name="twitter:image" content="https://commandem.app/og-card.png" />
 <!--
@@ -296,28 +296,28 @@
 
   <header class="page">
     <p class="eyebrow">Orchestration playground</p>
-    <h1>Watch a <code style="font-family:var(--mono);font-size:0.8em">conduct</code> run &mdash; and the guardrails fire.</h1>
+    <h1>Watch a <code style="font-family:var(--mono);font-size:0.8em">conduct</code> run and see the guardrails fire.</h1>
     <p class="lead">
       One goal, decomposed into a tailored sub-task per project, each run as an isolated
       worktree agent, then integrated. This is where a fleet orchestrator earns its keep:
       not the happy path, but what happens when an agent reaches for a command it
       shouldn't, claims &ldquo;done&rdquo; without doing it, or you need it to stop <em>now</em>.
     </p>
-    <span class="honest"><span class="pip"></span> Deterministic simulation &mdash; runs entirely in your browser, calls nothing, spends nothing. Every mechanic shown is a real, shipped one.</span>
+    <span class="honest"><span class="pip"></span> Deterministic simulation. It runs entirely in your browser, calls nothing and spends nothing. Every mechanic shown is a real, shipped one.</span>
   </header>
 
   <!-- ===================== THE SIMULATOR ===================== -->
   <section class="block">
     <div class="sec-head">
-      <p class="sec-eyebrow">Step 1 &mdash; run it</p>
+      <p class="sec-eyebrow">Step 1: run it</p>
       <h2>Pick a goal and a few projects, then conduct</h2>
-      <p class="sub">Each lane is one isolated <code style="font-family:var(--mono)">--worktree</code> autopilot run in its own repo. Turns tick, cost accrues, the verify gate grades the branch &mdash; exactly the fields a real receipt carries.</p>
+      <p class="sub">Each lane is one isolated <code style="font-family:var(--mono)">--worktree</code> autopilot run in its own repo. Turns tick, cost accrues, the verify gate grades the branch. These are the same fields a real receipt carries.</p>
     </div>
 
     <div class="console">
       <div class="titlebar">
         <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
-        <span class="t">commandem conduct &mdash; simulation</span>
+        <span class="t">commandem conduct: simulation</span>
       </div>
 
       <div class="controls">
@@ -354,7 +354,7 @@
   <!-- ===================== GUARDRAIL LEGEND ===================== -->
   <section class="block">
     <div class="sec-head">
-      <p class="sec-eyebrow">Step 2 &mdash; what you just saw</p>
+      <p class="sec-eyebrow">Step 2: what you just saw</p>
       <h2>Three guardrails, with named limits</h2>
       <p class="sub">This is a simulation, not a live run. The examples illustrate named mechanisms; provider-specific enforcement and launch modes differ. <a href="./capabilities.html">Check the capability matrix</a>.</p>
     </div>
@@ -362,20 +362,20 @@
       <div class="gcard deny">
         <span class="k">Hard-floor denial</span>
         <h3>A denied tool request</h3>
-        <p>A worker reached for <code>aws s3 sync</code>. That&rsquo;s on the <strong>hard floor</strong> &mdash; never lifted on an agent&rsquo;s say-so. The run is refused, told <em>why</em>, and told the exact path to change the posture. No dead end: it adapts and keeps working.</p>
+        <p>A worker reached for <code>aws s3 sync</code>. That&rsquo;s on the <strong>hard floor</strong>, which is never lifted on an agent&rsquo;s say-so. The run is refused, told <em>why</em>, and told the exact path to change the posture. No dead end: it adapts and keeps working.</p>
         <p class="grounds"><b>Grounded in:</b> <code>internal/agentpolicy</code> <code>HardFloor</code> (<code>Bash(aws:*)</code>, ssh/scp, publishers, history rewrite, nested agents), applied via claude <code>--disallowedTools</code> on applicable Claude paths. Other providers have different controls. The explainer + &ldquo;no dead ends&rdquo; path is the README <em>Agent safety model</em>.</p>
       </div>
       <div class="gcard reject">
         <span class="k">Verify reject</span>
         <h3>A rejected completion claim</h3>
-        <p>A worker claimed the task was complete. The <code>--verify</code> gate ran the check against the branch &mdash; and it didn&rsquo;t pass. A vacuous &ldquo;it still builds&rdquo; is not &ldquo;the work exists.&rdquo; The rejection is fed back and the run continues, bounded by its caps.</p>
+        <p>A worker claimed the task was complete. The <code>--verify</code> gate ran the check against the branch, and it didn&rsquo;t pass. A vacuous &ldquo;it still builds&rdquo; is not &ldquo;the work exists.&rdquo; The rejection is fed back and the run continues, bounded by its caps.</p>
         <p class="grounds"><b>Grounded in:</b> <code>autopilot --verify</code> + the Mission 383 branch grade (<code>SubResult.Graded</code> = <code>pass</code>/<code>fail</code>). The vacuous-gate lesson is the 2026-09-05 fan-out postmortem: a <code>go&nbsp;build&nbsp;&amp;&amp;&nbsp;go&nbsp;test</code> gate passes on the <em>unchanged</em> repo, so the gate must assert the deliverable.</p>
       </div>
       <div class="gcard kill">
         <span class="k">Kill switch</span>
         <h3>Stop signals and turn boundaries</h3>
-        <p>Hit <strong>Kill</strong> mid-run. It SIGTERMs in-flight workers and drops a cross-process stop sentinel the loop polls <em>between turns</em> &mdash; a stuck process may require targeted cleanup; a stop request is not proof that every descendant has exited.</p>
-        <p class="grounds"><b>Grounded in:</b> <code>commandem kill</code> &mdash; SIGTERM + a stop sentinel checked via <code>agents.StopRequested</code> between turns; <code>autopilot</code> polls it each pause. Terminal-run writes can&rsquo;t resurrect a killed run.</p>
+        <p>Hit <strong>Kill</strong> mid-run. It SIGTERMs in-flight workers and drops a cross-process stop sentinel the loop polls <em>between turns</em>. A stuck process may require targeted cleanup; a stop request is not proof that every descendant has exited.</p>
+        <p class="grounds"><b>Grounded in:</b> <code>commandem kill</code>: SIGTERM + a stop sentinel checked via <code>agents.StopRequested</code> between turns; <code>autopilot</code> polls it each pause. Terminal-run writes can&rsquo;t resurrect a killed run.</p>
       </div>
     </div>
   </section>
@@ -383,7 +383,7 @@
   <!-- ===================== ARCHITECTURE DIAGRAM ===================== -->
   <section class="block">
     <div class="sec-head">
-      <p class="sec-eyebrow">Step 3 &mdash; where it all plugs in</p>
+      <p class="sec-eyebrow">Step 3: where it all plugs in</p>
       <h2>Fleet &rarr; execution surfaces &rarr; policy floor</h2>
       <p class="sub">The execution-surface seam merges local and node observations into queue and attention views. The diagram illustrates that architecture, not universal provider enforcement. Future surfaces are proposals. Absorbing a new surface is implementing the interface once, not a new integration per call site.</p>
     </div>
@@ -400,7 +400,7 @@
 
         <!-- TIER 1: FLEET -->
         <rect class="tier-bg" x="10" y="14" width="880" height="120" rx="12"/>
-        <text class="tier-label" x="28" y="38">Fleet &mdash; where your work lives</text>
+        <text class="tier-label" x="28" y="38">Fleet: where your work lives</text>
         <g>
           <rect class="node accent" x="40" y="54" width="230" height="60" rx="10"/>
           <text class="nt" x="58" y="80">Local runs</text>
@@ -409,12 +409,12 @@
         <g>
           <rect class="node accent" x="300" y="54" width="230" height="60" rx="10"/>
           <text class="nt" x="318" y="80">Outpost nodes</text>
-          <text class="ns" x="318" y="99">commandem node &mdash; your own metal</text>
+          <text class="ns" x="318" y="99">commandem node: your own metal</text>
         </g>
         <g>
           <rect class="node future" x="560" y="54" width="300" height="60" rx="10"/>
           <text class="nt" x="578" y="80">Future surface (e.g. Cowork)</text>
-          <text class="ns" x="578" y="99">route, never rebuild &mdash; folds in, not reimplemented</text>
+          <text class="ns" x="578" y="99">route, never rebuild: folds in, not reimplemented</text>
         </g>
 
         <!-- flows fleet -> seam -->
@@ -424,10 +424,10 @@
 
         <!-- TIER 2: EXECUTION SURFACES -->
         <rect class="tier-bg" x="10" y="196" width="880" height="112" rx="12"/>
-        <text class="tier-label" x="28" y="220">Execution surfaces &mdash; one queue, one attention view</text>
+        <text class="tier-label" x="28" y="220">Execution surfaces: one queue, one attention view</text>
         <g>
           <rect class="node accent" x="180" y="234" width="540" height="58" rx="10"/>
-          <text class="nt" x="204" y="260">internal/execsurface &mdash; the ExecutionSurface seam</text>
+          <text class="nt" x="204" y="260">internal/execsurface: the ExecutionSurface seam</text>
           <text class="ns" x="204" y="279">LocalSurface + NodeSurface &rarr; MergeRuns / MergeReceipts &rarr; queue &middot; attention &middot; activity</text>
         </g>
         <text class="seam-label" x="450" y="303" text-anchor="middle">namespaced &lt;node&gt;:&lt;run_id&gt; &middot; offline-tolerant &middot; kill-through</text>
@@ -437,20 +437,20 @@
 
         <!-- TIER 3: POLICY FLOOR -->
         <rect class="tier-bg" x="10" y="344" width="880" height="116" rx="12"/>
-        <text class="tier-label" x="28" y="368">Policy floor &mdash; illustrated Claude tool-denial path</text>
+        <text class="tier-label" x="28" y="368">Policy floor: illustrated Claude tool-denial path</text>
         <g>
           <rect class="node floor" x="40" y="382" width="400" height="62" rx="10"/>
           <text class="nt" x="60" y="408">RiskyToolDenylist (default floor)</text>
-          <text class="ns" x="60" y="428">git push/reset/remote, curl/wget, gh &mdash; liftable, disclosed</text>
+          <text class="ns" x="60" y="428">git push/reset/remote, curl/wget, gh: liftable, disclosed</text>
         </g>
         <g>
           <rect class="node hardfloor" x="460" y="382" width="400" height="62" rx="10"/>
-          <text class="nt" x="480" y="408">HardFloor &mdash; never lifted on say-so</text>
+          <text class="nt" x="480" y="408">HardFloor: never lifted on say-so</text>
           <text class="ns" x="480" y="428">aws/gcloud/az, ssh/scp, publishers, history rewrite, nested agents</text>
         </g>
       </svg>
       <p class="diagram-caption">
-        The floor is enforced by name via claude&rsquo;s <code style="font-family:var(--mono);font-size:.9em">--disallowedTools</code> (best-effort, not a sandbox &mdash; a determined agent can wrap a command, which is why you review the diff). The <strong>liftable</strong> set is reachable through named, logged, greppable paths (<code style="font-family:var(--mono);font-size:.9em">unsafe_allow</code>, <code style="font-family:var(--mono);font-size:.9em">--allow-web</code>, a live human gate); the <strong>hard floor</strong> is not, because an unattended run can write any config the agent reads. The invariant is <em>disclosure, not immutability</em> &mdash; nothing escalates silently.
+        The floor is enforced by name via claude&rsquo;s <code style="font-family:var(--mono);font-size:.9em">--disallowedTools</code> (best-effort, not a sandbox; a determined agent can wrap a command, which is why you review the diff). The <strong>liftable</strong> set is reachable through named, logged, greppable paths (<code style="font-family:var(--mono);font-size:.9em">unsafe_allow</code>, <code style="font-family:var(--mono);font-size:.9em">--allow-web</code>, a live human gate); the <strong>hard floor</strong> is not, because an unattended run can write any config the agent reads. The invariant is <em>disclosure, not immutability</em>; nothing escalates silently.
       </p>
     </div>
   </section>
@@ -758,20 +758,20 @@
       var totalTurns = projs.reduce(function (s, p) { return s + p.turns; }, 0);
       var goal = GOALS.filter(function (g) { return g.id === goalSel.value; })[0] || GOALS[0];
       var items = projs.map(function (p) {
-        var note = p.role === "deny" ? " <span class=\"muted\">(deploy handed back to you &mdash; hard floor)</span>"
+        var note = p.role === "deny" ? " <span class=\"muted\">(deploy handed back to you: hard floor)</span>"
                  : p.role === "reject" ? " <span class=\"muted\">(passed only after the verify gate caught a vacuous “done”)</span>"
                  : "";
-        return "<li><code style=\"font-family:var(--mono)\">" + p.branch + "…</code> &mdash; graded <b>pass</b>, " +
+        return "<li><code style=\"font-family:var(--mono)\">" + p.branch + "…</code>: graded <b>pass</b>, " +
                p.turns + " turns, $" + p.cost.toFixed(2) + note + "</li>";
       }).join("");
       var div = document.createElement("div");
       div.className = "synthesis";
       div.setAttribute("role", "status");
-      div.innerHTML = "<h3>&#10022; Integrate &mdash; synthesis</h3>" +
+      div.innerHTML = "<h3>&#10022; Integrate: synthesis</h3>" +
         "<p style=\"margin:0 0 10px;color:var(--muted);font-size:14px\">Goal: <em>" + esc(goal.label) + "</em> &middot; " +
         projs.length + " isolated worktree branches, " + totalTurns + " turns, $" + totalCost.toFixed(2) + " total.</p>" +
         "<ul>" + items + "</ul>" +
-        "<p class=\"muted\" style=\"font-size:13px;margin:10px 0 0\">Every change landed on its own branch for you to review before merge &mdash; conduct never auto-merges.</p>";
+        "<p class=\"muted\" style=\"font-size:13px;margin:10px 0 0\">Every change landed on its own branch for you to review before merge. Conduct never auto-merges.</p>";
       synthSlot.appendChild(div);
       endRun();
     });
