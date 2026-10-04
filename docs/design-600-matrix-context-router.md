@@ -502,8 +502,11 @@ the unchanged `HotPathEnvTests.testCompanionEnvHalfIsCached` measured 152,443
 nanoseconds per read against its 5,000-nanosecond limit. The unchanged isolated
 two-test recheck passed. This is an unexplained timing failure, not a diagnosed
 product regression or proof that host load caused it. No timing limit, test,
-production cache, or gate was weakened; the negative is retained and a full
-unchanged mandatory retry is required before landing.
+production cache, or gate was weakened. The full unchanged mandatory retry
+passed, and the bounded feedback-guide task landed as `69eeb604`. The earlier
+negative is retained; passing the retry does not establish its cause or certify
+quiet-host latency. Actual outcome collection and learned-model evaluation
+remain separate open work.
 
 ## Chat suggestions and measurement
 

@@ -9685,6 +9685,10 @@ unit_kind = "task"
     text = "2026-10-04 first mandatory native commit gate negative retained:1958tests/32skips/1failure, unchanged HotPathEnvTests.testCompanionEnvHalfIsCached read timing152443ns exceeded5000ns bound. Own feedback/delivery/height tests and198-shot snapshot passed. Unchanged isolated HotPathEnvTests recheck passes2/2(0.114s); failure cause remains unexplained, not attributed to host load or declared fixed. No limits/gates/cache code weakened. One full mandatory unchanged retry pending; not landed/installed yet."
     at = "2026-10-04T04:34:31Z"
 
+  [[mission.comment]]
+    text = "2026-10-04 transferred-context rating guide Task 9 landed as 69eeb604. Optional criteria, relationship-label distinction, narrow controls and saving state are verified, not a learned-GNN claim. Integrated native retry passes 1,986 tests (32 skips), full snapshot check, full Go/e2e and vet; the original integrated width timing failure and earlier cached-environment failure remain disclosed, not diagnosed away. See docs/product-progress-2026-10-04.md. Outcome collection and broader context-router work remain open; experiment runtime untouched."
+    at = "2026-10-04T05:13:35Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
@@ -10270,6 +10274,10 @@ unit_kind = "task"
     text = "Visible desktop Comments slice verified: show bounded canonical Human/Agent/provider_user attribution, absolute creation timestamp and reply context; deleted/unloaded parents remain explicit. Added read-only Refresh/Retry and unavailable-versus-verified-empty state, preserving draft and last good history with refresh/mutation exclusion. Nineteen focused native tests pass; complete 197-image catalog exits 0 and both 620x590 thread/failure PNGs inspected unclipped. First cold native baseline invalidated by mid-build source edits, retained as a build-race negative rather than a test claim; direct unchanged original renderer separately reproduced discarded provenance. Full mandatory commit gate remains required. This closes bounded Task 11, not physical-device/live-private-repository/migration Task 9. No experiment/provider/account/installed CLI changes."
     at = "2026-10-04T04:32:29Z"
 
+  [[mission.comment]]
+    text = "2026-10-04 comment attribution/read-only recovery Task 11 landed as d6143423. Combined native retry passes 1,986 tests (32 intentional skips), full snapshot check, full Go/e2e and vet. Merged 620-point comment/error pixels inspected; author/time/reply provenance and unavailable-versus-empty copy are legible, draft/history recovery controls remain canonical. Full gate's first width timing failure retained with unchanged passing rechecks; details in docs/product-progress-2026-10-04.md. Broader collaboration parity/migration tasks remain open; no external sync or study runtime changes."
+    at = "2026-10-04T05:13:35Z"
+
 [[mission]]
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -10707,6 +10715,10 @@ unit_kind = "task"
     text = "2026-10-04 Task 9 verified and landed in 25c27c0b: replaced sequential adapter cards with a searchable read-only native-document catalog and exact declared resource/network filters, status/support/reasons and explicit unknowns. Existing privacy, Sync Activity and reviewed recovery preserved. Evidence: final focused 30 Swift tests passed; mandatory full Swift/native snapshot gate and secret/roadmap/workbench guards passed; manual 198-PNG catalog and corrected hook captures inspected by implementer and integration owner. Actual one-provider pixels exposed 108pt wasted space; tested 72-180pt inventory clamp restored capability detail space. Early helper-shadow/input-race compile failures were corrected before stable green gates. Install suppression preserved experiment CLI/helpers. Task 9 only is complete; Tasks 1-8 live/setup/device certification remain open, Mission stays now. Design: docs/design-615-adapter-browser.md."
     at = "2026-10-04T04:52:05Z"
 
+  [[mission.comment]]
+    text = "2026-10-04 adapter browser Task 9 landed as 25c27c0b with closure evidence 3a72ca4d; independent read-only review found no blockers in status/capability fields, internal links, bounded rendering and preserved privacy/recovery. Combined native retry passes 1,986 tests (32 skips), full snapshot check, full Go/e2e and vet. Initial integrated timing failure retained with source-unchanged passing rechecks; evidence in docs/product-progress-2026-10-04.md. Original eight setup/live/device-certification tasks remain open. One app-only update prepared; installed study CLI/helpers untouched."
+    at = "2026-10-04T05:13:36Z"
+
 [[mission]]
   id = "m-fdfba2a1"
   design = "docs/design-616-planning-sync-connections.md"
@@ -10920,6 +10932,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded desktop preview inspector implemented. Source evidence: old panel reduced previews to counts and ignored remote-object/representation/private-resource fields. New read-only inspector preserves those fields, writes/relations/coercions/losses and optional authored omissions; source identity/revision mismatch refuses import, missing evidence remains unknown. Local JSON import is bounded and creates no state/provider calls. 12 focused tests pass including giant combining-character UTF-8 cap; normal and blocked700x840 plus panel720x720 pixels inspected clean; full manual198-PNG catalog completed. One incremental compile mixed old module/new byte-budget test names after a mid-build edit, retained as failed, stable rerun passes. Additional ambiguous-source regression and mandatory full native hook still gate landing; broad617 Tasks3-6 remain open. Installed CLI/app and study unchanged so far."
     at = "2026-10-04T04:25:52Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 desktop inspection Task 7 landed as d94c3daf; independent read-only review found no blockers. Combined product verification: full Go/e2e and vet pass; full native retry passes 1,986 tests, 32 intentional skips, zero failures and the full snapshot check. The first integrated run failed an unchanged width timing probe (1.758x versus >1.8); unchanged isolated and full retries passed, cause remains unknown and negative is retained. No threshold/source change. Exact evidence, limits and delivery boundary: docs/product-progress-2026-10-04.md. Remaining live-delivery/concurrency tasks stay open; one app-only update is prepared, installed study CLI/helpers remain unchanged."
+    at = "2026-10-04T05:13:34Z"
 
 [[mission]]
   id = "m-afb52f79"

@@ -1317,6 +1317,11 @@ timestamp and reply context are readable; the unavailable state, fixed error,
 Retry refresh, destination and composer remain unclipped. Refresh is disabled
 only in these fixture initializers, not in the live sheet.
 
+The mandatory full native/snapshot commit gate and secret/roadmap/workbench
+guards subsequently passed. The bounded attribution/read-recovery task landed
+as `d6143423`, with automatic installation suppressed to preserve the active
+experiment's installed CLI and helpers. Broad parity acceptance stays open.
+
 Confidence/limits: this is desktop presentation and local-read recovery, not
 new reply creation, cross-provider author merging, sync certification,
 physical-device acceptance, a quiet-host performance result or completion of

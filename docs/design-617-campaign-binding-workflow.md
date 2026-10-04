@@ -199,8 +199,11 @@ loss reason and source omissions remain legible, with no toolbar clipping.
 An intermediate incremental build mixed the previous character-budget module
 with newly renamed byte-budget test fields because the correction was made
 during compilation; it failed compilation and was rerun against stable sources.
-That failed run is not a test pass. Full native commit verification and the
-additional ambiguous-source regression remain required before landing.
+That failed run is not a test pass. The additional ambiguous-source regression
+then passed the mandatory full native/snapshot commit gate with the other
+controls. The inspector landed as `d94c3daf`; independent read-only review found
+no substantive blockers. This closes the bounded desktop-inspection task, not
+the Mission's remaining live delivery or concurrency requirements.
 
 Validation: all acceptance criteria pass through focused domain/CLI tests and
 real isolated Mission/Campaign e2e (4.499s). Full e2e passes (43.687s), focused
