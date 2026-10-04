@@ -9750,25 +9750,36 @@ unit_kind = "task"
   estimate = "XL"
 
   [[mission.task]]
+    id = "t-60a9fc5f"
     title = "Define the versioned content-free InteractionEvent contract, privacy allowlist, retention, idempotence, and coverage report"
     done = true
 
   [[mission.task]]
+    id = "t-e23e185d"
     title = "Instrument approval request-to-resolution and mobile pair/reachability/chat/approval lifecycles with physical-device evidence"
 
   [[mission.task]]
+    id = "t-38998593"
     title = "Instrument provider-neutral chat turn latency and retry/hold outcomes after Mission 571 owner review"
     done = true
 
   [[mission.task]]
+    id = "t-9b09113f"
     title = "Reuse Mission 600 suggestion events; add notification, voice, and release-attributed responsiveness lifecycles"
 
   [[mission.task]]
+    id = "t-952f1eb1"
     title = "Derive a minimal Plan and Week outcomes report from durable roadmap history before adding new writes"
     done = true
 
   [[mission.task]]
+    id = "t-5cac70da"
     title = "Project interaction evidence into Replay and redacted diagnostic export; pass privacy, corruption, retention, and volume gates"
+    done = true
+
+  [[mission.task]]
+    id = "t-ee30a2ea"
+    title = "Expose read-only joined reliability outcomes, incomplete lifecycles, unknown timing and source coverage"
     done = true
 
   [[mission.comment]]
@@ -9870,6 +9881,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-approved product queue 2/4 staged as Codex plan-mode run 1791097258-84accc889540; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-602-interactive-product-evidence.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
     at = "2026-10-04T07:01:23Z"
+
+  [[mission.comment]]
+    text = "2026-10-04: Taking owner-queued reliability reporting slice manually after 644 (2043769b); cancelled only its queued duplicate run. Read-only metrics projection over canonical interaction journals; no producer, chat lifecycle, installed binary or research changes."
+    at = "2026-10-04T14:44:28Z"
+
+  [[mission.comment]]
+    text = "2026-10-04: Read-only metrics --reliability now reports approval/mobile/voice/release lifecycle starts, exact completions, incomplete/orphan/ambiguous/clock-invalid records, outcome and decision-source counts, sample-bearing p50/p95 or null timing, and bounded source gaps. Missing/unavailable reads no longer masquerade as empty successful evidence. Real compiled-CLI 1/2 denominator control, privacy/read-only refusal controls, scoped race, full Go/e2e, vet and native/Linux builds pass. Tasks 2/4 remain open for physical and remaining effect evidence; no producer/native UI/installed/research change. Design-602 records mechanism and confidence."
+    at = "2026-10-04T14:55:34Z"
 
 [[mission]]
   id = "m-3049b987"

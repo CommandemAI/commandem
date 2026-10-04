@@ -502,3 +502,63 @@ rows, invalid rows, clock anomalies, unknown builds and Strict/Incognito control
 verify privacy, latency summaries and CLI/native agreement where both expose the
 same evidence. Required local tests and any changed native screenshots must pass.
 Physical-device findings remain explicitly pending when no device evidence exists.
+
+### Reliability report criteria frozen before fixtures, 2026-10-04
+
+Expose `metrics --reliability` as an additive read-only aggregate. Reuse the
+existing bounded, deduplicated 30-day journals; do not create another telemetry
+store. Every metric names its start/terminal stages and counts starts, exact
+joined completions, incomplete lifecycles, orphan terminals, ambiguous joins,
+clock anomalies, outcome classes and latency samples. Missing timing is null,
+not zero. Rates use all observed starts, including incomplete lifecycles.
+Report source missing/read-failed status and retention/corruption/volume limits.
+
+Discriminating criteria: two starts with one success give 1/2, not 100%; a
+terminal without its exact start gives no rate/sample; differing routes or
+multiple terminal stages cannot be joined; inverted/future clocks do not
+produce a latency or successful completion; missing elapsed timing is unknown.
+Known monotonic elapsed values yield the expected p50/p95. Duplicates and invalid
+rows are reported by the existing loader. App timing remains grouped by exact
+version/build/revision with unknown attribution stated. Strict returns aggregates
+without IDs/bodies; Incognito returns a suppressed report without reading files.
+Synthetic mobile records verify reporting only, never real-device reliability.
+
+### Reporting implementation and causal evidence
+
+`metrics --reliability [--family approval|mobile|voice|app] [--json]` reads the
+canonical bounded journals and emits aggregate counts only. Use `--report-privacy
+strict` for the same identifier-free aggregate, or `incognito` to suppress reads.
+It refuses export/planning/installed-verification combinations rather than
+silently changing semantics. Requested/finished pairing, reachability and mobile
+stream endpoints are matched by exact lifecycle/attempt; app readiness is grouped
+by exact release. Contradictory known route metadata, multiple endpoints, future
+observations and reversed wall/elapsed clocks cannot become valid completions.
+Latency uses producer elapsed differences and publishes sample/unknown counts;
+unknown builds never contribute timing. Rates include incomplete starts.
+Approval source labels remain labels; an expired default-Allow is a timeout,
+not a physical tap or successful human decision. Pair-payload rejection has no
+acceptance endpoint, so unrejected payloads remain incomplete.
+
+The loader previously returned empty statistics for every read error. Additive
+`missing`/`unavailable` statistics now preserve that causal distinction without
+changing writers or retained rows. Reliability additionally refuses nonregular
+sources. This is source availability, not proof that every producer emitted
+every event; missing mobile uploads, retention and invalid/omitted rows remain
+visible limitations. No audio, transcript, command, credential, project/account/
+device/session/lifecycle identifier or message body enters this report.
+
+Discriminating fixtures passed: incomplete/orphan/route-conflicting/ambiguous/
+clock-invalid endpoints; real measured latency vs unknown timing; release known
+vs unknown; expired-Allow vs physical-source label; Strict/Incognito suppression;
+invalid/duplicate rows and unreadable/missing sources. A real compiled-CLI test
+shows 1/2 pairing completions and 50%, validates private aggregate JSON and text,
+rejects conflicting options, and proves source bytes unchanged. Full Go/e2e,
+interaction-event race checks, vet and native/Linux CLI builds passed. Initial
+fixture failures (an off-by-one fixture index and an overbroad string assertion)
+were corrected; they were test setup errors, not evidence of production regressions.
+
+This advances reporting, not field reliability. Tasks 2 and 4 still require the
+remaining physical-device and instrumentation/effect evidence. Native journal
+producers and the existing native metrics decoder are unchanged; this additive
+CLI report is derived from their existing wire contract. No native UI, installed
+artifact, experiment worker, scorer or model request was changed.

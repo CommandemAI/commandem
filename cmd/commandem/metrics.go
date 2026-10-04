@@ -11,6 +11,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/planningoutcomes"
+	"github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
@@ -34,6 +35,19 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 	exportPath, _ := cmd.Flags().GetString("export")
 	asJSON, _ := cmd.Flags().GetBool("json")
 	verifyInstalled, _ := cmd.Flags().GetBool("verify-installed")
+	reliability, _ := cmd.Flags().GetBool("reliability")
+	if cmd.Flags().Changed("report-privacy") && !reliability {
+		fmt.Fprintln(os.Stderr, "commandem: --report-privacy requires --reliability")
+		return 2
+	}
+	if reliability {
+		if planningProject != "" || exportPath != "" || verifyInstalled {
+			fmt.Fprintln(os.Stderr, "commandem: --reliability is mutually exclusive with --planning, --export and --verify-installed")
+			return 2
+		}
+		mode, _ := cmd.Flags().GetString("report-privacy")
+		return cmdReliability(family, mode, asJSON)
+	}
 	if planningProject != "" {
 		if family != "" || exportPath != "" || verifyInstalled {
 			fmt.Fprintln(os.Stderr, "commandem: --planning is mutually exclusive with --family, --export, and --verify-installed")
@@ -170,6 +184,54 @@ func cmdMetrics(cmd *cobra.Command, args []string) int {
 				a.PressureEpisodes, a.PressureRecoveries,
 				a.GracefulTerminations, a.AbnormalRecoveries)
 		}
+	}
+	return 0
+}
+
+func cmdReliability(family, posture string, asJSON bool) int {
+	mode, err := privacy.ParseMode(posture)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: reliability privacy:", err)
+		return 2
+	}
+	report, err := interactionevents.BuildReliability(interactionJournalPaths(), time.Now(), family, mode)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem: reliability:", err)
+		return 2
+	}
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(map[string]any{"reliability": report}); err != nil {
+			return 1
+		}
+		return 0
+	}
+	fmt.Printf("Interactive reliability · %s · %s · %d invalid · %d duplicate · %d expired\n", report.Status, report.PrivacyMode, report.Invalid, report.Duplicates, report.Expired)
+	fmt.Printf("Retained window: %d days; at most %d rows and %d bytes per source\n", report.Retention.RetentionDays, report.Retention.MaxRowsPerSource, report.Retention.MaxBytesPerSource)
+	for _, name := range []string{"interaction_go.jsonl", "interaction_events.jsonl", "interaction_ios_import.jsonl"} {
+		if status, ok := report.SourceStatus[name]; ok {
+			fmt.Printf("  source %-32s %s\n", name, status)
+		}
+	}
+	for _, m := range report.Metrics {
+		latency := "unknown"
+		if m.Latency.P50 != nil {
+			latency = fmt.Sprintf("%d/%d ms", *m.Latency.P50, *m.Latency.P95)
+		}
+		fmt.Printf("  %s/%s [%s]: %s · %d/%d completed · %d incomplete · %d orphan · %d ambiguous · %d clock anomalies · latency p50/p95 %s (%d samples, %d unknown)\n", m.Family, m.Name, m.Release, m.Status, m.Completed, m.Starts, m.Incomplete, m.OrphanTerminals, m.Ambiguous, m.ClockAnomalies, latency, m.Latency.Samples, m.Latency.Unknown)
+		if m.SuccessRate != nil {
+			fmt.Printf("    successful recorded outcomes: %d/%d starts (%.1f%%)\n", m.Successes, m.Starts, *m.SuccessRate*100)
+		}
+		if len(m.Outcomes) > 0 {
+			fmt.Printf("    recorded outcomes: %v\n", m.Outcomes)
+		}
+		if len(m.DecisionSources) > 0 {
+			fmt.Printf("    recorded decision sources: %v (labels, not physical tap proof)\n", m.DecisionSources)
+		}
+	}
+	for _, limit := range report.Limits {
+		fmt.Println("  Limit: " + limit)
 	}
 	return 0
 }
