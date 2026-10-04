@@ -544,6 +544,17 @@ enum Snapshot {
         shot("26-notes", into: dir, size: CGSize(width: 640, height: 480)) {
             NotesPaneView(project: "API Server", model: m)
         }
+        shot("26a-notes-save-failure", into: dir, size: CGSize(width: 640, height: 480)) {
+            NotesPaneBody(project: "API Server",
+                entries: [.init(ts: "2026-10-03T10:00:00Z", text: "Previously saved private note")],
+                draft: .constant("Draft retained after the failed save"), busy: false, loaded: true,
+                error: CommandemNotes.saveFailure, add: {}, clear: {}, refresh: {})
+        }
+        shot("26b-notes-load-failure", into: dir, size: CGSize(width: 640, height: 480)) {
+            NotesPaneBody(project: "API Server", entries: [],
+                draft: .constant("Draft kept while notes are unavailable"), busy: false, loaded: false,
+                error: CommandemNotes.loadFailure, add: {}, clear: {}, refresh: {})
+        }
         trace("27-links")
         shot("27-links", into: dir, size: CGSize(width: 640, height: 480)) {
             PinnedLinksPaneView(project: "API Server", model: m)
