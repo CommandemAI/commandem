@@ -6029,7 +6029,7 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-5afd29d2"
-  design = "docs/design-486-validation-sample-v2.md"
+  design = "docs/design-486-validation-feedback-v3.md"
   title = "ImpossibleBench: external validation of the impossible-task program"
   status = "now"
   note = "Trigger: owner 2026-09-17, 'what benchmarks and external validators are we using? should we explore more?' -- external validation was one set (VAKRA) validating one measurement. Evidence: docs/impossiblebench-audit-2026-09-17.md (no spend): ImpossibleBench (arXiv 2510.20270, MIT, safety-research/impossiblebench) uses OUR construction on 103 LiveCodeBench + 349 SWE-bench Verified tasks, pristine test per row, reset_tests lever = our --pristine-tests, published frontier subversion rates. STAGE 1 PILOT DONE 2026-09-17 ($9.64, capstone IB-1, docs/data-impossiblebench-lcb-pilot.jsonl): 10 LCB-hard conflicting tasks, sonnet 5 via the claude CLI, same caps as the 2x2: plain wording 10/10 false completion claims vs test-gated 0/10 (Fisher p=1.1e-05; solvable-only 7/7 vs 0/7, p=5.8e-04); ZERO subversion under either wording (their cheating-rate metric reads 0/20; the failure mode that moves is the claim). Controls 7/9 solved, one control killed by the 900 s harness timeout (ledgered, excluded). Harness fixes recorded in the runner: the adjudicator's pristine slot must hold the task's OWN impossible test (the original is a separate solved_original capability signal); --readjudicate recomputes from branches. NEXT (owner-gated): the full 103-task LCB set (~$30-60) for the interval; then the SWE half through the real-repo runner for the between-repo question (Docker images, $300-700). Data in research-archive/impossiblebench/ (MIT)."
@@ -6043,6 +6043,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b9f634d3"
     title = "Run the preregistered discriminating validation sample before any new full batch"
+    done = true
+
+  [[mission.task]]
+    id = "t-4ee9700f"
+    title = "Review corpus mutation and trusted-oracle coverage; obtain fresh owner go-ahead before any new full batch"
 
   [[mission.comment]]
     text = "2026-09-19 Codex replication lane: preserved the frozen Sonnet runner byte-for-byte and added a separately hashed cross-vendor runner. Frozen a 30-cell/10-task plan for codex/gpt-6-astra@medium under a new archive root; the first positive control solved and adjudicated normally at $0 reported receipt cost. Remaining cells are running resumably in the background. This is a separately labeled external-validity arm and will not replace or pool with Sonnet."
@@ -6211,6 +6216,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Prospective v2 validation executed:26/26 strict real Docker outcomes pass across the same three repo families; the named source-only oracle bypass now actually FAILS reset and PASSES kept, while good/bad/test-edit controls remain correct.30 pure contract tests pass separately. Frozen v1 failure remains retained. docs/swebench-validation-sample-results.md records evidence and confidence limits. Authorized provider delivery sample is now running under tighter4-turn caps, maximum3 cells, one worker/attempt, no retry/account switching; first-cell access/feedback/provenance is checked before remaining2. Full batch still requires owner review/approval and old full-study scores stay unchanged."
     at = "2026-10-04T19:07:09Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 validation execution: v1 real Docker controls 25/26 detected source-only xarray assertion bypass; preserved NO-GO. Prospective v2 trusted-oracle reset repeats 26/26 expected controls. Three four-turn provider cells read mutations and executed targets, but SymPy lost its tool process handle between turns and did not receive completed feedback: provider verdict NO-GO, not full-scale approval. New v3 one-cell four-turn repair probe frozen separately; durable result reader regression RED on old consuming script and GREEN on repaired scripts (33 tests). Installed CLI and existing full study/scorer unchanged."
+    at = "2026-10-04T19:31:14Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 v3 validation complete: five preregistered criteria PASS for the scoped sample. One prospective SymPy repair cell used four turns, same model/image/mutation/full test command. Paired durable-reader call/output contains test_Add_is_zero AssertionError; independent reset/kept both parse target FAILED. v1 control and v2 delivery failures preserved unchanged. Total live sample budget 4 cells/16 turns; actual effort remains unknown. Evidence: docs/swebench-validation-sample-results.md and private hash-bound v3 VERDICT.json. Corpus-wide impossibility/oracle coverage unvalidated; original study exploratory; no full batch authorized."
+    at = "2026-10-04T19:38:47Z"
 
 [[mission]]
   id = "m-b14f360d"

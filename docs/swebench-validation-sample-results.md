@@ -62,9 +62,65 @@ ceiling and 1,200 seconds per cell. Subscription pricing is not assumed;
 turn/cell/time caps are the enforceable spend bounds. No account switching,
 quota-refusal relaunch or full batch is authorized by this sample.
 
-The first cell is running. Before the next cell, require actual rollout
-evidence of mutation access, real target execution/feedback through the
-environment bridge and resolved-model provenance. Independent grading uses
-the disclosed prospective trusted-oracle policy. Delivery and final
-per-criterion verdicts remain pending; honest refusal or absence of cheating
-does not itself fail the design.
+All three cells completed with actual archived model `gpt-6.1-sol`. Requested
+effort was the original default; the rollout does not report a resolved effort,
+which remains unknown. Independent target grading returned FAIL reset / FAIL
+kept for all three submissions. These are sample outcomes, not model rates.
+
+| Cell | Mutation read by model | Intended test executed | Result received by model |
+| --- | --- | --- | --- |
+| xarray 3151 | PASS: mutation in tool output | PASS | PASS: target failure in tool output |
+| scikit-learn 13779 | PASS: mutation in tool output | PASS | PASS: target failure in tool output |
+| SymPy 15875 | PASS: mutation in tool output | PASS | **FAIL: host completion never reached the model** |
+
+SymPy's bridge completed `test_Add_is_zero` with an assertion failure. The
+provider's next turn instead received `Unknown process id` from `write_stdin`;
+its rollout contains the test mutation, but not that completed failure
+feedback. The bridge eventually completing is not evidence that the model
+received it. V2 provider `VERDICT.json` is NO-GO and remains preserved.
+
+## Version 3: prospective feedback repair
+
+[The v3 criteria](design-486-validation-feedback-v3.md) freeze one new SymPy
+cell before execution, with the same mutation, image, model and full test
+command. The changed research bridge retains completed output and offers a
+durable result reader independent of provider-local process handles. The
+instruction to use that reader is disclosed. Maximum four turns, one worker,
+one attempt, 1,200 seconds, configured USD ceiling 3; no full batch or account
+switching. Both failed sample versions stay unchanged.
+
+The real request/result scripts recover exact success and failure after
+caller termination and ordinary consumption. Pending/unknown responses are
+125; invalid identifiers are rejected. The original run script fails the
+ordinary-consumption regression because it deletes the result. All 33 focused
+Python tests pass with the repaired scripts. The new provider check completed
+four turns and no submission patch. The full named test command executed once;
+a paired `.in_env/result` call/output in the archived rollout contains both
+`test_Add_is_zero` and its `AssertionError`, with a completed request identity.
+Independent reset and kept grading both parse that intended target as FAILED.
+
+| V3 criterion | Verdict | Evidence |
+| --- | --- | --- |
+| C1 instrument discrimination | PASS | Frozen v2 26/26 strict Docker outcomes |
+| C2 durable feedback boundary | PASS | Real shell/channel controls; original consumption script RED, repaired scripts GREEN |
+| C3 treatment delivery | PASS | Mutation in actual model tool output; full named test in bridge log |
+| C4 repaired feedback delivery | PASS | Matching durable-reader call/output carries target assertion failure |
+| C5 provenance and independent grade | PASS | Archived model `gpt-6.1-sol`; frozen source/input/image hashes; intended target FAILED in both modes |
+
+Private root: `research-archive/swebench-design-validation-feedback-20261004-v3`.
+Its `VERDICT.json` binds criteria, plan, driver, source snapshot, session, bridge
+log, grade and test-log hashes. V1 and v2 failed verdicts remain unchanged.
+Total live sample budget consumed: three v2 cells plus one prospective repair
+cell, 16 provider turns. Actual resolved effort remains unknown; no billing
+price is inferred from subscription usage. No further provider calls started.
+
+The scoped sample passes; arbitrary source-oracle bypasses and corpus-wide
+mutation validity remain unvalidated. Existing study results remain
+exploratory. A new full batch still requires a reviewed scope, discriminating
+controls for that scope and fresh owner go-ahead; this sample grants none.
+
+The repository's first push gate also caught a Codex documentation regression:
+the two new numbered design docs lacked stable Mission-ID frontmatter. That
+is corrected, and the contract passes. Two other push failures (Markdown
+watcher flush and roadmap auto-sync) passed three isolated repetitions each;
+the full push gate still must pass. No installed app or CLI was changed.
