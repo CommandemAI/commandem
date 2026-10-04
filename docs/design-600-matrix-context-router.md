@@ -466,6 +466,45 @@ and mismatched evidence, pin the content-free CLI arguments and fixed outcome
 vocabulary, prove dismissal writes no rating, exercise a failed save followed
 by an exact retry, and keep the existing request-boundary delivery suite green.
 
+### Visible outcome guidance (Task 6 partial, 2026-10-04)
+
+Trigger: the owner asked for visible product progress and easier context-transfer
+feedback rather than more invisible hardening. Evidence: the delivered-bridge
+control previously placed its title, all three ratings, spinner, and dismiss in
+one non-adaptive horizontal row. Its tooltips only repeated the outcome names;
+the user could not read criteria or distinguish bridge usefulness from the
+relationship-labeling task there.
+
+Change: the control now asks whether the transferred context helped this turn,
+keeps the three existing outcomes, and provides an optional inline Rating guide.
+Useful means the context supported continuation or avoided repeating work;
+Distracting means it diverted the response; Stale means outdated or superseded
+context, even for a related topic. The guide explicitly separates this decision
+from related/unrelated judgments and offers dismissal without a saved rating
+when evidence is insufficient. Criteria also appear in tooltips and accessible
+hints. Controls adapt to narrow panes, saving has an explicit status label, and
+errors remain retryable. The guide is only three short fixed rows; its content
+height does not compete with the transcript for unused space.
+
+No delivery gate, receipt identity, outcome vocabulary, persistence, training,
+provider execution, or chat lifecycle changes. This is presentation guidance,
+not evidence that a transfer was useful or that a learned scorer is active.
+All 16 focused feedback, delivery, and chip-height tests pass. The full offscreen
+catalog exits zero with 198 PNGs; default/error (600 points), narrow/error (320
+points), and expanded/saving fixtures were inspected without clipping. Existing
+unrelated Plan fixture decoder and Charts anchor warnings remain disclosed in
+the capture log; this slice does not certify those surfaces. The mandatory
+commit gate still precedes landing, and final verification is recorded on the Mission.
+Task 6 remains partial until actual outcome collection is evaluated separately.
+
+The first mandatory native gate ran 1,958 tests with 32 skips and one failure:
+the unchanged `HotPathEnvTests.testCompanionEnvHalfIsCached` measured 152,443
+nanoseconds per read against its 5,000-nanosecond limit. The unchanged isolated
+two-test recheck passed. This is an unexplained timing failure, not a diagnosed
+product regression or proof that host load caused it. No timing limit, test,
+production cache, or gate was weakened; the negative is retained and a full
+unchanged mandatory retry is required before landing.
+
 ## Chat suggestions and measurement
 
 Matrix should improve the choices offered around a transition, not only the

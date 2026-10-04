@@ -416,7 +416,7 @@ enum Snapshot {
         }
 
         trace("00h-matrix-bridge-feedback")
-        shot("00h-matrix-bridge-feedback", into: dir, size: CGSize(width: 600, height: 92)) {
+        shot("00h-matrix-bridge-feedback", into: dir, size: CGSize(width: 600, height: 110)) {
             MatrixBridgeFeedbackBar(
                 prompt: .init(
                     receipt: .init(
@@ -427,6 +427,26 @@ enum Snapshot {
                 onRate: { _ in }, onDismiss: {})
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+        }
+
+        for (name, width, height, expanded, saving) in [
+            ("00p-matrix-feedback-narrow", 320.0, 160.0, false, false),
+            ("00q-matrix-feedback-guide", 600.0, 270.0, true, true),
+        ] {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: width, height: height)) {
+                MatrixBridgeFeedbackBar(
+                    prompt: .init(
+                        receipt: .init(
+                            schemaVersion: 1, transitionID: "transition:fixture",
+                            manifestID: "manifest:fixture", ownerID: "owner:fixture",
+                            sessionID: "session:fixture", turnID: "turn:fixture", turnSequence: 1),
+                        commandemPath: nil, submitting: saving,
+                        error: saving ? nil : "Could not save this rating. Try again."),
+                    onRate: { _ in }, onDismiss: {}, guideInitiallyExpanded: expanded)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
         }
 
         if let planningSync = planningSyncFixture() {

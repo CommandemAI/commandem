@@ -9572,6 +9572,11 @@ unit_kind = "task"
     id = "t-84694b34"
     title = "Unify provider-neutral chat suggestions and instrument eligible-to-impression-to-edit-to-send metrics"
 
+  [[mission.task]]
+    id = "t-014edd0f"
+    title = "Explain delivered context ratings with a responsive inline guide"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 suggestion audit: the app already exposes history starter chips, generated prompts, smart replies, model/effort nudges, prompt-quality scaffolds, and Matrix candidates, but only starter-chip taps enter suggest_feedback.jsonl. That record has project/text/time only; it lacks actual impressions, family/source/rank, provider/model, latency/cost, edits, send-through, abandonment, and usefulness. Smart-reply taps are unmeasured, and starter history remains Claude-centric. The Mission 600 design now defines a provider-neutral SuggestionEnvelope and a content-free local event funnel; relationship labels, bridge ratings, and suggestion outcomes remain separate so a tap cannot masquerade as success."
     at = "2026-09-27T18:17:40Z"
@@ -9667,6 +9672,18 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-03 Task 7 partial identity gate: isolated reviewed bridges reproduced twelve equal-opaque-ID cross-provider/Profile refusals under the old global session-ID guard; adding reverse named/default Profile controls brought the validated baseline to eighteen RED cases. Same provider plus normalized Profile remains the native-session namespace: the minimal guard now permits independent namespaces while preserving eight rejection controls for actual reuse across project/workbench routes, blank/default equivalence, and destination provider/Profile rebinding. An initial reverse-default fixture lacked the canonical default privacy proof and was corrected fixture-only before the eighteen-case RED was recorded. Focused transitionplan and contextmanifest race gates, vet, the full Go suite including e2e, and diff checks pass. No chat/transport/provider/study/model changes or installs; synthetic gates do not prove live provider-pair transport, relaunch, latency, Cardem continuity, human labels or a GNN. Task 7 remains pending."
     at = "2026-10-04T01:00:21Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 Task 6 visible feedback slice in progress: existing delivered-context bar had no outcome criteria or relationship-label distinction and packed all controls into one fixed horizontal row. Draft adds an optional Rating guide, explicit transferred-context question, accessible criteria, responsive controls, saving status and content-height guards without changing receipt/persistence/CLI/chat lifecycle. Focused native tests and parent snapshot review pending; whole Mission and live collection remain partial. Work isolated in codex-600-visible; no research or installed runtime changed."
+    at = "2026-10-04T04:07:14Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 visible Task 9 complete at source: delivered-context ratings now ask whether context helped, explain Useful/Distracting/Stale with optional inline criteria, separate relationship labels, adapt at320pt, and retain exact-receipt saves/retries and dismissal without events. Native focused gates pass16/16 including receipt delivery, real fake-CLI failed-save/retry, and compact/expanded content-height contracts; offscreen catalog exits0 with198 PNGs,00h/00p/00q pixels inspected without clipping. Mandatory commit gate is still required before landing. Broad Tasks6-8 remain partial, no usefulness study/learned model/GNN or installed runtime claim; research roots/provider processes/accounts unchanged."
+    at = "2026-10-04T04:18:50Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 first mandatory native commit gate negative retained:1958tests/32skips/1failure, unchanged HotPathEnvTests.testCompanionEnvHalfIsCached read timing152443ns exceeded5000ns bound. Own feedback/delivery/height tests and198-shot snapshot passed. Unchanged isolated HotPathEnvTests recheck passes2/2(0.114s); failure cause remains unexplained, not attributed to host load or declared fixed. No limits/gates/cache code weakened. One full mandatory unchanged retry pending; not landed/installed yet."
+    at = "2026-10-04T04:34:31Z"
 
 [[mission]]
   id = "m-87a3f2a2"
