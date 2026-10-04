@@ -42,30 +42,62 @@ func TestBuiltinsLoad(t *testing.T) {
 // site-*/app-*/research-* names are starters, everything else is analysis.
 func TestCategory(t *testing.T) {
 	cases := map[string]string{
-		"site-landing":   CategoryStarter,
-		"app-macos":      CategoryStarter,
-		"app-mobile":     CategoryStarter,
-		"app-python":     CategoryStarter,
-		"app-rust":       CategoryStarter,
-		"app-desktop":    CategoryStarter,
-		"app-data":       CategoryStarter,
-		"site-store":     CategoryStarter,
-		"app-api":        CategoryStarter,
-		"app-cli":        CategoryStarter,
-		"research-repro": CategoryStarter,
-		"research-ml":    CategoryStarter,
-		"review-diff":    CategoryAnalysis,
-		"commit-msg":     CategoryAnalysis,
-		"find-bugs":      CategoryAnalysis,
-		"my-own-recipe":  CategoryAnalysis,
+		"site-landing":        CategoryStarter,
+		"app-macos":           CategoryStarter,
+		"app-mobile":          CategoryStarter,
+		"app-python":          CategoryStarter,
+		"app-rust":            CategoryStarter,
+		"app-desktop":         CategoryStarter,
+		"app-data":            CategoryStarter,
+		"site-store":          CategoryStarter,
+		"app-api":             CategoryStarter,
+		"app-cli":             CategoryStarter,
+		"research-repro":      CategoryStarter,
+		"research-ml":         CategoryStarter,
+		"workspace-documents": CategoryStarter,
+		"workspace-simple":    CategoryStarter,
+		"workspace-blank":     CategoryStarter,
+		"review-diff":         CategoryAnalysis,
+		"commit-msg":          CategoryAnalysis,
+		"find-bugs":           CategoryAnalysis,
+		"my-own-recipe":       CategoryAnalysis,
 		// The prefix must match exactly (dash included).
 		"application-x":    CategoryAnalysis,
 		"sitemap":          CategoryAnalysis,
 		"researcher-notes": CategoryAnalysis,
+		"workspaceish":     CategoryAnalysis,
 	}
 	for name, want := range cases {
 		if got := Category(name); got != want {
 			t.Errorf("Category(%q) = %q, want %q", name, got, want)
+		}
+	}
+}
+
+func TestWorkspaceStartersStayCreateOnly(t *testing.T) {
+	t.Setenv("COMMANDEM_HOME", t.TempDir())
+	for _, template := range []string{"documents", "simple", "blank"} {
+		name := "workspace-" + template
+		r, err := Get(name)
+		if err != nil {
+			t.Fatalf("starter %s missing: %v", name, err)
+		}
+		if !r.Builtin || r.Category != CategoryStarter || r.Description == "" || r.Stack != "none" || r.Level != "beginner" || len(r.Tags) == 0 {
+			t.Errorf("workspace starter metadata = %+v", r)
+		}
+		if !BuiltinNames()[name] {
+			t.Errorf("%s not reserved in builtin registry", name)
+		}
+		out := Render(r.Template, Vars{Project: "Writing", CWD: "/workspace/writing", Input: "Organize my draft"})
+		for _, required := range []string{"Writing", "/workspace/writing", "Organize my draft", "--template " + template, "no automated agent task"} {
+			if !strings.Contains(out, required) {
+				t.Errorf("%s missing %q", name, required)
+			}
+		}
+		for _, banned := range []string{"{{", "Commandem quality bar", "health --apply", "go test", "npm install", "swift build", "pytest", "Lighthouse"} {
+			if strings.Contains(out, banned) {
+				t.Errorf("%s includes unresolved input or coding policy %q", name, banned)
+			}
 		}
 	}
 }

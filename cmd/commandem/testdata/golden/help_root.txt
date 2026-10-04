@@ -144,7 +144,7 @@ Registry & hygiene:
   init                   Scaffold a commandem.toml manifest in the current dir.
   manifest               Show or edit a project's commandem.toml convention fields (comment-preserving).
   migrate                Import beacon's project registry into polaris's.
-  new                    Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.
+  new                    Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.
   notes                  Per-project scratchpad: append, show, or clear timestamped notes.
   onboard                Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.
   persona                Security personas: bundle directives + policy floor + autonomy into one posture.

@@ -1,8 +1,8 @@
 package main
 
-// `commandem new` bootstraps a new project directory with best-practice
-// configuration: git init, commandem.toml, CLAUDE.md, .gitignore, and
-// .pre-commit-config.yaml pre-filled for the chosen language template.
+// `commandem new` bootstraps a local project directory. Language templates
+// include coding configuration; documents/simple/blank stay create-only and
+// do not add a language toolchain, checks, commits, or remote configuration.
 // After scaffolding, it registers the project via the same path as
 // `commandem add` so the project appears in `commandem status` immediately.
 
@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/BurntSushi/toml"
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/registry"
@@ -25,16 +26,19 @@ import (
 )
 
 // templateNames is the ordered list of available templates.
-var templateNames = []string{"bare", "go", "python", "node", "swift", "rust"}
+var templateNames = []string{"documents", "simple", "blank", "bare", "go", "python", "node", "swift", "rust"}
 
 // templates maps template name to its scaffold function.
 var templates = map[string]func(dir, name string) error{
-	"bare":   scaffoldBare,
-	"go":     scaffoldGo,
-	"python": scaffoldPython,
-	"rust":   scaffoldRust,
-	"node":   scaffoldNode,
-	"swift":  scaffoldSwift,
+	"documents": scaffoldDocuments,
+	"simple":    scaffoldSimple,
+	"blank":     scaffoldBlank,
+	"bare":      scaffoldBare,
+	"go":        scaffoldGo,
+	"python":    scaffoldPython,
+	"rust":      scaffoldRust,
+	"node":      scaffoldNode,
+	"swift":     scaffoldSwift,
 }
 
 func cmdNew(cmd *cobra.Command, args []string) int {
@@ -85,6 +89,30 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 		return 1
 	}
 	projName := filepath.Base(dir)
+	workspaceTemplate := tmpl == "documents" || tmpl == "simple" || tmpl == "blank"
+	alreadyRegistered := false
+	if workspaceTemplate {
+		if _, manifestStatErr := os.Lstat(filepath.Join(dir, registry.ManifestName)); manifestStatErr == nil {
+			manifest, manifestErr := registry.LoadManifest(dir)
+			if manifestErr != nil {
+				fmt.Fprintf(os.Stderr, "commandem: preserve existing manifest: %v\n", manifestErr)
+				return 1
+			}
+			if filepath.Clean(manifest.WorkingDir) != filepath.Clean(dir) {
+				fmt.Fprintln(os.Stderr, "commandem: existing manifest points to a different directory. Use commandem add to adopt it.")
+				return 1
+			}
+			projName = manifest.Name
+		} else if !os.IsNotExist(manifestStatErr) {
+			fmt.Fprintf(os.Stderr, "commandem: inspect existing manifest: %v\n", manifestStatErr)
+			return 1
+		}
+		alreadyRegistered, err = workspaceRegistrationPreflight(projName, dir)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "commandem: cannot register workspace: %v\n", err)
+			return 1
+		}
+	}
 
 	// Check if directory already exists.
 	if info, statErr := os.Stat(dir); statErr == nil {
@@ -125,12 +153,26 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 	}
 
 	// Register in commandem's central registry (minimal, like scan).
-	if err := registerMinimal(projName, dir, ""); err != nil {
-		fmt.Fprintf(os.Stderr,
-			"commandem: registered locally but failed to add to registry: %v\n", err)
-		fmt.Fprintln(os.Stderr,
-			"commandem: run `commandem add` manually after configuring a mode.")
-		// Not fatal; the files are already on disk.
+	if !alreadyRegistered {
+		var registrationErr error
+		if workspaceTemplate {
+			registrationErr = registerWorkspace(projName, dir)
+		} else {
+			registrationErr = registerMinimal(projName, dir, "")
+		}
+		if err := registrationErr; err != nil {
+			if workspaceTemplate {
+				fmt.Fprintf(os.Stderr, "commandem: workspace files created at %s, but registry registration failed: %v\n", dir, err)
+				recoveryPath := "'" + strings.ReplaceAll(dir, "'", "'\\''") + "'"
+				fmt.Fprintf(os.Stderr, "commandem: files are preserved. After fixing the registry, run: commandem add %s\n", recoveryPath)
+				return 1
+			}
+			fmt.Fprintf(os.Stderr,
+				"commandem: registered locally but failed to add to registry: %v\n", err)
+			fmt.Fprintln(os.Stderr,
+				"commandem: run `commandem add` manually after configuring a mode.")
+			// Not fatal; the files are already on disk.
+		}
 	}
 
 	// Summary.
@@ -144,10 +186,61 @@ func cmdNew(cmd *cobra.Command, args []string) int {
 		fmt.Printf("    %s\n", rel)
 	}
 	fmt.Println("\nNext steps:")
+	if workspaceTemplate {
+		fmt.Println("  Open Files to add or edit your content, or Chat to work with an agent.")
+		fmt.Println("  No build setup or automated agent task was started.")
+		return 0
+	}
 	fmt.Printf("  cd %s\n", name)
 	fmt.Println("  Edit commandem.toml to set a mode (check_command or process_pattern).")
 	fmt.Println("  Then: commandem add .")
 	return 0
+}
+
+// registerWorkspace uses the same TOML encoder as the workspace manifest.
+// Go's %q can emit escapes (such as \x01) that TOML does not accept.
+func registerWorkspace(name, dir string) error {
+	var content strings.Builder
+	if err := toml.NewEncoder(&content).Encode(struct {
+		Name       string `toml:"name"`
+		WorkingDir string `toml:"working_dir"`
+	}{Name: name, WorkingDir: dir}); err != nil {
+		return fmt.Errorf("encode workspace registration: %w", err)
+	}
+	registryDir := registry.Dir()
+	if registryDir == "" {
+		return fmt.Errorf("could not resolve registry directory")
+	}
+	if err := os.MkdirAll(registryDir, 0o755); err != nil {
+		return err
+	}
+	return store.WriteAtomic(filepath.Join(registryDir, slugFromName(name)+".toml"), []byte(content.String()), 0o644)
+}
+
+// workspaceRegistrationPreflight prevents create-only templates from repointing
+// an existing project or overwriting its richer registry configuration. It
+// runs before directory creation so a conflicting name leaves no partial tree.
+func workspaceRegistrationPreflight(name, dir string) (bool, error) {
+	projects, _, err := registry.LoadFromCollect(registry.Dir())
+	if err != nil {
+		return false, err
+	}
+	registrationPath := filepath.Join(registry.Dir(), slugFromName(name)+".toml")
+	for _, project := range projects {
+		if !strings.EqualFold(project.Name, name) && project.ConfigPath != registrationPath {
+			continue
+		}
+		if filepath.Clean(project.WorkingDir) != filepath.Clean(dir) {
+			return false, fmt.Errorf("project name %q is already registered at %s. Choose another name", name, project.WorkingDir)
+		}
+		return true, nil
+	}
+	if _, err := os.Lstat(registrationPath); err == nil {
+		return false, fmt.Errorf("registry entry %s already exists and cannot be safely replaced", registrationPath)
+	} else if !os.IsNotExist(err) {
+		return false, err
+	}
+	return false, nil
 }
 
 // newFromGitHub scaffolds a project from a GitHub template (degit-style: the
@@ -246,7 +339,13 @@ func githubTemplateToken() string {
 func filesCreated(dir string) []string {
 	candidates := []string{
 		registry.ManifestName,
+		"README.md",
+		"AGENTS.md",
 		"CLAUDE.md",
+		"GEMINI.md",
+		"documents/README.md",
+		"notes/README.md",
+		"references/README.md",
 		".gitignore",
 		".pre-commit-config.yaml",
 		"go.mod",
@@ -266,8 +365,14 @@ func filesCreated(dir string) []string {
 
 func templateDesc(name string) string {
 	switch name {
+	case "documents":
+		return "Documents, notes, and references. No build setup."
+	case "simple":
+		return "Lightweight workspace with a README and notes. No build setup."
+	case "blank":
+		return "Empty workspace (commandem.toml + local git metadata only)."
 	case "bare":
-		return "Minimal (commandem.toml + git init only)."
+		return "Minimal coding scaffold (manifest, agent instructions, .gitignore)."
 	case "go":
 		return "Go project (go.mod, go vet + go test checks)."
 	case "python":
@@ -288,8 +393,10 @@ func templateDesc(name string) string {
 // writeIfMissing writes content to path only if the file does not
 // already exist. Returns nil if the file already exists (idempotent).
 func writeIfMissing(path string, content []byte) error {
-	if _, err := os.Stat(path); err == nil {
+	if _, err := os.Lstat(path); err == nil {
 		return nil // already exists, don't clobber
+	} else if !os.IsNotExist(err) {
+		return err
 	}
 	return store.WriteAtomic(path, content, 0o644)
 }
@@ -311,6 +418,77 @@ func scaffoldCommon(dir, name, gitignore string) error {
 
 func scaffoldBare(dir, name string) error {
 	return scaffoldCommon(dir, name, gitignoreBase)
+}
+
+// scaffoldBlank deliberately omits README, agent instructions, and tooling.
+// working_dir resolves from the manifest location, keeping it portable and
+// avoiding a personal absolute path in a document workspace's tracked files.
+func scaffoldBlank(dir, name string) error {
+	var manifest strings.Builder
+	manifest.WriteString("# Local workspace. No checks or background process are configured.\n")
+	if err := toml.NewEncoder(&manifest).Encode(struct {
+		Name string `toml:"name"`
+	}{Name: name}); err != nil {
+		return fmt.Errorf("encode workspace manifest: %w", err)
+	}
+	return writeIfMissing(filepath.Join(dir, registry.ManifestName), []byte(manifest.String()))
+}
+
+func scaffoldDocuments(dir, name string) error {
+	return scaffoldWorkspace(dir, name, documentsReadme, []workspaceFolder{
+		{"documents", "Documents", "Keep drafts and finished documents here. Add the formats that suit your work, such as Markdown, text, PDF, or office documents."},
+		{"notes", "Notes", "Capture working notes, questions, and decisions. Link to related documents and references when useful."},
+		{"references", "References", "Keep source material and links here. Record a source, date, and any usage restrictions when known; do not invent citations."},
+	})
+}
+
+func scaffoldSimple(dir, name string) error {
+	return scaffoldWorkspace(dir, name, simpleReadme, []workspaceFolder{
+		{"notes", "Notes", "Capture working notes, questions, and decisions. Add other files or folders only when your work needs them."},
+	})
+}
+
+type workspaceFolder struct {
+	path, title, guidance string
+}
+
+func scaffoldWorkspace(dir, name, readme string, folders []workspaceFolder) error {
+	// --force may target a directory with user-owned links. Do not follow a
+	// scaffold folder outside that directory or replace an existing file.
+	for _, folder := range folders {
+		path := filepath.Join(dir, folder.path)
+		if info, err := os.Lstat(path); err == nil {
+			if !info.IsDir() {
+				return fmt.Errorf("preserve existing %s: workspace folders must be directories, not symlinks or files", folder.path)
+			}
+		} else if !os.IsNotExist(err) {
+			return err
+		}
+	}
+	if err := scaffoldBlank(dir, name); err != nil {
+		return err
+	}
+	for _, file := range []struct{ name, content string }{
+		{"README.md", readme},
+		{"AGENTS.md", workspaceAgentInstructions},
+		{"CLAUDE.md", "# Workspace instructions\n\nRead [AGENTS.md](AGENTS.md) for the shared instructions before changing this workspace.\n"},
+		{"GEMINI.md", "# Workspace instructions\n\nRead [AGENTS.md](AGENTS.md) for the shared instructions before changing this workspace.\n"},
+	} {
+		if err := writeIfMissing(filepath.Join(dir, file.name), []byte(file.content)); err != nil {
+			return err
+		}
+	}
+	for _, folder := range folders {
+		path := filepath.Join(dir, folder.path)
+		if err := os.MkdirAll(path, 0o755); err != nil {
+			return err
+		}
+		content := "# " + folder.title + "\n\n" + folder.guidance + "\n"
+		if err := writeIfMissing(filepath.Join(path, "README.md"), []byte(content)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func scaffoldGo(dir, name string) error {
@@ -411,6 +589,45 @@ let package = Package(
 }
 
 // ----- template content ------------------------------------------------
+
+const documentsReadme = `# Documents workspace
+
+A local space for writing, reviewing, and organizing documents.
+
+- documents/: drafts and finished documents in the formats you choose.
+- notes/: working notes, questions, and decisions.
+- references/: source material, citations, and useful links.
+
+Open Files to add or edit content, or use Chat when you want an agent's help.
+No build setup, dependency installation, or automated agent task is required.
+`
+
+const simpleReadme = `# Simple workspace
+
+A lightweight local space for notes, planning, and other small tasks.
+
+Use notes/ for working material. Add your own files or folders as needed.
+Open Files to begin directly, or use Chat when you want an agent's help.
+No build setup, dependency installation, or automated agent task is required.
+`
+
+const workspaceAgentInstructions = `# Workspace instructions
+
+This workspace is for documents, notes, and other lightweight tasks.
+
+- Follow the user's requested format and scope. Ask before making changes
+  that materially expand the task.
+- Preserve existing files and meaning. Never overwrite the user's drafts
+  or source material without their explicit direction.
+- Distinguish supported facts, inferences, and unknowns. Keep source links
+  when provided, and never fabricate citations or verification.
+- Keep sensitive information and credentials private. Do not publish, sync,
+  upload, or create remote repositories without the user's explicit request.
+- No programming language, package manager, build system, or check command
+  is assumed. Add tooling only when the user requests work that needs it.
+- Review changed content for accuracy and requested formatting before
+  reporting it complete. State any verification that was not possible.
+`
 
 func manifestForNew(name, dir string) string {
 	return fmt.Sprintf(`# commandem project manifest - see SPEC.md for the full contract.
