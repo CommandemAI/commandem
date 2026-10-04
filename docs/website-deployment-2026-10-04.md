@@ -31,6 +31,31 @@ downloads or contacts are introduced. Human handbook acceptance remains 637.
 
 ## Publication evidence
 
-Pending production upload and live verification. Record the deployed source,
-deployment ID, actual route/header/browser/registry results and remaining
-external limitations here; local fixtures are not production health evidence.
+Initial production deployment: `3530821a-bca1-430c-af92-54039e5e862e`,
+source `8762abbde21e35099fea58ad38fac795bf80d825`. All 76 served static
+assets (39 HTML pages) match the reviewed build byte-for-byte. Six clean-URL
+redirects take one 308 hop; an unknown route returns the actual custom 404.
+Static CSP, HSTS, frame, MIME and referrer headers pass. RSS and sitemap match.
+Eight real live desktop/mobile renders pass the functional assertions; reference
+search has 514 rows, 34 account matches, working no-match and clear controls.
+
+The strict production browser gate failed: browser HTML receives an injected
+Cloudflare Insights script even though project metadata has no analytics field
+and ordinary HTTP responses lack the injection. Reproduced with HTML Accept,
+compression and a Chrome user agent; CSP correctly blocks it. The earlier
+project-only analytics inference was incomplete. Existing deployment credentials
+cannot read RUM configuration (403), so removal needs the owner's hosting
+dashboard or appropriately scoped credentials. Do not widen CSP or count this
+as a clean browser diagnostic gate.
+
+Registry GET/HEAD fail with 502, while direct upstream HTTP returns valid JSON.
+The deployment-host response preserves the proxy's JSON unavailable state;
+custom-domain responses can instead return an HTML/plain Cloudflare 502 page.
+POST 405 and an unlisted path 404 pass. Bundled entries remain available and
+remote refresh is explicitly incomplete, not a successful empty catalog.
+
+A preview-only routing hypothesis test added `global_fetch_strictly_public`
+without changing production: deployment `79103151`. All three endpoints still
+returned 502. This did not support the routing hypothesis. Revert the preview
+flag; instrument only finite public failure codes to identify the actual stage
+without leaking exception text, credentials or upstream bodies.

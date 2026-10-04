@@ -59,6 +59,14 @@ function fixture(fetch, clipboard, protocol = 'https:') {
     const unavailable = await onRequest(context('GET', ['v1', 'recipes']));
     assert.equal(unavailable.status, 502);
     assert.equal(unavailable.headers.get('cache-control'), 'no-store');
+    assert.equal(unavailable.headers.get('x-commandem-registry-failure'), 'fetch_failed');
+    assert.deepEqual(await unavailable.json(), {error: 'Community registry unavailable', reason: 'fetch_failed'});
+    global.fetch = async () => ({ok:false, status:503});
+    assert.equal((await onRequest(context('GET', ['v1', 'recipes']))).headers.get('x-commandem-registry-failure'), 'upstream_http_503');
+    global.fetch = async () => ({ok:true, status:200, json:async()=>{throw Error('private upstream body');}});
+    assert.equal((await onRequest(context('GET', ['v1', 'recipes']))).headers.get('x-commandem-registry-failure'), 'json_failed');
+    global.fetch = async () => {throw new DOMException('private diagnostic', 'TimeoutError');};
+    assert.equal((await onRequest(context('GET', ['v1', 'recipes']))).headers.get('x-commandem-registry-failure'), 'deadline');
   } finally {global.fetch = originalFetch;}
   console.log('site control tests passed: clipboard failure controls; registry deadline/config/schema/offline; read-only proxy allowlist/failure');
 })().catch(error => {console.error(error); process.exitCode = 1;});

@@ -12,14 +12,18 @@ export async function onRequest(context) {
   if (!["v1/recipes", "v1/plugins", "v1/skills"].includes(path))
     return new Response("Not found", {status: 404});
   const target = "https://registry.commandem.app/" + path;
+  let stage = "request_setup";
   try {
+  const signal = AbortSignal.timeout(5000);
+  stage = "fetch";
   const upstream = await fetch(target, {
     method: request.method,
     redirect: "error",
-    signal: AbortSignal.timeout(5000),
+    signal,
     headers: { accept: "application/json" },
   });
-  if (!upstream.ok) throw new Error("Registry unavailable");
+  if (!upstream.ok) return unavailable("upstream_http_" + upstream.status);
+  stage = "json";
   const body = request.method === "HEAD" ? null : JSON.stringify(await upstream.json());
   return new Response(body, {
     status: upstream.status,
@@ -28,9 +32,17 @@ export async function onRequest(context) {
       "cache-control": "public, max-age=300",
     },
   });
-  } catch (_) {
-    return Response.json({error: "Community registry unavailable"}, {
-      status: 502, headers: {"cache-control": "no-store"},
-    });
+  } catch (error) {
+    // Publish only a finite cause code. Never expose exception text, credential
+    // values, upstream bodies or request headers in the public response.
+    const timedOut = ["TimeoutError", "AbortError"].includes(error?.name);
+    return unavailable(timedOut ? "deadline" : stage + "_failed");
   }
+}
+
+function unavailable(reason) {
+  return Response.json({error: "Community registry unavailable", reason}, {
+    status: 502,
+    headers: {"cache-control": "no-store", "x-commandem-registry-failure": reason},
+  });
 }
