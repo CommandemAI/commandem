@@ -12,6 +12,9 @@ CONTENT_PAGES = (
     "guide-collaboration", "guide-handoff", "releases", "release-notes", "capabilities",
     "troubleshooting", "support", "contribute", "research", "research-codex-pilot",
     "research-scoring-audit", "journal",
+    "reference", "reference-workspaces", "reference-project", "reference-planning",
+    "reference-context", "reference-profiles", "reference-collaboration", "reference-navigation",
+    "reference-settings", "reference-preferences", "reference-cli",
 )
 ORIGIN = "https://commandem.app"
 

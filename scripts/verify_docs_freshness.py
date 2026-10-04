@@ -14,9 +14,10 @@ import re
 import subprocess
 import sys
 from site_content import CONTENT_PAGES
+from reference_inventory import SOURCES
 
 ROOT = Path(__file__).resolve().parent.parent
-CONTRACTS = (
+CONTRACTS = tuple(dict.fromkeys((
     "Makefile",
     "menubar/build.sh",
     "cmd/commandem/account.go",
@@ -37,10 +38,12 @@ CONTRACTS = (
     "menubar/Sources/CommandemMenuBar/AgentModelPreferences.swift",
     "menubar/Sources/CommandemMenuBar/NotificationPreferences.swift",
     "menubar/Sources/CommandemMenuBar/NotificationCenterView.swift",
-)
+) + SOURCES + ("cmd/commandem/man.go",)))
 ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
 REVIEW_FILES = ("gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
-                "gallery/site.css", "gallery/site.js") + tuple(
+                "gallery/site.css", "gallery/site.js", "gallery/reference.js",
+                "gallery/reference-coverage.json", "gallery/reference-cli.json",
+                "scripts/reference_inventory.py", "scripts/verify_reference.py") + tuple(
     "gallery/" + slug + ".html" for slug in CONTENT_PAGES + ARTICLE_PAGES
 ) + CONTRACTS
 MAX_AGE_DAYS = 30
