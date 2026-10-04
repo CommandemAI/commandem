@@ -33,8 +33,8 @@ func TestSiteLaunchBrowser(t *testing.T) {
 		t.Fatal(err)
 	}
 	files, err := filepath.Glob(filepath.Join(dist, "*.html"))
-	if err != nil || len(files) != 28 {
-		t.Fatalf("expected explicit 28-page build: %d, %v", len(files), err)
+	if err != nil || len(files) != 39 {
+		t.Fatalf("expected explicit 39-page build: %d, %v", len(files), err)
 	}
 	static := http.FileServer(http.Dir(dist))
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -80,7 +80,7 @@ func TestSiteLaunchBrowser(t *testing.T) {
 	for _, file := range files {
 		page := filepath.Base(file)
 		widths := []int{320}
-		if strings.HasPrefix(page, "guide-") || page == "capabilities.html" || page == "journal.html" || page == "research.html" || page == "releases.html" {
+		if strings.HasPrefix(page, "guide-") || strings.HasPrefix(page, "reference") || page == "capabilities.html" || page == "journal.html" || page == "research.html" || page == "releases.html" {
 			widths = append(widths, 1280)
 		}
 		for _, width := range widths {
@@ -97,7 +97,7 @@ func TestSiteLaunchBrowser(t *testing.T) {
 			})
 		}
 	}
-	for _, page := range []string{"capabilities", "storefront", "docs", "index"} {
+	for _, page := range []string{"capabilities", "storefront", "docs", "index", "reference", "reference-settings", "reference-preferences"} {
 		t.Run("light-"+page, func(t *testing.T) {
 			result, err := webverify.Verify(context.Background(), server.URL+"/"+page+".html?palette=light", webverify.Options{
 				EvidenceDir: evidence, EvidencePrefix: "launch-light-" + page, Width: 390, Height: 1100, Settle: time.Second,
@@ -130,7 +130,7 @@ window.addEventListener('load', () => setTimeout(() => {
   if (document.documentElement.scrollWidth > innerWidth + 1) fail('horizontal overflow');
   if (new URLSearchParams(location.search).get('palette') === 'light' && getComputedStyle(document.body).backgroundColor !== 'rgb(247, 248, 250)') fail('light palette not delivered');
   if (!document.querySelector('meta[name="description"]') || !document.querySelector('link[rel="canonical"]')) fail('missing SEO metadata');
-  for (const page of ['docs','releases','capabilities','research','journal','storefront']) {
+  for (const page of ['docs','reference','releases','capabilities','research','journal','storefront']) {
     const link = document.querySelector('.site-nav a[href="./'+page+'.html"]');
     if (!link || !link.getClientRects().length) { fail('navigation hidden: '+page); continue; }
     const box = link.getBoundingClientRect();
@@ -150,5 +150,24 @@ window.addEventListener('load', () => setTimeout(() => {
     }
   }
   if (location.pathname.endsWith('/releases.html') && document.querySelector('a[download]')) fail('unapproved download');
+  if (location.pathname.endsWith('/reference.html')) {
+    const query = document.getElementById('reference-query');
+    const kind = document.getElementById('reference-kind');
+    const clear = document.getElementById('reference-clear');
+    const rows = Array.from(document.querySelectorAll('[data-reference-row]'));
+    const visible = () => rows.filter(row => !row.hidden);
+    if (query.disabled || rows.length !== 514) fail('search not initialized or coverage changed without browser review');
+    query.value = 'account'; query.dispatchEvent(new Event('input'));
+    if (!visible().length || visible().length === rows.length || visible().some(row => !row.textContent.toLowerCase().includes('account'))) fail('account search does not filter');
+    kind.value = 'cli'; kind.dispatchEvent(new Event('change'));
+    if (!visible().length || visible().some(row => row.dataset.kind !== 'cli')) fail('type filter');
+    query.value = 'unfindable-reference-negative-control'; query.dispatchEvent(new Event('input'));
+    if (visible().length || document.getElementById('reference-empty').hidden) fail('empty search not reported');
+    clear.click();
+    if (visible().length !== rows.length || query.value || kind.value || document.activeElement !== query) fail('clear does not restore search');
+    const group = document.querySelector('[data-reference-group]'); group.open = true;
+    if (!group.querySelector('a').getClientRects().length) fail('browse group cannot expand');
+    group.open = false;
+  }
 },300));
 </script>`

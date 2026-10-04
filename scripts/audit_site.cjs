@@ -37,7 +37,7 @@ const execFile = promisify(require('node:child_process').execFile);
   let failed = false;
   try {
     const files = fs.readdirSync(root).filter(x=>x.endsWith('.html') && x !== '404.html').sort();
-    let jobs = process.argv[3] === '--light-only' ? ['guide-first-project','capabilities','docs','gallery','storefront','index'].map(slug=>({file:slug+'.html',light:true})) : files.map(file=>({file,light:false}));
+    let jobs = process.argv[3] === '--light-only' ? ['guide-first-project','capabilities','docs','gallery','storefront','index','reference','reference-settings','reference-preferences'].map(slug=>({file:slug+'.html',light:true})) : files.map(file=>({file,light:false}));
     if ((process.argv[3] || '').startsWith('--page=')) {
       const selected = process.argv[3].slice(7) + '.html';
       if(!files.includes(selected)) throw new Error('Page is not in the built publication set');

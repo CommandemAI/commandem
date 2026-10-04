@@ -70,6 +70,39 @@
     <loc>https://commandem.app/journal</loc>
   </url>
   <url>
+    <loc>https://commandem.app/reference</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-workspaces</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-project</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-planning</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-context</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-profiles</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-collaboration</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-navigation</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-settings</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-preferences</loc>
+  </url>
+  <url>
+    <loc>https://commandem.app/reference-cli</loc>
+  </url>
+  <url>
     <loc>https://commandem.app/journal-verification</loc>
   </url>
   <url>

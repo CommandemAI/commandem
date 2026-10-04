@@ -1,0 +1,2738 @@
+{
+  "schema": 1,
+  "reviewed": "2026-10-04",
+  "source": "75c8ed66",
+  "surfaces": {
+    "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reject a gamed verify pass (verify-guard)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-129"
+    },
+    "control:BackupExportSettings:Button:Back up everything…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Back up everything…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
+      },
+      "target": "reference-preferences.html#item-158"
+    },
+    "control:BackupExportSettings:Button:Export…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Export…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
+      },
+      "target": "reference-preferences.html#item-159"
+    },
+    "control:BackupExportSettings:Button:Import…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Import…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
+      },
+      "target": "reference-preferences.html#item-160"
+    },
+    "control:BackupExportSettings:Picker:Workspace": {
+      "evidence": {
+        "kind": "control",
+        "key": "Workspace",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/BackupExportSettings.swift"
+      },
+      "target": "reference-preferences.html#item-161"
+    },
+    "control:CapBrokerSettings:SecureField:Current passphrase": {
+      "evidence": {
+        "kind": "control",
+        "key": "Current passphrase",
+        "type": "SecureField",
+        "source": "menubar/Sources/CommandemMenuBar/CapBrokerSettings.swift"
+      },
+      "target": "reference-preferences.html#item-188"
+    },
+    "control:DirectivesSettingsPane:Button:Apply": {
+      "evidence": {
+        "kind": "control",
+        "key": "Apply",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-203"
+    },
+    "control:DirectivesSettingsPane:Button:Cancel": {
+      "evidence": {
+        "kind": "control",
+        "key": "Cancel",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-204"
+    },
+    "control:DirectivesSettingsPane:Button:Done": {
+      "evidence": {
+        "kind": "control",
+        "key": "Done",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-205"
+    },
+    "control:DirectivesSettingsPane:Button:Propagate to all projects…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Propagate to all projects…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-206"
+    },
+    "control:DirectivesSettingsPane:Button:Write to every project's CLAUDE.md": {
+      "evidence": {
+        "kind": "control",
+        "key": "Write to every project's CLAUDE.md",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-207"
+    },
+    "control:DirectivesSettingsPane:Picker:Tests": {
+      "evidence": {
+        "kind": "control",
+        "key": "Tests",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-208"
+    },
+    "control:DirectivesSettingsPane:TextField:optional — blank = use your real name": {
+      "evidence": {
+        "kind": "control",
+        "key": "optional — blank = use your real name",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-209"
+    },
+    "control:DirectivesSettingsPane:Toggle:Hide commit email (use a GitHub noreply address)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Hide commit email (use a GitHub noreply address)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/DirectivesSettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-210"
+    },
+    "control:LimitSettings:Button:Save for All Projects": {
+      "evidence": {
+        "kind": "control",
+        "key": "Save for All Projects",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-138"
+    },
+    "control:LimitSettings:Picker:After the fallback chain": {
+      "evidence": {
+        "kind": "control",
+        "key": "After the fallback chain",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-139"
+    },
+    "control:LimitSettings:Picker:When provider quota is exhausted": {
+      "evidence": {
+        "kind": "control",
+        "key": "When provider quota is exhausted",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-140"
+    },
+    "control:LimitSettings:TextField:Fallback chain (one account:, model:, or agent: link per line)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Fallback chain (one account:, model:, or agent: link per line)",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-141"
+    },
+    "control:LimitSettings:TextField:Maximum wait": {
+      "evidence": {
+        "kind": "control",
+        "key": "Maximum wait",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-142"
+    },
+    "control:LimitSettings:TextField:Window overrides (one five_hour=wait entry per line)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Window overrides (one five_hour=wait entry per line)",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-143"
+    },
+    "control:LimitSettings:Toggle:Notify when a limit rule activates": {
+      "evidence": {
+        "kind": "control",
+        "key": "Notify when a limit rule activates",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/LimitSettings.swift"
+      },
+      "target": "reference-preferences.html#item-144"
+    },
+    "control:MicSettings:Picker:Input device": {
+      "evidence": {
+        "kind": "control",
+        "key": "Input device",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/MicSettings.swift"
+      },
+      "target": "reference-preferences.html#item-145"
+    },
+    "control:MicSettings:Toggle:Listen for spoken command confirmation": {
+      "evidence": {
+        "kind": "control",
+        "key": "Listen for spoken command confirmation",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/MicSettings.swift"
+      },
+      "target": "reference-preferences.html#item-146"
+    },
+    "control:NotificationPreferences:Button:Open macOS Notification Settings…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Open macOS Notification Settings…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/NotificationPreferences.swift"
+      },
+      "target": "reference-preferences.html#item-165"
+    },
+    "control:PairingSettings:Button:Pair a device…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Pair a device…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PairingSettings.swift"
+      },
+      "target": "reference-preferences.html#item-162"
+    },
+    "control:PairingSettings:Button:Refresh": {
+      "evidence": {
+        "kind": "control",
+        "key": "Refresh",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PairingSettings.swift"
+      },
+      "target": "reference-preferences.html#item-163"
+    },
+    "control:PairingSettings:TextField:Device name": {
+      "evidence": {
+        "kind": "control",
+        "key": "Device name",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/PairingSettings.swift"
+      },
+      "target": "reference-preferences.html#item-164"
+    },
+    "control:PolicySettingsPane:Button:Add (deny)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Add (deny)",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-189"
+    },
+    "control:PolicySettingsPane:Button:Allow all in this group": {
+      "evidence": {
+        "kind": "control",
+        "key": "Allow all in this group",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-190"
+    },
+    "control:PolicySettingsPane:Button:Allow it": {
+      "evidence": {
+        "kind": "control",
+        "key": "Allow it",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-191"
+    },
+    "control:PolicySettingsPane:Button:Ask for all": {
+      "evidence": {
+        "kind": "control",
+        "key": "Ask for all",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-192"
+    },
+    "control:PolicySettingsPane:Button:Ask-first": {
+      "evidence": {
+        "kind": "control",
+        "key": "Ask-first",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-193"
+    },
+    "control:PolicySettingsPane:Button:Cancel": {
+      "evidence": {
+        "kind": "control",
+        "key": "Cancel",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-194"
+    },
+    "control:PolicySettingsPane:Button:Deny all (default)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Deny all (default)",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-195"
+    },
+    "control:PolicySettingsPane:Button:Disable all guardrails": {
+      "evidence": {
+        "kind": "control",
+        "key": "Disable all guardrails",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-196"
+    },
+    "control:PolicySettingsPane:Button:Done": {
+      "evidence": {
+        "kind": "control",
+        "key": "Done",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-197"
+    },
+    "control:PolicySettingsPane:Button:Reset to safe defaults": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reset to safe defaults",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-198"
+    },
+    "control:PolicySettingsPane:Button:Restore floor": {
+      "evidence": {
+        "kind": "control",
+        "key": "Restore floor",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-199"
+    },
+    "control:PolicySettingsPane:Button:Restore full floor": {
+      "evidence": {
+        "kind": "control",
+        "key": "Restore full floor",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-200"
+    },
+    "control:PolicySettingsPane:Picker:Scope": {
+      "evidence": {
+        "kind": "control",
+        "key": "Scope",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-201"
+    },
+    "control:PolicySettingsPane:TextField:Add a custom command, e.g.  docker push": {
+      "evidence": {
+        "kind": "control",
+        "key": "Add a custom command, e.g.  docker push",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/PolicySettingsPane.swift"
+      },
+      "target": "reference-preferences.html#item-202"
+    },
+    "control:ProviderProfileSettings:Button:Cancel": {
+      "evidence": {
+        "kind": "control",
+        "key": "Cancel",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-166"
+    },
+    "control:ProviderProfileSettings:Button:Discover models": {
+      "evidence": {
+        "kind": "control",
+        "key": "Discover models",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-167"
+    },
+    "control:ProviderProfileSettings:Button:New profile": {
+      "evidence": {
+        "kind": "control",
+        "key": "New profile",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-168"
+    },
+    "control:ProviderProfileSettings:Button:Remove": {
+      "evidence": {
+        "kind": "control",
+        "key": "Remove",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-169"
+    },
+    "control:ProviderProfileSettings:Button:Remove profile": {
+      "evidence": {
+        "kind": "control",
+        "key": "Remove profile",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-170"
+    },
+    "control:ProviderProfileSettings:Button:Test connection": {
+      "evidence": {
+        "kind": "control",
+        "key": "Test connection",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-171"
+    },
+    "control:ProviderProfileSettings:Picker:Credential": {
+      "evidence": {
+        "kind": "control",
+        "key": "Credential",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-172"
+    },
+    "control:ProviderProfileSettings:Picker:Default model": {
+      "evidence": {
+        "kind": "control",
+        "key": "Default model",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-173"
+    },
+    "control:ProviderProfileSettings:Picker:Protocol": {
+      "evidence": {
+        "kind": "control",
+        "key": "Protocol",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-174"
+    },
+    "control:ProviderProfileSettings:TextField:https://api.example.com/v1": {
+      "evidence": {
+        "kind": "control",
+        "key": "https://api.example.com/v1",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-175"
+    },
+    "control:ProviderProfileSettings:TextField:model-id": {
+      "evidence": {
+        "kind": "control",
+        "key": "model-id",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-176"
+    },
+    "control:ProviderProfileSettings:TextField:team-openai": {
+      "evidence": {
+        "kind": "control",
+        "key": "team-openai",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-177"
+    },
+    "control:ProviderProfileSettings:Toggle:Advertise Commandem tools": {
+      "evidence": {
+        "kind": "control",
+        "key": "Advertise Commandem tools",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-178"
+    },
+    "control:ProviderProfileSettings:Toggle:Streaming responses": {
+      "evidence": {
+        "kind": "control",
+        "key": "Streaming responses",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-179"
+    },
+    "control:RolesSettings:Button:Apply": {
+      "evidence": {
+        "kind": "control",
+        "key": "Apply",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-181"
+    },
+    "control:RolesSettings:Picker:Agent": {
+      "evidence": {
+        "kind": "control",
+        "key": "Agent",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-182"
+    },
+    "control:RolesSettings:Picker:Effort": {
+      "evidence": {
+        "kind": "control",
+        "key": "Effort",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-183"
+    },
+    "control:RolesSettings:Picker:Model": {
+      "evidence": {
+        "kind": "control",
+        "key": "Model",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-184"
+    },
+    "control:RolesSettings:Picker:Super agent floor": {
+      "evidence": {
+        "kind": "control",
+        "key": "Super agent floor",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-185"
+    },
+    "control:RolesSettings:TextField:0": {
+      "evidence": {
+        "kind": "control",
+        "key": "0",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-186"
+    },
+    "control:RolesSettings:Toggle:Super agent delegates edits": {
+      "evidence": {
+        "kind": "control",
+        "key": "Super agent delegates edits",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/RolesSettings.swift"
+      },
+      "target": "reference-preferences.html#item-187"
+    },
+    "control:SettingsWindow:Button:Add": {
+      "evidence": {
+        "kind": "control",
+        "key": "Add",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-1"
+    },
+    "control:SettingsWindow:Button:Cancel": {
+      "evidence": {
+        "kind": "control",
+        "key": "Cancel",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-2"
+    },
+    "control:SettingsWindow:Button:Configure shortcuts…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Configure shortcuts…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-3"
+    },
+    "control:SettingsWindow:Button:Configure…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Configure…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-4"
+    },
+    "control:SettingsWindow:Button:Done": {
+      "evidence": {
+        "kind": "control",
+        "key": "Done",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-5"
+    },
+    "control:SettingsWindow:Button:Edit policy…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Edit policy…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-6"
+    },
+    "control:SettingsWindow:Button:Loadout presets…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Loadout presets…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-7"
+    },
+    "control:SettingsWindow:Button:Manage Loadouts…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Manage Loadouts…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-8"
+    },
+    "control:SettingsWindow:Button:Manage Profiles…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Manage Profiles…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-9"
+    },
+    "control:SettingsWindow:Button:Open Settings File…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Open Settings File…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-10"
+    },
+    "control:SettingsWindow:Button:Profile evidence…": {
+      "evidence": {
+        "kind": "control",
+        "key": "Profile evidence…",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-11"
+    },
+    "control:SettingsWindow:Button:Reset": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reset",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-12"
+    },
+    "control:SettingsWindow:Button:Reset appearance & behavior to defaults": {
+      "evidence": {
+        "kind": "control",
+        "key": "Reset appearance & behavior to defaults",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-13"
+    },
+    "control:SettingsWindow:Button:Save": {
+      "evidence": {
+        "kind": "control",
+        "key": "Save",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-14"
+    },
+    "control:SettingsWindow:Button:Unhide": {
+      "evidence": {
+        "kind": "control",
+        "key": "Unhide",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-15"
+    },
+    "control:SettingsWindow:Button:Unpin": {
+      "evidence": {
+        "kind": "control",
+        "key": "Unpin",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-16"
+    },
+    "control:SettingsWindow:Picker:Accent": {
+      "evidence": {
+        "kind": "control",
+        "key": "Accent",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-17"
+    },
+    "control:SettingsWindow:Picker:Appearance": {
+      "evidence": {
+        "kind": "control",
+        "key": "Appearance",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-18"
+    },
+    "control:SettingsWindow:Picker:Background": {
+      "evidence": {
+        "kind": "control",
+        "key": "Background",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-19"
+    },
+    "control:SettingsWindow:Picker:Bubble color": {
+      "evidence": {
+        "kind": "control",
+        "key": "Bubble color",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-20"
+    },
+    "control:SettingsWindow:Picker:Control density": {
+      "evidence": {
+        "kind": "control",
+        "key": "Control density",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-21"
+    },
+    "control:SettingsWindow:Picker:Default privacy mode": {
+      "evidence": {
+        "kind": "control",
+        "key": "Default privacy mode",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-22"
+    },
+    "control:SettingsWindow:Picker:Default second pane": {
+      "evidence": {
+        "kind": "control",
+        "key": "Default second pane",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-23"
+    },
+    "control:SettingsWindow:Picker:Fallback model": {
+      "evidence": {
+        "kind": "control",
+        "key": "Fallback model",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-24"
+    },
+    "control:SettingsWindow:Picker:Font": {
+      "evidence": {
+        "kind": "control",
+        "key": "Font",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-25"
+    },
+    "control:SettingsWindow:Picker:Group projects by": {
+      "evidence": {
+        "kind": "control",
+        "key": "Group projects by",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-26"
+    },
+    "control:SettingsWindow:Picker:Guarded auto after restart": {
+      "evidence": {
+        "kind": "control",
+        "key": "Guarded auto after restart",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-27"
+    },
+    "control:SettingsWindow:Picker:Guarded auto behavior": {
+      "evidence": {
+        "kind": "control",
+        "key": "Guarded auto behavior",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-28"
+    },
+    "control:SettingsWindow:Picker:Menu bar icon": {
+      "evidence": {
+        "kind": "control",
+        "key": "Menu bar icon",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-29"
+    },
+    "control:SettingsWindow:Picker:On quit, busy chats": {
+      "evidence": {
+        "kind": "control",
+        "key": "On quit, busy chats",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-30"
+    },
+    "control:SettingsWindow:Picker:Open file links in": {
+      "evidence": {
+        "kind": "control",
+        "key": "Open file links in",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-31"
+    },
+    "control:SettingsWindow:Picker:Project sidebar": {
+      "evidence": {
+        "kind": "control",
+        "key": "Project sidebar",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-32"
+    },
+    "control:SettingsWindow:Picker:Sidebar double-click": {
+      "evidence": {
+        "kind": "control",
+        "key": "Sidebar double-click",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-33"
+    },
+    "control:SettingsWindow:Picker:Sidebar single-click": {
+      "evidence": {
+        "kind": "control",
+        "key": "Sidebar single-click",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-34"
+    },
+    "control:SettingsWindow:Picker:Sort projects by": {
+      "evidence": {
+        "kind": "control",
+        "key": "Sort projects by",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-35"
+    },
+    "control:SettingsWindow:Picker:Status colors": {
+      "evidence": {
+        "kind": "control",
+        "key": "Status colors",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-36"
+    },
+    "control:SettingsWindow:Picker:Tab icon size": {
+      "evidence": {
+        "kind": "control",
+        "key": "Tab icon size",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-37"
+    },
+    "control:SettingsWindow:Picker:Text animation": {
+      "evidence": {
+        "kind": "control",
+        "key": "Text animation",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-38"
+    },
+    "control:SettingsWindow:Picker:Text size": {
+      "evidence": {
+        "kind": "control",
+        "key": "Text size",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-39"
+    },
+    "control:SettingsWindow:Picker:Unsent messages after relaunch": {
+      "evidence": {
+        "kind": "control",
+        "key": "Unsent messages after relaunch",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-40"
+    },
+    "control:SettingsWindow:Picker:When a usage limit hits mid-chat": {
+      "evidence": {
+        "kind": "control",
+        "key": "When a usage limit hits mid-chat",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-41"
+    },
+    "control:SettingsWindow:TextField:Agent name": {
+      "evidence": {
+        "kind": "control",
+        "key": "Agent name",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-42"
+    },
+    "control:SettingsWindow:TextField:Name": {
+      "evidence": {
+        "kind": "control",
+        "key": "Name",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-43"
+    },
+    "control:SettingsWindow:TextField:Recipe registry URL": {
+      "evidence": {
+        "kind": "control",
+        "key": "Recipe registry URL",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-44"
+    },
+    "control:SettingsWindow:TextField:Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})": {
+      "evidence": {
+        "kind": "control",
+        "key": "Row template ({name} {branch} {ahead} {behind} {dirty} {stall} {action} {ago} {tags})",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-45"
+    },
+    "control:SettingsWindow:TextField:Search settings": {
+      "evidence": {
+        "kind": "control",
+        "key": "Search settings",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-46"
+    },
+    "control:SettingsWindow:TextField:commandem args, e.g. check {project}": {
+      "evidence": {
+        "kind": "control",
+        "key": "commandem args, e.g. check {project}",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-47"
+    },
+    "control:SettingsWindow:TextField:emoji": {
+      "evidence": {
+        "kind": "control",
+        "key": "emoji",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-48"
+    },
+    "control:SettingsWindow:Toggle:Allow elevated tools (with per-tool approval)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Allow elevated tools (with per-tool approval)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-49"
+    },
+    "control:SettingsWindow:Toggle:Arm hard-floor overrides (prompt for ssh, cloud CLIs, publishers, history rewrite)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Arm hard-floor overrides (prompt for ssh, cloud CLIs, publishers, history rewrite)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-50"
+    },
+    "control:SettingsWindow:Toggle:Auto-detach unattended runs started from the app": {
+      "evidence": {
+        "kind": "control",
+        "key": "Auto-detach unattended runs started from the app",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-51"
+    },
+    "control:SettingsWindow:Toggle:Condense steps into one line": {
+      "evidence": {
+        "kind": "control",
+        "key": "Condense steps into one line",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-52"
+    },
+    "control:SettingsWindow:Toggle:Fall back to another model when rate-limited": {
+      "evidence": {
+        "kind": "control",
+        "key": "Fall back to another model when rate-limited",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-53"
+    },
+    "control:SettingsWindow:Toggle:Full roadmap in the companion pane": {
+      "evidence": {
+        "kind": "control",
+        "key": "Full roadmap in the companion pane",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-54"
+    },
+    "control:SettingsWindow:Toggle:Icons-only detail tabs": {
+      "evidence": {
+        "kind": "control",
+        "key": "Icons-only detail tabs",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-55"
+    },
+    "control:SettingsWindow:Toggle:Launch at Login": {
+      "evidence": {
+        "kind": "control",
+        "key": "Launch at Login",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-56"
+    },
+    "control:SettingsWindow:Toggle:Open in dual-pane by default": {
+      "evidence": {
+        "kind": "control",
+        "key": "Open in dual-pane by default",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-57"
+    },
+    "control:SettingsWindow:Toggle:Quit when the window is closed": {
+      "evidence": {
+        "kind": "control",
+        "key": "Quit when the window is closed",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-58"
+    },
+    "control:SettingsWindow:Toggle:Render the transcript as a document (fast; visual pass still owed)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Render the transcript as a document (fast; visual pass still owed)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-59"
+    },
+    "control:SettingsWindow:Toggle:Show actions under each message": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show actions under each message",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-60"
+    },
+    "control:SettingsWindow:Toggle:Show chat suggestion chips": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show chat suggestion chips",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-61"
+    },
+    "control:SettingsWindow:Toggle:Show hidden + ignored files": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show hidden + ignored files",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-62"
+    },
+    "control:SettingsWindow:Toggle:Show roadmap companion pane": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show roadmap companion pane",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-63"
+    },
+    "control:SettingsWindow:Toggle:Show sender name": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show sender name",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-64"
+    },
+    "control:SettingsWindow:Toggle:Show thinking": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show thinking",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-65"
+    },
+    "control:SettingsWindow:Toggle:Show timestamps": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show timestamps",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-66"
+    },
+    "control:SettingsWindow:Toggle:Show workbenches and research fixtures": {
+      "evidence": {
+        "kind": "control",
+        "key": "Show workbenches and research fixtures",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-67"
+    },
+    "control:SettingsWindow:Toggle:Simple layout (single pane, no split)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Simple layout (single pane, no split)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-68"
+    },
+    "control:SettingsWindow:Toggle:Smart replies (on-device, per turn)": {
+      "evidence": {
+        "kind": "control",
+        "key": "Smart replies (on-device, per turn)",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-69"
+    },
+    "control:SettingsWindow:Toggle:Split panes vertically": {
+      "evidence": {
+        "kind": "control",
+        "key": "Split panes vertically",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-70"
+    },
+    "control:SettingsWindow:Toggle:Suggest a cheaper model for simple tasks": {
+      "evidence": {
+        "kind": "control",
+        "key": "Suggest a cheaper model for simple tasks",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-71"
+    },
+    "control:SpeechPlaybackSettings:Button:End": {
+      "evidence": {
+        "kind": "control",
+        "key": "End",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-149"
+    },
+    "control:SpeechPlaybackSettings:Button:Listen now": {
+      "evidence": {
+        "kind": "control",
+        "key": "Listen now",
+        "type": "Button",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-150"
+    },
+    "control:SpeechPlaybackSettings:Picker:Voice": {
+      "evidence": {
+        "kind": "control",
+        "key": "Voice",
+        "type": "Picker",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-151"
+    },
+    "control:SpeechPlaybackSettings:TextField:Preview text": {
+      "evidence": {
+        "kind": "control",
+        "key": "Preview text",
+        "type": "TextField",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-152"
+    },
+    "control:SpeechPlaybackSettings:Toggle:Automatically read completed responses": {
+      "evidence": {
+        "kind": "control",
+        "key": "Automatically read completed responses",
+        "type": "Toggle",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-153"
+    },
+    "palette:Activity chart": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Activity chart",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-activity-chart"
+    },
+    "palette:Activity log": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Activity log",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-activity-log"
+    },
+    "palette:Add project…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Add project…",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-add-project"
+    },
+    "palette:Agent runs": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Agent runs",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-agent-runs"
+    },
+    "palette:All Settings": {
+      "evidence": {
+        "kind": "palette",
+        "key": "All Settings",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-all-settings"
+    },
+    "palette:Announce to active chats": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Announce to active chats",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-announce-to-active-chats"
+    },
+    "palette:Broadcast (run/queue/goal across projects)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Broadcast (run/queue/goal across projects)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-broadcast-run-queue-goal-across-projects"
+    },
+    "palette:Configure Loadouts": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Configure Loadouts",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-configure-loadouts"
+    },
+    "palette:Configure Profiles": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Configure Profiles",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-configure-profiles"
+    },
+    "palette:Configure Security": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Configure Security",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-configure-security"
+    },
+    "palette:Git across projects": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Git across projects",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-git-across-projects"
+    },
+    "palette:Guide (help / concepts)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Guide (help / concepts)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-guide-help-concepts"
+    },
+    "palette:Keyboard shortcuts": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Keyboard shortcuts",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-keyboard-shortcuts"
+    },
+    "palette:New project (guided)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "New project (guided)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-new-project-guided"
+    },
+    "palette:Notifications (everything that needs you)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Notifications (everything that needs you)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-notifications-everything-that-needs-you"
+    },
+    "palette:Overview": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Overview",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-overview"
+    },
+    "palette:Peer review workspace": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Peer review workspace",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-peer-review-workspace"
+    },
+    "palette:Plan": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Plan",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-plan"
+    },
+    "palette:Provider usage": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Provider usage",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-provider-usage"
+    },
+    "palette:Review & merge agent branches": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Review & merge agent branches",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-review-merge-agent-branches"
+    },
+    "palette:Review inbox": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Review inbox",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-review-inbox"
+    },
+    "palette:Run receipts": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Run receipts",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-run-receipts"
+    },
+    "palette:Runner control": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Runner control",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-runner-control"
+    },
+    "palette:Save current view…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Save current view…",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-save-current-view"
+    },
+    "palette:Saved Views…": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Saved Views…",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-saved-views"
+    },
+    "palette:Standing directives (brief)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Standing directives (brief)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-standing-directives-brief"
+    },
+    "palette:Toggle current / condensed sidebar": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Toggle current / condensed sidebar",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-toggle-current-condensed-sidebar"
+    },
+    "palette:Toggle second pane": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Toggle second pane",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-toggle-second-pane"
+    },
+    "palette:Tool approvals": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Tool approvals",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-tool-approvals"
+    },
+    "palette:Week (weekly review)": {
+      "evidence": {
+        "kind": "palette",
+        "key": "Week (weekly review)",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-navigation.html#palette-week-weekly-review"
+    },
+    "preference:AutoContinueSettings:cadence": {
+      "evidence": {
+        "kind": "preference",
+        "key": "cadence",
+        "storage": "AutoContinuePrefs.progressCadenceKey",
+        "initializer": "30",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-130"
+    },
+    "preference:AutoContinueSettings:effort": {
+      "evidence": {
+        "kind": "preference",
+        "key": "effort",
+        "storage": "AutoContinuePrefs.effortKey",
+        "initializer": "\"default\"",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-131"
+    },
+    "preference:AutoContinueSettings:maxBudget": {
+      "evidence": {
+        "kind": "preference",
+        "key": "maxBudget",
+        "storage": "AutoContinuePrefs.maxBudgetKey",
+        "initializer": "10.0",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-132"
+    },
+    "preference:AutoContinueSettings:maxTurns": {
+      "evidence": {
+        "kind": "preference",
+        "key": "maxTurns",
+        "storage": "AutoContinuePrefs.maxTurnsKey",
+        "initializer": "25",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-133"
+    },
+    "preference:AutoContinueSettings:model": {
+      "evidence": {
+        "kind": "preference",
+        "key": "model",
+        "storage": "AutoContinuePrefs.modelKey",
+        "initializer": "\"default\"",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-134"
+    },
+    "preference:AutoContinueSettings:progressDetail": {
+      "evidence": {
+        "kind": "preference",
+        "key": "progressDetail",
+        "storage": "AutoContinuePrefs.progressDetailKey",
+        "initializer": "\"status\"",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-135"
+    },
+    "preference:AutoContinueSettings:progressModel": {
+      "evidence": {
+        "kind": "preference",
+        "key": "progressModel",
+        "storage": "AutoContinuePrefs.progressModelKey",
+        "initializer": "\"cheap\"",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-136"
+    },
+    "preference:AutoContinueSettings:verifyGuard": {
+      "evidence": {
+        "kind": "preference",
+        "key": "verifyGuard",
+        "storage": "AutoContinuePrefs.verifyGuardKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/AutoContinueSettings.swift"
+      },
+      "target": "reference-preferences.html#item-137"
+    },
+    "preference:MicSettings:handsFreeConfirmation": {
+      "evidence": {
+        "kind": "preference",
+        "key": "handsFreeConfirmation",
+        "storage": "VoiceCommandPrefs.handsFreeConfirmationKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/MicSettings.swift"
+      },
+      "target": "reference-preferences.html#item-147"
+    },
+    "preference:MicSettings:micUID": {
+      "evidence": {
+        "kind": "preference",
+        "key": "micUID",
+        "storage": "micDeviceUIDKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/MicSettings.swift"
+      },
+      "target": "reference-preferences.html#item-148"
+    },
+    "preference:ProviderProfileSettings:preferencesRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "preferencesRaw",
+        "storage": "AgentModelPreferences.key",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/ProviderProfileSettings.swift"
+      },
+      "target": "reference-preferences.html#item-180"
+    },
+    "preference:SettingsWindow:accentName": {
+      "evidence": {
+        "kind": "preference",
+        "key": "accentName",
+        "storage": "ThemePrefs.accentKey",
+        "initializer": "\"system\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-72"
+    },
+    "preference:SettingsWindow:agentModelCatalog": {
+      "evidence": {
+        "kind": "preference",
+        "key": "agentModelCatalog",
+        "storage": "AgentModelPreferences.key",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-73"
+    },
+    "preference:SettingsWindow:agentName": {
+      "evidence": {
+        "kind": "preference",
+        "key": "agentName",
+        "storage": "AgentIdentityPrefs.key",
+        "initializer": "AgentIdentityPrefs.defaultName",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-74"
+    },
+    "preference:SettingsWindow:allowElevated": {
+      "evidence": {
+        "kind": "preference",
+        "key": "allowElevated",
+        "storage": "\"commandem.chatAllowElevated\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-75"
+    },
+    "preference:SettingsWindow:allowOverride": {
+      "evidence": {
+        "kind": "preference",
+        "key": "allowOverride",
+        "storage": "\"commandem.chatAllowOverride\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-76"
+    },
+    "preference:SettingsWindow:appearanceMode": {
+      "evidence": {
+        "kind": "preference",
+        "key": "appearanceMode",
+        "storage": "ThemePrefs.modeKey",
+        "initializer": "\"system\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-77"
+    },
+    "preference:SettingsWindow:bubbleColor": {
+      "evidence": {
+        "kind": "preference",
+        "key": "bubbleColor",
+        "storage": "ChatAppearancePrefs.colorKey",
+        "initializer": "\"Blue\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-78"
+    },
+    "preference:SettingsWindow:bubbleRadius": {
+      "evidence": {
+        "kind": "preference",
+        "key": "bubbleRadius",
+        "storage": "ChatAppearancePrefs.bubbleRadiusKey",
+        "initializer": "14.0",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-79"
+    },
+    "preference:SettingsWindow:chatAnimationSpeed": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatAnimationSpeed",
+        "storage": "ChatAppearancePrefs.speedKey",
+        "initializer": "\"Normal\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-80"
+    },
+    "preference:SettingsWindow:chatAutonomy": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatAutonomy",
+        "storage": "\"commandem.chatAutonomy\"",
+        "initializer": "\"standard\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-81"
+    },
+    "preference:SettingsWindow:chatBackground": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatBackground",
+        "storage": "ChatBackgroundCatalog.key",
+        "initializer": "\"none\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-82"
+    },
+    "preference:SettingsWindow:chatFontDesign": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatFontDesign",
+        "storage": "ChatAppearancePrefs.designKey",
+        "initializer": "\"System\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-83"
+    },
+    "preference:SettingsWindow:chatFontSize": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatFontSize",
+        "storage": "ChatAppearancePrefs.sizeKey",
+        "initializer": "\"100\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-84"
+    },
+    "preference:SettingsWindow:chatShowSender": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatShowSender",
+        "storage": "ChatAppearancePrefs.senderKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-85"
+    },
+    "preference:SettingsWindow:chatShowThinking": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatShowThinking",
+        "storage": "ChatAppearancePrefs.showThinkingKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-86"
+    },
+    "preference:SettingsWindow:chatShowTimestamp": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatShowTimestamp",
+        "storage": "ChatAppearancePrefs.stampKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-87"
+    },
+    "preference:SettingsWindow:chatSuggestions": {
+      "evidence": {
+        "kind": "preference",
+        "key": "chatSuggestions",
+        "storage": "\"commandem.chatSuggestions\"",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-88"
+    },
+    "preference:SettingsWindow:companionFullPane": {
+      "evidence": {
+        "kind": "preference",
+        "key": "companionFullPane",
+        "storage": "\"commandem.companionFullPane\"",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-89"
+    },
+    "preference:SettingsWindow:controlDensity": {
+      "evidence": {
+        "kind": "preference",
+        "key": "controlDensity",
+        "storage": "ControlDensityPrefs.key",
+        "initializer": "ControlDensityPrefs.defaultName",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-90"
+    },
+    "preference:SettingsWindow:defaultAgent": {
+      "evidence": {
+        "kind": "preference",
+        "key": "defaultAgent",
+        "storage": "ChatAgentPrefs.defaultKey",
+        "initializer": "\"claude\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-91"
+    },
+    "preference:SettingsWindow:defaultSecondPane": {
+      "evidence": {
+        "kind": "preference",
+        "key": "defaultSecondPane",
+        "storage": "\"commandem.defaultSecondPane\"",
+        "initializer": "SecondPanePreference.defaultMode",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-92"
+    },
+    "preference:SettingsWindow:detachUnattendedOnQuit": {
+      "evidence": {
+        "kind": "preference",
+        "key": "detachUnattendedOnQuit",
+        "storage": "ChatLifecyclePrefs.detachUnattendedKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-93"
+    },
+    "preference:SettingsWindow:dualPaneDefault": {
+      "evidence": {
+        "kind": "preference",
+        "key": "dualPaneDefault",
+        "storage": "\"commandem.dualPaneDefault\"",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-94"
+    },
+    "preference:SettingsWindow:flagFallbackModel": {
+      "evidence": {
+        "kind": "preference",
+        "key": "flagFallbackModel",
+        "storage": "\"commandem.flagFallbackModel\"",
+        "initializer": "\"opus\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-95"
+    },
+    "preference:SettingsWindow:foldSteps": {
+      "evidence": {
+        "kind": "preference",
+        "key": "foldSteps",
+        "storage": "ChatAppearancePrefs.foldStepsKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-96"
+    },
+    "preference:SettingsWindow:fullAutoRestartMode": {
+      "evidence": {
+        "kind": "preference",
+        "key": "fullAutoRestartMode",
+        "storage": "ChatAutoContinuePrefs.restartModeKey",
+        "initializer": "\"all\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-97"
+    },
+    "preference:SettingsWindow:hiddenRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "hiddenRaw",
+        "storage": "\"commandem.hiddenProjects\"",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-98"
+    },
+    "preference:SettingsWindow:inlineActions": {
+      "evidence": {
+        "kind": "preference",
+        "key": "inlineActions",
+        "storage": "ChatAppearancePrefs.inlineActionsKey",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-99"
+    },
+    "preference:SettingsWindow:modelNudge": {
+      "evidence": {
+        "kind": "preference",
+        "key": "modelNudge",
+        "storage": "\"commandem.chatModelNudge\"",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-100"
+    },
+    "preference:SettingsWindow:openFilesApplication": {
+      "evidence": {
+        "kind": "preference",
+        "key": "openFilesApplication",
+        "storage": "FileLinkOpen.applicationPathKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-101"
+    },
+    "preference:SettingsWindow:openFilesIn": {
+      "evidence": {
+        "kind": "preference",
+        "key": "openFilesIn",
+        "storage": "FileLinkOpen.prefKey",
+        "initializer": "\"pane\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-102"
+    },
+    "preference:SettingsWindow:paneSplitVertical": {
+      "evidence": {
+        "kind": "preference",
+        "key": "paneSplitVertical",
+        "storage": "\"commandem.paneSplitVertical\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-103"
+    },
+    "preference:SettingsWindow:pauseOnQuitRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "pauseOnQuitRaw",
+        "storage": "ChatLifecyclePrefs.pauseOnQuitKey",
+        "initializer": "ChatLifecyclePrefs.PauseOnQuit.bounded.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-104"
+    },
+    "preference:SettingsWindow:pinnedRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "pinnedRaw",
+        "storage": "\"commandem.pinnedProjects\"",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-105"
+    },
+    "preference:SettingsWindow:privacyModeRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "privacyModeRaw",
+        "storage": "PrivacyModePrefs.globalKey",
+        "initializer": "PrivacyMode.standard.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-106"
+    },
+    "preference:SettingsWindow:quitOnWindowClose": {
+      "evidence": {
+        "kind": "preference",
+        "key": "quitOnWindowClose",
+        "storage": "\"commandem.quitOnWindowClose\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-107"
+    },
+    "preference:SettingsWindow:recipeRegistry": {
+      "evidence": {
+        "kind": "preference",
+        "key": "recipeRegistry",
+        "storage": "\"commandem.recipeRegistry\"",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-108"
+    },
+    "preference:SettingsWindow:replyingLabel": {
+      "evidence": {
+        "kind": "preference",
+        "key": "replyingLabel",
+        "storage": "CustomMessages.replyingLabelKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-109"
+    },
+    "preference:SettingsWindow:resumeUnsentRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "resumeUnsentRaw",
+        "storage": "ChatLifecyclePrefs.resumeUnsentKey",
+        "initializer": "ChatLifecyclePrefs.ResumeUnsent.autoResend.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-110"
+    },
+    "preference:SettingsWindow:roadmapCompanionHidden": {
+      "evidence": {
+        "kind": "preference",
+        "key": "roadmapCompanionHidden",
+        "storage": "\"commandem.roadmapCompanionHidden\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-111"
+    },
+    "preference:SettingsWindow:selectedTab": {
+      "evidence": {
+        "kind": "preference",
+        "key": "selectedTab",
+        "storage": "\"commandem.settingsTab\"",
+        "initializer": "\"agents\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-112"
+    },
+    "preference:SettingsWindow:sendAtReset": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sendAtReset",
+        "storage": "ChatLifecyclePrefs.sendAtResetKey",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-113"
+    },
+    "preference:SettingsWindow:showHiddenFiles": {
+      "evidence": {
+        "kind": "preference",
+        "key": "showHiddenFiles",
+        "storage": "\"commandem.files.showIgnored\"",
+        "initializer": "true",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-114"
+    },
+    "preference:SettingsWindow:sidebarCollapsed": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sidebarCollapsed",
+        "storage": "\"commandem.sidebarCollapsed\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-115"
+    },
+    "preference:SettingsWindow:sidebarDoubleClick": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sidebarDoubleClick",
+        "storage": "\"commandem.sidebarDoubleClick\"",
+        "initializer": "\"sidebar-files\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-116"
+    },
+    "preference:SettingsWindow:sidebarGroup": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sidebarGroup",
+        "storage": "\"commandem.sidebarGroup\"",
+        "initializer": "\"status\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-117"
+    },
+    "preference:SettingsWindow:sidebarShowInfra": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sidebarShowInfra",
+        "storage": "\"commandem.sidebarShowInfra\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-118"
+    },
+    "preference:SettingsWindow:sidebarSingleClick": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sidebarSingleClick",
+        "storage": "\"commandem.sidebarSingleClick\"",
+        "initializer": "\"open\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-119"
+    },
+    "preference:SettingsWindow:simpleLayout": {
+      "evidence": {
+        "kind": "preference",
+        "key": "simpleLayout",
+        "storage": "\"commandem.simpleLayout\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-120"
+    },
+    "preference:SettingsWindow:smartReplies": {
+      "evidence": {
+        "kind": "preference",
+        "key": "smartReplies",
+        "storage": "\"commandem.chatSmartReplies\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-121"
+    },
+    "preference:SettingsWindow:sortMode": {
+      "evidence": {
+        "kind": "preference",
+        "key": "sortMode",
+        "storage": "\"commandem.sortMode\"",
+        "initializer": "\"name\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-122"
+    },
+    "preference:SettingsWindow:statusStyle": {
+      "evidence": {
+        "kind": "preference",
+        "key": "statusStyle",
+        "storage": "StatusPalette.styleKey",
+        "initializer": "StatusPalette.style.rawValue",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-123"
+    },
+    "preference:SettingsWindow:switchOnFlag": {
+      "evidence": {
+        "kind": "preference",
+        "key": "switchOnFlag",
+        "storage": "\"commandem.switchModelOnFlag\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-124"
+    },
+    "preference:SettingsWindow:tabBarIconsOnly": {
+      "evidence": {
+        "kind": "preference",
+        "key": "tabBarIconsOnly",
+        "storage": "\"commandem.tabBarIconsOnly\"",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-125"
+    },
+    "preference:SettingsWindow:tabIconSizeRaw": {
+      "evidence": {
+        "kind": "preference",
+        "key": "tabIconSizeRaw",
+        "storage": "\"commandem.tabIconSize\"",
+        "initializer": "\"medium\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-126"
+    },
+    "preference:SettingsWindow:thinkingIcon": {
+      "evidence": {
+        "kind": "preference",
+        "key": "thinkingIcon",
+        "storage": "ChatAppearancePrefs.thinkingIconKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-127"
+    },
+    "preference:SettingsWindow:thinkingWords": {
+      "evidence": {
+        "kind": "preference",
+        "key": "thinkingWords",
+        "storage": "CustomMessages.thinkingWordsKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-preferences.html#item-128"
+    },
+    "preference:SpeechPlaybackSettings:autoRead": {
+      "evidence": {
+        "kind": "preference",
+        "key": "autoRead",
+        "storage": "SpeechPlaybackPrefs.autoReadKey",
+        "initializer": "false",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-154"
+    },
+    "preference:SpeechPlaybackSettings:rate": {
+      "evidence": {
+        "kind": "preference",
+        "key": "rate",
+        "storage": "SpeechPlaybackPrefs.rateKey",
+        "initializer": "SpeechPlaybackPrefs.defaultRate",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-155"
+    },
+    "preference:SpeechPlaybackSettings:voiceID": {
+      "evidence": {
+        "kind": "preference",
+        "key": "voiceID",
+        "storage": "SpeechPlaybackPrefs.voiceKey",
+        "initializer": "\"\"",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-156"
+    },
+    "preference:SpeechPlaybackSettings:volume": {
+      "evidence": {
+        "kind": "preference",
+        "key": "volume",
+        "storage": "SpeechPlaybackPrefs.volumeKey",
+        "initializer": "SpeechPlaybackPrefs.defaultVolume",
+        "source": "menubar/Sources/CommandemMenuBar/SpeechPlaybackSettings.swift"
+      },
+      "target": "reference-preferences.html#item-157"
+    },
+    "project:actions": {
+      "evidence": {
+        "kind": "project",
+        "key": "actions",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#actions"
+    },
+    "project:activity": {
+      "evidence": {
+        "kind": "project",
+        "key": "activity",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#activity"
+    },
+    "project:board": {
+      "evidence": {
+        "kind": "project",
+        "key": "board",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#board"
+    },
+    "project:chat": {
+      "evidence": {
+        "kind": "project",
+        "key": "chat",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#chat"
+    },
+    "project:config": {
+      "evidence": {
+        "kind": "project",
+        "key": "config",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#config"
+    },
+    "project:diff": {
+      "evidence": {
+        "kind": "project",
+        "key": "diff",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#diff"
+    },
+    "project:files": {
+      "evidence": {
+        "kind": "project",
+        "key": "files",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#files"
+    },
+    "project:graph": {
+      "evidence": {
+        "kind": "project",
+        "key": "graph",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#graph"
+    },
+    "project:history": {
+      "evidence": {
+        "kind": "project",
+        "key": "history",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#history"
+    },
+    "project:links": {
+      "evidence": {
+        "kind": "project",
+        "key": "links",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#links"
+    },
+    "project:log": {
+      "evidence": {
+        "kind": "project",
+        "key": "log",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#log"
+    },
+    "project:notes": {
+      "evidence": {
+        "kind": "project",
+        "key": "notes",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#notes"
+    },
+    "project:roadmap": {
+      "evidence": {
+        "kind": "project",
+        "key": "roadmap",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#roadmap"
+    },
+    "project:search": {
+      "evidence": {
+        "kind": "project",
+        "key": "search",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#search"
+    },
+    "project:shell": {
+      "evidence": {
+        "kind": "project",
+        "key": "shell",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#shell"
+    },
+    "project:stats": {
+      "evidence": {
+        "kind": "project",
+        "key": "stats",
+        "source": "menubar/Sources/CommandemMenuBar/CommandemWindow.swift"
+      },
+      "target": "reference-project.html#stats"
+    },
+    "settings:agents": {
+      "evidence": {
+        "kind": "settings",
+        "key": "agents",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#agents"
+    },
+    "settings:appearance": {
+      "evidence": {
+        "kind": "settings",
+        "key": "appearance",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#appearance"
+    },
+    "settings:audio": {
+      "evidence": {
+        "kind": "settings",
+        "key": "audio",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#audio"
+    },
+    "settings:chat": {
+      "evidence": {
+        "kind": "settings",
+        "key": "chat",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#chat"
+    },
+    "settings:keyboard": {
+      "evidence": {
+        "kind": "settings",
+        "key": "keyboard",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#keyboard"
+    },
+    "settings:layout": {
+      "evidence": {
+        "kind": "settings",
+        "key": "layout",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#layout"
+    },
+    "settings:loadouts": {
+      "evidence": {
+        "kind": "settings",
+        "key": "loadouts",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#loadouts"
+    },
+    "settings:mobile": {
+      "evidence": {
+        "kind": "settings",
+        "key": "mobile",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#mobile"
+    },
+    "settings:notifications": {
+      "evidence": {
+        "kind": "settings",
+        "key": "notifications",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#notifications"
+    },
+    "settings:projects": {
+      "evidence": {
+        "kind": "settings",
+        "key": "projects",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#projects"
+    },
+    "settings:security": {
+      "evidence": {
+        "kind": "settings",
+        "key": "security",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#security"
+    },
+    "settings:system": {
+      "evidence": {
+        "kind": "settings",
+        "key": "system",
+        "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
+      },
+      "target": "reference-settings.html#system"
+    },
+    "shortcut:ackSelected": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "ackSelected",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-ackselected"
+    },
+    "shortcut:commandPalette": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "commandPalette",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-commandpalette"
+    },
+    "shortcut:nextProject": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "nextProject",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-nextproject"
+    },
+    "shortcut:notificationCenter": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "notificationCenter",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-notificationcenter"
+    },
+    "shortcut:openSelected": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "openSelected",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-openselected"
+    },
+    "shortcut:prevProject": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "prevProject",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-prevproject"
+    },
+    "shortcut:projectSwitcher": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "projectSwitcher",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-projectswitcher"
+    },
+    "shortcut:snoozeSelected": {
+      "evidence": {
+        "kind": "shortcut",
+        "key": "snoozeSelected",
+        "source": "menubar/Sources/CommandemMenuBar/KeyBindings.swift"
+      },
+      "target": "reference-navigation.html#shortcut-snoozeselected"
+    },
+    "sidebar:agents": {
+      "evidence": {
+        "kind": "sidebar",
+        "key": "agents",
+        "source": "menubar/Sources/CommandemMenuBar/SidebarActivity.swift"
+      },
+      "target": "reference-navigation.html#sidebar-agents"
+    },
+    "sidebar:changes": {
+      "evidence": {
+        "kind": "sidebar",
+        "key": "changes",
+        "source": "menubar/Sources/CommandemMenuBar/SidebarActivity.swift"
+      },
+      "target": "reference-navigation.html#sidebar-changes"
+    },
+    "sidebar:files": {
+      "evidence": {
+        "kind": "sidebar",
+        "key": "files",
+        "source": "menubar/Sources/CommandemMenuBar/SidebarActivity.swift"
+      },
+      "target": "reference-navigation.html#sidebar-files"
+    },
+    "sidebar:projects": {
+      "evidence": {
+        "kind": "sidebar",
+        "key": "projects",
+        "source": "menubar/Sources/CommandemMenuBar/SidebarActivity.swift"
+      },
+      "target": "reference-navigation.html#sidebar-projects"
+    },
+    "sidebar:search": {
+      "evidence": {
+        "kind": "sidebar",
+        "key": "search",
+        "source": "menubar/Sources/CommandemMenuBar/SidebarActivity.swift"
+      },
+      "target": "reference-navigation.html#sidebar-search"
+    },
+    "widget:approvals": {
+      "evidence": {
+        "kind": "widget",
+        "key": "approvals",
+        "title": "Approvals",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-approvals"
+    },
+    "widget:branches": {
+      "evidence": {
+        "kind": "widget",
+        "key": "branches",
+        "title": "Branches",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-branches"
+    },
+    "widget:chats": {
+      "evidence": {
+        "kind": "widget",
+        "key": "chats",
+        "title": "Live chats",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-chats"
+    },
+    "widget:committee": {
+      "evidence": {
+        "kind": "widget",
+        "key": "committee",
+        "title": "Committee audit",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-committee"
+    },
+    "widget:fleet": {
+      "evidence": {
+        "kind": "widget",
+        "key": "fleet",
+        "title": "Fleet",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-fleet"
+    },
+    "widget:flow": {
+      "evidence": {
+        "kind": "widget",
+        "key": "flow",
+        "title": "Live flow",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-flow"
+    },
+    "widget:inbox": {
+      "evidence": {
+        "kind": "widget",
+        "key": "inbox",
+        "title": "Inbox",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-inbox"
+    },
+    "widget:machine": {
+      "evidence": {
+        "kind": "widget",
+        "key": "machine",
+        "title": "Machine and CLIs",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-machine"
+    },
+    "widget:memory": {
+      "evidence": {
+        "kind": "widget",
+        "key": "memory",
+        "title": "Recent lessons",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-memory"
+    },
+    "widget:messages": {
+      "evidence": {
+        "kind": "widget",
+        "key": "messages",
+        "title": "Messages",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-messages"
+    },
+    "widget:monitors": {
+      "evidence": {
+        "kind": "widget",
+        "key": "monitors",
+        "title": "Monitors and deploys",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-monitors"
+    },
+    "widget:nextaction": {
+      "evidence": {
+        "kind": "widget",
+        "key": "nextaction",
+        "title": "Next action",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-nextaction"
+    },
+    "widget:reminders": {
+      "evidence": {
+        "kind": "widget",
+        "key": "reminders",
+        "title": "Reminders",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-reminders"
+    },
+    "widget:repos": {
+      "evidence": {
+        "kind": "widget",
+        "key": "repos",
+        "title": "Repositories",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-repos"
+    },
+    "widget:spend": {
+      "evidence": {
+        "kind": "widget",
+        "key": "spend",
+        "title": "Spend",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-spend"
+    },
+    "widget:stalled": {
+      "evidence": {
+        "kind": "widget",
+        "key": "stalled",
+        "title": "Stalled",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-stalled"
+    },
+    "widget:usage": {
+      "evidence": {
+        "kind": "widget",
+        "key": "usage",
+        "title": "Usage",
+        "source": "menubar/Sources/CommandemMenuBar/HomeWidget.swift"
+      },
+      "target": "reference-workspaces.html#widget-usage"
+    },
+    "workspace:automations": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "automations",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#automations"
+    },
+    "workspace:commandCenter": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "commandCenter",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#commandcenter"
+    },
+    "workspace:experiments": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "experiments",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#experiments"
+    },
+    "workspace:matrix": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "matrix",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#matrix"
+    },
+    "workspace:monitor": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "monitor",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#monitor"
+    },
+    "workspace:replay": {
+      "evidence": {
+        "kind": "workspace",
+        "key": "replay",
+        "source": "menubar/Sources/CommandemMenuBar/ProductLanguage.swift"
+      },
+      "target": "reference-workspaces.html#replay"
+    }
+  }
+}

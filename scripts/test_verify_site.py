@@ -6,10 +6,12 @@ import tempfile
 import subprocess
 import unittest
 import test_site_content
+import test_reference_inventory
 
 
 def load_tests(loader, suite, pattern):
     suite.addTests(loader.loadTestsFromModule(test_site_content))
+    suite.addTests(loader.loadTestsFromModule(test_reference_inventory))
     return suite
 
 spec = importlib.util.spec_from_file_location("verify_site", Path(__file__).with_name("verify-site.py"))
@@ -20,6 +22,7 @@ spec.loader.exec_module(verify_site)
 class SiteReferencesTests(unittest.TestCase):
     def test_shared_browser_controls_have_real_failure_controls(self):
         subprocess.run(["node", str(Path(__file__).with_name("test_site_controls.cjs"))], check=True)
+        subprocess.run(["node", str(Path(__file__).with_name("test_reference_search.cjs"))], check=True)
 
     def test_same_and_cross_page_fragments_are_checked(self):
         with tempfile.TemporaryDirectory() as folder:

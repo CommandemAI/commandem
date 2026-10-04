@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
 from site_content import pages, CONTENT_PAGES, articles, feed, sitemap
+from verify_reference import reference_errors as feature_reference_errors
 import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -22,6 +23,7 @@ REQUIRED = {
 }
 REQUIRED.update(pages(ROOT))
 REQUIRED.update(("content.css", "content.js", "site.css", "site.js", "feed.xml"))
+REQUIRED.add("reference.js")
 
 
 class References(HTMLParser):
@@ -90,6 +92,7 @@ def main():
     # Both layouts are a contract: file:// preview and the published build.
     errors.extend(reference_errors(ROOT / "gallery"))
     errors.extend(reference_errors(DIST))
+    errors.extend(feature_reference_errors(ROOT))
     actual_pages = {p.name for p in DIST.glob("*.html")}
     if actual_pages != set(pages(ROOT)):
         errors.append("built HTML differs from explicit reviewed publication inputs")

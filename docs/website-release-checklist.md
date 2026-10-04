@@ -11,6 +11,10 @@ Mission 645 now includes an owner-approved local Commandem Journal build.
 Publishing it remains separately approved. Node is required for the site's
 dependency-free JavaScript failure controls; no npm package install is needed.
 
+Mission 646 adds the complete declared-feature reference to this build. Follow
+`docs/reference-maintenance.md` when changing registries, controls or CLI help.
+Coverage of selected declarations is not certification of every runtime path.
+
 Before deployment, disable unwanted Cloudflare Insights injection rather than
 widening the CSP. Production previously injected a script CSP blocked. Require
 same-origin `/api/registry` for catalog requests and inspect degraded states.
@@ -36,14 +40,20 @@ Never publish a catalog compiled with an obsolete external registry override.
 4. Run the real CLI/example and Chrome checks after building:
 
    ```sh
-   COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSite(Docs|Launch)'
+   COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSite(Docs|Launch|Reference)'
    ```
 
    Inspect desktop and narrow screenshots, including result and error states.
    Search indexes seven page sections with at most 80 query characters and
    eight words. It never sends or persists a query; the whole handbook remains
    readable without JavaScript or if index initialization fails.
-5. Open `gallery/docs.html` and `dist/docs.html` directly for offline preview.
+   The separate reference index covers declared app surfaces and CLI summaries,
+   with a 160-character local query and type filter. Check match, no-match,
+   clear, group expansion and direct-file search with networking unavailable.
+   Its exact declaration-to-anchor coverage and real CLI contract parity must
+   pass; do not replace a missing target with an unreviewed placeholder.
+5. Open `gallery/docs.html`, `gallery/reference.html` and their `dist/`
+   counterparts directly for offline preview.
    Keep `.html` navigation; do not require hosting-specific suffix guessing.
    Check actual keyboard navigation, screen-reader output and human task finding
    separately. Scripted DOM focusability does not certify those outcomes.

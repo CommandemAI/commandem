@@ -11807,7 +11807,7 @@ unit_kind = "task"
   id = "m-cebc0bc3"
   design = "docs/design-complete-feature-reference.md"
   title = "Complete app feature reference and documentation coverage"
-  status = "now"
+  status = "done"
   note = "Owner requests a strong reference covering all app features, beyond six workflow guides. Inventory declared project tabs, workspaces, Settings sections and controls, shortcuts and CLI commands; document access, behavior, scope, provider limits and recovery. Coverage must fail on undeclared new surfaces, not claim every implementation detail is certified. Local authoring only; no deployment, install or experiment changes."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
@@ -11816,16 +11816,24 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-c3f07b4a"
     title = "Inventory every declared app tab, workspace, Home widget, Settings section/control, shortcut and visible CLI command with source provenance"
+    done = true
 
   [[mission.task]]
     id = "t-54d4ab7d"
     title = "Build substantive feature reference chapters, searchable overview, configuration/defaults appendix, CLI index and glossary"
+    done = true
 
   [[mission.task]]
     id = "t-15682639"
     title = "Bind inventory to real documentation targets and fail closed on additions, removals, source drift and stale review"
+    done = true
 
   [[mission.task]]
     id = "t-d71284f8"
     title = "Verify coverage negatives, offline/search behavior, CLI parity, mobile/desktop pixels and accessibility; record evidence and land"
+    done = true
+
+  [[mission.comment]]
+    text = "Implemented 11-page feature reference with offline search/glossary, 304 declared app surfaces and 161 visible CLI commands. Exact source-to-anchor/index coverage rejects additions, removals, changed evidence and missing/duplicate targets; reviewed defaults are not private stored values. Verified 39-page site, 17 coverage/publication/site fixtures, JS search controls, 7 freshness fixtures, real CLI parity, full Go/e2e/vet, mobile/desktop/light and source/dist offline browser controls. All 38 indexable pages and 9 light fixtures score 100 automated accessibility/SEO; final overview rerun passes. Initial lowercase-anchor and Chrome completion/exit failures plus layout correction retained in docs/reference-audit-2026-10-04.md. No deploy, push, install, model run or study mutation; publication remains 645 and human acceptance 637."
+    at = "2026-10-04T08:33:57Z"
 # <<< commandem roadmap <<<

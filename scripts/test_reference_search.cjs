@@ -1,0 +1,11 @@
+const assert = require('node:assert/strict');
+const {matches, terms} = require('../gallery/reference.js');
+assert.ok(matches('Profiles select native accounts', 'settings', 'NATIVE accounts', 'settings'));
+assert.ok(matches('Saved Views project default', 'feature', 'saved view', ''));
+assert.equal(matches('Profiles account', 'settings', 'account', 'cli'), false);
+assert.equal(matches('Profiles account', 'settings', 'definitely not present', ''), false);
+assert.ok(matches('Profile account', 'settings', '', ''));
+assert.ok(matches('Profile account', 'settings', 'ａｃｃｏｕｎｔ', ''));
+assert.equal(matches('<script>literal</script>', 'feature', '.*', ''), false);
+assert.equal(terms('x'.repeat(1000))[0].length, 160);
+console.log('reference search tests passed: multi-term, case, type, no-match, Unicode, literal input and length bound');
