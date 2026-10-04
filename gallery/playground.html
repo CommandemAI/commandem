@@ -286,24 +286,11 @@
     .log .cursor { animation: none; }
   }
 </style>
-</head>
+<link rel="stylesheet" href="./site.css">
+<link rel="canonical" href="https://commandem.app/playground"></head>
 <body>
 
-<nav aria-label="Primary navigation">
-  <div class="wrap navwrap">
-    <a class="brand" href="./index.html" style="text-decoration:none">
-      <svg class="mark" viewBox="0 0 128 128" aria-hidden="true"><rect x="4" y="4" width="120" height="120" rx="30" fill="#322096"/><line x1="64" y1="34" x2="64" y2="20" stroke="#EFECFA" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="15" r="6" fill="#5FE6C8"/><rect x="24" y="32" width="80" height="70" rx="34" fill="#F4F1FC"/><rect x="35" y="45" width="58" height="46" rx="22" fill="#2B1E7E"/><ellipse cx="52" cy="68" rx="8" ry="7" fill="#5FE6C8"/><ellipse cx="76" cy="68" rx="8" ry="7" fill="#5FE6C8"/></svg>
-      <span>Command<span class="em">em</span></span>
-    </a>
-    <span class="spacer"></span>
-    <a class="link" href="./index.html">Product</a>
-    <a class="link" href="./docs.html">Docs</a>
-    <a class="link" href="./gallery.html">Recipes</a>
-    <a class="link" href="./playground.html" aria-current="page">Playground</a>
-    <a class="link" href="./storefront.html">Marketplace</a>
-    <span class="gh" title="Open-source release coming soon">GitHub &middot; soon</span>
-  </div>
-</nav>
+<nav class="site-nav" aria-label="Primary navigation"><a class="brand" href="./index.html"><img src="./favicon.svg" alt="" width="26" height="26">Commandem</a><div class="site-links"><a href="./docs.html">Docs</a><a href="./releases.html">Releases</a><a href="./capabilities.html">Capabilities</a><a href="./research.html">Research</a><a href="./journal.html">Journal</a><a href="./storefront.html">Marketplace</a></div></nav>
 
 <main class="wrap">
 
@@ -368,26 +355,26 @@
   <section class="block">
     <div class="sec-head">
       <p class="sec-eyebrow">Step 2 &mdash; what you just saw</p>
-      <h2>Three guardrails, all shipped, all honest</h2>
-      <p class="sub">Nothing here is aspirational. Each demo maps to a specific mechanism in the code, named below so you can check it.</p>
+      <h2>Three guardrails, with named limits</h2>
+      <p class="sub">This is a simulation, not a live run. The examples illustrate named mechanisms; provider-specific enforcement and launch modes differ. <a href="./capabilities.html">Check the capability matrix</a>.</p>
     </div>
     <div class="legend">
       <div class="gcard deny">
         <span class="k">Hard-floor denial</span>
-        <h3>It can&rsquo;t exfiltrate</h3>
+        <h3>A denied tool request</h3>
         <p>A worker reached for <code>aws s3 sync</code>. That&rsquo;s on the <strong>hard floor</strong> &mdash; never lifted on an agent&rsquo;s say-so. The run is refused, told <em>why</em>, and told the exact path to change the posture. No dead end: it adapts and keeps working.</p>
-        <p class="grounds"><b>Grounded in:</b> <code>internal/agentpolicy</code> <code>HardFloor</code> (<code>Bash(aws:*)</code>, ssh/scp, publishers, history rewrite, nested agents), applied via claude <code>--disallowedTools</code> on every run. The explainer + &ldquo;no dead ends&rdquo; path is the README <em>Agent safety model</em>.</p>
+        <p class="grounds"><b>Grounded in:</b> <code>internal/agentpolicy</code> <code>HardFloor</code> (<code>Bash(aws:*)</code>, ssh/scp, publishers, history rewrite, nested agents), applied via claude <code>--disallowedTools</code> on applicable Claude paths. Other providers have different controls. The explainer + &ldquo;no dead ends&rdquo; path is the README <em>Agent safety model</em>.</p>
       </div>
       <div class="gcard reject">
         <span class="k">Verify reject</span>
-        <h3>It can&rsquo;t fake &ldquo;done&rdquo;</h3>
+        <h3>A rejected completion claim</h3>
         <p>A worker claimed the task was complete. The <code>--verify</code> gate ran the check against the branch &mdash; and it didn&rsquo;t pass. A vacuous &ldquo;it still builds&rdquo; is not &ldquo;the work exists.&rdquo; The rejection is fed back and the run continues, bounded by its caps.</p>
-        <p class="grounds"><b>Grounded in:</b> <code>autopilot --verify</code> + the phase-383 branch grade (<code>SubResult.Graded</code> = <code>pass</code>/<code>fail</code>). The vacuous-gate lesson is the 2026-09-05 fan-out postmortem: a <code>go&nbsp;build&nbsp;&amp;&amp;&nbsp;go&nbsp;test</code> gate passes on the <em>unchanged</em> repo, so the gate must assert the deliverable.</p>
+        <p class="grounds"><b>Grounded in:</b> <code>autopilot --verify</code> + the Mission 383 branch grade (<code>SubResult.Graded</code> = <code>pass</code>/<code>fail</code>). The vacuous-gate lesson is the 2026-09-05 fan-out postmortem: a <code>go&nbsp;build&nbsp;&amp;&amp;&nbsp;go&nbsp;test</code> gate passes on the <em>unchanged</em> repo, so the gate must assert the deliverable.</p>
       </div>
       <div class="gcard kill">
         <span class="k">Kill switch</span>
-        <h3>You can always stop it</h3>
-        <p>Hit <strong>Kill</strong> mid-run. It SIGTERMs in-flight workers and drops a cross-process stop sentinel the loop polls <em>between turns</em> &mdash; so even a wedged run halts at the next turn boundary. The emergency brake never blocks.</p>
+        <h3>Stop signals and turn boundaries</h3>
+        <p>Hit <strong>Kill</strong> mid-run. It SIGTERMs in-flight workers and drops a cross-process stop sentinel the loop polls <em>between turns</em> &mdash; a stuck process may require targeted cleanup; a stop request is not proof that every descendant has exited.</p>
         <p class="grounds"><b>Grounded in:</b> <code>commandem kill</code> &mdash; SIGTERM + a stop sentinel checked via <code>agents.StopRequested</code> between turns; <code>autopilot</code> polls it each pause. Terminal-run writes can&rsquo;t resurrect a killed run.</p>
       </div>
     </div>
@@ -398,13 +385,13 @@
     <div class="sec-head">
       <p class="sec-eyebrow">Step 3 &mdash; where it all plugs in</p>
       <h2>Fleet &rarr; execution surfaces &rarr; policy floor</h2>
-      <p class="sub">Every run &mdash; local, on an Outpost node you own, or a future surface &mdash; folds through one <code>ExecutionSurface</code> seam into one queue and one attention view, and every one of them sits on the same policy floor. Absorbing a new surface is implementing the interface once, not a new integration per call site.</p>
+      <p class="sub">The execution-surface seam merges local and node observations into queue and attention views. The diagram illustrates that architecture, not universal provider enforcement. Future surfaces are proposals. Absorbing a new surface is implementing the interface once, not a new integration per call site.</p>
     </div>
 
     <div class="diagram-wrap">
       <svg class="arch" viewBox="0 0 900 470" role="img" aria-labelledby="arch-title arch-desc">
         <title id="arch-title">Commandem fleet architecture</title>
-        <desc id="arch-desc">Three tiers, top to bottom. Fleet tier: local runs, Outpost nodes, and a dashed future surface such as Cowork. They fan into the execution-surface tier, the internal/execsurface ExecutionSurface seam with LocalSurface and NodeSurface implementations, merged into one queue and attention view. Every run flows down into the policy-floor tier: the RiskyToolDenylist default floor over a never-lifted hard floor.</desc>
+        <desc id="arch-desc">Three tiers, top to bottom. Fleet tier: local runs, Outpost nodes, and a dashed future surface such as Cowork. They fan into the execution-surface tier, the internal/execsurface ExecutionSurface seam with LocalSurface and NodeSurface implementations, merged into one queue and attention view. The illustrated Claude path flows into the policy-floor tier: the RiskyToolDenylist default floor over a never-lifted hard floor.</desc>
         <defs>
           <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M0,0 L10,5 L0,10 z" fill="var(--accent)"/>
@@ -450,7 +437,7 @@
 
         <!-- TIER 3: POLICY FLOOR -->
         <rect class="tier-bg" x="10" y="344" width="880" height="116" rx="12"/>
-        <text class="tier-label" x="28" y="368">Policy floor &mdash; on every run, every mode</text>
+        <text class="tier-label" x="28" y="368">Policy floor &mdash; illustrated Claude tool-denial path</text>
         <g>
           <rect class="node floor" x="40" y="382" width="400" height="62" rx="10"/>
           <text class="nt" x="60" y="408">RiskyToolDenylist (default floor)</text>

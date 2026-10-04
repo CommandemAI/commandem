@@ -24,6 +24,7 @@ import os
 import pathlib
 import re
 import tomllib
+from site_content import pages, feed, sitemap
 
 root = pathlib.Path(__file__).resolve().parent.parent
 
@@ -233,13 +234,10 @@ registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
 if registry_url != "/api/registry":
     raise SystemExit("Website registry must use /api/registry; external client endpoints are refused.")
 
-for name in [
-    "index.html", "gallery.html", "storefront.html", "playground.html",
-    "privacy.html", "security.html", "docs.html", "404.html",
-]:
+for name in pages(root):
     src = root / "gallery" / name
     if not src.is_file():
-        continue
+        raise SystemExit("Required public page is missing: " + name)
     out = (src.read_text()
            .replace("__RECIPES_JSON__", safe)
            .replace("__STOREFRONT_JSON__", store_safe)
@@ -284,11 +282,16 @@ if fav.exists():
 # Static passthrough assets: PWA manifest + Apple touch icon (referenced from
 # the <head>), plus robots.txt / sitemap.xml for crawlers. Each is copied
 # verbatim if present so the built site is self-contained.
-for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "sitemap.xml", "site.js", "site.css"):
+for _name in ("apple-touch-icon.png", "manifest.webmanifest", "robots.txt", "site.js", "site.css", "content.css", "content.js"):
     _src = root / "gallery" / _name
     if _src.is_file():
         shutil.copy2(_src, root / "dist" / _name)
         print("copied %s to dist/" % _name)
+
+for _name, _content in (("feed.xml", feed(root)), ("sitemap.xml", sitemap(root))):
+    if (root / "gallery" / _name).read_text() != _content:
+        raise SystemExit(_name + " differs from reviewed publication metadata")
+    (root / "dist" / _name).write_text(_content)
 
 community = sum(1 for r in recipes if r.get("source") == "community")
 print("recipes: %d builtin + %d community" % (len(recipes) - community, community))

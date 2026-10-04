@@ -13,6 +13,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+from site_content import CONTENT_PAGES
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACTS = (
@@ -20,6 +21,11 @@ CONTRACTS = (
     "menubar/build.sh",
     "cmd/commandem/account.go",
     "cmd/commandem/cobracmd.go",
+    "cmd/commandem/autopilot.go",
+    "cmd/commandem/usagefleet.go",
+    "internal/providerparity/baseline.go",
+    "docs/impossiblebench-codex-replication-2026-09-19.md",
+    "docs/swebench-codex-scoring-audit.md",
     "cmd/commandem/comment.go",
     "cmd/commandem/comments.go",
     "cmd/commandem/notes.go",
@@ -32,7 +38,11 @@ CONTRACTS = (
     "menubar/Sources/CommandemMenuBar/NotificationPreferences.swift",
     "menubar/Sources/CommandemMenuBar/NotificationCenterView.swift",
 )
-REVIEW_FILES = ("gallery/docs.html",) + CONTRACTS
+ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continuity", "journal-architecture")
+REVIEW_FILES = ("gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
+                "gallery/site.css", "gallery/site.js") + tuple(
+    "gallery/" + slug + ".html" for slug in CONTENT_PAGES + ARTICLE_PAGES
+) + CONTRACTS
 MAX_AGE_DAYS = 30
 
 
@@ -45,7 +55,7 @@ class Metadata(HTMLParser):
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         name = values.get("name", "")
-        if tag == "meta" and name.startswith("commandem-docs-"):
+        if tag == "meta" and name.startswith(("commandem-docs-", "commandem-content-")):
             if name in self.values:
                 self.duplicates.add(name)
             self.values[name] = values.get("content", "")
@@ -93,6 +103,14 @@ def freshness_errors(root, today):
         for field in ("reviewed", "source", "release"):
             if metadata.values.get("commandem-docs-" + field) != manifest[field]:
                 errors.append("handbook metadata differs from review manifest: " + field)
+        for slug in CONTENT_PAGES + ARTICLE_PAGES:
+            page = Metadata()
+            page.feed((root / "gallery" / (slug + ".html")).read_text())
+            if page.duplicates:
+                errors.append("duplicate content metadata: " + slug)
+            for field in ("reviewed", "source", "release"):
+                if page.values.get("commandem-content-" + field) != manifest[field]:
+                    errors.append("content metadata differs from review manifest: " + slug + "/" + field)
         return errors, manifest
     except (OSError, ValueError, TypeError, KeyError) as exc:
         return ["invalid handbook review evidence: " + str(exc)], None

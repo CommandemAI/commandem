@@ -21,6 +21,11 @@ class FreshnessTests(unittest.TestCase):
             file = self.root / path
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("fixture contract\n")
+        for slug in checker.CONTENT_PAGES + checker.ARTICLE_PAGES:
+            (self.root / "gallery" / (slug + ".html")).write_text(
+                '<meta name="commandem-content-reviewed" content="2026-10-03">'
+                '<meta name="commandem-content-source" content="12345678">'
+                '<meta name="commandem-content-release" content="pre-release">')
         (self.root / "gallery/docs.html").write_text(
             '<meta name="commandem-docs-reviewed" content="2026-10-03">'
             '<meta name="commandem-docs-source" content="12345678">'
