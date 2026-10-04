@@ -1,0 +1,11 @@
+/* Shared accessibility repairs for legacy pages and handbook links. */
+.copy-status,#catalog-status{font-size:14px;line-height:1.6;color:var(--fg);max-width:76ch}
+.badge.kind.recipe,.badge.kind.plugin,.badge.kind.skill,.badge.cat-starter,
+.badge.community,.badge.measured,.badge.verdict-helps,.badge.verdict-hurts{color:var(--fg)}
+.breadcrumb a,.guide p a,.guide li a{ text-decoration:underline; text-underline-offset:3px }
+.card h2,.dlg-head h2{overflow-wrap:anywhere}
+.cmd{flex-wrap:wrap;overflow-wrap:anywhere}
+.cmd code{min-width:0;white-space:pre-wrap;overflow-wrap:anywhere}
+.site-explore{border-top:1px solid var(--border);padding:24px 16px;display:flex;flex-wrap:wrap;gap:12px 22px;justify-content:center}
+.site-explore a{font-size:14px;text-decoration:underline;text-underline-offset:3px}
+noscript .notice{margin:20px auto;max-width:76ch;padding:16px}
