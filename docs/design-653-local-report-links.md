@@ -44,3 +44,18 @@ load the installed fix. No experimental input, scoring or model call changes.
 Static review also found a separate potential gap in `ChatListView`'s isolated
 SwiftUI row hosts. Its activation has not been established in this incident;
 it is not the mechanism being fixed here.
+
+## Verified result — 2026-10-04
+
+The active-delegate regression failed on the previous code (nine assertions
+in two tests); the correction passes all 18 file-link tests, including an
+existing report under a temporary registered project becoming a real preview
+request. Independent review confirmed the production pane/delegate wiring.
+The mandatory full native/visual commit gate and full Go push gate passed;
+rendered transcript and source-editor pixels were inspected.
+
+Build 3077, revision `f656174639ab538285e91389bb234f457b0d86b8`, is installed.
+`make verify-install` confirms executable equality, six ARM64-capable Mach-O
+components, deep/strict certificate-backed signing, matching designated
+requirements and the universal CLI's exact version. The owner was told it is
+ready to relaunch; no claim of a post-relaunch owner click is made.

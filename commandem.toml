@@ -12224,7 +12224,7 @@ unit_kind = "task"
   id = "m-026f7e35"
   design = "docs/design-653-local-report-links.md"
   title = "Open local recovery reports from the active chat renderer"
-  status = "now"
+  status = "done"
   note = "Owner still receives macOS The application cannot be opened when clicking recovery reports. Live preference enables AppKitTranscriptView; its NSTextView delegate omits local Markdown routing present in TranscriptDocView. Route exact rendered file links through existing pane actions, prove native delegate RED/GREEN and preserve external links, then install and verify integrated app."
   issue = 0
 
@@ -12236,8 +12236,13 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e80d495f"
     title = "Verify preview request, full native gates and installed release artifact"
+    done = true
 
   [[mission.comment]]
     text = "Convicted active renderer gap: rendered report URLs returned false and never invoked pane action on current source (17 tests; 9 assertions failed in the two new controls). Shared route added to active AppKit delegate. Focused GREEN:18/18, including exact paths/single dispatch, external URL controls and a temporary registered project producing docs/recovery report.md FileOpenRequest. Full native gate and installed artifact remain pending."
     at = "2026-10-04T23:22:09Z"
+
+  [[mission.comment]]
+    text = "Installed and independently verified build3077 at f656174639ab538285e91389bb234f457b0d86b8 after full native/visual gate and private full-Go push gate.18 focused tests pass; active native Markdown delegate creates actual FileOpenRequest. Snapshot transcript/source-editor pixels inspected. make verify-install passes executable equality,6 ARM64 Mach-O components, deep/strict persistent signing and matching designated requirement; universal CLI reports exact source version. Running process needs relaunch to load fix; no manual owner verification claimed. Primary reports are present and no study inputs/model calls changed."
+    at = "2026-10-04T23:45:41Z"
 # <<< commandem roadmap <<<
