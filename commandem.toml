@@ -11635,4 +11635,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Landed exact live-lane addressing as 89740914 after the normal commit gate passed, including its independent full native test/snapshot run. Local suite: 1972 native tests, 32 intentional skips, zero failures; full Go/e2e71.778s, focused announce race, vet/native/Linux builds and real dry-run passed. Native receiver and Go sender regressions were RED before the fix. Task3 source gates/land complete. Task4 remains pending: installed CLI/app intentionally unchanged during the other lane research, and CM-RT-643 has a two-lane watcher acceptance receipt but no independent reply. No proof of model consumption or live round-trip claimed."
     at = "2026-10-04T05:09:34Z"
+
+  [[mission.comment]]
+    text = "Routing configuration audit: prefs JSON uses settings envelope; a2a_enabled is absent/default false. The governed autopilot bus is separate from interactive AnnounceWatch and gated to measured routes. This probe uses owner-authorized interactive announce plus the durable board; no global bus setting was changed during active research. The installed interactive watcher accepted the probe, but no independent ACK has arrived. Exact-address source commits are pushed; installation/live verification stays Task4."
+    at = "2026-10-04T05:13:11Z"
 # <<< commandem roadmap <<<
