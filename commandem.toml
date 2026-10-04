@@ -12012,4 +12012,30 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Published cache-safe visual update c6337bd5 from a9e21adb after implementation013bd271 and audit9ea5fc01. All39 custom-domain HTML pages plus both content-versioned stylesheet byte digests match build. Retained audit profile first proved7 old underlined nav links; after publication/reopen it passes8 live Home/Docs/Journal/Reference dark-light checks with clean structural links, inline cues, focus, palette, no overflow, no JS errors or analytics. Live pixels inspected. Tool-closed stdin prevented uninterrupted-browser staging; exact limitation retained in website-visual-polish-2026-10-04.md. 38-page and9 light automated a11y/SEO100,25 browser cases+4 negatives,21 fixtures+7 freshness pass. No source visibility change, installed refresh or study mutation. Human637 and broad cache647 remain open."
     at = "2026-10-04T18:10:16Z"
+
+[[mission]]
+  id = "m-2e9eae98"
+  design = "docs/design-website-interactions.md"
+  title = "Website interaction system: stable modern hover, focus and pressed states"
+  status = "now"
+  note = "Trigger: owner rejects the live mouseover effects. Source evidence: unanimated button translation, instant full-border recoloring including Marketplace kind rails, broad legacy underlines, and accent card shadows. Replace inconsistent effects with stable neutral surfaces and bounded color transitions; prove actual pointer, keyboard, reduced-motion and disabled behavior before publication."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-90f331c9"
+    title = "Unify stationary pointer and pressed states across navigation, actions, reading and catalogs"
+    done = true
+
+  [[mission.task]]
+    id = "t-b219f5e3"
+    title = "Prove actual hover, focus, reduced motion and negative controls with both-palette screenshots"
+    done = true
+
+  [[mission.task]]
+    id = "t-d30802b5"
+    title = "Publish versioned assets and verify live behavior without app or experiment changes"
+
+  [[mission.comment]]
+    text = "Implementation verified locally: 28 actual-pointer/theme/viewport cases plus movement/rail negative controls; stable presses, disabled/selected controls, single editorial focus and reduced motion pass with zero browser errors. Existing hierarchy25+4 controls including320px pass;39-page static,21 fixtures,7 freshness pass. Home/Docs/Journal/Marketplace automated accessibility/SEO/best-practices100 (performance100 except Marketplace99). Both policy blocks match. Wrapped inline union-rectangle miss was an instrument bug, corrected using first line box and retained in audit. Live publication pending; study CLI hash unchanged."
+    at = "2026-10-04T18:29:52Z"
 # <<< commandem roadmap <<<
