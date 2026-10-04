@@ -55,3 +55,48 @@ gates pass. Integrated Go/e2e at `fd8f0422` also passes, including CapBroker
 was changed. These passes certify those runs; they do not explain the earlier
 timeouts or establish a throughput floor. Content-free failed-stage
 instrumentation remains the next slice of this Mission.
+
+## Opt-in progress instrument (2026-10-03)
+
+The broker now offers `NewWithDiagnostics` and an in-memory
+`RequestDiagnostics()` snapshot; normal `New` stays disabled. Admission is
+recorded before scheduling the handler. At most the latest 32 records are
+retained, with explicit eviction counts (including evicted active requests).
+Stages are accepted, peer, snapshot, decode, action and nested write; fixed
+numeric counters, monotonic durations and coarse IO classes are the entire
+wire contract. No request, argv, PID, project/Profile/run identity, socket
+path, process table, nonce, token, raw error or payload is stored or exported.
+There is no diagnostic file or telemetry sink.
+
+The active-stage duration is sampled even when a call is blocked, so a failed
+one-second acknowledgment can name the current phase rather than missing it.
+`schedule_us` includes initial socket-deadline setup; it is not pure scheduler
+latency. Action duration includes nested writes. Write duration/call count are
+separate, and the enclosing action is restored after each write, including a
+failed write. `finished` means handler processing ended, not socket close or
+child teardown. The observer forwards encoder bytes, counts and errors exactly;
+no broker deadline, peer/snapshot/decode order or authorization is changed.
+
+The Log reader separately offers default-disabled `LogReaderProgress` counters
+for chunks/bytes/parsed/delivered lines, fixed stages, elapsed time and stop
+state. Each start owns a distinct generation and collector, so late old-reader
+activity cannot mutate the new collector. Counts use a small nonisolated lock;
+delivery is counted inside the existing actor hop, with no added publishing,
+actor hops or delivery queues. This does not fix existing reader lifecycle or
+throughput behavior. The line-cap failure reports its content-free snapshot.
+
+Controlled negative tests hold decode and the actual decision ceremony past
+a client timeout, prove zero authorization bypass, and inspect the active
+stage. Writer failure, post-write action restoration, 32-entry eviction,
+copied snapshots, concurrent reads and secret-bearing error exclusion are
+tested. Eleven Log tests exercise real output, default-off behavior and
+distinct completed restart generations. The initial review rejected the draft
+because completed writes looked active and an EOF test could silently time
+out; both defects were corrected with discriminating assertions before land.
+
+These instruments identify future stalled phases, not the historical cause.
+The Go and Swift snapshots belong to separate processes and are not correlated
+by this slice. An actual recurring field failure must still be captured before
+a production timing fix or a load/throughput claim. No local inference,
+experiment mutation, runtime install or new persistent diagnostic transport
+is authorized by these checks.

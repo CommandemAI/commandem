@@ -64,6 +64,8 @@ type Broker struct {
 	// onDeny/onUse are audit hooks; the caller wires them to the ledger.
 	onEvent func(ev AuditEvent)
 	now     func() time.Time
+	// Immutable after construction; opt-in bounded process-local diagnostics.
+	diagnostics *requestDiagnostics
 }
 
 // AuditEvent is one broker decision, pushed to the ledger (and, in phase 2, to
@@ -97,6 +99,17 @@ func ledgerPath() string { return support.Path("cap_audit.jsonl") }
 // supervisorPID binds callers to the run (the caller's parent chain must reach
 // it). Pass os.Getpid() of the autopilot supervisor. Close() tears it down.
 func New(runID, project, workDir string, seed []*Grant, supervisorPID int) (*Broker, error) {
+	return newBroker(runID, project, workDir, seed, supervisorPID, nil)
+}
+
+// NewWithDiagnostics enables content-free request progress before serving.
+// New remains the default with no collector. Neither constructor changes
+// peer/lineage authentication, ceremonies, execution or socket deadlines.
+func NewWithDiagnostics(runID, project, workDir string, seed []*Grant, supervisorPID int) (*Broker, error) {
+	return newBroker(runID, project, workDir, seed, supervisorPID, &requestDiagnostics{})
+}
+
+func newBroker(runID, project, workDir string, seed []*Grant, supervisorPID int, diagnostics *requestDiagnostics) (*Broker, error) {
 	if supervisorPID <= 0 {
 		return nil, errors.New("capbroker: New requires the run supervisor pid (a 0 would disable caller-binding)")
 	}
@@ -123,6 +136,7 @@ func New(runID, project, workDir string, seed []*Grant, supervisorPID int) (*Bro
 		pageLimit: defaultPageBudget, pageCooldown: defaultPageCooldown,
 		supervisorPID: supervisorPID,
 		now:           time.Now,
+		diagnostics:   diagnostics,
 	}
 	b.onEvent = func(ev AuditEvent) { appendAudit(ev) }
 	for _, g := range seed {
@@ -199,26 +213,42 @@ func (b *Broker) serve() {
 		if err != nil {
 			return // listener closed
 		}
-		go b.handle(conn)
+		// Capture admission before scheduling so handler scheduling delay is
+		// visible separately from peer/process-table IO.
+		progress := b.diagnostics.begin()
+		go b.handle(conn, progress)
 	}
 }
 
-func (b *Broker) handle(conn net.Conn) {
+func (b *Broker) handle(conn net.Conn, progress *requestProgress) {
 	defer conn.Close()
+	defer progress.finish()
 	// SHORT deadline for the request phase: capture the peer pid AND the process
 	// table ATOMICALLY, right after Accept and before decode, so a slow-sending
 	// caller can't widen a pid-read -> snapshot window (re-audit 2026-09-11: the
 	// pid was read early but the snapshot was taken late, an attacker-extendable
 	// TOCTOU; closed here by capturing both together under a tight deadline).
 	conn.SetDeadline(time.Now().Add(15 * time.Second))
+	start := progress.stage("peer")
 	peerPID, peerErr := socketPeerPID(conn)
+	progress.completeStage("peer", start, nil)
+	start = progress.stage("snapshot")
 	tbl, tblErr := peerProcessTable()
+	progress.completeStage("snapshot", start, nil)
 	dec := json.NewDecoder(bufio.NewReader(conn))
 	enc := json.NewEncoder(conn)
+	if progress != nil {
+		enc = json.NewEncoder(progressWriter{dst: conn, progress: progress})
+	}
 	var req request
-	if err := dec.Decode(&req); err != nil {
+	start = progress.stage("decode")
+	decodeErr := dec.Decode(&req)
+	progress.completeStage("decode", start, decodeErr)
+	if decodeErr != nil {
 		return
 	}
+	start = progress.stage("action")
+	defer func() { progress.completeStage("action", start, nil) }()
 	if req.Type == "decision" {
 		b.handleDecision(req, enc)
 		return

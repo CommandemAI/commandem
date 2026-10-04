@@ -106,7 +106,7 @@ final class CommandemLogTests: XCTestCase {
         // enough time, the private append() method will have been
         // called well over 4000 times. We let it run, then stop and
         // verify lines.count <= 4000.
-        let log = CommandemLog()
+        let log = CommandemLog(diagnosticsEnabled: true)
         log.start(commandemPath: "/usr/bin/yes", project: "test",
                   lineCount: 50, follow: false)
         // Wait until the read loop has accumulated enough lines.
@@ -117,7 +117,7 @@ final class CommandemLogTests: XCTestCase {
         XCTAssertLessThanOrEqual(log.lines.count, 4000,
             "append() must cap lines at 4000 (got \(log.lines.count))")
         XCTAssertGreaterThanOrEqual(log.lines.count, 3900,
-            "should have accumulated close to 4000 lines before the cap kicked in")
+            "should have accumulated close to 4000 lines before the cap kicked in; content-free progress: \(String(describing: log.readerProgress))")
     }
 
     // -- stop() during a live process -----------------------------------
@@ -140,6 +140,44 @@ final class CommandemLogTests: XCTestCase {
     }
 
     // -- Helpers --------------------------------------------------------
+
+    func testReaderDiagnosticsDefaultDisabled() {
+        let log = CommandemLog()
+        log.start(commandemPath: "/usr/bin/true", project: "diagnostic", lineCount: 1, follow: false)
+        XCTAssertNil(log.readerProgress)
+        log.stop()
+    }
+
+    func testReaderDiagnosticsCountsRealOutputWithoutContent() async throws {
+        let log = CommandemLog(diagnosticsEnabled: true)
+        defer { log.stop() }
+        log.start(commandemPath: "/usr/bin/yes", project: "sensitive-target-do-not-export", lineCount: 1, follow: false)
+        try await waitFor(timeout: 15) { (log.readerProgress?.deliveredLines ?? 0) >= 10 }
+        let snapshot = try XCTUnwrap(log.readerProgress)
+        XCTAssertGreaterThanOrEqual(snapshot.deliveredLines, 10)
+        XCTAssertGreaterThanOrEqual(snapshot.parsedLines, snapshot.deliveredLines)
+        XCTAssertGreaterThan(snapshot.chunks, 0)
+        XCTAssertGreaterThan(snapshot.bytes, 0)
+        XCTAssertFalse(String(describing: snapshot).contains("sensitive-target-do-not-export"))
+        log.stop()
+        XCTAssertEqual(log.readerProgress?.stopped, true)
+    }
+
+    func testReaderDiagnosticsRestartsKeepDistinctGenerations() async throws {
+        let log = CommandemLog(diagnosticsEnabled: true)
+        defer { log.stop() }
+        log.start(commandemPath: "/usr/bin/true", project: "diagnostic", lineCount: 1, follow: false)
+        try await waitFor(timeout: 15) { log.readerProgress?.stage == "ended" }
+        let first = try XCTUnwrap(log.readerProgress)
+        XCTAssertEqual(first.stage, "ended", "first reader did not finish: \(first)")
+        log.start(commandemPath: "/usr/bin/true", project: "diagnostic", lineCount: 1, follow: false)
+        try await waitFor(timeout: 15) { log.readerProgress?.stage == "ended" }
+        let second = try XCTUnwrap(log.readerProgress)
+        XCTAssertEqual(second.stage, "ended", "second reader did not finish: \(second)")
+        XCTAssertEqual(second.generation, first.generation + 1)
+        XCTAssertEqual(second.deliveredLines, 0)
+        XCTAssertFalse(second.stopped)
+    }
 
     private func waitFor(timeout: TimeInterval,
                          _ condition: @MainActor () -> Bool) async throws {

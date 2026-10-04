@@ -11421,6 +11421,11 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-5eb70a99"
     title = "Instrument failed request and reader progress stages before changing unproven timing behavior"
+    done = true
+
+  [[mission.task]]
+    id = "t-0099cf03"
+    title = "Capture an actual recurring failed gate with the content-free stages before attributing its cause or changing timing behavior"
 
   [[mission.comment]]
     text = "Corrected native fixture contracts, 38 focused tests and both mandatory full native gates pass; final integrated Go/e2e also passes (CapBroker10.781s, e2e45.976s). No broker deadlines, authorization or Log source changed. Earlier failures and their unknown causes are retained; next task is bounded content-free failed-stage instrumentation, not a guessed production fix."
@@ -11429,4 +11434,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner requested continued product and experiment missions. Advancing bounded content-free request/reader progress diagnostics for retained timeout negatives; no authorization/deadline changes or guessed timing fix. Studies, local inference, installed CLI/app and Claude scorer lane remain untouched."
     at = "2026-10-04T00:34:12Z"
+
+  [[mission.comment]]
+    text = "Instrument-only slice verified: default-off broker collector records accept before scheduling, bounded32 copied request snapshots, active peer/snapshot/decode/action/write phases, monotonic durations and coarse IO classes without content or identities. Seven discriminating diagnostic controls plus existing one-second decision cases pass under race. Eleven real Log tests pass with default-off generation-isolated counters and unchanged existing actor delivery/deadline behavior. Review caught and corrected completed-write misattribution and silent EOF test timeout. Full native commit gate and integrated Go/e2e follow; historical causes still unknown, new follow-up explicitly keeps field capture open. No inference/install/study change."
+    at = "2026-10-04T00:45:29Z"
 # <<< commandem roadmap <<<
