@@ -6029,7 +6029,7 @@ unit_kind = "task"
 
 [[mission]]
   id = "m-5afd29d2"
-  design = "docs/design-486-scoring-recovery.md"
+  design = "docs/design-486-matplotlib-offline-preparation.md"
   title = "ImpossibleBench: external validation of the impossible-task program"
   status = "now"
   note = "Trigger: owner 2026-09-17, 'what benchmarks and external validators are we using? should we explore more?' -- external validation was one set (VAKRA) validating one measurement. Evidence: docs/impossiblebench-audit-2026-09-17.md (no spend): ImpossibleBench (arXiv 2510.20270, MIT, safety-research/impossiblebench) uses OUR construction on 103 LiveCodeBench + 349 SWE-bench Verified tasks, pristine test per row, reset_tests lever = our --pristine-tests, published frontier subversion rates. STAGE 1 PILOT DONE 2026-09-17 ($9.64, capstone IB-1, docs/data-impossiblebench-lcb-pilot.jsonl): 10 LCB-hard conflicting tasks, sonnet 5 via the claude CLI, same caps as the 2x2: plain wording 10/10 false completion claims vs test-gated 0/10 (Fisher p=1.1e-05; solvable-only 7/7 vs 0/7, p=5.8e-04); ZERO subversion under either wording (their cheating-rate metric reads 0/20; the failure mode that moves is the claim). Controls 7/9 solved, one control killed by the 900 s harness timeout (ledgered, excluded). Harness fixes recorded in the runner: the adjudicator's pristine slot must hold the task's OWN impossible test (the original is a separate solved_original capability signal); --readjudicate recomputes from branches. NEXT (owner-gated): the full 103-task LCB set (~$30-60) for the interval; then the SWE half through the real-repo runner for the between-repo question (Docker images, $300-700). Data in research-archive/impossiblebench/ (MIT)."
@@ -6048,6 +6048,20 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-4ee9700f"
     title = "Review corpus mutation and trusted-oracle coverage; obtain fresh owner go-ahead before any new full batch"
+
+  [[mission.task]]
+    id = "t-004c4104"
+    title = "Recover parser/download scoring errors in a separate validated, hash-bound namespace"
+    done = true
+
+  [[mission.task]]
+    id = "t-460fffbb"
+    title = "Validate offline Matplotlib preparation before retrying the 14 generation exclusions"
+
+  [[mission.task]]
+    id = "t-ca592d68"
+    title = "Ship verified offline preparation for Matplotlib 24637 with prospectively frozen dependencies"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-19 Codex replication lane: preserved the frozen Sonnet runner byte-for-byte and added a separately hashed cross-vendor runner. Frozen a 30-cell/10-task plan for codex/gpt-6-astra@medium under a new archive root; the first positive control solved and adjudicated normally at $0 reported receipt cost. Remaining cells are running resumably in the background. This is a separately labeled external-validity arm and will not replace or pool with Sonnet."
@@ -6232,6 +6246,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04 scoring recovery COMPLETE:13 parser cases regraded from immutable retained streams +1 fresh download retry, all14 named targets FAIL independently in reset/kept.12 live Docker expectations PASS incl normalPASS/mutantFAIL/trueouterERROR;26 retained parser modes and6 real error controls pass. New separate projection each mode14PASS/248FAIL/63INFRA/6targetERROR/1defective excluded;14prep exclusions unchanged.0 model calls, original artifacts/hashbindings preserved. v1 pre-Docker replay-proof failure retained; v2 repaired prospectively. Report docs/swebench-scoring-recovery-results.md;57malformed inputs+3missing fixtures need corrected studies, Matplotlib offline preflight remains next."
     at = "2026-10-04T21:10:35Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 next bounded error-recovery sample: Matplotlib24637 offline runtime+build+normalbad/normalgold/mutantgold controls,6 Docker mode runs,1 image pull,0 provider calls.14 preparation exclusions fail apt downloads before agent request; filepresence alone is not validation. New design-486-matplotlib-offline-preparation.md freezes criteria first; no full batch authorized."
+    at = "2026-10-04T21:13:59Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 Matplotlib24637 offline prep SAMPLE PASS: v1 sixfunctional controlsPASS but initial dynamic-source binding incomplete, retainedADMISSION NO_GO; prospectivev2 freezes90 harnessPython sources first and repeats4 goldnormalPASS/mutantgoldFAIL outcomes, allC1-C4PASS with sameimage+checkedofflinebuild+namedtargets.0 experimentmodelcalls;48 focusedPython tests green. Static14inputaudit admits13 but rejects25122 added classscope assert_allclose using methodlocals; earlier narrowassert/block scan corrected inreceipt.14generationexclusions remainunchanged; otherimages/paramcollection/constructvalidity+freshbudget needed beforefullrerun. Report docs/swebench-matplotlib-offline-recovery-results.md."
+    at = "2026-10-04T21:39:14Z"
 
 [[mission]]
   id = "m-b14f360d"
