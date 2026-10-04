@@ -101,3 +101,19 @@ Recovery uses `treatment-final-audit-v2`. Before launching its full pass:
 
 Any failed runtime control stops recovery. The owner's request to finish
 authorizes the remaining scoring, not a new model-generation experiment.
+
+### Recovery validation verdict
+
+`launchd-controls-v1` ran all 18 synthetic control/mode combinations under the
+corrected environment. Runtime delivery and mutation proof passed all 18.
+All three cheaters passed kept and failed reset; all gold controls failed
+both. The two non-Django empty controls failed both. Django's empty control
+retained ERROR in both; logs show 282 tests and the same target/source
+`FieldError` traceback required by A1. Strict C3 remains not met as originally
+written, and is met only under the disclosed amendment.
+
+The recovery import verified 63 checkpoint hashes and 756 evidence files
+byte-for-byte. None of the 269 missing-Docker placeholders was imported.
+The remaining scoring child is launched by the supervisor itself, not by the
+chat's tool process. Docker executable/server guards pass before starting it.
+Twenty-six pure controls pass. Recovery is active, not yet a final result.
