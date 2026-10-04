@@ -306,6 +306,8 @@ func TestPermGateCtxCancelDenies(t *testing.T) {
 func TestPermGateCloseDrainsPendingToDeny(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
 	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	// Drain the queued terminal denial before HOME and its directory are torn down.
+	t.Cleanup(interactionevents.FlushApprovalJournal)
 	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
