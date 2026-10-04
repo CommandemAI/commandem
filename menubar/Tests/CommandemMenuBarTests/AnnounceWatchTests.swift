@@ -54,6 +54,20 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertFalse(AnnounceWatch.accepts(agent: primary.announceAddress, to: "codex", from: address))
     }
 
+    func testAddressFollowsLiveProviderAfterCrossProviderTierRouting() {
+        let chat = CommandemChat()
+        let token = chat.announceLaneID
+        XCTAssertEqual(chat.registryAgent, "claude")
+        chat.setLastStartArgsForTesting(agent: "codex")
+        XCTAssertEqual(chat.announceAddress, "codex@" + token)
+        XCTAssertTrue(AnnounceWatch.accepts(agent: chat.announceAddress, to: "codex", from: nil))
+        XCTAssertFalse(AnnounceWatch.accepts(agent: chat.announceAddress, to: nil, from: "codex@" + token))
+        chat.setLastStartArgsForTesting(agent: "claude")
+        XCTAssertEqual(chat.announceAddress, "claude@" + token)
+        XCTAssertFalse(AnnounceWatch.accepts(agent: chat.announceAddress, to: "codex@" + token, from: nil),
+                       "an exact old-provider reply must not rebound after the lane changes provider")
+    }
+
     func testExactReplyReturnsToSourceProjectWithSafeShellArguments() throws {
         let project = "-Source $(printf INJECTED)'s project"
         let sender = "codex@11111111-1111-4111-8111-111111111111"
