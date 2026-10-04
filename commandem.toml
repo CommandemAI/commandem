@@ -11307,7 +11307,7 @@ unit_kind = "task"
   design = "docs/design-release-export-hardening.md"
   title = "Release export hardening: scan immutable artifacts and fail closed"
   status = "done"
-  note = "Complete: immutable exact-export scan, content-free fail-closed diagnostics and private no-clobber fresh-history staging. All 10 real-entry-point controls, full Go/e2e, focused e2e and hooks pass. Actual source 87257941: 2765 exported files, zero findings, 635 disclosed legacy secret-fixture exclusions; private one-commit stage builds working CLI. No shared install, remote/tag, publication or research mutation. This heuristic is not a licensing/history/secrets-completeness audit; actual public macOS builds still have a private AppRelaunch dependency."
+  note = "Complete: immutable exact-export scan, content-free fail-closed diagnostics and private no-clobber fresh-history staging. All10 real-entry-point controls, full Go/e2e, focused e2e and hooks pass. Audited source87257941:2765 exported files, zero findings,635 disclosed legacy secret-fixture exclusions; private one-commit stage builds CLI. This heuristic is not a licensing/history/secrets-completeness audit. That snapshot had a private relaunch dependency; Mission640 subsequently removed the access blocker via independent local support and credential-free native build. No publication, remote/tag, installed refresh or research mutation was authorized."
   issue = 0
 
   [[mission.task]]
@@ -11332,6 +11332,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Actual clean-source dry run passed at 8725794144f81809d8ac43f051f931ac7d645009, archive SHA256 062409eb9ddcec6c4e65d045e4580ceea07f9fa5d03711cccabc63961f9559d8. Private local stage is one fresh commit d7e19957364e2f232b94075fea2edfaaf4f3a69e, no remote/tag, root0700; native CLI builds and self-reports fresh source. Installed CLI hash unchanged. Only local fictional tests and private actual-source staging performed; no new experiment, installation or release publication. GitHub metadata independently confirms AppRelaunch is private, so a public macOS contributor build remains a separate release blocker, not solved by this export gate."
     at = "2026-10-03T19:50:05Z"
+
+  [[mission.comment]]
+    text = "Current-state correction after640: the former private-helper access blocker is closed by c053d64c and exported credential-free sourcefd8f0422 build. Original638 export audit evidence remains retained; source self-containment does not certify all licensing, signing, platforms, history or publication authority."
+    at = "2026-10-04T01:02:09Z"
 
 [[mission]]
   id = "m-294a1e4b"

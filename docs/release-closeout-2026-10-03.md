@@ -144,3 +144,14 @@ delivery queue or inferred throughput fix was shipped.
 
 These are source-only advances. The active treatment study remains owned by
 its research lane; its runner, scoring roots and installed CLI are unchanged.
+
+Mission 600's partial identity gate lands as `66608421`: reviewed bridges no
+longer treat opaque session-ID strings as globally unique. Eighteen
+cross-provider/cross-Profile positive controls fail at the original guard and
+pass after scoping reuse to provider plus normalized Profile. Eight negative
+controls retain actual source reuse and wrong destination refusals, including
+project/workspace changes and blank/default spelling. Full Go/e2e (32.068 s)
+and transitionplan/contextmanifest race (1.718 s/34.965 s) pass. The initially
+incomplete default-Profile privacy fixture is retained separately from the
+validated RED. No privacy, transport or manifest schema change follows; live
+provider/relaunch/Cardem gates and Task 7 remain open.
