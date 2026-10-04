@@ -1,6 +1,7 @@
 # Design: stuck-aware auto-continue
 
-Status: proposed (fable, 2026-09-23); Codex implementation pending. Owner
+Status: instrument/state/strict-vocabulary consult implemented; comparative
+one-week consult-default decision remains pending (Mission 547). Owner
 decision: the outcome instrument, the idle-after-reply stall state, and the
 orchestrator consult ship as ONE mission. Mission 99 (LLM-composed
 continuations) stays parked; this design subsumes its only recommended
@@ -171,3 +172,49 @@ this slice gives the interactive loop the same behavior.
 Acceptance: a fake blocked event followed by a test clock passing
 `resets_at` produces `resumed_after: quota` and one continuation; a second
 blocked event disarms.
+
+## Exact outcome attribution (2026-10-03)
+
+Trigger: the owner repeatedly had to ask for backlog continuation. That is
+not itself proof of an app timer defect. Inspection did reveal an instrument
+defect: GUI next-turn completion rewrote the global last outcome and consult
+read global last history. A two-chat regression was RED: the first chat's
+three-tool result was placed on the second chat's row.
+
+Each new GUI outcome now carries an optional `outcome_id` UUID and actual
+`agent`/`account` provenance. The chat retains its sent continuation ID; a
+result fills that exact row once, before queue advancement and including
+when other chats write between send and result. A manual takeover or changed
+process generation leaves the measurement missing; original dry-twice
+bookkeeping is unchanged and separate from telemetry. Missing/rotated IDs,
+duplicates, halt rows, CLI rows and
+already-completed rows are not guessed or overwritten. Legacy identity stays
+unknown. The Go JSON inspector preserves these additive optional fields.
+Consult history requires exact project/session/provider/Profile equality,
+never the most recent unrelated chat or an inferred legacy namespace.
+
+The update retains every unrelated raw line (including blank/torn records)
+and unknown JSON fields on its target. Append and update use Go's same
+`<path>.lck` flock convention plus an in-process lock, so atomic replacement
+cannot silently race a cooperating CLI capped append. GUI acquisition is
+nonblocking: contention or IO failure drops best-effort telemetry instead of
+blocking a chat or proceeding unlocked. This is bounded recent telemetry,
+not a complete audit trail or lossless outcome sample; missing measurements
+must remain missing during a future comparative analysis.
+
+Tests cover interleaved chats, overlapping IDs in one session, duplicate and
+missing IDs, repeated completion, unknown/torn preservation, namespace
+history separation, actual flock contention and the chat's pending-ID seam.
+Adversarial controls also reproduced an unreadable existing file being
+replaced, an unterminated tail swallowing a new row, and ordinary telemetry
+persisting during Incognito. Append initializes an empty file only when
+genuinely missing, refuses other read failures and adds a separator after a
+torn tail without discarding its bytes. Incognito/Strict suppress ordinary
+outcome logging and completion (including configured mode before provider
+ready), creating neither outcome nor lock file; policy bookkeeping continues
+separately. Outcome telemetry is not a minimum safety receipt and is not an
+exception to ephemeral retention.
+No idle window, template bytes, completion classifier, consult opt-in,
+provider quota behavior, chat restart/transcript logic or research protocol
+is changed. Correct attribution is not evidence that the owner's earlier
+stop is fixed, nor that consult should become default-on.

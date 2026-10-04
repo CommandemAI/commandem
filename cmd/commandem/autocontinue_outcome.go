@@ -25,6 +25,10 @@ type AutoContinueOutcome struct {
 	SessionID string `json:"session_id,omitempty"`
 	// Source is which surface sent it: "cli" (`commandem nudge`) or "gui".
 	Source string `json:"source"`
+	// GUI continuations have an exact correlation ID. Historical/CLI rows do
+	// not acquire a guessed ID when read; the JSON inspector preserves it.
+	OutcomeID string `json:"outcome_id,omitempty"`
+	Account   string `json:"account,omitempty"`
 	// Agent is the provider the turn ran on: "claude", "codex", "gemini", or
 	// "local" (mission 607 task 8). Additive/omitempty -- every record before
 	// this field existed is implicitly claude, since nudge was claude-only.

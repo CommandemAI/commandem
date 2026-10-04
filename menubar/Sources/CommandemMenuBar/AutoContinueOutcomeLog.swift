@@ -1,4 +1,5 @@
 import Foundation
+import Darwin
 
 // AutoContinueOutcome is the GUI half of the outcome instrument -- the same
 // field set cmd/commandem/autocontinue_outcome.go writes, with source "gui".
@@ -17,6 +18,10 @@ struct AutoContinueOutcome: Codable, Equatable {
     var session_id: String?
     /// Which surface sent it. Always "gui" from this file.
     var source: String
+    /// Exact continuation identity. Legacy rows lack it and are never guessed.
+    var outcome_id: String?
+    var agent: String?
+    var account: String?
     /// Where the WORDS came from: "custom" (the user's own text), "composed"
     /// (a corpus-pinned template), "consult" (a model PICKED the template; it
     /// never writes one -- the LF-2x2 invariant).
@@ -50,11 +55,15 @@ struct AutoContinueOutcome: Codable, Equatable {
          remaining: Int, decision: String, decisionSource: String,
          consultCostUSD: Double? = nil, haltReason: String? = nil,
          resumedAfter: String? = nil, consultReplyLen: Int? = nil,
-         nextTurn: AutoContinueNextTurn? = nil) {
+         nextTurn: AutoContinueNextTurn? = nil,
+         agent: String? = nil, account: String? = nil) {
         self.ts = ts
         self.project = project
         self.session_id = sessionID
         self.source = "gui"
+        self.outcome_id = UUID().uuidString
+        self.agent = agent
+        self.account = account
         self.composer = composer
         self.kind = kind
         self.state = state
@@ -105,6 +114,7 @@ enum AutoContinueOutcomeLog {
     /// Overridable so tests (and the soak's throwaway support dir) never touch
     /// the owner's real log.
     nonisolated(unsafe) static var pathOverride: URL?
+    private static let writerLock = NSLock()
 
     static var url: URL {
         pathOverride ?? ThemeStore.supportDir
@@ -119,24 +129,40 @@ enum AutoContinueOutcomeLog {
         write(text + "\n")
     }
 
-    /// updateLastNextTurn fills `next_turn` on the most recent line -- the
-    /// continuation whose result just arrived. Rewrites only the tail line, so
-    /// the file stays append-shaped.
-    static func updateLastNextTurn(_ n: AutoContinueNextTurn) {
-        guard let data = try? Data(contentsOf: url),
-              let text = String(data: data, encoding: .utf8) else { return }
-        var lines = text.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-        guard let last = lines.popLast(),
-              var o = try? JSONDecoder().decode(AutoContinueOutcome.self,
-                                                from: Data(last.utf8)) else { return }
-        // Only a CONTINUATION has a next turn; a halt line never gets one.
-        guard o.halt_reason == nil else { return }
-        o.next_turn = n
-        lines.append(o.line())
-        let joined = lines.joined(separator: "\n") + "\n"
-        try? Data(joined.utf8).write(to: url, options: [.atomic])
-        try? FileManager.default.setAttributes([.posixPermissions: 0o600],
-                                               ofItemAtPath: url.path)
+    /// Bind a result to the exact sent continuation, not the last writer in a
+    /// global file. Missing/rotated/duplicate IDs and completed rows are no-ops.
+    /// Unknown fields and every unrelated raw line are retained byte-for-byte.
+    static func updateNextTurn(_ n: AutoContinueNextTurn, outcomeID: String) {
+        guard !outcomeID.isEmpty else { return }
+        withWriteLock { target in
+            guard let data = try? Data(contentsOf: target),
+                  let text = String(data: data, encoding: .utf8),
+                  let resultData = try? JSONEncoder().encode(n),
+                  let result = try? JSONSerialization.jsonObject(with: resultData) else { return }
+            var lines = text.components(separatedBy: "\n")
+            let matches = lines.indices.filter { index in
+                guard let row = object(lines[index]) else { return false }
+                return row["outcome_id"] as? String == outcomeID
+            }
+            guard matches.count == 1, let index = matches.first,
+                  var row = object(lines[index]), row["source"] as? String == "gui",
+                  ["continue", "fallback"].contains(row["decision"] as? String ?? ""),
+                  row["halt_reason"] == nil, row["next_turn"] == nil else { return }
+            row["next_turn"] = result
+            guard let encoded = try? JSONSerialization.data(withJSONObject: row, options: [.sortedKeys]),
+                  let updated = String(data: encoded, encoding: .utf8) else { return }
+            lines[index] = updated
+            writeAtomic(Data(lines.joined(separator: "\n").utf8), to: target)
+        }
+    }
+
+    /// Consults may see this chat's history only. Native session IDs are scoped
+    /// to provider and Profile; old unknown provenance is not inferred.
+    static func latest(project: String, sessionID: String?, agent: String?, account: String?) -> AutoContinueOutcome? {
+        read().last { row in
+            row.project == project && row.session_id == sessionID &&
+                row.agent == agent && row.account == account && row.source == "gui"
+        }
     }
 
     /// read returns the parsed lines oldest-first. A torn or unparseable line
@@ -150,26 +176,44 @@ enum AutoContinueOutcomeLog {
     }
 
     private static func write(_ s: String) {
+        withWriteLock { target in
+            var data: Data
+            do { data = try Data(contentsOf: target) }
+            catch {
+                guard let error = error as? CocoaError, error.code == .fileReadNoSuchFile else { return }
+                data = Data()
+            }
+            // Existing bounded retention: oversized telemetry starts a new tail.
+            if data.count > maxBytes { data = Data() }
+            if !data.isEmpty && data.last != 10 { data.append(10) }
+            data.append(contentsOf: s.utf8)
+            writeAtomic(data, to: target)
+        }
+    }
+
+    private static func object(_ line: String) -> [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+    }
+
+    private static func writeAtomic(_ data: Data, to target: URL) {
+        try? data.write(to: target, options: [.atomic])
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+    }
+
+    /// Same .lck/flock convention as Go store.AppendLineCapped. A telemetry
+    /// write must never block the GUI or proceed unlocked during contention.
+    private static func withWriteLock(_ body: (URL) -> Void) {
+        guard writerLock.try() else { return }
+        defer { writerLock.unlock() }
         let fm = FileManager.default
         let target = url
-        try? fm.createDirectory(at: target.deletingLastPathComponent(),
-                                withIntermediateDirectories: true)
-        // Rotate by truncation when oversized: a bounded instrument, not an
-        // audit trail. The recent tail is what any reader wants.
-        if let attrs = try? fm.attributesOfItem(atPath: target.path),
-           let size = attrs[.size] as? Int, size > maxBytes {
-            try? fm.removeItem(at: target)
-        }
-        guard let d = s.data(using: .utf8) else { return }
-        if let h = try? FileHandle(forWritingTo: target) {
-            defer { try? h.close() }
-            h.seekToEndOfFile()
-            h.write(d)
-        } else {
-            try? d.write(to: target)
-            // 0600: the log carries session ids and the names of every project
-            // you work on.
-            try? fm.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
-        }
+        do { try fm.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true) }
+        catch { return }
+        let fd = Darwin.open(target.path + ".lck", O_CREAT | O_RDWR, 0o600)
+        guard fd >= 0 else { return }
+        defer { Darwin.close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return }
+        defer { _ = flock(fd, LOCK_UN) }
+        body(target)
     }
 }

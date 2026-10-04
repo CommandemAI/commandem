@@ -8281,26 +8281,37 @@ unit_kind = "task"
   issue = 0
 
   [[mission.task]]
+    id = "t-656352cd"
     title = "Write autocontinue_outcomes.jsonl from the GUI loop and commandem nudge; wire turnDidWork; stalled --outcomes"
     done = true
 
   [[mission.task]]
+    id = "t-5f0d946c"
     title = "Add the idle_after_reply session state to rules, stalled --json, and the Home widget; GUI auto-continue fires only in it"
     done = true
 
   [[mission.task]]
+    id = "t-beefeea8"
     title = "Add the opt-in Commander consult as a strict-vocabulary decider with fallback, plus the dry_twice escalate rule"
     done = true
 
   [[mission.task]]
+    id = "t-2c8d8d90"
     title = "Extend the shared continuation corpus to >= 50 labelled tails with kind and state; grade decider agreement deterministically"
     done = true
 
   [[mission.task]]
+    id = "t-7a9b4234"
     title = "Decide consult default-on from one week of outcome data; record the result on this mission"
 
   [[mission.task]]
+    id = "t-fb93d3d0"
     title = "Re-arm auto-continue and nudge --watch at the known quota reset instead of disarming; second consecutive quota halt disarms"
+    done = true
+
+  [[mission.task]]
+    id = "t-5cc3607c"
+    title = "Bind GUI continuation results and consult history to exact outcome identity; retain other sessions and unknown telemetry fields"
     done = true
 
   [[mission.comment]]
@@ -8318,6 +8329,22 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-03 default-on decision audit: canonical live autocontinue_outcomes.jsonl has 2 GUI halt_waiting rows spanning 2026-09-29T19:33:49Z to 2026-09-30T01:52:24Z, 0 consult decisions and 0 next_turn measurements. This is not a week-long baseline/consult comparison. Retain consult opt-in; efficacy and comparative dry-continuation rate are unknown. Task 5 remains open rather than accepting insufficient telemetry as promotion evidence. No consult/provider calls were launched."
     at = "2026-10-03T07:36:54Z"
+
+  [[mission.comment]]
+    text = "Owner reported repeated stopping despite standing roadmap continuation. Inspecting the continuation instrument found global last-line result mutation and consult history, so overlapping chats can attribute evidence to a different session. Reproduce before changing telemetry; no continuation wording, timing, default-on, model calls, study roots or installed runtime change."
+    at = "2026-10-04T02:37:33Z"
+
+  [[mission.comment]]
+    text = "RED interleaved-chat fixture placed first chat result on second chat row. Exact UUID correlation now updates once without guessing missing/duplicate/legacy IDs, preserves unknown and unrelated raw records, and scopes consult history to project/session/provider/Profile. GUI writes cooperate with Go .lck without blocking on contention. Focused53 native contracts and real isolated stalled--outcomes JSON identity/no-mutation control pass; initial e2e fixture used the Swift-only env override, corrected to actual Go COMMANDEM_HOME with negative retained. Full Go/e2e51.974s, focused race1.140s and vet pass before final integrated/mandatory native commit gate. No causal claim that previous stopping or freeze is cured; default consult remains opt-in and comparative evidence open."
+    at = "2026-10-04T02:48:12Z"
+
+  [[mission.comment]]
+    text = "Adversarial continuation review reproduced three additional defects: read failure replaced write-only telemetry file, unterminated torn tail swallowed new row, and Incognito persisted ordinary outcome data plus lock. Three real controls failed with six assertions before correction. Append now refuses nonmissing read errors and separates torn tail; logging/completion suppress both active and configured Incognito/Strict before IO. Manual takeover or generation replacement invalidates only telemetry, completion captures before queue advancement, original dry-twice policy remains separate. Final reviewed focused/native commit gates pending; no historical stop/freeze cause inferred and no defaults/inference/install changed."
+    at = "2026-10-04T02:59:35Z"
+
+  [[mission.comment]]
+    text = "Final focused reviewed source passes73 native contracts (17 exact-attribution/privacy/file tests plus continuation, state, consult and quota controls), full Go/e2e64.332s, actual standalone CLI identity inspection2.129s, focused Go race1.140s and vet. Retained red fixtures include cross-chat corruption and three reviewer findings. Mandatory full native/visual gate will run during source commit; install suppressed to preserve the study CLI."
+    at = "2026-10-04T03:00:00Z"
 
 [[mission]]
   id = "m-9043a27c"
@@ -9763,6 +9790,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 Task 4 notification aggregation repair. Trigger/evidence: the shipped stale/unresolved metric claimed exact request-attempt accounting, but accepted native submissions were indexed only by notification identity. A later duplicate therefore replaced an older accepted attempt; if the later attempt was opened, the report hid the older unresolved attempt. Mechanism/change: retain accepted native submissions by the existing content-free notification-id plus attempt key, matching the terminal-event join already used for latency. Effect: the stale denominator now counts each accepted attempt and a newer resolved duplicate cannot erase an older unresolved one. A regression fixture was confirmed red on main (2 accepted attempts reported as 1, 0 stale), then green at 2 accepted, 1 stale, rate 0.5. Verification: focused package tests, interactionevents race tests, notification/metrics CLI tests, and diff checks pass. Confidence: high for aggregation semantics; background-banner visibility and true OS expiration remain unavailable because UserNotifications exposes no causal callback for either."
     at = "2026-09-29T14:49:24Z"
+
+  [[mission.comment]]
+    text = "Owner reported app unresponsive and manually relaunched during continued product work. Retained 2026-10-04T02:41:35Z field stall capture shows 1.4s main busy around Roadmap-to-Chat navigation and sidebar/context-menu tree construction under load18.95/16 cores; current host load19.43 and app5.1pct CPU. This supports a main-thread stall, not its full duration or a reproduced root cause. No production performance change or quiet-host soak claim; experiments and installed artifacts untouched."
+    at = "2026-10-04T02:44:10Z"
 
 [[mission]]
   id = "m-3049b987"

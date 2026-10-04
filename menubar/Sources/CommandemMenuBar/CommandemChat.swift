@@ -2015,6 +2015,7 @@ final class CommandemChat {
     /// Set when a continuation was sent, so the FOLLOWING result fills
     /// next_turn on its line rather than on an unrelated one.
     private var awaitingAutoResult = false
+    private var awaitingAutoOutcome: (id: String, generation: Int)?
     /// Tool-use counts of the last few continuation results, for dry_twice.
     private var recentAutoNextTurnToolUses: [Int] = []
 
@@ -2038,13 +2039,33 @@ final class CommandemChat {
                         decision: String, decisionSource: String,
                         haltReason: String? = nil, resumedAfter: String? = nil,
                         replyLen: Int? = nil) {
-        AutoContinueOutcomeLog.append(AutoContinueOutcome(
+        guard !incognitoActive, lastStartArgs?.privacyMode.usesEphemeralRetention != true else {
+            awaitingAutoOutcome = nil
+            return
+        }
+        let outcome = AutoContinueOutcome(
             project: startedProject, sessionID: sessionID, composer: composer,
             kind: kind, state: state, turnDidWorkBefore: turnDidWork,
             remaining: autoContinueRemaining, decision: decision,
             decisionSource: decisionSource, haltReason: haltReason,
             resumedAfter: resumedAfter,
-            consultReplyLen: replyLen))
+            consultReplyLen: replyLen,
+            agent: lastStartArgs?.agent, account: lastStartArgs?.account)
+        AutoContinueOutcomeLog.append(outcome)
+        if haltReason == nil && (decision == "continue" || decision == "fallback") {
+            if let id = outcome.outcome_id { awaitingAutoOutcome = (id, generation) }
+        }
+    }
+
+    /// Evidence is consumed before queue advancement, independently of the
+    /// existing dry-twice counters. A replaced process or human takeover must
+    /// leave the measurement missing, not attach a later unrelated result.
+    func completeAutoOutcome(toolUses: Int) {
+        guard let pending = awaitingAutoOutcome else { return }
+        awaitingAutoOutcome = nil
+        guard pending.generation == generation, !incognitoActive,
+              lastStartArgs?.privacyMode.usesEphemeralRetention != true else { return }
+        AutoContinueOutcomeLog.updateNextTurn(AutoContinueNextTurn(tool_uses: toolUses), outcomeID: pending.id)
     }
 
     /// recordAutoResult closes the loop: the turn that FOLLOWED a continuation
@@ -2055,7 +2076,6 @@ final class CommandemChat {
         consecutiveAutoContinueQuotaWaits = 0
         recentAutoNextTurnToolUses.append(toolUses)
         if recentAutoNextTurnToolUses.count > 4 { recentAutoNextTurnToolUses.removeFirst() }
-        AutoContinueOutcomeLog.updateLastNextTurn(AutoContinueNextTurn(tool_uses: toolUses))
     }
 
     // autoContinueShouldHalt is RETAINED ONLY for the restart-continue path's
@@ -2373,7 +2393,9 @@ final class CommandemChat {
                 let reply = ask(AutoContinueConsult.prompt(
                     goal: goal ?? "", tail: tail,
                     turnDidWorkBefore: self.lastTurnDidWork,
-                    lastOutcome: AutoContinueOutcomeLog.read().last?.line())) ?? ""
+                    lastOutcome: AutoContinueOutcomeLog.latest(
+                        project: self.startedProject, sessionID: self.sessionID,
+                        agent: self.lastStartArgs?.agent, account: self.lastStartArgs?.account)?.line())) ?? ""
                 switch AutoContinueConsult.parse(reply) {
                 case .cont(let k):
                     composer = "consult"; decisionSource = "consult"; forcedKind = k
@@ -2657,6 +2679,9 @@ final class CommandemChat {
 
     func send(_ text: String, images: [String] = [], auto: Bool = false, wire: String? = nil,
               roadmapRef: String? = nil, force: Bool = false, tierRouted: Bool = false) {
+        if !auto && (!text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || !images.isEmpty) {
+            awaitingAutoOutcome = nil // human takeover invalidates telemetry, not loop policy
+        }
         if !tierRouted { beginTurnEvidence(auto: auto) }  // evidence only
         if !tierRouted && !auto {
             let sent = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -4107,6 +4132,7 @@ final class CommandemChat {
                 flaggedTurn = FlaggedTurn(text: lastUser, reason: ev.stopReason ?? "refusal")
             }
             let completedAssistant = Self.completedAssistantMessage(in: messages)
+            completeAutoOutcome(toolUses: turnToolUses)
             advanceQueue()
             // A turn just completed. If auto-continue is armed, keep the
             // session going (bounded); otherwise offer tap-to-send replies to
@@ -4424,10 +4450,10 @@ final class CommandemChat {
     // restart-with-resume path of releaseQuotaHold/resumeInterruptedTurn
     // synchronously with no real subprocess.
     func setLastStartArgsForTesting(commandemPath: String? = nil, project: String = "test-project",
-                                     agent: String = "claude") {
+                                     agent: String = "claude", privacyMode: PrivacyMode = .standard) {
         lastStartArgs = StartArgs(commandemPath: commandemPath, project: project, mode: "default",
                                   model: "", effort: "", agent: agent, account: "default",
-                                  workbench: false, noSeed: false, privacyMode: .standard)
+                                  workbench: false, noSeed: false, privacyMode: privacyMode)
     }
 #endif
 
