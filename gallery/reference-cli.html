@@ -18,6 +18,72 @@
 <pre><code>commandem man --json
 commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and authority</h2><p>A project-taking command accepts the documented project pattern; an ambiguous match should not become a random dispatch. Check the exact selection before executing. Common flag meanings include <code>--json</code> for machine output, <code>--apply</code> for explicitly requested writes, <code>--execute</code> for actual execution and <code>--dry-run</code> for a preview where supported. Not every command implements every flag.</p>
 <p><code>--watch</code> polls while running. <code>--yes</code> can bypass a confirmation prompt but does not grant authority to publish private code, modify an unrelated project or spend an unapproved study budget. A displayed summary does not prove provider login, resource availability, sandbox behavior or permissions.</p>
+<h2 id="worked-examples">Worked examples</h2>
+<p>Choose a task below rather than guessing flags from a command name. Replace <code>example-app</code> with an exact registered project name, <code>work</code> with an existing signed-in Codex account, and <code>RUN_ID</code> with an actual local run ID. These are examples, not commands the website executes. Read-only examples do not invoke an agent, but their output can contain private project or conversation information. Do not paste it publicly without review.</p>
+<figure class="reference-figure" aria-labelledby="cli-flow-caption">
+<ol class="reference-flow" role="list">
+<li><strong>Inspect</strong><p>Confirm the project, account and available evidence.</p></li>
+<li><strong>Prepare and review</strong><p>Stage a task, inspect its plan and choose its verification.</p></li>
+<li><strong>Explicit action</strong><p>Approve an exact run or confirm a bounded agent launch.</p></li>
+<li><strong>Read the receipt</strong><p>Inspect the result, gate evidence and diff before calling the work done.</p></li>
+</ol>
+<figcaption id="cli-flow-caption">From intent to evidence. Reading and staging are different from agent execution. A queued task can be picked up by an already-running runner; a receipt records an outcome, not automatic permission to merge or publish.</figcaption>
+</figure>
+<h3 id="examples-inspect">Inspect projects and conversations</h3>
+<section data-reference-example data-example-effect="read-only" data-example-verb="projects">
+<h3 id="example-projects">Find an exact project name</h3><p><span class="label">Read-only</span> Start here when you do not know the registered name. This lists registry entries, not every folder on disk.</p>
+<pre><code>commandem projects --json</code></pre><p><strong>Expected result:</strong> machine-readable registered project names and their configuration. Use an exact name in the examples below. <strong>Side effects:</strong> no agent launch or project registration. <a href="./reference-cli.html#command-projects">Command reference</a>.</p>
+</section>
+<section data-reference-example data-example-effect="read-only" data-example-verb="roadmap">
+<h3 id="example-roadmap">Read Campaigns and Missions</h3><p><span class="label">Read-only</span> Requires a registered project with a readable roadmap. The command-local environment setting suppresses configured automatic tracker sync. Do not add edit, suggest or sync flags when you only want to inspect it.</p>
+<pre><code>COMMANDEM_NO_ROADMAP_AUTOSYNC=1 commandem roadmap example-app --json</code></pre><p><strong>Expected result:</strong> the project's Campaigns and Missions as JSON, or an explicit error if the manifest cannot be read. <strong>Side effects:</strong> this form disables opportunistic roadmap sync and does not edit the roadmap or invoke a model. <a href="./reference-cli.html#command-roadmap">Command reference</a> · <a href="./reference-planning.html#plan">Plan concepts</a>.</p>
+</section>
+<section data-reference-example data-example-effect="read-only" data-example-verb="account">
+<h3 id="example-accounts">Find a configured account</h3><p><span class="label">Read-only</span> This lists local Codex account profiles. A profile name is not proof of authentication or available quota.</p>
+<pre><code>commandem account --agent codex list --json</code></pre><p><strong>Expected result:</strong> configured profile metadata, including the inherited default entry and any named profiles. Choose an existing profile before using <code>--account work</code>. <strong>Side effects:</strong> no sign-in, account switch or agent request. <a href="./reference-cli.html#command-account">Command reference</a> · <a href="./guide-accounts.html">Account guide</a>.</p>
+</section>
+<section data-reference-example data-example-effect="read-only" data-example-verb="sessions">
+<h3 id="example-sessions">Find a conversation in one account</h3><p><span class="label">Read-only</span> Replace both placeholders. The selected provider and account determine which native session archive is searched.</p>
+<pre><code>commandem sessions example-app --agent codex --account work --json</code></pre><p><strong>Expected result:</strong> available project sessions with their identifiers, or an explicit account/provider error. An empty archive is not evidence of deleted history. <strong>Side effects:</strong> does not resume or send a chat turn. <a href="./reference-cli.html#command-sessions">Command reference</a> · <a href="./reference-context.html#resume">Resume versus bridge</a>.</p>
+</section>
+<section data-reference-example data-example-effect="writes-local" data-example-verb="chatsearch">
+<h3 id="example-chatsearch">Find where you discussed a decision</h3><p><span class="label">Local cache maintenance</span> Searches locally readable conversation archives across the currently selected project scope. The query is not a project argument; use supported group or tag filters to narrow the scope.</p>
+<pre><code>commandem chatsearch "verification" -i --role user --since 168h --json</code></pre><p><strong>Expected result:</strong> case-insensitive matching user turns in sessions active within seven days, grouped by project, plus skipped projects and a hit count. Zero matches does not prove all provider history was available. <strong>Side effects:</strong> reading Claude archives can refresh local transcript-summary sidecars. There is no model call, provider request or source-transcript edit. Snippets and cached summaries remain private conversation data even after secret redaction. <a href="./reference-cli.html#command-chatsearch">Command reference</a>.</p>
+</section>
+<section data-reference-example data-example-effect="writes-local" data-example-verb="board">
+<h3 id="example-board">Read unread board messages without clearing them</h3><p><span class="label">Local directory initialization only</span> Select the destination project. Reading without <code>--mark-read</code> does not clear its unread state.</p>
+<pre><code>commandem board example-app --unread --json</code></pre><p><strong>Expected result:</strong> unread messages for the project, or an empty list. <strong>Side effects:</strong> can create the local board-state directory when absent. It does not write a message, launch an agent or update unread/read state. <a href="./reference-cli.html#command-board">Command reference</a> · <a href="./reference-collaboration.html#board">Board boundaries</a>.</p>
+</section>
+<h3 id="examples-prepare">Create and prepare local work</h3>
+<section data-reference-example data-example-effect="writes-local" data-example-verb="new">
+<h3 id="example-documents">Create a document workspace</h3><p><span class="label">Writes local state</span> Run from the intended parent folder and choose a new directory name. Documents, Simple and Blank are create-only starter options.</p>
+<pre><code>commandem new team-documents --template documents</code></pre><p><strong>Expected result:</strong> a registered local document workspace with lightweight starter content and a manifest. <strong>Side effects:</strong> creates files and local Git metadata and updates the registry. It does not create a remote, make a commit or launch an agent. An existing folder is refused without an explicit override. <a href="./reference-cli.html#command-new">Command reference</a> · <a href="./guide-first-project.html">First-project guide</a>.</p>
+</section>
+<section data-reference-example data-example-effect="writes-local" data-example-verb="notes">
+<h3 id="example-notes">Record a project decision</h3><p><span class="label">Writes local state</span> Replace the project name and note text. This is the local scratchpad, not a GitHub comment or a cross-project message.</p>
+<pre><code>commandem notes example-app "Decision: run the local tests before landing."
+commandem notes example-app --json</code></pre><p><strong>Expected result:</strong> a timestamped note followed by the project's saved notes as JSON. <strong>Side effects:</strong> appends to the local notes store; no provider request or automatic sync. Do not store credentials in notes. <a href="./reference-cli.html#command-notes">Command reference</a> · <a href="./reference-collaboration.html#notes">Notes and comments</a>.</p>
+</section>
+<section data-reference-example data-example-effect="writes-local" data-example-verb="enqueue">
+<h3 id="example-enqueue">Stage a task for later review</h3><p><span class="label">Writes local queue</span> Use an existing project and named account. Check runner state first if you do not want planning to begin yet.</p>
+<pre><code>commandem enqueue example-app "Add regression tests for the parser." --agent codex --account work --verify "go test ./..."
+commandem queue --json</code></pre><p><strong>Expected result:</strong> a queued run with the requested task, provider/account and verification contract, visible in the queue. <strong>Side effects:</strong> enqueue itself does not start an agent, but an active runner can pick up the task and spend quota; its execution policy determines when implementation begins. The full queue query also reconciles stale local workers and contacts configured fleet nodes; recovered quota-waiting work can be requeued for that runner. <a href="./reference-cli.html#command-enqueue">Command reference</a> · <a href="./reference-planning.html#runner">Runner control</a>.</p>
+</section>
+<h3 id="examples-execute">Explicitly start bounded agent work</h3>
+<section data-reference-example data-example-effect="starts-agent" data-example-verb="autopilot">
+<h3 id="example-autopilot">Run one isolated, verified task</h3><p><span class="label">Starts an agent</span> Requires an authenticated <code>work</code> profile and a Go project with its toolchain ready. Review the task and test command before confirming the launch.</p>
+<pre><code>commandem autopilot example-app "Add regression tests for the parser." --agent codex --account work --worktree --verify "go test ./..." --max-turns 5 --on-limit stop</code></pre><p><strong>Expected result:</strong> a bounded run on an isolated branch. Completion requires the configured gate, and failures remain recorded outcomes. <strong>Side effects:</strong> spends provider quota, sends task/context to the selected provider, writes the isolated worktree and runs the test command. The five-turn cap is not a dollar or wall-clock guarantee; Codex cost reporting may be unavailable. No automatic merge or publish is requested. <a href="./reference-cli.html#command-autopilot">Command reference</a> · <a href="./guide-verified-run.html">Verified-run guide</a>.</p>
+</section>
+<section data-reference-example data-example-effect="starts-agent" data-example-verb="approve">
+<h3 id="example-approve">Approve one exact, reviewed run</h3><p><span class="label">Starts an agent</span> Replace <code>RUN_ID</code> in both lines. The run must be awaiting approval; read its plan and account identity before executing the second command.</p>
+<pre><code>commandem queue --run RUN_ID --json
+commandem approve --run RUN_ID</code></pre><p><strong>Expected result:</strong> the first command shows the exact local run and plan without full-queue reconciliation or fleet requests; the second claims and executes that eligible run, or refuses an ineligible state. <strong>Side effects:</strong> approval spends quota and permits implementation writes in an isolated worktree by default. Reading the plan is not approval, and approving execution does not authorize a merge or publication. <a href="./reference-cli.html#command-approve">Command reference</a> · <a href="./reference-planning.html#review">Review boundaries</a>.</p>
+</section>
+<h3 id="examples-results">Inspect recorded results</h3>
+<section data-reference-example data-example-effect="read-only" data-example-verb="queue">
+<h3 id="example-receipts">Inspect finished-run receipts</h3><p><span class="label">Read-only</span> Use after a run ends. Inspect the actual diff and verification artifacts as well as the recorded result.</p>
+<pre><code>commandem queue --receipts --json</code></pre><p><strong>Expected result:</strong> available finished-run receipts with recorded result and verification evidence, or an empty history. Missing evidence stays unknown; a terminal run is not necessarily a successful change. <strong>Side effects:</strong> does not retry, approve, merge or launch work. <a href="./reference-cli.html#command-queue">Command reference</a> · <a href="./reference-planning.html#receipts">Receipt interpretation</a>.</p>
+</section>
 <h2 id="agent">Agent runtime</h2><p>Inspect each command’s help before acting. Project-taking commands are marked below; other commands can still contain scoped options or mutate global state.</p>
 <h3 id="command-a2a"><code>commandem a2a</code></h3><p>Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 read-only questions, read the audit ledger.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem a2a --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
@@ -29,14 +95,14 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">No positional project contract</span> Inspect <code>commandem approvals --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-approve-tool"><code>commandem approve-tool</code></h3><p>Allow or deny a pending tool approval (from `commandem approvals`).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem approve-tool --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-assist"><code>commandem assist</code></h3><p>Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: enqueue, handoff, board.</p>
+<h3 id="command-assist"><code>commandem assist</code></h3><p>Request orchestrator help from inside a project: stages a plan-only help run for owner approval + posts a board note (no run starts; the enqueue safety class). See also: <a href="./reference-cli.html#command-enqueue">enqueue</a>, <a href="./reference-cli.html#command-handoff">handoff</a>, <a href="./reference-cli.html#command-board">board</a>.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem assist --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-audit"><code>commandem audit</code></h3><p>Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: review, eval-codebase.</p>
+<h3 id="command-audit"><code>commandem audit</code></h3><p>Committee audit: fan one structured audit prompt out to a panel of independent model judges, then synthesize consensus/disagreements/unique findings. Dry-run by default; --execute spends (local/apple judges are free). See also: <a href="./reference-cli.html#command-review">review</a>, <a href="./reference-cli.html#command-eval-codebase">eval-codebase</a>.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem audit --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-auto-triage"><code>commandem auto-triage</code></h3><p>Run a diagnostic AI session on attention-bucket projects (dry-run by default).</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem auto-triage --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-autopilot"><code>commandem autopilot</code></h3><p>Run claude toward a goal unattended (auto-approve + auto-continue; not `ask`).</p>
-<p><span class="label">Takes a project pattern</span> Inspect <code>commandem autopilot --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem autopilot --help</code> for flags, subcommands and confirmation behavior. <a href="#example-autopilot">Try an isolated, bounded run with verification</a>. This starts an agent and can spend quota and write files.</p>
 <h3 id="command-brief-me"><code>commandem brief-me</code></h3><p>Generate an AI daily briefing from your project state (reads state; not `brief`, which writes CLAUDE.md).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem brief-me --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-cap"><code>commandem cap</code></h3><p>Hard-floor authorization broker (phase 136): mediate a floor command an unattended run needs, authorized by a live human ceremony -- the wall stays whole, this is a door beside it.</p>
@@ -45,10 +111,10 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem commit --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-conduct"><code>commandem conduct</code></h3><p>Multi-agent conductor: LLM-decompose ONE goal into tailored per-project tasks, dispatch each as an isolated autopilot run, integrate a review (not `orchestrate`'s verbatim broadcast).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem conduct --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-design"><code>commandem design</code></h3><p>Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design-&gt;code intake; plan-only). See also: enqueue, conduct, analyze.</p>
+<h3 id="command-design"><code>commandem design</code></h3><p>Stage an implement-this-design task from a Figma link, a claude.ai artifact link, or a local mockup (design-&gt;code intake; plan-only). See also: <a href="./reference-cli.html#command-enqueue">enqueue</a>, <a href="./reference-cli.html#command-conduct">conduct</a>, <a href="./reference-cli.html#command-analyze">analyze</a>.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem design --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-enqueue"><code>commandem enqueue</code></h3><p>Queue a cross-project agent task (state-only; no run). --tag/--group queue for a whole set.</p>
-<p><span class="label">Takes a project pattern</span> Inspect <code>commandem enqueue --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem enqueue --help</code> for flags, subcommands and confirmation behavior. <a href="#example-enqueue">Try staging one task</a>. Enqueue writes the queue; an active runner can pick it up and spend quota.</p>
 <h3 id="command-eval-codebase"><code>commandem eval-codebase</code></h3><p>Send a codebase summary to an LLM for independent quality assessment (dry-run by default).</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem eval-codebase --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-evidence"><code>commandem evidence</code></h3><p>Export one run's lifecycle, receipt, diffstat, policy decisions, and A2A events as a reviewable JSON bundle.</p>
@@ -57,7 +123,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">No positional project contract</span> Inspect <code>commandem experiment --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-fleet"><code>commandem fleet</code></h3><p>Register remote Outpost nodes and see their agent runs in `commandem queue` (fleet aggregation; add/ls/rm).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem fleet --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-handoff"><code>commandem handoff</code></h3><p>Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: enqueue, tell, board.</p>
+<h3 id="command-handoff"><code>commandem handoff</code></h3><p>Hand a task from this project (cwd, or --from) to another: stages an unattended run on the target with the origin's context attached AND posts a board handoff note. Pull-based (nothing runs until the runner). See also: <a href="./reference-cli.html#command-enqueue">enqueue</a>, <a href="./reference-cli.html#command-tell">tell</a>, <a href="./reference-cli.html#command-board">board</a>.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem handoff --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-hooks"><code>commandem hooks</code></h3><p>Install, inspect, or remove Commandem token tiering for raw Claude sessions.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem hooks --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
@@ -69,7 +135,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">No positional project contract</span> Inspect <code>commandem measure --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-model"><code>commandem model</code></h3><p>Show or switch the LOCAL model (auto-discovers ollama / LM Studio / vLLM; persists for the CLI + app).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem model --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-nudge"><code>commandem nudge</code></h3><p>Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `commandem stalled`.</p>
+<h3 id="command-nudge"><code>commandem nudge</code></h3><p>Auto-continue a STALLED session commandem OWNS (bounded + killable). Refuses an external session (adopt via `commandem chat`). See `<a href="./reference-cli.html#command-stalled">commandem stalled</a>`.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem nudge --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-orchestrate"><code>commandem orchestrate</code></h3><p>Bounded parallel fan-out: run independent sub-tasks concurrently, each an isolated autopilot run (deliberate, not a swarm). Or broadcast one --goal ACROSS projects with --all/--group/--tag.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem orchestrate --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
@@ -80,7 +146,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <h3 id="command-pr"><code>commandem pr</code></h3><p>Act on a GitHub PR (diff/view/approve/request-changes/comment/merge) via gh.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem pr --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-queue"><code>commandem queue</code></h3><p>List queued/in-flight/finished runner runs.</p>
-<p><span class="label">No positional project contract</span> Inspect <code>commandem queue --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem queue --help</code> for flags, subcommands and confirmation behavior. <a href="#example-receipts">Try reading finished-run receipts</a>. Reading receipts does not run work; <code>--prune</code> instead mutates retained queue records.</p>
 <h3 id="command-recall"><code>commandem recall</code></h3><p>Search memory across every project (the cross-project moat).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem recall --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-remember"><code>commandem remember</code></h3><p>Record a cross-project lesson from a project (decision/mistake/pattern/fix).</p>
@@ -95,7 +161,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">No positional project contract</span> Inspect <code>commandem route --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-runner"><code>commandem runner</code></h3><p>Opt-in PLAN-ONLY unattended agent loop draining the queue (not `run`).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem runner --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-saturate"><code>commandem saturate</code></h3><p>Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: enqueue, runner, usage.</p>
+<h3 id="command-saturate"><code>commandem saturate</code></h3><p>Quota-maximizing worker: propose (and --stage plan-only) roadmap-derived agent work sized to your UNUSED weekly Claude allowance. Dry-run by default; nothing runs until `commandem runner`. See also: <a href="./reference-cli.html#command-enqueue">enqueue</a>, <a href="./reference-cli.html#command-runner">runner</a>, <a href="./reference-cli.html#command-usage">usage</a>.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem saturate --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-skills"><code>commandem skills</code></h3><p>List .claude/skills across projects + user level; `skills install &lt;name|dir|proj:name&gt;` installs a builtin/published/fleet skill; `skills search`/`skills publish &lt;dir&gt;` use the marketplace.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem skills --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
@@ -107,7 +173,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">No positional project contract</span> Inspect <code>commandem transition --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h2 id="self">Self-management</h2><p>Inspect each command’s help before acting. Project-taking commands are marked below; other commands can still contain scoped options or mutate global state.</p>
 <h3 id="command-account"><code>commandem account</code></h3><p>Manage native login and isolated account profiles for supported agents.</p>
-<p><span class="label">No positional project contract</span> Inspect <code>commandem account --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem account --help</code> for flags, subcommands and confirmation behavior. <a href="#example-accounts">Try listing configured profiles</a>. Listing does not sign in; other account actions can change authentication or local configuration.</p>
 <h3 id="command-backup"><code>commandem backup</code></h3><p>Export all commandem state to a portable tar.gz archive (or restore from one).</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem backup --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-claude-check"><code>commandem claude-check</code></h3><p>Check the claude CLI version vs latest; --install an hourly notifier.</p>
@@ -138,7 +204,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <h3 id="command-announce"><code>commandem announce</code></h3><p>Stage an operator note for asynchronous delivery into LIVE chat sessions; inspect the durable outcome with --history.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem announce --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-approve"><code>commandem approve</code></h3><p>Execute the plan a prior `ask` stored, or runner-awaiting runs.</p>
-<p><span class="label">No positional project contract</span> Inspect <code>commandem approve --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem approve --help</code> for flags, subcommands and confirmation behavior. <a href="#example-approve">Try reviewing and approving one exact run</a>. Approval authorizes agent execution and writes; it is not a read-only status check.</p>
 <h3 id="command-ask"><code>commandem ask</code></h3><p>Run a headless claude agent in --mode plan (dry-run) by default.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem ask --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-chat"><code>commandem chat</code></h3><p>Live bidirectional agent proxy as NDJSON (claude default; --agent codex|gemini|antigravity|goose for a resume-per-turn session).</p>
@@ -169,9 +235,9 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <h3 id="command-activity"><code>commandem activity</code></h3><p>Cross-project activity feed: commits, agent runs, check transitions, deploys (newest first). Optional &lt;pattern&gt; scopes to one project.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem activity --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-board"><code>commandem board</code></h3><p>Read the cross-project message board (all, or one project's thread + what it's working on).</p>
-<p><span class="label">Takes a project pattern</span> Inspect <code>commandem board --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem board --help</code> for flags, subcommands and confirmation behavior. <a href="#example-board">Try reading unread board messages</a>. The example preserves unread state; adding <code>--mark-read</code> changes it.</p>
 <h3 id="command-chatsearch"><code>commandem chatsearch</code></h3><p>Full-text search across every project's Claude conversation transcripts (vs `search`'s code grep).</p>
-<p><span class="label">No positional project contract</span> Inspect <code>commandem chatsearch --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem chatsearch --help</code> for flags, subcommands and confirmation behavior. <a href="#example-chatsearch">Try finding an earlier decision</a>. The query is not a project argument; matches can expose private conversation text.</p>
 <h3 id="command-comment"><code>commandem comment</code></h3><p>Comment on a durable local target thread, configure its destination default, migrate legacy Notes/comments, or comment on a legacy activity-feed event.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem comment --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-complexity"><code>commandem complexity</code></h3><p>Score a task's difficulty (free, deterministic) + suggest a lighter claude model/effort for simple work.</p>
@@ -218,7 +284,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <h3 id="command-privacy"><code>commandem privacy</code></h3><p>Inspect project privacy policy, run a bounded local sensitivity scan, or preview a Profile-aware data-use decision without launching.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem privacy --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-projects"><code>commandem projects</code></h3><p>List all projects in polaris's registry.</p>
-<p><span class="label">No positional project contract</span> Inspect <code>commandem projects --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem projects --help</code> for flags, subcommands and confirmation behavior. <a href="#example-projects">Try finding an exact registered name</a>. Registry output can contain private project configuration.</p>
 <h3 id="command-replay"><code>commandem replay</code></h3><p>Reconstruct one run's bounded causal timeline from durable runs, transcripts, policy, gates, limits, and receipts.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem replay --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-repos"><code>commandem repos</code></h3><p>Cross-project git-state rollup: which repos are dirty, ahead/behind origin, or carry extra branches. Parallel; read-only.</p>
@@ -230,7 +296,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <h3 id="command-search"><code>commandem search</code></h3><p>git grep across every registered project, in parallel. With --in and --replace, preview a literal cross-file replacement; --apply requires the preview hash.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem search --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-sessions"><code>commandem sessions</code></h3><p>List sessions for a project; --agent selects Claude, Codex, Gemini, or Local; --view tails one.</p>
-<p><span class="label">Takes a project pattern</span> Inspect <code>commandem sessions --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem sessions --help</code> for flags, subcommands and confirmation behavior. <a href="#example-sessions">Try listing one account's conversations</a>. Listing is distinct from the explicit labeling, export and training actions under the same command.</p>
 <h3 id="command-stalled"><code>commandem stalled</code></h3><p>List stuck sessions across providers and Profiles; owned ones can `commandem nudge`, external ones adopt through the reported provider identity.</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem stalled --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-stash"><code>commandem stash</code></h3><p>Show git stashes across all (or one) registered project(s).</p>
@@ -282,10 +348,10 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem manifest --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-migrate"><code>commandem migrate</code></h3><p>Import beacon's project registry into polaris's.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem migrate --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-new"><code>commandem new</code></h3><p>Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.</p>
-<p><span class="label">No positional project contract</span> Inspect <code>commandem new --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<h3 id="command-new"><code>commandem new</code></h3><p>Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.</p>
+<p><span class="label">No positional project contract</span> Inspect <code>commandem new --help</code> for flags, subcommands and confirmation behavior. <a href="#example-documents">Try creating a document workspace</a>. Creation writes files and registry state; coding and GitHub-template starters have different effects.</p>
 <h3 id="command-notes"><code>commandem notes</code></h3><p>Per-project scratchpad: append, show, or clear timestamped notes.</p>
-<p><span class="label">Takes a project pattern</span> Inspect <code>commandem notes --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem notes --help</code> for flags, subcommands and confirmation behavior. <a href="#example-notes">Try recording and reading a decision</a>. Passing note text appends locally; <code>--clear</code> removes the project's notes.</p>
 <h3 id="command-onboard"><code>commandem onboard</code></h3><p>Configure the standard directive modules (privacy/secrets/finish/commit) that `brief` propagates.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem onboard --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-persona"><code>commandem persona</code></h3><p>Security personas: bundle directives + policy floor + autonomy into one posture.</p>
@@ -303,7 +369,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <h3 id="command-rename"><code>commandem rename</code></h3><p>Rename a registered project (roadmap + comments preserved; groups + ack/snooze state migrated).</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem rename --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-roadmap"><code>commandem roadmap</code></h3><p>Show or edit a project's roadmap: its Campaigns and the Missions that support them.</p>
-<p><span class="label">Takes a project pattern</span> Inspect <code>commandem roadmap --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
+<p><span class="label">Takes a project pattern</span> Inspect <code>commandem roadmap --help</code> for flags, subcommands and confirmation behavior. <a href="#example-roadmap">Try reading Campaigns and Missions</a>. Edit, sync, promotion and suggestion flags have different write, network or model effects.</p>
 <h3 id="command-scan"><code>commandem scan</code></h3><p>Scan a directory tree for git repos and register them in bulk.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem scan --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-smartgroup"><code>commandem smartgroup</code></h3><p>Filter-defined project groups: named expressions over snapshot fields (dirty, attention, tag:client, ahead&gt;2) every shell renders as a sidebar section.</p>
@@ -318,7 +384,7 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem vscode --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h3 id="command-workbench"><code>commandem workbench</code></h3><p>Durable per-agent git worktrees: concurrent agents WITHOUT long-lived branches (`land` returns each branch to trunk).</p>
 <p><span class="label">Takes a project pattern</span> Inspect <code>commandem workbench --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
-<h3 id="command-workspace"><code>commandem workspace</code></h3><p>Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: group, smartgroup.</p>
+<h3 id="command-workspace"><code>commandem workspace</code></h3><p>Purpose-scoped workspaces: while one is ACTIVE, every surface (status/sidebar/stream/menubar) shows ONLY its projects -- a scoped instance without a separate registry. `--all-workspaces` (any verb) bypasses. See also: <a href="./reference-cli.html#command-group">group</a>, <a href="./reference-cli.html#command-smartgroup">smartgroup</a>.</p>
 <p><span class="label">No positional project contract</span> Inspect <code>commandem workspace --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 <h2 id="channels">Channels &amp; servers</h2><p>Inspect each command’s help before acting. Project-taking commands are marked below; other commands can still contain scoped options or mutate global state.</p>
 <h3 id="command-automations"><code>commandem automations</code></h3><p>Versioned triggers, schedules, effects, quota posture, and exact-revision history.</p>
@@ -349,6 +415,11 @@ commandem autopilot --help</code></pre><h2 id="authority">Scope, costs and autho
 <p><span class="label">No positional project contract</span> Inspect <code>commandem webhook --help</code> for flags, subcommands and confirmation behavior. The summary is not a promise that this command is read-only.</p>
 </article><aside class="toc"><details open><summary>On this page</summary><nav aria-label="On this page"><a href="#contract">Installed CLI contract</a>
 <a href="#authority">Scope, costs and authority</a>
+<a href="#worked-examples">Worked examples</a>
+<a href="#examples-inspect">Inspect projects and conversations</a>
+<a href="#examples-prepare">Create and prepare local work</a>
+<a href="#examples-execute">Explicit agent execution</a>
+<a href="#examples-results">Recorded results</a>
 <a href="#agent">Agent runtime</a>
 <a href="#self">Self-management</a>
 <a href="#dispatch">Dispatch</a>
