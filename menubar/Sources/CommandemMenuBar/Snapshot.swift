@@ -1396,6 +1396,15 @@ enum Snapshot {
             ])
         }
 
+        trace("21p-messaging-history")
+        shot("21p-messaging-history", into: dir, size: CGSize(width: 690, height: 620)) {
+            BoardPaneView(project: "Demo", model: m, previewHistory: MessagingHistory.fixture)
+        }
+        trace("21r-messaging-history-narrow")
+        shot("21r-messaging-history-narrow", into: dir, size: CGSize(width: 420, height: 620)) {
+            BoardPaneView(project: "Demo", model: m, previewHistory: MessagingHistory.fixture)
+        }
+
         // Native local comments are deliberately distinct from roadmap history,
         // tracker actions, and agent chat. Exercise the real bounded sheet with
         // deterministic data so history actions, context, and composer stay

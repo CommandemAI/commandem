@@ -21,7 +21,10 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/Scarcrux/commandem/internal/board"
+	"github.com/Scarcrux/commandem/internal/messagehistory"
+	"github.com/Scarcrux/commandem/internal/privacy"
 	"github.com/Scarcrux/commandem/internal/registry"
+	"github.com/Scarcrux/commandem/internal/support"
 	"github.com/Scarcrux/commandem/internal/workspace"
 )
 
@@ -76,7 +79,9 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
 	}
-	m, err := s.Post(board.Message{From: fromName, To: toName, Kind: kind, Body: body})
+	replyTo, _ := cmd.Flags().GetString("reply-to")
+	ack, _ := cmd.Flags().GetBool("acknowledge")
+	m, err := s.Post(board.Message{From: fromName, To: toName, Kind: kind, Body: body, ReplyTo: replyTo, Acknowledgement: ack})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -90,6 +95,17 @@ func cmdTell(cmd *cobra.Command, args []string) int {
 }
 
 func cmdBoard(cmd *cobra.Command, args []string) int {
+	history, _ := cmd.Flags().GetBool("history")
+	if history {
+		return cmdMessageHistory(cmd, args)
+	}
+	for _, flag := range []string{"source", "outcome", "lane", "include-bodies", "history-privacy"} {
+		if cmd.Flags().Changed(flag) {
+			fmt.Fprintln(os.Stderr, "commandem: --"+flag+" requires --history")
+			return 2
+		}
+	}
+
 	n, _ := cmd.Flags().GetInt("n")
 	unread, _ := cmd.Flags().GetBool("unread")
 	markRead, _ := cmd.Flags().GetBool("mark-read")
@@ -310,4 +326,69 @@ func printWorkContext(name string) {
 		fmt.Println()
 		return
 	}
+}
+
+func cmdMessageHistory(cmd *cobra.Command, args []string) int {
+	if len(args) > 1 {
+		fmt.Fprintln(os.Stderr, "commandem: board --history accepts at most one project")
+		return 2
+	}
+	for _, flag := range []string{"unread", "mark-read"} {
+		if b, _ := cmd.Flags().GetBool(flag); b {
+			fmt.Fprintln(os.Stderr, "commandem: history is read-only; --"+flag+" is unavailable")
+			return 2
+		}
+	}
+	o := messagehistory.Options{}
+	o.Limit, _ = cmd.Flags().GetInt("n")
+	o.Source, _ = cmd.Flags().GetString("source")
+	o.Outcome, _ = cmd.Flags().GetString("outcome")
+	o.Lane, _ = cmd.Flags().GetString("lane")
+	o.Bodies, _ = cmd.Flags().GetBool("include-bodies")
+	rawPrivacy, _ := cmd.Flags().GetString("history-privacy")
+	mode, err := privacy.ParseMode(rawPrivacy)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	o.Privacy = mode
+	if len(args) == 1 {
+		p, code := resolveProject(args[0])
+		if p == nil {
+			return code
+		}
+		o.Project = p.Name
+	} else {
+		o.Members = workspace.MemberNames()
+	}
+	r, err := messagehistory.Build(support.Dir(), o)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "commandem:", err)
+		return 2
+	}
+	asJSON, _ := cmd.Flags().GetBool("json")
+	if asJSON {
+		enc := json.NewEncoder(os.Stdout)
+		enc.SetIndent("", "  ")
+		if err := enc.Encode(r); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: history JSON:", err)
+			return 1
+		}
+		return 0
+	}
+	fmt.Printf("Messaging history: %d rows (%d omitted). %s\n", len(r.Entries), r.Omitted, r.Privacy)
+	for _, e := range r.Entries {
+		fmt.Printf("%s  %s  %s  %s -> %s  [%s]\n", e.At, e.Source, e.Stage, e.From, e.To, e.ID)
+		fmt.Println("  " + e.Summary + "; link: " + e.LinkStatus)
+		if e.Body != "" {
+			fmt.Println("  " + e.Body)
+		}
+	}
+	for _, c := range r.Coverage {
+		fmt.Printf("%s: %d read, %d invalid, %d duplicate; unavailable=%t; truncated=%t; %s\n", c.Source, c.Records, c.Invalid, c.Duplicates, c.Unavailable, c.Truncated, c.Retention)
+	}
+	for _, limit := range r.Limits {
+		fmt.Println("Limit: " + limit)
+	}
+	return 0
 }

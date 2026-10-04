@@ -11,6 +11,14 @@ struct BoardPaneView: View {
     let project: String
     let model: CommandemModel
     var previewMessages: [CommandemBoard.Message]? = nil
+    var previewHistory: MessagingHistory.Report? = nil
+    @State private var showsHistory = false
+
+    init(project: String, model: CommandemModel, previewMessages: [CommandemBoard.Message]? = nil,
+         previewHistory: MessagingHistory.Report? = nil) {
+        self.project = project; self.model = model; self.previewMessages = previewMessages
+        self.previewHistory = previewHistory; _showsHistory = State(initialValue: previewHistory != nil)
+    }
 
     @State private var messages: [CommandemBoard.Message] = []
     @State private var loading = true
@@ -35,11 +43,26 @@ struct BoardPaneView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            threadRegion
+            HStack {
+                Picker("Board view", selection: $showsHistory) {
+                    Text("Messages").tag(false); Text("History").tag(true)
+                }.pickerStyle(.segmented).labelsHidden().frame(maxWidth: 220)
+                    .accessibilityLabel("Board messages or messaging history")
+                Spacer()
+                Button { reload += 1 } label: { Image(systemName: "arrow.clockwise") }
+                    .help("Refresh messages or messaging history").accessibilityLabel("Refresh board")
+            }.padding(8)
             Divider()
-            composer
+            if showsHistory {
+                MessagingHistoryPane(project: project, commandemPath: model.commandemPath, refresh: reload, preview: previewHistory)
+            } else {
+                threadRegion
+                Divider()
+                composer
+            }
         }
-        .task(id: "\(project)|\(reload)") {
+        .task(id: "\(project)|\(reload)|\(showsHistory)") {
+            guard !showsHistory else { return }
             if let previewMessages {
                 messages = previewMessages
                 loading = false
@@ -50,6 +73,7 @@ struct BoardPaneView: View {
             if reload == 0 { loading = messages.isEmpty }
             let fetched = await CommandemBoard.list(
                 commandemPath: model.commandemPath, project: project)
+            guard !Task.isCancelled else { return }
             if let fetched {
                 messages = fetched
                 failed = false

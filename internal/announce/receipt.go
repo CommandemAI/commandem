@@ -209,6 +209,10 @@ func validateReceipt(r Receipt) error {
 	return nil
 }
 
+// ValidateReceipt checks the wire contract without reading, mutating or
+// quarantining any store. Read-only projections use the same validator.
+func ValidateReceipt(r Receipt) error { return validateReceipt(r) }
+
 // WriteReceipt is the Go-side writer used by tests and non-app consumers. The
 // menubar mirrors this exact atomic one-file schema. The app treats receipt
 // persistence as best-effort so an I/O failure can never block delivery.

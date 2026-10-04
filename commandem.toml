@@ -11741,7 +11741,7 @@ unit_kind = "task"
   id = "m-2b582e22"
   design = "docs/design-644-agent-messaging-history.md"
   title = "Unify agent messaging history, acknowledgements, and findings"
-  status = "next"
+  status = "done"
   note = "Owner queued this first after same-provider self-echoes and delayed board ACK exposed fragmented coordination evidence. Combine existing board, announce receipts and governed-bus ledger into one provenance-aware inspection surface; delivery acceptance must remain distinct from peer consumption and findings."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
@@ -11749,18 +11749,29 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-97f2256f"
     title = "Build read-only source-aware message and receipt history projection"
+    done = true
 
   [[mission.task]]
     id = "t-ce77b5f6"
     title = "Expose desktop filters, origin links and explicit acknowledgement/findings states"
+    done = true
 
   [[mission.task]]
     id = "t-d9366967"
     title = "Verify self-echo, missing/invalid evidence, privacy, retention, accessibility and snapshots"
+    done = true
 
   [[mission.comment]]
     text = "Owner-approved product queue 1/4 staged as Codex plan-mode run 1791097258-cf3ebc526f37; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-644-agent-messaging-history.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
     at = "2026-10-04T07:01:22Z"
+
+  [[mission.comment]]
+    text = "Started implementation in the existing interactive Codex lane after owner said continue. Claimed projection/CLI and existing Board UI only; queued plan run1791097258-cf3ebc526f37 cancelled to prevent duplicate runner pickup. Other product, website and experiment boundaries announced. Installed artifacts remain untouched until coordinated refresh."
+    at = "2026-10-04T14:04:26Z"
+
+  [[mission.comment]]
+    text = "2026-10-04: Implemented unified read-only Board/announce/bus history and desktop filters, exact reply references, graded ACK/finding claims, canonical source inspection and bounded privacy-safe reads. Synthetic self-echo/missing/mismatched/conflicting-reference controls, real-CLI tests, scoped race, full Go/e2e, vet and native/Linux builds passed. Full native: 2003 tests, 32 skips, zero failures; wide/narrow rendered UI inspected. Source completion only; installed refresh and live exact transport remain Mission 643 work. See design-644 for mechanisms and coverage limits."
+    at = "2026-10-04T14:39:41Z"
 
 [[mission]]
   id = "m-95d85e06"
