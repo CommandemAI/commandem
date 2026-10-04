@@ -22,6 +22,8 @@ CONTRACTS = tuple(dict.fromkeys((
     "menubar/build.sh",
     "cmd/commandem/account.go",
     "cmd/commandem/cobracmd.go",
+    "cmd/commandem/board.go",
+    "internal/messagehistory/history.go",
     "cmd/commandem/autopilot.go",
     "cmd/commandem/usagefleet.go",
     "internal/providerparity/baseline.go",
