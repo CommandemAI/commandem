@@ -14,10 +14,23 @@ final class CommandemLog: ObservableObject {
 
     private var process: Process?
     private var readTask: Task<Void, Never>?
+    private let diagnosticsEnabled: Bool
+    private var diagnosticGeneration: UInt64 = 0
+    private var diagnostics: LogReaderDiagnostics?
+
+    init(diagnosticsEnabled: Bool = false) {
+        self.diagnosticsEnabled = diagnosticsEnabled
+    }
+
+    var readerProgress: LogReaderProgress? { diagnostics?.snapshot() }
 
     func start(commandemPath: String?, project: String,
                lineCount: Int, follow: Bool) {
         stop()
+        if diagnosticsEnabled {
+            diagnosticGeneration &+= 1
+            diagnostics = LogReaderDiagnostics(generation: diagnosticGeneration)
+        }
         guard let commandemPath else {
             lastError = "commandem path not resolved yet."
             return
@@ -36,9 +49,11 @@ final class CommandemLog: ObservableObject {
         let outPipe = Pipe()
         p.standardOutput = outPipe
         p.standardError = outPipe
+        diagnostics?.stage(.spawning)
         do {
             try p.run()
         } catch {
+            diagnostics?.stage(.spawnFailed)
             lastError = "log spawn failed: \(error.localizedDescription)"
             return
         }
@@ -52,12 +67,15 @@ final class CommandemLog: ObservableObject {
         // iterates a byte at a time -- death-by-a-thousand-hops on
         // any chatty log. Read pipe-buffer-sized chunks, split on
         // '\n' off-main, hop to main per LINE.
+        let readerDiagnostics = diagnostics
         readTask = Task.detached { [weak self] in
             let h = outPipe.fileHandleForReading
             var buffer = Data()
             while !Task.isCancelled {
+                readerDiagnostics?.stage(.reading)
                 let chunk = h.availableData
                 if chunk.isEmpty { break }  // EOF
+                readerDiagnostics?.chunk(bytes: chunk.count)
                 buffer.append(chunk)
                 // Cursor + one compaction per chunk (NOT removeSubrange per line,
                 // which is an O(remaining) memmove per line -- quadratic; it pinned
@@ -66,10 +84,16 @@ final class CommandemLog: ObservableObject {
                 while let nl = buffer[cursor...].firstIndex(of: 0x0A) {
                     let s = String(data: Data(buffer[cursor..<nl]), encoding: .utf8) ?? ""
                     cursor = buffer.index(after: nl)
-                    await MainActor.run { [weak self] in self?.append(s) }
+                    readerDiagnostics?.parsed()
+                    await MainActor.run { [weak self] in
+                        guard let self else { return }
+                        self.append(s)
+                        readerDiagnostics?.delivered()
+                    }
                 }
                 if cursor > buffer.startIndex { buffer = Data(buffer[cursor...]) }
             }
+            readerDiagnostics?.stage(.ended)
             await MainActor.run { [weak self] in self?.running = false }
         }
     }
@@ -81,6 +105,7 @@ final class CommandemLog: ObservableObject {
     }
 
     func stop() {
+        diagnostics?.stop()
         readTask?.cancel()
         readTask = nil
         process?.terminate()
