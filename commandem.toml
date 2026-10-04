@@ -11668,4 +11668,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Provider-transition/API follow-up landed after normal commit gate passed, including full native test/snapshot checks. Native accepted-launch fixture was RED with3 failures, corrected29-test announce/restart/history subset GREEN; custom API real-CLI fixture RED then GREEN under focused race. Exact recipient now matches accepted live provider, not static registry slot. Same UUID survives model/account and tier process changes; old-provider exact replies do not rebound. Task5 complete. Task4 remains pending: original CM-RT-643 accepted by2 lanes but no independent ACK, and installed CLI SHA still unchanged. Both source slices were verified before installation; no experimental execution changed."
     at = "2026-10-04T05:25:17Z"
+
+  [[mission.comment]]
+    text = "Live negative evidence: the owner relayed my earlier codex-render-oct4 screenshot-coordination note back into this same lane after the source fixes landed. Receipt1791087029-6d24d66e3e44 staged00:10:29 local and accepted00:10:30 into2 Codex lanes; its nickname sender did not exclude its originating lane. The referenced item-error fix is already fc2f152a, so this is a stale self-echo, not a new handoff or independent CM-RT-643 acknowledgement. Installed CLI SHA remains the original value. This confirms the need for exact sender exclusion in the installed client; Task4 stays open and no replayed note was acted on."
+    at = "2026-10-04T05:31:33Z"
 # <<< commandem roadmap <<<
