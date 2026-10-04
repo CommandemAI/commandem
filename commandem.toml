@@ -12167,7 +12167,7 @@ unit_kind = "task"
   id = "m-8fc4f5b4"
   design = "docs/design-reference-worked-examples.md"
   title = "Professional feature reference: worked examples, deep links and visual explanations"
-  status = "now"
+  status = "done"
   note = "Trigger: owner finds reference definitions without enough examples, usable see-links or visuals. Audit the ten authored chapters and CLI index; add verified read-only examples, explicit action boundaries, direct cross-references and fixture screenshots/diagrams. Preserve declared-surface coverage, source review, offline links and current capability limits. No app/CLI install or study intervention."
   issue = 0
 
@@ -12184,6 +12184,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-ca2ad749"
     title = "Publish reviewed website assets and prove live reference links, examples and visual behavior"
+    done = true
 
   [[mission.comment]]
     text = "Source review and content complete:37 worked examples,17 captioned figures,7 screenshot uses from6 public fixture assets. Exact named links and heading permalinks added; inherited new-template summary corrected to frozen CLI contract. Maintenance-writing query effects and account-default result reviewed honestly;161 CLI verbs and514 index rows preserved. App/CLI/studies untouched."
@@ -12192,4 +12193,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Local release gate GREEN:41 static/control fixtures including15 richness RED/GREEN tests,7 freshness fixtures,39 pages, opt-in website/CLI e2e including161-verb parity. Final isolated Chrome v4:62 observations/all11pages at1280/390 dark/light, native links, exact-text copy, AX heading names/focus,4 negative controls,11 no-JS offline previews,0 external attempts. Three final Lighthouse pages a11y/SEO100. Failed verifier evidence retained. Publication/live proof pending; no runtime install or study intervention."
     at = "2026-10-04T21:12:09Z"
+
+  [[mission.comment]]
+    text = "Published a2397701 to existing polaris-gallery/main deployment3110d573. All76 servedresources/39HTML match reviewed build at actual authored versioned assetURLs. Live browser exits0:44 page/theme/width cases,3 native links,4 discriminating controls, plus11 local offline/noJS previews;0 unexpected browser errors/external attempts. Live mobile pixels inspected. Bare content.css/js remain prior CDN HIT copies; exact digest URLs prove fresh, no broadpurge.41 static/7freshness and opt-in websitee2e pass. CLI SHA256held unchanged, no app/CLI install, source push or study mutation. Evidence docs/website-reference-richness-2026-10-04.md."
+    at = "2026-10-04T21:17:01Z"
 # <<< commandem roadmap <<<

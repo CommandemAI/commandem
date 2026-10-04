@@ -74,9 +74,36 @@ freshness fixtures. The opted-in `TestSite(Docs|Launch|Reference)` e2e suite
 passes, including actual CLI parity and isolated browser/search controls.
 Final representative Lighthouse runs in the Planning, Settings and CLI v2
 evidence directories each report accessibility and SEO scores of 100.
-Live-publication evidence will be recorded after that gate finishes.
 
 No app/CLI install, provider invocation, experiment-root mutation, source push
 or repository visibility change is part of this website slice. Failed browser
 evidence is retained at `/tmp/commandem-reference-richness-local-v1` and `-v2`;
 the first passing run is `/tmp/commandem-reference-richness-local-v3`.
+
+## Publication and live verification
+
+Implementation `a2397701` landed on main and was published to the existing
+Cloudflare Pages project `polaris-gallery`, production branch `main`, deployment
+`3110d573`. The explicit publication set remains 39 HTML pages and 76 served
+resources. All 76 match the reviewed build byte-for-byte at the actual authored
+resource URLs, including content-versioned stylesheet and controller queries.
+
+The initial bare-URL byte probe matched 74 resources but found older CDN HIT
+copies of `content.css` and `content.js` (age 2,134 seconds, max-age 14,400).
+Their authored digest-versioned URLs both matched the new bytes. This confirms
+why script and style cache identity are required; bare cached endpoints are not
+misreported as fresh. No broad cache purge was performed.
+
+The final live browser gate exits zero: 44 live theme/width/page combinations,
+three native deep-link checks, four intentional regression controls, plus eleven
+local offline/no-JavaScript file previews. All 62 observations pass, with no
+unexpected browser errors or external requests. Live mobile Context, Project
+and dark CLI screenshots were inspected. Evidence:
+`/tmp/commandem-reference-richness-live-v1`.
+
+All applicable commit gates passed. Post-commit installation alone was dry-run.
+The installed CLI remains SHA-256
+`5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12`.
+No app/CLI install, source push, repository visibility change or study mutation
+occurred. The publication claim concerns these static website resources, not a
+new public application release or universal runtime feature certification.
