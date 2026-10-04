@@ -11941,4 +11941,29 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9ec444bb"
     title = "Verify warm-cache preview and approved production update with retained evidence"
+
+[[mission]]
+  id = "m-028227a0"
+  design = "docs/design-website-visual-polish.md"
+  title = "Website visual polish: contextual links, navigation and reading hierarchy"
+  status = "now"
+  note = "Trigger: owner rejected blanket underlines on newly deployed website. Evidence: desktop Journal and mobile Docs screenshots plus both stylesheet families show navigation, cards and outlines styled as prose. Replace only contextual link treatment; preserve inline cues, focus, offline links and study isolation."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-595adecf"
+    title = "Replace blanket link styling with contextual navigation, cards, outline and footer treatments"
+    done = true
+
+  [[mission.task]]
+    id = "t-947257a4"
+    title = "Verify real-browser negative controls, narrow/light/dark pixels and accessibility without losing inline cues"
+
+  [[mission.task]]
+    id = "t-4c34de9d"
+    title = "Record measured evidence and land the isolated visual slice without app or experiment changes"
+
+  [[mission.comment]]
+    text = "Visual implementation and real-browser controls pass: no blanket structural underlines, preserved inline cues and visible focus, current page/location distinction, card hit targets, both palettes and final two-row 320-pixel navigation. Original style control failed RED. Static 39-page site, 17 fixture tests and 7 freshness fixtures pass; broad Docs/Launch/offline browser checks pass. Full-site Lighthouse audit remains in flight; publication not yet performed. Installed study CLI hash unchanged."
+    at = "2026-10-04T16:13:35Z"
 # <<< commandem roadmap <<<

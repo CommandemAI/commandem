@@ -6,9 +6,9 @@
   "sha256": {
     "gallery/docs.html": "16794bda6088f89dbc6b253fd38f4cb85d860913befaac8e31abc70dbba71552",
     "gallery/journal.json": "32faf8919988fa4ee9307309d32aa11277c501cd63599e44692859ba9f4f9b2e",
-    "gallery/content.css": "b1453f43885727742692e3b768326f1e85d82e7c2be6b17cb19dfd15382322ae",
+    "gallery/content.css": "cd8238ef17b694a04fe1b65532df5ae80db837aa8d2c5b146f047a834a2ffcb3",
     "gallery/content.js": "01bcdd5f018e0b0059dc80ebf2d4f9f8f99669d5b63131e1a6037a83d85c3814",
-    "gallery/site.css": "6f2a273416605514a036de6df852f2a90784c7175a169307ee595e0d006de68d",
+    "gallery/site.css": "f7efb1b4d530e69bb93b7522a0f60ebaafd36cab1ad470f2db872ab47cd53d31",
     "gallery/site.js": "b11d83a5a93ad0ef5a742ff9fe3e8613a1d1dd507bca80e30df79197f3f50b86",
     "gallery/reference.js": "b0367043ad74f6351bb13f3e954b0ae2f4ee1f0e3d4b0c9b4024b619b088a8b1",
     "gallery/reference-coverage.json": "fce0e4d99f2e6390089c72fc403d0aebeb9a9777a497bd0768392fd50ec75726",
