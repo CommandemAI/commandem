@@ -10185,6 +10185,10 @@ unit_kind = "task"
     text = "Release closeout boundary 2026-10-03: 607 and 552 audited/closed; 609 Note conflict review, 312 storyboard/offline fixture and 617 explicit Campaign binding advanced independently. 608 remains open for actual desktop tracker destination controls and signed physical-device/private-repository certification. The Local Markdown-only review sheet is not presented as a GitHub selector, and fixture success is not live certification. Remaining queue and verification limits: docs/release-closeout-2026-10-03.md."
     at = "2026-10-03T08:30:39Z"
 
+  [[mission.comment]]
+    text = "Private Notes failure hygiene release slice: preserve exact drafts on unconfirmed append, last good history on failed read/clear, in-flight edits and ABA revisions, synchronous duplicate guards, strict project/schema response and read-only retry. Literal flag text now uses the CLI option terminator. Unresolved CLI paths recover in place without resetting drafts. Eleven focused Swift tests and real isolated literal-note/contributor/design e2e pass; both 640x480 failure snapshots pixel-inspected unclipped. Full required native commit gate follows. No new scratchpad store, migration, mobile idempotency, provider certification, install or experiment changes; broader Mission remains open."
+    at = "2026-10-04T00:09:31Z"
+
 [[mission]]
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -10355,6 +10359,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Landed f9c5b7da: relaunch-safe reviewed Local Markdown delivery recovery, preserving original outbox/review/idempotency and exact shared-runtime completion. Required full Swift test/snapshot commit gate passed; full Go/e2e, race and vet passed; 10 focused Swift tests and 00j/00l review pixels verified. No installation; installed CLI SHA-256 is unchanged and experiment runner remains live. Mission stays now for remaining provider/device acceptance."
     at = "2026-10-03T09:31:16Z"
+
+  [[mission.comment]]
+    text = "Private Notes failure hygiene release slice: preserve exact drafts on unconfirmed append, last good history on failed read/clear, in-flight edits and ABA revisions, synchronous duplicate guards, strict project/schema response and read-only retry. Literal flag text now uses the CLI option terminator. Unresolved CLI paths recover in place without resetting drafts. Eleven focused Swift tests and real isolated literal-note/contributor/design e2e pass; both 640x480 failure snapshots pixel-inspected unclipped. Full required native commit gate follows. No new scratchpad store, migration, mobile idempotency, provider certification, install or experiment changes; broader Mission remains open."
+    at = "2026-10-04T00:09:32Z"
 
 [[mission]]
   id = "m-2fc6d03d"

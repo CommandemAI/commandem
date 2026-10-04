@@ -1277,6 +1277,60 @@ test or completion of the remaining tracker/recovery/mobile interfaces.
 
 ## What remains unknown
 
+### Private Notes failure hygiene (Missions 608 and 609)
+
+Trigger: product-release acceleration requested Notes/Comments polish without
+touching the active research runtime. Evidence: the Private Notes pane cleared
+its draft before awaiting the append command, ignored append/clear results, and
+silently ignored load/JSON errors. Its busy flag was set only inside a scheduled
+Task, allowing a closely repeated submit before the guard became visible.
+Mechanism: failure and confirmation were collapsed into fire-and-forget view
+callbacks, unlike the already reviewed Comments failure-preservation seam.
+The append also lacked an option terminator: literal `--clear` or `--json`
+drafts could be parsed as a different command operation rather than note text.
+
+Change: a small `CommandemNotes` command-forwarding model still uses the same
+legacy scratchpad CLI, with no store, migration or provider implementation.
+Append/clear set their guard synchronously, then await the existing command.
+Append places `--` before draft text; explicit read/clear operations do not.
+Failed append keeps the exact draft; success consumes only the unchanged
+submitted draft, with a revision counter preserving in-flight edits even if the
+user edits then reverts. Failed loads/clear keep last good history and draft.
+Successful clear removes history even if its subsequent read fails. Responses
+must match schema 1 and the exact project. Errors use fixed local-safe copy,
+never raw subprocess diagnostics. A not-loaded presentation is distinct from
+a verified empty scratchpad; error and draft remain visible on initial failure.
+
+Refresh/retry is deliberately read-only: an uncertain append or clear is never
+automatically replayed, since the existing scratchpad command has no durable
+request-id deduplication. Users inspect refreshed history before explicitly
+trying a mutation again. This fixes the visible preservation/diagnostic gap,
+not the broader mobile idempotency or legacy migration problem.
+
+Verification: eleven focused tests pass, exercising failed append, unchanged and
+in-flight/ABA draft edits, synchronous duplicate-action guards, failed clear,
+invalid/future/foreign/null load contracts, initial failure, confirmed mutation
+with failed refresh, read-only retry, flag-shaped literal drafts and blank-draft
+no-op, plus unresolved CLI path recovery without losing the draft. The initial
+compile rejected a nonoptional path; the model now retains an optional path,
+updates it in place and reloads read-only when resolution changes, rather than
+resetting project state. A disposable CLI fixture proves recovery. Deterministic
+`26a-notes-save-failure` and `26b-notes-load-failure` snapshots show saved
+history/draft/error/retry and distinguish unavailable from empty. At this
+recording, both 640×480 failure states were pixel-inspected: preserved history,
+draft, error and refresh controls remain readable and unclipped, and initial
+unavailability is not labeled empty. A real isolated CLI e2e preserves literal
+`--clear`, `--json` and `--help` notes and prior history. The combined local
+contributor/design/literal-note e2e passes. Full required Swift commit gate
+remains a separate condition before landing. No live-provider or mobile
+certification is inferred from these local checks.
+
+Confidence/limits: the cause is convicted by source, not a measured field-loss
+rate. Project identity remains tied to the view so results cannot change a
+different project's pane. There is no new persistence across navigation or
+relaunch, no external sync/certification, no private-repository write, and no
+claim that all Mission 608/609 or mobile parity is finished.
+
 The exact provider capability and auth matrix is not claimable from repository
 source. Each Mission therefore begins with current official-API validation and
 records the result date. Some providers may offer comments but not editable

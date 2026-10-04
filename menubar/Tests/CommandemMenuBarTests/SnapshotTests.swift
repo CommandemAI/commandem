@@ -87,6 +87,8 @@ final class SnapshotTests: XCTestCase {
             "21i-chat-context-header.png",
             "21l-roadmap-done-focus.png",
             "22-source-editor.png",
+            "26a-notes-save-failure.png",
+            "26b-notes-load-failure.png",
             "28-privacy-project-config.png",
             "30d-chat-tool-image.png",
             "34a-history-all-providers.png",
