@@ -11524,4 +11524,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04 source fix verified. Trigger: owner screenshot shows an error tool row after a model switch. Mechanism reproduced RED: item.completed/type=error fell into generic tool mapping and item.message was discarded, leaving a row after recovered success and an empty diagnostic on failed exit. Change: decode message and map the item to the existing deferred error path, so successful completion supersedes the diagnostic while unsuccessful exit retains it. GREEN: five mapper/subprocess cases plus existing Codex mapping/failure/model-routing controls, focused race, full Go including e2e, vet, and native Go build pass. No Swift or installed artifact changed, no experimental worker/scorer touched. Tasks 1-2 complete; Task 3 remains open for coordinated installation and transcript reload. Exact original stdout was unavailable; the screenshot is consistent with the reproduced defect, not claimed as a recovered provider diagnostic."
     at = "2026-10-04T04:24:03Z"
+
+  [[mission.comment]]
+    text = "Push-gate negative evidence: after the full bounded Go run passed, the mandatory pre-push Go rerun failed TestGitWorkspaceInspectionSymlinkFileAndNestedRepositoryRefused/namespace in unrelated internal/collabsync. The check returned canceled or timed out after 35.42 seconds instead of namespace_unsafe while host load was extreme. The exact unchanged six-case test then passed in isolation in 15.789 seconds. No timeout, test oracle, production permission, or gate was altered; a normal push retry follows. This is a host-load-sensitive observation, not proof of the stall root cause."
+    at = "2026-10-04T04:31:57Z"
 # <<< commandem roadmap <<<
