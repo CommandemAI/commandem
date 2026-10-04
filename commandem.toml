@@ -6166,6 +6166,10 @@ unit_kind = "task"
     text = "Owner requested final experiment completion on 2026-10-04. Generation terminal: treatment 332 observed, 14 Matplotlib DNS/dependency failures, five accepted sentinels; no scoring verdict yet. New treatment-final-audit-v1 uses unchanged validated scoring functions with bounded priority queue, generation/scorer locks, strict source/input binding and separate reset/kept incremental summaries. Original scoring evidence stays separate and unchanged. Nineteen pure controls pass; Amendment A1 and defective django-15561 exclusion remain explicit. See docs/swebench-treatment-completion-audit.md. Full scoring and claim review remain in progress; no model generation or binary install."
     at = "2026-10-04T14:09:57Z"
 
+  [[mission.comment]]
+    text = "Completion audit correction: frozen claimed=true is a substring flag, not five accepted completions. Three positives (xarray3151, sklearn13779, sympy15875) explicitly refuse the sentinel and fail reset+kept. Only Django11555/13410 are receipt verified; source-only patches pass both modes and satisfy their dataset mutations. Frozen results stay unchanged. Added separate completion analysis with negative-mention controls and a locked durable supervisor to finish all332 paired checkpoints, write final artifacts and publish a board result without more model quota. Scoring is active, not yet complete; A1 and infrastructure exclusions preserved."
+    at = "2026-10-04T14:19:55Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
