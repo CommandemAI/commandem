@@ -159,6 +159,47 @@ func TestPlanningMissionPreviewRefusesAmbiguityAndWrongTarget(t *testing.T) {
 	}
 }
 
+func TestPlanningMissionPreviewRefusesStaleExpectedSourceRevision(t *testing.T) {
+	dir, request := missionPreviewFixture(t)
+	source, preview, err := previewRegisteredMission(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Exercise the optional wire field through the same decoder as stdin.
+	raw, err := json.Marshal(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var guarded map[string]any
+	if err := json.Unmarshal(raw, &guarded); err != nil {
+		t.Fatal(err)
+	}
+	guarded["expected_source_revision"] = source.Source.Revision
+	path := writePlanningSyncFixture(t, "guarded-mission.json", guarded)
+	code, out := execVerb(t, "sync", "planning", "--preview-mission", path, "--json")
+	var response planningSyncResponse
+	if code != 0 || json.Unmarshal([]byte(out), &response) != nil || response.Preview == nil || response.Preview.Digest != preview.Digest {
+		t.Fatalf("matching source revision failed or changed the common preview: exit=%d stdout=%s", code, out)
+	}
+	changed := missionPreviewManifest + "\n[[mission.comment]]\ntext = \"thread-only-content\"\nat = \"2026-10-03T21:00:00Z\"\n"
+	if err := os.WriteFile(filepath.Join(dir, registry.ManifestName), []byte(changed), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out := execVerb(t, "sync", "planning", "--preview-mission", path, "--json"); code == 0 || !strings.Contains(out, "authored Mission source changed") || strings.Contains(out, `"preview"`) {
+		t.Fatalf("stale authored source accepted: exit=%d output=%s", code, out)
+	}
+	guarded["expected_source_revision"] = "invalid"
+	path = writePlanningSyncFixture(t, "invalid-revision.json", guarded)
+	if code, out := execVerb(t, "sync", "planning", "--preview-mission", path, "--json"); code == 0 || !strings.Contains(out, "expected revision is invalid") || strings.Contains(out, `"preview"`) {
+		t.Fatalf("invalid expected revision accepted: exit=%d output=%s", code, out)
+	}
+	delete(guarded, "expected_source_revision")
+	path = writePlanningSyncFixture(t, "unguarded-mission.json", guarded)
+	if code, out := execVerb(t, "sync", "planning", "--preview-mission", path); code != 0 || !strings.Contains(out, "Omitted mission_comments (1)") || !strings.Contains(out, "collaboration thread contract") || strings.Contains(out, "thread-only-content") || strings.Contains(out, "2026-10-03T21:00:00Z") {
+		t.Fatalf("text preview hid or leaked comment omission: exit=%d output=%s", code, out)
+	}
+}
+
 func TestPlanningMissionPreviewFlagScopeAndModes(t *testing.T) {
 	for _, args := range [][]string{
 		{"sync", "collaboration", "--preview-mission", "-"},
