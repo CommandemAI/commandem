@@ -1,0 +1,235 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "id": "C01-model-resume",
+      "kind": "transition",
+      "scenario": "model",
+      "expected": {
+        "status": "ready",
+        "policy": "native_resume",
+        "native": "session-shared"
+      }
+    },
+    {
+      "id": "C02-effort-resume",
+      "kind": "transition",
+      "scenario": "effort",
+      "expected": {
+        "status": "ready",
+        "policy": "native_resume",
+        "native": "session-shared"
+      }
+    },
+    {
+      "id": "C03-provider-continue",
+      "kind": "transition",
+      "scenario": "provider",
+      "expected": {
+        "status": "needs_review",
+        "policy": "matrix_bridge",
+        "native": ""
+      }
+    },
+    {
+      "id": "C04-provider-browse",
+      "kind": "transition",
+      "scenario": "browse",
+      "expected": {
+        "status": "ready",
+        "policy": "start_clean",
+        "native": ""
+      }
+    },
+    {
+      "id": "C05-profile-continue",
+      "kind": "transition",
+      "scenario": "profile",
+      "expected": {
+        "status": "needs_review",
+        "policy": "matrix_bridge",
+        "native": ""
+      }
+    },
+    {
+      "id": "C06-project-continue",
+      "kind": "transition",
+      "scenario": "project",
+      "expected": {
+        "status": "needs_review",
+        "policy": "matrix_bridge",
+        "native": ""
+      }
+    },
+    {
+      "id": "C07-project-browse",
+      "kind": "transition",
+      "scenario": "project-browse",
+      "expected": {
+        "status": "ready",
+        "policy": "native_resume",
+        "native": "session-beta"
+      }
+    },
+    {
+      "id": "C08-missing-profile",
+      "kind": "transition",
+      "scenario": "missing-profile",
+      "expected": {
+        "status": "blocked",
+        "error": "profile_not_found"
+      }
+    },
+    {
+      "id": "C09-incognito-clean",
+      "kind": "transition",
+      "scenario": "incognito",
+      "expected": {
+        "status": "ready",
+        "policy": "start_clean",
+        "native": ""
+      }
+    },
+    {
+      "id": "C10-private-unsupported",
+      "kind": "transition",
+      "scenario": "private-unsupported",
+      "expected": {
+        "status": "blocked",
+        "error": "privacy_provider_unsupported"
+      }
+    },
+    {
+      "id": "C11-privacy-block",
+      "kind": "transition",
+      "scenario": "privacy-block",
+      "expected": {
+        "status": "blocked",
+        "error": "privacy_blocked"
+      }
+    },
+    {
+      "id": "C12-tombstoned-native",
+      "kind": "transition",
+      "scenario": "tombstoned",
+      "expected": {
+        "status": "ready",
+        "policy": "start_clean",
+        "native": ""
+      }
+    },
+    {
+      "id": "C13-unproven-source",
+      "kind": "transition",
+      "scenario": "unproven",
+      "expected": {
+        "status": "blocked"
+      }
+    },
+    {
+      "id": "C14-provider-profile-id",
+      "kind": "identity",
+      "scenario": "matrix",
+      "expected": {
+        "nodes": 3,
+        "unique": 3
+      }
+    },
+    {
+      "id": "C15-supersession",
+      "kind": "retrieval",
+      "scenario": "project",
+      "expected": {
+        "ids": [
+          "current-decision"
+        ]
+      }
+    },
+    {
+      "id": "C16-cross-project",
+      "kind": "retrieval",
+      "scenario": "cross",
+      "expected": {
+        "ids": [
+          "cross-project",
+          "current-decision"
+        ]
+      }
+    },
+    {
+      "id": "C17-unrelated-query",
+      "kind": "retrieval",
+      "scenario": "unrelated",
+      "expected": {
+        "ids": []
+      }
+    },
+    {
+      "id": "C18-excluded-project",
+      "kind": "retrieval",
+      "scenario": "scoped",
+      "expected": {
+        "ids": [
+          "cross-project"
+        ]
+      }
+    },
+    {
+      "id": "C19-allowed-preview",
+      "kind": "bridge",
+      "scenario": "allowed",
+      "expected": {
+        "state": "selected",
+        "status": "ready",
+        "visible": true,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "payload_current": true,
+        "payload_stale": false,
+        "payload_empty": false
+      }
+    },
+    {
+      "id": "C20-denied-preview",
+      "kind": "bridge",
+      "scenario": "denied",
+      "expected": {
+        "state": "excluded",
+        "status": "blocked",
+        "visible": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "payload_current": false,
+        "payload_stale": false,
+        "payload_empty": true
+      }
+    },
+    {
+      "id": "C21-stale-review",
+      "kind": "bridge",
+      "scenario": "stale",
+      "expected": {
+        "state": "selected",
+        "status": "blocked",
+        "visible": true,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "payload_current": false,
+        "payload_stale": false,
+        "payload_empty": true
+      }
+    },
+    {
+      "id": "C22-empty-evidence",
+      "kind": "bridge",
+      "scenario": "empty",
+      "expected": {
+        "status": "refused"
+      }
+    }
+  ],
+  "revision": "v2-integrated-retrieval-bridge"
+}

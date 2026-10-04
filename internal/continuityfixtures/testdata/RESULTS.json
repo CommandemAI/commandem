@@ -1,0 +1,342 @@
+{
+  "schema_version": 1,
+  "mode": "offline_synthetic_contract",
+  "manifest_sha256": "b26eabba41730580a3d3ede30df277447a6d1e927a6ebacc71a45da92a8fe148",
+  "results": [
+    {
+      "id": "C01-model-resume",
+      "verdict": "pass",
+      "expected": {
+        "native": "session-shared",
+        "policy": "native_resume",
+        "status": "ready"
+      },
+      "observed": {
+        "native": "session-shared",
+        "policy": "native_resume",
+        "status": "ready"
+      }
+    },
+    {
+      "id": "C02-effort-resume",
+      "verdict": "pass",
+      "expected": {
+        "native": "session-shared",
+        "policy": "native_resume",
+        "status": "ready"
+      },
+      "observed": {
+        "native": "session-shared",
+        "policy": "native_resume",
+        "status": "ready"
+      }
+    },
+    {
+      "id": "C03-provider-continue",
+      "verdict": "pass",
+      "expected": {
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "needs_review"
+      },
+      "observed": {
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "needs_review"
+      }
+    },
+    {
+      "id": "C04-provider-browse",
+      "verdict": "pass",
+      "expected": {
+        "native": "",
+        "policy": "start_clean",
+        "status": "ready"
+      },
+      "observed": {
+        "native": "",
+        "policy": "start_clean",
+        "status": "ready"
+      }
+    },
+    {
+      "id": "C05-profile-continue",
+      "verdict": "pass",
+      "expected": {
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "needs_review"
+      },
+      "observed": {
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "needs_review"
+      }
+    },
+    {
+      "id": "C06-project-continue",
+      "verdict": "pass",
+      "expected": {
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "needs_review"
+      },
+      "observed": {
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "needs_review"
+      }
+    },
+    {
+      "id": "C07-project-browse",
+      "verdict": "pass",
+      "expected": {
+        "native": "session-beta",
+        "policy": "native_resume",
+        "status": "ready"
+      },
+      "observed": {
+        "native": "session-beta",
+        "policy": "native_resume",
+        "status": "ready"
+      }
+    },
+    {
+      "id": "C08-missing-profile",
+      "verdict": "pass",
+      "expected": {
+        "error": "profile_not_found",
+        "status": "blocked"
+      },
+      "observed": {
+        "error": "profile_not_found",
+        "native": "",
+        "policy": "start_clean",
+        "status": "blocked"
+      }
+    },
+    {
+      "id": "C09-incognito-clean",
+      "verdict": "pass",
+      "expected": {
+        "native": "",
+        "policy": "start_clean",
+        "status": "ready"
+      },
+      "observed": {
+        "native": "",
+        "policy": "start_clean",
+        "status": "ready"
+      }
+    },
+    {
+      "id": "C10-private-unsupported",
+      "verdict": "pass",
+      "expected": {
+        "error": "privacy_provider_unsupported",
+        "status": "blocked"
+      },
+      "observed": {
+        "error": "privacy_provider_unsupported",
+        "native": "",
+        "policy": "start_clean",
+        "status": "blocked"
+      }
+    },
+    {
+      "id": "C11-privacy-block",
+      "verdict": "pass",
+      "expected": {
+        "error": "privacy_blocked",
+        "status": "blocked"
+      },
+      "observed": {
+        "error": "privacy_blocked",
+        "native": "",
+        "policy": "start_clean",
+        "status": "blocked"
+      }
+    },
+    {
+      "id": "C12-tombstoned-native",
+      "verdict": "pass",
+      "expected": {
+        "native": "",
+        "policy": "start_clean",
+        "status": "ready"
+      },
+      "observed": {
+        "native": "",
+        "policy": "start_clean",
+        "status": "ready"
+      }
+    },
+    {
+      "id": "C13-unproven-source",
+      "verdict": "pass",
+      "expected": {
+        "status": "blocked"
+      },
+      "observed": {
+        "error": "session_identity_mismatch",
+        "native": "",
+        "policy": "matrix_bridge",
+        "status": "blocked"
+      }
+    },
+    {
+      "id": "C14-provider-profile-id",
+      "verdict": "pass",
+      "expected": {
+        "nodes": 3,
+        "unique": 3
+      },
+      "observed": {
+        "nodes": 3,
+        "unique": 3
+      }
+    },
+    {
+      "id": "C15-supersession",
+      "verdict": "pass",
+      "expected": {
+        "ids": [
+          "current-decision"
+        ]
+      },
+      "observed": {
+        "ids": [
+          "current-decision"
+        ]
+      }
+    },
+    {
+      "id": "C16-cross-project",
+      "verdict": "pass",
+      "expected": {
+        "ids": [
+          "cross-project",
+          "current-decision"
+        ]
+      },
+      "observed": {
+        "ids": [
+          "cross-project",
+          "current-decision"
+        ]
+      }
+    },
+    {
+      "id": "C17-unrelated-query",
+      "verdict": "pass",
+      "expected": {
+        "ids": []
+      },
+      "observed": {
+        "ids": []
+      }
+    },
+    {
+      "id": "C18-excluded-project",
+      "verdict": "pass",
+      "expected": {
+        "ids": [
+          "cross-project"
+        ]
+      },
+      "observed": {
+        "ids": [
+          "cross-project"
+        ]
+      }
+    },
+    {
+      "id": "C19-allowed-preview",
+      "verdict": "pass",
+      "expected": {
+        "payload_current": true,
+        "payload_empty": false,
+        "payload_stale": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "state": "selected",
+        "status": "ready",
+        "visible": true
+      },
+      "observed": {
+        "payload_current": true,
+        "payload_empty": false,
+        "payload_stale": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "state": "selected",
+        "status": "ready",
+        "visible": true
+      }
+    },
+    {
+      "id": "C20-denied-preview",
+      "verdict": "pass",
+      "expected": {
+        "payload_current": false,
+        "payload_empty": true,
+        "payload_stale": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "state": "excluded",
+        "status": "blocked",
+        "visible": false
+      },
+      "observed": {
+        "payload_current": false,
+        "payload_empty": true,
+        "payload_stale": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "state": "excluded",
+        "status": "blocked",
+        "visible": false
+      }
+    },
+    {
+      "id": "C21-stale-review",
+      "verdict": "pass",
+      "expected": {
+        "payload_current": false,
+        "payload_empty": true,
+        "payload_stale": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "state": "selected",
+        "status": "blocked",
+        "visible": true
+      },
+      "observed": {
+        "payload_current": false,
+        "payload_empty": true,
+        "payload_stale": false,
+        "retrieved_ids": [
+          "current-decision"
+        ],
+        "state": "selected",
+        "status": "blocked",
+        "visible": true
+      }
+    },
+    {
+      "id": "C22-empty-evidence",
+      "verdict": "pass",
+      "expected": {
+        "status": "refused"
+      },
+      "observed": {
+        "status": "refused"
+      }
+    }
+  ]
+}

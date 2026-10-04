@@ -9407,6 +9407,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-a980fce6"
     title = "Prepare offline synthetic agent/model/project continuity fixtures with stale and privacy controls"
+    done = true
 
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
@@ -9431,6 +9432,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-approved product queue 4/4 staged as Codex plan-mode run 1791097259-bb1e52a74a69; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-592-offline-continuity-fixtures.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
     at = "2026-10-04T07:01:25Z"
+
+  [[mission.comment]]
+    text = "2026-10-04: Picking up owner-queued offline continuity fixtures manually after 644 and 602; cancelled only the duplicate queued fixture run. Frozen synthetic criteria/manifests will exercise existing memory retrieval, Matrix identity and TransitionPlan/bridge privacy/refusal APIs. No real corpus, hosted turns, training, learned scorer activation, Cardem ingestion or installed/research mutation."
+    at = "2026-10-04T14:57:10Z"
+
+  [[mission.comment]]
+    text = "2026-10-04: Offline continuity fixture slice complete: 22 frozen synthetic cases and per-case verdict artifact. Real memory.Search -> provenance-bearing BridgePreview -> reviewed payload observes current decision and excludes superseded text; denied/stale payloads empty. Native resume vs bridge/clean, Profile/provider opaque-ID separation, project-scope/irrelevance, privacy, tombstoned/unproven/empty evidence controls all pass; requested/resolved attribution remains honest. Repeat results byte-identical. Scoped fixture/memory/graph/TransitionPlan race checks and full Go/e2e/vet pass. Approved parent design unchanged; no corpus labels, hosted turns, training/GNN activation, Cardem ingestion, production API, installed binary or research mutation. Real collection/promotion/Cardem tasks remain pending; companion design records the strengthened sample and confidence."
+    at = "2026-10-04T15:09:09Z"
 
 [[mission]]
   id = "m-cc030d2b"
