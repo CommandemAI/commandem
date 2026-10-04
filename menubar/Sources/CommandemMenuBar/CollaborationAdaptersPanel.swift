@@ -210,7 +210,7 @@ struct CollaborationAdaptersPanel: View {
                             description: Text("The contract contains no reference or supported adapter. Test fixtures are not product choices."))
                             .frame(maxWidth: .infinity, minHeight: 180)
                     } else {
-                        ForEach(presentation.adapters) { adapter in adapterCard(adapter) }
+                        CollaborationCatalogBrowser(adapters: snapshot.productAdapters)
                     }
                     limits(presentation)
                 }
@@ -255,45 +255,6 @@ struct CollaborationAdaptersPanel: View {
         }
         .padding(12)
         .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func adapterCard(_ adapter: CollaborationCatalogPresentation.Adapter) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                Label(adapter.name, systemImage: "doc.plaintext").font(.headline)
-                Text(adapter.status)
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 7).padding(.vertical, 2)
-                    .background(Color.green.opacity(0.14), in: Capsule())
-                Spacer()
-                Text(adapter.evidence).font(.caption2.monospaced()).foregroundStyle(.tertiary)
-            }
-            HStack(spacing: 7) {
-                postureChip(adapter.location, icon: adapter.location == "On this Mac" ? "desktopcomputer" : "network")
-                postureChip(adapter.credential, icon: "key.slash")
-                postureChip(adapter.resources, icon: ConversationLanguage.commentsIcon)
-                postureChip(adapter.privacy, icon: "lock.shield")
-            }
-            .accessibilityElement(children: .combine)
-            Text("Evidence: \(adapter.conformance)")
-                .font(.caption).foregroundStyle(.secondary)
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Current limits").font(.caption.weight(.semibold))
-                ForEach(adapter.limitations, id: \.self) { limitation in
-                    Label(limitation, systemImage: "minus.circle")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-            }
-        }
-        .padding(13)
-        .background(Color.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 10))
-    }
-
-    private func postureChip(_ text: String, icon: String) -> some View {
-        Label(text, systemImage: icon)
-            .font(.caption2)
-            .padding(.horizontal, 7).padding(.vertical, 4)
-            .background(Color.secondary.opacity(0.10), in: Capsule())
     }
 
     private func limits(_ presentation: CollaborationCatalogPresentation) -> some View {

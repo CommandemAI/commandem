@@ -10654,7 +10654,7 @@ unit_kind = "task"
   id = "m-bf5eb082"
   design = "docs/design-608-notes-comments-adapter-platform.md"
   title = "Certify and operate the complete Notes & Comments adapter catalog"
-  status = "later"
+  status = "now"
   note = "Turn a large adapter list into an operable product: provider setup and health, capability matrix, per-binding direction/source-of-truth, sync history, conflict and retry inbox, privacy/retention disclosures, rate-limit backoff, account/Profile selection, mobile parity, Matrix indexing, migration, documentation, and release certification. No adapter is shown as available until deterministic conformance passes; no provider is called two-way until a live opt-in round trip proves it."
   campaign = "Make Notes & Comments collaborative everywhere"
   issue = 0
@@ -10663,28 +10663,44 @@ unit_kind = "task"
   depends_on = ["Commandem@m-2fc6d03d", "Commandem@m-1c5df524", "Commandem@m-5d9ca38d", "Commandem@m-12cac70f", "Commandem@m-82bf02d2"]
 
   [[mission.task]]
+    id = "t-ee2cd6a4"
     title = "Build one provider catalog and setup surface showing installed/configured/healthy state, accounts/Profiles, exact capabilities, auth scopes, private-resource support, sync direction, authority mode, latency class, retention, and last verified version."
 
   [[mission.task]]
+    id = "t-811f79ed"
     title = "Add per-workspace/project/target bindings and defaults without hiding the destination: Local only remains default; every mirror names provider, container, audience, direction, and canonical side before save/send."
 
   [[mission.task]]
+    id = "t-f1069fae"
     title = "Build Sync History and Conflict/Retry inboxes with causal trigger/evidence/mechanism, exact local/remote revisions, dry-run repair, bulk retry controls, and notification priority/silent preferences."
 
   [[mission.task]]
+    id = "t-04977047"
     title = "Provide desktop, CLI, web, and native mobile parity for reading, editing, commenting, resolving conflicts, retrying sync, opening the external object, and diagnosing account/auth failures."
 
   [[mission.task]]
+    id = "t-999d4829"
     title = "Index permitted Notes and Comments in search, Matrix, Knowledge/Context, Plan, and Replay with provenance and privacy boundaries; private Notes never enter shared context unless explicitly allowed."
 
   [[mission.task]]
+    id = "t-4698ee49"
     title = "Migrate existing Notes, roadmap comments, activity comments, and tracker links losslessly; keep Board Messages and Agent Chat semantically separate and preserve rollback backups."
 
   [[mission.task]]
+    id = "t-d86c042d"
     title = "Publish the adapter authoring/conformance guide, capability matrix, privacy/security model, provider limitations, support policy, and exact evidence behind each supported/beta/experimental badge."
 
   [[mission.task]]
+    id = "t-a46368cf"
     title = "Run the release gate: deterministic conformance for every adapter, live opt-in smoke evidence for each provider family, private-resource cases, offline/conflict/revocation/upgrade tests, performance bounds, accessibility, snapshots, and no false two-way or real-time claims."
+
+  [[mission.task]]
+    id = "t-26e9b7f2"
+    title = "Add a searchable read-only desktop adapter browser with declared resource/network filters, selected capability/support/reason inspection, explicit unknowns and render bounds; preserve shared recovery and privacy controls."
+
+  [[mission.comment]]
+    text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
+    at = "2026-10-04T04:04:47Z"
 
 [[mission]]
   id = "m-fdfba2a1"

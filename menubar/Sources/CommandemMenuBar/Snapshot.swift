@@ -471,6 +471,20 @@ enum Snapshot {
             shot("00g-collaboration-adapters", into: dir, size: CGSize(width: 760, height: 760)) {
                 CollaborationAdaptersPanel(snapshot: collaborationSync)
             }
+            shot("00r-adapter-browser", into: dir, size: CGSize(width: 740, height: 760)) {
+                ScrollView {
+                    CollaborationCatalogBrowser(adapters: collaborationSync.productAdapters,
+                        query: "watchers", resource: .notes, localOnly: true)
+                        .padding(16)
+                }
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
+            shot("00s-adapter-browser-no-match", into: dir, size: CGSize(width: 740, height: 360)) {
+                CollaborationCatalogBrowser(adapters: collaborationSync.productAdapters,
+                    query: "not a catalog match", resource: .comments)
+                    .padding(16)
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
         }
         if let recovery = collaborationSyncFixture(withRecovery: true) {
             shot("00j-collaboration-recovery", into: dir, size: CGSize(width: 650, height: 620)) {
