@@ -11717,6 +11717,14 @@ unit_kind = "task"
     text = "2026-10-04 source-push gate reproduced the previously recorded TestSocketDecisionTrustModel cleanup flake (directory-not-empty). Unchanged test failed2/50 race-detector repetitions. Mechanism: rejecting a forged socket approval intentionally leaves the real hook pending; deferred cancel/close returns without joining detached handlers, which still audit/remove registry state while testing deletes HOME. Test-only change uses the real Unix listener/permGate.handle, joins accepted handlers after listener shutdown, then flushes the async approval journal before test cleanup restores HOME/removes TempDir. Same50 race-detector repetitions pass; nonce denial assertion and production approval/runtime code unchanged, no timeout raised. Full Go/e2e gates remain required at private push. Experiment sources, controller, installed CLI/app and provider usage untouched."
     at = "2026-10-04T18:25:47Z"
 
+  [[mission.comment]]
+    text = "2026-10-04 causal release-gate follow-up: full validation-source push failed TestPermGateCtxCancelDenies during TempDir RemoveAll (directory not empty). Isolated old test reproduced under -race, 50 repetitions: cancelled real hook/journal work outlived state teardown. Test-only fix joins that one real handler, then drains approval journal before COMMANDEM_HOME restoration/removal, matching the prior socket cleanup pattern. No production permission decision, proxy behavior, installed CLI, or experiment changes. Focused race verification is pending; full push gate will repeat before publication."
+    at = "2026-10-04T19:50:59Z"
+
+  [[mission.comment]]
+    text = "Focused verification complete: TestPermGateCtxCancelDenies and TestSocketDecisionTrustModel each pass 50 repetitions with -race after the test-only cancellation-handler/journal join. Original isolated cancellation test reproduced the TempDir race. Final full publication gate remains required; validation artifacts unchanged."
+    at = "2026-10-04T19:51:40Z"
+
 [[mission]]
   id = "m-5f610447"
   design = "docs/design-codex-item-error-recovery.md"

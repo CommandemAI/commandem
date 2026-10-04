@@ -124,3 +124,12 @@ the two new numbered design docs lacked stable Mission-ID frontmatter. That
 is corrected, and the contract passes. Two other push failures (Markdown
 watcher flush and roadmap auto-sync) passed three isolated repetitions each;
 the full push gate still must pass. No installed app or CLI was changed.
+
+The next full push passed e2e but exposed another approval-test teardown race:
+`TestPermGateCtxCancelDenies` removed its state directory while cancelled hook
+cleanup/journal writes were still running. Fifty isolated race repetitions
+reproduced the old failure. Its test-only fix joins the real handler and drains
+the journal before state cleanup; cancellation and the related socket test
+then passed 50 race repetitions each. This gate repair changes no production
+approval behavior and no validation input or result. Mission 641 records it;
+the full publication gate remains required.

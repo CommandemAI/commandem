@@ -266,14 +266,32 @@ func TestPermGateRegistryAndSocketDecision(t *testing.T) {
 
 func TestPermGateCtxCancelDenies(t *testing.T) {
 	ev := make(chan ChatEvent, 8)
-	t.Setenv("HOME", t.TempDir()) // sandbox the approvals registry write
+	t.Setenv("COMMANDEM_HOME", t.TempDir()) // sandbox registry and asynchronous journal
 	g, err := newPermGate(func(e ChatEvent) { ev <- e }, "testproj", false)
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
-	defer g.close()
 	ctx, cancel := context.WithCancel(context.Background())
-	go g.serve(ctx)
+	// This test has one real hook. Join its handler before restoring the
+	// state directory: reading the deny does not join post-decision cleanup,
+	// and closing serve's listener does not join detached handlers either.
+	handlerDone := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		g.close()
+		select {
+		case <-handlerDone:
+		case <-time.After(5 * time.Second):
+			t.Error("cancelled hook did not finish before test state cleanup")
+		}
+		interactionevents.FlushApprovalJournal()
+	})
+	go func() {
+		defer close(handlerDone)
+		if conn, err := g.ln.Accept(); err == nil {
+			g.handle(ctx, conn)
+		}
+	}()
 
 	c := dialHook(t, g,
 		`{"tool_name":"Bash","tool_input":{"command":"rm -rf /"},"tool_use_id":"tu3"}`)
