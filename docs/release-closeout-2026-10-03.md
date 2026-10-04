@@ -93,3 +93,32 @@ the release tag remain separate owner decisions.
 
 These advances are landed source, not installed artifact refreshes. Installed
 CLI identity was checked unchanged; no research execution was relaunched.
+
+## Later verified product batch
+
+- `60359b3b` refuses Matrix durable bridge writes in Incognito/Strict or
+  non-durable/unknown retention before directory/lock creation. Pure in-memory
+  sealing and standard-mode persistence still pass; broader provider-pair,
+  relaunch and transfer certification in Mission 600 remains open.
+- `c053d64c` replaces private AppRelaunch with independently authored local
+  system-framework support, preserving explicit graceful relaunch. No private
+  implementation was inspected/copied or published. This supersedes the helper
+  access blocker above, without erasing its original audit evidence.
+- `fd8f0422` preserves Private Notes drafts/history on uncertain operations,
+  guards duplicate submits, handles flag-shaped text literally and recovers
+  CLI resolution without resetting drafts. Eleven focused tests and actual
+  isolated CLI proof pass. Both 640×480 failure screens were inspected; broader
+  608/609 migration/mobile/sync/live-provider work is not marked complete.
+
+Both mandatory native commit gates pass; the catalog produces 196 PNGs. Exact
+exported source `fd8f0422` builds the full native product with credentials
+disabled and isolated caches (118.40 s). Full Go/e2e, focused Matrix/context
+race, vet, documentation freshness and diff checks pass. Linux amd64
+cross-compilation also passes; that is not runtime/platform-security certification.
+Mission 641 retains initial failed native and Go runs, corrected fixture
+defects and unexplained timing causes; later passes do not relabel them.
+
+The experimental CLI's SHA-256 remains unchanged. No installed app/CLI,
+research root, study runner, Docker scorer, model account, remote/tag or
+visibility change was performed by this batch. Publication and remaining
+release approvals are still the owner's decision.

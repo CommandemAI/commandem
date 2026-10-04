@@ -58,7 +58,10 @@ No Swift source changed, so a new full native UI gate is not required for this
 documentation-only slice. No CI policy, dependency visibility, installed
 artifact, model account or experiment was changed.
 
-Mission 590 is a completed matrix refresh, **not** closure of Missions 588/589,
-Windows/WSL certification or the native fresh-build gate (640). A fresh
-credential-free native dependency resolve/build is still required before
-calling the macOS open-source source distribution self-contained.
+Mission 590 is a completed matrix refresh, **not** closure of Missions 588/589
+or Windows/WSL certification. Mission 640 subsequently closes the specific
+private-helper access blocker: exported source `fd8f0422` resolves/builds the
+native product with credentials disabled and isolated caches; full native
+tests/snapshots pass separately. See its independent-helper design for exact
+scope. This does not authorize publication or certify signing, redistribution,
+all platforms or installed runtime behavior.

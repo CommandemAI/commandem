@@ -46,3 +46,12 @@ equivalent bounded progress evidence, not an assumption that load is causal.
 Full native and Go gates, private fixtures and fresh public-build checks remain
 separate evidence. No source publication, installed binary replacement,
 provider use, research execution or model-account change follows from a pass.
+
+## Subsequent result, without rewriting the negatives
+
+The corrected 38-test native subset and both mandatory full native commit
+gates pass. Integrated Go/e2e at `fd8f0422` also passes, including CapBroker
+(10.781 s) and e2e (45.976 s). No CapBroker deadline, authorization or Log source
+was changed. These passes certify those runs; they do not explain the earlier
+timeouts or establish a throughput floor. Content-free failed-stage
+instrumentation remains the next slice of this Mission.

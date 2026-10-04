@@ -9625,6 +9625,10 @@ unit_kind = "task"
     text = "Ephemeral delivery RED reproduced: four legitimate reviewed Incognito/Strict bridges persisted readable context manifests. Added writer-entry guard requiring standard privacy AND explicit durable retention before resolving support path or creating any directory/lock/artifact. Pure in-memory SealBridgeDelivery remains available; standard durable mode retains readable 0600 evidence. Focused transitionplan tests, vet and diff checks pass; full integrated gate pending. Task 7 remains partial: no live provider-pair/Cardem/relaunch/latency certificate, no study or installed runtime changes."
     at = "2026-10-03T22:58:28Z"
 
+  [[mission.comment]]
+    text = "Private durable-write guard landed 60359b3b. Final integrated Go/e2e and focused transitionplan/contextmanifest race checks pass; private modes refuse before directory/lock effects and standard persistence remains valid. Provider-pair resume/relaunch and broad transfer certification stay open; no learned GNN, training run or installed runtime change claimed."
+    at = "2026-10-04T00:28:35Z"
+
 [[mission]]
   id = "m-87a3f2a2"
   title = "Prevent cross-project roadmap document cache collisions"
@@ -10189,6 +10193,10 @@ unit_kind = "task"
     text = "Private Notes failure hygiene release slice: preserve exact drafts on unconfirmed append, last good history on failed read/clear, in-flight edits and ABA revisions, synchronous duplicate guards, strict project/schema response and read-only retry. Literal flag text now uses the CLI option terminator. Unresolved CLI paths recover in place without resetting drafts. Eleven focused Swift tests and real isolated literal-note/contributor/design e2e pass; both 640x480 failure snapshots pixel-inspected unclipped. Full required native commit gate follows. No new scratchpad store, migration, mobile idempotency, provider certification, install or experiment changes; broader Mission remains open."
     at = "2026-10-04T00:09:31Z"
 
+  [[mission.comment]]
+    text = "Verified source-only Notes polish landed fd8f0422: eleven focused native tests, actual isolated literal-flag CLI proof, both mandatory full native commit gates and the 196-PNG catalog pass; two 640x480 failure states visually inspected. Final integrated Go/e2e passes. Broader migration, mobile comments parity and live sync certification remain open; this does not complete the umbrella Mission."
+    at = "2026-10-04T00:28:34Z"
+
 [[mission]]
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -10363,6 +10371,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Private Notes failure hygiene release slice: preserve exact drafts on unconfirmed append, last good history on failed read/clear, in-flight edits and ABA revisions, synchronous duplicate guards, strict project/schema response and read-only retry. Literal flag text now uses the CLI option terminator. Unresolved CLI paths recover in place without resetting drafts. Eleven focused Swift tests and real isolated literal-note/contributor/design e2e pass; both 640x480 failure snapshots pixel-inspected unclipped. Full required native commit gate follows. No new scratchpad store, migration, mobile idempotency, provider certification, install or experiment changes; broader Mission remains open."
     at = "2026-10-04T00:09:32Z"
+
+  [[mission.comment]]
+    text = "Verified Notes release-polish slice landed fd8f0422; mandatory full native gate, eleven focused tests, actual CLI literal flags and 196 snapshots pass. Draft/history preservation, duplicate-submit guard and read-only CLI recovery are certified by focused controls. External sync providers, multi-device/private-repo live certification and broader collaborative storage remain open. Installed CLI/app and experiment unchanged."
+    at = "2026-10-04T00:28:34Z"
 
 [[mission]]
   id = "m-2fc6d03d"
@@ -11344,8 +11356,8 @@ unit_kind = "task"
   id = "m-27c7485e"
   design = "docs/design-independent-relaunch.md"
   title = "Make public macOS builds independent of private AppRelaunch access"
-  status = "now"
-  note = "Verified 2026-10-03: menubar/Package.swift requires Scarcrux/AppRelaunch and GitHub metadata isPrivate=true, licenseInfo=null (not proof no license exists). Fresh public contributors cannot resolve it without authorization. Owner must choose a licensed self-contained replacement/vendor plan or separately approved helper publication; never infer permission to make the helper public. Acceptance: retained attribution/provenance, no private remote required, fresh credential-free native dependency resolve/build/test/snapshots. Existing cached signed RC does not prove this."
+  status = "done"
+  note = "Independent system-framework-only helper authored from Commandem call sites; no private implementation inspected/incorporated/published. Eight standalone and thirteen integrated helper tests pass; corrected 38-test subset and both mandatory full native commit gates pass, with 196 rendered PNGs and Notes failure pixels inspected. Exported exact source fd8f0422 builds the full native product with credentials disabled and isolated caches in 118.40s. Full Go/e2e and focused Matrix/context race pass. Initial negatives remain on 641; no authorization deadlines weakened. Private-helper access blocker closed, not signing/platform/publication certification. Installed CLI/app and experiment untouched."
   issue = 0
 
   [[mission.task]]
@@ -11361,10 +11373,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-c671ae8d"
     title = "Resolve and build from fresh credential-free source without private checkouts; run full native tests and visual gate"
+    done = true
 
   [[mission.task]]
     id = "t-a99c61ff"
     title = "Record dependency/redistribution evidence and release limits; keep publication separately owner-gated"
+    done = true
 
   [[mission.comment]]
     text = "Owner approved an independent system-framework-only relaunch helper, not private-source vendoring or publication. Implementing from Commandem call-site behavior and existing tests; no private implementation incorporated. Six standalone tests pass, including atomic bundle swap and actual no-open-while-parent-live versus one-open-after-exit controls. Full app integration and fresh credential-free resolve/build remain pending; installed runtime and research lane unchanged."
@@ -11378,11 +11392,15 @@ unit_kind = "task"
     text = "Correction: the initial full native gate had FOUR failures across Log, two Matrix cases and thinking, not three; 1928 tests with 32 skips. Convicted fixture weaknesses corrected without chat lifecycle changes: atomically publish completed Matrix JSON, interpolate and assert the actual thinking provider, wait for observed content. Combined focused gate now passes 38 tests; unresolved timing evidence is retained on Mission 641."
     at = "2026-10-03T23:53:08Z"
 
+  [[mission.comment]]
+    text = "Causal closure: private remote prevented public dependency resolution; independent local package removes that access requirement without copying or publishing private code. Fresh credential-free resolve and exported-source native build pass, plus required full native/visual gates, integrated Go/e2e and focused race. Source fd8f0422; native helper c053d64c. Original four native failures and repeated broker timeouts remain visible on 641, whose instrumentation is still open. Source-only: no install, visibility, remote/tag or experiment mutation."
+    at = "2026-10-04T00:25:04Z"
+
 [[mission]]
   id = "m-e0dd02d8"
   design = "docs/design-release-gate-fixture-integrity.md"
   title = "Certify release gates with discriminating fixture and timing evidence"
-  status = "now"
+  status = "next"
   note = "Trigger: native public-build validation exposed four native failures and repeated CapBroker socket-deadline failures. Convicted fixture defects: Matrix file-exists is not completed JSON, and thinking provider was literal (provider) with fixed-delay observation. Log throughput and CapBroker deadline causes remain unproven; traced broker controls pass with 63-199ms process-table collection while standalone samples were 310-630ms. Correct only convicted fixtures, retain all negative evidence, add discriminating controls and run isolated/full gates. No authorization, chat lifecycle, installed runtime or experiment changes inferred."
   issue = 0
 
@@ -11399,4 +11417,8 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-5eb70a99"
     title = "Instrument failed request and reader progress stages before changing unproven timing behavior"
+
+  [[mission.comment]]
+    text = "Corrected native fixture contracts, 38 focused tests and both mandatory full native gates pass; final integrated Go/e2e also passes (CapBroker10.781s, e2e45.976s). No broker deadlines, authorization or Log source changed. Earlier failures and their unknown causes are retained; next task is bounded content-free failed-stage instrumentation, not a guessed production fix."
+    at = "2026-10-04T00:25:04Z"
 # <<< commandem roadmap <<<

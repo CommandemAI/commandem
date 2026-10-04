@@ -67,5 +67,24 @@ with netrc, keychain, Git credential helpers and shared dependency caches
 disabled. Contributor/structural/design e2e contracts pass. The first full
 native gate failed four existing tests; its snapshot contract passed. See
 [the retained negatives and fixture corrections](design-release-gate-fixture-integrity.md).
-The corrected combined focused gate passes 38 tests. Full native commit gate
-and fresh-cache app build must still pass before Mission 640 closes.
+The corrected combined focused gate passes 38 tests. Both required full native
+commit gates subsequently pass, including the Notes integration. The 196-PNG
+catalog renders; the two new Notes failure states were visually inspected.
+
+Fresh source `fd8f0422c6db2159df2891e017aefc91cd1806a6`, exported without `.git`
+or build products to a private temporary tree, builds the complete native
+`CommandemMenuBar` product successfully in 118.40 seconds. Git global/system
+config, credential helpers/prompts/askpass, SwiftPM netrc/keychain access and
+inherited environment credentials are disabled; dependency/config/security
+caches are the isolated directories created for the earlier credential-free
+resolve, and compiler/module artifacts begin empty in that new source tree.
+This is a fresh native build plus separately verified full native tests and
+snapshots, not a claim that the full test suite ran inside the exported tree.
+The integrated Go/e2e suite and focused Matrix/context-manifest race tests pass.
+Original failures remain recorded; their unexplained timing causes remain
+Mission 641 work, not retrospectively dismissed as harmless load.
+
+Mission 640's private-helper access blocker is closed. No installed artifact,
+repository visibility, remote, tag or release publication changed. macOS
+signing, universal distribution, platform/runtime and owner release approvals
+are separate gates; this development build does not certify those.
