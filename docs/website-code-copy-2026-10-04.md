@@ -64,6 +64,20 @@ their task-owned temporary directories; no failed evidence was deleted.
 
 ## Publication
 
-Pending the verified source landing and exact static asset publication. Live
-checks must establish HTTPS clipboard behavior and current script/CSS bytes;
-local success alone is not a deployed claim.
+Implementation `4f2bf8fc` landed on main. Existing Cloudflare Pages project
+`polaris-gallery`, production branch `main`, published deployment `81ca6fd5`.
+All 76 custom-domain static assets, including all 39 HTML pages, match the
+reviewed build byte-for-byte. No hosting setting or repository visibility
+changed.
+
+The same strict browser suite passes 41 observations on clean HTTPS routes at
+`commandem.app`, including a real synthetic native clipboard roundtrip. All
+39 live PNG captures were produced; representative narrow feedback pixels
+were inspected. Browser checks report no JavaScript/resource/CSP errors, no
+horizontal overflow, correct keyboard focus/activation and uncontaminated
+Docs search. Evidence: `/tmp/commandem-docs-copy-live.jan8B4`.
+
+The installed CLI still has SHA-256
+`5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12`.
+Only post-commit installation was dry-run; all applicable commit gates passed.
+No app install, source push, provider run or experiment state was changed.

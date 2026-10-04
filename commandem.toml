@@ -12128,7 +12128,7 @@ unit_kind = "task"
   id = "m-b798b96e"
   design = "docs/design-docs-code-copy.md"
   title = "Documentation code samples: copy controls with truthful feedback"
-  status = "now"
+  status = "done"
   note = "Trigger: owner cannot copy sample code with visible acknowledgment. Evidence: docs have plain pre/code; shared clipboard/status helper is only wired to catalog dialogs. Extend that helper to docs, fix repeat-click timers, preserve exact snippet text and offline/manual copying. No app/CLI install or study activity."
   issue = 0
 
@@ -12145,8 +12145,13 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-bc896d97"
     title = "Publish reviewed static assets with cache identity and verify live documentation controls"
+    done = true
 
   [[mission.comment]]
     text = "Shared documentation copy control verified: exact text; pending/Copied/persistent Copy failed; cancellation of older timers and guarded repeats; keyboard focus retained. Actual Chrome41 observations/39 inspected renders, synthetic native clipboard roundtrip and no-JS/manual recovery pass. Docs automated Lighthouse100 in four categories, guide a11y/SEO100,39-page site/25 controls/7 freshness and focused website CLI/e2e pass. Retained failed keyboard verifier and corrected delivered-char RED/GREEN in website-code-copy-2026-10-04.md. Publication task stays open until live proof; installed CLI unchanged."
     at = "2026-10-04T20:36:34Z"
+
+  [[mission.comment]]
+    text = "Published verified implementation4f2bf8fc to existing polaris-gallery/main deployment81ca6fd5. All76 custom-domain assets/39 HTML match build exactly; strict live browser41 observations/39 PNG captures pass including real clipboard roundtrip, native keyboard, truthful success/error, retry/timers, search isolation and no-JS/manual fallback. Live narrow pixels inspected; no JS/resource/CSP errors or overflow. All applicable commit gates passed. Source remains private and unpushed; app/CLI/studies unchanged. Evidence: docs/website-code-copy-2026-10-04.md."
+    at = "2026-10-04T20:40:32Z"
 # <<< commandem roadmap <<<
