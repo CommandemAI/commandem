@@ -12115,7 +12115,7 @@ unit_kind = "task"
   id = "m-fc242977"
   design = "docs/design-general-purpose-starters.md"
   title = "General-purpose starters: Documents, Simple workspace and Blank"
-  status = "now"
+  status = "done"
   note = "Owner requested documents/simple/blank choices. Evidence: guided picker filters site/app recipes and universally requires a build brief, quality tooling and staged build; bare also creates coding guidance. Add honest create-only local workspace templates, preserving coding starters, blank footprint and registry safety. No language tooling, no implied Health pass, no unattended run."
   issue = 0
 
@@ -12137,6 +12137,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b5a6a7f6"
     title = "Install coordinated app and CLI safely or record a proven runtime blocker without disturbing research"
+    done = true
 
   [[mission.comment]]
     text = "CLI slice landed as 70109793. Documents/Simple/Blank are create-only with no tools, commits, remotes or agent dispatch. Final full cmd/recipe suites passed, plus preservation, registry collision/failure, special-name TOML reload and symlink controls. The broader Go gate found two unrelated Mission 486 source designs missing identity metadata; source-only repair 93fb9bdb retains design bodies/private study inputs, and the focused identity gate passed. Integrated full gate and UI proof follow. Installed CLI preserved because a separate validation pilot uses it."
@@ -12153,6 +12154,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Install remains pending, not shipped: reviewer observed the protected installed CLI used by validation v3, so both source lanes suppressed only auto-install hooks. Generation/scoring now appear finished and the source report records no further provider calls, but study-owner confirmation requested via operator notes has not arrived. Installed CLI remains SHA256 5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12. Do not close deployment until paired app/CLI build, runtime boundary confirmation and artifact verification; no app/session restart or research mutation."
     at = "2026-10-04T20:02:15Z"
+
+  [[mission.comment]]
+    text = "Deployment blocker cleared by study-owning lane: bounded recovery controls completed and no active protected provider/scorer process uses the installed CLI. Integrated app+universal CLI build3077/f6561746 is installed. make verify-install confirms app/package equality,6 ARM64 components, persistent deep/strict signature and matching designated requirement, and exact clean source CLI identity. Includes landed70109793/28f803ae starter sources. Previous16 focused picker tests/full native gate plus new required full native/visual and full Go push gates pass. No auto-relaunch or study mutation; owner told ready to relaunch. This closes install task, not a claimed manual owner walkthrough."
+    at = "2026-10-04T23:50:27Z"
 
 [[mission]]
   id = "m-b798b96e"
