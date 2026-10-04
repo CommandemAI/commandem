@@ -13,7 +13,7 @@ import (
 )
 
 func TestCollaborationCLIProtectsEditedMarkdownMetadata(t *testing.T) {
-	for _, mode := range []string{"unknown_metadata", "missing_header", "crlf_header"} {
+	for _, mode := range []string{"unknown_metadata", "missing_header", "crlf_header", "duplicate_metadata", "duplicate_nested", "duplicate_escaped"} {
 		t.Run(mode, func(t *testing.T) {
 			c := newCLI(t)
 			request := collabsync.LocalMarkdownWriteRequest{
@@ -72,6 +72,12 @@ func TestCollaborationCLIProtectsEditedMarkdownMetadata(t *testing.T) {
 			case "crlf_header":
 				headerEnd := end + len("\n---\n")
 				edited = append(bytes.ReplaceAll(raw[:headerEnd], []byte("\n"), []byte("\r\n")), raw[headerEnd:]...)
+			case "duplicate_metadata":
+				edited = bytes.Replace(raw, []byte(`"source_revision":`), []byte(`"source_revision":"private-editor-value","source_revision":`), 1)
+			case "duplicate_nested":
+				edited = bytes.Replace(raw, []byte(`"target":{`), []byte(`"target":{"display_path":"private-editor-value","display_path":"",`), 1)
+			case "duplicate_escaped":
+				edited = bytes.Replace(raw, []byte(`"source_revision":`), []byte(`"source_revis\u0069on":"private-editor-value","source_revision":`), 1)
 			}
 			if err := os.WriteFile(files[0], edited, 0o600); err != nil {
 				t.Fatal(err)

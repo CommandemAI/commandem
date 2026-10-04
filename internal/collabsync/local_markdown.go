@@ -669,6 +669,13 @@ func localMarkdownLine(raw []byte, offset int) ([]byte, int, bool) {
 // Ignoring unknown fields would erase them at the next typed reserialization.
 // Callers intentionally replace decoder errors with content-free diagnostics.
 func decodeOwnedMarkdownJSON(raw []byte, value any) error {
+	// A typed decoder accepts duplicate keys and keeps the later value,
+	// including escaped spellings of the same key. Refuse that ambiguity
+	// before decoding so the next write cannot silently erase metadata.
+	members := json.NewDecoder(bytes.NewReader(raw))
+	if err := checkOwnedMarkdownJSONMembers(members); err != nil {
+		return err
+	}
 	decoder := json.NewDecoder(bytes.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(value); err != nil {
@@ -678,6 +685,44 @@ func decodeOwnedMarkdownJSON(raw []byte, value any) error {
 		return errors.New("owned Markdown JSON must contain exactly one value")
 	}
 	return nil
+}
+
+func checkOwnedMarkdownJSONMembers(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	switch token {
+	case json.Delim('{'):
+		seen := make(map[string]struct{})
+		for decoder.More() {
+			member, err := decoder.Token()
+			if err != nil {
+				return err
+			}
+			name, ok := member.(string)
+			if !ok {
+				return errors.New("owned Markdown JSON object member is invalid")
+			}
+			if _, duplicate := seen[name]; duplicate {
+				return errors.New("owned Markdown JSON contains duplicate object members")
+			}
+			seen[name] = struct{}{}
+			if err := checkOwnedMarkdownJSONMembers(decoder); err != nil {
+				return err
+			}
+		}
+	case json.Delim('['):
+		for decoder.More() {
+			if err := checkOwnedMarkdownJSONMembers(decoder); err != nil {
+				return err
+			}
+		}
+	default:
+		return nil
+	}
+	_, err = decoder.Token() // consume the closing delimiter
+	return err
 }
 
 func validateLocalMarkdownMetadata(metadata localMarkdownFrontmatter, binding CapabilityBinding) error {
