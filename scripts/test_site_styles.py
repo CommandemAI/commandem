@@ -14,6 +14,7 @@ class StyleTests(unittest.TestCase):
             (self.root / folder).mkdir()
             for name in styles.STYLES:
                 (self.root / folder / name).write_text("body { color: #14171b }")
+            (self.root / folder / styles.CONTROL).write_text("// shared fixture")
         self.html = '<link rel="stylesheet" href="./site.css"><a href="./docs.html">Docs</a>'
         self.page = self.root / "dist/index.html"
         self.page.write_text(styles.version_stylesheets(self.root, self.html))
@@ -46,6 +47,27 @@ class StyleTests(unittest.TestCase):
         self.page.write_text(styles.version_stylesheets(self.root, self.html))
         (self.root / "dist/site.css").unlink()
         self.assertEqual(len(styles.stylesheet_errors(self.root, ["index.html"])), 1)
+
+    def test_only_shared_control_script_is_versioned_and_missing_load_remains_missing(self):
+        html = '<script src="./site.js"></script><script src="./content.js"></script>'
+        built = styles.version_scripts(self.root, html)
+        self.assertIn('src="' + styles.script_url(self.root) + '"', built)
+        self.assertIn('src="./content.js"', built)
+        self.assertEqual(styles.version_scripts(self.root, built), built)
+        self.assertEqual(styles.version_scripts(self.root, "no script"), "no script")
+        self.page.write_text(built)
+        self.assertEqual(styles.script_errors(self.root, ["index.html"]), [])
+
+    def test_control_byte_changes_reject_old_url_and_old_built_bytes(self):
+        self.page.write_text(styles.version_scripts(self.root, '<script src="./site.js"></script>'))
+        old = styles.script_url(self.root)
+        (self.root / "gallery/site.js").write_text("// revised shared fixture")
+        self.assertNotEqual(old, styles.script_url(self.root))
+        self.assertEqual(len(styles.script_errors(self.root, ["index.html"])), 2)
+        for url in ("./site.js", "./site.js?v=old", "./site.js#stale", "https://example.invalid/site.js"):
+            self.page.write_text('<script src="' + url + '"></script>')
+            self.assertIn("index.html: stale or unreviewed shared script URL",
+                          styles.script_errors(self.root, ["index.html"]))
 
 
 if __name__ == "__main__":

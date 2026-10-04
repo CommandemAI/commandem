@@ -1,4 +1,11 @@
 /* Structural links are controls; prose links keep a quieter reading cue. */
+.code-sample{margin:18px 0;background:var(--card);border:1px solid var(--border);border-radius:12px;overflow:hidden;min-width:0}
+.code-sample-toolbar{display:flex;justify-content:flex-end;align-items:center;padding:6px 10px;border-bottom:1px solid var(--border)}
+.code-sample pre{margin:0;border:0;border-radius:0;background:transparent}
+.code-copy-button{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:112px;padding:8px 12px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--fg);font:600 13px/1.5 var(--sans);cursor:pointer}
+.code-copy-button[aria-disabled="true"]{cursor:wait}
+.code-copy-button[data-copy-state="success"]{background:var(--chip)}
+.code-sample .copy-status{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 .copy-status,#catalog-status{font-size:14px;line-height:1.6;color:var(--fg);max-width:76ch}
 .badge.kind.recipe,.badge.kind.plugin,.badge.kind.skill,.badge.cat-starter,
 .badge.community,.badge.measured,.badge.verdict-helps,.badge.verdict-hurts{color:var(--fg)}

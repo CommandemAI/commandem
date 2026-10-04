@@ -12123,4 +12123,30 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Install remains pending, not shipped: reviewer observed the protected installed CLI used by validation v3, so both source lanes suppressed only auto-install hooks. Generation/scoring now appear finished and the source report records no further provider calls, but study-owner confirmation requested via operator notes has not arrived. Installed CLI remains SHA256 5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12. Do not close deployment until paired app/CLI build, runtime boundary confirmation and artifact verification; no app/session restart or research mutation."
     at = "2026-10-04T20:02:15Z"
+
+[[mission]]
+  id = "m-b798b96e"
+  design = "docs/design-docs-code-copy.md"
+  title = "Documentation code samples: copy controls with truthful feedback"
+  status = "now"
+  note = "Trigger: owner cannot copy sample code with visible acknowledgment. Evidence: docs have plain pre/code; shared clipboard/status helper is only wired to catalog dialogs. Extend that helper to docs, fix repeat-click timers, preserve exact snippet text and offline/manual copying. No app/CLI install or study activity."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-fdad1cdc"
+    title = "Add shared copy controls and truthful pending/success/failure feedback to documentation samples"
+    done = true
+
+  [[mission.task]]
+    id = "t-5f5981c0"
+    title = "Verify clipboard failure/retry controls, exact text, keyboard and responsive browser rendering"
+    done = true
+
+  [[mission.task]]
+    id = "t-bc896d97"
+    title = "Publish reviewed static assets with cache identity and verify live documentation controls"
+
+  [[mission.comment]]
+    text = "Shared documentation copy control verified: exact text; pending/Copied/persistent Copy failed; cancellation of older timers and guarded repeats; keyboard focus retained. Actual Chrome41 observations/39 inspected renders, synthetic native clipboard roundtrip and no-JS/manual recovery pass. Docs automated Lighthouse100 in four categories, guide a11y/SEO100,39-page site/25 controls/7 freshness and focused website CLI/e2e pass. Retained failed keyboard verifier and corrected delivered-char RED/GREEN in website-code-copy-2026-10-04.md. Publication task stays open until live proof; installed CLI unchanged."
+    at = "2026-10-04T20:36:34Z"
 # <<< commandem roadmap <<<

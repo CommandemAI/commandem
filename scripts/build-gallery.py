@@ -25,7 +25,7 @@ import pathlib
 import re
 import tomllib
 from site_content import pages, feed, sitemap
-from site_styles import version_stylesheets
+from site_styles import version_stylesheets, version_scripts
 
 root = pathlib.Path(__file__).resolve().parent.parent
 
@@ -243,7 +243,7 @@ for name in pages(root):
            .replace("__RECIPES_JSON__", safe)
            .replace("__STOREFRONT_JSON__", store_safe)
            .replace("__REGISTRY_URL__", registry_url))
-    (root / "dist" / name).write_text(version_stylesheets(root, out))
+    (root / "dist" / name).write_text(version_scripts(root, version_stylesheets(root, out)))
     print("wrote dist/" + name)
 
 # Copy the landing's GUI screenshots (committed snapshot renders -- fixture

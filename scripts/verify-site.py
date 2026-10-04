@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
 from site_content import pages, CONTENT_PAGES, articles, feed, sitemap
-from site_styles import version_stylesheets, stylesheet_errors
+from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
 from verify_reference import reference_errors as feature_reference_errors
 import xml.etree.ElementTree as ET
 
@@ -32,9 +32,18 @@ class References(HTMLParser):
         super().__init__()
         self.refs = []
         self.ids = set()
+        self.scripts = []
+        self.code_samples = 0
+        self.pre_depth = 0
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
+        if tag == "pre":
+            self.pre_depth += 1
+        if tag == "code" and self.pre_depth:
+            self.code_samples += 1
+        if tag == "script" and values.get("src"):
+            self.scripts.append(values["src"])
         if values.get("id"):
             self.ids.add(values["id"])
         for key in ("href", "src"):
@@ -43,6 +52,20 @@ class References(HTMLParser):
         if "srcset" in values:
             self.refs.extend(item.strip().split()[0]
                              for item in values["srcset"].split(","))
+
+    def handle_endtag(self, tag):
+        if tag == "pre":
+            self.pre_depth = max(0, self.pre_depth - 1)
+
+
+def code_copy_errors(root: Path):
+    errors = []
+    for page in sorted(root.glob("*.html")):
+        parser = References()
+        parser.feed(page.read_text())
+        if parser.code_samples and not any(urlparse(src).path == "./site.js" for src in parser.scripts):
+            errors.append(page.name + ": code samples missing shared copy controls")
+    return errors
 
 
 def local_target(page: Path, ref: str, root: Path = DIST):
@@ -93,11 +116,14 @@ def main():
     # Both layouts are a contract: file:// preview and the published build.
     errors.extend(reference_errors(ROOT / "gallery"))
     errors.extend(reference_errors(DIST))
+    errors.extend(code_copy_errors(ROOT / "gallery"))
+    errors.extend(code_copy_errors(DIST))
     errors.extend(feature_reference_errors(ROOT))
     actual_pages = {p.name for p in DIST.glob("*.html")}
     if actual_pages != set(pages(ROOT)):
         errors.append("built HTML differs from explicit reviewed publication inputs")
     errors.extend(stylesheet_errors(ROOT, pages(ROOT)))
+    errors.extend(script_errors(ROOT, pages(ROOT)))
     for name in ("feed.xml", "sitemap.xml"):
         expected = feed(ROOT) if name == "feed.xml" else sitemap(ROOT)
         for folder in (ROOT / "gallery", DIST):
@@ -162,7 +188,7 @@ def main():
     for category in ("start", "configure", "work", "collaborate", "connect", "recover", "reference"):
         if f'href="#{category}"' not in docs or f'id="{category}"' not in docs:
             errors.append(f"Docs missing task category: {category}")
-    if docs_path.is_file() and docs != version_stylesheets(ROOT, (ROOT / "gallery" / "docs.html").read_text()):
+    if docs_path.is_file() and docs != version_scripts(ROOT, version_stylesheets(ROOT, (ROOT / "gallery" / "docs.html").read_text())):
         errors.append("Docs source and offline build differ")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
     directives = "\n".join(line for line in redirects.splitlines()

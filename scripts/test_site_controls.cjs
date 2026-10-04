@@ -3,25 +3,68 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const source = fs.readFileSync(require('node:path').join(__dirname, '../gallery/site.js'), 'utf8');
-function fixture(fetch, clipboard, protocol = 'https:') {
+function fixture(fetch, clipboard, protocol = 'https:', clock = {setTimeout, clearTimeout}) {
   const status = {textContent: ''};
   const parent = {querySelector: () => status, appendChild() {}};
-  const button = {textContent: 'Copy', closest: () => parent};
+  const attributes = {};
+  const button = {textContent: 'Copy', dataset: {}, closest: () => parent,
+    setAttribute: (key, value) => {attributes[key] = value;},
+    removeAttribute: key => {delete attributes[key];},
+    getAttribute: key => attributes[key]};
   const window = {fetch, navigator: clipboard ? {clipboard} : {}, location: {protocol},
-    setTimeout, clearTimeout};
-  vm.runInNewContext(source, {window, document: {getElementById: () => status}, AbortController});
+    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout};
+  vm.runInNewContext(source, {window, document: {readyState: 'loading', addEventListener() {}, getElementById: () => status}, AbortController});
   return {api: window.CommandemSite, status, button};
 }
 (async () => {
   const success = fixture(null, {writeText: async text => assert.equal(text, 'safe fixture')});
   await success.api.copy('safe fixture', success.button);
   assert.equal(success.button.textContent, 'Copied');
+  assert.equal(success.button.dataset.copyState, 'success');
+  assert.equal(success.button.getAttribute('aria-disabled'), undefined);
   for (const clipboard of [null, {writeText: async () => {throw Error('Denied');}}]) {
     const f = fixture(null, clipboard);
     await f.api.copy('safe fixture', f.button);
     assert.equal(f.button.textContent, 'Copy failed');
+    assert.equal(f.button.dataset.copyState, 'error');
+    assert.equal(f.button.getAttribute('aria-disabled'), undefined);
     assert.match(f.status.textContent, /manually/);
   }
+  const timers = new Map();
+  let timerID = 0;
+  const clock = {setTimeout(callback) {timers.set(++timerID, callback); return timerID;},
+    clearTimeout(id) {timers.delete(id);}};
+  let writes = 0, resolveWrite;
+  const repeated = fixture(null, {writeText: () => {writes++; return new Promise(resolve => {resolveWrite = resolve;});}}, 'https:', clock);
+  repeated.button.textContent = 'Copy prompt template';
+  const first = repeated.api.copy('safe fixture', repeated.button);
+  assert.equal(repeated.button.textContent, 'Copying…');
+  assert.equal(repeated.button.getAttribute('aria-disabled'), 'true');
+  assert.equal(repeated.button.getAttribute('aria-busy'), 'true');
+  assert.equal(repeated.button.dataset.copyState, 'pending');
+  await repeated.api.copy('safe fixture', repeated.button);
+  assert.equal(writes, 1, 'a pending click must not issue another clipboard write');
+  resolveWrite(); await first;
+  assert.equal(repeated.button.textContent, 'Copied');
+  const oldTimer = timerID;
+  const second = repeated.api.copy('safe fixture', repeated.button);
+  assert.equal(timers.has(oldTimer), false, 'a new click cancels the earlier reset');
+  resolveWrite(); await second;
+  assert.equal(timers.size, 1);
+  timers.get(timerID)(); timers.clear();
+  assert.equal(repeated.button.textContent, 'Copy prompt template');
+  assert.equal(repeated.button.dataset.copyState, undefined);
+  assert.equal(repeated.status.textContent, '');
+  let denied = true;
+  const retry = fixture(null, {writeText: async () => {if (denied) throw Error('Denied');}}, 'https:', clock);
+  await retry.api.copy('safe fixture', retry.button);
+  assert.equal(retry.button.textContent, 'Copy failed');
+  assert.equal(timers.size, 0, 'failure feedback persists until the next attempt');
+  denied = false;
+  await retry.api.copy('safe fixture', retry.button);
+  assert.equal(retry.button.textContent, 'Copied');
+  timers.get(timerID)(); timers.clear();
+  assert.equal(retry.button.textContent, 'Copy');
   let calls = 0;
   const f = fixture(async url => {
     calls++; assert.equal(url, '/api/registry/v1/recipes');

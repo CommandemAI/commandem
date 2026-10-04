@@ -23,6 +23,21 @@ spec.loader.exec_module(verify_site)
 
 
 class SiteReferencesTests(unittest.TestCase):
+    def test_code_samples_require_shared_controls_not_inline_code(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            page = root / "docs.html"
+            page.write_text('<p><code>inline</code></p>')
+            self.assertEqual(verify_site.code_copy_errors(root), [])
+            page.write_text('<pre>\n<code>sample</code>\n</pre><p><code>inline</code></p>')
+            self.assertEqual(verify_site.code_copy_errors(root),
+                             ['docs.html: code samples missing shared copy controls'])
+            for url in ('./site.js', './site.js?v=fixture'):
+                page.write_text('<script defer src="' + url + '"></script><pre><code>sample</code></pre>')
+                self.assertEqual(verify_site.code_copy_errors(root), [])
+            page.write_text('<script src="https://example.invalid/site.js"></script><pre><code>sample</code></pre>')
+            self.assertTrue(verify_site.code_copy_errors(root))
+
     def test_workspace_recipe_category_matches_existing_starter_families(self):
         # Importing the builder would write dist. Execute only its production
         # category function, not a second copy of the classifier.
