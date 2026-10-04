@@ -158,3 +158,37 @@ func TestWriteReceiptRejectsUnboundedIdentifiersAndInconsistentReason(t *testing
 		t.Fatal("reason inconsistent with outcome should be refused")
 	}
 }
+
+func TestReceiptExactLaneIdentityRoundTrip(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	const uuid = "11111111-1111-4111-8111-111111111111"
+	for _, lane := range []string{"codex@" + uuid, "api:" + uuid, "api:" + uuid + "@" + uuid} {
+		r := testReceipt("exact", time.Now().UTC())
+		r.To, r.From = lane, lane
+		if err := WriteReceipt(r); err != nil {
+			t.Fatalf("valid lane %q: %v", lane, err)
+		}
+		if !ReceiptExists(r.ID) {
+			t.Fatal("exact identity lost replay receipt")
+		}
+		got, err := ListReceipts(0)
+		if err != nil || len(got) != 1 || got[0].To != lane || got[0].From != lane {
+			t.Fatalf("round trip = %+v, err %v", got, err)
+		}
+	}
+}
+
+func TestReceiptLaneGrammarDoesNotBroadenReceiptIDs(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	for _, lane := range []string{"codex@broken", "codex@11111111-1111-4111-8111-111111111111\n", "codex@@11111111-1111-4111-8111-111111111111", "../codex", "codex lane", strings.Repeat("a", 129)} {
+		r := testReceipt("invalid", time.Now().UTC())
+		r.To = lane
+		if err := WriteReceipt(r); err == nil {
+			t.Fatalf("invalid lane %q accepted", lane)
+		}
+	}
+	r := testReceipt("codex@11111111-1111-4111-8111-111111111111", time.Now().UTC())
+	if err := WriteReceipt(r); err == nil {
+		t.Fatal("lane grammar leaked into filename ID grammar")
+	}
+}

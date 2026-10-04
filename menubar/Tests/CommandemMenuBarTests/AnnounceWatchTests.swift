@@ -300,6 +300,48 @@ final class AnnounceWatchTests: XCTestCase {
         XCTAssertEqual(decoded.matching_lanes, 0)
     }
 
+    func testExactAndCustomAPILaneReceiptsRemainReplayVisible() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-exact-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let uuid = "11111111-1111-4111-8111-111111111111"
+        for (index, lane) in ["codex@" + uuid, "api:" + uuid, "api:" + uuid + "@" + uuid].enumerated() {
+            let source = AnnounceRecord(id: "exact-\(index)", project: "P", message: "private", draft: false,
+                                        created_at: "2026-09-29T12:00:00Z", to: lane, from: lane)
+            let receipt = AnnounceReceiptStore.receipt(for: source, resolution:
+                AnnounceWatch.Resolution(outcome: .delivered, matchingLanes: 1, reason: .liveLaneAccepted))
+            XCTAssertNoThrow(try AnnounceReceiptStore.write(receipt, directory: directory), lane)
+            guard AnnounceReceiptStore.hasValidReceipt(id: source.id, directory: directory) else {
+                XCTFail("Missing replay receipt for " + lane)
+                continue
+            }
+            let data = try Data(contentsOf: AnnounceReceiptStore.path(for: source.id, directory: directory))
+            let decoded = try JSONDecoder().decode(AnnounceOutcomeReceipt.self, from: data)
+            XCTAssertEqual(decoded.to, lane)
+            XCTAssertEqual(decoded.from, lane)
+            XCTAssertFalse(String(decoding: data, as: UTF8.self).contains("private"))
+        }
+    }
+
+    func testReceiptLaneGrammarRejectsMalformedAddressesAndKeepsIDsRestricted() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("announce-invalid-lane-" + UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        for lane in ["codex@broken", "codex@11111111-1111-4111-8111-111111111111\n", "codex@@11111111-1111-4111-8111-111111111111",
+                     "../codex", "codex lane", String(repeating: "a", count: 129)] {
+            let source = AnnounceRecord(id: "invalid", project: "P", message: "private", draft: false,
+                                        created_at: "2026-09-29T12:00:00Z", to: lane, from: nil)
+            let receipt = AnnounceReceiptStore.receipt(for: source, resolution:
+                AnnounceWatch.Resolution(outcome: .delivered, matchingLanes: 1, reason: .liveLaneAccepted))
+            XCTAssertThrowsError(try AnnounceReceiptStore.write(receipt, directory: directory), lane)
+        }
+        let source = AnnounceRecord(id: "codex@11111111-1111-4111-8111-111111111111",
+                                    project: "P", message: "private", draft: false, created_at: nil)
+        let receipt = AnnounceReceiptStore.receipt(for: source, resolution:
+            AnnounceWatch.Resolution(outcome: .delivered, matchingLanes: 1, reason: .liveLaneAccepted))
+        XCTAssertThrowsError(try AnnounceReceiptStore.write(receipt, directory: directory))
+    }
+
     func testInvalidReceiptDoesNotSuppressReplay() throws {
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent("announce-invalid-\(UUID().uuidString)", isDirectory: true)

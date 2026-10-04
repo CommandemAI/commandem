@@ -43,3 +43,37 @@ The existing installed watcher accepted CM-RT-643 into two live Codex lanes, but
 Post-land review convicted a defect in the first source implementation before installation: tier routing can launch Codex inside a Claude registry slot, while the child correctly inherits a Codex address. The receiver computed its address from the static slot, so it could miss the note or fail to exclude itself. A regression through the existing accepted-launch test seam failed three assertions. The address now reads lastStartArgs.agent, falling back to registryAgent only before any launch. The instance UUID stays unchanged; an exact reply to an old provider does not rebound when the instance changes providers. No lifecycle behavior is modified.
 
 The same review found existing custom API keys use api:PROFILE, which the first address validator rejected. A real CLI fixture reproduced exit2, then the provider grammar was extended to colon-qualified keys. Sender display matching is case-insensitive, consistent with CLI and receiver normalization. Focused and normal commit/push gates verify this follow-up; the original passing suite did not cover these cases, so it was insufficient to claim provider-transition coverage. This supersedes the earlier source-complete note for these two cases.
+
+## Receipt compatibility follow-up
+
+Trigger: review of the new exact-address contract before installation. Evidence:
+Go receipt write/read regression rejects even codex@UUID; both receipt validators
+still use filename-token grammar and a 64-byte lane ceiling. An API provider whose
+Profile key is a UUID creates a 77-byte exact address. The passing routing tests
+did not exercise durable receipts, so the earlier source-complete claim did not
+cover history/replay compatibility.
+
+Mechanism: receipt IDs and routing lane IDs were assumed to share a grammar.
+Routing permits @ and colon; receipt IDs deliberately do not because they become
+filenames. Change: validate lane fields separately, bounded at 128 UTF-8 bytes,
+accepting legacy tokens, declared provider keys and well-formed provider@UUID
+addresses. Keep filename IDs, payload size, permissions, content-free schema,
+retention and fail-open delivery unchanged. Synthetic invalid address, separator,
+oversize and filename-ID controls must remain rejected. Tests exercise both Go
+history/replay and native receipt write/read using realistic API UUIDs.
+
+Confidence: source-level receipt compatibility is claimable only after the
+regressions and required gates; installed routing and peer acknowledgement remain
+Task 4 and are not inferred from receipts.
+
+Negative evidence: the first native RED run failed with a cleanup diagnostic that
+obscured the validator error. The fixture now asserts the write explicitly and
+uses one unique receipt ID per lane. Against unchanged production it reports six
+assertion failures: invalidReceipt and missing replay receipt for all three lane
+shapes. The Go RED independently reports rejection of codex@UUID. No live note or
+provider was invoked by these controls.
+
+Rollout constraint: refresh the CLI reader before starting the upgraded app writer.
+An older CLI receipt reader treats exact lane tokens as invalid and quarantines
+those files. The integrated refresh therefore needs both artifacts; unchanged
+installed executables cannot certify the new history contract.

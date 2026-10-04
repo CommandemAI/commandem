@@ -11641,6 +11641,11 @@ unit_kind = "task"
     title = "Validate exact addresses during cross-provider tier changes and custom API routing"
     done = true
 
+  [[mission.task]]
+    id = "t-1c2592e4"
+    title = "Preserve exact and custom-API lane receipt history with strict identity validation"
+    done = true
+
   [[mission.comment]]
     text = "Go regression reproduced exit2 on same-provider peer addressing before the fix and passes after exact inherited sender routing. Initial full Go gate caught missing stable Mission YAML front matter in the new design; corrected to m-a2f79e4a and design-contract plus announce tests pass. Focused announce race passes. Native red receiver fixture compiling jobs2; installed CLI SHA unchanged. Delivery receipt proves two live lanes accepted CM-RT-643, but no independent acknowledgement has appeared, so round-trip remains unverified."
     at = "2026-10-04T04:51:13Z"
@@ -11672,4 +11677,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Live negative evidence: the owner relayed my earlier codex-render-oct4 screenshot-coordination note back into this same lane after the source fixes landed. Receipt1791087029-6d24d66e3e44 staged00:10:29 local and accepted00:10:30 into2 Codex lanes; its nickname sender did not exclude its originating lane. The referenced item-error fix is already fc2f152a, so this is a stale self-echo, not a new handoff or independent CM-RT-643 acknowledgement. Installed CLI SHA remains the original value. This confirms the need for exact sender exclusion in the installed client; Task4 stays open and no replayed note was acted on."
     at = "2026-10-04T05:31:33Z"
+
+  [[mission.comment]]
+    text = "Receipt follow-up: Go RED rejected codex@UUID; native explicit RED rejected all three ordinary/exact API identities (six assertions). Dedicated bounded routing grammar fixes write/read/replay; invalid UUID/control/path/oversize and receipt-filename-ID controls stay rejected. Focused native26 tests, Go/race, vet, native/Linux builds pass. First native RED cleanup noise recorded in design. Integrated rollout must refresh CLI reader before app writer; installed refresh/live peer ACK remain Task4. Mandatory full native commit gate and full Go push gate follow."
+    at = "2026-10-04T06:48:15Z"
 # <<< commandem roadmap <<<
