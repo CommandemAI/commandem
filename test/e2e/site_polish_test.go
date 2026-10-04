@@ -46,7 +46,8 @@ func TestSitePolishBrowser(t *testing.T) {
 		text := string(body)
 		if r.URL.Query().Get("palette") == "light" {
 			text = strings.NewReplacer("(prefers-color-scheme:dark)", "not all", "(prefers-color-scheme: dark)", "not all",
-				`href="./content.css"`, `href="./content.css?palette=light"`).Replace(text)
+				`href="./content.css"`, `href="./content.css?palette=light"`,
+				`href="./content.css?`, `href="./content.css?palette=light&`).Replace(text)
 		}
 		if strings.HasSuffix(file, ".css") {
 			w.Header().Set("Content-Type", "text/css")

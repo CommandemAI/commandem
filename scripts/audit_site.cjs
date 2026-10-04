@@ -27,7 +27,7 @@ const execFile = promisify(require('node:child_process').execFile);
       // Deterministic light-palette fixture: suppress only the authored dark
       // media override, including linked CSS. This is not OS-theme acceptance.
       if (url.searchParams.get('palette') === 'light' && ['.html','.css'].includes(path.extname(file))) {
-        body = Buffer.from(body.toString().replaceAll('(prefers-color-scheme:dark)','not all').replaceAll('(prefers-color-scheme: dark)','not all').replaceAll('href="./content.css"','href="./content.css?palette=light"'));
+        body = Buffer.from(body.toString().replaceAll('(prefers-color-scheme:dark)','not all').replaceAll('(prefers-color-scheme: dark)','not all').replace(/href="\.\/content\.css(?:\?[^"\s]*)?"/g, href => href.slice(0,-1)+(href.includes('?')?'&':'?')+'palette=light"'));
       }
       res.end(body);
     });

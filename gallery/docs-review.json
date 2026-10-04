@@ -4,6 +4,8 @@
   "source": "70bbf6c9",
   "release": "pre-release",
   "sha256": {
+    "scripts/site_styles.py": "24184ce0e73de02f7b5c318387c58fa73abc8a6b395ee5561d851eac69c41cc7",
+    "scripts/build-gallery.py": "7c612dfe11c147dd7e65284b932118b65886dd4b6b22a5d4fc43aa7cb47cf65e",
     "gallery/docs.html": "16794bda6088f89dbc6b253fd38f4cb85d860913befaac8e31abc70dbba71552",
     "gallery/journal.json": "32faf8919988fa4ee9307309d32aa11277c501cd63599e44692859ba9f4f9b2e",
     "gallery/content.css": "cd8238ef17b694a04fe1b65532df5ae80db837aa8d2c5b146f047a834a2ffcb3",

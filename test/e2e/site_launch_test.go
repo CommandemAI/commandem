@@ -72,7 +72,8 @@ func TestSiteLaunchBrowser(t *testing.T) {
 		if light {
 			// Exercise authored light styles deterministically, not OS switching.
 			body = []byte(strings.NewReplacer("(prefers-color-scheme:dark)", "not all", "(prefers-color-scheme: dark)", "not all",
-				`href="./content.css"`, `href="./content.css?palette=light"`).Replace(string(body)))
+				`href="./content.css"`, `href="./content.css?palette=light"`,
+				`href="./content.css?`, `href="./content.css?palette=light&`).Replace(string(body)))
 		}
 		_, _ = w.Write([]byte(strings.Replace(string(body), "</body>", siteLaunchAssertions+"</body>", 1)))
 	}))

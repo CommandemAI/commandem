@@ -69,6 +69,28 @@ mutable URLs for four hours; a fresh-profile live proof cannot establish warm
 cache acceptance. This finding is recorded on Mission 647 for asset versioning.
 No broad account-level cache rule changes are authorized by this visual pass.
 
+The initial production update, `dd8ff9bb`, published the correct two stylesheets
+but failed the custom-domain live check. The base URLs returned the exact old
+digests with cache HIT and ages 3,192/3,194 seconds. The deployment hostname and
+content-hash query URLs returned the new bytes. An exact two-URL purge was
+refused with HTTP 401; no alternate credentials or broader authority were used.
+
+The build now gives only the two declared public stylesheets content-derived
+query identities, while source filenames and local preview remain unchanged.
+The publication gate rejects stale/unversioned/unreviewed style URLs and copied
+styles that differ from the reviewed source. The old build failed this gate
+before regeneration. Four hermetic cache-identity controls, the updated 21-test
+site suite, seven freshness fixtures and all 39 pages pass. The rebuilt output
+passes the full 25 hierarchy cases, four browser regressions and source/dist
+offline Reference checks. Nine version-aware light-palette Lighthouse fixtures
+also score 100 in automated accessibility and SEO.
+
+A fresh-browser attempt could no longer reproduce the old warm-cache baseline
+and was not counted as cache acceptance. Reopening the retained audit profile
+from the first failed live check did reproduce seven underlined navigation
+links on the current public homepage. That same running browser is retained
+for the second publication's warm-cache proof; its result is recorded below.
+
 The work stays in the website workbench. No installed app/CLI, agent accounts,
 model, experiment root, scorer or container is changed. The study CLI remains
 at its recorded SHA256. Website publication does not make the repository public.

@@ -28,3 +28,16 @@ visible keyboard focus, and reject restored blanket underlines or hidden prose
 link cues. Inspect desktop and narrow mobile screenshots in both palettes.
 Run the static publication/freshness gates and automated accessibility checks.
 These checks establish implementation behavior, not human usability acceptance.
+
+## Cache safe publication
+
+The first publication proved a release blocker: the deployment hostname served
+new styles, but the custom domain returned the old stylesheet digests with
+cache HIT and ages over 3,000 seconds. URLs carrying a content hash returned
+the new bytes. Targeted cache purge was refused by the existing credential.
+
+The build therefore versions only the two named, public stylesheet URLs from
+their actual bytes. It does not hash or publish arbitrary repository files.
+Keep source filenames and direct file preview intact. Reject stale/missing
+version identities and mismatched copied styles, and preserve light-palette
+browser fixtures when adding their independent query parameter.
