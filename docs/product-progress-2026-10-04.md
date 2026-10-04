@@ -59,6 +59,22 @@ downloaded-Metal routing workaround still emits SwiftPM's native-build-engine
 deprecation warning; no duplicate/unused dependency or SwiftLint activity was
 detected. Future toolchain support is not certified by this local build.
 
+### Concurrent-source integration
+
+Landing the verification record incorporated the other lane's Mission 643
+exact-address source (`89740914`). The 1,986-test full run above applies to the
+four-slice tree at `3a72ca4d`, not a full post-643 run. Against the merged source
+at `6e24f605`, another full Go/e2e run passed (e2e 51.718 seconds), vet passed,
+and 82 focused native checks passed across AnnounceWatch and the four visible
+slices. Mission 643 retains its separate mandatory native/snapshot source gate.
+The updated optimized bundle passed dependency, architecture and persistent
+signing checks. No source was removed or rewritten to avoid the concurrent work.
+
+The held installed CLI cannot activate the complete new exact-address workflow.
+App-only delivery does not complete Mission 643's installed app-plus-CLI
+round-trip or the pending Go item-error runtime fix. Those rollout limits are
+deliberate while the study's CLI remains pinned.
+
 ## Delivery boundary
 
 One app-only signed update is ready for packaging after integrated verification.
