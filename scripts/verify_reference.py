@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 from reference_inventory import inventory, coverage_errors
+from reference_quality import quality_errors
 
 
 def unique_object(pairs):
@@ -31,7 +32,7 @@ class Targets(HTMLParser):
 
 
 def reference_errors(root: Path):
-    errors = []
+    errors = quality_errors(root / "gallery")
     try:
         folder = root / "gallery"
         coverage = json.loads((folder / "reference-coverage.json").read_text(), object_pairs_hook=unique_object)

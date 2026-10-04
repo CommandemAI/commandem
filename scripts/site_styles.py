@@ -5,6 +5,7 @@ from urllib.parse import urlparse
 
 STYLES = ("site.css", "content.css")
 CONTROL = "site.js"
+CONTROLS = (CONTROL, "content.js")
 
 
 def style_urls(root):
@@ -18,21 +19,26 @@ def version_stylesheets(root, html):
     return html
 
 
-def script_url(root):
-    return "./" + CONTROL + "?v=" + sha256(
-        (root / "gallery" / CONTROL).read_bytes()).hexdigest()[:16]
+def script_url(root, name=CONTROL):
+    if name not in CONTROLS:
+        raise ValueError("unreviewed shared script: " + name)
+    return "./" + name + "?v=" + sha256(
+        (root / "gallery" / name).read_bytes()).hexdigest()[:16]
 
 
 def version_scripts(root, html):
-    return html.replace('src="./' + CONTROL + '"', 'src="' + script_url(root) + '"')
+    for name in CONTROLS:
+        html = html.replace('src="./' + name + '"', 'src="' + script_url(root, name) + '"')
+    return html
 
 
 def script_errors(root, public_pages):
     errors = []
-    actual = root / "dist" / CONTROL
-    if not actual.is_file() or actual.read_bytes() != (root / "gallery" / CONTROL).read_bytes():
-        errors.append("built shared script differs from reviewed source: " + CONTROL)
-    expected = script_url(root)
+    for name in CONTROLS:
+        actual = root / "dist" / name
+        if not actual.is_file() or actual.read_bytes() != (root / "gallery" / name).read_bytes():
+            errors.append("built shared script differs from reviewed source: " + name)
+    expected = {name: script_url(root, name) for name in CONTROLS}
     for name in public_pages:
         page = root / "dist" / name
         if not page.is_file():
@@ -40,7 +46,8 @@ def script_errors(root, public_pages):
         links = StylesheetLinks()
         links.feed(page.read_text())
         for url in links.scripts:
-            if urlparse(url).path.endswith("/" + CONTROL) and url != expected:
+            control = urlparse(url).path.rsplit("/", 1)[-1]
+            if control in expected and url != expected[control]:
                 errors.append(name + ": stale or unreviewed shared script URL")
     return errors
 

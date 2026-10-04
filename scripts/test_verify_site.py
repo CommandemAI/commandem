@@ -8,12 +8,14 @@ import subprocess
 import unittest
 import test_site_content
 import test_reference_inventory
+import test_reference_quality
 import test_site_styles
 
 
 def load_tests(loader, suite, pattern):
     suite.addTests(loader.loadTestsFromModule(test_site_content))
     suite.addTests(loader.loadTestsFromModule(test_reference_inventory))
+    suite.addTests(loader.loadTestsFromModule(test_reference_quality))
     suite.addTests(loader.loadTestsFromModule(test_site_styles))
     return suite
 

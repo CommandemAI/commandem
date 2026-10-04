@@ -47,6 +47,49 @@ all indexed commands to validate this list; many mutate state or spend quota.
 Do not silently regenerate a changed contract without reviewing its summaries,
 feature limits, chapter anchors and search rows.
 
+## Worked examples, visuals and cross-references
+
+Coverage is necessary but does not make a reference useful. Every authored
+chapter needs at least two worked examples; the CLI chapter needs at least ten.
+Mark their containing section or div with `data-reference-example`, classify
+its overall effects with `data-example-effect="read-only"`, `"writes-local"`
+or `"starts-agent"`, and name the primary verb with `data-example-verb` when
+applicable. Include setup and placeholders, nonempty `pre`/`code` or a genuine
+ordered UI procedure, an explicit **Expected result:** paragraph and effects
+or recovery boundaries. A sequence containing writes is not read-only because
+its first command reads state. Account labels do not prove authentication.
+Configured sync, stale-run reconciliation and cache maintenance need their own
+effect review; suppress them explicitly when promising a read-only example.
+
+Each chapter and the Reference index also needs a useful captioned figure.
+Use a meaningful screenshot with descriptive alternative text, a semantic
+list explaining a flow or hierarchy, or a comparison table with real headers.
+The relationship must be understandable without colors, icons or animation.
+Keep figures responsive and preserve list semantics when removing visual
+markers (`role="list"`). An empty figure, a decorative image or a caption alone
+does not meet this requirement. Review image provenance and privacy before
+publication; do not export private runtime data for an illustration.
+
+`scripts/reference_quality.py` enforces these structural requirements through
+`verify_reference.py`. Its named-reference contract binds the Settings shortcut
+reference, History's provider capability table and the reviewed CLI See-also
+edges to their exact destinations, including duplicated index summaries.
+Unrelated links elsewhere on the page cannot satisfy a named reference.
+Ordinary prose containing “see” is allowed. Add a specific binding for a new
+named reference; do not introduce a broad prose ban or rewrite every occurrence.
+CLI summary markup can add links, but its rendered text must remain identical
+to the frozen `reference-cli.json` contract. A genuine inherited mismatch is
+reported, not silently normalized away.
+
+`scripts/test_reference_quality.py` supplies hermetic negative controls for
+removed examples and figures, invalid effects, empty/inline-only code,
+missing expected results, wrong existing destinations, unlinked named
+references and changed CLI summary text. A genuine ordered UI procedure,
+captioned image or semantic table has a positive control. These checks can
+reject placeholders, but cannot judge correctness, screenshot fidelity or
+instruction quality; source review and rendered browser inspection remain
+required.
+
 ## Safe update sequence
 
 1. Work in an isolated website workbench and inspect the owning source change.

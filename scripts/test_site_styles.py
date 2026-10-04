@@ -14,7 +14,8 @@ class StyleTests(unittest.TestCase):
             (self.root / folder).mkdir()
             for name in styles.STYLES:
                 (self.root / folder / name).write_text("body { color: #14171b }")
-            (self.root / folder / styles.CONTROL).write_text("// shared fixture")
+            for name in styles.CONTROLS:
+                (self.root / folder / name).write_text("// shared fixture")
         self.html = '<link rel="stylesheet" href="./site.css"><a href="./docs.html">Docs</a>'
         self.page = self.root / "dist/index.html"
         self.page.write_text(styles.version_stylesheets(self.root, self.html))
@@ -48,15 +49,26 @@ class StyleTests(unittest.TestCase):
         (self.root / "dist/site.css").unlink()
         self.assertEqual(len(styles.stylesheet_errors(self.root, ["index.html"])), 1)
 
-    def test_only_shared_control_script_is_versioned_and_missing_load_remains_missing(self):
+    def test_only_reviewed_scripts_are_versioned_and_missing_load_remains_missing(self):
         html = '<script src="./site.js"></script><script src="./content.js"></script>'
         built = styles.version_scripts(self.root, html)
         self.assertIn('src="' + styles.script_url(self.root) + '"', built)
-        self.assertIn('src="./content.js"', built)
+        self.assertIn('src="' + styles.script_url(self.root, "content.js") + '"', built)
+        unknown = '<script src="./private.js"></script>'
+        self.assertEqual(styles.version_scripts(self.root, unknown), unknown)
         self.assertEqual(styles.version_scripts(self.root, built), built)
         self.assertEqual(styles.version_scripts(self.root, "no script"), "no script")
         self.page.write_text(built)
         self.assertEqual(styles.script_errors(self.root, ["index.html"]), [])
+
+    def test_heading_script_changes_reject_stale_script_and_cache_url(self):
+        self.page.write_text(styles.version_scripts(self.root, '<script src="./content.js"></script>'))
+        old = styles.script_url(self.root, "content.js")
+        (self.root / "gallery/content.js").write_text("// revised heading fixture")
+        self.assertNotEqual(old, styles.script_url(self.root, "content.js"))
+        self.assertEqual(len(styles.script_errors(self.root, ["index.html"])), 2)
+        with self.assertRaises(ValueError):
+            styles.script_url(self.root, "private.js")
 
     def test_control_byte_changes_reject_old_url_and_old_built_bytes(self):
         self.page.write_text(styles.version_scripts(self.root, '<script src="./site.js"></script>'))
