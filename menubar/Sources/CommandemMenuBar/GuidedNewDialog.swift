@@ -3,15 +3,14 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 // GuidedNewView is the guided "New project" wizard (roadmap #26): a
-// three-step flow for non-power users -- pick a starter blueprint, describe
-// the project (optionally attach a design), and commandem scaffolds the repo +
-// stages the build task. PURE SHELL over existing CLI verbs: `recipe ls`
+// three-step convenience flow: pick a starter, name it, then review creation.
+// Workspace starters create only; coding starters can stage a build task.
+// PURE SHELL over existing CLI verbs: `recipe ls`
 // (the gallery), `new` (scaffold + register), `health --apply` (quality
 // tooling), `recipe run` (render the blueprint prompt), and `design` /
 // `enqueue` (stage ONE task). The Go core owns scaffolding, registration,
-// health fixes, template rendering, and the staging doctrine; nothing
-// executes until the user approves the staged run (`commandem runner` / the
-// app's approve surfaces).
+// health fixes, template rendering, and the staging doctrine. Coding build
+// tasks remain plan-only until approved; workspace creation queues nothing.
 //
 // Storm-safety (the RenderWatch lesson): no shared hover state, no
 // cross-row .animation; step transitions are plain state swaps.
@@ -25,6 +24,7 @@ struct GuidedNewView: View {
     // Step 1: blueprint gallery (loaded from `commandem recipe ls --json`).
     @State private var blueprints: [GuidedBlueprint] = []
     @State private var blueprintsError = ""
+    @State private var blueprintsNotice = ""
     @State private var loadingBlueprints = false
     @State private var selected: String?
 
@@ -49,14 +49,25 @@ struct GuidedNewView: View {
     // Fixture mode (the snapshot harness): pre-seeded gallery, no polling,
     // no subprocess -- the same pattern as MissionControlFixture.
     private let isFixture: Bool
+    private let fixtureRegistrationReady: Bool
 
-    init(model: CommandemModel, fixtureBlueprints: [GuidedBlueprint]? = nil) {
+    init(model: CommandemModel, fixtureBlueprints: [GuidedBlueprint]? = nil,
+         fixtureStep: Step = .type, fixtureSelection: String? = nil,
+         fixtureName: String = "", fixtureFinished: Bool = false,
+         fixtureError: String = "", fixtureRegistrationReady: Bool = true,
+         fixtureProgress: [GuidedStepItem] = []) {
         self.model = model
         isFixture = fixtureBlueprints != nil
+        self.fixtureRegistrationReady = fixtureRegistrationReady
         if let f = fixtureBlueprints {
             _blueprints = State(initialValue: f)
             // Pre-select the first card so the snapshot shows the accent state.
-            _selected = State(initialValue: f.first?.name)
+            _selected = State(initialValue: fixtureSelection ?? f.first?.name)
+            _step = State(initialValue: fixtureStep)
+            _name = State(initialValue: fixtureName)
+            _finished = State(initialValue: fixtureFinished)
+            _progress = State(initialValue: fixtureProgress)
+            _blueprintsError = State(initialValue: fixtureError)
         }
     }
 
@@ -102,12 +113,12 @@ struct GuidedNewView: View {
         }
     }
 
-    // MARK: step 1 -- what are you building?
+    // MARK: step 1 -- choose a starting point
 
     private var typeStep: some View {
         VStack(alignment: .leading, spacing: Space.sm) {
-            Text("What are you building?").font(.headline)
-            Text("Pick a starter. Each one carries opinionated conventions and a quality bar the build will follow.")
+            Text("How would you like to start?").font(.headline)
+            Text("Choose a workspace for documents or everyday work, or a starter for a website or app.")
                 .font(.caption).foregroundStyle(.secondary)
             if loadingBlueprints {
                 HStack(spacing: Space.sm) {
@@ -117,9 +128,19 @@ struct GuidedNewView: View {
             } else if !blueprintsError.isEmpty {
                 Text(blueprintsError).font(.caption).foregroundStyle(StatusPalette.bad)
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: Space.sm)],
-                      spacing: Space.sm) {
-                ForEach(blueprints) { b in blueprintCard(b) }
+            if !blueprintsNotice.isEmpty {
+                Text(blueprintsNotice).font(.caption).foregroundStyle(.secondary)
+            }
+            ForEach(GuidedBlueprint.Category.allCases, id: \.self) { category in
+                let group = blueprints.filter { $0.category == category }
+                if !group.isEmpty {
+                    Text(category.title).font(.subheadline.weight(.semibold))
+                        .padding(.top, Space.xs)
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: Space.sm)],
+                              spacing: Space.sm) {
+                        ForEach(group) { b in blueprintCard(b) }
+                    }
+                }
             }
         }
     }
@@ -138,7 +159,7 @@ struct GuidedNewView: View {
                     HStack(spacing: Space.xs) {
                         Text(GuidedBlueprint.prettyTitle(for: b.name))
                             .font(.callout.weight(.semibold))
-                        Text(b.name.hasPrefix("app-") ? "app" : "site")
+                        Text(b.category.rawValue)
                             .font(.caption2)
                             .padding(.horizontal, Space.xs).padding(.vertical, 1)
                             .background(Color.secondary.opacity(0.12), in: Capsule())
@@ -166,6 +187,10 @@ struct GuidedNewView: View {
                               lineWidth: isSelected ? 2 : 1))
         }
         .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(GuidedBlueprint.prettyTitle(for: b.name)), \(b.category.rawValue). \(b.displayDescription)")
+        .accessibilityValue(isSelected ? "Selected" : "Not selected")
+        .accessibilityHint("Select this starting point")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
@@ -181,10 +206,10 @@ struct GuidedNewView: View {
                     .autocorrectionDisabled()
                     .frame(maxWidth: 320)
                 if name.isEmpty {
-                    Text("Lowercase letters, digits, and dashes (e.g. my-site). Becomes the folder name under \(displayParentDir).")
+                    Text("Lowercase letters, digits, and dashes (e.g. my-project). Becomes the folder name under \(displayParentDir).")
                         .font(.caption).foregroundStyle(.secondary)
                 } else if !nameValid {
-                    Text("Use lowercase letters, digits, and dashes only (e.g. my-site).")
+                    Text("Use lowercase letters, digits, and dashes only (e.g. my-project).")
                         .font(.caption).foregroundStyle(StatusPalette.bad)
                 } else if dirExists {
                     Text("\(displayProjectDir) already exists. Pick a different name.")
@@ -207,6 +232,18 @@ struct GuidedNewView: View {
                 .padding(.top, 2)
             }
 
+            if creationOnly {
+                VStack(alignment: .leading, spacing: Space.xs) {
+                    Label(GuidedBlueprint.prettyTitle(for: selected ?? ""),
+                          systemImage: GuidedBlueprint.icon(for: selected ?? ""))
+                        .font(.headline)
+                    Text(GuidedBlueprint.setupSummary(for: selected ?? ""))
+                        .font(.callout).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text("Ready for Files and Chat. No build task is queued and no agent runs.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Describe it").font(.headline)
                 Text("What it is, who it's for, the tone -- the build treats this as the source of truth. (The mic key on the keyboard dictates.)")
@@ -216,7 +253,6 @@ struct GuidedNewView: View {
                     .textFieldStyle(.roundedBorder)
                     .lineLimit(4...10)
             }
-
             VStack(alignment: .leading, spacing: Space.xs) {
                 Text("Attach a design (optional)").font(.headline)
                 Text("A Figma link, a published claude.ai artifact link, or a local mockup file. The build will match it.")
@@ -246,6 +282,7 @@ struct GuidedNewView: View {
                     }
                 }
             }
+            }
         }
     }
 
@@ -253,14 +290,14 @@ struct GuidedNewView: View {
 
     private var reviewStep: some View {
         VStack(alignment: .leading, spacing: Space.md) {
-            Text("Review & create").font(.headline)
+            Text(finished && creationOnly ? "Workspace created" : "Review & create").font(.headline)
 
             VStack(alignment: .leading, spacing: Space.sm) {
                 summaryRow("square.grid.2x2", "Starter",
                            selected.map { GuidedBlueprint.prettyTitle(for: $0) } ?? "")
                 summaryRow("folder", "Location", displayProjectDir)
-                summaryRow("text.alignleft", "Brief", brief)
-                if let ref = designRef {
+                if !creationOnly { summaryRow("text.alignleft", "Brief", brief) }
+                if !creationOnly, let ref = designRef {
                     summaryRow("paintbrush", "Design",
                                designFile != nil ? (ref as NSString).lastPathComponent : ref)
                 }
@@ -270,11 +307,13 @@ struct GuidedNewView: View {
             .themedSurface(.elevated, fallback: Color.secondary.opacity(0.05),
                            in: RoundedRectangle(cornerRadius: Radius.md))
 
-            if progress.isEmpty {
-                Text("This creates the project folder, sets up quality tooling (git, commit hooks, a starter roadmap), and stages the build task -- nothing runs until you approve it.")
+            if progress.isEmpty && !finished {
+                Text(creationOnly
+                     ? GuidedBlueprint.setupSummary(for: selected ?? "") + " No build task is queued and no agent runs."
+                     : "This creates the project folder, sets up quality tooling (git, commit hooks, a starter roadmap), and stages the build task. Nothing runs until you approve it.")
                     .font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-            } else {
+            } else if !progress.isEmpty {
                 VStack(alignment: .leading, spacing: Space.sm) {
                     ForEach(progress) { item in progressRow(item) }
                 }
@@ -289,11 +328,18 @@ struct GuidedNewView: View {
                     HStack(spacing: Space.sm) {
                         Image(systemName: "checkmark.seal.fill")
                             .foregroundStyle(StatusPalette.good)
-                        Text("Staged. Nothing runs until you approve.")
+                        Text(creationOnly ? "Created. Ready for Files and Chat."
+                                          : "Staged. Nothing runs until you approve.")
                             .font(.callout.weight(.semibold))
                     }
-                    Text("Review and approve the build task from Command Center (or `commandem queue`).")
+                    Text(creationOnly ? "Open your workspace to add files or start a conversation. No approval is needed."
+                                      : "Review and approve the build task from Command Center (or `commandem queue`).")
                         .font(.caption).foregroundStyle(.secondary)
+                    if creationOnly && !createdProjectVisible {
+                        Text("Refreshing the project list before opening your workspace. You can refresh again or finish and open it from the sidebar later.")
+                            .font(.caption).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
             }
         }
@@ -328,6 +374,7 @@ struct GuidedNewView: View {
                 switch item.state {
                 case .warn(let note), .fail(let note):
                     Text(note).font(.caption).foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 default:
                     EmptyView()
@@ -341,9 +388,20 @@ struct GuidedNewView: View {
     @ViewBuilder private var footer: some View {
         HStack(spacing: Space.md) {
             if finished {
+                if creationOnly && !createdProjectVisible {
+                    Button("Refresh") { model.refreshProjectsFromStatus() }
+                }
                 Spacer()
-                Button("Open \(ProductWorkspace.commandCenter.title)") { openMissionControl() }
-                    .buttonStyle(.borderedProminent)
+                if creationOnly {
+                    Button("Open Files") { openCreatedWorkspace(.files) }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(!createdProjectVisible)
+                    Button("Open Chat") { openCreatedWorkspace(.chat) }
+                        .disabled(!createdProjectVisible)
+                } else {
+                    Button("Open \(ProductWorkspace.commandCenter.title)") { openMissionControl() }
+                        .buttonStyle(.borderedProminent)
+                }
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.cancelAction)
             } else {
@@ -383,6 +441,7 @@ struct GuidedNewView: View {
     // The effective parent dir: the pref, trailing slash trimmed; an emptied
     // pref falls back to the ~/Code default rather than creating at "/".
     private var effectiveParentDir: String {
+        if isFixture { return "/Users/dev/Workspaces" }
         var p = parentDir.trimmingCharacters(in: .whitespaces)
         while p.count > 1 && p.hasSuffix("/") { p = String(p.dropLast()) }
         return p.isEmpty ? NSHomeDirectory() + "/Code" : p
@@ -408,7 +467,15 @@ struct GuidedNewView: View {
     }
     private var describeReady: Bool {
         nameValid && !dirExists
-            && !brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && GuidedCreationPlan.isDescriptionReady(blueprint: selected, brief: brief)
+    }
+    private var creationOnly: Bool { GuidedBlueprint.isCreationOnly(selected ?? "") }
+    private var createdProjectVisible: Bool {
+        if isFixture { return fixtureRegistrationReady }
+        return model.projects.contains {
+            GuidedCreationPlan.matchesCreatedProject(name: $0.name, directory: $0.workingDir,
+                                                     expectedName: name, expectedDirectory: projectDir)
+        }
     }
     private var designRef: String? {
         if let f = designFile { return f }
@@ -423,20 +490,26 @@ struct GuidedNewView: View {
         defer { loadingBlueprints = false }
         let r = await CommandemExec.capture(commandemPath: model.commandemPath,
                                           ["recipe", "ls", "--json"])
-        guard let d = r.output.data(using: .utf8),
+        guard r.ok, let d = r.output.data(using: .utf8),
               let env = try? JSONDecoder().decode(GuidedRecipeEnvelope.self, from: d) else {
             blueprintsError = r.combined.isEmpty ? "recipe ls exited \(r.exitCode)"
                                                  : firstLine(r.combined)
             return
         }
-        // The 8 starter blueprints; sites first (the likelier guided pick).
-        let all = env.recipes.filter {
-            $0.name.hasPrefix("site-") || $0.name.hasPrefix("app-")
+        // A user recipe can shadow a builtin, so recipe names alone do not
+        // prove that this CLI can create a workspace. Intersect both surfaces.
+        let templates = await CommandemExec.capture(commandemPath: model.commandemPath,
+                                                    ["new", "--list"])
+        let supported = GuidedBlueprint.workspaceTemplates(in: templates.output,
+                                                            succeeded: templates.ok)
+        blueprints = GuidedBlueprint.offered(from: env.recipes, supportedTemplates: supported)
+        if supported.count < GuidedBlueprint.workspaceNames.count {
+            blueprintsNotice = templates.ok
+                ? "Documents, simple, and blank starters require an updated Commandem CLI. Unsupported choices are hidden."
+                : "Could not check workspace starter support. Website and app starters remain available; update Commandem or try again."
         }
-        blueprints = all.filter { $0.name.hasPrefix("site-") }
-                   + all.filter { $0.name.hasPrefix("app-") }
         if blueprints.isEmpty {
-            blueprintsError = "no starter blueprints found (update commandem?)"
+            blueprintsError = "No supported starter blueprints found. Update Commandem and try again."
         }
     }
 
@@ -447,51 +520,40 @@ struct GuidedNewView: View {
         progress = []
         defer { creating = false }
         guard let type = selected else { return }
-        let trimmedBrief = brief.trimmingCharacters(in: .whitespacesAndNewlines)
-
-        // 1. Scaffold + register. `commandem new` git-inits, writes polaris.toml/
-        //    CLAUDE.md/.gitignore/pre-commit for the template, AND registers the
-        //    project in the central registry (the same path as `commandem add`),
-        //    so no separate add step is needed.
-        guard await runStep("Create the project folder (\(displayProjectDir))",
-                            ["new", projectDir, "--template",
-                             GuidedBlueprint.template(for: type)]) != nil else { return }
-
-        // 2. Quality tooling. `health --apply` exits non-zero when unfixable
-        //    checks remain (the audit contract) -- normal for a brand-new
-        //    project (no tests yet), and the staged build task's quality bar
-        //    finishes the job. So this step warns instead of aborting.
-        await runSoftStep("Set up quality tooling (hooks, roadmap, gitignore)",
-                          ["health", name, "--apply"],
-                          warnNote: "Some checks are still open -- the build task's quality bar covers them.")
-
-        // 3+4. Stage exactly ONE build task.
-        if let ref = designRef {
-            // Design attached: `commandem design` materializes the design context
-            // (Figma MCP / artifact download / mockup copy) and stages the
-            // implement-this-design run; the blueprint rides along in --goal.
-            let goal = trimmedBrief
-                + "\n\nFollow the \(type) starter blueprint conventions: "
-                + "run `commandem recipe show \(type)` for the full quality bar."
-            guard await runStep("Attach the design and stage the build task",
-                                ["design", name, ref, "--goal", goal]) != nil else { return }
-        } else {
-            // No design: render the blueprint prompt with the brief, then
-            // stage it as a plan-only queued run.
-            guard let task = await runStep(
-                "Write the build plan from the \(GuidedBlueprint.prettyTitle(for: type)) starter",
-                ["recipe", "run", type, name, trimmedBrief]) else { return }
-            guard await runStep("Stage the build task (nothing runs yet)",
-                                ["enqueue", name, task]) != nil else { return }
+        let plan = GuidedCreationPlan(blueprint: type, name: name, projectDir: projectDir,
+                                      brief: brief, designRef: designRef)
+        var renderedTask = ""
+        for action in plan.actions {
+            switch action {
+            case .create(let args):
+                guard await runStep("Create the project folder (\(displayProjectDir))", args,
+                                    preserveFailure: plan.creationOnly) != nil else { return }
+                // `new` owns registration. Reflect it immediately, even if a
+                // later coding-only setup/staging step fails.
+                model.refreshProjectsFromStatus()
+            case .quality(let args):
+                await runSoftStep("Set up quality tooling (hooks, roadmap, gitignore)", args,
+                                  warnNote: "Some checks are still open. The build task's quality bar covers them.")
+            case .design(let args):
+                guard await runStep("Attach the design and stage the build task", args) != nil else { return }
+            case .render(let args):
+                guard let task = await runStep(
+                    "Write the build plan from the \(GuidedBlueprint.prettyTitle(for: type)) starter", args) else { return }
+                renderedTask = task
+            case .enqueue(let project):
+                guard await runStep("Stage the build task (nothing runs yet)",
+                                    ["enqueue", project, renderedTask]) != nil else { return }
+            }
         }
 
         finished = true
-        model.flash("Staged the \(name) build. Approve it from Command Center.")
+        model.flash(plan.creationOnly ? "Created \(name). Ready for Files and Chat."
+                                     : "Staged the \(name) build. Approve it from Command Center.")
     }
 
     // runStep shells one commandem verb, tracking it as a checklist row.
     // Returns the captured output on success, nil on failure (caller stops).
-    private func runStep(_ label: String, _ args: [String]) async -> String? {
+    private func runStep(_ label: String, _ args: [String], preserveFailure: Bool = false) async -> String? {
         let idx = progress.count
         progress.append(GuidedStepItem(label: label, state: .running))
         let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
@@ -499,8 +561,9 @@ struct GuidedNewView: View {
             progress[idx].state = .ok
             return r.output
         }
-        progress[idx].state = .fail(r.combined.isEmpty ? "exited \(r.exitCode)"
-                                                       : firstLine(r.combined))
+        progress[idx].state = .fail(GuidedCreationPlan.failureNote(output: r.combined,
+                                                                 exitCode: Int(r.exitCode),
+                                                                 preserveRecovery: preserveFailure))
         return nil
     }
 
@@ -523,6 +586,15 @@ struct GuidedNewView: View {
             try? await Task.sleep(nanoseconds: 350_000_000)
             model.pendingWindowCommand = "missionControl"
         }
+    }
+
+    private func openCreatedWorkspace(_ tab: ProjectDetailView.Tab) {
+        // Navigation must not fall back to a similarly named existing project
+        // while the asynchronous registry refresh is still pending.
+        guard createdProjectVisible else { return }
+        ChatRegistry.shared.viewState(for: name).tab = tab
+        model.navigate(to: name)
+        dismiss()
     }
 
     private func firstLine(_ s: String) -> String {
@@ -554,6 +626,71 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
     let description: String
     var id: String { name }
 
+    enum Category: String, CaseIterable, Hashable {
+        case workspace, site, app
+        var title: String {
+            switch self {
+            case .workspace: return "Documents and simple workspaces"
+            case .site: return "Websites"
+            case .app: return "Apps and tools"
+            }
+        }
+    }
+
+    var category: Category {
+        if Self.isCreationOnly(name) { return .workspace }
+        return name.hasPrefix("app-") ? .app : .site
+    }
+
+    static let workspaceNames = ["workspace-documents", "workspace-simple", "workspace-blank"]
+
+    static func isCreationOnly(_ name: String) -> Bool { workspaceNames.contains(name) }
+
+    static func offered(from recipes: [GuidedBlueprint],
+                        supportedTemplates: Set<String> = []) -> [GuidedBlueprint] {
+        let workspaces = workspaceNames.compactMap { name -> GuidedBlueprint? in
+            guard supportedTemplates.contains(template(for: name)) else { return nil }
+            return recipes.first { $0.name == name }
+        }
+        return workspaces + recipes.filter { $0.name.hasPrefix("site-") }
+            + recipes.filter { $0.name.hasPrefix("app-") }
+    }
+
+    static func workspaceTemplates(in output: String, succeeded: Bool) -> Set<String> {
+        guard succeeded else { return [] }
+        let allowed = Set(workspaceNames.map { template(for: $0) })
+        var inBuiltins = false
+        var supported: Set<String> = []
+        for line in output.split(separator: "\n", omittingEmptySubsequences: false) {
+            if line.hasPrefix("Built-in templates") {
+                inBuiltins = true
+                continue
+            }
+            guard !line.isEmpty else { continue }
+            guard inBuiltins, line.hasPrefix("  ") else {
+                inBuiltins = false
+                continue
+            }
+            if let token = line.split(whereSeparator: { $0.isWhitespace }).first,
+               allowed.contains(String(token)) {
+                supported.insert(String(token))
+            }
+        }
+        return supported
+    }
+
+    static func setupSummary(for name: String) -> String {
+        switch name {
+        case "workspace-documents":
+            return "Creates documents, notes, and reference folders with starter guidance, a local Git repository, and Commandem registration. No coding tools or queued build."
+        case "workspace-simple":
+            return "Creates a small workspace with a README, notes, and workspace guidance, plus a local Git repository and Commandem registration. Add any files you need. No coding tools or queued build."
+        case "workspace-blank":
+            return "Creates only commandem.toml and local Git metadata (no commits), then registers the empty workspace. No starter content, code, hooks, or queued work."
+        default: return ""
+        }
+    }
+
     // Descriptions read "Starter: a content-first blog (...)."; drop the
     // shared prefix for the card.
     var displayDescription: String {
@@ -564,6 +701,9 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
 
     static func prettyTitle(for name: String) -> String {
         switch name {
+        case "workspace-documents": return "Documents"
+        case "workspace-simple": return "Simple workspace"
+        case "workspace-blank": return "Blank"
         case "site-blog": return "Blog"
         case "site-dashboard": return "Dashboard"
         case "site-docs": return "Docs site"
@@ -587,6 +727,9 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
 
     static func icon(for name: String) -> String {
         switch name {
+        case "workspace-documents": return "doc.text"
+        case "workspace-simple": return "folder"
+        case "workspace-blank": return "square.dashed"
         case "site-blog": return "text.book.closed"
         case "site-dashboard": return "rectangle.3.group"
         case "site-docs": return "books.vertical"
@@ -605,11 +748,6 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
         }
     }
 
-    // Which `commandem new` template best hosts the blueprint's recommended
-    // stack: node for the npm-ecosystem starters (Astro / Starlight /
-    // Next.js / SSG+Stripe), bare for the static-first plain-HTML ones
-    // (landing, portfolio -- the blueprint tells the agent to stay
-    // frameworkless), go for the backend/CLI starters.
     /// Maps a starter blueprint to the scaffold `commandem new` should lay down.
     ///
     /// This used to collapse all eight blueprints onto three crude templates:
@@ -626,6 +764,9 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
     /// Go for the stdlib-first performance bar.
     static func template(for name: String) -> String {
         switch name {
+        case "workspace-documents": return "documents"
+        case "workspace-simple": return "simple"
+        case "workspace-blank": return "blank"
         case "site-landing":   return "astro"
         case "site-portfolio": return "astro-portfolio"
         case "site-blog":      return "astro-blog"
@@ -657,4 +798,63 @@ struct GuidedBlueprint: Decodable, Identifiable, Equatable {
 // Matches `commandem recipe ls --json`.
 struct GuidedRecipeEnvelope: Decodable {
     let recipes: [GuidedBlueprint]
+}
+
+// The dispatch plan is the tested seam actually consumed by createProject.
+// Creating a workspace must never accidentally inherit coding health fixes,
+// mandatory briefs, design imports, recipe execution, or queued agent work.
+struct GuidedCreationPlan: Equatable {
+    enum Action: Equatable {
+        case create([String])
+        case quality([String])
+        case design([String])
+        case render([String])
+        case enqueue(String)
+    }
+
+    let creationOnly: Bool
+    let actions: [Action]
+
+    init(blueprint: String, name: String, projectDir: String, brief: String, designRef: String?) {
+        creationOnly = GuidedBlueprint.isCreationOnly(blueprint)
+        var result: [Action] = [.create(["new", projectDir, "--template",
+                                        GuidedBlueprint.template(for: blueprint)])]
+        if !creationOnly {
+            result.append(.quality(["health", name, "--apply"]))
+            let trimmedBrief = brief.trimmingCharacters(in: .whitespacesAndNewlines)
+            if let ref = designRef {
+                let goal = trimmedBrief + "\n\nFollow the \(blueprint) starter blueprint conventions: "
+                    + "run `commandem recipe show \(blueprint)` for the full quality bar."
+                result.append(.design(["design", name, ref, "--goal", goal]))
+            } else {
+                result.append(.render(["recipe", "run", blueprint, name, trimmedBrief]))
+                result.append(.enqueue(name))
+            }
+        }
+        actions = result
+    }
+
+    static func isDescriptionReady(blueprint: String?, brief: String) -> Bool {
+        guard let blueprint else { return false }
+        return GuidedBlueprint.isCreationOnly(blueprint)
+            || !brief.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    static func matchesCreatedProject(name: String, directory: String,
+                                      expectedName: String, expectedDirectory: String) -> Bool {
+        name == expectedName
+            && URL(fileURLWithPath: (directory as NSString).expandingTildeInPath).standardizedFileURL.path
+                == URL(fileURLWithPath: expectedDirectory).standardizedFileURL.path
+    }
+
+    static func failureNote(output: String, exitCode: Int, preserveRecovery: Bool) -> String {
+        guard !output.isEmpty else { return "exited \(exitCode)" }
+        if preserveRecovery {
+            // Backend creation errors can include the exact created path and
+            // quoted registration-recovery command on later lines. Keep them
+            // together, with a display bound rather than a first-line cut.
+            return String(output.prefix(3000)).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return output.split(separator: "\n").first.map(String.init) ?? output
+    }
 }

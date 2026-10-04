@@ -7,6 +7,139 @@ import XCTest
 // (astro, next) shipped unused in `commandem new`. Nothing failed loudly --
 // the wizard just felt thin.
 final class GuidedTemplateTests: XCTestCase {
+    func testWorkspaceBlueprintsUseExactCreateOnlyTemplates() {
+        for (blueprint, template) in [("workspace-documents", "documents"),
+                                      ("workspace-simple", "simple"),
+                                      ("workspace-blank", "blank")] {
+            XCTAssertEqual(GuidedBlueprint.template(for: blueprint), template)
+            let plan = GuidedCreationPlan(blueprint: blueprint, name: "writing",
+                                          projectDir: "/tmp/writing", brief: "",
+                                          designRef: nil)
+            XCTAssertTrue(plan.creationOnly)
+            XCTAssertEqual(plan.actions, [.create(["new", "/tmp/writing", "--template", template])])
+        }
+    }
+
+    func testWorkspaceNeverStagesEvenWithOldCodingFieldValues() {
+        for blueprint in GuidedBlueprint.workspaceNames {
+            let plan = GuidedCreationPlan(blueprint: blueprint, name: "writing",
+                                          projectDir: "/tmp/writing", brief: "Build an app",
+                                          designRef: "/tmp/mockup.html")
+            XCTAssertEqual(plan.actions.count, 1, "\(blueprint) must not health-fix, import a design, render a recipe, or enqueue")
+            XCTAssertEqual(plan.actions.first,
+                           .create(["new", "/tmp/writing", "--template", GuidedBlueprint.template(for: blueprint)]))
+        }
+    }
+
+    func testOnlyWorkspaceChoicesMakeBriefOptional() {
+        for blueprint in GuidedBlueprint.workspaceNames {
+            XCTAssertTrue(GuidedCreationPlan.isDescriptionReady(blueprint: blueprint, brief: ""))
+            XCTAssertTrue(GuidedCreationPlan.isDescriptionReady(blueprint: blueprint, brief: " \n "))
+        }
+        for blueprint in ["site-landing", "app-cli", "workspace-future"] {
+            XCTAssertFalse(GuidedCreationPlan.isDescriptionReady(blueprint: blueprint, brief: " \n "))
+            XCTAssertTrue(GuidedCreationPlan.isDescriptionReady(blueprint: blueprint, brief: "A useful tool"))
+        }
+        XCTAssertFalse(GuidedCreationPlan.isDescriptionReady(blueprint: nil, brief: "A useful tool"))
+    }
+
+    func testCodingPlanStillSetsUpQualityAndStagesOneRenderedTask() {
+        let plan = GuidedCreationPlan(blueprint: "app-cli", name: "tool",
+                                      projectDir: "/tmp/tool", brief: "  A useful tool\n", designRef: nil)
+        XCTAssertFalse(plan.creationOnly)
+        XCTAssertEqual(plan.actions, [
+            .create(["new", "/tmp/tool", "--template", "go"]),
+            .quality(["health", "tool", "--apply"]),
+            .render(["recipe", "run", "app-cli", "tool", "A useful tool"]),
+            .enqueue("tool"),
+        ])
+    }
+
+    func testCodingDesignPlanStillStagesExactlyOneDesignTask() {
+        let plan = GuidedCreationPlan(blueprint: "site-landing", name: "site",
+                                      projectDir: "/tmp/site", brief: "  A page  ", designRef: "/tmp/mockup.html")
+        XCTAssertEqual(plan.actions, [
+            .create(["new", "/tmp/site", "--template", "astro"]),
+            .quality(["health", "site", "--apply"]),
+            .design(["design", "site", "/tmp/mockup.html", "--goal",
+                     "A page\n\nFollow the site-landing starter blueprint conventions: run `commandem recipe show site-landing` for the full quality bar."]),
+        ])
+    }
+
+    func testAvailableWorkspaceChoicesSortBeforeSitesAndApps() {
+        let recipes = ["app-cli", "workspace-blank", "site-landing", "workspace-documents",
+                       "review", "workspace-simple", "workspace-unsupported"].map {
+            GuidedBlueprint(name: $0, description: "Starter: something useful")
+        }
+        let offered = GuidedBlueprint.offered(from: recipes, supportedTemplates: ["documents", "simple", "blank"])
+        XCTAssertEqual(offered.map(\.name), ["workspace-documents", "workspace-simple", "workspace-blank",
+                                              "site-landing", "app-cli"])
+        XCTAssertEqual(offered.map(\.category), [.workspace, .workspace, .workspace, .site, .app])
+        XCTAssertEqual(GuidedBlueprint.prettyTitle(for: "workspace-documents"), "Documents")
+        XCTAssertEqual(GuidedBlueprint.prettyTitle(for: "workspace-simple"), "Simple workspace")
+        XCTAssertEqual(GuidedBlueprint.prettyTitle(for: "workspace-blank"), "Blank")
+    }
+
+    func testOlderOrEmptyCLIListsNeverInventWorkspaceSupport() {
+        XCTAssertEqual(GuidedBlueprint.offered(from: []), [])
+        let oldRecipes = [GuidedBlueprint(name: "site-blog", description: "A blog"),
+                          GuidedBlueprint(name: "app-api", description: "An API")]
+        XCTAssertEqual(GuidedBlueprint.offered(from: oldRecipes), oldRecipes)
+        let partial = [GuidedBlueprint(name: "workspace-blank", description: "Empty")]
+        XCTAssertEqual(GuidedBlueprint.offered(from: partial), [])
+        XCTAssertEqual(GuidedBlueprint.offered(from: partial, supportedTemplates: ["blank"]), partial)
+    }
+
+    func testWorkspaceCapabilitiesComeOnlyFromSuccessfulExactBuiltinRows() {
+        let output = """
+        Built-in templates (scaffold a minimal project):
+          bare             empty repo
+          documents        documents workspace
+          simple           simple workspace
+          blank            empty workspace
+
+        GitHub starters (clone an open-source template):
+          astro            static website
+        """
+        XCTAssertEqual(GuidedBlueprint.workspaceTemplates(in: output, succeeded: true), ["documents", "simple", "blank"])
+        XCTAssertEqual(GuidedBlueprint.workspaceTemplates(in: output, succeeded: false), [])
+        let oldOutput = """
+        Built-in templates (scaffold a minimal project):
+          bare             for documents and simple projects
+          documents-next   similar alias, not exact builtin
+          simple-docs      another alias
+
+        GitHub starters (clone an open-source template):
+          blank            external alias must not prove builtin support
+        """
+        XCTAssertEqual(GuidedBlueprint.workspaceTemplates(in: oldOutput, succeeded: true), [])
+        XCTAssertEqual(GuidedBlueprint.workspaceTemplates(in: "documents simple blank", succeeded: true), [])
+    }
+
+    func testCreatedWorkspaceNavigationRefusesSimilarNamesAndWrongDirectories() {
+        XCTAssertFalse(GuidedCreationPlan.matchesCreatedProject(name: "my-notes", directory: "/tmp/notes",
+                                                                expectedName: "notes", expectedDirectory: "/tmp/notes"))
+        XCTAssertFalse(GuidedCreationPlan.matchesCreatedProject(name: "notes", directory: "/tmp/other-notes",
+                                                                expectedName: "notes", expectedDirectory: "/tmp/notes"))
+        XCTAssertTrue(GuidedCreationPlan.matchesCreatedProject(name: "notes", directory: "/tmp/work/../notes/",
+                                                               expectedName: "notes", expectedDirectory: "/tmp/notes"))
+    }
+
+    func testWorkspaceFailureKeepsCreatedPathAndQuotedRecoveryCommand() {
+        let output = """
+        Initialized empty Git repository in /tmp/writing space/project-notes/.git/
+        Could not register the workspace.
+        Created files are kept at /tmp/writing space/project-notes.
+        To recover: commandem add '/tmp/writing space/project-notes'
+        """
+        XCTAssertEqual(GuidedCreationPlan.failureNote(output: output, exitCode: 1, preserveRecovery: true), output)
+        XCTAssertEqual(GuidedCreationPlan.failureNote(output: output, exitCode: 1, preserveRecovery: false),
+                       "Initialized empty Git repository in /tmp/writing space/project-notes/.git/")
+        XCTAssertEqual(GuidedCreationPlan.failureNote(output: "", exitCode: 2, preserveRecovery: true), "exited 2")
+        XCTAssertEqual(GuidedCreationPlan.failureNote(output: String(repeating: "x", count: 8000),
+                                                      exitCode: 1, preserveRecovery: true).count, 3000)
+    }
+
     func testNoBlueprintScaffoldsAnEmptyFolder() {
         let blueprints = ["site-landing", "site-portfolio", "site-blog",
                           "site-docs", "site-dashboard", "site-store",
