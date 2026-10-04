@@ -11817,7 +11817,7 @@ unit_kind = "task"
   id = "m-95d85e06"
   design = "docs/design-website-professional-launch.md"
   title = "Professional website launch: guides, release hub, research and Commandem Journal"
-  status = "now"
+  status = "done"
   note = "Owner explicitly approved deployment on 2026-10-04. Publish the reviewed professional website and verify live routes, catalog proxy and security headers. Public source/package release, repository visibility changes, app installation and experiment interventions remain outside this approval."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
@@ -11856,6 +11856,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9b2a88cc"
     title = "Owner-approved production deployment and live routing, registry, CSP, support and release-artifact verification"
+    done = true
 
   [[mission.comment]]
     text = "Reliability foundation verified locally: truthful clipboard failure, bounded same-origin registry with explicit degraded freshness, bundled-first rendering, remote-source disclosure, readable badges/card names and read-only proxy allowlist. External registry override correctly failed the first build; premature browser run failed on its missing output. Neutral-environment rebuild, 6 checker/control fixtures, 7 freshness fixtures, 22 Chrome captures, 19 real CLI cases and full Go/e2e passed; actual narrow pixels inspected. Manual CLI drift review updated handbook evidence without changing example semantics. Hosting removal, expanded pages and final acceptance still open; no install, deployment or study mutation."
@@ -11872,6 +11873,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Production deployed source8762abbd: all39 pages and76 served assets byte-identical, one-hop clean redirects/custom404/headers and live514-row search pass. Strict browser gate caught conditional Cloudflare beacon injection missed by project metadata; registry502 caught unsupported redirect:error, reproduced in real Miniflare/workerd (manual accepted). Preview public-routing flag hypothesis failed and was reverted. Fix retains reject-redirect privacy boundary and adds documented no-transform payload preservation; no CSP exception, account-level analytics mutation, source publication, installed CLI change or study intervention. Final corrected live verification pending."
     at = "2026-10-04T15:25:49Z"
+
+  [[mission.comment]]
+    text = "Owner-approved production website verified at48b0f87b/source31e1bb61. All39 pages and76 assets match build, single308 clean redirects/custom404, RSS/sitemap/security headers and8 strict live browser captures pass with zero JS/resource/CSP diagnostics. Unsupported edge redirect:error reproduced then fixed to manual with3xx rejected; registry GET200 actual counts0 recipes/0 plugins/3 skills, HEAD200/POST405/unknown404. Conditional beacon prevented by documented no-transform, CSP unchanged. Unverified app downloads/contacts remain withheld. Full prior browser suite and corrected focused offline/CLI/site/freshness/Node/workerd checks pass. Known future cache parity risk separately tracked647; human637 acceptance remains separate. Repo private, installed study CLI hash unchanged, no experiment interventions. Retained first failures and negative routing hypothesis in docs/website-deployment-2026-10-04.md."
+    at = "2026-10-04T15:35:31Z"
 
 [[mission]]
   id = "m-cebc0bc3"
@@ -11910,4 +11915,30 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner style follow-up: reduce em-dash-heavy prose. Rewrote authored website explanations, shortcut separators, captions and Playground display strings with short sentences/commas/colons; preserved command syntax, CLI summaries and exact source labels. Visible text scan now leaves only two instances of the same verbatim app placeholder. Style preference is recorded in website-editorial-calendar.md and reference-maintenance.md. 39-page site verification, 17 site/coverage fixtures, JS controls, 7 freshness fixtures, isolated CLI parity/examples and 45 focused desktop/narrow/light/offline browser captures pass. No deployment, source push, install or study mutation."
     at = "2026-10-04T08:43:51Z"
+
+[[mission]]
+  id = "m-fda0f8a3"
+  design = "docs/design-website-hosting-parity.md"
+  title = "Website hosting and cache parity: versioned screenshots and clean-route freshness"
+  status = "next"
+  note = "Final deployment checks show correct current screenshot bytes but custom-domain GET/HEAD cache is immutable one year versus one-hour revalidation on deployment host. Clean HTML preserves no-transform but has no explicit max-age. Mechanism unproven; protect future updates with bounded hosting comparison, versioned asset URLs, offline/link tests and warm-cache evidence. No account/other-zone changes, app install or experiment intervention."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+  estimate = "M"
+
+  [[mission.task]]
+    id = "t-b5cae069"
+    title = "Identify hostname-specific cache behavior with bounded source and live evidence"
+
+  [[mission.task]]
+    id = "t-bf8b1d45"
+    title = "Version screenshot asset URLs while preserving source and offline preview"
+
+  [[mission.task]]
+    id = "t-200c0c4d"
+    title = "Define and test explicit clean-route HTML freshness without weakening CSP"
+
+  [[mission.task]]
+    id = "t-9ec444bb"
+    title = "Verify warm-cache preview and approved production update with retained evidence"
 # <<< commandem roadmap <<<

@@ -6,7 +6,9 @@ mission_id: m-95d85e06
 
 Owner-approved scope, October 4, 2026. Mission 645 implements the full website
 audit remediation, professional handbook, release hub, capability matrix,
-research center and Commandem Journal. Publication remains a separate approval.
+research center and Commandem Journal. Publication was explicitly approved
+later that day and completed; see `docs/website-deployment-2026-10-04.md`
+for actual production evidence. Further publication remains separately approved.
 Mission 637 retains its human task-finding/screen-reader acceptance; automated
 checks here do not close that task.
 

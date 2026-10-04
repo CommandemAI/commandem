@@ -74,7 +74,8 @@ finite failure codes and no credential/exception-body disclosure.
 Cloudflare documents that `Cache-Control: public, no-transform` prevents
 automatic beacon injection. Add this versioned payload-preservation contract,
 not a CSP exception or account-level analytics change. Existing specific cache
-lifetimes remain. It can also prevent intermediary compression/optimization;
+lifetimes remain in the Pages build; custom-domain overrides need separate live
+comparison. It can also prevent intermediary compression/optimization;
 verify actual browser headers and rendering rather than assume a zero-cost
 change. Source: https://developers.cloudflare.com/web-analytics/faq/
 
@@ -83,4 +84,47 @@ command or reference surface. Reviewed their actual help and read-only privacy
 implementation, documented Strict/Incognito and incomplete evidence, and bound
 product contracts to `70bbf6c9`. Hosting headers/proxy are separately pinned
 authored website assets. Public copy now distinguishes publishing the Journal
-from releasing the app. Final corrected production verification is pending.
+from releasing the app.
+
+## Verified corrected production
+
+Deployment `48b0f87b-4904-4fff-897a-4f3c2a407fc3`, production branch `main`,
+source `31e1bb613a428805e81086e61a485f063f98957d`.
+
+- All 39 pages and 76 served static files match the reviewed build exactly.
+- Six checked clean-URL redirects are one-hop 308s; the custom unknown-route
+  response is 404, not a homepage fallback. RSS and sitemap match.
+- CSP, HSTS, MIME, frame and referrer protections pass. Actual browser responses
+  carry `no-transform` and no injected beacon. Eight strict live desktop/mobile
+  checks report zero JavaScript, resource or CSP diagnostics. New screenshots
+  were inspected. The 514-row reference filters, no-match and clear work.
+- Recipes, plugins and skills proxy GET return 200 with valid real JSON:
+  zero recipes, zero plugins, three skills. These are actual upstream results,
+  not the empty local fixture. Bundled catalog entries remain independent.
+  HEAD 200, POST 405 and unknown proxy path 404 prove the read-only allowlist.
+- Corrected proxy through real local workerd returns HTTP 200 as well. All
+  site/freshness/control fixtures and focused updated-page/offline/CLI checks
+  pass after the corrections; the earlier full website browser suite passed.
+- Support and release pages explicitly withhold unverified contacts, SLA and
+  public app downloads. Website publication is not source or app publication,
+  physical-device/screen-reader certification, or Mission 637 human acceptance.
+- Installed CLI SHA-256 remains
+  `5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12`.
+  No study roots, scorer, containers, app or model accounts were changed.
+
+The initial failed production probe, refuted preview flag and conditional
+analytics discovery above remain part of the record. A Miniflare-generated
+local CF trace cache temporarily blocked landing; it was removed without
+publishing it. The deployment contained only allowlisted website assets and
+the Functions bundle, never that cache.
+
+## Remaining hosting parity follow-up
+
+Current screenshot bytes are correct. However, GET and HEAD for
+`/shots/01-command-center-current.webp` show one-year immutable caching on
+`commandem.app`, versus one hour/revalidation on the deployment hostname.
+The hostname-specific cause is not established; no cache-rule or credential
+mutation was attempted. Clean HTML has `public, no-transform` without an
+explicit max-age. Track versioned screenshot URLs and explicit clean-route
+freshness separately on Mission 647. This does not invalidate the observed
+current renders, but future replacements must not assume client cache refresh.
