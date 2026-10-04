@@ -122,3 +122,25 @@ The experimental CLI's SHA-256 remains unchanged. No installed app/CLI,
 research root, study runner, Docker scorer, model account, remote/tag or
 visibility change was performed by this batch. Publication and remaining
 release approvals are still the owner's decision.
+
+## Readiness and diagnostic follow-ups
+
+Mission 160's design-only corpus protocol lands as `530148fd`: it separates
+source rights/provenance, independent baseline calibration, grouped held-out
+power/analysis, future fail-closed entry-point controls and owner launch
+approval. Proposed thresholds are not retrospective grades or approved
+allocations. Task 5 remains open, comparative Stage 2 is NO-GO, and no source
+is admitted or new experiment launched by that document.
+
+Mission 641's instrument-only slice lands as `0831ac1c`: default-off, bounded
+broker request phases and per-generation Log reader counters provide
+content-free progress during future failures. Seven discriminating broker
+controls plus existing one-second decision cases pass under race; eleven
+focused Log tests, mandatory full native/visual gate, full Go/e2e (43.029 s),
+vet, Linux cross-build, freshness and diff checks pass. Review defects are
+retained in the design with their fixes. Original timeout causes remain
+unknown; actual failed-run capture is still open. No authorization deadline,
+delivery queue or inferred throughput fix was shipped.
+
+These are source-only advances. The active treatment study remains owned by
+its research lane; its runner, scoring roots and installed CLI are unchanged.

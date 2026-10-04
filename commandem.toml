@@ -11404,8 +11404,8 @@ unit_kind = "task"
   id = "m-e0dd02d8"
   design = "docs/design-release-gate-fixture-integrity.md"
   title = "Certify release gates with discriminating fixture and timing evidence"
-  status = "now"
-  note = "Trigger: native public-build validation exposed four native failures and repeated CapBroker socket-deadline failures. Convicted fixture defects: Matrix file-exists is not completed JSON, and thinking provider was literal (provider) with fixed-delay observation. Log throughput and CapBroker deadline causes remain unproven; traced broker controls pass with 63-199ms process-table collection while standalone samples were 310-630ms. Correct only convicted fixtures, retain all negative evidence, add discriminating controls and run isolated/full gates. No authorization, chat lifecycle, installed runtime or experiment changes inferred."
+  status = "next"
+  note = "Bounded instrument-only slice landed0831ac1c. Seven discriminating broker diagnostics controls, unchanged one-second decision cases under race, eleven Log tests, mandatory full native gate, full Go/e2e (43.029s), vet and Linux cross-build pass. Default-off process-local stages/counters carry no payload or identities and change no authorization/deadlines. Earlier timing failures remain unexplained; actual failed field/gate capture is next, not a guessed fix. No install/inference/study change."
   issue = 0
 
   [[mission.task]]
@@ -11438,4 +11438,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Instrument-only slice verified: default-off broker collector records accept before scheduling, bounded32 copied request snapshots, active peer/snapshot/decode/action/write phases, monotonic durations and coarse IO classes without content or identities. Seven discriminating diagnostic controls plus existing one-second decision cases pass under race. Eleven real Log tests pass with default-off generation-isolated counters and unchanged existing actor delivery/deadline behavior. Review caught and corrected completed-write misattribution and silent EOF test timeout. Full native commit gate and integrated Go/e2e follow; historical causes still unknown, new follow-up explicitly keeps field capture open. No inference/install/study change."
     at = "2026-10-04T00:45:29Z"
+
+  [[mission.comment]]
+    text = "Final verified source0831ac1c: mandatory native commit gate passed including snapshot contract; full Go/e2e passed (e2e43.029s), focused broker race2.375s, eleven focused Log tests0.628s, vet/Linux compile/freshness/diff passed. No historical cause inferred. Installed CLI SHA unchanged; no experimental roots/processes/scorers touched. Task4 preserves actual-failure capture before production timing changes."
+    at = "2026-10-04T00:51:04Z"
 # <<< commandem roadmap <<<
