@@ -12,3 +12,42 @@ figure{margin:24px 0}figcaption{font-size:14px;color:var(--muted);margin-top:12p
 @media(max-width:520px){main{padding:22px 16px 48px}.tiles{grid-template-columns:1fr}.lede{font-size:18px}.site-nav{padding:14px 16px}.site-links{gap:8px 14px}.review{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 [hidden]{display:none!important}#reference-search label{display:block;margin:14px 0 6px;font-weight:650}#reference-search select{max-width:100%;padding:10px;background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:8px;font:inherit}[data-reference-group]{margin:12px 0;padding:14px;border:1px solid var(--border);border-radius:10px}.reference-results{padding-left:22px}.reference-results p{margin:4px 0 16px;font-size:14px;color:var(--muted)}dt{font-weight:750;scroll-margin-top:24px}dd{margin:6px 0 20px;overflow-wrap:anywhere}td code{overflow-wrap:anywhere}
+
+/* Match the legacy page family without treating every link as body copy. */
+a{text-decoration-color:color-mix(in srgb,currentColor 45%,transparent);text-decoration-thickness:1px;text-underline-offset:4px}
+a:hover{text-decoration-color:currentColor}
+body{-webkit-font-smoothing:antialiased}
+.site-nav{min-height:76px;gap:16px;padding:14px max(22px,calc((100% - 1160px)/2))}
+.site-nav .site-links{gap:4px}
+.site-nav .site-links a{display:inline-flex;align-items:center;min-height:40px;padding:8px 11px;border-radius:8px;font-size:14px;font-weight:600;line-height:1.5;color:var(--muted);text-decoration:none;transition:background-color .16s,color .16s}
+.site-nav .site-links a:hover{color:var(--fg);background:var(--chip);text-decoration:none}
+.site-nav .site-links a[aria-current]:not([aria-current="false"]){color:var(--fg);background:var(--chip);box-shadow:inset 0 0 0 1px var(--border)}
+.site-nav .brand:hover{text-decoration:none}
+.breadcrumb a{color:var(--muted);font-weight:650;text-decoration:none}
+.breadcrumb a:hover{color:var(--fg);text-decoration:none}
+.toc{background:var(--card);border-color:var(--border);padding:20px;border-radius:14px}
+.toc summary{font-size:12px;letter-spacing:.035em;color:var(--muted)}
+.toc nav{gap:4px;margin-top:16px}
+.toc a{color:var(--muted);border-left:2px solid var(--border);padding:7px 10px;line-height:1.5;text-decoration:none;border-radius:0 6px 6px 0}
+.toc a:hover,.toc a:focus-visible{color:var(--fg);border-left-color:var(--accent);background:var(--chip);text-decoration:none}
+.tiles{gap:18px}
+.tile{position:relative;padding:24px;border-radius:16px;transition:border-color .16s,box-shadow .16s}
+.tile h2,.tile h3{line-height:1.35;letter-spacing:-.015em;padding-right:20px}
+.tile h2 a,.tile h3 a{color:var(--fg);text-decoration:none}
+.tile h2 a:hover,.tile h3 a:hover{color:var(--accent);text-decoration:none}
+/* The empty pseudo-element expands the one title link's hit area, not its name. */
+.tile h2 a::after,.tile h3 a::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.tile:has(h2 a)::before,.tile:has(h3 a)::before{content:"";position:absolute;right:24px;top:26px;width:8px;height:8px;border-top:1.5px solid var(--muted);border-right:1.5px solid var(--muted);transform:rotate(45deg)}
+.tile:has(h2 a:hover),.tile:has(h3 a:hover),.tile:focus-within{border-color:var(--accent);box-shadow:0 6px 20px -16px var(--accent)}
+.tile:focus-within{outline:3px solid var(--accent);outline-offset:3px}
+.tile p{color:var(--muted)}
+.tile a:not(h2 a,h3 a){position:relative;z-index:1}
+.reference-results{list-style:none;padding:0}
+.reference-results>li{position:relative;padding:10px 12px;border-radius:8px;border-bottom:1px solid var(--border)}
+.reference-results>li>a{font-weight:650;color:var(--fg);text-decoration:none}
+.reference-results>li>a:hover{color:var(--accent);text-decoration:none}
+.reference-results p{margin:4px 0 6px}
+footer a{color:var(--muted);text-decoration:none}
+footer a:hover{color:var(--fg);text-decoration:none}
+@media(max-width:700px){.site-nav .site-links{width:100%;margin-left:0;gap:4px}.site-nav{padding:14px 16px;gap:10px}.site-nav .site-links a{padding:8px 5px;font-size:13px}}
+@media(max-width:520px){.tile{padding:20px}.tile:has(h2 a)::before,.tile:has(h3 a)::before{right:20px;top:23px}}
