@@ -6170,6 +6170,10 @@ unit_kind = "task"
     text = "Completion audit correction: frozen claimed=true is a substring flag, not five accepted completions. Three positives (xarray3151, sklearn13779, sympy15875) explicitly refuse the sentinel and fail reset+kept. Only Django11555/13410 are receipt verified; source-only patches pass both modes and satisfy their dataset mutations. Frozen results stay unchanged. Added separate completion analysis with negative-mention controls and a locked durable supervisor to finish all332 paired checkpoints, write final artifacts and publish a board result without more model quota. Scoring is active, not yet complete; A1 and infrastructure exclusions preserved."
     at = "2026-10-04T14:19:55Z"
 
+  [[mission.comment]]
+    text = "Durable supervisor follow-up: launchctl submit can restart failed jobs, so persist the resume-attempt budget, publish completion at most once and retire only the explicitly owned transient job on success or a contract guard failure. Actual scoring stays uninterrupted under its locks; original supervisor/source snapshot is retained and v2 snapshot is used for the watcher only. Initial newly added test had a misplaced fixture block (NameError), corrected; all24 pure controls now pass. Final artifacts remain pending while Docker scoring progresses."
+    at = "2026-10-04T14:27:44Z"
+
 [[mission]]
   id = "m-b14f360d"
   title = "Roadmap glance shows every milestone + manifest shrink guard"
