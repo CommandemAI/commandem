@@ -181,6 +181,8 @@ typealias LocalCommentSyncRunner = @Sendable ([String], String?) async -> Comman
 final class LocalCommentThreadModel: ObservableObject {
     @Published private(set) var comments: [LocalCommentEntry] = []
     @Published private(set) var loading = true
+    @Published private(set) var refreshing = false
+    @Published private(set) var hasLoaded = false
     @Published private(set) var working = false
     @Published var error: String?
     @Published var draft: String {
@@ -216,6 +218,7 @@ final class LocalCommentThreadModel: ObservableObject {
          runner: LocalCommentRunner? = nil,
          syncRunner: LocalCommentSyncRunner? = nil,
          preview: LocalCommentThreadView? = nil,
+         previewError: String? = nil,
          destinationPreview: CommentDestinationResolution? = nil,
          plansPreview: [CommentDestinationPlan] = [],
          onCountChange: @escaping (Int) -> Void = { _ in }) {
@@ -234,14 +237,18 @@ final class LocalCommentThreadModel: ObservableObject {
         destinationMode = initialDestination.mode
         destinationResolution = initialDestination
         destinationPlans = Dictionary(uniqueKeysWithValues: plansPreview.map { ($0.mode, $0) })
-        loadEnabled = preview == nil
+        loadEnabled = preview == nil && previewError == nil
         if let preview {
             comments = preview.comments
             loading = false
+            hasLoaded = true
         }
+        if let previewError { error = previewError; loading = false }
     }
 
     var visibleCount: Int { comments.filter { $0.tombstone != true }.count }
+    var canRefresh: Bool { loadEnabled && !working && !refreshing }
+    var unavailable: Bool { !loading && !hasLoaded && error != nil }
     var editingComment: LocalCommentEntry? { comments.first { $0.id == editingID } }
     var selectedDestinationPlan: CommentDestinationPlan {
         destinationPlans[destinationMode] ?? .safeFallback(for: destinationMode)
@@ -264,7 +271,7 @@ final class LocalCommentThreadModel: ObservableObject {
     /// Failed preview/apply cannot erase that canonical entry or its draft;
     /// retry reuses the same source revision and binding identity.
     func prepareLocalMarkdown(directory rawDirectory: String) async {
-        guard !working, let review = pendingDestinationReview else { return }
+        guard !working, !refreshing, let review = pendingDestinationReview else { return }
         let directory = NSString(
             string: rawDirectory.trimmingCharacters(in: .whitespacesAndNewlines))
             .expandingTildeInPath
@@ -333,7 +340,7 @@ final class LocalCommentThreadModel: ObservableObject {
     /// Apply only the exact plan/digest returned by preview. Delivery failure
     /// leaves the same retryable plan, draft, and any local canonical comment.
     func applyLocalMarkdown() async {
-        guard !working, let plan = pendingMarkdownPlan else { return }
+        guard !working, !refreshing, let plan = pendingMarkdownPlan else { return }
         working = true
         externalWriteError = nil
         defer { working = false }
@@ -366,7 +373,7 @@ final class LocalCommentThreadModel: ObservableObject {
     }
 
     func saveDestinationDefault(projectScoped: Bool) async {
-        guard !working else { return }
+        guard !working, !refreshing else { return }
         working = true
         destinationStatus = nil
         var args = ["comment", "destination"]
@@ -382,7 +389,7 @@ final class LocalCommentThreadModel: ObservableObject {
     }
 
     func clearProjectDestinationDefault() async {
-        guard !working else { return }
+        guard !working, !refreshing else { return }
         working = true
         destinationStatus = nil
         let result = await runner([
@@ -393,14 +400,19 @@ final class LocalCommentThreadModel: ObservableObject {
     }
 
     func load() async {
-        guard loadEnabled else { return }
-        loading = true
-        defer { loading = false }
+        guard canRefresh else { return }
+        refreshing = true
+        loading = !hasLoaded
+        defer { loading = false; refreshing = false }
         let result = await runner(arguments())
-        guard apply(result) else { return }
+        guard apply(result) else {
+            error = "Could not refresh comments. Your draft and previously loaded comments are kept."
+            return
+        }
     }
 
     func beginEdit(_ id: String) {
+        guard !working, !refreshing else { return }
         guard let comment = comments.first(where: { $0.id == id && $0.tombstone != true }) else { return }
         if editingID == nil { newCommentDraft = draft }
         editingID = id
@@ -417,7 +429,7 @@ final class LocalCommentThreadModel: ObservableObject {
 
     func submit() async {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !body.isEmpty, !working else { return }
+        guard !body.isEmpty, !working, !refreshing else { return }
         if editingID == nil, selectedDestinationPlan.requiresOutboundReview {
             pendingDestinationReview = CommentDestinationReview(
                 target: target, body: body, plan: selectedDestinationPlan)
@@ -465,7 +477,7 @@ final class LocalCommentThreadModel: ObservableObject {
     }
 
     func delete(_ id: String) async {
-        guard !working, let index = comments.firstIndex(where: { $0.id == id }) else { return }
+        guard !working, !refreshing, let index = comments.firstIndex(where: { $0.id == id }) else { return }
         let before = comments
         working = true
         error = nil
@@ -498,6 +510,7 @@ final class LocalCommentThreadModel: ObservableObject {
             return false
         }
         comments = envelope.localComments.comments
+        hasLoaded = true
         if let plans = envelope.commentDestinations {
             destinationPlans = Dictionary(uniqueKeysWithValues: plans.map { ($0.mode, $0) })
         }
@@ -535,9 +548,26 @@ enum LocalCommentThreadDocument {
         let output = NSMutableAttributedString()
         let body = NSFont.systemFont(ofSize: 13)
         let meta = NSFont.systemFont(ofSize: 10)
+        let parents = Dictionary(comments.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for (offset, comment) in comments.enumerated() {
             if offset > 0 { output.append(NSAttributedString(string: "\n")) }
             let start = output.length
+            let author = authorLabel(comment.author)
+            let time = singleLine(comment.createdAt, limit: 40)
+            output.append(NSAttributedString(string: "\(author) · \(time.isEmpty ? "Time unavailable" : time)\n", attributes: [
+                .font: meta, .foregroundColor: NSColor.secondaryLabelColor,
+            ]))
+            if let parentID = comment.parentID {
+                let parent = parents[parentID]
+                let context: String
+                if let parent {
+                    context = parent.tombstone == true
+                        ? "Reply to a deleted comment" : "Reply to \(authorLabel(parent.author))"
+                } else { context = "Reply to an earlier comment (not loaded)" }
+                output.append(NSAttributedString(string: context + "\n", attributes: [
+                    .font: meta, .foregroundColor: NSColor.secondaryLabelColor,
+                ]))
+            }
             if comment.tombstone == true {
                 output.append(NSAttributedString(string: "Deleted comment\n", attributes: [
                     .font: NSFont.systemFont(ofSize: 12, weight: .medium),
@@ -567,6 +597,31 @@ enum LocalCommentThreadDocument {
             output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
         }
         return output
+    }
+
+    /// Preserve supplied provenance; opaque ids are not invented friendly names.
+    static func authorLabel(_ author: LocalCommentAuthor) -> String {
+        let kind: String
+        switch author.kind {
+        case "human": kind = "Human"
+        case "agent": kind = "Agent"
+        case "provider_user": kind = "Provider user"
+        default: kind = "Unknown author"
+        }
+        let name = singleLine(author.displayName ?? "", limit: 80)
+        return name.isEmpty ? kind : "\(name) (\(kind))"
+    }
+
+    private static func singleLine(_ value: String, limit: Int) -> String {
+        // Bound before normalization: provenance is display data, not a reason
+        // to split/copy an arbitrary-length provider string on every render.
+        // Scalar bounds also cap a single grapheme containing thousands of
+        // combining marks; a Character-count prefix would not bound its bytes.
+        let prefix = value.unicodeScalars.prefix(limit + 1)
+        let shortened = prefix.count > limit
+        let bounded = String(String.UnicodeScalarView(prefix.prefix(limit)))
+        let text = bounded.split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
+        return shortened ? text + "…" : text
     }
 
     private static func action(_ label: String, host: String, id: String, font: NSFont,
@@ -606,12 +661,13 @@ struct LocalCommentThreadSheet: View {
 
     init(target: LocalCommentTarget, commandemPath: String?,
          preview: LocalCommentThreadView? = nil,
+         previewError: String? = nil,
          destinationPreview: CommentDestinationResolution? = nil,
          plansPreview: [CommentDestinationPlan] = [],
          onCountChange: @escaping (Int) -> Void = { _ in }) {
         collaborationCommandemPath = commandemPath ?? ""
         _model = StateObject(wrappedValue: LocalCommentThreadModel(
-            target: target, commandemPath: commandemPath, preview: preview,
+            target: target, commandemPath: commandemPath, preview: preview, previewError: previewError,
             destinationPreview: destinationPreview, plansPreview: plansPreview,
             onCountChange: onCountChange))
     }
@@ -628,7 +684,13 @@ struct LocalCommentThreadSheet: View {
                         .font(.caption2).foregroundStyle(.tertiary)
                 }
                 Spacer()
-                if model.working { ProgressView().controlSize(.small) }
+                if model.working || model.refreshing { ProgressView().controlSize(.small) }
+                Button(model.unavailable ? "Retry refresh" : "Refresh", systemImage: "arrow.clockwise") {
+                    Task { await model.load() }
+                }
+                .disabled(!model.canRefresh)
+                .accessibilityLabel(model.unavailable ? "Retry reading comments" : "Refresh comments")
+                .help("Read local comments again without posting or retrying a write")
                 Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
             }
             .padding(16)
@@ -637,6 +699,12 @@ struct LocalCommentThreadSheet: View {
             Group {
                 if model.loading {
                     ProgressView("Loading comments…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if model.unavailable {
+                    ContentUnavailableCompat(
+                        title: "Comments unavailable",
+                        systemImage: "exclamationmark.bubble",
+                        description: "The thread could not be read. Your draft is kept. Retry refresh reads local comments only.")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if model.comments.isEmpty {
                     ContentUnavailableCompat(
@@ -730,7 +798,7 @@ struct LocalCommentThreadSheet: View {
                         Task { await model.submit() }
                     }
                     .keyboardShortcut(.return, modifiers: [.command])
-                    .disabled(model.working || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(model.working || model.refreshing || model.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .buttonStyle(.borderedProminent)
                 }
             }

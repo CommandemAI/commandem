@@ -1277,6 +1277,51 @@ test or completion of the remaining tracker/recovery/mobile interfaces.
 
 ## What remains unknown
 
+### Visible thread attribution and read-only recovery (Mission 608, 2026-10-04)
+
+Trigger: the owner requested visible product progress rather than another
+hardening-only batch. Evidence: the existing Project/Campaign/Mission controls
+already open the canonical local thread, but its document rendered only body,
+Edit and Delete. Canonical author kind/name, creation timestamp and reply
+parent were decoded and discarded. A failed first read also fell through to
+“No comments yet”, and the sheet offered no read-only Refresh action.
+
+Mechanism/change: the same document now presents bounded canonical author
+provenance and absolute timestamp, plus a parent-author reference. Deleted and
+unloaded parents are explicitly distinguished; unknown author kinds do not
+become invented human/provider identities. Metadata is capped before whitespace
+normalization and visibly marks truncation. A first-occurrence-safe parent
+index avoids both quadratic lookup and a duplicate-id presentation trap.
+
+Refresh uses only the existing local thread read command. Failed reads retain
+the exact composer draft and last good comments, report fixed local-safe copy,
+and distinguish unavailable from a confirmed empty thread. A refresh never
+replays an uncertain add/edit/delete or optional mirror. Initial loading can
+show a spinner; subsequent refresh keeps readable history on screen. Mutation
+and refresh guards prevent conflicting commands, without blocking draft edits.
+
+Verification boundary: a direct compilation of the unchanged original document
+renderer reproduced the missing author/time result (card decoration alone was
+stubbed). The first cold Swift baseline build was invalidated by source edits
+during compilation and is retained as a build-race negative, not a completed
+baseline XCTest. Stable focused tests and real fixture snapshots are required
+before landing. The final stable focused native run passes nineteen controls,
+including canonical `provider_user` vocabulary, unknown/deleted/unloaded parent
+disclosure, safe duplicate-id presentation, a huge combining-grapheme metadata
+bound, initial failure versus verified-empty recovery, exact draft/history
+retention, no mutation replay, and concurrent-read/write exclusion without
+blocking draft edits. The snapshot failure initializer suppresses all CLI
+calls. The complete 197-image manual catalog exits successfully; both
+620×590 comment snapshots were pixel-inspected. Human/Agent attribution,
+timestamp and reply context are readable; the unavailable state, fixed error,
+Retry refresh, destination and composer remain unclipped. Refresh is disabled
+only in these fixture initializers, not in the live sheet.
+
+Confidence/limits: this is desktop presentation and local-read recovery, not
+new reply creation, cross-provider author merging, sync certification,
+physical-device acceptance, a quiet-host performance result or completion of
+Mission 608's remaining parity/migration requirements.
+
 ### Private Notes failure hygiene (Missions 608 and 609)
 
 Trigger: product-release acceleration requested Notes/Comments polish without
