@@ -11663,6 +11663,11 @@ unit_kind = "task"
     id = "t-0099cf03"
     title = "Capture an actual recurring failed gate with the content-free stages before attributing its cause or changing timing behavior"
 
+  [[mission.task]]
+    id = "t-dcec519f"
+    title = "Join socket trust-model test handlers and flush evidence before temporary state cleanup"
+    done = true
+
   [[mission.comment]]
     text = "Corrected native fixture contracts, 38 focused tests and both mandatory full native gates pass; final integrated Go/e2e also passes (CapBroker10.781s, e2e45.976s). No broker deadlines, authorization or Log source changed. Earlier failures and their unknown causes are retained; next task is bounded content-free failed-stage instrumentation, not a guessed production fix."
     at = "2026-10-04T00:25:04Z"
@@ -11678,6 +11683,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final verified source0831ac1c: mandatory native commit gate passed including snapshot contract; full Go/e2e passed (e2e43.029s), focused broker race2.375s, eleven focused Log tests0.628s, vet/Linux compile/freshness/diff passed. No historical cause inferred. Installed CLI SHA unchanged; no experimental roots/processes/scorers touched. Task4 preserves actual-failure capture before production timing changes."
     at = "2026-10-04T00:51:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 source-push gate reproduced the previously recorded TestSocketDecisionTrustModel cleanup flake (directory-not-empty). Unchanged test failed2/50 race-detector repetitions. Mechanism: rejecting a forged socket approval intentionally leaves the real hook pending; deferred cancel/close returns without joining detached handlers, which still audit/remove registry state while testing deletes HOME. Test-only change uses the real Unix listener/permGate.handle, joins accepted handlers after listener shutdown, then flushes the async approval journal before test cleanup restores HOME/removes TempDir. Same50 race-detector repetitions pass; nonce denial assertion and production approval/runtime code unchanged, no timeout raised. Full Go/e2e gates remain required at private push. Experiment sources, controller, installed CLI/app and provider usage untouched."
+    at = "2026-10-04T18:25:47Z"
 
 [[mission]]
   id = "m-5f610447"

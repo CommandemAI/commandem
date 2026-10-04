@@ -8,6 +8,7 @@ import (
 	"net"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -476,10 +477,38 @@ func TestSocketDecisionTrustModel(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newPermGate: %v", err)
 	}
-	defer g.close()
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go g.serve(ctx)
+	// This test leaves the real hook pending after rejecting the forged
+	// decision. Cancellation therefore writes its audit/registry cleanup.
+	// Join both socket handlers before HOME is restored or TempDir removed;
+	// closing the listener alone does not join serve()'s detached handlers.
+	serverDone := make(chan struct{})
+	t.Cleanup(func() {
+		cancel()
+		g.close()
+		select {
+		case <-serverDone:
+		case <-time.After(5 * time.Second):
+			t.Error("socket handlers did not finish before test state cleanup")
+		}
+		interactionevents.FlushApprovalJournal()
+	})
+	go func() {
+		var handlers sync.WaitGroup
+		defer close(serverDone)
+		defer handlers.Wait()
+		for {
+			conn, err := g.ln.Accept()
+			if err != nil {
+				return
+			}
+			handlers.Add(1)
+			go func() {
+				defer handlers.Done()
+				g.handle(ctx, conn)
+			}()
+		}
+	}()
 
 	hook := dialHook(t, g,
 		`{"tool_name":"Bash","tool_input":{"command":"echo hi"},"tool_use_id":"d1"}`)
