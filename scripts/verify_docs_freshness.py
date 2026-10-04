@@ -29,6 +29,19 @@ CONTRACTS = tuple(dict.fromkeys((
     "internal/recipe/builtin/workspace-blank.md",
     "menubar/Sources/CommandemMenuBar/GuidedNewDialog.swift",
     "cmd/commandem/board.go",
+    "cmd/commandem/observe.go",
+    "cmd/commandem/replay.go",
+    "cmd/commandem/manifest.go",
+    "cmd/commandem/roadmap.go",
+    "cmd/commandem/roadmapsync.go",
+    "cmd/commandem/gate.go",
+    "cmd/commandem/sessions.go",
+    "cmd/commandem/context_inspect.go",
+    "cmd/commandem/chatsearch.go",
+    "cmd/commandem/agentq.go",
+    "cmd/commandem/workspace.go",
+    "cmd/commandem/workbench.go",
+    "cmd/commandem/prefs.go",
     "cmd/commandem/metrics.go",
     "internal/messagehistory/history.go",
     "cmd/commandem/autopilot.go",
@@ -52,7 +65,8 @@ ARTICLE_PAGES = ("journal-verification", "journal-experiments", "journal-continu
 REVIEW_FILES = ("scripts/site_styles.py", "scripts/build-gallery.py", "gallery/_headers", "functions/api/registry/[[path]].js", "gallery/docs.html", "gallery/journal.json", "gallery/content.css", "gallery/content.js",
                 "gallery/site.css", "gallery/site.js", "gallery/reference.js",
                 "gallery/reference-coverage.json", "gallery/reference-cli.json",
-                "scripts/reference_inventory.py", "scripts/verify_reference.py") + tuple(
+                "scripts/reference_inventory.py", "scripts/verify_reference.py",
+                "scripts/reference_quality.py") + tuple(
     "gallery/" + slug + ".html" for slug in CONTENT_PAGES + ARTICLE_PAGES
 ) + CONTRACTS
 MAX_AGE_DAYS = 30
