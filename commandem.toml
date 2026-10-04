@@ -11749,4 +11749,43 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner-approved product queue 1/4 staged as Codex plan-mode run 1791097258-cf3ebc526f37; verified exact task/spec, provider, project and queued state via queue --run JSON. Editable scope: docs/design-644-agent-messaging-history.md. Queueing starts no runner, model turn or experiment; ordinary implementation follows coordinated execution and local verification."
     at = "2026-10-04T07:01:22Z"
+
+[[mission]]
+  id = "m-95d85e06"
+  design = "docs/design-website-professional-launch.md"
+  title = "Professional website launch: guides, release hub, research and Commandem Journal"
+  status = "now"
+  note = "Owner approved the full October 4 website audit remediation and expanded launch site. Evidence: public Docs 404; blocked legacy registry and injected analytics; false clipboard success; accessibility/metadata failures; missing adoption and research publication paths. Build and verify locally; no public deployment, repository visibility change, research intervention or installed CLI replacement authorized."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+  estimate = "XL"
+
+  [[mission.task]]
+    id = "t-9473faae"
+    title = "Fix catalog routing, clipboard failure states, trust disclosure, contrast and accessible names with regression controls"
+
+  [[mission.task]]
+    id = "t-fab4f5ac"
+    title = "Build shared navigation and dedicated illustrated workflow guides, troubleshooting and provider capability matrix"
+
+  [[mission.task]]
+    id = "t-3691c333"
+    title = "Build honest release/download hub, release notes and support/contribution paths without fabricated artifacts or contacts"
+
+  [[mission.task]]
+    id = "t-4f58abc5"
+    title = "Build dated research evidence center with methods, separate outcome categories and explicit claim limits"
+
+  [[mission.task]]
+    id = "t-2fccbc73"
+    title = "Build Commandem Journal, Development/Research/Release categories, permanent articles, RSS and editorial plan"
+
+  [[mission.task]]
+    id = "t-d7ed0ef2"
+    title = "Verify links, search, copy, offline/mobile layouts, accessibility, content freshness and launch checklist; retain failed controls"
+
+  [[mission.task]]
+    id = "t-9b2a88cc"
+    title = "Owner-approved production deployment and live routing, registry, CSP, support and release-artifact verification"
+    state = "ask"
 # <<< commandem roadmap <<<
