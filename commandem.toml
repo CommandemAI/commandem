@@ -9350,28 +9350,39 @@ unit_kind = "task"
   estimate = "L"
 
   [[mission.task]]
+    id = "t-9be37d7c"
     title = "Store content-free project and provider provenance with unique link judgments"
     done = true
 
   [[mission.task]]
+    id = "t-491c40db"
     title = "Build a diverse uncertainty-aware labeling queue with coverage and class-balance progress"
     done = true
 
   [[mission.task]]
+    id = "t-7dba1103"
     title = "Collect the preregistered non-Cardem multi-project and cross-provider corpus"
 
   [[mission.task]]
+    id = "t-86c222f1"
     title = "Replace pair-hash validation with project-grouped evaluation and subgroup reporting"
     done = true
 
   [[mission.task]]
+    id = "t-bf7e9918"
     title = "Train and activate the interpretable scorer only if every promotion gate passes"
 
   [[mission.task]]
+    id = "t-8a657f5d"
     title = "Make a data-based go or no-go decision for a message-passing GNN"
 
   [[mission.task]]
+    id = "t-9a5a25ac"
     title = "Release the frozen scorer and context manifest for the untouched Cardem trial"
+
+  [[mission.task]]
+    id = "t-a980fce6"
+    title = "Prepare offline synthetic agent/model/project continuity fixtures with stale and privacy controls"
 
   [[mission.comment]]
     text = "Slice 1 (2026-09-26): link judgments now store graph-resolved project/provider provenance, a stable feature revision, and one canonical unordered session pair; append-only relabels collapse to the newest judgment. Training now refuses below 120 labels or without eight projects, three providers, 30 cross-provider judgments, balanced classes, and the non-Cardem boundary. Evaluation fits leave-one-project-out folds and records every fold plus related/unrelated and same/cross-provider metrics; promotion requires lower macro log loss, non-worse accuracy, 75% improved folds, and bounded cross-provider regression. Evidence: live status reports 0/120, 0/8, 0/3 and the causal block; the real Matrix inventory has 261 nodes across Claude 122, Codex 83, Gemini 56. Verification: go test ./... passed every package except the design-ID e2e guard, which exposed that approval frontmatter had replaced mission_id; restoring the stable mission_id made go test ./test/e2e pass. go vet ./... passed."
@@ -9388,6 +9399,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-28 collection throughput slice. Trigger: the live corpus remains 10/120 human labels, while the shipped sheet exposed only five rows and lost unfinished decisions when closed. Evidence: the backend already sampled deterministically and wrote batches atomically; a live cross-provider probe produced the same 20-candidate pack twice, with 20 unique unordered pairs and zero Cardem candidates, but the UI retained no review-unit identity or draft. Mechanism: sampling and persistence existed at opposite ends, but no bounded pack bound the displayed metadata/features/revision to resumable human choices. Change: added content-free candidate and pack hashes over exact displayed evidence, a 20-row review pack presented as four five-row pages, explicit title/provider/project/features/reasons, a local draft containing only pack id plus candidate hashes and Related/Unrelated/Skip choices, and an atomic review-pack submission that recomputes current evidence and refuses stale revisions, changed candidates, reversals, duplicates, or incomplete packs. Related and Unrelated remain the only training records; Skip remains non-training; the legacy five-row/raw-array path remains compatible. Effect: one operator can review 20 candidates across multiple opens and submit once without partial ledger writes or fabricated labels. Verification: full Go/e2e, vet/build, Linux build, focused race, Xcode 27.1 beta Swift 1790 tests with 32 skips and zero failures, and 178 snapshots; 20d Matrix training inspected clean. Confidence is high for bounded resumability, identity, and atomicity. Limits: the actual corpus is unchanged at 10/120 and Task 3 stays open; skipped pairs are not a dismissal ledger and may be sampled again; no learned model is active."
     at = "2026-09-28T04:43:22Z"
+
+  [[mission.comment]]
+    text = "Queued product slice 4/4: offline deterministic continuity fixtures only; editable companion docs/design-592-offline-continuity-fixtures.md. Approved original training design unchanged. No Cardem ingestion, hosted model calls, training or promotion; real corpus and blind transfer gates remain pending."
+    at = "2026-10-04T06:59:01Z"
 
 [[mission]]
   id = "m-cc030d2b"
@@ -9819,6 +9834,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Owner reported app unresponsive and manually relaunched during continued product work. Retained 2026-10-04T02:41:35Z field stall capture shows 1.4s main busy around Roadmap-to-Chat navigation and sidebar/context-menu tree construction under load18.95/16 cores; current host load19.43 and app5.1pct CPU. This supports a main-thread stall, not its full duration or a reproduced root cause. No production performance change or quiet-host soak claim; experiments and installed artifacts untouched."
     at = "2026-10-04T02:44:10Z"
+
+  [[mission.comment]]
+    text = "Queued product slice 2/4: read-only reliability reports for approval delays, mobile failure stages, voice outcomes and release responsiveness. Editable scope/acceptance in design-602 section Queued reporting slice. Unknown producer/timing/device evidence stays unknown; other chat/product/experiment lanes require coordination."
+    at = "2026-10-04T06:59:00Z"
 
 [[mission]]
   id = "m-3049b987"
@@ -11429,6 +11448,10 @@ unit_kind = "task"
     text = "Manual handbook source review after the additive Campaign CLI flag landed at 805fbdfb: existing guide commands/semantics are unchanged; updated only reviewed source metadata and the changed Cobra contract hash, retaining all 15 required contracts. Old freshness check correctly failed on CLI drift; updated check and all site/link/freshness fixtures pass. Nineteen real isolated CLI examples and two Chrome DevTools desktop/narrow captures pass, with actual pixels inspected. No auto-restamp, site deployment or install; human task-finding/screen-reader acceptance remains open."
     at = "2026-10-03T20:43:30Z"
 
+  [[mission.comment]]
+    text = "Queued product slice 3/4: finish scripted visual/accessibility/navigation handbook acceptance. Editable design-637 Queued acceptance slice preserves offline .html links and distinguishes scripted checks from outstanding human/screen-reader evidence. No deployment or capstone edits."
+    at = "2026-10-04T06:59:00Z"
+
 [[mission]]
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
@@ -11685,4 +11708,25 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Receipt fix landed cc175d7a with mandatory full native commit gate passed; focused26 native tests and Go/race/vet/native/Linux checks passed. Durable board ACK CM-RT-643 independently found from registered Commandem-codex-relaunch640, posted 01:33, confirms probe consumption and no overlap. This supersedes earlier no-ACK observations for the BOARD path only. Exact-address installed chat exchange remains unverified; CLI reader must be upgraded before app writer. No installed executable or experiment mutation. Normal full-Go private push gate follows."
     at = "2026-10-04T06:52:50Z"
+
+[[mission]]
+  id = "m-2b582e22"
+  design = "docs/design-644-agent-messaging-history.md"
+  title = "Unify agent messaging history, acknowledgements, and findings"
+  status = "next"
+  note = "Owner queued this first after same-provider self-echoes and delayed board ACK exposed fragmented coordination evidence. Combine existing board, announce receipts and governed-bus ledger into one provenance-aware inspection surface; delivery acceptance must remain distinct from peer consumption and findings."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-97f2256f"
+    title = "Build read-only source-aware message and receipt history projection"
+
+  [[mission.task]]
+    id = "t-ce77b5f6"
+    title = "Expose desktop filters, origin links and explicit acknowledgement/findings states"
+
+  [[mission.task]]
+    id = "t-d9366967"
+    title = "Verify self-echo, missing/invalid evidence, privacy, retention, accessibility and snapshots"
 # <<< commandem roadmap <<<

@@ -483,3 +483,22 @@ slice.
 - Model/provider leaderboards without controlled task outcomes.
 - Instrumentation changes inside Claude’s active chat lifecycle lane without
   coordination.
+
+## Queued reporting slice, 2026-10-04 (item 2 of 4)
+
+Owner request: queue reliability reports after unified messaging history.
+Inventory existing producer/reader coverage first, then expose a compact read-only
+report over the canonical journals: approval decision delays and sources, mobile
+pair/reachability/send failures, voice capture/command/playback outcomes, and
+release-attributed responsiveness. Separate absent producers, invalid rows,
+missing endpoints and unknown timings from measured zero. Publish denominators,
+observation windows and sample counts; never estimate success rates from only
+completed events. Do not claim acoustic accuracy or physical-device reliability
+from synthetic fixtures. Existing notification/chat lifecycle and active
+experiment owners must be consulted before new producer edits.
+
+Acceptance: deterministic report fixtures with incomplete lifecycles, duplicate
+rows, invalid rows, clock anomalies, unknown builds and Strict/Incognito controls;
+verify privacy, latency summaries and CLI/native agreement where both expose the
+same evidence. Required local tests and any changed native screenshots must pass.
+Physical-device findings remain explicitly pending when no device evidence exists.

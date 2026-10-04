@@ -234,3 +234,15 @@ contracts are a coverage floor that must expand with new procedures. Task 3's
 full guides and Task 5's full keyboard, screen-reader and human task-finding
 acceptance remain open. No deployment, blog, installed artifact refresh or
 experiment change is included.
+
+## Queued acceptance slice, 2026-10-04 (item 3 of 4)
+
+Owner request: finish handbook visual, accessibility and navigation verification
+following the reliability report. Preserve authored .html links and offline
+preview. Re-run existing site build/link/freshness contracts, inspect narrow and
+desktop screenshots, verify keyboard navigation, headings, accessible controls,
+search empty/error states and guide deep links. Fix only observed defects and
+record the exact page/viewport/interaction evidence. Scripted task-finding checks
+and agent inspection are useful evidence, but do not satisfy the remaining human
+or screen-reader study by renaming them. Keep publication, slides, capstone
+presentation edits and active product/experiment files outside this slice.
