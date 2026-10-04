@@ -103,26 +103,69 @@ enum MatrixBridgeFeedback {
   }
 }
 
+/// Display-only guidance. Bridge outcome values stay distinct from the
+/// related/unrelated judgments used by the relationship labeling queue.
+enum MatrixBridgeFeedbackPresentation {
+  struct Choice: Equatable, Identifiable {
+    let value: String
+    let title: String
+    let icon: String
+    let criterion: String
+    var id: String { value }
+  }
+
+  static let question = "Did the transferred context help?"
+  static let separation =
+    "Rate what the transferred context contributed to this turn, not whether the sessions are related."
+  static let choices = [
+    Choice(
+      value: "useful", title: "Useful", icon: "hand.thumbsup",
+      criterion: "Relevant context helped continue the task or avoided repeating prior work."),
+    Choice(
+      value: "distracting", title: "Distracting", icon: "hand.thumbsdown",
+      criterion: "Irrelevant context distracted from the task or led the response off course."),
+    Choice(
+      value: "stale", title: "Stale", icon: "clock.arrow.circlepath",
+      criterion: "Context was outdated or contradicted newer decisions, even if the topic was related."),
+  ]
+}
+
 /// Low-noise post-delivery prompt. Dismissal is deliberately separate from the
 /// three outcome buttons and never writes a negative event.
-struct MatrixBridgeFeedbackBar: View {
+struct MatrixBridgeFeedbackBar: View, Equatable {
   let prompt: MatrixBridgeFeedback.Prompt
   let onRate: (String) -> Void
   let onDismiss: () -> Void
+  private let guideInitiallyExpanded: Bool
+  @State private var showsGuide: Bool
+
+  init(
+    prompt: MatrixBridgeFeedback.Prompt,
+    onRate: @escaping (String) -> Void,
+    onDismiss: @escaping () -> Void,
+    guideInitiallyExpanded: Bool = false
+  ) {
+    self.prompt = prompt
+    self.onRate = onRate
+    self.onDismiss = onDismiss
+    self.guideInitiallyExpanded = guideInitiallyExpanded
+    _showsGuide = State(initialValue: guideInitiallyExpanded)
+  }
+
+  static func == (lhs: Self, rhs: Self) -> Bool {
+    lhs.prompt == rhs.prompt && lhs.guideInitiallyExpanded == rhs.guideInitiallyExpanded
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 3) {
+    VStack(alignment: .leading, spacing: Space.sm) {
       HStack(spacing: 8) {
         Image(systemName: "point.3.connected.trianglepath.dotted")
           .font(.caption2)
           .foregroundStyle(.secondary)
-        Text("Rate the Matrix context:")
+        Text(MatrixBridgeFeedbackPresentation.question)
           .font(.caption)
-          .foregroundStyle(.secondary)
-        ratingButton("Useful", icon: "hand.thumbsup", value: "useful")
-        ratingButton("Distracting", icon: "hand.thumbsdown", value: "distracting")
-        ratingButton("Stale", icon: "clock.arrow.circlepath", value: "stale")
-        if prompt.submitting { ProgressView().controlSize(.mini) }
+          .fixedSize(horizontal: false, vertical: true)
+        Spacer(minLength: 0)
         Button(action: onDismiss) {
           Image(systemName: "xmark")
             .font(.caption2)
@@ -131,7 +174,39 @@ struct MatrixBridgeFeedbackBar: View {
         .buttonStyle(.borderless)
         .disabled(prompt.submitting)
         .help("Dismiss without rating")
-        Spacer(minLength: 0)
+        .accessibilityLabel("Dismiss without rating")
+      }
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: Space.md) {
+          ratingChoices
+          Spacer(minLength: 0)
+          guideButton
+        }
+        VStack(alignment: .leading, spacing: Space.sm) {
+          HStack(spacing: Space.md) { ratingChoices }
+          guideButton
+        }
+      }
+      if prompt.submitting {
+        HStack(spacing: Space.sm) {
+          ProgressView().controlSize(.mini)
+          Text("Saving rating...").font(.caption2).foregroundStyle(.secondary)
+        }
+      }
+      if showsGuide {
+        VStack(alignment: .leading, spacing: Space.sm) {
+          Text(MatrixBridgeFeedbackPresentation.separation)
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+          ForEach(MatrixBridgeFeedbackPresentation.choices) { choice in
+            Text("\(choice.title): \(choice.criterion)")
+              .font(.caption2)
+          }
+          Text("Dismiss if you cannot judge yet. Dismissal saves no rating.")
+            .font(.caption2)
+            .foregroundStyle(.secondary)
+        }
+        .fixedSize(horizontal: false, vertical: true)
       }
       if let error = prompt.error {
         Label(error, systemImage: "exclamationmark.triangle")
@@ -141,19 +216,36 @@ struct MatrixBridgeFeedbackBar: View {
       }
     }
     .padding(.horizontal, Space.md)
-    .padding(.bottom, 3)
+    .padding(.vertical, Space.sm)
+    .fixedSize(horizontal: false, vertical: true)
     .accessibilityElement(children: .contain)
     .accessibilityLabel("Rate delivered Matrix context")
   }
 
-  private func ratingButton(_ label: String, icon: String, value: String) -> some View {
+  @ViewBuilder
+  private var ratingChoices: some View {
+    ForEach(MatrixBridgeFeedbackPresentation.choices) { choice in
+      Button {
+        onRate(choice.value)
+      } label: {
+        Label(choice.title, systemImage: choice.icon).font(.caption)
+      }
+      .buttonStyle(.borderless)
+      .disabled(prompt.submitting)
+      .help(choice.criterion)
+      .accessibilityLabel("Rate transferred context as \(choice.title.lowercased())")
+      .accessibilityHint(choice.criterion)
+    }
+  }
+
+  private var guideButton: some View {
     Button {
-      onRate(value)
+      showsGuide.toggle()
     } label: {
-      Label(label, systemImage: icon).font(.caption)
+      Label(showsGuide ? "Hide guide" : "Rating guide", systemImage: "questionmark.circle")
+        .font(.caption2)
     }
     .buttonStyle(.borderless)
-    .disabled(prompt.submitting)
-    .help("Rate the delivered context as \(label.lowercased())")
+    .help("Explain usefulness ratings and how they differ from relationship labels")
   }
 }

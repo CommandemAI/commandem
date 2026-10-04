@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 
 @testable import CommandemMenuBar
@@ -45,6 +47,65 @@ final class MatrixBridgeFeedbackTests: XCTestCase {
     XCTAssertFalse(arguments.joined(separator: " ").contains("transcript"))
     XCTAssertNil(MatrixBridgeFeedback.arguments(prompt: prompt, rating: "unrelated"))
     XCTAssertEqual(MatrixBridgeFeedback.ratings, ["useful", "distracting", "stale"])
+  }
+
+  func testVisibleGuideUsesOutcomeVocabularyNotRelationshipLabels() {
+    let choices = MatrixBridgeFeedbackPresentation.choices
+    XCTAssertEqual(choices.map(\.value), MatrixBridgeFeedback.ratings)
+    XCTAssertEqual(Set(choices.map(\.id)).count, choices.count)
+    XCTAssertEqual(choices.map(\.title), ["Useful", "Distracting", "Stale"])
+    XCTAssertEqual(
+      MatrixBridgeFeedbackPresentation.question, "Did the transferred context help?")
+    XCTAssertTrue(MatrixBridgeFeedbackPresentation.separation.contains("not whether the sessions are related"))
+    XCTAssertTrue(choices[0].criterion.contains("avoided repeating prior work"))
+    XCTAssertTrue(choices[1].criterion.contains("off course"))
+    XCTAssertTrue(choices[2].criterion.contains("newer decisions"))
+    for choice in choices {
+      XCTAssertFalse(choice.criterion.isEmpty)
+      XCTAssertFalse(["related", "unrelated"].contains(choice.value))
+      XCTAssertLessThan(choice.criterion.count, 130)
+    }
+  }
+
+  func testFeedbackBarValueBoundaryExcludesFreshActionClosures() throws {
+    let prompt = try XCTUnwrap(
+      MatrixBridgeFeedback.prompt(
+        deliveryJSON: receipt, expectedTransitionID: "transition:exact", commandemPath: nil))
+    XCTAssertEqual(
+      MatrixBridgeFeedbackBar(prompt: prompt, onRate: { _ in }, onDismiss: {}),
+      MatrixBridgeFeedbackBar(prompt: prompt, onRate: { _ in _ = 1 }, onDismiss: { _ = 2 }))
+    var saving = prompt
+    saving.submitting = true
+    XCTAssertNotEqual(
+      MatrixBridgeFeedbackBar(prompt: prompt, onRate: { _ in }, onDismiss: {}),
+      MatrixBridgeFeedbackBar(prompt: saving, onRate: { _ in }, onDismiss: {}))
+    var failed = prompt
+    failed.error = "Could not save this rating. Try again."
+    XCTAssertNotEqual(
+      MatrixBridgeFeedbackBar(prompt: prompt, onRate: { _ in }, onDismiss: {}),
+      MatrixBridgeFeedbackBar(prompt: failed, onRate: { _ in }, onDismiss: {}))
+    XCTAssertNotEqual(
+      MatrixBridgeFeedbackBar(prompt: prompt, onRate: { _ in }, onDismiss: {}),
+      MatrixBridgeFeedbackBar(
+        prompt: prompt, onRate: { _ in }, onDismiss: {}, guideInitiallyExpanded: true))
+  }
+
+  func testGuideAndNarrowFeedbackStayContentHeightRatherThanTakingTranscriptSpace() throws {
+    let prompt = try XCTUnwrap(
+      MatrixBridgeFeedback.prompt(
+        deliveryJSON: receipt, expectedTransitionID: "transition:exact", commandemPath: nil))
+    for width: CGFloat in [320, 600] {
+      for expanded in [false, true] {
+        let bar = MatrixBridgeFeedbackBar(
+          prompt: prompt, onRate: { _ in }, onDismiss: {}, guideInitiallyExpanded: expanded)
+        let host = NSHostingController(rootView: bar)
+        let tall = host.sizeThatFits(in: CGSize(width: width, height: 1000)).height
+        let short = host.sizeThatFits(in: CGSize(width: width, height: 60)).height
+        XCTAssertEqual(tall, short, accuracy: 1, "Feedback must not grow with offered height")
+        XCTAssertLessThan(tall, expanded ? 360 : 120)
+        XCTAssertGreaterThan(tall, 30)
+      }
+    }
   }
 
   func testSuccessMustConfirmExactTransitionAndOutcome() throws {
