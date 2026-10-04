@@ -112,7 +112,7 @@ enum AnnounceWatch {
         }
         if !from.isEmpty {
             let provider = from.components(separatedBy: "@")[0].lowercased()
-            if ChatAgentPrefs.all.contains(provider) {
+            if ChatAgentPrefs.all.contains(where: { $0.lowercased() == provider }) {
                 let project = rec.from_project?.isEmpty == false ? rec.from_project! : rec.project
                 // Exact instance addresses cannot survive a vanished lane or
                 // relaunch. Never turn an absent exact target into another pane.
