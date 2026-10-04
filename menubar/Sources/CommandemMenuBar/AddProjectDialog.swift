@@ -39,7 +39,7 @@ struct AddProjectView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Add a project").font(.title2).bold()
-            Text("Pick a code directory, edit the scaffolded commandem.toml in place, then Register. No drop-to-editor required.")
+            Text("Pick a project or documents folder, edit commandem.toml in place, then Register. No drop-to-editor required.")
                 .font(.callout).foregroundStyle(.secondary)
 
             HStack {
@@ -85,7 +85,7 @@ struct AddProjectView: View {
                     }
                     .buttonStyle(.link)
                     .disabled(working)
-                    .help("Scaffold a new project from a template, then register it.")
+                    .help("Create a documents workspace, blank project, website, or app from a template.")
                 }
                 Spacer()
                 Button("Cancel") { dismiss() }
@@ -113,7 +113,7 @@ struct AddProjectView: View {
     }
 
     private func chooseDir() {
-        chooseDirectory(message: "Choose the project's code directory") { path in
+        chooseDirectory(message: "Choose the project or documents folder") { path in
             dir = path
         }
     }

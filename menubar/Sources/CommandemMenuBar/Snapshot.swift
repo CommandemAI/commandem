@@ -2182,6 +2182,12 @@ enum Snapshot {
         trace("29-guided-new")
         shot("29-guided-new", into: dir, size: CGSize(width: 720, height: 640)) {
             GuidedNewView(model: m, fixtureBlueprints: [
+                GuidedBlueprint(name: "workspace-documents",
+                                description: "Starter: a writing workspace for documents, notes, and reference material. No coding setup or queued build."),
+                GuidedBlueprint(name: "workspace-simple",
+                                description: "Starter: a small general-purpose workspace for notes and files. No coding setup or queued build."),
+                GuidedBlueprint(name: "workspace-blank",
+                                description: "Starter: an empty workspace with only Commandem registration and local Git metadata."),
                 GuidedBlueprint(name: "site-landing",
                                 description: "Starter: a fast, single-purpose marketing/landing page (static-first)."),
                 GuidedBlueprint(name: "site-blog",
@@ -2199,6 +2205,50 @@ enum Snapshot {
                 GuidedBlueprint(name: "app-cli",
                                 description: "Starter: a command-line tool (fast, scriptable, predictable)."),
             ])
+        }
+        let workspaceFixtures = GuidedBlueprint.workspaceNames.map {
+            GuidedBlueprint(name: $0, description: GuidedBlueprint.setupSummary(for: $0))
+        }
+        for (suffix, blueprint, step, finished) in [
+            ("documents-describe", "workspace-documents", GuidedNewView.Step.describe, false),
+            ("simple-describe", "workspace-simple", .describe, false),
+            ("blank-describe", "workspace-blank", .describe, false),
+            ("documents-review", "workspace-documents", .review, false),
+            ("blank-review", "workspace-blank", .review, false),
+            ("workspace-created", "workspace-simple", .review, true),
+        ] {
+            let snapshotName = "29-guided-" + suffix
+            trace(snapshotName)
+            shot(snapshotName, into: dir, size: CGSize(width: 640, height: 560)) {
+                GuidedNewView(model: m, fixtureBlueprints: workspaceFixtures,
+                              fixtureStep: step, fixtureSelection: blueprint,
+                              fixtureName: "project-notes", fixtureFinished: finished)
+            }
+        }
+        trace("29-guided-unavailable")
+        shot("29-guided-unavailable", into: dir, size: CGSize(width: 640, height: 560)) {
+            GuidedNewView(model: m, fixtureBlueprints: [],
+                          fixtureError: "No starter blueprints found. Update Commandem and try again.")
+        }
+        trace("29-guided-workspace-refreshing")
+        shot("29-guided-workspace-refreshing", into: dir, size: CGSize(width: 640, height: 560)) {
+            GuidedNewView(model: m, fixtureBlueprints: workspaceFixtures,
+                          fixtureStep: .review, fixtureSelection: "workspace-blank",
+                          fixtureName: "project-notes", fixtureFinished: true,
+                          fixtureRegistrationReady: false)
+        }
+        trace("29-guided-registration-error")
+        shot("29-guided-registration-error", into: dir, size: CGSize(width: 640, height: 560)) {
+            GuidedNewView(model: m, fixtureBlueprints: workspaceFixtures,
+                          fixtureStep: .review, fixtureSelection: "workspace-blank",
+                          fixtureName: "project-notes", fixtureProgress: [
+                            GuidedStepItem(label: "Create the project folder", state: .fail("Could not register the workspace.\nCreated files are kept at /Users/dev/Workspaces/project-notes.\nTo recover: commandem add '/Users/dev/Workspaces/project-notes'")),
+                          ])
+        }
+        trace("29-guided-load-error")
+        shot("29-guided-load-error", into: dir, size: CGSize(width: 640, height: 560)) {
+            GuidedNewView(model: m, fixtureBlueprints: [],
+                          fixtureError: "Could not load starters. recipe ls exited 1.")
         }
 
         // Chat steering + sidecar (missions 29/30): a user bubble delivered
