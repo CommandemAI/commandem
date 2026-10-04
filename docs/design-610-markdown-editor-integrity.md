@@ -88,3 +88,47 @@ remains open for the other adapters and live/editor certification.
 No model generation, Docker activity, shared CLI/app installation,
 user-folder migration or publication is involved. The installed CLI hash
 remains `5d011b6ffebde7ef4096bbca41570b3872ded3fd6273d16ed596ac2ea2732d12`.
+
+## Duplicate JSON member integrity continuation
+
+Trigger: continue Task 2's owned-file loss prevention. Inspection shows that
+`DisallowUnknownFields` still permits duplicate object member names: Go keeps
+the later value and typed reserialization erases the earlier value. This can
+hide ambiguous editor metadata even though every key is recognized.
+
+Acceptance before regression runs: duplicate object member names, including
+escaped spellings of the same key and nested objects, refuse both shared pull
+and reviewed push without changing artifact/index bytes or advancing the pull
+cursor. Duplicate index members likewise refuse mutation without rewriting its
+bytes. Errors must not reveal member names or either value. Distinct members in
+different objects and repeated array values remain supported. Restoring the
+original unambiguous metadata must recover normally. This adds no support for
+arbitrary editor YAML and does not certify a live Obsidian application.
+
+Evidence: the initial Comment-title fixture was invalid under the existing
+Comment contract, so it did not establish the intended top-level mechanism.
+The corrected source-revision fixtures reproduced silent acceptance for
+top-level, nested and escaped duplicate keys through both actual shared pull
+and reviewed push. The push erased the duplicate metadata; the nested pull
+changed index and operations bytes. A duplicated index schema member was also
+silently erased. The original distinct-object/repeated-array control passed.
+
+The decoder now checks object-local decoded member names before strict typed
+decoding. The same key in a different object stays valid; escaped duplicate
+spellings refuse. Existing callers retain content-free diagnostics. Focused
+regressions pass, including unchanged file/index/operations after refused pull,
+unchanged file/index after refused push and restoration recovery. The full
+collaboration race suite passed (25.304 seconds). Six actual isolated CLI
+metadata cases passed (6.294 seconds), with duplicate modes retaining their
+reviewed failed outbox operation and exact file/index bytes. Final full Go tests
+passed, including actual e2e (46.377 seconds), as did full vet, native build,
+Linux/amd64 cross-build and diff checks. Mandatory commit hooks remain enforced
+before landing. A previous full-test/build launch lost its output handles; its
+result was not inferred. The final run above was repeated at low priority with
+captured output. Linux compilation is not a Linux runtime certificate.
+
+This protects exact duplicate object member names, not every semantically
+ambiguous JSON spelling: case variants of recognized struct fields retain
+Go's established case-insensitive matching. No live editor, generic Git sync,
+arbitrary Properties/YAML support or installation is claimed. Task 2 stays
+partial and Mission 610 stays open.

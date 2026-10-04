@@ -10445,6 +10445,14 @@ unit_kind = "task"
     text = "2026-10-03 accelerated batch verification: read-only Git prerequisite landed 64d8c0b6, required stable design header corrected b3fc488d. Final uncached Go/e2e gate passes 131 tested packages (e2e 40.376s), focused 20 inspector tests/subcases and full collabsync race, vet and native/Linux builds pass. Independent adversarial review approved after real false-green controls. Initial integration failures are retained: missing design front matter was fixed; existing socket TempDir cleanup passed 5/5 isolated but is not fixed by this batch. Authentication unknown, synchronization unsupported: generic Git adapter task remains partial. No remote writes, installation, study activity or publication."
     at = "2026-10-03T20:53:32Z"
 
+  [[mission.comment]]
+    text = "Task 2 duplicate-metadata integrity continuation. Trigger/evidence: strict unknown-field decoding still silently accepted duplicate JSON members; RED shared-runtime tests proved top-level, nested and escaped key duplicates passed pull/reviewed push, rewrote artifacts and changed nested pull index/cursor state; duplicate index schema member was erased. Mechanism/change: check object-local decoded member names before typed decoding, refusing ambiguity with existing content-free diagnostics. GREEN focused controls preserve artifact/index/operations bytes, refuse reviewed delivery and recover after restoration; repeated values in separate objects/arrays remain supported. Full collabsync race passed 25.304s and six actual CLI integrity cases passed 6.294s. Full final Go/e2e, vet, native/Linux builds and commit gate remain in progress. Exact duplicate members only; case variants retain established Go matching. Task 2 remains partial; no live Obsidian/Properties, Git sync, install, provider calls or study changes."
+    at = "2026-10-04T02:54:39Z"
+
+  [[mission.comment]]
+    text = "Final duplicate-metadata slice gates passed: full Go including actual e2e46.377s, full vet, native and Linux/amd64 cross-build, focused core regressions, six CLI integrity cases and full collabsync race25.304s. A prior full-test/build launch lost output handles, so no result was inferred; final gate was repeated at nice10 with captured output. Mandatory commit hooks remain enforced before landing; installation suppressed. Evidence docs/design-610-markdown-editor-integrity.md. Mission610 now and Task2 partial; live editor/provider certification remains open."
+    at = "2026-10-04T02:56:29Z"
+
 [[mission]]
   id = "m-1c5df524"
   design = "docs/design-608-notes-comments-adapter-platform.md"
