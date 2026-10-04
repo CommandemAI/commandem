@@ -10697,10 +10697,15 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-26e9b7f2"
     title = "Add a searchable read-only desktop adapter browser with declared resource/network filters, selected capability/support/reason inspection, explicit unknowns and render bounds; preserve shared recovery and privacy controls."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 Task 9 verified and landed in 25c27c0b: replaced sequential adapter cards with a searchable read-only native-document catalog and exact declared resource/network filters, status/support/reasons and explicit unknowns. Existing privacy, Sync Activity and reviewed recovery preserved. Evidence: final focused 30 Swift tests passed; mandatory full Swift/native snapshot gate and secret/roadmap/workbench guards passed; manual 198-PNG catalog and corrected hook captures inspected by implementer and integration owner. Actual one-provider pixels exposed 108pt wasted space; tested 72-180pt inventory clamp restored capability detail space. Early helper-shadow/input-race compile failures were corrected before stable green gates. Install suppression preserved experiment CLI/helpers. Task 9 only is complete; Tasks 1-8 live/setup/device certification remain open, Mission stays now. Design: docs/design-615-adapter-browser.md."
+    at = "2026-10-04T04:52:05Z"
 
 [[mission]]
   id = "m-fdfba2a1"

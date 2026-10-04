@@ -42,7 +42,7 @@ opening external applications or invoking the CLI.
 
 Focused tests cover provider/capability/limit search, fixture exclusion, filters
 against declared resources/network, missing selection, exact local links,
-unsupported and unknown evidence, Unicode bounds and truncation. Parent-owned
+unsupported and unknown evidence, Unicode bounds and truncation. Native
 snapshots cover the panel/browser and unmatched query before shipping.
 
 This is a bounded slice of Mission 615's operator catalog task, not completion
@@ -50,3 +50,26 @@ of the full provider setup or certification mission. Binding setup, live
 private-resource evidence, physical mobile parity, latency measurements and
 provider-wave certification remain separate acceptance work. No provider call,
 binding/outbox mutation, background retry, installer or research change is added.
+
+## Verified result (2026-10-04)
+
+Source landed as `25c27c0b`. The final focused gate passed 30 Swift tests with
+zero failures, including existing catalog/recovery regressions. The mandatory
+full Swift/native snapshot commit gate passed; no Go source changed. Secret,
+roadmap and workbench guards passed. The commit hook's install dry-run preserved
+the installed application, experiment CLI and helpers.
+
+The manual catalog rendered 198 PNGs successfully. Actual inspection of the
+panel, matching browser and unmatched-query fixtures found that a fixed 180-point
+inventory wasted 108 points for the current one-provider catalog. A tested
+72–180-point row-count clamp now leaves more room for capability evidence.
+Corrected captures from the mandatory hook were inspected by both implementer
+and integration owner: privacy/recovery controls, selection, operation reasons
+and empty state remained legible without clipping. This is geometry evidence,
+not a throughput or latency measurement.
+
+Two early compilation checks failed: a local formatting helper was shadowed by
+a closure parameter, then a source edit raced the next compile. The shadow was
+renamed and sources held stable before the successful focused and full gates.
+No live provider certification or private-resource round trip was attempted;
+the original eight setup/certification tasks remain open.
