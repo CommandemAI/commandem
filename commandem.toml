@@ -11614,6 +11614,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-94d6d36e"
     title = "Run full gates and land the source contract"
+    done = true
 
   [[mission.task]]
     id = "t-40d9c0b8"
@@ -11630,4 +11631,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final local gates passed: full native suite including snapshot contract and final shell argv control, full Go/e2e (71.778s), focused announce race, vet and native/Linux builds. A separate native CLI dry-run inherits exact sender plus source project and stages nothing. Normal commit/push gates follow. No independent CM-RT-643 acknowledgement yet; Task4 remains pending for installed app/CLI refresh and true two-way evidence."
     at = "2026-10-04T05:03:39Z"
+
+  [[mission.comment]]
+    text = "Landed exact live-lane addressing as 89740914 after the normal commit gate passed, including its independent full native test/snapshot run. Local suite: 1972 native tests, 32 intentional skips, zero failures; full Go/e2e71.778s, focused announce race, vet/native/Linux builds and real dry-run passed. Native receiver and Go sender regressions were RED before the fix. Task3 source gates/land complete. Task4 remains pending: installed CLI/app intentionally unchanged during the other lane research, and CM-RT-643 has a two-lane watcher acceptance receipt but no independent reply. No proof of model consumption or live round-trip claimed."
+    at = "2026-10-04T05:09:34Z"
 # <<< commandem roadmap <<<
