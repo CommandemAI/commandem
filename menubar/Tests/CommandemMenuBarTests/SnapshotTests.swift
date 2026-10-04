@@ -60,6 +60,8 @@ final class SnapshotTests: XCTestCase {
             "00n-planning-preview-blocked.png",
             "00d-thinking-updates.png",
             "00g-collaboration-adapters.png",
+            "00r-adapter-browser.png",
+            "00s-adapter-browser-no-match.png",
             "00h-matrix-bridge-feedback.png",
             "00p-matrix-feedback-narrow.png",
             "00q-matrix-feedback-guide.png",
