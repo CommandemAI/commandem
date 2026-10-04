@@ -22,8 +22,9 @@ import (
 type OmissionKind string
 
 const (
-	OmissionTaskIdentity  OmissionKind = "task_identity"
-	OmissionRemoteBinding OmissionKind = "remote_binding"
+	OmissionTaskIdentity    OmissionKind = "task_identity"
+	OmissionRemoteBinding   OmissionKind = "remote_binding"
+	OmissionMissionComments OmissionKind = "mission_comments"
 )
 
 // Omission keeps an incomplete source projection reviewable. It contains no
@@ -141,7 +142,13 @@ func ProjectMission(project string, mission registry.Mission, campaigns []regist
 			Reason: "legacy Issue identity is repository-scoped and remains owned by the reviewed Planning binding migration",
 		})
 	}
-	projection.Source.Revision, err = sourceRevision(projection.Source, projection.Omissions, mission.Tasks)
+	if len(mission.Comments) > 0 {
+		projection.Omissions = append(projection.Omissions, Omission{
+			Kind: OmissionMissionComments, Count: len(mission.Comments),
+			Reason: "Mission comments remain owned by the collaboration thread contract; they are not merged into the Planning description",
+		})
+	}
+	projection.Source.Revision, err = sourceRevision(projection.Source, projection.Omissions, mission.Tasks, mission.Comments)
 	if err != nil {
 		return MissionProjection{}, err
 	}
@@ -198,13 +205,17 @@ type revisionTask struct {
 	State string `json:"state"`
 }
 
-func sourceRevision(source planningsync.PlanningObject, omissions []Omission, tasks []registry.MissionTask) (string, error) {
+func sourceRevision(source planningsync.PlanningObject, omissions []Omission, tasks []registry.MissionTask, comments []registry.MissionComment) (string, error) {
 	source.Revision = ""
 	envelope := struct {
 		Source    planningsync.PlanningObject `json:"source"`
 		Omissions []revisionOmission          `json:"omissions"`
 		Tasks     []revisionTask              `json:"tasks"`
-	}{Source: source, Omissions: make([]revisionOmission, 0, len(omissions)), Tasks: make([]revisionTask, 0, len(tasks))}
+		// Omitted comments bind the source hash but are never serialized into
+		// the projection response. Omit an empty thread to retain revisions
+		// for sources reviewed before this additive omission was supported.
+		Comments []registry.MissionComment `json:"comments,omitempty"`
+	}{Source: source, Omissions: make([]revisionOmission, 0, len(omissions)), Tasks: make([]revisionTask, 0, len(tasks)), Comments: comments}
 	for _, omission := range omissions {
 		envelope.Omissions = append(envelope.Omissions, revisionOmission{Kind: omission.Kind, Count: omission.Count})
 	}

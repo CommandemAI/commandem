@@ -10818,6 +10818,10 @@ unit_kind = "task"
     text = "2026-10-03 accelerated batch verification: Campaign-source preview landed 805fbdfb; full uncached Go/e2e suite passes after integration (131 tested packages, e2e 40.376s), plus planning-domain/CLI race checks, vet, native and Linux builds. Handbook source review and 19 isolated guide commands plus 320/1280 browser checks pass; source remains 805fbdfb. Task 3 is partial: no live provider request, fresh permission certificate or apply-time source reread claimed; Tasks 3-6 remain open. Installed app/CLI deliberately unchanged."
     at = "2026-10-03T20:53:32Z"
 
+  [[mission.comment]]
+    text = "2026-10-03 Task 3 partial, Mission source-review staleness: RED tests proved omitted Mission comments had no disclosure and text/time/order/add/remove edits preserved source revision and common digest. Added content-free mission_comments count/reason, thread-bound source hashing and optional expected_source_revision on --preview-mission; matching replay is byte-stable and stale revisions refuse before common review. Collaboration still owns comments; no thread contents leak into description/JSON/text. Real isolated Mission/Campaign e2e pass (4.499s); existing corrupt operations bytes and authored roadmap remain untouched, and a positively validated provider tripwire records no preview calls. Full e2e passes (43.687s), focused source/CLI race and full vet/native Go build pass. First full Go run hit unchanged randomized TestHoneypotInputsNeverEnterTheRepo false positive: answer 2 matched != 2 through its = 2 substring check; isolated rerun and one cached full-suite retry pass. No verifier/research code, live GitHub writes, model inference or installed artifacts changed. Tasks 3-6 remain open for apply-time reread, real permissions, live private round trip and legacy-path retirement."
+    at = "2026-10-04T02:57:05Z"
+
 [[mission]]
   id = "m-afb52f79"
   design = "docs/design-616-planning-sync-connections.md"

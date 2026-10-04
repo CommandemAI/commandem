@@ -117,3 +117,53 @@ only HOME/PATH. That draft could not prove the marker worked. The final test
 embeds a fixture-private marker path, invokes the fake provider as a positive
 control, proves it records/refuses, clears that fixture marker, then verifies
 all preview calls leave it absent. No real provider or model is invoked.
+
+## Authored Mission comment review (local-only slice)
+
+Trigger: Mission review must disclose deferred authored state and detect source
+edits before reuse, as Campaign review already does. Evidence: RED tests showed
+Mission comments had no omission and text, timestamp, order, addition and removal
+all preserved the source revision and common preview digest. The source revision
+envelope bound projected fields and Tasks but excluded the authored thread.
+
+The Mission projector now returns a content-free `mission_comments` omission
+with its count and hashes the omitted thread text and timestamps in authored
+order. It emits neither thread contents nor timestamps in the response and
+does not merge them into the Planning description. Comment synchronization
+continues to belong to the collaboration capability. An empty thread adds no
+hash-envelope field, preserving revisions for previously reviewed sources
+without comments.
+
+`sync planning --preview-mission FILE --json` now accepts optional
+`expected_source_revision`, using the same rule as Campaign preview: it must
+equal the freshly projected source revision or the request fails before common
+preview. Existing callers can omit it. A matching revision produces the same
+common digest and byte-stable response; the hash is not a send approval or a
+provider capability check.
+
+Acceptance criteria:
+
+- Each of text, timestamp, order, addition and removal invalidates the source
+  revision and common digest without changing projected fields or writes.
+- Comment contents/timestamps stay out of JSON and text; the omission count and
+  collaboration ownership reason remain visible.
+- Matching revision replays unchanged. A stale or invalid revision fails, and
+  the real CLI leaves stdout empty on refusal.
+- Real isolated CLI previews leave authored manifest and pre-existing corrupt
+  operations bytes unchanged, never quarantine them and never call a provider.
+  The provider tripwire must record and refuse an explicit positive control.
+
+This is a source read/review seam only. No apply-time source reread, remote
+comment identity, attachment mapping, live private-repository round trip,
+worker activation or retirement of the legacy Issue/checklist path is claimed.
+Mission 617 Tasks 3-6 remain open.
+
+Validation: all acceptance criteria pass through focused domain/CLI tests and
+real isolated Mission/Campaign e2e (4.499s). Full e2e passes (43.687s), focused
+source/CLI race checks pass, and full vet/native Go build/diff checks pass.
+The first full Go run failed only the unchanged randomized
+`TestHoneypotInputsNeverEnterTheRepo`: generated answer `2` matched the planted
+source's `!= 2` through its `= 2` substring check. The isolated test and one
+cached full-suite retry pass; the first failure is retained here and no verifier
+or research code was changed. No provider, installed artifact or study mutation
+was performed by this slice.

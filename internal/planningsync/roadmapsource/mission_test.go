@@ -111,6 +111,75 @@ func TestProjectMissionRevisionBindsDeferredTaskContent(t *testing.T) {
 	}
 }
 
+func TestProjectMissionExposesContentFreeCommentOmission(t *testing.T) {
+	mission := registry.Mission{
+		Id: "m-1234abcd", Title: "Reviewed source", Status: "now", Note: "Description only",
+		Comments: []registry.MissionComment{{Text: "thread-only-content", At: "2026-10-03T21:00:00Z"}},
+	}
+	projection, err := ProjectMission("Commandem", mission, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(projection.Omissions) != 1 || projection.Omissions[0].Kind != "mission_comments" || projection.Omissions[0].Count != 1 || projection.Omissions[0].Reason == "" {
+		t.Fatalf("Mission comment omission missing: %+v", projection.Omissions)
+	}
+	raw, err := json.Marshal(projection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), mission.Comments[0].Text) || strings.Contains(string(raw), mission.Comments[0].At) || projection.Source.Fields[planningsync.FieldDescription] != mission.Note {
+		t.Fatal("Mission thread content escaped its collaboration boundary")
+	}
+}
+
+func TestProjectMissionRevisionBindsOmittedCommentEdits(t *testing.T) {
+	mission := registry.Mission{
+		Id: "m-1234abcd", Title: "Reviewed source", Status: "now",
+		Comments: []registry.MissionComment{
+			{Text: "First", At: "2026-10-03T21:00:00Z"},
+			{Text: "Second", At: "2026-10-03T21:01:00Z"},
+		},
+	}
+	first, err := ProjectMission("Commandem", mission, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	preview, err := planningsync.PreviewProjection(first.Source, completeBinding(), completeCapabilities(), planningsync.OperationUpdate)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*registry.Mission)
+	}{
+		{"text", func(m *registry.Mission) { m.Comments[0].Text += " amended" }},
+		{"timestamp", func(m *registry.Mission) { m.Comments[0].At = "2026-10-03T21:02:00Z" }},
+		{"order", func(m *registry.Mission) { m.Comments[0], m.Comments[1] = m.Comments[1], m.Comments[0] }},
+		{"addition", func(m *registry.Mission) { m.Comments = append(m.Comments, registry.MissionComment{Text: "Third"}) }},
+		{"removal", func(m *registry.Mission) { m.Comments = m.Comments[:1] }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			changed := mission
+			changed.Comments = append([]registry.MissionComment(nil), mission.Comments...)
+			tc.edit(&changed)
+			projection, err := ProjectMission("Commandem", changed, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			review, err := planningsync.PreviewProjection(projection.Source, completeBinding(), completeCapabilities(), planningsync.OperationUpdate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if projection.Source.Revision == first.Source.Revision || review.Digest == preview.Digest {
+				t.Fatal("omitted comment edit did not invalidate source revision and common review digest")
+			}
+			if !reflect.DeepEqual(projection.Source.Fields, first.Source.Fields) || !reflect.DeepEqual(review.Writes, preview.Writes) {
+				t.Fatal("comment edit changed Planning fields or writes")
+			}
+		})
+	}
+}
+
 func TestProjectMissionProjectsIdentifiedTasksAndOmitsOnlyLegacyIdentity(t *testing.T) {
 	mission := registry.Mission{
 		Id: "m-1234abcd", Title: "Stable", Status: "next",

@@ -13,12 +13,13 @@ import (
 // This read seam is not write permission, a send approval or a fresh remote
 // capability probe. Those remain at the shared review/runtime boundary.
 type missionPlanningPreviewRequest struct {
-	SchemaVersion int                       `json:"schema_version"`
-	LocalProject  string                    `json:"local_project"`
-	MissionID     string                    `json:"mission_id"`
-	Binding       planningsync.Binding      `json:"binding"`
-	Capabilities  planningsync.Capabilities `json:"capabilities"`
-	Operation     planningsync.Operation    `json:"operation"`
+	SchemaVersion          int                       `json:"schema_version"`
+	LocalProject           string                    `json:"local_project"`
+	MissionID              string                    `json:"mission_id"`
+	ExpectedSourceRevision string                    `json:"expected_source_revision,omitempty"`
+	Binding                planningsync.Binding      `json:"binding"`
+	Capabilities           planningsync.Capabilities `json:"capabilities"`
+	Operation              planningsync.Operation    `json:"operation"`
 }
 
 func previewRegisteredMission(request missionPlanningPreviewRequest) (roadmapsource.MissionProjection, planningsync.Preview, error) {
@@ -65,6 +66,9 @@ func previewRegisteredMission(request missionPlanningPreviewRequest) (roadmapsou
 	source, err = roadmapsource.ProjectMission(selected.Name, *mission, manifest.Campaigns)
 	if err != nil {
 		return source, preview, err
+	}
+	if request.ExpectedSourceRevision != "" && request.ExpectedSourceRevision != source.Source.Revision {
+		return source, preview, fmt.Errorf("authored Mission source changed or expected revision is invalid; reopen the preview before review")
 	}
 	preview, err = planningsync.PreviewProjection(source.Source, request.Binding, request.Capabilities, request.Operation)
 	return source, preview, err
