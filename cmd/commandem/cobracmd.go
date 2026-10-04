@@ -1337,6 +1337,8 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit the versioned interaction-evidence report.")
 				fs.String("family", "", "Limit coverage to approval, app, chat, mobile, notification, planning, suggestion, or voice.")
 				fs.Bool("verify-installed", false, "Check whether the exact installed app release has launch, ready, and first-usable field evidence without opening it.")
+				fs.Bool("reliability", false, "Report joined approval/mobile/voice/app outcomes, incomplete lifecycles and latency sample counts (read-only).")
+				fs.String("report-privacy", "standard", "With --reliability: standard or strict aggregate, or incognito (suppress reads).")
 				fs.String("export", "", "Atomically write a redacted diagnostic bundle to this path with mode 0600.")
 				fs.Int("max-events", interactionevents.DefaultExportMaxEvents, "With --export: maximum newest events to include (1-20000).")
 				fs.String("planning", "", "Derive read-only Plan/Week outcomes for one project from committed roadmap history.")
