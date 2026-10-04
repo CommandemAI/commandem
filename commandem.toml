@@ -12017,7 +12017,7 @@ unit_kind = "task"
   id = "m-2e9eae98"
   design = "docs/design-website-interactions.md"
   title = "Website interaction system: stable modern hover, focus and pressed states"
-  status = "now"
+  status = "done"
   note = "Trigger: owner rejects the live mouseover effects. Source evidence: unanimated button translation, instant full-border recoloring including Marketplace kind rails, broad legacy underlines, and accent card shadows. Replace inconsistent effects with stable neutral surfaces and bounded color transitions; prove actual pointer, keyboard, reduced-motion and disabled behavior before publication."
   issue = 0
 
@@ -12034,8 +12034,13 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d30802b5"
     title = "Publish versioned assets and verify live behavior without app or experiment changes"
+    done = true
 
   [[mission.comment]]
     text = "Implementation verified locally: 28 actual-pointer/theme/viewport cases plus movement/rail negative controls; stable presses, disabled/selected controls, single editorial focus and reduced motion pass with zero browser errors. Existing hierarchy25+4 controls including320px pass;39-page static,21 fixtures,7 freshness pass. Home/Docs/Journal/Marketplace automated accessibility/SEO/best-practices100 (performance100 except Marketplace99). Both policy blocks match. Wrapped inline union-rectangle miss was an instrument bug, corrected using first line box and retained in audit. Live publication pending; study CLI hash unchanged."
     at = "2026-10-04T18:29:52Z"
+
+  [[mission.comment]]
+    text = "Published5142cf79 from landed e5fbdee8 (original676bbee4 tree unchanged). All39 custom-domain HTML bodies and2 content-versioned CSS digests match build. Full28 live actual-pointer/theme/viewport cases pass with zero browser errors, preserved inline cues, protected Playground states, stable presses, visible focus and reduced motion. Live desktop/mobile pixels inspected. Landing changed commit identity; reissued metadata-bound deployment uploaded0 extra assets. Installed study CLI hash unchanged; no source push, app install, experiment/account edits. Local fixtures/negative controls and representative audit scope retained in docs/website-interactions-2026-10-04.md; human637/broader hosting647 remain open."
+    at = "2026-10-04T18:34:20Z"
 # <<< commandem roadmap <<<

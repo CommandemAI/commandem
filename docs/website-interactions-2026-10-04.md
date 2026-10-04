@@ -50,7 +50,18 @@ accessibility, SEO and best practices; measured performance is 100 except
 Marketplace at 99. These are local, empty-community-registry fixtures.
 Desktop/mobile hover screenshots in both palettes were inspected.
 
-Publication and live verification are recorded below after they complete.
+Published to the existing Cloudflare Pages site as deployment `5142cf79`,
+bound to landed source `e5fbdee824ad7900e2226775222f9c20dda7f0a9`.
+The landing rewrote the original `676bbee4` commit identity without changing
+the website tree. The first deployment (`6480c07d`) used the original identity;
+it was reissued with the landed identity, uploading zero additional assets.
+
+All 39 public HTML bodies and both content-versioned stylesheet digests match
+the reviewed build on `commandem.app`. The complete 28-case pointer/theme/
+viewport suite also passes live with zero browser errors, including focus,
+reduced motion, pressed actions and protected Playground states. Live desktop
+and narrow screenshots were inspected. The installed study CLI's SHA256
+remains unchanged. No private-origin push or app installation was performed.
 
 The first pointer checker aimed at the center of a wrapped inline link's union
 rectangle on narrow screens, missing its actual line boxes. That was an
