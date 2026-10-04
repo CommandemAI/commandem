@@ -133,3 +133,28 @@ additive exact-address announce help descriptions changed in the pinned CLI
 contract, with no handbook command change. The reviewed metadata and hash were
 deliberately updated after that inspection, and the browser/CLI gates rerun.
 Hosting analytics removal, final Lighthouse and public deployment remain open.
+
+## Expanded launch slice
+
+The site now has 28 explicit pages, six dedicated workflow guides, release/support
+paths, capabilities/troubleshooting, two dated research reports and four substantive
+Journal articles. RSS/sitemap are deterministic reviewed outputs; drafts and future
+dates are excluded. The editorial calendar lives in
+`docs/website-editorial-calendar.md`. The launch audit records exact scope, failed
+link controls and corrections in `docs/website-launch-audit-2026-10-04.md`.
+
+Final local evidence: 60 ordinary/offline/search browser captures and four authored
+light-palette captures; 19 isolated CLI cases plus verification-help flags; ten
+site/publication/JavaScript fixtures and seven freshness fixtures; full Go/e2e and
+vet. All 27 indexable pages now score 100 automated accessibility and SEO. Six
+full-category Lighthouse pages score 100 best practices and 99–100 performance;
+six representative light fixtures score 100 accessibility/SEO. Local empty registry
+fixtures do not prove live service health. Human acceptance and hosting removal
+remain separate. No source push, deployment, install, model run or study mutation.
+
+The first expanded audit caught regressions in two newly added inline links:
+Home accessibility 95 and Playground 96, both color-only link failures. Their
+selectors and measurements are preserved in the audit. Underlined inline text
+links fix the convicted mechanism; real focused reruns return 100. Screenshot
+review also exposed an oversized mobile TOC, now initially collapsed with an
+expandable native details control. No failing test was removed or weakened.

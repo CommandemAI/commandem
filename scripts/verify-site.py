@@ -10,6 +10,8 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
+from site_content import pages, CONTENT_PAGES, articles, feed, sitemap
+import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parent.parent
 DIST = ROOT / "dist"
@@ -18,6 +20,8 @@ REQUIRED = {
     "privacy.html", "security.html", "docs.html", "404.html", "_redirects", "_headers",
     "sitemap.xml", "robots.txt", "manifest.webmanifest",
 }
+REQUIRED.update(pages(ROOT))
+REQUIRED.update(("content.css", "content.js", "site.css", "site.js", "feed.xml"))
 
 
 class References(HTMLParser):
@@ -86,6 +90,33 @@ def main():
     # Both layouts are a contract: file:// preview and the published build.
     errors.extend(reference_errors(ROOT / "gallery"))
     errors.extend(reference_errors(DIST))
+    actual_pages = {p.name for p in DIST.glob("*.html")}
+    if actual_pages != set(pages(ROOT)):
+        errors.append("built HTML differs from explicit reviewed publication inputs")
+    for name in ("feed.xml", "sitemap.xml"):
+        expected = feed(ROOT) if name == "feed.xml" else sitemap(ROOT)
+        for folder in (ROOT / "gallery", DIST):
+            try:
+                text = (folder / name).read_text()
+                ET.fromstring(text)
+                if text != expected:
+                    errors.append(f"{folder.name}/{name}: differs from publication metadata")
+            except (OSError, ET.ParseError) as exc:
+                errors.append(f"invalid {folder.name}/{name}: {exc}")
+    journal = (ROOT / "gallery/journal.html").read_text()
+    for article in articles(ROOT):
+        if f'href="./{article["slug"]}.html"' not in journal:
+            errors.append("Journal index missing article: " + article["slug"])
+    for slug in CONTENT_PAGES + tuple(a["slug"] for a in articles(ROOT)):
+        path = DIST / (slug + ".html")
+        text = path.read_text() if path.is_file() else ""
+        for required in ('name="description"', 'rel="canonical"', 'name="commandem-content-reviewed"',
+                         'name="commandem-content-source"', 'href="#main"', 'id="main"',
+                         'href="./docs.html"', 'href="./releases.html"', 'href="./journal.html"'):
+            if required not in text:
+                errors.append(f"{slug}: missing content/navigation contract {required}")
+        if '<h2 id="' not in text or len(text) < 3000:
+            errors.append(slug + ": content is a placeholder rather than a structured page")
 
     homepage = (DIST / "index.html").read_text() if (DIST / "index.html").is_file() else ""
     required_copy = [
@@ -140,6 +171,8 @@ def main():
     for header in ("Content-Security-Policy", "Strict-Transport-Security", "Permissions-Policy"):
         if header not in headers:
             errors.append(f"deployment headers missing {header}")
+    if "immutable" in headers:
+        errors.append("unversioned site assets must not be cached immutable")
 
     if errors:
         print("site verification failed:", file=sys.stderr)

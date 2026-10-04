@@ -7,7 +7,7 @@
   X-Frame-Options: DENY
 
 /shots/*
-  Cache-Control: public, max-age=31536000, immutable
+  Cache-Control: public, max-age=3600, must-revalidate
 
 /*.html
   Cache-Control: public, max-age=0, must-revalidate

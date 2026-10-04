@@ -5,7 +5,7 @@ mission_id: m-5d574c56
 # Website handbook release check
 
 Run this before any approved website publication or product release. This is
-not publication authorization. Keep the deferred blog separate.
+not publication authorization. The Journal is now part of the local launch build.
 
 Mission 645 now includes an owner-approved local Commandem Journal build.
 Publishing it remains separately approved. Node is required for the site's
@@ -36,7 +36,7 @@ Never publish a catalog compiled with an obsolete external registry override.
 4. Run the real CLI/example and Chrome checks after building:
 
    ```sh
-   COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSiteDocs'
+   COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSite(Docs|Launch)'
    ```
 
    Inspect desktop and narrow screenshots, including result and error states.
@@ -47,10 +47,23 @@ Never publish a catalog compiled with an obsolete external registry override.
    Keep `.html` navigation; do not require hosting-specific suffix guessing.
    Check actual keyboard navigation, screen-reader output and human task finding
    separately. Scripted DOM focusability does not certify those outcomes.
+   Optional cached-Lighthouse audit (no dependency installation):
+
+   ```sh
+   node scripts/audit_site.cjs /tmp/commandem-site-audit
+   node scripts/audit_site.cjs /tmp/commandem-site-light-audit --light-only
+   ```
+
+   The local registry is an explicitly empty fixture, not a production health
+   check. The light-palette fixture suppresses authored dark media overrides;
+   it does not certify OS theme switching. RSS excludes drafts/future dates,
+   and sitemap/build outputs come from explicit reviewed inputs, never a glob
+   of arbitrary/private HTML. Inspect the new pages, not only the handbook.
 6. Compare the release label and examples against the artifact being released.
    `pre-release` and a reviewed source SHA are not an installed app version or
    a public download promise. Planned guides must remain explicitly planned.
-7. Record verification evidence on Mission 637. Request separate publication
+7. Record launch verification on Mission 645; keep Mission 637's human acceptance
+   open until observed. Request separate publication
    approval before deploying, publishing private source, or changing visibility.
 
 ## Why this gate exists

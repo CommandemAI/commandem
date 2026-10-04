@@ -11763,26 +11763,32 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9473faae"
     title = "Fix catalog routing, clipboard failure states, trust disclosure, contrast and accessible names with regression controls"
+    done = true
 
   [[mission.task]]
     id = "t-fab4f5ac"
     title = "Build shared navigation and dedicated illustrated workflow guides, troubleshooting and provider capability matrix"
+    done = true
 
   [[mission.task]]
     id = "t-3691c333"
     title = "Build honest release/download hub, release notes and support/contribution paths without fabricated artifacts or contacts"
+    done = true
 
   [[mission.task]]
     id = "t-4f58abc5"
     title = "Build dated research evidence center with methods, separate outcome categories and explicit claim limits"
+    done = true
 
   [[mission.task]]
     id = "t-2fccbc73"
     title = "Build Commandem Journal, Development/Research/Release categories, permanent articles, RSS and editorial plan"
+    done = true
 
   [[mission.task]]
     id = "t-d7ed0ef2"
     title = "Verify links, search, copy, offline/mobile layouts, accessibility, content freshness and launch checklist; retain failed controls"
+    done = true
 
   [[mission.task]]
     id = "t-9b2a88cc"
@@ -11792,4 +11798,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Reliability foundation verified locally: truthful clipboard failure, bounded same-origin registry with explicit degraded freshness, bundled-first rendering, remote-source disclosure, readable badges/card names and read-only proxy allowlist. External registry override correctly failed the first build; premature browser run failed on its missing output. Neutral-environment rebuild, 6 checker/control fixtures, 7 freshness fixtures, 22 Chrome captures, 19 real CLI cases and full Go/e2e passed; actual narrow pixels inspected. Manual CLI drift review updated handbook evidence without changing example semantics. Hosting removal, expanded pages and final acceptance still open; no install, deployment or study mutation."
     at = "2026-10-04T07:19:30Z"
+
+  [[mission.comment]]
+    text = "Local launch build implemented: 28 pages, six workflow guides, provider matrix and troubleshooting, honest release/support/contribution paths, two dated research reports and Commandem Journal with four substantive articles/RSS/editorial calendar. Verification: 10 site/JS/publication fixtures, 7 freshness fixtures, 64 real Chrome captures including 4 delivered light-palette fixtures, 19 isolated CLI workflows plus verification-help flags, full Go/e2e and vet. Mobile Lighthouse now scores 100 accessibility/SEO on all 27 indexable pages; six representative light audits also score 100. Retained first-pass link regressions (Home 95, Playground 96) and convicted underline correction in docs/website-launch-audit-2026-10-04.md. Task 7 remains owner-gated; no deploy, source push, install, model run or study mutation, and Mission 637 human acceptance stays open."
+    at = "2026-10-04T07:52:40Z"
 # <<< commandem roadmap <<<

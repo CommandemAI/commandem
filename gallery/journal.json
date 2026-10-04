@@ -1,0 +1,39 @@
+{
+  "schema": 1,
+  "edition": "pre-release",
+  "prepared": "2026-10-04",
+  "articles": [
+    {
+      "slug": "journal-verification",
+      "title": "A green check is only as strong as its gate",
+      "description": "How to read Commandem verification without mistaking a completed turn for a correct result.",
+      "category": "Development",
+      "date": "2026-10-04",
+      "draft": false
+    },
+    {
+      "slug": "journal-experiments",
+      "title": "Reporting an experiment without laundering its failures",
+      "description": "Why controls, delivery evidence, infrastructure categories and null results belong in the same report.",
+      "category": "Research",
+      "date": "2026-10-04",
+      "draft": false
+    },
+    {
+      "slug": "journal-continuity",
+      "title": "Continuity is an identity problem before it is a memory feature",
+      "description": "Separate history visibility, native resume and reviewed cross-provider context before calling a conversation resumable.",
+      "category": "Development",
+      "date": "2026-10-04",
+      "draft": false
+    },
+    {
+      "slug": "journal-architecture",
+      "title": "Local-first orchestration does not mean local-only AI",
+      "description": "Where Commandem keeps control and evidence, and where provider and community services remain separate trust boundaries.",
+      "category": "Development",
+      "date": "2026-10-04",
+      "draft": false
+    }
+  ]
+}

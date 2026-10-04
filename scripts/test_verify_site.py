@@ -5,6 +5,12 @@ from pathlib import Path
 import tempfile
 import subprocess
 import unittest
+import test_site_content
+
+
+def load_tests(loader, suite, pattern):
+    suite.addTests(loader.loadTestsFromModule(test_site_content))
+    return suite
 
 spec = importlib.util.spec_from_file_location("verify_site", Path(__file__).with_name("verify-site.py"))
 verify_site = importlib.util.module_from_spec(spec)
