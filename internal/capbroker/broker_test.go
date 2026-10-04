@@ -235,7 +235,7 @@ func sendBrokerDecision(t *testing.T, b *Broker, id, decision, nonce string) (bo
 		Error string `json:"error"`
 	}
 	if err := json.NewDecoder(c).Decode(&ack); err != nil {
-		t.Fatal(err)
+		t.Fatalf("decision acknowledgement: %v; content-free progress: %+v", err, b.RequestDiagnostics())
 	}
 	return ack.OK, ack.Error
 }
@@ -244,7 +244,7 @@ func TestPendingAllowNeedsCeremonyThenMintsExactSingleUseGrant(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
 	runID := testRunID(t, "run-allow")
-	b, err := New(runID, "Commandem", dir, nil, os.Getpid())
+	b, err := NewWithDiagnostics(runID, "Commandem", dir, nil, os.Getpid())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -298,7 +298,7 @@ func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			isolate(t)
 			runID := testRunID(t, "run-"+tc.name)
-			b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
+			b, err := NewWithDiagnostics(runID, "Commandem", t.TempDir(), nil, os.Getpid())
 			if err != nil {
 				t.Fatal(err)
 			}
