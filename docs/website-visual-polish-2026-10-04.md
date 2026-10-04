@@ -43,9 +43,31 @@ Only the two reviewed stylesheet digests changed; product contract dates and
 source identity were not blindly refreshed.
 
 Desktop Journal, mobile Journal, desktop Docs and the light Reference index
-were inspected as actual Chrome PNGs. Final browser and accessibility evidence
-is recorded below after completion. Automated checks do not close Mission
-637's human task-finding or screen-reader acceptance.
+were inspected as actual Chrome PNGs. The final narrow Docs capture was also
+inspected after measuring the link widths and tightening horizontal padding.
+
+The complete hierarchy suite passes 25 page/palette/viewport cases and four
+deliberate regressions. After the final mobile-spacing change, all 15 narrow
+cases and four regressions pass again, including the header-height assertion.
+The broader Docs, 39-page Launch and source/dist offline Reference checks pass.
+Search behavior, search failure, TOC expansion and local-file preview are
+included. Evidence is retained in a private temporary audit directory.
+
+All 38 indexable pages score 100 in automated accessibility and SEO checks.
+The primary pages also pass best-practices checks; Marketplace performance is
+99 and the other measured primary pages are 100 in the local empty-registry
+fixture. The audit overlapped the styling refinements; the final mobile rules
+were separately rerun as stated above. These are scoped automated results, not
+performance promises or human acceptance. Mission 637 remains open.
+
+## Publication boundary
+
+Only the existing authored static website is eligible for this visual update.
+Before publication, custom-domain HEAD responses for both stylesheets reported
+`public, max-age=14400, no-transform`. Existing browser caches may retain those
+mutable URLs for four hours; a fresh-profile live proof cannot establish warm
+cache acceptance. This finding is recorded on Mission 647 for asset versioning.
+No broad account-level cache rule changes are authorized by this visual pass.
 
 The work stays in the website workbench. No installed app/CLI, agent accounts,
 model, experiment root, scorer or container is changed. The study CLI remains

@@ -11942,6 +11942,10 @@ unit_kind = "task"
     id = "t-9ec444bb"
     title = "Verify warm-cache preview and approved production update with retained evidence"
 
+  [[mission.comment]]
+    text = "Visual polish deployment preflight measured both site.css and content.css on the custom domain at Cache-Control public,max-age=14400,no-transform. Mutable stylesheet URLs can therefore persist in existing browser caches for four hours even after a correct new deployment. Add stylesheet cache-versioning to the bounded asset-freshness investigation; no cache rule mechanism or existing browser stale-state is claimed proven. Fresh-profile publication proof is separate from warm-cache acceptance."
+    at = "2026-10-04T16:17:56Z"
+
 [[mission]]
   id = "m-028227a0"
   design = "docs/design-website-visual-polish.md"
@@ -11958,6 +11962,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-947257a4"
     title = "Verify real-browser negative controls, narrow/light/dark pixels and accessibility without losing inline cues"
+    done = true
 
   [[mission.task]]
     id = "t-4c34de9d"
@@ -11966,4 +11971,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Visual implementation and real-browser controls pass: no blanket structural underlines, preserved inline cues and visible focus, current page/location distinction, card hit targets, both palettes and final two-row 320-pixel navigation. Original style control failed RED. Static 39-page site, 17 fixture tests and 7 freshness fixtures pass; broad Docs/Launch/offline browser checks pass. Full-site Lighthouse audit remains in flight; publication not yet performed. Installed study CLI hash unchanged."
     at = "2026-10-04T16:13:35Z"
+
+  [[mission.comment]]
+    text = "Verification complete: 25 hierarchy/palette/viewport cases plus four deliberate browser regressions pass. Final mobile rule rerun:15 narrow cases+4 controls pass, two-row header preserved. Broad Docs/39-page Launch/source-dist offline Reference pass. All38 indexable pages score100 accessibility/SEO; measured primary best-practices100, Marketplace performance99 and other measured primary pages100 in local empty-registry fixture. Initial negatives retained in website-visual-polish-2026-10-04.md. Implementation013bd271 landed; final evidence/roadmap record and visual-only website publication remain. Human637 and cache647 are not closed."
+    at = "2026-10-04T16:19:26Z"
 # <<< commandem roadmap <<<
