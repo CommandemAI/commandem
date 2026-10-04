@@ -64,13 +64,47 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	to, _ := cmd.Flags().GetString("to")
 	from, _ := cmd.Flags().GetString("from")
 	optionsRaw, _ := cmd.Flags().GetString("options")
-	if from == "" {
+	inferredSender := from == ""
+	if inferredSender {
 		// A chat proxy sets COMMANDEM_CHAT_AGENT for its agent, and the
 		// agent's own shell commands inherit it -- so an agent running
 		// `commandem announce` is identified as the sender without a flag.
 		from = os.Getenv("COMMANDEM_CHAT_AGENT")
 	}
 	to, from = strings.ToLower(strings.TrimSpace(to)), strings.ToLower(strings.TrimSpace(from))
+	fromProject := ""
+	if inferredSender {
+		address := strings.ToLower(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")))
+		if address != "" {
+			if !announce.ValidLaneAddress(address) || !strings.HasPrefix(address, from+"@") {
+				fmt.Fprintln(os.Stderr, "commandem: inherited chat address does not match its provider; no note staged.")
+				return 2
+			}
+			from = address
+			fromProject = strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_PROJECT"))
+		}
+	}
+	for _, address := range []string{to, from} {
+		if strings.Contains(address, "@") && !announce.ValidLaneAddress(address) {
+			fmt.Fprintln(os.Stderr, "commandem: exact chat addresses must have the form provider@UUID; no note staged.")
+			return 2
+		}
+	}
+	if announce.ValidLaneAddress(from) && (to == "" || to == strings.SplitN(from, "@", 2)[0]) &&
+		!strings.EqualFold(strings.TrimSpace(os.Getenv("COMMANDEM_CHAT_ADDRESS")), from) {
+		// Exact sender exclusion needs the upgraded app that exported the
+		// address. An explicit address from an ordinary terminal is not proof
+		// that an older watcher can exclude this lane during a broadcast.
+		fmt.Fprintln(os.Stderr, "commandem: provider broadcasts from an exact lane require its inherited chat address; use an exact --to address instead.")
+		return 2
+	}
+	if announce.ValidLaneAddress(to) && draft {
+		// Older apps do not understand exact addresses and can route an unknown
+		// draft agent into the preferred pane. Never stage that fallback.
+		// Instance addresses also expire on relaunch; they are not persisted IDs.
+		fmt.Fprintln(os.Stderr, "commandem: exact chat addresses require a live destination; omit --draft and inspect announce --history.")
+		return 2
+	}
 	if to != "" && to == from {
 		fmt.Fprintf(os.Stderr, "commandem: --to %s is the sender itself; nothing would be delivered.\n", to)
 		return 2
@@ -114,7 +148,7 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 			return emitJSON(map[string]any{
 				"message": message, "projects": projectNames(projects),
 				"draft": draft, "dry_run": true,
-				"to": to, "from": from, "options": options,
+				"to": to, "from": from, "from_project": fromProject, "options": options,
 			})
 		}
 		fmt.Printf("Would stage an operator note for %d project(s):\n  %q\n", len(projects), message)
@@ -144,14 +178,15 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 	var ids []string
 	for _, p := range projects {
 		rec := announce.Record{
-			ID:        newAnnounceID(),
-			Project:   p.Name,
-			Message:   message,
-			Draft:     draft,
-			CreatedAt: time.Now().UTC(),
-			To:        to,
-			From:      from,
-			Options:   options,
+			ID:          newAnnounceID(),
+			Project:     p.Name,
+			Message:     message,
+			Draft:       draft,
+			CreatedAt:   time.Now().UTC(),
+			To:          to,
+			From:        from,
+			FromProject: fromProject,
+			Options:     options,
 		}
 		if err := announce.Write(rec); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: stage %s: %v\n", p.Name, err)
@@ -162,14 +197,15 @@ func cmdAnnounce(cmd *cobra.Command, args []string) int {
 
 	if jsonOut {
 		return emitJSON(map[string]any{
-			"message":  message,
-			"projects": projectNames(projects),
-			"draft":    draft,
-			"staged":   len(ids),
-			"ids":      ids,
-			"to":       to,
-			"from":     from,
-			"options":  options,
+			"message":      message,
+			"projects":     projectNames(projects),
+			"draft":        draft,
+			"staged":       len(ids),
+			"ids":          ids,
+			"to":           to,
+			"from":         from,
+			"from_project": fromProject,
+			"options":      options,
 		})
 	}
 	fmt.Printf("Staged an operator note for %d project(s).\n", len(ids))

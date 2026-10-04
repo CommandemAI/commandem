@@ -1,0 +1,39 @@
+---
+mission_id: m-a2f79e4a
+---
+# Mission 643: Exact live chat addressing
+
+## Trigger and evidence
+
+The owner authorized a real agent-to-agent coordination test between two Codex lanes on 2026-10-04. The installed CLI rejects `announce --from codex --to codex` as self-addressed (exit 2), even when a different Codex pane is live. A nickname workaround delivered probe CM-RT-643 to two lanes, receipt 1791088723-90af5da86645, but its generated reply points at the nickname, which is not a provider in the chat registry. A delivery receipt proves watcher acceptance, not an agent acknowledgement. The board probe remains a separate acknowledgement check.
+
+## Mechanism
+
+The CLI and watcher treat provider names as sender identity. Provider exclusion eliminates all peers of the same provider. The generated reply only has that provider or a non-routable nickname, so it cannot select the originating pane.
+
+## Contract and change
+
+Each app-owned CommandemChat instance gets a random UUID address `provider@UUID`. It lasts across model/account process restarts of that instance, and expires when the instance/app is replaced. This is routing metadata, never authentication or a permission grant. The app exports COMMANDEM_CHAT_ADDRESS and COMMANDEM_CHAT_PROJECT alongside its existing provider variable. The CLI inherits that exact sender unless --from explicitly overrides it; a provider/address mismatch or malformed exact address refuses staging.
+
+The existing to/from fields carry exact addresses. Provider-only destinations still select that provider; an exact sender excludes just that instance, so same-provider peers can receive a note. Legacy provider-only senders retain provider-wide exclusion. Exact destinations require both provider and UUID equality. Replies target the originating address and originating project, with shell-quoted arguments. No transcript, restart, account resolution, permission policy, experiment, or installed executable behavior changes in this source slice.
+
+Exact-address destinations do not allow --draft. Older watchers match to against provider literally, so exact addresses cannot broaden live delivery. Their generic draft fallback can choose a preferred pane on an unknown provider, hence the CLI refuses that dangerous combination and the new watcher independently refuses exact draft fallback. A vanished instance is a counted skip, not a fresh/default chat. Provider-only drafts retain their existing behavior. This deliberately does not provide durable delivery to an app instance after relaunch.
+
+## Verification criteria
+
+- RED: inherited Codex sender targeting another Codex lane must expose the old exit-2 refusal; native matcher must reject a valid same-provider peer on the old implementation.
+- GREEN: staged exact sender and source project survive real CLI serialization. Exact self, malformed addresses, provider mismatch, and exact draft are refused without staging.
+- Native routing: same-provider peer passes; self, wrong pane, and cross-provider token collision fail. Legacy exclusion stays conservative.
+- Reply command: project and address round-trip as separate shell arguments; exact replies omit --draft. Exact missing-target draft must not create a registry chat or card.
+- Full repository gates and native suite before landing. Tests use synthetic UUIDs and no provider calls.
+- Live two-way check requires an acknowledgement from the other registered workbench with CM-RT-643, not our own receipt or echoed outgoing note.
+
+## Confidence and rollout
+
+The provider-identity rejection is reproduced; precise app routing is subject to native test evidence. Installation is deferred to the research-safe integrated refresh, because the other lane uses the installed CLI. An upgraded app and CLI are required for inherited exact addressing. A manually specified exact sender cannot broadcast back to its own provider unless the inherited address matches, because an older watcher cannot exclude just that instance. Exact-to-exact staging remains safe with older live matchers. Until then, the durable board carries the coordination probe. No claim of successful live two-way agent exchange is made without an independent acknowledgement.
+
+## Verified source evidence (2026-10-04)
+
+Go sender regression RED (same-provider exit 2); native receiver regression RED (peer acceptance failed). The corrected 28-test announce/restart/history subset passed. The final full native suite passes, including the complete snapshot contract and the strengthened shell-argv reply fixture. Full Go/e2e passes (e2e 71.778s), focused announce race passes, vet and native/Linux CLI builds pass. A separately built CLI dry-run preserves the exact inherited sender and source project while staging nothing. The initial full Go run failed because this design lacked stable-ID front matter; that omission is corrected and the design contract passes. No check, timeout, experimental cell, or installed binary was altered. The normal commit/push gates still apply.
+
+The existing installed watcher accepted CM-RT-643 into two live Codex lanes, but no independent reply has been observed. This is a delivery-acceptance observation, not proof the other model consumed the note or completed a round trip. Upgraded installed-app verification remains a separate open task.

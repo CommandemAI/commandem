@@ -59,12 +59,15 @@ type Record struct {
 	// AuthorPID is informational (which process staged it); not load-bearing.
 	AuthorPID int `json:"author_pid,omitempty"`
 	// To restricts delivery to the project's lanes running THIS agent
-	// (claude, codex, ...). Empty = every live lane of the project.
+	// (claude, codex, ...), or one exact provider@UUID app lane.
+	// Empty = every live lane of the project.
 	To string `json:"to,omitempty"`
 	// From names the sending agent. Its own lanes on the project are never
 	// delivered to (an agent asking another agent must not receive its own
 	// note), and the delivered note tells the recipient how to reply to it.
 	From string `json:"from,omitempty"`
+	// FromProject returns replies to the sender when targeting another project.
+	FromProject string `json:"from_project,omitempty"`
 	// Options are suggested replies, shown on the note so the recipient can
 	// answer with one of them.
 	Options []string `json:"options,omitempty"`

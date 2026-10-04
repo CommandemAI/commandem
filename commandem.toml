@@ -11592,4 +11592,42 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Push-gate negative evidence: after the full bounded Go run passed, the mandatory pre-push Go rerun failed TestGitWorkspaceInspectionSymlinkFileAndNestedRepositoryRefused/namespace in unrelated internal/collabsync. The check returned canceled or timed out after 35.42 seconds instead of namespace_unsafe while host load was extreme. The exact unchanged six-case test then passed in isolation in 15.789 seconds. No timeout, test oracle, production permission, or gate was altered; a normal push retry follows. This is a host-load-sensitive observation, not proof of the stall root cause."
     at = "2026-10-04T04:31:57Z"
+
+[[mission]]
+  id = "m-a2f79e4a"
+  design = "docs/design-643-exact-agent-lane-addressing.md"
+  title = "Reply to individual live agent chat lanes"
+  status = "now"
+  note = "Owner-authorized A2A test reproduced same-provider self rejection and nickname reply mismatch. Implement exact app-instance addressing with conservative legacy routing and safe missing-target behavior; real acknowledgement remains a separate check."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-188425f4"
+    title = "Prove provider identity rejection and exact-address wire controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-f63bae6d"
+    title = "Route exact sender and recipient instances without changing chat lifecycle"
+    done = true
+
+  [[mission.task]]
+    id = "t-94d6d36e"
+    title = "Run full gates and land the source contract"
+
+  [[mission.task]]
+    id = "t-40d9c0b8"
+    title = "Verify a real two-way acknowledgement after research-safe integrated refresh"
+
+  [[mission.comment]]
+    text = "Go regression reproduced exit2 on same-provider peer addressing before the fix and passes after exact inherited sender routing. Initial full Go gate caught missing stable Mission YAML front matter in the new design; corrected to m-a2f79e4a and design-contract plus announce tests pass. Focused announce race passes. Native red receiver fixture compiling jobs2; installed CLI SHA unchanged. Delivery receipt proves two live lanes accepted CM-RT-643, but no independent acknowledgement has appeared, so round-trip remains unverified."
+    at = "2026-10-04T04:51:13Z"
+
+  [[mission.comment]]
+    text = "Native regression was RED on the old receiver (one XCTest failure accepting a same-provider peer). GREEN after exact-address routing: 28 announce/restart/history tests pass with no provider calls. Final review strengthened generated replies with -- before the project argument and a real shell argv fixture for leading-dash names, spaces, apostrophes and literal command substitutions. Mandatory full native and final Go gates follow; installation and independent live acknowledgement remain open."
+    at = "2026-10-04T04:57:52Z"
+
+  [[mission.comment]]
+    text = "Final local gates passed: full native suite including snapshot contract and final shell argv control, full Go/e2e (71.778s), focused announce race, vet and native/Linux builds. A separate native CLI dry-run inherits exact sender plus source project and stages nothing. Normal commit/push gates follow. No independent CM-RT-643 acknowledgement yet; Task4 remains pending for installed app/CLI refresh and true two-way evidence."
+    at = "2026-10-04T05:03:39Z"
 # <<< commandem roadmap <<<

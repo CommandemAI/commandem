@@ -1527,6 +1527,10 @@ final class CommandemChat {
     // Provider is part of the registry identity. Keeping it explicit lets a
     // pane switch between live provider runtimes without relaunching either.
     @ObservationIgnored var registryAgent = "claude"
+    // App-instance routing only: survives provider-process restarts, expires
+    // when this chat is replaced. Never a provider session or permission ID.
+    @ObservationIgnored let announceLaneID = UUID().uuidString.lowercased()
+    var announceAddress: String { registryAgent + "@" + announceLaneID }
     // The pane-owned preference namespace. Primary panes keep the historical
     // project key; a secondary pane gets its own key so provider/session/draft
     // state cannot overwrite or resume the primary pane's conversation.
@@ -1783,6 +1787,8 @@ final class CommandemChat {
         // it, so `commandem announce` run BY an agent knows its sender (skips
         // its own lanes; tells the recipient how to reply).
         env["COMMANDEM_CHAT_AGENT"] = agent
+        env["COMMANDEM_CHAT_ADDRESS"] = agent + "@" + announceLaneID
+        env["COMMANDEM_CHAT_PROJECT"] = project
         env.removeValue(forKey: "COMMANDEM_CHAT_CONTINUITY_HINT")
         if let continuityHint { env["COMMANDEM_CHAT_CONTINUITY_HINT"] = continuityHint }
         env["COMMANDEM_PRIVACY_MODE"] = privacyMode.rawValue
