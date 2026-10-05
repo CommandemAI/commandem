@@ -428,6 +428,82 @@ func TestParseAgentFrontmatter_BlockDescriptionKeepsParagraphs(t *testing.T) {
 	}
 }
 
+// writeFixtureAgent writes rel (relative to dir) with content, creating parents.
+func writeFixtureAgent(t *testing.T, dir, rel, content string) {
+	t.Helper()
+	full := filepath.Join(dir, rel)
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(full, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestLoadGitHubAgentFiles_VSCodeShapeIsReadOnly(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureAgent(t, dir, ".github/agents/planner.agent.md",
+		"---\ndescription: 'Plans work.'\ntools: ['search', \"fetch\"]\nmodel: 'GPT-5'\nhandoffs:\n  - label: Build\n---\nPlan it.\n")
+	writeFixtureAgent(t, dir, ".github/agents/notes.md", "---\nname: notes\n---\n") // not *.agent.md
+	got, err := loadGitHubAgentFiles(dir)
+	if err != nil || len(got) != 1 {
+		t.Fatalf("got %+v err %v, want exactly the .agent.md file", got, err)
+	}
+	a := got[0]
+	if a.Name != "planner" || !a.ReadOnly || a.Source != "github" {
+		t.Errorf("name/readonly/source = %q/%v/%q", a.Name, a.ReadOnly, a.Source)
+	}
+	if want := []string{"search", "fetch"}; !stringSlicesEqual(a.Tools, want) {
+		t.Errorf("tools = %v, want %v", a.Tools, want)
+	}
+	if a.Model != "GPT-5" || a.Description != "Plans work." {
+		t.Errorf("model/description = %q/%q", a.Model, a.Description)
+	}
+}
+
+func TestListAgentFiles_ClaudeAgentShadowsSameNamedGitHubAgent(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureAgent(t, dir, ".claude/agents/reviewer.md", "---\nname: reviewer\ndescription: ours\n---\n")
+	writeFixtureAgent(t, dir, ".github/agents/reviewer.agent.md", "---\ndescription: theirs\n---\n")
+	writeFixtureAgent(t, dir, ".github/agents/planner.agent.md", "---\ndescription: plans\n---\n")
+	got, err := listAgentFiles(dir)
+	if err != nil || len(got) != 2 {
+		t.Fatalf("got %+v err %v, want reviewer(.claude) + planner(.github)", got, err)
+	}
+	if got[0].Name != "reviewer" || got[0].ReadOnly || got[0].Description != "ours" {
+		t.Errorf("reviewer should be the editable .claude file: %+v", got[0])
+	}
+	if got[1].Name != "planner" || !got[1].ReadOnly {
+		t.Errorf("planner should be read-only: %+v", got[1])
+	}
+}
+
+// The write paths (edit, delete) resolve through findAgentFile; a VS Code
+// agent must stay unreachable there and reachable only for --show.
+func TestFindAgentFile_WritePathNeverReachesGitHubAgents(t *testing.T) {
+	dir := t.TempDir()
+	writeFixtureAgent(t, dir, ".github/agents/planner.agent.md", "---\ndescription: plans\n---\nBody.\n")
+	if _, _, err := findAgentFile(dir, "planner"); err == nil {
+		t.Fatal("findAgentFile (edit/delete path) resolved a read-only .github agent")
+	}
+	_, _, err := findEditableAgentFile(dir, "planner")
+	if err == nil || !strings.Contains(err.Error(), "read-only VS Code agent") {
+		t.Errorf("edit/delete error should name the read-only cause, got %v", err)
+	}
+	path, _, err := findAgentFileForRead(dir, "planner")
+	if err != nil || !strings.HasSuffix(path, filepath.Join(".github", "agents", "planner.agent.md")) {
+		t.Fatalf("findAgentFileForRead = %q, %v", path, err)
+	}
+}
+
+func TestUnquoteScalar(t *testing.T) {
+	for in, want := range map[string]string{" 'a' ": "a", `"b"`: "b", "c": "c", `'d"`: `'d"`, "''": ""} {
+		if got := unquoteScalar(in); got != want {
+			t.Errorf("unquoteScalar(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
 func TestSplitTools(t *testing.T) {
 	cases := map[string][]string{
 		"Read, Grep, Bash": {"Read", "Grep", "Bash"},

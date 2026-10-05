@@ -37,6 +37,11 @@ type agentFile struct {
 	Description string   `json:"description"`
 	Model       string   `json:"model,omitempty"`
 	Tools       []string `json:"tools,omitempty"`
+	// Source is "github" for a VS Code .github/agents/*.agent.md file; empty
+	// means the editable .claude/agents/*.md set. ReadOnly mirrors it so a
+	// consumer needs no knowledge of the source vocabulary.
+	Source   string `json:"source,omitempty"`
+	ReadOnly bool   `json:"read_only,omitempty"`
 }
 
 type agentsProject struct {
@@ -106,7 +111,7 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 
 	out := make([]agentsProject, 0, len(projects))
 	for _, p := range projects {
-		files, err := loadAgentFiles(p.WorkingDir)
+		files, err := listAgentFiles(p.WorkingDir)
 		if err != nil {
 			fmt.Fprintf(os.Stderr,
 				"commandem: %s: %v\n", p.Name, err)
@@ -155,6 +160,65 @@ func loadAgentFiles(workingDir string) ([]agentFile, error) {
 	return out, nil
 }
 
+// loadGitHubAgentFiles enumerates VS Code's workspace custom agents,
+// <workingDir>/.github/agents/*.agent.md. They share the frontmatter shape
+// parseAgentFrontmatter reads (VS Code also reads .claude/agents directly),
+// so they list alongside ours, but they are READ-ONLY here: every write path
+// resolves through loadAgentFiles, which never sees this directory.
+func loadGitHubAgentFiles(workingDir string) ([]agentFile, error) {
+	if workingDir == "" {
+		return nil, nil
+	}
+	dir := filepath.Join(workingDir, ".github", "agents")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("read %s: %w", dir, err)
+	}
+	var out []agentFile
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".agent.md") {
+			continue
+		}
+		full := filepath.Join(dir, e.Name())
+		data, err := os.ReadFile(full)
+		if err != nil {
+			continue
+		}
+		af := parseAgentFrontmatter(full, data)
+		af.Source, af.ReadOnly = "github", true
+		out = append(out, af)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
+	return out, nil
+}
+
+// listAgentFiles is the listing set: the editable .claude agents, then any
+// .github agent whose name no .claude agent already uses. A .claude file of
+// the same name wins, so creating one is how a VS Code agent becomes editable.
+func listAgentFiles(workingDir string) ([]agentFile, error) {
+	own, err := loadAgentFiles(workingDir)
+	if err != nil {
+		return nil, err
+	}
+	gh, err := loadGitHubAgentFiles(workingDir)
+	if err != nil {
+		return own, err
+	}
+	taken := make(map[string]bool, len(own))
+	for _, a := range own {
+		taken[strings.ToLower(a.Name)] = true
+	}
+	for _, a := range gh {
+		if !taken[strings.ToLower(a.Name)] {
+			own = append(own, a)
+		}
+	}
+	return own, nil
+}
+
 // parseAgentFrontmatter pulls the YAML-ish frontmatter from one
 // agent file. The format is documented as YAML, but commandem's
 // reader stays minimal -- it pulls `name`, `description`, and
@@ -166,7 +230,9 @@ func loadAgentFiles(workingDir string) ([]agentFile, error) {
 // file still lists usefully (and is an obvious frontmatter mistake
 // the user can fix).
 func parseAgentFrontmatter(path string, data []byte) agentFile {
-	af := agentFile{Path: path, Name: strings.TrimSuffix(filepath.Base(path), ".md")}
+	base := filepath.Base(path)
+	stem := strings.TrimSuffix(strings.TrimSuffix(base, ".md"), ".agent")
+	af := agentFile{Path: path, Name: stem}
 	s := string(data)
 	if !strings.HasPrefix(s, "---") {
 		return af
@@ -199,7 +265,9 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 		}
 		if inToolsList {
 			if strings.HasPrefix(trim, "- ") {
-				af.Tools = append(af.Tools, strings.TrimSpace(strings.TrimPrefix(trim, "-")))
+				if t := unquoteScalar(strings.TrimPrefix(trim, "-")); t != "" {
+					af.Tools = append(af.Tools, t)
+				}
 				continue
 			}
 			inToolsList = false
@@ -213,18 +281,20 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 				inDescBlock = true
 				continue
 			}
-			af.Description = v
+			af.Description = unquoteScalar(v)
 		case strings.HasPrefix(trim, "model:"):
-			af.Model = strings.TrimSpace(strings.TrimPrefix(trim, "model:"))
+			af.Model = unquoteScalar(strings.TrimPrefix(trim, "model:"))
 		case strings.HasPrefix(trim, "tools:"):
 			v := strings.TrimSpace(strings.TrimPrefix(trim, "tools:"))
 			if v == "" {
 				// Block list form: tools:\n  - Read\n  - Edit
 				inToolsList = true
 			} else {
-				// Inline form: tools: Read, Edit, Bash
+				// Inline form: tools: Read, Edit, Bash -- or VS Code's flow
+				// sequence, tools: ['search', 'fetch'].
+				v = strings.TrimSuffix(strings.TrimPrefix(v, "["), "]")
 				for _, t := range strings.Split(v, ",") {
-					if t = strings.TrimSpace(t); t != "" {
+					if t = unquoteScalar(t); t != "" {
 						af.Tools = append(af.Tools, t)
 					}
 				}
@@ -452,7 +522,7 @@ func editAgent(cmd *cobra.Command, args []string, rawName string) int {
 	if hit == nil {
 		return 1
 	}
-	path, existing, err := findAgentFile(hit.WorkingDir, rawName)
+	path, existing, err := findEditableAgentFile(hit.WorkingDir, rawName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -639,7 +709,7 @@ func showAgentInstructions(args []string, rawName string) int {
 	if hit == nil {
 		return 1
 	}
-	path, _, err := findAgentFile(hit.WorkingDir, rawName)
+	path, _, err := findAgentFileForRead(hit.WorkingDir, rawName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -668,7 +738,7 @@ func deleteAgent(args []string, rawName string) int {
 	if hit == nil {
 		return 1
 	}
-	path, existing, err := findAgentFile(hit.WorkingDir, rawName)
+	path, existing, err := findEditableAgentFile(hit.WorkingDir, rawName)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return 1
@@ -701,6 +771,53 @@ func findAgentFile(workingDir, name string) (string, agentFile, error) {
 		}
 	}
 	return "", agentFile{}, fmt.Errorf("no agent %q found", name)
+}
+
+// findEditableAgentFile is findAgentFile for the write paths, with an error
+// that names the cause when the target exists but is a read-only VS Code
+// agent: the listing shows it, so "not found" would contradict what the
+// user just saw.
+func findEditableAgentFile(workingDir, name string) (string, agentFile, error) {
+	path, af, err := findAgentFile(workingDir, name)
+	if err == nil {
+		return path, af, nil
+	}
+	if p, ro, rerr := findAgentFileForRead(workingDir, name); rerr == nil && ro.ReadOnly {
+		rel, relErr := filepath.Rel(workingDir, p)
+		if relErr != nil {
+			rel = p
+		}
+		return "", agentFile{}, fmt.Errorf("agent %q is a read-only VS Code agent (%s); "+
+			"create a .claude/agents copy to edit it (commandem agents <project> --create <name>)", ro.Name, rel)
+	}
+	return "", agentFile{}, err
+}
+
+// findAgentFileForRead is findAgentFile plus the read-only .github agents,
+// for --show only. Edit, delete and rename keep using findAgentFile, so a
+// VS Code agent can be viewed but never rewritten through this verb.
+func findAgentFileForRead(workingDir, name string) (string, agentFile, error) {
+	path, af, err := findAgentFile(workingDir, name)
+	if err == nil {
+		return path, af, nil
+	}
+	gh, _ := loadGitHubAgentFiles(workingDir)
+	slug := normalizeAgentName(name)
+	for _, f := range gh {
+		if strings.EqualFold(f.Name, name) || strings.EqualFold(f.Name, slug) {
+			return f.Path, f, nil
+		}
+	}
+	return "", agentFile{}, err
+}
+
+// unquoteScalar trims whitespace and one layer of matching YAML quotes.
+func unquoteScalar(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) >= 2 && (s[0] == '"' || s[0] == '\'') && s[len(s)-1] == s[0] {
+		s = s[1 : len(s)-1]
+	}
+	return strings.TrimSpace(s)
 }
 
 // splitTools parses a comma-separated --tools flag value into a clean list.
@@ -739,7 +856,7 @@ func writeAgentsTable(rows []agentsProject) int {
 	for _, p := range rows {
 		fmt.Printf("=== %s (%s) ===\n", p.Project, p.Dir)
 		if len(p.Agents) == 0 {
-			fmt.Println("  (no .claude/agents/*.md yet)")
+			fmt.Println("  (no .claude/agents/*.md or .github/agents/*.agent.md yet)")
 			fmt.Println()
 			continue
 		}
@@ -756,6 +873,9 @@ func writeAgentsTable(rows []agentsProject) int {
 			}
 			if len(a.Tools) > 0 {
 				fmt.Printf("  (tools: %s)", strings.Join(a.Tools, ", "))
+			}
+			if a.ReadOnly {
+				fmt.Print("  (read-only, VS Code)")
 			}
 			fmt.Println()
 		}
