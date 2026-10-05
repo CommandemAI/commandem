@@ -98,6 +98,43 @@ final class ChatTabsTests: XCTestCase {
         XCTAssertEqual(damaged.normalized.fileTabs, [ChatFileTab(id: 4, project: "P", path: "a")])
     }
 
+    /// Owner, 2026-10-05: "make the chat label more useful" -- a bare
+    /// ordinal said nothing about which tab was which.
+    func testConversationLabelUsesTheFirstUserMessagesFirstLine() {
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "assistant", text: "Hi, how can I help?"),
+                         .init(role: "user", text: "Add a login form\nwith email and password")]
+        XCTAssertEqual(ChatTabStrip.conversationLabel(chat), "Add a login form")
+    }
+
+    func testConversationLabelIsNilBeforeAnyUserMessage() {
+        let chat = CommandemChat()
+        XCTAssertNil(ChatTabStrip.conversationLabel(chat))
+        chat.messages = [.init(role: "assistant", text: "Welcome")]
+        XCTAssertNil(ChatTabStrip.conversationLabel(chat), "no user turn yet")
+        chat.messages = [.init(role: "user", text: "   ")]
+        XCTAssertNil(ChatTabStrip.conversationLabel(chat), "whitespace-only is not a label")
+    }
+
+    func testConversationLabelTruncatesALongFirstLine() throws {
+        let chat = CommandemChat()
+        chat.messages = [.init(role: "user", text: String(repeating: "x", count: 60))]
+        let label = try XCTUnwrap(ChatTabStrip.conversationLabel(chat))
+        XCTAssertEqual(label.count, 28)
+        XCTAssertTrue(label.hasSuffix("…"))
+    }
+
+    func testItemsFallBackToThePositionalTitleWithNoLabelClosure() {
+        let items = ChatTabStrip.items(ids: [0, 3], agent: { _ in "claude" }, busy: { _ in false })
+        XCTAssertEqual(items.map(\.title), ["Chat 1", "Chat 2"])
+    }
+
+    func testItemsPreferAContentLabelOverThePositionalFallback() {
+        let items = ChatTabStrip.items(ids: [0, 3], agent: { _ in "claude" }, busy: { _ in false },
+                                       label: { id, fallback in id == 3 ? "Add login" : fallback })
+        XCTAssertEqual(items.map(\.title), ["Chat 1", "Add login"])
+    }
+
     func testStripLabelsFilesByNameAndNumbersOnlyTheChats() {
         let s = ChatTabState().openingFile(project: "P", path: "docs/CHANGELOG.md").state.adding().state
         let items = ChatTabStrip.items(ids: s.ids, file: { s.fileTab($0) },

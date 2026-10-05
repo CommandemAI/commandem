@@ -1545,12 +1545,13 @@ enum Snapshot {
 
         // The real chat context header at the width used by the owner's split
         // screenshot. Render only its snapshot seam so no provider process or
-        // transcript task starts. The project identity must retain a readable
-        // line while Loadout / Privacy / Profile / conversation occupy their
-        // own responsive row below it.
+        // transcript task starts. Condensed to one row (owner, 2026-10-05):
+        // Loadout / Privacy / Profile / workbench, then live telemetry and
+        // the session trailer -- the project name is not repeated here, it
+        // already leads the pane's own title row.
         trace("21i-chat-context-header")
         shot("21i-chat-context-header", into: dir,
-             size: CGSize(width: 700, height: 92)) {
+             size: CGSize(width: 700, height: 48)) {
             ChatPaneView(
                 project: "Commandem release orchestration", model: m,
                 chat: CommandemChat(), mode: .constant("default"),

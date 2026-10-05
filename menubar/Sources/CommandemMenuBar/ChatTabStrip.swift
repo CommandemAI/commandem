@@ -38,11 +38,15 @@ struct ChatTabStrip: View {
         .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
     }
 
-    /// Chat titles are positional among the chats ("Chat 1", "Chat 2"...),
-    /// like the terminal's numbered sessions; a file tab shows its file name.
-    /// Ids stay stable underneath.
+    /// A chat title is CONTENT-derived when the conversation has one (owner,
+    /// 2026-10-05: "make the chat label more useful" -- a bare ordinal said
+    /// nothing about which tab was which); a file tab shows its file name;
+    /// an empty, never-sent chat falls back to the positional "Chat N",
+    /// since there is no content yet to title it by. Ids stay stable
+    /// underneath regardless of what the label says.
     static func items(ids: [Int], file: (Int) -> ChatFileTab? = { _ in nil },
-                      agent: (Int) -> String, busy: (Int) -> Bool) -> [Item] {
+                      agent: (Int) -> String, busy: (Int) -> Bool,
+                      label: (Int, String) -> String = { _, fallback in fallback }) -> [Item] {
         var chatNumber = 0
         return ids.map { id in
             if let f = file(id) {
@@ -50,8 +54,22 @@ struct ChatTabStrip: View {
                             agent: "", busy: false, filePath: f.path)
             }
             chatNumber += 1
-            return Item(id: id, title: "Chat \(chatNumber)", agent: agent(id), busy: busy(id))
+            let fallback = "Chat \(chatNumber)"
+            return Item(id: id, title: label(id, fallback), agent: agent(id), busy: busy(id))
         }
+    }
+
+    /// A short, content-derived label: the first line of the earliest user
+    /// message, the way a document's title is its first line. nil for a
+    /// conversation that has not sent anything yet, so the caller's
+    /// positional fallback applies.
+    static func conversationLabel(_ chat: CommandemChat) -> String? {
+        guard let first = chat.messages.first(where: { $0.role == "user" }) else { return nil }
+        let oneLine = first.text.split(whereSeparator: \.isNewline).first.map(String.init)
+            ?? first.text
+        let trimmed = oneLine.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return nil }
+        return trimmed.count > 28 ? String(trimmed.prefix(27)) + "…" : trimmed
     }
 }
 

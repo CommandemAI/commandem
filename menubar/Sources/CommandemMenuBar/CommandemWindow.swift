@@ -4772,6 +4772,9 @@ struct ProjectDetailView: View {
                 : ChatAgentPrefs.agent(for: project.name, preferenceKey: chatNamespace(id))
         }, busy: { id in
             chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))?.busy ?? false
+        }, label: { id, fallback in
+            chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))
+                .flatMap(ChatTabStrip.conversationLabel) ?? fallback
         })
     }
 
@@ -4784,12 +4787,16 @@ struct ProjectDetailView: View {
             project: project.name, paneKey: state.prefKey, pane: state.tab.rawValue)
         let activeChat = tabBarChat
         return VStack(alignment: .leading, spacing: 0) {
-            HStack {
-                VStack(alignment: .leading) {
-                    Text(project.name).font(.title2).bold()
-                    Text(project.workingDir).font(.caption)
-                        .foregroundStyle(.secondary).textSelection(.enabled)
-                }
+            // Title and tab-bar navigation share one row (owner, 2026-10-05:
+            // the title's trailing space was otherwise empty, and a path
+            // shown permanently was lower value than one hover away). The
+            // path survives as a tooltip and remains text-selectable there.
+            HStack(spacing: Space.md) {
+                Text(project.name).font(.title2).bold()
+                    .lineLimit(1).layoutPriority(1)
+                    .help(project.workingDir)
+                    .accessibilityValue(project.workingDir)
+                ProjectTabBar(chat: activeChat, tab: $state.tab)
                 Spacer()
                 LocalCommentButton(count: previewLocalCommentCount ?? localCommentCount,
                                    targetLabel: project.name) {
@@ -4965,9 +4972,6 @@ struct ProjectDetailView: View {
                     .padding(.horizontal).padding(.bottom, Space.xs)
                 }
             }
-
-            ProjectTabBar(chat: activeChat, tab: $state.tab)
-                .padding(.horizontal)
 
             Divider().padding(.top, Space.sm)
 
