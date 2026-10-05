@@ -10980,6 +10980,10 @@ unit_kind = "task"
     title = "Expose implemented Markdown-directory and Obsidian-vault file modes beneath the existing transport in the read-only CLI catalog, preserving evidence and legacy consumers."
     done = true
 
+  [[mission.task]]
+    id = "t-23302b21"
+    title = "Render existing static file-mode scope, evidence and limitations in provider-neutral plain CLI output without changing JSON, runtime state or native support claims."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11039,6 +11043,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 coordinated other-Codex slice landed92568cf4 after parent full-file review and independent Swift compatibility audit. Trigger/evidence: implemented bounded Obsidian file mode and e9662fc5 conformance were absent from the consumer catalog. Change: additive optional file_modes metadata under existing LocalMarkdownProvider plus bounded validation, no new provider/capabilities/schema. Effect: directory/obsidian_vault appear in real CLI JSON; legacy fields/two-adapter inventory/schema1/reference|test_only/evidence unchanged; malformed/duplicate/wrong-transport/test-only declarations refused. Core/Cobra/realCLI focused and race controls GREEN, full uncached go test -p2 ./... including e2e35.190s, full vet/build and mandatory commit hooks passed. Filesystem mutation witness discriminates; missing/populated-state reads preserve entries/bytes/modes/mtime/symlinks and exclude private content/credential canaries. Limits: only new static metadata is content-free; existing Binding.RemoteContainer exposure remains. Queued conformance pulls synthetic, no application/Properties/plugin/Sync/cloud/live certification or configured-vault/health inference. Existing Swift ignores optional field: no native file-mode display is claimed. Broad Mission staysopen. Source/helper installations, app restart, publication and research untouched; installed CLI hash unchanged."
     at = "2026-10-05T19:26:12Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 next bounded peer slice active, partition board1791228439857310000-1 and readiness1791228891297922000-1. Trigger/evidence: JSON inventory92568cf4 lists directory/obsidian_vault metadata, but ordinary CLI output showed only adapter headers/counts. Peer owns collaboration_sync.go and two unique text tests; root retains roadmap. Frozen diff preserves legacy absent-mode bytes and all noncontract/JSON branches, quotes descriptive controls, suppresses either test-only marker and discloses static/unverified mode posture. Focused core/Cobra/actualCLI and race controls passed; parent full-file review clear, additional independent review and fresh fullGo/vet/build gate active before source commit/land. No schema/core/native/609 changes or configured/live support claim, installation/restart/provider/study activity."
+    at = "2026-10-05T19:36:43Z"
 
 [[mission]]
   id = "m-fdfba2a1"
