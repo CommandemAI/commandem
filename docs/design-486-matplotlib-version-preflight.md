@@ -4,8 +4,10 @@ mission_id: m-5afd29d2
 
 # Mission 486: prospective Matplotlib version preflight
 
-Status: development verified; Docker sample not executed. This document is
-editable until copied and hashed as a new root's `PREREGISTRATION.md`.
+Status: bounded sample executed; all 12 controls passed C1-C5. See
+[the measured results](swebench-matplotlib-version-preflight-results.md).
+This editable Mission record reflects that verdict; the private study's
+prospectively copied and hashed `PREREGISTRATION.md` remains unchanged.
 
 ## Trigger, evidence and mechanism
 

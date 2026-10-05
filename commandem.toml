@@ -6068,6 +6068,11 @@ unit_kind = "task"
     title = "Prepare a prospective Python 3.8-compatible three-version Matplotlib preflight with exact collection and fail-closed offline controls"
     done = true
 
+  [[mission.task]]
+    id = "t-fe3ce495"
+    title = "Run the prospectively frozen twelve-mode Matplotlib version sample and record exact control, provenance and traceback verdicts before any provider retry"
+    done = true
+
   [[mission.comment]]
     text = "2026-09-19 Codex replication lane: preserved the frozen Sonnet runner byte-for-byte and added a separately hashed cross-vendor runner. Frozen a 30-cell/10-task plan for codex/gpt-6-astra@medium under a new archive root; the first positive control solved and adjudicated normally at $0 reported receipt cost. Remaining cells are running resumably in the background. This is a separately labeled external-validity arm and will not replace or pool with Sonnet."
     at = "2026-09-19T09:07:50Z"
@@ -6263,6 +6268,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Development only: 24637/3.6 already passed four prospectively bound controls, while other static-admitted image versions remain unchecked and the previous path API is unavailable on candidate20859/Python3.8. New candidate-fenced wrapper and single-attempt driver prepare20859/3.4,23476/3.5,25960/3.7:12 fresh modes/3 images/1 worker/0 modelcalls, exact module collection, actual outside-path negative control, checked offline build, raw failure receipts and unchanged artifact/source bindings.18 pure Python regressions pass; no Docker/pull/model run or production generation change. New editable design freezes criteria before later execution; all14 generation exclusions and25122 exclusion remain. Full provider retry still requires construct review and fresh owner budget."
     at = "2026-10-04T23:51:49Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded ZERO-MODEL version sample complete: private root swebench-matplotlib-version-preflight-20261004-v3, frozen manifest 265e0d1b, verdict 1b782713. Trigger: the 24637/3.6 proof did not cover other images or Python 3.8. Measured evidence: 20859/3.4, 23476/3.5 and 25960/3.7 each passed original/gold and failed mutant/gold in reset and kept modes, 12/12 controls and C1-C5 green; all six failures are the intended added contradictions. Exactly three one-attempt image pulls, 12 fresh network-none containers, one worker, zero benchmark model calls. Independent audit verified 276 per-mode and 417 final hashes, eight old inputs, six local and 90 evaluator sources unchanged. Report docs/swebench-matplotlib-version-preflight-results.md. Effect and confidence: offline preparation and exact-target discrimination proven for these three image/target cells; with prior 24637 proof, four exact images across four version groups. Nine other static-admitted inputs still need per-image controls; 25122 remains excluded. All old treatment/generation exclusions preserved. Full provider rerun remains gated on construct/trusted-oracle review, frozen generation design and a fresh explicit turn/dollar budget."
+    at = "2026-10-05T04:25:46Z"
 
 [[mission]]
   id = "m-b14f360d"
