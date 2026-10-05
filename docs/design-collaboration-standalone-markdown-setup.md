@@ -60,6 +60,33 @@ the ordinary support-state parent and lock file; a refusal after lock
 acquisition is not described as zero filesystem entries. Preview and
 pre-lock plan/approval refusals remain write-free.
 
+The operations file and its lock must be outside the destination subtree,
+including canonical parent aliases. Otherwise taking the store lock would
+modify the selected destination even with no adapter calls. Resolve the
+state path before locking and use the resolved path. Directory inspection
+proves path/type feasibility, not write permissions, ACL privacy or immutable
+inode identity. Current operations schema is 6; use the current version
+constant, not the earlier review shorthand of 4. The existing catalog mode
+identifier is `directory`, not a new `markdown_directory` identifier.
+
+Actual filesystem controls then convicted further aliases: this machine's
+case and NFC/NFD spellings named the same directory, but lexical checks let
+setup create state inside it. Compare physical ancestor identities with
+`os.SameFile` as well. A FIFO was also accepted as a regular state path by the
+draft helper; refuse every present nonregular state entry before any read.
+Existing lock symlinks and temporary-state symlinks reproduced destination
+creation and synthetic-note truncation. Refuse nonregular lock entries and
+every preexisting temporary-state entry, including regular hard links, before
+using the shared atomic writer. This is not protection against an uncooperative
+same-user process replacing filesystem objects after inspection.
+
+The first blanket pre-lock temporary-file refusal regressed actual concurrent
+creation: four of eight identical calls saw a legitimate writer's transient
+regular `.tmp` before waiting for its lock. Nonregular auxiliary entries are
+refused during preflight; the all-entry stale-temporary refusal runs after
+exclusive lock acquisition, when the preceding cooperating writer has
+finished. The concurrent control is retained rather than weakened.
+
 ## Acceptance written before implementation
 
 - Prepare is deterministic and creates no store, lock or destination files.
@@ -88,3 +115,48 @@ web/mobile parity and live/device certification remain open. Existing
 Markdown write behavior is unchanged. No provider request, model run,
 research/scoring activity, install, restart or publication belongs to this
 slice.
+
+## Discriminating validation record
+
+All path and store mutation controls use isolated synthetic temporary
+fixtures, not user notes or live application state. The setup controls
+witnessed five initial RED cases: physical case/NFC directory aliases, a FIFO
+state path, a dangling lock symlink and a temporary-file symlink targeting a
+synthetic note. They are now GREEN, with the intermediate four-of-eight
+concurrent-call regression and its locked-check correction retained above.
+
+The generic transaction independently reproduced unsafe auxiliary symlink,
+regular/hardlinked temporary-file writes and lossy raw/incoming UTF-8 before
+adding refusal checks. Removing its occupied-tuple guard made 13 valid
+collision controls RED; the exact source was restored. An early selector
+matched no tests and was not accepted as proof; corrected selectors produced
+the actual RED outcomes. Unknown fields, trailing documents, fabricated
+timestamps/digests, incompatible schemas and all known operational history
+have dedicated refusal or preservation controls.
+
+The two focused normal/race groups are GREEN: 18 setup tests with 85 leaf
+controls (0.215s normal, 1.232s race), and 17 generic transaction tests
+(0.695s normal, 1.822s race). No failures, races or skips occurred. A separate
+root mutation disabled the complete-plan comparison: 31 whole-plan
+substitutions were RED. Restoration reproduced setup source SHA256
+`a05f49cbcb9b978f226686e3f73a436353c85eab70b706d800458e60f7a9a2a1`.
+Independent complete-source/test/design review found no remaining convicted
+blocker within the stated scope. The restored combined focused run, full Go,
+vet/build and normal commit/land gates still precede source acceptance.
+
+The restored combined focused run passed 35 top-level tests and 177 pass
+events, with zero failures or skips. The first full Go run then failed one
+existing guide contract: the earlier file-mode documentation commit added a
+legitimate catalog example, but its validator still expected only two Go-test
+blocks. Actual e2e passed (41.172s). The validator now classifies the one exact
+read-only catalog block separately from the two strictly anchored hermetic
+blocks, with positive and rejection controls for writes, shell chaining,
+unknown/broad selectors and changed bounds. No documentation was removed and
+no selector guard was relaxed. The full corrected gate remains required.
+
+The corrected guide group passed (0.064s), and independent review confirmed
+exact command allowlists and unchanged product behavior. The complete
+uncached Go rerun then passed, including collabsync (23.229s), command tests
+(22.327s) and e2e (39.486s). All four frozen implementation/test hashes stayed
+unchanged. Normal commit/land guards still govern acceptance; installation is
+explicitly suppressed.
