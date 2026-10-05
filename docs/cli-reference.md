@@ -27,9 +27,15 @@ Read the cross-project message board (all, or one project's thread + what it's w
 
 | flag | meaning |
 |---|---|
+| `--history` | Read unified board, announce and governed-bus history (read-only). |
+| `--history-privacy` | With --history: standard|strict|incognito. |
+| `--include-bodies` | With --history: request bounded local board excerpts. |
 | `--json` | Emit JSON. |
+| `--lane` | With --history: exact sender/recipient or provider. |
 | `--mark-read` | Mark the shown messages read. |
 | `-n, --n` | Max messages to show (0 = all). |
+| `--outcome` | With --history: filter the recorded outcome. |
+| `--source` | With --history: board|announce|bus. |
 | `--unread` | Only unread messages. |
 
 ### `commandem chatsearch [flags] <query>`
@@ -230,6 +236,8 @@ Report local, content-free lifecycle coverage, export a redacted diagnostic bund
 | `--json` | Emit the versioned interaction-evidence report. |
 | `--max-events` | With --export: maximum newest events to include (1-20000). |
 | `--planning` | Derive read-only Plan/Week outcomes for one project from committed roadmap history. |
+| `--reliability` | Report joined approval/mobile/voice/app outcomes, incomplete lifecycles and latency sample counts (read-only). |
+| `--report-privacy` | With --reliability: standard or strict aggregate, or incognito (suppress reads). |
 | `--verify-installed` | Check whether the exact installed app release has launch, ready, and first-usable field evidence without opening it. |
 | `--week` | With --planning: ISO week YYYY-Www (default current week). |
 
@@ -535,7 +543,7 @@ Stage an operator note for asynchronous delivery into LIVE chat sessions; inspec
 | `--all` | Announce to every registered project (in the active workspace). |
 | `--draft` | Save a NON-LIVE note as a visible pending-note card for next open, instead of skipping it. |
 | `--dry-run` | List the target projects; stage nothing. |
-| `--from` | Sending agent; its own lanes are skipped and the note says how to reply. Defaults to $COMMANDEM_CHAT_AGENT, which chat sessions set. |
+| `--from` | Sending provider or exact chat address. Defaults to inherited $COMMANDEM_CHAT_ADDRESS, else $COMMANDEM_CHAT_AGENT. |
 | `--group` | Announce to every project in this group. |
 | `--history` | Show durable delivered/drafted/skipped/expired outcomes; stage nothing. |
 | `--json` | Emit the staged records as JSON (machine mode; no interactive confirm). |
@@ -543,7 +551,7 @@ Stage an operator note for asynchronous delivery into LIVE chat sessions; inspec
 | `--options` | Suggested replies shown on the note, separated by | (e.g. "yes|no|later"). |
 | `--projects` | Announce to this explicit comma-separated project list (the app's Pinned scope passes its set here). |
 | `--tag` | Announce to every project with this tag. |
-| `--to` | Deliver only to the project's chat lanes running this agent (claude, codex, gemini, ...). |
+| `--to` | Deliver to this provider (claude, codex, ...) or one exact live provider@UUID chat address. |
 | `--yes` | Skip the cost/blast-radius confirmation. |
 
 ### `commandem approve`
@@ -717,13 +725,20 @@ Governed agent-to-agent bus (phase 388): stage Tier-1 advisories, ask Tier-2 rea
 
 ### `commandem agents [<pattern>]`
 
-List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator).
+List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend).
 
 | flag | meaning |
 |---|---|
+| `--create` | Create a new agent with this name in the given project. |
+| `--delete` | Delete this agent from the given project. |
+| `--description` | With --create/--edit: the agent's description. |
+| `--edit` | Edit this existing agent's frontmatter/instructions in the given project. |
+| `--instructions` | With --create/--edit: the agent's instructions body (Markdown). |
 | `--json` | Emit machine-readable JSON. |
+| `--model` | With --create/--edit: the agent's model override. |
 | `--rename` | Rename this agent (by name/filename) in the given project. |
 | `--to` | New name for --rename (normalized to a kebab-case identifier). |
+| `--tools` | With --create/--edit: comma-separated tool allowlist. |
 
 ### `commandem analyze [flags] <image|url> [prompt...]`
 
@@ -1318,8 +1333,10 @@ Post a note to another project on the message board (pull-based; never triggers 
 
 | flag | meaning |
 |---|---|
+| `--acknowledge` | Record a reciprocal peer acknowledgement (requires --reply-to). |
 | `--from` | Sender project (default: the project the cwd is in, else you). |
 | `--kind` | Message kind: note|handoff|status. |
+| `--reply-to` | Record an explicit reply to this retained board message ID. |
 
 ### `commandem transition [plan|preview|review|deliver|handback|feedback|feedback-status] [flags]`
 
@@ -1481,13 +1498,13 @@ Import beacon's project registry into polaris's.
 
 ### `commandem new`
 
-Bootstrap a new project: a built-in language scaffold, a curated GitHub starter, or any GitHub template repo.
+Create a documents, simple, blank, or coding workspace, or use a GitHub template repo.
 
 | flag | meaning |
 |---|---|
-| `--force` | Proceed even if the directory already exists (must be empty for a GitHub template). |
+| `--force` | Proceed if the directory exists. Built-in scaffolds preserve existing files; GitHub templates have separate extraction rules. |
 | `--list` | List built-in templates + curated GitHub starters and exit. |
-| `--template` | A built-in scaffold (bare|go|python|node|swift), a curated starter (see --list), or a GitHub template: owner/repo[/subdir][@ref]. |
+| `--template` | A built-in scaffold (documents|simple|blank|bare|go|python|node|swift|rust), a curated starter (see --list), or a GitHub template: owner/repo[/subdir][@ref]. |
 
 ### `commandem notes [flags] [<pattern> [text...]]`
 
@@ -1857,11 +1874,13 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--prepare-github-campaign` | With planning: prepare an import-only Campaign binding from exact GitHub discovery and a durable local Campaign (`-` reads stdin); no write or provider call. |
 | `--prepare-pull` | With planning: validate and prepare pull (`-` reads stdin); no provider I/O. |
 | `--preview` | With planning: build a deterministic projection from a request JSON file (`-` reads stdin). |
+| `--preview-campaign` | With planning: load an exact registered project's durable Campaign into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-delivery-retry` | With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes. |
 | `--preview-forge-comment` | With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none. |
 | `--preview-local-markdown` | With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin). |
 | `--preview-mission` | With planning: load an exact registered project's durable Mission into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-note-resolution` | With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches. |
+| `--preview-task` | With planning: preview one exact authored Task by project/Mission/Task identity (`-` reads stdin); no writes or provider calls. |
 | `--save-binding` | With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin). |
 | `--save-review` | With planning: persist an exact approved outbound review (`-` reads stdin). |
 
