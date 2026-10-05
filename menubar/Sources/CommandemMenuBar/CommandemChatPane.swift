@@ -552,25 +552,27 @@ struct ChatPaneView: View {
             agent: chatAgent)
     }
 
-    private var chatIdentityHeaderRow: some View {
-        HStack(spacing: Space.sm) {
-            Image(systemName: "bubble.left.and.bubble.right")
+    /// The agent badge, when this chat is proxying a non-Claude provider.
+    /// Shared by both branches below so it stays in exactly one place.
+    @ViewBuilder private var chatAgentBadge: some View {
+        if chatAgent != "claude" {
+            Text(ChatAgentPrefs.label(chatAgent))
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6).padding(.vertical, 1)
+                .background(Color.accentColor.opacity(0.18), in: Capsule())
+                .fixedSize()
+                .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
+        }
+    }
+
+    /// sessionLabel ("Most recent", "New conversation", ...) names WHICH
+    /// conversation this is; the raw id is shown alongside only when it adds
+    /// information sessionLabel doesn't already carry.
+    private var sessionTrailer: some View {
+        HStack(spacing: Space.xs) {
+            Text(sessionLabel)
                 .font(.caption).foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            Text(project)
-                .font(.callout.weight(.semibold))
-                .lineLimit(1).truncationMode(.tail)
-                .layoutPriority(1)
-            if chatAgent != "claude" {
-                Text(ChatAgentPrefs.label(chatAgent))
-                    .font(.caption2.weight(.semibold))
-                    .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(Color.accentColor.opacity(0.18), in: Capsule())
-                    .fixedSize()
-                    .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
-            }
-            Spacer(minLength: Space.sm)
-            ChatHeaderTelemetry(chat: chat)
+                .lineLimit(1).fixedSize()
             if let sid = chat.sessionID, !sid.isEmpty,
                !sessionLabel.hasSuffix(sid.prefix(8)) {
                 Text(sid.prefix(8))
@@ -583,35 +585,38 @@ struct ChatPaneView: View {
         }
     }
 
-    /// Two semantic rows at normal pane widths, three only when the pane is
-    /// genuinely narrow. `ViewThatFits` chooses before text compression, so a
-    /// control moves rather than degrading into fragments such as “Co…” and
-    /// “Mos…”.
-    private var chatConfigurationHeaderRow: some View {
+    /// The project name is NOT repeated here: it already leads the pane's
+    /// own title row one level up (ProjectDetailView), and the chat tab
+    /// strip already distinguishes which conversation this is -- a second
+    /// copy here was pure duplication (owner, 2026-10-05, condensing the
+    /// header). One row at normal pane widths, two only when the pane is
+    /// genuinely narrow: `ViewThatFits` chooses before text compression, so
+    /// a control moves rather than degrading into fragments like "Co…".
+    private var chatHeaderRow: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.sm) {
                 loadoutHeaderControl
                 privacyHeaderControl
                 profileHeaderControl
                 workbenchControls
+                chatAgentBadge
                 Spacer(minLength: Space.sm)
-                Text(sessionLabel)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
+                ChatHeaderTelemetry(chat: chat)
+                sessionTrailer
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: Space.sm) {
                     loadoutHeaderControl
                     privacyHeaderControl
+                    profileHeaderControl
+                    workbenchControls
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: Space.sm) {
-                    profileHeaderControl
-                    workbenchControls
+                    chatAgentBadge
                     Spacer(minLength: Space.sm)
-                    Text(sessionLabel)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.tail)
+                    ChatHeaderTelemetry(chat: chat)
+                    sessionTrailer
                 }
             }
         }
@@ -620,10 +625,7 @@ struct ChatPaneView: View {
     /// Internal snapshot seam: the shipped header without mounting the
     /// transcript, composer, or provider-start tasks.
     var chatContextHeader: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            chatIdentityHeaderRow
-            chatConfigurationHeaderRow
-        }
+        chatHeaderRow
         .padding(.horizontal, Space.sm)
         .padding(.vertical, 6)
         .overlay(alignment: .bottom) { Divider() }
