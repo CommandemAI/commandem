@@ -10915,6 +10915,10 @@ unit_kind = "task"
     text = "Task 12 bounded source unit: existing catalog bytes now support captured read-only operation/source/stable-target/recorded-remote evidence plus exact current-binding metadata. Tolerant independent fields preserve duplicate IDs and project mismatches; missing/incompatible bytes stay Unknown, never verified rights/history. Supported-wrapper focused suite passed 34 tests (nine inspector controls), and actual complete/legacy/orphan plus entry-point PNGs fit without clipping. Mandatory full native/snapshot commit gate required before commit; design: docs/design-collaboration-delivery-evidence.md. Broad Task 3, live/private-provider, physical-device, migration and release acceptance remain open; no provider/account/network/CLI mutation or installation performed."
     at = "2026-10-05T01:47:37Z"
 
+  [[mission.comment]]
+    text = "Task 12 source integrated as 3f94b5f2: read-only Sync Activity evidence sheet captures an operation and its current binding from one snapshot, with explicit Unknown and no authorization/history claim. Independent review corrections preserve malformed duplicate IDs and readable project mismatches, escape Unicode field-forging controls and discriminate both byte caps. 34 focused tests and mandatory full native/snapshot gate passed; all 221 renders completed and complete/legacy/orphan/entry pixels were inspected. Empty-ID hypothesis was refuted by existing snapshot validation. App installation pending; broad Task 3 and live/private/device gates remain open."
+    at = "2026-10-05T01:56:58Z"
+
 [[mission]]
   id = "m-fdfba2a1"
   design = "docs/design-616-planning-sync-connections.md"
@@ -12343,7 +12347,7 @@ unit_kind = "task"
   id = "m-142fc1ff"
   design = "docs/design-activity-word-clock-spacing.md"
   title = "Keep activity words and elapsed clocks consistently adjacent"
-  status = "now"
+  status = "done"
   note = "Owner reports inconsistent word-to-clock spacing. Source HStack has six-point spacing and trims custom words, which does not prove mounted layout. Reproduce actual quiet-host transitions, preserve measured constraint protection, correct only convicted layout, verify long words and hour clocks, and install app-only without interrupting research."
   issue = 0
 
@@ -12360,6 +12364,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-8686002d"
     title = "Land and verify one app-only install with sessions and study CLI preserved"
+    done = true
 
   [[mission.comment]]
     text = "Task1 reproduced and source candidateverified: actualtwo-wordrotation in quietCountingHostingView retainsoldword whileclockmovesunderit; plainhostsettlescorrectly. Singletonidle/widthhypothesisrefuted. Removingonlyoriginalanimationmodifiers correctsrotation; animation-onlyRED fails10assertions incl32.33ptgap. Finalcandidate22focusedtests0failures/skips: normal420pt andnarrow190pt, whitespace, longcustomword singleline, complete10hourclock, deliveredshort/longrotation, advancingclock andquietguard preserved. PassivePNGs inspected andindependentproduction/testreviewapproved. Fullnativegate, landing andapp-onlyinstallstillpending; noCLI/study/providerchanges."
@@ -12368,4 +12373,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 2 complete: source ba2e0539 landed after the mandatory full Swift test/snapshot gate and secret, roadmap and workbench guards passed. Final focused acceptance is 22 tests with no failures or skips, including actual short/long rotation, narrow clock-width parity, complete ten-hour values, custom-word fitting and the unchanged advancing-clock oracle. Fresh passive captures were inspected and independent production/test review approved. One app-only installation remains pending; no provider, study or installed CLI changes."
     at = "2026-10-05T01:26:49Z"
+
+  [[mission.comment]]
+    text = "Task 3 verified: installed Commandem 1.1.0 build 3089 from clean 6009856c. Packaged and installed executable/plist match; deep/strict signing passed with unchanged designated requirement; architecture audit supports arm64. Existing app PID 45352 remains alive and no restart was invoked. Installed research CLI SHA256 8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c is unchanged. App-only acceptance, not CLI/source version parity or live-provider acceptance; owner relaunch loads the fix."
+    at = "2026-10-05T01:56:09Z"
 # <<< commandem roadmap <<<

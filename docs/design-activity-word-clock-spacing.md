@@ -119,3 +119,17 @@ were inspected again after the assertion changes. The mandatory full Swift
 test/snapshot commit gate and secret, roadmap and workbench guards passed.
 Source `ba2e0539` landed through the durable workbench. Installation remains a
 separate step; no running-app, provider or research acceptance is implied.
+
+## Installed acceptance
+
+App-only release 1.1.0 build 3089 was installed from clean `6009856c`.
+Packaged and installed executable and plist match. Deep/strict signing passed
+with the unchanged designated requirement; six audited Mach-O components
+support arm64. Existing app process 45352 remained alive and no restart was
+invoked. The owner must relaunch to load the corrected layout.
+
+The research CLI retained SHA256
+`8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c`.
+This is app-only acceptance, not combined CLI/source version parity. Source
+integration of the next read-only collaboration inspector is separate from
+this verified spacing installation.

@@ -62,3 +62,19 @@ Confidence boundary: stored catalog bytes are inspectable. A stored digest is
 not fresh review or authorization, and current settings do not prove which
 account historically executed an operation. Mission 615 Task 3 and live,
 private-provider, physical-device, migration and release gates remain open.
+
+## Entry point and source integration
+
+Open the Collaboration adapters view from a local comments thread or the
+planning sync panel. Under Sync Activity, choose **Inspect evidence** beside
+the operation. The sheet captures that catalog snapshot; refreshing later
+does not silently replace its current-binding identity. Select/copy the native
+document text or close the sheet without starting a command.
+
+The reviewed source landed as `3f94b5f2` after 34 focused tests passed, all 221
+scripted catalog renders completed, the complete/legacy/orphan and entry-point
+pixels were inspected, and the mandatory full native/snapshot gate passed.
+The later empty-ID concern was refuted by the existing snapshot validation
+guard; no redundant production change was made. Runtime installation is still
+a separate acceptance step. No live provider, credential, private permission
+or historical execution-account claim is implied.
