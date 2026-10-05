@@ -1,0 +1,192 @@
+import SwiftUI
+
+/// Mission 662's tab strip: one capsule per chat tab, an inline close on every
+/// tab but the pane's own (tab 1), and a trailing "+". A direct retarget of
+/// TerminalTabView.sessionBar, so the Chat and Shell tabs share one visual
+/// grammar for "several sessions in this pane". Short and shallow by
+/// construction (a handful of tabs), so it stays a plain HStack per the
+/// short-list exception to the document-rendering rule.
+struct ChatTabStrip: View {
+    struct Item: Equatable, Identifiable {
+        let id: Int
+        let title: String
+        let agent: String
+        let busy: Bool
+    }
+
+    let items: [Item]
+    let selected: Int
+    let onSelect: (Int) -> Void
+    let onClose: (Int) -> Void
+    let onAdd: () -> Void
+
+    var body: some View {
+        let _ = RenderWatch.tick("ChatTabStrip")
+        HStack(spacing: 6) {
+            ForEach(items) { item in
+                ChatTabPill(item: item, selected: item.id == selected,
+                            onSelect: onSelect, onClose: item.id == 0 ? nil : onClose)
+            }
+            Button(action: onAdd) { Image(systemName: "plus") }
+                .buttonStyle(.borderless)
+                .help("New chat tab")
+                .accessibilityLabel("New chat tab")
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
+    }
+
+    /// Display titles are positional ("Chat 1", "Chat 2"...), like the
+    /// terminal's numbered sessions; ids stay stable underneath.
+    static func items(ids: [Int], agent: (Int) -> String,
+                      busy: (Int) -> Bool) -> [Item] {
+        ids.enumerated().map { idx, id in
+            Item(id: id, title: "Chat \(idx + 1)", agent: agent(id), busy: busy(id))
+        }
+    }
+}
+
+private struct ChatTabPill: View, Equatable {
+    let item: ChatTabStrip.Item
+    let selected: Bool
+    let onSelect: (Int) -> Void
+    let onClose: ((Int) -> Void)?
+
+    static func == (a: ChatTabPill, b: ChatTabPill) -> Bool {
+        a.item == b.item && a.selected == b.selected && (a.onClose == nil) == (b.onClose == nil)
+    }
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Image(systemName: item.busy ? "circle.fill" : "bubble.left")
+                .font(.caption2)
+                .foregroundStyle(item.busy ? Color.accentColor : .secondary)
+                .accessibilityHidden(true)
+            Text(item.title).font(.caption)
+            if let onClose {
+                Button { onClose(item.id) } label: {
+                    Image(systemName: "xmark").font(.caption2)
+                }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .help("Close \(item.title)")
+                .accessibilityLabel("Close \(item.title)")
+            }
+        }
+        .padding(.horizontal, Space.sm).padding(.vertical, 3)
+        .background(selected ? Color.accentColor.opacity(0.20) : Color.secondary.opacity(0.10),
+                    in: Capsule())
+        .contentShape(Capsule())
+        .onTapGesture { onSelect(item.id) }
+        .help("\(item.title) · \(ChatAgentPrefs.label(item.agent))" + (item.busy ? " · working" : ""))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Hosts the chat pane for ONE chat namespace (a pane key or a chat tab) and
+/// owns that namespace's provider switching -- the logic ProjectDetailView
+/// held when a pane had exactly one chat. It observes the namespace's own
+/// ProjectViewState so the composer's agent/mode/model bindings re-render.
+struct ChatTabHost: View {
+    let project: String
+    let model: CommandemModel
+    /// The window's chat for the pane's own namespace; nil for a chat tab.
+    let paneChat: CommandemChat?
+    @ObservedObject var chatState: ProjectViewState
+    let chatRegistry: ChatRegistry?
+    let namespace: String
+    let openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)?
+    @State private var providerChat: CommandemChat?
+
+    /// The chat for this namespace and its current agent. The lookup is the
+    /// registry's PURE read (existingChat): lookups that create or reap must
+    /// never run in a body. Tab switches create the target chat in the click
+    /// handler first, so switching between tabs keeps ChatPaneView mounted;
+    /// only a tab whose chat was evicted shows the spinner for one frame
+    /// before syncProviderChat recreates and resumes it.
+    private var visibleChat: CommandemChat? {
+        if let providerChat,
+           providerChat.registryProject == project,
+           providerChat.registryPreferenceKey == namespace,
+           providerChat.registryAgent == chatState.chatAgent { return providerChat }
+        if let existing = chatRegistry?.existingChat(project: project, key: namespace,
+                                                     agent: chatState.chatAgent) {
+            return existing
+        }
+        return paneChat
+    }
+
+    private var providerBinding: Binding<String> {
+        Binding(get: { chatState.chatAgent }, set: { selected in
+            guard selected != chatState.chatAgent else { return }
+            if let chatRegistry {
+                let previous = providerChat ?? paneChat
+                let current = chatRegistry.chat(project: project, key: namespace, agent: selected)
+                providerChat = current
+                chatRegistry.setDisplayedChat(project: project, key: namespace, agent: selected)
+                if let previous {
+                    chatRegistry.releaseUnusedProviderChat(previous, replacingWith: current)
+                }
+            }
+            chatState.chatAgent = selected
+        })
+    }
+
+    /// What the host's chat depends on. Watched as ONE value so a tab switch
+    /// that also changes the agent never pairs the new agent with the old
+    /// namespace.
+    private struct SyncKey: Equatable {
+        let project: String
+        let namespace: String
+        let agent: String
+    }
+
+    /// Takes its inputs explicitly: an onChange action closure is the one
+    /// built on the PREVIOUS render, so reading `namespace` there synced the
+    /// tab being LEFT. The live harness caught it (2026-10-05): the sync after
+    /// opening tab 2 logged the old namespace, and the new tab's chat never
+    /// claimed the pane's displayed slot.
+    private func syncProviderChat(_ key: SyncKey) {
+        guard let chatRegistry else { return }
+        let project = key.project, namespace = key.namespace, agent = key.agent
+        let previous = providerChat
+        let current = chatRegistry.chat(project: project, key: namespace, agent: agent)
+        providerChat = current
+        chatRegistry.setDisplayedChat(project: project, key: namespace, agent: agent)
+        ChatTrace.note("CHAT-TAB-SYNC \(project) ns=\(namespace.debugDescription) "
+            + "agent=\(agent) "
+            + "paneDisplayed=\(chatRegistry.isDisplayedPane(ChatRegistry.basePaneKey(namespace))) "
+            + "storeSelected=\(ChatTabStore.state(for: ChatRegistry.basePaneKey(namespace)).selected) "
+            + "displayed=\((chatRegistry.displayedChatKey(pane: ChatRegistry.basePaneKey(namespace)) ?? "nil").debugDescription)")
+        if let previous, previous.registryPreferenceKey == namespace {
+            chatRegistry.releaseUnusedProviderChat(previous, replacingWith: current)
+        }
+    }
+
+    private var syncKey: SyncKey {
+        SyncKey(project: project, namespace: namespace, agent: chatState.chatAgent)
+    }
+
+    var body: some View {
+        // A stable container, not a Group: modifiers on a Group attach to
+        // each child, so the spinner and the chat pane would each get their
+        // own onAppear/onChange. One container keeps one of each.
+        VStack(spacing: 0) {
+            if let chat = visibleChat {
+                ChatPaneView(project: project, model: model,
+                             chat: chat, mode: $chatState.chatMode,
+                             chatModel: $chatState.chatModel,
+                             chatEffort: $chatState.chatEffort,
+                             chatAgent: providerBinding,
+                             chatWorkbench: $chatState.chatWorkbench,
+                             pick: $chatState.chatPick,
+                             reloadNonce: $chatState.chatReloadNonce,
+                             openRoadmapRef: openRoadmapRef)
+            } else {
+                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .onAppear { syncProviderChat(syncKey) }
+        .onChange(of: syncKey) { next in syncProviderChat(next) }
+    }
+}

@@ -272,8 +272,15 @@ struct ChatPaneView: View {
                                    account: agentAccount)
     }
 
+    /// The chat namespace this pane is showing: the pane's own key, or a chat
+    /// tab under it (Mission 662). Every per-conversation preference is keyed
+    /// by this.
+    var chatNamespace: String {
+        chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+    }
+
     var activeSessionPreferenceKey: String {
-        let base = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
+        let base = chatNamespace
         return AgentAccountPrefs.sessionPreferenceKey(base, agent: chatAgent,
                                                        account: agentAccount)
     }
@@ -287,7 +294,8 @@ struct ChatPaneView: View {
     }
 
     private var transcriptPresentationIdentity: ChatTranscriptPresentationIdentity {
-        .init(project: project, provider: chatAgent, selection: pick, reloadNonce: reloadNonce)
+        .init(project: project, provider: chatAgent, selection: pick, reloadNonce: reloadNonce,
+              paneKey: ChatRegistry.isChatTabKey(chatNamespace) ? chatNamespace : "")
     }
 
     static func providerSafeSessionLabel(agent: String, pick: SessionPick,
@@ -350,7 +358,12 @@ struct ChatPaneView: View {
                                             allowOverride: chatAllowOverride)
         let checkout = base + (chatWorkbench ? "|workbench" : "|main")
         let account = AgentAccountPrefs.supports(chatAgent) ? "|account:\(agentAccount)" : ""
-        let identity = checkout + account + "|privacy:\(privacyMode.rawValue)"
+        // A chat tab is its own conversation even when its project, pick and
+        // agent match another tab's (two fresh tabs), so its namespace joins
+        // the identity. Pane keys add nothing: their identities, and every
+        // running chat's controlKey, stay byte-identical.
+        let tab = ChatRegistry.isChatTabKey(chatNamespace) ? "|pane:\(chatNamespace)" : ""
+        let identity = checkout + account + "|privacy:\(privacyMode.rawValue)" + tab
         return reloadNonce == 0 ? identity : identity + "|r\(reloadNonce)"
     }
 
@@ -1445,7 +1458,10 @@ struct ChatPaneView: View {
                 agentAccounts = AgentAccountProfiles.accounts(for: chatAgent)
             }
         }
-        .onChange(of: project) { newProject in
+        .onChange(of: ChatPaneIdentity(project: project, namespace: chatNamespace)) { next in
+            // Fires on a project switch AND on a chat-tab switch (Mission 662):
+            // either one swaps the conversation under this persistent view.
+            let newProject = next.project
             // Flush the OLD project's debounced draft synchronously
             // before swapping, then load the new project's draft and
             // reset the transient per-conversation UI state. Tool-row
@@ -1459,19 +1475,18 @@ struct ChatPaneView: View {
             pendingAgentAccount = nil
             pendingAgentAccountClearsOverride = false
             cancelHeldBurstPreview(keepSeparate: false)
-            if !loadedDraftKey.isEmpty {
+            // A tab being closed has already had its preferences purged; do
+            // not write its draft back.
+            if !loadedDraftKey.isEmpty, ChatTabStore.isOpen(namespace: loadedDraftKey) {
                 if !privacyMode.usesEphemeralRetention {
                     ChatDraftPrefs.setDraft(draft, for: loadedDraftKey)
                 }
             }
             // `chat`, `project`, and the `chatAgent` binding in this closure are
-            // the project being LEFT (an onChange action is the previous
-            // render's closure). Derive the new pane's key and agent from
-            // newProject instead; see ChatRegistry.paneKey(switchingTo:).
-            let key = ChatRegistry.paneKey(switchingTo: newProject, fromPaneKey:
-                chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey)
-            let newAgent = ChatRegistry.shared.viewState(
-                for: newProject, secondary: key.hasSuffix("\u{1}secondary")).chatAgent
+            // the conversation being LEFT (an onChange action is the previous
+            // render's closure). The new namespace arrives in `next` directly.
+            let key = next.namespace
+            let newAgent = ChatRegistry.shared.viewState(project: newProject, key: key).chatAgent
             let nextPrivacyMode = PrivacyModePrefs.effective(project: newProject, paneKey: key)
             draft = nextPrivacyMode.usesEphemeralRetention ? "" : ChatDraftPrefs.draft(for: key)
             showAllHistory = false
