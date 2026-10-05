@@ -138,6 +138,7 @@ struct SettingsWindowView: View {
     @AppStorage(ChatAppearancePrefs.foldStepsKey) private var foldSteps = true
     @AppStorage(ChatAppearancePrefs.showThinkingKey) private var chatShowThinking = true
     @AppStorage(ChatAppearancePrefs.stampKey) private var chatShowTimestamp = true
+    @AppStorage(ChatAutoScrollPrefs.key) private var chatAutoScroll = ChatAutoScrollPrefs.defaultMode
     // Customizable flavor text (CustomMessages). Empty => the built-in defaults.
     @AppStorage(CustomMessages.thinkingWordsKey) private var thinkingWords = ""
     @AppStorage(CustomMessages.replyingLabelKey) private var replyingLabel = ""
@@ -242,7 +243,8 @@ struct SettingsWindowView: View {
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light", "font",
                        "bubble", "background", "sender", "timestamp", "thinking icon", "animation",
                        "text size", "palette", "density", "colorblind", "control size",
-                       "style", "preset", "vs code", "vscode", "compact", "flat"],
+                       "style", "preset", "vs code", "vscode", "compact", "flat",
+                       "auto-scroll", "autoscroll", "scroll", "latest"],
         "layout": ["layout", "pane", "split", "sidebar", "tab", "icon", "double-click",
                    "double click", "single-click", "single click", "simple", "companion",
                    "roadmap", "files", "vertical", "overflow", "click"],
@@ -504,6 +506,12 @@ struct SettingsWindowView: View {
                 ChatStylePresetControls(current: currentChatStyle)
                 Toggle("Show sender name", isOn: $chatShowSender)
                 Toggle("Show timestamps", isOn: $chatShowTimestamp)
+                Picker("Auto-scroll to latest", selection: $chatAutoScroll) {
+                    ForEach(ChatAutoScrollMode.allCases) { Text($0.title).tag($0) }
+                }
+                Text("Applies when new messages or updates arrive. Opening a conversation starts at the latest message; Latest and find still work in every mode.")
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Toggle("Show thinking", isOn: $chatShowThinking)
                 HStack {
                     Text("Thinking icon")
@@ -945,7 +953,7 @@ struct SettingsWindowView: View {
         ThemePrefs.modeKey, ThemePrefs.accentKey, StatusPalette.styleKey,
         ControlDensityPrefs.key,
         ChatAppearancePrefs.colorKey, ChatBackgroundCatalog.key, ChatAppearancePrefs.designKey,
-        ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey,
+        ChatAppearancePrefs.sizeKey, ChatAppearancePrefs.speedKey, ChatAutoScrollPrefs.key,
         "commandem.dualPaneDefault", "commandem.defaultSecondPane", "commandem.paneSplitVertical",
         "commandem.tabBarIconsOnly", "commandem.tabIconSize", "commandem.quitOnWindowClose",
         "commandem.roadmapCompanionHidden", "commandem.companionExpected",

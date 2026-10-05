@@ -1,0 +1,46 @@
+import SwiftUI
+
+/// Automatic transcript activity is distinct from opening a conversation and
+/// explicitly pressing Latest or finding a message. Those navigation actions
+/// remain available in every mode.
+enum ChatAutoScrollMode: String, CaseIterable, Identifiable {
+    case always
+    case atBottomOnly
+    case never
+
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .always: "Always"
+        case .atBottomOnly: "Only when at bottom"
+        case .never: "Never"
+        }
+    }
+
+    func followsActivity(wasAtBottom: Bool) -> Bool {
+        switch self {
+        case .always: true
+        case .atBottomOnly: wasAtBottom
+        case .never: false
+        }
+    }
+}
+
+enum ChatAutoScrollPrefs {
+    static let key = "commandem.chatAutoScroll"
+    static let defaultMode = ChatAutoScrollMode.atBottomOnly
+
+    static func mode(in defaults: UserDefaults = .standard) -> ChatAutoScrollMode {
+        defaults.string(forKey: key).flatMap(ChatAutoScrollMode.init(rawValue:)) ?? defaultMode
+    }
+}
+
+/// Explicit pane navigation, independent of provider restart bookkeeping.
+/// Model/account changes and a clearing/restored runtime session ID do not
+/// denote a new presentation while the selected conversation stays the same.
+struct ChatTranscriptPresentationIdentity: Equatable {
+    let project: String
+    let provider: String
+    let selection: SessionPick
+    let reloadNonce: Int
+}

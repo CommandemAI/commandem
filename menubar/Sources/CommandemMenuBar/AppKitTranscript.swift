@@ -15,8 +15,8 @@ import SwiftUI
 // find-in-chat all work here now. A click rebuilds the text storage IN
 // PLACE, so expanding a message never re-renders the pane (which holds ~69
 // Pickers -- re-rendering it to open one disclosure would be the exact cost
-// this renderer exists to avoid). What is still absent, honestly: bubble
-// colours and the chat background, because a document has no bubbles.
+// this renderer exists to avoid). Bubble colours, fonts and conversation
+// styles are painted by the native document; the pane owns chat background.
 //
 // WHY. Field wedge distribution by pane: Chat 390 / Roadmap 231 / Diff 224 /
 // Files 8. Files is the one pane whose scrollable CONTENT is a real AppKit
@@ -48,6 +48,7 @@ import SwiftUI
 // it against the scroll reproducer.
 struct AppKitTranscriptView: NSViewRepresentable {
     let messages: [CommandemChat.ChatMessage]
+    var presentationIdentity: ChatTranscriptPresentationIdentity? = nil
     let fontSizeName: String
     let fontDesignName: String
     let newMarker: Date?
@@ -57,6 +58,7 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// view's realization, so it costs nothing and cannot oscillate -- the
     /// atBottom sentinel and its 0.25s debounce simply do not exist here.
     var followBottom: Bool = true
+    @AppStorage(ChatAutoScrollPrefs.key) private var autoScrollMode = ChatAutoScrollPrefs.defaultMode
     /// STAGE 2: the per-message actions, carried as link runs. `nil` keeps the
     /// stage-1 read-only document (what the flag shipped with).
     var actions: ChatRowActions?
@@ -114,6 +116,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         var key: Int = 0
+        var hasPainted = false
+        var presentationIdentity: ChatTranscriptPresentationIdentity?
+        var followGeneration = 0
         /// Expansion state lives HERE, not in SwiftUI @State: it is per text
         /// view, it must survive a content refresh, and routing it through a
         /// SwiftUI binding would re-render the pane on every disclosure.
@@ -546,14 +551,21 @@ struct AppKitTranscriptView: NSViewRepresentable {
         let _ = RenderWatch.tick("AppKitTranscript")
         guard let tv = scroll.documentView as? NSTextView else { return }
         let c = context.coordinator
+        let navigationChanged = c.presentationIdentity != presentationIdentity
+        if navigationChanged {
+            c.presentationIdentity = presentationIdentity
+            c.hasPainted = false
+        }
         // Jump-to-latest wiring, handled BEFORE the key guard so a pill tap
         // (token bump) or a callback change is honored even when the document
         // content is unchanged (the guard would otherwise early-return).
         c.onScrolledUpChanged = onScrolledUpChanged
         if scrollToLatestToken != c.lastScrollToLatestToken {
             c.lastScrollToLatestToken = scrollToLatestToken
+            c.followGeneration &+= 1
             c.scrollToLatest(scroll)
         }
+        let previousMessages = c.messages
         c.actions = actions
         c.messages = messages
         c.canRetry = canRetry
@@ -581,8 +593,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
             guard let tv else { return }
             let y = scroll.contentView.bounds.origin.y
             tv.textStorage?.setAttributedString(self.document(c))
+            if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
             scroll.contentView.scroll(to: NSPoint(x: 0, y: y))
             scroll.reflectScrolledClipView(scroll.contentView)
+            c.reportScrolledUp(scroll)
         }
         var key = TranscriptDoc.docKey(messages, style: style, newMarker: newMarker)
         key ^= (windowBase &* 31) ^ (canRetry ? 1 : 0)
@@ -590,8 +604,15 @@ struct AppKitTranscriptView: NSViewRepresentable {
         key ^= (ChatAppearancePrefs.showSender ? 8 : 0)
         key ^= (ChatAppearancePrefs.showTimestamp ? 16 : 0)
         key ^= (canRewind ? 32 : 0)
-        guard c.key != key else { return }
+        let hasNewFindTarget = findScrollTarget != nil && findScrollTarget != c.lastFindTarget
+        if hasNewFindTarget { c.followGeneration &+= 1 }
+        guard navigationChanged || c.key != key else {
+            // Find is explicit navigation; unchanged text must not swallow it.
+            applyFindTarget(scroll, tv: tv, c: c)
+            return
+        }
         c.key = key
+        let activityChanged = previousMessages != messages
 
         // Was the user pinned to the bottom BEFORE this content landed? Read
         // from geometry, which is the authoritative answer and needs no state.
@@ -601,14 +622,28 @@ struct AppKitTranscriptView: NSViewRepresentable {
             return visible.maxY >= doc.bounds.height - 24
         }()
 
+        // A style/marker/permission rebuild is not new transcript activity.
+        // Compare the cached message array so resizing or changing appearance
+        // cannot pull a reader to the live edge under Always.
+        let firstPaint = !c.hasPainted
+        c.hasPainted = c.hasPainted || !messages.isEmpty
+        c.followGeneration &+= 1
+        let generation = c.followGeneration
+        let readerOrigin = scroll.contentView.bounds.origin
+
         tv.textStorage?.setAttributedString(document(c))
-
+        if let lm = tv.layoutManager, let tc = tv.textContainer { lm.ensureLayout(for: tc) }
+        if !firstPaint {
+            scroll.contentView.scroll(to: readerOrigin)
+            scroll.reflectScrolledClipView(scroll.contentView)
+        }
         applyFindTarget(scroll, tv: tv, c: c)
+        c.reportScrolledUp(scroll)
 
-        if followBottom, wasAtBottom {
-            // Follow behaviour preserved: auto-scroll on new content when the
-            // user is at the bottom, and NOT when they have scrolled up. Same
-            // contract as the SwiftUI path, without the sentinel.
+        if !hasNewFindTarget, followBottom,
+           firstPaint || (activityChanged && autoScrollMode.followsActivity(wasAtBottom: wasAtBottom)) {
+            // Opening starts at latest. Later activity follows the selected
+            // policy; appearance, marker and action changes preserve origin.
             //
             // TWO FIXES from the owner's "scrolls awkwardly" report:
             // - ensureLayout BEFORE reading the height: the async hop runs a
@@ -621,7 +656,9 @@ struct AppKitTranscriptView: NSViewRepresentable {
             //   animation for its own sake, and Reduce Motion collapses it
             //   back to the jump.
             DispatchQueue.main.async {
-                guard let doc = scroll.documentView else { return }
+                guard generation == c.followGeneration,
+                      firstPaint || ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: wasAtBottom),
+                      let doc = scroll.documentView else { return }
                 if let tv2 = doc as? NSTextView, let lm = tv2.layoutManager,
                    let tc = tv2.textContainer {
                     lm.ensureLayout(for: tc)

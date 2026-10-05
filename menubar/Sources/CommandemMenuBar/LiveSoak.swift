@@ -923,7 +923,7 @@ enum LiveSoak {
     }
 
     static func run(model: CommandemModel) {
-        guard enabled, !hasRun, !PreviewReturnVerification.enabled else { return }
+        guard enabled, !hasRun, !PreviewReturnVerification.enabled, !AutoScrollLiveProbe.enabled else { return }
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async {

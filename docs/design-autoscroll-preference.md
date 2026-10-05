@@ -50,3 +50,181 @@ transcript lays out.
 5. Confirm the jump-to-latest control still appears under `.never`.
 6. `make live-snapshots` (window-level scroll behavior; off-screen harness
    can't see it) with all 3 modes scripted.
+
+## Implementation and verification contract (2026-10-05)
+
+Inspection confirmed that the document renderer used its render key for
+following, so an appearance or permission rebuild could follow despite no new
+message. The fallback has independent count, same-message and streaming paths;
+its bottom sentinel is already documented as unreliable under forced layout.
+The implementation uses one persistent mode and gates automatic activity,
+while keeping initial conversation navigation, find and manual Latest separate.
+The fallback's existing own-send jump remains part of its default behavior;
+Never suppresses that jump too. The document's live streaming leaf already
+sits outside the scroll region, so token updates there need no transcript jump.
+
+Opening a populated conversation (or the first replay batch after an empty
+mount) still starts at latest in every mode. Changing the preference itself
+never jumps. Appearance rebuilds, disclosures and resizing are not automatic
+activity; Never preserves the reader's scroll origin, while explicit find and
+Latest can move it. Always follows new messages and same-message updates even
+when reading earlier content, using the existing bounded streaming throttle.
+
+Before the real-window sample, the pass/fail criteria are:
+
+- The fictional transcript must be scrollable, and initial navigation must
+  place both renderers at latest in all three modes.
+- An append from the bottom must follow in Always/default and preserve the
+  origin in Never; Always and Never are discriminating positive/negative
+  controls, with measured native offsets, not a policy-only assertion.
+- An append and same-message update while reading must follow in Always and
+  preserve origin in default/Never. The treatment is witnessed by the actual
+  new document height, persisted mode and offset samples.
+- Fallback streaming ticks must obey all three modes. Document streaming is
+  outside the scroll region and is reported as such.
+- An appearance rebuild must preserve the origin in all modes. A rendered
+  Latest control must appear while reading and six real mouse presses must
+  reach the bottom, including both Never cases.
+- Never must suppress local user-message following too. The fallback default
+  must retain its existing own-send jump while reading.
+- A missing real window, non-scrollable fixture, unavailable button, unchanged
+  activity height, missing capture, unexpected movement or failed control is
+  a failure. No provider calls, real transcripts or research state are used.
+
+`scripts/verify-chat-autoscroll.sh` builds with two jobs, wraps the binary in a
+throwaway uniquely identified bundle (private UserDefaults), and uses isolated
+support. It retains native offset evidence and screenshots in a mode-0700
+run directory; every JSON/capture is mode 0600. The probe hosts the production
+transcript views in an actual visible NSWindow. It does not claim to exercise
+provider delivery, real-session replay or the entire companion/sidebar layout.
+
+
+### Retained early results
+
+- The first compile attempt was invalidated by adding harness sources during
+  compilation; the complete-source focused build subsequently passed all three
+  preference tests. The stopped actor-annotation compile error was corrected
+  in the instrument, with its log retained.
+- The first window sample passed all document-mode controls and three real
+  Latest clicks. Its overall verdict is not accepted: the Swift-only support
+  override left the Go registry unisolated, producing a home layout stall.
+  The script now sets both `COMMANDEM_HOME` and `COMMANDEM_SUPPORT_DIR`.
+- The isolated fallback sample visibly showed the last message while its lazy
+  document's estimated native height indicated another 192 points. That
+  contradicts a bounds-only oracle. A frame witness on the existing
+  `chatBottom` target now supplies the semantic live edge, while retaining
+  native bounds as an independent diagnostic; the failed sample is retained,
+  not reclassified as a product failure.
+- Two reviewer concerns remain runtime hypotheses until their controls run:
+  queued own-send callbacks after changing to Never, and navigation from a
+  populated A to populated B in the same mounted document under Never. The
+  controls use the real callback queue and retain the mounted coordinator.
+
+
+### Additional controls written before execution
+
+Resizing a reader's viewport must preserve its origin within one text line,
+subject to necessary native range clamping, in each mode. A
+same-conversation restart control clears/restores the runtime session ID and
+toggles busy in the same mounted document; its origin must stay fixed under
+Never. This is distinct from explicit A-to-B conversation navigation, which
+must reach Latest. Runtime IDs are not acceptable presentation identity:
+`prepareTranscriptForStart` clears `sessionID` on every restart, including a
+restart that deliberately keeps the existing preview.
+
+The queued-hop control uses a scrolled-up own-send in the fallback default
+mode. That count handler follows, while the synchronous streaming driver must
+be suppressed by the released pin. After both real callbacks are enqueued,
+the probe changes its private mode to Never before delivery. The negative arm
+must retain origin; the paired own-send without a preference change must reach
+Latest. Event ordering, persisted mode at delivery and native offsets are
+retained. A treatment that never reaches the real queue is a failure.
+
+An explicit find on unchanged populated content must navigate under Never in
+both renderers. The instrument changes only the find target after initial
+navigation, and requires a measured move toward the requested earlier message.
+Diagnostic `COMMANDEM_AUTOSCROLL_CONTROLS=navigation|queue|busy|find` runs isolate a
+control that would otherwise be masked by an earlier failure; they explicitly
+report partial coverage and cannot replace the complete three-mode run.
+
+The busy callback pair starts with an existing thinking target and a reader
+scrolled up in Always. Only busy changes, avoiding a simultaneous thinking
+update and synchronous stream follow. The positive arm must follow; flipping
+the private preference to Never after enrollment must preserve origin.
+
+The inherited assembled-window minimum size and lazy estimates invalidated
+early fallback reading setup. The fixture now owns a dedicated actual NSWindow
+with deterministic viewport dimensions and uses the existing LiveSoak native
+pixel-wheel input path. The initial oracle also witnesses the last rendered
+row, since the bottom sentinel can be unrealized while that row is fully
+visible. Resizing preserves origin subject to the new native scroll range;
+an offset beyond the new maximum must clamp, and is not evidence of following.
+
+Queued own-send and busy policy-switch behavior remains **unknown/open**.
+The paired own-send positive arm reached Latest with a released pin, but the
+negative arm's pin was true and its synchronous driver already followed before
+the Never flip. That confounds a deferred-only movement claim. Production
+callbacks are unchanged; these arms remain opt-in diagnostics and are excluded
+from the core matrix PASS claim. The document retains the previously validated
+native clip setup; applying the fallback wheel input to it was another rejected
+instrument setup, not a product failure.
+
+The v7 document Always resize moved origin1839.15 to1846 (6.85 points), with
+the reader still far from the new bottom3996. That rejects the original
+two-point resize threshold, not the product: NSTextView reflow anchors within
+line granularity. The calibrated oracle uses the current font's rounded line
+metrics and permitted native range clamp. A synthetic bottom-jump position is
+passed through that same comparator and must be rejected whenever the old
+origin remains more than one line from the resized bottom. Append, message
+update, streaming and appearance checks retain their two-point bounds.
+
+### Final bounded verification outcome
+
+The source is a partial delivery; Mission 658 remains **now**. The v8 and v9
+real-window runs completed all three document modes, including initial Latest,
+positive/negative append and same-message controls, appearance preservation,
+calibrated resize, three real mouse Latest presses and Never local-send
+suppression. Their full matrix verdicts remain FAIL because fallback coverage
+did not complete. The v8 receipt is `commandem-autoscroll.80Nlcs`; its fallback
+Always controls passed, but default reading-append changed native origin321 to
+2953 while lazy document height changed from750 to3983, without a delivered
+automatic follow. That does not establish a follow-policy defect by itself.
+
+The last calibration used real wheel input to materialize the oldest settled
+content, then returned to a middle reading position. In the v9 receipt
+`commandem-autoscroll.RwMgET`, fallback Always enrolled and delivered follow
+callbacks, but append moved origin1848 to1924 while bottom3984 became4355.
+Before/after actual-window images still show messages14–17 rather than Latest.
+This fails the prepared positive oracle; it is retained as incomplete fallback
+acceptance, not smoothed into a PASS or repaired by an unconvicted scroll rewrite.
+The precise reason those delivered ScrollViewProxy calls missed the live edge
+is open. No fallback origin-restoration change was added.
+
+The same-mounted document navigation control is separately GREEN in
+`commandem-autoscroll.vsOyDJ`: clearing/restoring the fictional runtime SID and
+busy state retains A's reader origin; explicit A→B presentation selection
+opens B at Latest under Never. This reverses the original valid RED receipt
+`commandem-autoscroll.zV7kWI`. The identity producer uses project, selected
+provider, explicit SessionPick and reload nonce, excluding runtime SID, model,
+effort, mode and account. It changes no provider or chat lifecycle code.
+
+Both unchanged-content find controls are GREEN in the two private find-only
+receipts `commandem-autoscroll.IgXJUp` and `commandem-autoscroll.MhB4Y8`; the
+original document find receipt `commandem-autoscroll.gzxDDn` was RED because
+the render-key early return swallowed explicit navigation. Mounted Settings
+captures visibly show the auto-scroll picker and assembled style row. External
+accessibility permission waits prevented preset clicks, and the one bounded
+in-process accessibility helper attempt did not compile against the imported
+API; it was removed. Settings preset action acceptance remains unverified.
+
+These private fixture receipts do not certify provider replay, real-session
+delivery, long-session performance, installed-app behavior or the unresolved
+queued preference-switch/busy cases. The verifier returns nonzero for the
+failed full matrices; policy unit tests cannot substitute for their missing
+runtime coverage.
+
+The integrated source at trunk baseline `2e8a23ba` passed the full local native
+suite: 2,079 tests, 32 intentional skips, zero failures, including the snapshot
+test. Compilation took41.46 seconds and the suite254.01 seconds. The three
+preference tests prove persistence/default fallback, policy truth table and
+reset-key registration only; they do not upgrade the failed window matrices.
