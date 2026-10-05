@@ -12493,7 +12493,7 @@ unit_kind = "task"
   design = "docs/design-autoscroll-preference.md"
   title = "Chat auto-scroll preference"
   status = "now"
-  note = "Partial delivery: shared Always/default/Never preference, Settings/reset/search, default own-send preservation and convicted native navigation/find fixes. Actual fictional windows prove all three document modes and three Latest clicks; same-mounted A-to-B succeeds while runtime session-ID restart preserves reader, and both explicit find controls pass. Full fallback matrix remains FAIL: final callbacks delivered but the reading viewport stayed around messages14-17 instead of Latest. Exact cause and complete fallback acceptance remain open; queued mode-switch/busy probes are unconvicted, with no guessed callback rewrite. The separate mounted Settings style-button acceptance now passes all12 values and reviewed labels. Full native gate passed2079 tests,32 intentional skips,0 failures including snapshots; integrated install remains root-owned."
+  note = "Partial delivery installed in verified build3131 (75d6b07f): shared Always/default/Never preference, Settings/reset/search, default own-send preservation and convicted native navigation/find fixes. Actual fictional windows prove all three document modes and Latest clicks; same-mounted conversation switching succeeds while runtime session-ID restart preserves reader, and both explicit find controls pass. Final fallback matrix remains FAIL: callbacks delivered but reading viewport stayed around messages14-17 instead of Latest. Cause and full fallback acceptance remain open; queued mode-switch/busy probes remain unconvicted, with no guessed callback rewrite. Settings style-button actions, debug/release gates and exact installed artifact pass; Go CLI unchanged. Two remaining tasks stay open."
   issue = 0
   estimate = "XS"
 
@@ -12513,14 +12513,18 @@ unit_kind = "task"
   id = "m-d836e06f"
   design = "docs/design-chat-style-presets.md"
   title = "Chat style presets (incl. VS Code look)"
-  status = "now"
-  note = "Implemented one-shot Bubbles, VS Code and Compact appearance bundles, exact12-key Custom detection and native mounted preference observation. Original controls exposed8 semantic failures; final11 tests and corrected230 snapshots pass. Actual production Settings button mouse events now deliver all12 values for each preset from a nonmatching control; reviewed captures show Bubbles/VS Code/Compact then Custom after an independent sender edit. Test-only frame witness is private/provider-suppressed, with separate Settings/Latest counters. Initial unobservable AX-label instrument is retained as invalid evidence, not a product bug. Full native commit gate and integrated installed artifact are the remaining delivery checks, so Mission stays now."
+  status = "done"
+  note = "Complete: one-shot Bubbles, VS Code and Compact, exact12-key Custom detection, honored flat/zero-radius appearance and mounted native preference observation. Original8 semantic failures, final11 focused tests, same-view Block/Document controls and230 inspected snapshots retained in design. Actual mounted production Settings button clicks deliver all12values; visually reviewed names/tints update and independent sender edit shows Custom. Normal native gates and release build passed; installed build3131 from75d6b07f matches executable/plist/full bundle, deep strict certificate signing, stable TCC identity and ARM64/helper audit. Immediate-baseline Go CLI checksum/version unchanged; no forced relaunch or model/controller changes. Handbook/search/reference/browser checks also passed."
   issue = 0
   estimate = "S"
 
   [[mission.comment]]
     text = "Handbook progress: new chat appearance controls/presets and project Agents authoring changed the reviewed contract. Added bounded Appearance/Agents prose, searchable styles, four appended control/default records and three style records while preserving old anchors. Audited 83 production contracts at ancestor 4e727f25, including the byte-matched private Settings frame witness, and exact source CLI Markdown/JSON exports. Local gallery validation passes 81 Python fixture tests, search controls, 39 pages, freshness/reference coverage, 62 browser observations plus 8 targeted Appearance/search cases; four screenshots inspected. First gallery build correctly refused an inherited external registry endpoint; build-only /api/registry variables passed the same guard. Documentation/source coverage is not installed-app acceptance: Mission 658 fallback follow remains open and root owns the remaining installed artifact check. No provider probe, publication or installed/source CLI replacement."
     at = "2026-10-05T09:18:50Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 complete delivery: build3131 installed from75d6b07f after full native gate and release compilation. Artifact receipt proves exact executable/plist/bundle/source, certificate-backed deep strict signing, unchanged stable TCC requirement, ARM64/helpers and unchanged installed GoCLI hash/version. Actual mounted Settings mouse events and reviewed four captures prove Apply to each preset then independent-edit Custom. Handbook source/freshness,81 Python fixtures and70 browser observations pass. 658 fallback/queued behavior and663 comparative measurement explicitly remain open."
+    at = "2026-10-05T09:39:28Z"
 
 [[mission]]
   id = "m-6daa13a5"

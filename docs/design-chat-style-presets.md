@@ -149,4 +149,17 @@ isolated live-fixture gates and the explicit Settings-acceptance flag hold.
 Private support/home directories, throwaway defaults and provider suppression
 keep this check away from real projects, accounts and sessions.
 
-Integrated installation remains the last delivery check.
+## Integrated delivery (2026-10-05)
+
+Installed release build 3131 from `75d6b07f227e10b1a61f33c03343cd72380cb1b9`
+after the normal native commit gates passed. The installed executable, plist
+and complete bundle match the built artifact; source metadata is exact.
+Deep strict certificate-backed signing, a stable unchanged TCC requirement
+and the ARM64 architecture/helper audit pass. The installed Go CLI checksum
+and version are unchanged from the immediate pre-install baseline.
+The app's native helpers were refreshed through the canonical installer;
+no forced app relaunch, experiment controller or model call was used.
+
+The privacy-safe receipt is `/tmp/commandem-ux-oct5-installed-verification.json`.
+Mission 659 is complete. This does not close Mission 658's fallback-follow
+acceptance or Mission 663's unmeasured comparative timing.

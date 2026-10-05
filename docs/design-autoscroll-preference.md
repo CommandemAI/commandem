@@ -242,3 +242,10 @@ release fixtures explicitly record that control as skipped. Conversation
 selection and all production chat behavior remain unchanged. The original
 failure is retained in `/tmp/commandem-ux-oct5-release-build.log`. A successful
 release build and installed artifact are required before delivery is reported.
+
+The corrected source passed the normal full native commit gate, successful
+release compilation and canonical install as build 3131, source `75d6b07f`.
+The installed bundle matches the built artifact, preserves its certificate/TCC
+identity and passes the ARM64/helper audit. The Go CLI checksum/version are
+unchanged. This proves configuration and artifact delivery, not the unresolved
+fallback-follow or queued-callback behavior; those two tasks remain open.
