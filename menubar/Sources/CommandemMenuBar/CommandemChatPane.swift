@@ -1750,7 +1750,8 @@ struct ChatPaneView: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(files) { f in
                         Button {
-                            FileLinkOpen.open(absPath: f.path, project: project, model: model)
+                            FileLinkOpen.open(absPath: f.path, project: project, model: model,
+                                                              paneKey: chatNamespace)
                             showFiles = false
                         } label: {
                             HStack(spacing: 6) {

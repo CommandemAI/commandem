@@ -4714,7 +4714,7 @@ struct ProjectDetailView: View {
     /// Creates the target tab's chat BEFORE the render that shows it, so a
     /// tab switch keeps ChatPaneView mounted (see ChatTabHost.visibleChat).
     private func prepareChatTab(_ tab: Int) {
-        guard let chatRegistry else { return }
+        guard let chatRegistry, chatTabs.fileTab(tab) == nil else { return }
         let ns = chatNamespace(tab)
         _ = chatRegistry.chat(project: project.name, key: ns,
                               agent: chatRegistry.viewState(project: project.name, key: ns).chatAgent)
@@ -4734,7 +4734,8 @@ struct ProjectDetailView: View {
     /// Closing a tab mid-turn would kill the reply in flight, so a busy tab
     /// asks first.
     private func requestCloseChatTab(_ tab: Int) {
-        let busy = chatRegistry?.existingChat(project: project.name, key: chatNamespace(tab))?.busy ?? false
+        let busy = chatTabs.fileTab(tab) == nil
+            && (chatRegistry?.existingChat(project: project.name, key: chatNamespace(tab))?.busy ?? false)
         if busy { pendingTabClose = tab } else { closeChatTab(tab) }
     }
 
@@ -4745,8 +4746,17 @@ struct ProjectDetailView: View {
         chatRegistry?.closeChatTab(namespace: ns)
     }
 
+    /// Opens a session from History or the session graph in the selected
+    /// chat tab; with a file tab showing, Chat 1 receives it instead.
+    private func openSessionInChat(_ id: String, agent: String?, account: String?) {
+        if chatTabs.fileTab(chatTabs.selected) != nil { selectChatTab(0) }
+        selectedChatState.selectSession(id, agent: agent, account: account)
+        state.tab = .chat
+    }
+
     private var chatTabItems: [ChatTabStrip.Item] {
-        ChatTabStrip.items(ids: chatTabs.ids, agent: { id in
+        let tabs = chatTabs
+        return ChatTabStrip.items(ids: tabs.ids, file: { tabs.fileTab($0) }, agent: { id in
             id == 0 ? state.chatAgent
                 : ChatAgentPrefs.agent(for: project.name, preferenceKey: chatNamespace(id))
         }, busy: { id in
@@ -4968,11 +4978,26 @@ struct ProjectDetailView: View {
                                      onClose: requestCloseChatTab,
                                      onAdd: addChatTab)
                     }
-                    ChatTabHost(project: project.name, model: model,
-                                paneChat: tabs.selected == 0 ? chat : nil,
-                                chatState: selectedChatState,
-                                chatRegistry: chatRegistry, namespace: ns,
-                                openRoadmapRef: openRoadmapRef)
+                    if let file = tabs.fileTab(tabs.selected) {
+                        FilePaneView(project: file.project,
+                                     workingDir: model.projects.first { $0.name == file.project }?.workingDir
+                                         ?? project.workingDir,
+                                     relativePath: file.path,
+                                     onOpenBuffer: { b in
+                                         ChatTabStore.openFile(project: b.project, path: b.path,
+                                                               in: state.prefKey)
+                                     },
+                                     commandemPath: model.commandemPath) {
+                            requestCloseChatTab(file.id)
+                        }
+                        .id(file.id)
+                    } else {
+                        ChatTabHost(project: project.name, model: model,
+                                    paneChat: tabs.selected == 0 ? chat : nil,
+                                    chatState: selectedChatState,
+                                    chatRegistry: chatRegistry, namespace: ns,
+                                    openRoadmapRef: openRoadmapRef)
+                    }
                 }
             case .files:
                 FilesPaneView(project: project.name,
@@ -4998,16 +5023,13 @@ struct ProjectDetailView: View {
             case .history:
                 HistoryPaneView(project: project.name,
                                 workbench: state.chatWorkbench, model: model) { session in
-                    // Opens in the selected chat tab, then shows the Chat tab.
-                    selectedChatState.selectSession(session.id, agent: session.effectiveProvider,
-                                                    account: session.effectiveAccount)
-                    state.tab = .chat
+                    openSessionInChat(session.id, agent: session.effectiveProvider,
+                                      account: session.effectiveAccount)
                 }
                 .id("\(project.name)|all-providers|\(state.chatWorkbench)")
             case .graph:
                 SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent, account in
-                    selectedChatState.selectSession(sessionID, agent: agent, account: account)
-                    state.tab = .chat
+                    openSessionInChat(sessionID, agent: agent, account: account)
                 }
                 .id(project.name)
             case .diff:

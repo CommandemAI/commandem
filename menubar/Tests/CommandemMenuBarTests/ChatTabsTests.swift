@@ -60,6 +60,77 @@ final class ChatTabsTests: XCTestCase {
         XCTAssertEqual(fixed.next, 6)
     }
 
+    // MARK: File tabs
+
+    func testOpeningAFileAddsATabAndReopeningSelectsIt() {
+        let first = ChatTabState().openingFile(project: "P", path: "docs/a.md")
+        XCTAssertEqual(first.state.ids, [0, 1])
+        XCTAssertEqual(first.state.fileTab(1), ChatFileTab(id: 1, project: "P", path: "docs/a.md"))
+        let other = first.state.adding().state                  // a chat tab, id 2, selected
+        let again = other.openingFile(project: "P", path: "docs/a.md")
+        XCTAssertEqual(again.id, 1, "an open file is selected, not duplicated")
+        XCTAssertEqual(again.state.ids, [0, 1, 2])
+        XCTAssertEqual(again.state.selected, 1)
+        XCTAssertEqual(other.openingFile(project: "Q", path: "docs/a.md").state.ids, [0, 1, 2, 3],
+                       "same path in another project is another file")
+    }
+
+    func testClosingAFileTabForgetsItsFile() {
+        let s = ChatTabState().openingFile(project: "P", path: "a.md").state
+        let closed = s.closing(1)
+        XCTAssertEqual(closed.ids, [0])
+        XCTAssertNil(closed.fileTabs)
+        XCTAssertNil(closed.fileTab(1))
+    }
+
+    /// Tab state written before file tabs existed has no `fileTabs` key.
+    func testLegacyStateWithoutFileTabsStillDecodes() throws {
+        let legacy = #"{"ids":[0,2],"selected":2,"next":3}"#
+        let s = try JSONDecoder().decode(ChatTabState.self, from: Data(legacy.utf8))
+        XCTAssertEqual(s.ids, [0, 2])
+        XCTAssertNil(s.fileTabs)
+    }
+
+    func testNormalizedDropsFileTabsThatAreNoLongerOpen() {
+        let damaged = ChatTabState(ids: [0, 4], selected: 4, next: 5,
+                                   fileTabs: [ChatFileTab(id: 4, project: "P", path: "a"),
+                                              ChatFileTab(id: 9, project: "P", path: "b")])
+        XCTAssertEqual(damaged.normalized.fileTabs, [ChatFileTab(id: 4, project: "P", path: "a")])
+    }
+
+    func testStripLabelsFilesByNameAndNumbersOnlyTheChats() {
+        let s = ChatTabState().openingFile(project: "P", path: "docs/CHANGELOG.md").state.adding().state
+        let items = ChatTabStrip.items(ids: s.ids, file: { s.fileTab($0) },
+                                       agent: { _ in "claude" }, busy: { _ in false })
+        XCTAssertEqual(items.map(\.title), ["Chat 1", "CHANGELOG.md", "Chat 2"])
+        XCTAssertEqual(items[1].filePath, "docs/CHANGELOG.md")
+        XCTAssertNil(items[2].filePath)
+    }
+
+    func testFileLinksOfferTheChatTabDestination() {
+        XCTAssertEqual(FileLinkOpen.destination(rawValue: "chat-tab"), .chatTab)
+        XCTAssertEqual(FileLinkOpen.Destination.chatTab.title, "Commandem tab")
+        XCTAssertEqual(FileLinkOpen.destination(rawValue: "pane"), .pane,
+                       "the second-pane preview stays the default")
+    }
+
+    func testOpenAsChatTabLandsInTheClickedPaneAndShowsChat() {
+        ChatTabStore.resetForTesting()
+        defer { ChatTabStore.resetForTesting() }
+        let project = "file-tabs-" + UUID().uuidString
+        let pane = ChatRegistry.storageKey(for: project, secondary: true)
+        let fromTab = ChatRegistry.chatTabKey(paneKey: pane, tab: 3)
+        ChatRegistry.shared.viewState(project: project, key: pane).tab = .roadmap
+
+        FileLinkOpen.openAsChatTab(project: "Other", relativePath: "src/x.go",
+                                   paneKey: fromTab, model: CommandemModel())
+
+        let s = ChatTabStore.state(for: pane)
+        XCTAssertEqual(s.fileTab(s.selected), ChatFileTab(id: s.selected, project: "Other", path: "src/x.go"),
+                       "a file from another project still opens in the pane that was clicked")
+        XCTAssertEqual(ChatRegistry.shared.viewState(project: project, key: pane).tab, .chat)
+    }
+
     // MARK: Namespace keys
 
     func testTabZeroIsThePaneKeyAndOtherTabsNestUnderIt() {

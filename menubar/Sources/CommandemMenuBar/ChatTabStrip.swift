@@ -12,6 +12,8 @@ struct ChatTabStrip: View {
         let title: String
         let agent: String
         let busy: Bool
+        /// The project-relative path for a file tab; nil for a chat tab.
+        var filePath: String? = nil
     }
 
     let items: [Item]
@@ -36,12 +38,19 @@ struct ChatTabStrip: View {
         .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
     }
 
-    /// Display titles are positional ("Chat 1", "Chat 2"...), like the
-    /// terminal's numbered sessions; ids stay stable underneath.
-    static func items(ids: [Int], agent: (Int) -> String,
-                      busy: (Int) -> Bool) -> [Item] {
-        ids.enumerated().map { idx, id in
-            Item(id: id, title: "Chat \(idx + 1)", agent: agent(id), busy: busy(id))
+    /// Chat titles are positional among the chats ("Chat 1", "Chat 2"...),
+    /// like the terminal's numbered sessions; a file tab shows its file name.
+    /// Ids stay stable underneath.
+    static func items(ids: [Int], file: (Int) -> ChatFileTab? = { _ in nil },
+                      agent: (Int) -> String, busy: (Int) -> Bool) -> [Item] {
+        var chatNumber = 0
+        return ids.map { id in
+            if let f = file(id) {
+                return Item(id: id, title: (f.path as NSString).lastPathComponent,
+                            agent: "", busy: false, filePath: f.path)
+            }
+            chatNumber += 1
+            return Item(id: id, title: "Chat \(chatNumber)", agent: agent(id), busy: busy(id))
         }
     }
 }
@@ -58,7 +67,8 @@ private struct ChatTabPill: View, Equatable {
 
     var body: some View {
         HStack(spacing: Space.xs) {
-            Image(systemName: item.busy ? "circle.fill" : "bubble.left")
+            Image(systemName: item.filePath != nil ? "doc.text"
+                  : item.busy ? "circle.fill" : "bubble.left")
                 .font(.caption2)
                 .foregroundStyle(item.busy ? Color.accentColor : .secondary)
                 .accessibilityHidden(true)
@@ -77,7 +87,8 @@ private struct ChatTabPill: View, Equatable {
                     in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { onSelect(item.id) }
-        .help("\(item.title) · \(ChatAgentPrefs.label(item.agent))" + (item.busy ? " · working" : ""))
+        .help(item.filePath ?? ("\(item.title) · \(ChatAgentPrefs.label(item.agent))"
+                                + (item.busy ? " · working" : "")))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }

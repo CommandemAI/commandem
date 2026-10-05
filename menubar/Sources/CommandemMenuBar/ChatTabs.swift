@@ -10,6 +10,15 @@ import Foundation
 /// therefore becomes per-tab with no per-key audit, and a new tab starts a
 /// fresh conversation through ProjectViewState's existing "non-primary
 /// namespace starts fresh" fallback.
+/// A file opened as a tab beside a pane's chats (Mission 662 follow-up, the
+/// owner's VS Code reference: one strip holds conversations and files).
+struct ChatFileTab: Codable, Equatable {
+    let id: Int
+    let project: String
+    /// Path relative to `project`'s working directory.
+    let path: String
+}
+
 struct ChatTabState: Codable, Equatable {
     /// Open tabs in display order. Tab 0, the pane's own conversation, is
     /// always present and always first.
@@ -18,6 +27,26 @@ struct ChatTabState: Codable, Equatable {
     /// Ids are never reused, so a closed tab's swept preferences can never
     /// resurface in a later tab that happens to get the same number.
     var next: Int = 1
+    /// Tabs that show a file instead of a chat. Optional so tab state written
+    /// before file tabs existed still decodes.
+    var fileTabs: [ChatFileTab]? = nil
+
+    func fileTab(_ id: Int) -> ChatFileTab? {
+        fileTabs?.first { $0.id == id }
+    }
+
+    /// Opens `path` as a tab and selects it; a file already open in this
+    /// strip is selected instead of duplicated.
+    func openingFile(project: String, path: String) -> (state: ChatTabState, id: Int) {
+        if let open = fileTabs?.first(where: { $0.project == project && $0.path == path }) {
+            return (selecting(open.id), open.id)
+        }
+        let added = adding()
+        var s = added.state
+        let id = added.id
+        s.fileTabs = (s.fileTabs ?? []) + [ChatFileTab(id: id, project: project, path: path)]
+        return (s, id)
+    }
 
     /// Adds a tab after the existing ones and selects it.
     func adding() -> (state: ChatTabState, id: Int) {
@@ -36,6 +65,8 @@ struct ChatTabState: Codable, Equatable {
         guard id != 0, let idx = ids.firstIndex(of: id) else { return self }
         var s = self
         s.ids.remove(at: idx)
+        s.fileTabs?.removeAll { $0.id == id }
+        if s.fileTabs?.isEmpty == true { s.fileTabs = nil }
         if s.selected == id {
             s.selected = s.ids.indices.contains(idx) ? s.ids[idx] : (s.ids.last ?? 0)
         }
@@ -59,6 +90,9 @@ struct ChatTabState: Codable, Equatable {
         s.ids.insert(0, at: 0)
         if !s.ids.contains(s.selected) { s.selected = 0 }
         s.next = max(s.next, (s.ids.max() ?? 0) + 1)
+        let open = Set(s.ids)
+        s.fileTabs = s.fileTabs?.filter { open.contains($0.id) && $0.id != 0 }
+        if s.fileTabs?.isEmpty == true { s.fileTabs = nil }
         return s
     }
 }
@@ -114,6 +148,15 @@ enum ChatTabStore {
     }
 
     @discardableResult
+    static func openFile(project: String, path: String, in paneKey: String) -> ChatTabState {
+        var map = all()
+        let next = (map[paneKey] ?? ChatTabState()).openingFile(project: project, path: path).state
+        map[paneKey] = next
+        save(map)
+        return next
+    }
+
+    @discardableResult
     static func select(_ id: Int, in paneKey: String) -> ChatTabState {
         var map = all()
         let current = map[paneKey] ?? ChatTabState()
@@ -136,7 +179,9 @@ enum ChatTabStore {
         guard next != current else { return current }
         map[paneKey] = next
         save(map)
-        purgePreferences(namespace: ChatRegistry.chatTabKey(paneKey: paneKey, tab: id))
+        if current.fileTab(id) == nil {
+            purgePreferences(namespace: ChatRegistry.chatTabKey(paneKey: paneKey, tab: id))
+        }
         return next
     }
 
