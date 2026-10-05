@@ -12325,4 +12325,29 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 3 verified: clean app-only release installed Commandem1.1.0 build3084 from53db6681. Packaged/installed executable+plist match, deep/strict persistent signing passes, prior designated requirement retained and6MachO components support arm64. Existing app PID survived; no restart. Installed research CLI SHA2568aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c unchanged. Intentional app-only update, not combined CLI/tree version parity; owner relaunch needed to load code. No provider/study intervention."
     at = "2026-10-05T00:25:25Z"
+
+[[mission]]
+  id = "m-142fc1ff"
+  design = "docs/design-activity-word-clock-spacing.md"
+  title = "Keep activity words and elapsed clocks consistently adjacent"
+  status = "now"
+  note = "Owner reports inconsistent word-to-clock spacing. Source HStack has six-point spacing and trims custom words, which does not prove mounted layout. Reproduce actual quiet-host transitions, preserve measured constraint protection, correct only convicted layout, verify long words and hour clocks, and install app-only without interrupting research."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-322b4366"
+    title = "Reproduce mounted word-to-clock spacing and preserve discriminating rendered evidence"
+    done = true
+
+  [[mission.task]]
+    id = "t-9564a36e"
+    title = "Correct convicted layout and pass focused, full native and visual gates"
+
+  [[mission.task]]
+    id = "t-8686002d"
+    title = "Land and verify one app-only install with sessions and study CLI preserved"
+
+  [[mission.comment]]
+    text = "Task1 reproduced and source candidateverified: actualtwo-wordrotation in quietCountingHostingView retainsoldword whileclockmovesunderit; plainhostsettlescorrectly. Singletonidle/widthhypothesisrefuted. Removingonlyoriginalanimationmodifiers correctsrotation; animation-onlyRED fails10assertions incl32.33ptgap. Finalcandidate22focusedtests0failures/skips: normal420pt andnarrow190pt, whitespace, longcustomword singleline, complete10hourclock, deliveredshort/longrotation, advancingclock andquietguard preserved. PassivePNGs inspected andindependentproduction/testreviewapproved. Fullnativegate, landing andapp-onlyinstallstillpending; noCLI/study/providerchanges."
+    at = "2026-10-05T01:19:59Z"
 # <<< commandem roadmap <<<
