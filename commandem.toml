@@ -10536,6 +10536,11 @@ unit_kind = "task"
     title = "Validate legacy migration previews read-only through core and real-CLI preservation, replay and native-state refusal controls."
     done = true
 
+  [[mission.task]]
+    id = "t-ab84504c"
+    title = "Bind migration reuse and replay to exact source/destination identities, target and private audience, preserving genuine historical imports and later native edits."
+    done = true
+
   [[mission.comment]]
     text = "2026-09-27 foundation slice. Trigger: provider waves need one reviewed mapping contract before adapters can branch. Evidence: native scratchpad Notes, activity comments, roadmap comments, and Board Messages have incompatible identities and semantics; the Planning Sync contract also proved deterministic approval-bound previews are a useful seam. Mechanism: no collaboration-native type system or evidence-bound capability/loss preview existed, so an adapter could conflate Notes with Comments or silently drop audience/content features. Change: internal/collabsync now defines schema-versioned Note/Comment/target/author/provenance records; explicitly excludes Board Messages and Agent Chat; defines a capability-negotiated Adapter boundary; and emits deterministic operation-specific previews with blocking/advisory loss, content-free egress context, and tamper-detecting digests. Effect: focused race tests pass; full Go/e2e verification remains before commit. Confidence: contract behavior is test-proven; store, migration, outbox, conflicts, privacy enforcement, conformance adapters, and UI remain open and are not claimed."
     at = "2026-09-28T02:15:24Z"
@@ -10679,6 +10684,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 separate native-destination guard now active. Eight RED controls on valid native fixtures convict a pre-existing same-ID thread mismatch for target or private-to-shared visibility, in fresh import and ledger replay, for preview and apply. Apply currently appends comments to the incompatible destination and writes backup/native; replay falsely accepts it. Bounded store-only guard will validate destination provenance before reuse and before ledger skip, preserve compatible replay, and refuse without migration backup/native write. Broader destination families remain unclaimed unless separately reproduced. Parent review/full gates pending; no real user migration/provider/study/installer changes."
     at = "2026-10-05T19:08:27Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 destination guard landed c6d3eb93. Evidence:20 current valid-native refusal controls convict same-ID target/privacy misrouting and redirected ledger false AlreadyMigrated claims; checks now bind source kind/destination kind/ID, original Note revision ownership/digest and actual Comment thread/revision token before reuse/skip. Review also convicted initial compatibility regressions:4 historical-v1/promoted-v2 replay RED and2 ordinary native canonical-sibling replay RED. Corrected with only the exact historical Campaign/Mission source-derived alias plus actual destination target/private checks; fresh imports still precheck planned reuse. Effect:26 current/historical refusal controls,6 historical accepted controls and native edits/display/watchers/resolution/Note branch controls GREEN; focused race2.494s/vet/diffcheck and independent corrected source review passed; final integrated full Go/e2e52.276s, full vet/build and normal commit gates passed against peer catalog92568cf4. The earlier green full gate lacked historical compatibility coverage and was insufficient; negative results retained. Limits: valid-state refusals preserve native/backup bytes; apply retains existing lock/corrupt-store recovery, so not every error is universally zero-write. Historical Comment revision body integrity and arbitrary fully forged graphs/collision repair remain unproven; no broader guarantee claimed. Original Task8 staysopen; no user migration/install/provider/study changes."
+    at = "2026-10-05T19:28:44Z"
 
 [[mission]]
   id = "m-2fc6d03d"
