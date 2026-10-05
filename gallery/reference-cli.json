@@ -45,7 +45,7 @@
     },
     {
       "name": "agents",
-      "short": "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator).",
+      "short": "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend).",
       "group": "agent",
       "group_title": "Agent runtime",
       "takes_project": true
