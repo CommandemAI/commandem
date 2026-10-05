@@ -12290,6 +12290,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-34017713"
     title = "Pass full native gates, inspect rendered clocks and land the coherent workbench slice"
+    done = true
 
   [[mission.task]]
     id = "t-bcdc4350"
@@ -12298,4 +12299,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 1 verified: actual ReplyingIndicatorBar in the production constraint-quiet host froze native elapsed text at 1:05 (0 significant changed clock pixels) but the explicit one-Hz leaf advanced 1:06 to 1:09 (213 pixels; same >25 oracle). Stable start, reset, idle, minute/hour and independent-chat controls passed: 25 tests, no skips. OCR false starts preserved as fixture failures. Full native gate and app-only installation remain pending; no provider, study or CLI changes."
     at = "2026-10-05T00:11:19Z"
+
+  [[mission.comment]]
+    text = "Task 2 complete: mandatory full Swift test/snapshot commit gate and secret/roadmap/workbench guards passed. Actual-host source captures inspected and independent lifecycle/privacy review approved with capture-environment limits retained. Implementation landed via durable clock workbench; app-only installation still pending. No installed CLI or study changes."
+    at = "2026-10-05T00:17:22Z"
 # <<< commandem roadmap <<<

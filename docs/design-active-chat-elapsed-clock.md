@@ -56,6 +56,14 @@ bounded pixel evidence plus inspected glyphs rather than OCR. The 25 focused
 tests passed with no failures or skips on October 4, 2026. Full native gates and
 installed-artifact verification remain separate acceptance steps.
 
+The mandatory full Swift test/snapshot commit gate subsequently passed, as did
+the secret, roadmap and workbench guards. The coherent implementation landed
+through the clock workbench; installation is still separate from that source
+verification. Independent review found no blocking lifecycle or privacy issue.
+Own-window capture can explicitly skip where unavailable; the final focused
+run on this host did not skip it. Numeric formatting has deterministic tests
+in addition to the inspected pixel progression.
+
 1. A regression fixture using the actual CountingHostingView must reject the
    original frozen native clock and accept the replacement's advancing output.
    Timing observations and rendered output remain distinct evidence.

@@ -30,8 +30,6 @@ or a proven cache-rule mechanism.
    conflicting policy, then verify an approved preview/production update with
    a warm browser cache and retained before/after evidence.
 
-## Limits and acceptance
-
 ## October 4 source implementation: screenshot identity
 
 Task 2 uses the exact 23 already-public PNG/WebP fixtures as an explicit
