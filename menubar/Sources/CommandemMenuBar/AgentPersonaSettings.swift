@@ -27,6 +27,21 @@ struct AgentPersonaProjectEntry: Decodable, Equatable {
     var agents: [AgentPersonaFile]? = nil
 }
 
+/// The editable fields of one persona, as the sheet holds them.
+struct AgentPersonaDraft: Equatable, Sendable {
+    var name: String
+    var description: String
+    var model: String
+    var tools: [String]
+    var instructions: String
+}
+
+enum AgentInstructionsLoad: Equatable, Sendable {
+    case loading
+    case loaded(String)
+    case failed(String)
+}
+
 @MainActor @Observable
 final class AgentPersonaSettingsModel {
     private(set) var agents: [AgentPersonaFile] = []
@@ -45,33 +60,64 @@ final class AgentPersonaSettingsModel {
         guard result.ok, let data = result.output.data(using: .utf8),
               let next = try? JSONDecoder().decode([AgentPersonaProjectEntry].self, from: data) else {
             agents = []
-            error = result.ok ? "Unable to decode agents." : result.output
+            error = result.ok ? "Unable to decode agents."
+                : Self.failureText(result, fallback: "Listing personas failed.")
             return
         }
         agents = next.first?.agents ?? []
         if !error.isEmpty { error = "" }
     }
 
-    /// name is immutable once created (rename is the separate `--rename`
-    /// verb, out of scope for the create/edit sheet); every other field
-    /// may be empty, which createAgent/editAgent treat as "not set" /
-    /// "unchanged" on the Go side.
+    /// Saves through `commandem agents`. Returns true on success (including an
+    /// edit with nothing to change). On an edit only CHANGED fields are sent,
+    /// because the Go side rewrites exactly the fields whose flags are present:
+    /// an untouched body is never resent, and clearing the model sends an
+    /// explicit `--model ""`, which removes the override.
     @discardableResult
-    func save(path: String?, project: String, editing existingName: String?,
-              name: String, description: String, model: String, tools: [String],
-              instructions: String) async -> Bool {
+    func save(path: String?, project: String, original: AgentPersonaDraft?,
+              draft: AgentPersonaDraft) async -> Bool {
         guard let path, !saving else { return false }
+        guard let args = Self.saveArgs(project: project, original: original, draft: draft) else {
+            return true
+        }
         saving = true
         defer { saving = false }
-        var args = ["agents", project]
-        args += existingName != nil ? ["--edit", existingName!] : ["--create", name]
-        args += ["--description", description, "--instructions", instructions]
-        if !model.isEmpty { args += ["--model", model] }
-        args += ["--tools", tools.joined(separator: ",")]
         let result = await CommandemExec.capture(commandemPath: path, args)
-        guard result.ok else { error = result.output; return false }
+        guard result.ok else {
+            error = Self.failureText(result, fallback: "Saving the persona failed.")
+            return false
+        }
         await reload(path: path, project: project)
         return true
+    }
+
+    /// The exact `commandem agents` argv for a save, or nil when an edit
+    /// changes nothing. Pure, so the field-selection rules are unit-tested.
+    nonisolated static func saveArgs(project: String, original: AgentPersonaDraft?,
+                                     draft: AgentPersonaDraft) -> [String]? {
+        guard let original else {
+            var args = ["agents", project, "--create", draft.name,
+                        "--description", draft.description]
+            if !draft.model.isEmpty { args += ["--model", draft.model] }
+            if !draft.tools.isEmpty { args += ["--tools", draft.tools.joined(separator: ",")] }
+            if !draft.instructions.isEmpty { args += ["--instructions", draft.instructions] }
+            return args
+        }
+        var changes: [String] = []
+        if draft.description != original.description { changes += ["--description", draft.description] }
+        if draft.model != original.model { changes += ["--model", draft.model] }
+        if draft.tools != original.tools { changes += ["--tools", draft.tools.joined(separator: ",")] }
+        if draft.instructions != original.instructions { changes += ["--instructions", draft.instructions] }
+        guard !changes.isEmpty else { return nil }
+        return ["agents", project, "--edit", original.name] + changes
+    }
+
+    /// The CLI reports failures on stderr; stdout is usually empty then.
+    nonisolated static func failureText(_ result: CommandemExec.Result, fallback: String) -> String {
+        let err = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !err.isEmpty { return err }
+        let out = result.output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return out.isEmpty ? fallback : out
     }
 
     @discardableResult
@@ -80,22 +126,27 @@ final class AgentPersonaSettingsModel {
         saving = true
         defer { saving = false }
         let result = await CommandemExec.capture(commandemPath: path, ["agents", project, "--delete", name])
-        guard result.ok else { error = result.output; return false }
+        guard result.ok else {
+            error = Self.failureText(result, fallback: "Deleting the persona failed.")
+            return false
+        }
         await reload(path: path, project: project)
         return true
     }
 
     /// The full instructions body for editing -- reload()'s --json listing
-    /// only carries name/description/model/tools (the LISTING shape), never
-    /// the body, so opening the edit sheet for an existing persona needs its
-    /// own read. --json's `path` field is a host filesystem path the
-    /// sandboxed menubar should not read directly; `--show` is the
-    /// dedicated read-only round trip through commandem instead.
-    static func loadInstructions(path: String?, project: String, name: String) async -> String? {
-        guard let path else { return nil }
+    /// only carries name/description/model/tools, never the body. A failed
+    /// read is reported as a failure, never as an empty body: the edit sheet
+    /// must not let a load error turn into a Save that erases the file's body.
+    static func loadInstructions(path: String?, project: String,
+                                 name: String) async -> AgentInstructionsLoad {
+        guard let path else { return .failed("commandem path not resolved yet.") }
         let result = await CommandemExec.capture(commandemPath: path,
             ["agents", project, "--show", name])
-        return result.ok ? result.output : nil
+        guard result.ok else {
+            return .failed(failureText(result, fallback: "Loading the instructions failed."))
+        }
+        return .loaded(result.output)
     }
 }
 
@@ -189,7 +240,9 @@ struct AgentPersonaSettingsPane: View {
 /// Create/edit sheet. `existing == nil` means create (name is editable and
 /// becomes the new file's identity); otherwise name is shown read-only --
 /// renaming is the separate `--rename` verb with its own file-move
-/// semantics, not something this sheet conflates with an edit.
+/// semantics, not something this sheet conflates with an edit. When editing,
+/// Save stays disabled until the instructions body has actually loaded: a
+/// failed read shows its error and a Retry, never an empty editor.
 private struct AgentPersonaEditSheet: View {
     let project: String
     let commandemPath: String?
@@ -202,12 +255,18 @@ private struct AgentPersonaEditSheet: View {
     @State private var modelText = ""
     @State private var toolsText = ""
     @State private var instructions = ""
-    @State private var loadingInstructions = false
+    @State private var load: AgentInstructionsLoad = .loading
     @State private var saveError = ""
 
     private var isCreate: Bool { existing == nil }
+    private var bodyReady: Bool {
+        if isCreate { return true }
+        if case .loaded = load { return true }
+        return false
+    }
     private var canSave: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty
+        bodyReady
+            && !name.trimmingCharacters(in: .whitespaces).isEmpty
             && !description.trimmingCharacters(in: .whitespaces).isEmpty
     }
 
@@ -219,48 +278,92 @@ private struct AgentPersonaEditSheet: View {
                 TextField("Name (e.g. reviewer)", text: $name)
             }
             TextField("Description", text: $description)
-            TextField("Model (optional)", text: $modelText)
+            TextField("Model (optional; clear to remove an override)", text: $modelText)
             TextField("Tools, comma-separated (optional, e.g. Read, Grep, Bash)", text: $toolsText)
             Text("Instructions").font(.caption).foregroundStyle(.secondary)
-            if loadingInstructions {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 160)
-            } else {
-                TextEditor(text: $instructions)
-                    .font(.system(.body, design: .monospaced))
-                    .frame(minHeight: 220)
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
-            }
+            instructionsEditor
             if !saveError.isEmpty { Text(saveError).font(.caption).foregroundStyle(.red) }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button(isCreate ? "Create" : "Save") { save() }
                     .keyboardShortcut(.defaultAction)
-                    .disabled(!canSave || loadingInstructions || model.saving)
+                    .disabled(!canSave || model.saving)
             }
         }
         .padding(20)
         .frame(width: 520)
         .task {
-            guard let existing else { return }
+            guard let existing else { load = .loaded(""); return }
             name = existing.name
             description = existing.description
             modelText = existing.model ?? ""
             toolsText = existing.toolsText
-            loadingInstructions = true
-            instructions = await AgentPersonaSettingsModel.loadInstructions(
-                path: commandemPath, project: project, name: existing.name) ?? ""
-            loadingInstructions = false
+            await loadBody(existing.name)
         }
     }
 
+    @ViewBuilder private var instructionsEditor: some View {
+        switch load {
+        case .loading:
+            ProgressView().frame(maxWidth: .infinity, minHeight: 160)
+        case .failed(let message):
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Could not load this persona's instructions, so saving is disabled to avoid replacing them.")
+                    .font(.callout)
+                Text(message).font(.caption).foregroundStyle(.red)
+                Button("Retry") {
+                    if let existing { Task { await loadBody(existing.name) } }
+                }
+            }
+            .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
+        case .loaded:
+            TextEditor(text: $instructions)
+                .font(.system(.body, design: .monospaced))
+                .frame(minHeight: 220)
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+        }
+    }
+
+    private func loadBody(_ agentName: String) async {
+        load = .loading
+        let result = await AgentPersonaSettingsModel.loadInstructions(
+            path: commandemPath, project: project, name: agentName)
+        if case .loaded(let text) = result { instructions = text }
+        load = result
+    }
+
+    private func draft() -> AgentPersonaDraft {
+        AgentPersonaDraft(
+            name: name.trimmingCharacters(in: .whitespaces),
+            description: description,
+            model: modelText.trimmingCharacters(in: .whitespaces),
+            tools: Self.parseTools(toolsText),
+            instructions: instructions)
+    }
+
+    /// The persona as loaded, for change detection. Built only once the body
+    /// has loaded, so `instructions` is the file's real body.
+    private func original() -> AgentPersonaDraft? {
+        guard let existing, case .loaded(let body) = load else { return nil }
+        return AgentPersonaDraft(name: existing.name, description: existing.description,
+                                 model: existing.model ?? "", tools: existing.tools ?? [],
+                                 instructions: body)
+    }
+
+    static func parseTools(_ text: String) -> [String] {
+        text.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+    }
+
     private func save() {
+        guard canSave else { return }
+        let original = original()
+        // An edit must never fall through to the create path.
+        if !isCreate && original == nil { return }
         Task {
-            let tools = toolsText.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }
-                .filter { !$0.isEmpty }
             let ok = await model.save(path: commandemPath, project: project,
-                editing: existing?.name, name: name, description: description,
-                model: modelText, tools: tools, instructions: instructions)
+                                      original: original, draft: draft())
             if ok { dismiss() } else { saveError = model.error }
         }
     }
