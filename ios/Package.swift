@@ -22,6 +22,7 @@ let package = Package(
             name: "Commandem",
             dependencies: [
                 .product(name: "PlanningSyncContract", package: "menubar"),
+                .product(name: "GestureContract", package: "menubar"),
             ],
             path: "Sources",
             exclude: [
@@ -37,6 +38,7 @@ let package = Package(
             dependencies: [
                 "Commandem",
                 .product(name: "PlanningSyncContract", package: "menubar"),
+                .product(name: "GestureContract", package: "menubar"),
             ],
             path: "Tests"
         ),

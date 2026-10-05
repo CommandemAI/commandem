@@ -25,6 +25,8 @@ targets:
     dependencies:
       - package: CommandemMenuBar
         product: PlanningSyncContract
+      - package: CommandemMenuBar
+        product: GestureContract
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.scarcrux.commandem
@@ -72,6 +74,8 @@ targets:
       - target: Commandem
       - package: CommandemMenuBar
         product: PlanningSyncContract
+      - package: CommandemMenuBar
+        product: GestureContract
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
