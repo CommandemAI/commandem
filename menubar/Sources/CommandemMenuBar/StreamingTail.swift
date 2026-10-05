@@ -149,12 +149,17 @@ struct ReplyingIndicatorBar: View {
                       : CustomMessages.line(replyingRaw, fallback: CustomMessages.defaultReplyingLabel(agent: chat.registryAgent)))
                 .font(.caption)
                 .foregroundStyle(.secondary)
-                .contentTransition(.opacity)
-                .animation(Motion.animation(.easeInOut(duration: 0.25)), value: wordIndex)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            // Keep word changes unanimated: in the constraint-quiet host an
+            // opacity transition can retain the old word while moving the
+            // clock to the new word's width, painting the two on top of each
+            // other. Size from the current word; don't reserve a widest slot.
             if show, let startedAt {
                 ChatElapsedClock(startedAt: startedAt)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary)
+                    .fixedSize(horizontal: true, vertical: false)
             }
             Spacer()
         }
