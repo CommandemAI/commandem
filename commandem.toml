@@ -10988,6 +10988,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-80e1df7e"
     title = "Decode and display existing static file modes in the native adapter browser with bounded metadata search/detail, legacy compatibility and explicit unavailable/uncertified evidence."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11060,6 +11061,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 owner-requested continuation: native file-mode inspection starts, design docs/design-collaboration-native-file-modes.md. Trigger/evidence: authoritative CLI JSON/plaintext declares directory/obsidian_vault, but shared Swift adapter model lacks file_modes and silently drops it. Bounded change: tolerant optional metadata consumption, exact provider association and malformed-list unknown state; bounded searchable static file scope/evidence/limits in the existing selected document with control safety. Multiple agents own disjoint contract/UI tests; root owns snapshots/integration/serialized native gate/roadmap. Core/Go/privacy/provider evidence unchanged. Task16 only; broad setup/live/private/device acceptance remains open. No configuration/provider requests/install/restart/research/scorer/publication changes."
     at = "2026-10-05T20:06:30Z"
+
+  [[mission.comment]]
+    text = "Native file-mode inspection landed as bc47d79a: Swift previously dropped the optional CLI file_modes declarations, leaving native users without scope/conformance/limits. The additive contract now preserves valid declarations, degrades malformed optional lists without blanking core capability evidence, and refuses laundering unavailable metadata during encode. The existing adapter browser adds bounded sanitized metadata search and static-only detail, with legacy/fake safety. Final focused gate: 66 tests GREEN; the initial three expected-error assertions failed due to the test helper and were corrected without changing production hashes. Deliberately suppressing mode detail produced 26 RED assertions in the real selector; restoring the original production hash returned GREEN. Two complete offscreen native render runs passed; five new actual captures plus legacy inspected, including a 400-point detail capture with all current mode limits. Independent reviews found no blockers; mandatory full Swift/snapshot commit gate passed. Numeric byte/count boundaries are tested, not streaming input-memory caps or exhaustive cross-language Unicode whitespace equivalence. Source-only: no app/CLI install, restart, provider/study/scoring action, or live/configured vault/Properties/plugin/Sync certification. Whole Mission 615 and broad Tasks 1-8 remain open."
+    at = "2026-10-05T20:32:05Z"
 
 [[mission]]
   id = "m-fdfba2a1"
