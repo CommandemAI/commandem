@@ -10985,6 +10985,10 @@ unit_kind = "task"
     title = "Render existing static file-mode scope, evidence and limitations in provider-neutral plain CLI output without changing JSON, runtime state or native support claims."
     done = true
 
+  [[mission.task]]
+    id = "t-80e1df7e"
+    title = "Decode and display existing static file modes in the native adapter browser with bounded metadata search/detail, legacy compatibility and explicit unavailable/uncertified evidence."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11052,6 +11056,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 bounded Task15 t-23302b21 complete, source1aea08c6221bb076876fbe2720e6433346a52b1f, retained final evidence1791229481011257000-1. Trigger/evidence: the static file modes were available only in JSON, hiding scope and conformance limitations in normal CLI output. Change: render existing mode identity/transport/scope/evidence/limits beneath eligible adapters, quote embedded controls, suppress either test-only marker and disclose configured modes/live providers as unverified. Effect proven by five unit/Cobra and two actualCLI tests: exact legacy absent-mode text, generic modes, control containment, fake suppression, unchanged JSON/repeated reads/runtime counts and isolated filesystem witnesses, invalid/corrupt refusals before partial output. Two independent reviews clear; full uncached Go/e2e39.532s, vet/build and normal commit gates GREEN; focused race cmd1.042s/e2e2.543s. Root independently verified identical reviewed file hashes on main and reran focused cmd0.016s/actualCLI2.071s including the existing deliberate mutation witness. Planning5f627a0d and implementation landed separately. Confidence: static file compatibility only; no configured mode discovery, native display, Obsidian app/Properties/plugin/Sync/cloud certification. Existing Binding.RemoteContainer unchanged. Whole Mission615 remains now/open. Commit/land used installer DRYRUN; installed CLI hash unchanged ae2098f18804d9a6915c6d3c686d786960223dc791cc2c0388e98c439efe7b2e; no app restart/publication/provider/scoring/research changes."
     at = "2026-10-05T19:45:19Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 owner-requested continuation: native file-mode inspection starts, design docs/design-collaboration-native-file-modes.md. Trigger/evidence: authoritative CLI JSON/plaintext declares directory/obsidian_vault, but shared Swift adapter model lacks file_modes and silently drops it. Bounded change: tolerant optional metadata consumption, exact provider association and malformed-list unknown state; bounded searchable static file scope/evidence/limits in the existing selected document with control safety. Multiple agents own disjoint contract/UI tests; root owns snapshots/integration/serialized native gate/roadmap. Core/Go/privacy/provider evidence unchanged. Task16 only; broad setup/live/private/device acceptance remains open. No configuration/provider requests/install/restart/research/scorer/publication changes."
+    at = "2026-10-05T20:06:30Z"
 
 [[mission]]
   id = "m-fdfba2a1"
