@@ -10869,6 +10869,10 @@ unit_kind = "task"
     title = "Publish source-integrated adapter authoring foundation with current capability matrix and executable refusal/replay evidence"
     done = true
 
+  [[mission.task]]
+    id = "t-710cdd5b"
+    title = "Recover failed adapter catalog reads with explicit Retry, disconnected-CLI explanation and single-flight loading controls"
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -10884,6 +10888,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Authoring foundation verified: source-integrated guide now documents actual transport/review/privacy/conformance seams, source-derived five-row capability matrix, support/upgrade/security limits and exported-API Local Markdown fixture. Changed valid approval/source proofs are refused without durable-byte changes; exact replay preserves identity. Both documented selectors execute real named tests, full collabsync20.998s, race1.937s and vet pass. This closes only the new bounded foundation task; Task7 and provider-wide/live/device certification remain pending. No provider calls, new adapters, external writes or installed runtime changes."
     at = "2026-10-05T00:13:15Z"
+
+  [[mission.comment]]
+    text = "Next bounded UI slice: authoritative catalog failures already discard the snapshot, but Refresh is rendered only with a successful catalog, stranding the unavailable panel. load() also yields without an in-flight guard and empty CLI returns unexplained. Implement only read-only recovery and exact-command controls; design docs/design-collaboration-catalog-recovery.md. Broad setup/live/provider certification remains pending."
+    at = "2026-10-05T00:23:27Z"
+
+  [[mission.comment]]
+    text = "Bounded catalog-recovery implementation ready for full gate: unavailable Retry, disconnected explanation and exact read command preserved. Behavioral RED proved duplicate reads/premature loading and absent CLI explanation. Review caught OUR draft single-flight regression dropping successful-recovery reload; new held-read control failed, then coalesced reread fixes it. Separate RED removed only stale-publication guard and caught briefly published old evidence despite final correctness. Final35tests no skips, only fresh publication/loading false-true-false;218fixture PNGs/65expectednames validated and3newstates inspected. Full commit gate, land and install remain pending. No provider/study changes."
+    at = "2026-10-05T00:44:11Z"
 
 [[mission]]
   id = "m-fdfba2a1"

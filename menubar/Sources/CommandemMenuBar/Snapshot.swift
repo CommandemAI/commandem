@@ -486,6 +486,16 @@ enum Snapshot {
                     .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
             }
         }
+        for (name, connected, loading, error) in [
+            ("00t-adapter-catalog-retry", true, false, "The local catalog could not be read. No delivery was attempted." as String?),
+            ("00u-adapter-catalog-disconnected", false, false, nil),
+            ("00v-adapter-catalog-loading", true, true, nil),
+        ] {
+            shot(name, into: dir, size: CGSize(width: 680, height: 420)) {
+                CollaborationCatalogReadStatusView(connected: connected,
+                    loading: loading, error: error, retry: {})
+            }
+        }
         if let recovery = collaborationSyncFixture(withRecovery: true) {
             shot("00j-collaboration-recovery", into: dir, size: CGSize(width: 650, height: 620)) {
                 CollaborationRecoveryPanel(presentation: .init(snapshot: recovery))

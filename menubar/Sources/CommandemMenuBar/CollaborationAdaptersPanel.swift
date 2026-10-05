@@ -5,12 +5,14 @@ typealias CollaborationCatalogRunner = @Sendable ([String]) async -> CommandemEx
 
 @MainActor
 final class CollaborationAdaptersPanelModel: ObservableObject {
+    static let disconnectedExplanation = "This panel requires a connected Commandem CLI before it can read the catalog."
     @Published private(set) var snapshot: CollaborationSyncSnapshot?
     @Published private(set) var error: String?
     @Published private(set) var loading = false
 
     let commandemPath: String
     private let runner: CollaborationCatalogRunner
+    private var recoveryReadPending = false
 
     init(commandemPath: String, snapshot: CollaborationSyncSnapshot? = nil,
          runner: CollaborationCatalogRunner? = nil) {
@@ -22,10 +24,39 @@ final class CollaborationAdaptersPanelModel: ObservableObject {
     }
 
     func load() async {
-        guard !commandemPath.isEmpty else { return }
+        await load(afterRecovery: false)
+    }
+
+    func reloadAfterRecovery() async {
+        await load(afterRecovery: true)
+    }
+
+    private func load(afterRecovery: Bool) async {
+        // The actor yields during the read. A second Refresh must not launch
+        // another command. Confirmed recovery is different: the in-flight
+        // response may predate the write, so coalesce one fresh read after it.
+        if loading {
+            recoveryReadPending = recoveryReadPending || afterRecovery
+            return
+        }
+        guard !commandemPath.isEmpty else {
+            snapshot = nil
+            error = Self.disconnectedExplanation
+            return
+        }
         loading = true
         defer { loading = false }
+        repeat {
+            recoveryReadPending = false
+            await readCatalog()
+        } while recoveryReadPending
+    }
+
+    private func readCatalog() async {
         let result = await runner(["sync", "collaboration", "--json"])
+        // A confirmed recovery invalidates this older read. Do not publish it
+        // as current evidence before the serialized follow-up completes.
+        guard !recoveryReadPending else { return }
         guard result.ok else {
             snapshot = nil
             error = result.combined.isEmpty
@@ -46,6 +77,47 @@ final class CollaborationAdaptersPanelModel: ObservableObject {
             snapshot = nil
             self.error = "Collaboration contract mismatch: \(error.localizedDescription)"
         }
+    }
+}
+
+/// A value-only read status, shared by the live panel and hermetic snapshots.
+/// Retry reads the existing catalog; it does not authorize sync or delivery.
+struct CollaborationCatalogReadStatusView: View {
+    let connected: Bool
+    let loading: Bool
+    let error: String?
+    let retry: () -> Void
+
+    var body: some View {
+        Group {
+            if loading {
+                VStack(spacing: 8) {
+                    ProgressView("Loading collaboration adapters…")
+                        .accessibilityIdentifier("collaboration.catalog.loading")
+                    Text("Reading the local catalog. No sync or delivery is started.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            } else {
+                ContentUnavailableView {
+                    Label("Collaboration adapters unavailable",
+                        systemImage: "externaldrive.badge.questionmark")
+                } description: {
+                    Text(CollaborationCatalogBrowserContent.clip(error ?? (connected
+                        ? "No authoritative collaboration catalog is available."
+                        : CollaborationAdaptersPanelModel.disconnectedExplanation), limit: 1200))
+                        .lineLimit(6)
+                    Text("Retry reads the local catalog only. It does not start synchronization or deliver Notes and Comments.")
+                        .font(.caption)
+                } actions: {
+                    Button("Retry catalog", systemImage: "arrow.clockwise", action: retry)
+                        .disabled(!connected)
+                        .accessibilityIdentifier("collaboration.catalog.retry")
+                        .accessibilityLabel("Retry reading the collaboration catalog; no sync or delivery")
+                }
+                .accessibilityIdentifier("collaboration.catalog.unavailable")
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 
@@ -157,16 +229,12 @@ struct CollaborationAdaptersPanel: View {
 
     var body: some View {
         Group {
-            if model.loading && model.snapshot == nil {
-                ProgressView("Loading collaboration adapters…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else if let snapshot = model.snapshot {
+            if let snapshot = model.snapshot {
                 catalog(snapshot)
             } else {
-                ContentUnavailableView(
-                    "Collaboration adapters unavailable",
-                    systemImage: "externaldrive.badge.questionmark",
-                    description: Text(model.error ?? "No authoritative collaboration catalog is available."))
+                CollaborationCatalogReadStatusView(connected: !model.commandemPath.isEmpty,
+                    loading: model.loading, error: model.error,
+                    retry: { Task { await model.load() } })
             }
         }
         .frame(minWidth: 680, minHeight: 600)
@@ -190,7 +258,7 @@ struct CollaborationAdaptersPanel: View {
                     .background(Color.secondary.opacity(0.12), in: Capsule())
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }
                     .buttonStyle(.borderless)
-                    .disabled(model.commandemPath.isEmpty)
+                    .disabled(model.loading || model.commandemPath.isEmpty)
             }
             .padding(16)
             Divider()
@@ -199,7 +267,7 @@ struct CollaborationAdaptersPanel: View {
                     privacyPosture(presentation)
                     CollaborationRecoveryPanel(presentation: .init(snapshot: snapshot),
                         commandemPath: model.commandemPath,
-                        onResolved: { Task { await model.load() } })
+                        onResolved: { Task { await model.reloadAfterRecovery() } })
                     if !presentation.watchers.isEmpty {
                         watcherHealth(presentation.watchers)
                     }
