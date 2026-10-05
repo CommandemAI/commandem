@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -364,6 +365,66 @@ func TestEditAgentPreservesUnknownFrontmatterAndUnchangedFields(t *testing.T) {
 	}
 	if want := []string{"Read", "Grep"}; !stringSlicesEqual(reparsed.Tools, want) {
 		t.Errorf("reparsed Tools = %v, want %v", reparsed.Tools, want)
+	}
+}
+
+// Codex review, 2026-10-05: a column-0 "- item" list (which the parser
+// accepts) survived a tools edit, so its stale entries re-parsed into the
+// new allowlist -- an edit meant to REMOVE tools silently kept them.
+func TestReplaceFrontmatterField_UnindentedToolsListIsReplaced(t *testing.T) {
+	src := "---\nname: x\ntools:\n- Read\n- Grep\nmodel: m\n---\nbody\n"
+	got := replaceFrontmatterField(src, "tools", toolsFieldLines([]string{"Bash"}))
+	af := parseAgentFrontmatter("x.md", []byte(got))
+	if want := []string{"Bash"}; !stringSlicesEqual(af.Tools, want) {
+		t.Fatalf("tools = %v, want %v (stale entries kept):\n%s", af.Tools, want, got)
+	}
+	if af.Model != "m" {
+		t.Errorf("model dropped:\n%s", got)
+	}
+}
+
+func TestReplaceFrontmatterField_BlockWithBlankLineIsReplacedWhole(t *testing.T) {
+	src := "---\nname: x\ndescription: |\n  para one\n\n  para two\nmodel: m\n---\nbody\n"
+	got := replaceFrontmatterField(src, "description", descriptionFieldLines("new"))
+	if contains(got, "para one") || contains(got, "para two") {
+		t.Fatalf("old block paragraph orphaned into the new description:\n%s", got)
+	}
+	if af := parseAgentFrontmatter("x.md", []byte(got)); af.Description != "new" || af.Model != "m" {
+		t.Errorf("reparse = %q/%q:\n%s", af.Description, af.Model, got)
+	}
+}
+
+func TestFrontmatterFieldBounds_TrailingBlankBeforeNextKeyIsKept(t *testing.T) {
+	src := "---\nname: x\ntools:\n  - Read\n\nmodel: m\n---\n"
+	got := replaceFrontmatterField(src, "tools", toolsFieldLines([]string{"Bash"}))
+	if !contains(got, "  - Bash\n\nmodel: m") {
+		t.Errorf("blank separator before the next key should survive:\n%s", got)
+	}
+}
+
+// An inline-valued key must not swallow a following column-0 "- " line
+// that belongs to nothing it owns.
+func TestFrontmatterFieldBounds_InlineValueDoesNotConsumeDashLines(t *testing.T) {
+	lines := strings.Split("name: x\nmodel: m\n- stray", "\n")
+	if s, e := frontmatterFieldBounds(lines, 0, len(lines), "model"); s != 1 || e != 2 {
+		t.Errorf("bounds = [%d,%d), want [1,2)", s, e)
+	}
+}
+
+// Codex review: clearing a model override must be possible. --model ""
+// renders no lines, which removes the field.
+func TestReplaceFrontmatterField_EmptyModelClearsOverride(t *testing.T) {
+	src := "---\nname: x\nmodel: opus\ntarget: vscode\n---\nbody\n"
+	got := replaceFrontmatterField(src, "model", scalarFieldLines("model", ""))
+	if contains(got, "model:") || !contains(got, "target: vscode") {
+		t.Errorf("empty model did not clear cleanly:\n%s", got)
+	}
+}
+
+func TestParseAgentFrontmatter_BlockDescriptionKeepsParagraphs(t *testing.T) {
+	af := parseAgentFrontmatter("x.md", []byte("---\nname: x\ndescription: |\n  para one\n\n  para two\nmodel: m\n---\n"))
+	if af.Description != "para one para two" || af.Model != "m" {
+		t.Errorf("description=%q model=%q", af.Description, af.Model)
 	}
 }
 
