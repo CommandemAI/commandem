@@ -8,6 +8,8 @@ final class AgentCopyGuardTests: XCTestCase {
     // Routing identifiers/model IDs are not copy; the lexer excludes those
     // separately, but still checks a bare name passed to a UI text constructor.
     private static let allowed: [(file: String, substring: String)] = [
+        ("AgentPersonaSettings.swift", "No personas yet in this project's .claude/agents/."), // Literal on-disk directory the personas feature reads/writes, not a selected-agent label.
+        ("AgentPersonaSettings.swift", "'s .claude/agents file. This cannot be undone."), // Same literal directory; the delete confirmation names the actual file being removed.
         ("AllSessionsGraphView.swift", "(claude "), // Counts for the actual Claude source, alongside Codex/Gemini.
         ("BriefDialog.swift", "Save & Apply writes them as a text block into each project's CLAUDE.md"), // Actual brief destination filename.
         ("BriefDialog.swift", "They will be propagated to every project's CLAUDE.md by `commandem brief --apply`"), // Generated brief instructions name the file.
