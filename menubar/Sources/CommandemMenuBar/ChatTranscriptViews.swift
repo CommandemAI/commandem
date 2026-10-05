@@ -1149,6 +1149,7 @@ struct ChatTodoPanel: View {
 
 
 struct ChatTranscriptView: View, Equatable {
+    @AppStorage(ChatAutoScrollPrefs.key) private var autoScrollMode = ChatAutoScrollPrefs.defaultMode
     let project: String
     var chat: CommandemChat
     let bubbleColorName: String
@@ -1383,6 +1384,7 @@ struct ChatTranscriptView: View, Equatable {
     // where LazyVStack laziness actually holds. The hidden-history banner
     // keeps reporting the TRUE count throughout.
     @State private var fastFirstPaint = true
+    @State private var hasInitialContent = false
     static let firstPaintCount = 12
 
     // Pin-to-bottom follow state. TRUE while the bottom sentinel is realized
@@ -1475,8 +1477,15 @@ struct ChatTranscriptView: View, Equatable {
     /// message" report. The deferred second scroll catches the true bottom once
     /// the host has re-measured. Two cheap scrollTo calls, not a loop.
     private func reassertBottom(_ proxy: ScrollViewProxy) {
-        Task { @MainActor in proxy.scrollTo("chatBottom", anchor: .bottom) }
-        DispatchQueue.main.async { proxy.scrollTo("chatBottom", anchor: .bottom) }
+        Task { @MainActor in
+            AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
+            proxy.scrollTo("chatBottom", anchor: .bottom)
+        }
+        DispatchQueue.main.async {
+            AutoScrollLiveProbe.didDeliverAutomaticFollow("main-queue")
+            proxy.scrollTo("chatBottom", anchor: .bottom)
+        }
+        AutoScrollLiveProbe.didQueueAutomaticFollow()
     }
 
     /// True when the "New" divider belongs directly above displayed[idx].
@@ -1643,6 +1652,11 @@ struct ChatTranscriptView: View, Equatable {
                                        actions: actions)
                             .equatable()
                             .id(m.id)
+                            .background {
+                                if AutoScrollLiveProbe.enabled, m.id == chat.messages.last?.id {
+                                    AutoScrollBottomProbe()
+                                }
+                            }
                         if m.historical,
                            idx + 1 < displayed.count,
                            !displayed[idx + 1].historical {
@@ -1674,6 +1688,9 @@ struct ChatTranscriptView: View, Equatable {
                     // 2026-07-28). A row-height sentinel realizes reliably.
                     Color.clear.frame(height: 12)
                         .id("chatBottom")
+                        .background {
+                            if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe() }
+                        }
                         .onAppear {
                             RenderWatch.FollowChurn.noteAppear()
                             setAtBottom(true); markRead()
@@ -1690,6 +1707,7 @@ struct ChatTranscriptView: View, Equatable {
                 .padding(Space.md)
             }
             .onChange(of: chat.messages.count) { _ in
+                AutoScrollLiveProbe.noteAutomaticFollowRequest(pin: atBottom, mode: autoScrollMode)
                 // The marker is DYNAMIC: your own activity dismisses it.
                 // Sending a message means you're caught up (even if
                 // scrolled elsewhere); so does watching a new message
@@ -1703,18 +1721,15 @@ struct ChatTranscriptView: View, Equatable {
                 // Defer the scroll a tick so the LazyVStack has
                 // laid out the new rows - otherwise it lands short
                 // and visibly corrects (the "awkward jump").
-                // YOUR OWN send always jumps to the bottom and re-pins --
-                // sending is an unambiguous "I'm at the live edge" gesture,
-                // and VS Code behaves the same way. (Assistant/tool growth
-                // still respects the pin so reading history isn't yanked.)
-                if let last = chat.messages.last, last.role == "user", !last.historical {
-                    atBottom = true
-                    markRead()
-                    reassertBottom(proxy)
-                    return
-                }
-                // Gated on the pin: a user reading history is never yanked.
-                guard atBottom else { return }
+                // Opening/replay is navigation, even when automatic activity
+                // following is disabled. Preserve the fallback's existing
+                // own-send jump in its default mode; Never suppresses it.
+                let firstContent = !hasInitialContent && !chat.messages.isEmpty
+                hasInitialContent = hasInitialContent || !chat.messages.isEmpty
+                let ownSend = chat.messages.last.map { $0.role == "user" && !$0.historical } ?? false
+                guard firstContent || (autoScrollMode != .never && ownSend)
+                    || autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
+                if ownSend, autoScrollMode != .never { setAtBottom(true) }
                 newMarkerTS = nil
                 markRead()
                 reassertBottom(proxy)
@@ -1735,13 +1750,14 @@ struct ChatTranscriptView: View, Equatable {
                 try? await Task.sleep(nanoseconds: 120_000_000)
                 guard !Task.isCancelled else { return }
                 fastFirstPaint = false
+                hasInitialContent = hasInitialContent || !chat.messages.isEmpty
                 let id = chat.messages.last?.id
                 Task { @MainActor in proxy.scrollTo(id, anchor: .bottom) }
             }
             // Follow-along scroll now lives in StreamScrollDriver: onChange's
             // value read would otherwise make THIS body observe the hot
             // properties under @Observable, re-creating the freeze.
-            .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom))
+            .background(StreamScrollDriver(chat: chat, proxy: proxy, atBottom: atBottom, autoScrollMode: autoScrollMode))
             .onChange(of: findScrollTarget) { target in
                 guard let target else { return }
                 // A find hit inside the settled document has no row id to
@@ -1762,10 +1778,12 @@ struct ChatTranscriptView: View, Equatable {
                 // same state mutation, so a synchronous scrollTo
                 // would target a not-yet-realized LazyVStack row and
                 // no-op (same lesson as the messages.count scroll).
-                guard chat.busy, atBottom else { return }
+                guard chat.busy, autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
                 DispatchQueue.main.async {
+                    AutoScrollLiveProbe.didDeliverAutomaticFollow("busy-main-queue")
                     proxy.scrollTo("thinking", anchor: .bottom)
                 }
+                AutoScrollLiveProbe.didQueueAutomaticFollow("busy")
             }
             // TAIL sub-region beacon (wedge 41): the LazyVStack row region of
             // the transcript, inside the scroll content by construction.
@@ -1775,6 +1793,7 @@ struct ChatTranscriptView: View, Equatable {
                 // Returning to the Chat tab with a loaded
                 // transcript: jump straight to the newest message
                 // (after layout, so it lands exactly at bottom).
+                hasInitialContent = hasInitialContent || !chat.messages.isEmpty
                 let id = chat.messages.last?.id
                 DispatchQueue.main.async {
                     proxy.scrollTo(id, anchor: .bottom)
@@ -1805,8 +1824,10 @@ struct ChatTranscriptView: View, Equatable {
                 // ("where's the jump to bottom button???"). The length gate
                 // makes it reliably findable; at the bottom it's a harmless
                 // re-pin.
-                if !atBottom || displayed.count >= Self.jumpButtonMinMessages {
+                if (autoScrollMode == .never && !displayed.isEmpty)
+                    || !atBottom || displayed.count >= Self.jumpButtonMinMessages {
                     Button {
+                        setAtBottom(true)
                         withAnimation(Motion.animation(.default)) {
                             proxy.scrollTo("chatBottom", anchor: .bottom)
                         }
@@ -1818,6 +1839,9 @@ struct ChatTranscriptView: View, Equatable {
                             .overlay(Capsule().strokeBorder(.separator, lineWidth: 0.5))
                     }
                     .buttonStyle(.plain)
+                    .background {
+                        if AutoScrollLiveProbe.enabled { AutoScrollLatestProbe() }
+                    }
                     .padding(.bottom, Space.sm)
                     .transition(.opacity)
                 }
