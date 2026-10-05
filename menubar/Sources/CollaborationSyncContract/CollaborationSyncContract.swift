@@ -231,6 +231,29 @@ public enum CollaborationAdapterStatus: String, Codable, Sendable {
     case testOnly = "test_only"
 }
 
+/// Static file compatibility within an adapter's transport. These declarations
+/// do not establish a configured destination, current health, or authorization.
+public struct CollaborationAdapterFileModeRecord: Codable, Equatable, Identifiable, Sendable {
+    public let id: String
+    public let label: String
+    public let transport: String
+    public let scope: String
+    public let conformance: String
+    public let limitations: [String]
+
+    public init(
+        id: String, label: String, transport: String, scope: String,
+        conformance: String, limitations: [String]
+    ) {
+        self.id = id
+        self.label = label
+        self.transport = transport
+        self.scope = scope
+        self.conformance = conformance
+        self.limitations = limitations
+    }
+}
+
 public struct CollaborationAdapterRecord: Codable, Equatable, Identifiable, Sendable {
     public let id: String
     public let label: String
@@ -241,10 +264,102 @@ public struct CollaborationAdapterRecord: Codable, Equatable, Identifiable, Send
     public let conformance: String
     public let capabilities: CollaborationCapabilities
     public let limitations: [String]
+    public let fileModes: [CollaborationAdapterFileModeRecord]
+    /// A malformed additive catalog must not erase the adapter's core evidence
+    /// or imply that an empty, authoritative file-mode catalog was received.
+    public let fileModeCatalogUnavailable: Bool
 
     enum CodingKeys: String, CodingKey {
         case id, label, status, network, credential, conformance, capabilities, limitations
         case testOnly = "test_only"
+        case fileModes = "file_modes"
+    }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(String.self, forKey: .id)
+        label = try values.decode(String.self, forKey: .label)
+        status = try values.decode(CollaborationAdapterStatus.self, forKey: .status)
+        network = try values.decode(Bool.self, forKey: .network)
+        testOnly = try values.decode(Bool.self, forKey: .testOnly)
+        credential = try values.decode(String.self, forKey: .credential)
+        conformance = try values.decode(String.self, forKey: .conformance)
+        capabilities = try values.decode(CollaborationCapabilities.self, forKey: .capabilities)
+        limitations = try values.decode([String].self, forKey: .limitations)
+
+        // This metadata is optional across CLI/app versions. Refuse the whole
+        // list on drift rather than rendering a misleading partly valid one.
+        let decodedModes: [CollaborationAdapterFileModeRecord]?
+        do {
+            decodedModes = try values.decodeIfPresent(
+                [CollaborationAdapterFileModeRecord].self, forKey: .fileModes) ?? []
+        } catch {
+            decodedModes = nil
+        }
+        if let modes = decodedModes,
+           Self.validFileModes(modes, transport: id, testOnly: testOnly, status: status) {
+            fileModes = modes
+            fileModeCatalogUnavailable = false
+        } else {
+            fileModes = []
+            fileModeCatalogUnavailable = true
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        // Invalid metadata is retained only as a read-only unavailable state.
+        // Omitting it on write-back would launder that state into legacy absence.
+        guard !fileModeCatalogUnavailable,
+              Self.validFileModes(fileModes, transport: id, testOnly: testOnly, status: status)
+        else {
+            throw EncodingError.invalidValue(self, .init(
+                codingPath: encoder.codingPath + [CodingKeys.fileModes],
+                debugDescription: "Unavailable file-mode metadata cannot be encoded as an authoritative catalog"))
+        }
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encode(id, forKey: .id)
+        try values.encode(label, forKey: .label)
+        try values.encode(status, forKey: .status)
+        try values.encode(network, forKey: .network)
+        try values.encode(testOnly, forKey: .testOnly)
+        try values.encode(credential, forKey: .credential)
+        try values.encode(conformance, forKey: .conformance)
+        try values.encode(capabilities, forKey: .capabilities)
+        try values.encode(limitations, forKey: .limitations)
+        if !fileModes.isEmpty {
+            try values.encode(fileModes, forKey: .fileModes)
+        }
+    }
+
+    private static func validFileModes(
+        _ modes: [CollaborationAdapterFileModeRecord], transport: String,
+        testOnly: Bool, status: CollaborationAdapterStatus
+    ) -> Bool {
+        // Mirror internal/collabsync/surface.go's validateAdapterFileModes wire
+        // bounds. Unknown valid identities and additive fields remain allowed.
+        guard modes.count <= 16,
+              modes.isEmpty || (!testOnly && status != .testOnly)
+        else { return false }
+        var seen = Set<String>()
+        for mode in modes {
+            guard !mode.id.isEmpty, mode.id.utf8.count <= 64,
+                  mode.id.utf8.allSatisfy({
+                      (97...122).contains($0) || (48...57).contains($0) || $0 == 95
+                  }),
+                  seen.insert(mode.id).inserted, mode.transport == transport,
+                  validFileModeText(mode.label, maxBytes: 256),
+                  validFileModeText(mode.scope, maxBytes: 1024),
+                  validFileModeText(mode.conformance, maxBytes: 512),
+                  (1...16).contains(mode.limitations.count),
+                  mode.limitations.allSatisfy({ validFileModeText($0, maxBytes: 1024) })
+            else { return false }
+        }
+        return true
+    }
+
+    private static func validFileModeText(_ value: String, maxBytes: Int) -> Bool {
+        !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && value.utf8.count <= maxBytes
     }
 
     public var supportsNotes: Bool { capabilities.resources["note"] != nil }

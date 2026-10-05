@@ -2,7 +2,7 @@
 
 This contributor guide covers Commandem's existing, source-integrated adapter
 seam. It is **not a dynamic plugin** installation format, a public SDK stability
-promise, or a claim that every planned provider works. Reviewed October 4, 2026.
+promise, or a claim that every planned provider works. Reviewed October 5, 2026.
 
 Trigger and evidence: the shared runtime, real Local Markdown reference and
 reusable adversarial suite exist, but their authoring instructions were spread
@@ -65,6 +65,43 @@ provider or guarantee an installed client has the same source version.
 [surface tests](../internal/collabsync/surface_test.go) pin missing-action,
 content-free and test-only behavior. Consumers must preserve `Open` reasons and
 must not promote a reference or test-only record to a Supported product badge.
+
+### File modes in the catalog
+
+Read the static catalog without creating a destination or starting delivery:
+
+```sh
+commandem sync collaboration
+commandem sync collaboration --json
+```
+
+The optional `file_modes` list describes file namespaces beneath an existing
+transport. Local Markdown declares `directory` for its managed `notes/` and
+`comments/` directories, and `obsidian_vault` for the existing vault's
+`Commandem/notes` and `Commandem/comments` directories. These are not new
+providers, configured bindings or healthy connections. Unrelated vault files
+and settings are outside that namespace.
+
+Each mode has an identity, label, parent transport, scope, conformance text and
+limitations. Plain CLI output exposes these fields. The desktop Collaboration
+adapters browser consumes the same optional metadata for search and selected
+detail inspection; it does not discover or open a vault. Older CLI responses
+without the list keep their existing adapter display. Malformed optional mode
+metadata is explicitly unavailable while unrelated adapter evidence remains
+readable. Test-only records are not product choices.
+
+The browser bounds both individual fields and the whole document, escapes
+control/format characters in mode text, and discloses truncated evidence. The
+complete CLI catalog remains the source for omitted declarations. Source and
+installed-client versions may differ; an old installed client can ignore the
+new optional field without gaining these affordances.
+
+Obsidian evidence is file compatibility only. It does not certify the app,
+Properties rewriting, plugin APIs or Obsidian Sync. Attachment references are
+preserved, but attachment files and wiki-link rewriting are not provided.
+Cloud/file replication outside Commandem requires separate review. See the
+[native inspection design](design-collaboration-native-file-modes.md) and
+[exact namespace and evidence limits](../internal/collabsync/surface.go).
 
 | Boundary | Existing owner | Adapter obligation |
 |---|---|---|
