@@ -17,8 +17,18 @@ struct AgentPersonaFile: Decodable, Equatable, Identifiable {
     let description: String
     var model: String? = nil
     var tools: [String]? = nil
+    /// "github" for a VS Code .github/agents file, which the CLI lists but
+    /// never rewrites; nil for the editable set.
+    var source: String? = nil
+    var readOnly: Bool? = nil
     var id: String { path }
     var toolsText: String { (tools ?? []).joined(separator: ", ") }
+    var isReadOnly: Bool { readOnly ?? false }
+
+    enum CodingKeys: String, CodingKey {
+        case path, name, description, model, tools, source
+        case readOnly = "read_only"
+    }
 }
 
 struct AgentPersonaProjectEntry: Decodable, Equatable {
@@ -46,10 +56,21 @@ enum AgentInstructionsLoad: Equatable, Sendable {
 final class AgentPersonaSettingsModel {
     private(set) var agents: [AgentPersonaFile] = []
     private(set) var error = ""
+    /// The project the current `agents` list belongs to, so the pane can tell
+    /// "loaded and empty" from "not loaded yet".
+    private(set) var loadedProject: String? = nil
+    /// Informational result of the last starter batch (not an error).
+    private(set) var notice = ""
     private(set) var saving = false
     private var generation = 0
 
     static let railEntry = "Agents"
+
+    /// Snapshot-harness seeding: a loaded list with no CLI round trip.
+    func seedFixture(project: String, agents: [AgentPersonaFile]) {
+        self.agents = agents
+        loadedProject = project
+    }
 
     func reload(path: String?, project: String) async {
         guard let path, !project.isEmpty else { agents = []; return }
@@ -65,6 +86,7 @@ final class AgentPersonaSettingsModel {
             return
         }
         agents = next.first?.agents ?? []
+        loadedProject = project
         if !error.isEmpty { error = "" }
     }
 
@@ -134,6 +156,38 @@ final class AgentPersonaSettingsModel {
         return true
     }
 
+    /// Creates each starter in order. A name the project already uses is
+    /// skipped (the CLI refuses to overwrite), and any other failure stops
+    /// the batch and is reported. Returns the names actually created.
+    @discardableResult
+    func addStarters(path: String?, project: String,
+                     drafts: [AgentPersonaDraft]) async -> [String] {
+        guard let path, !saving else { return [] }
+        saving = true
+        defer { saving = false }
+        let taken = Set(agents.map { $0.name.lowercased() })
+        var created: [String] = []
+        var skipped: [String] = []
+        for draft in drafts {
+            // Any existing name is kept, including a read-only VS Code
+            // persona a new file would otherwise shadow.
+            if taken.contains(draft.name.lowercased()) {
+                skipped.append(draft.name)
+                continue
+            }
+            guard let args = Self.saveArgs(project: project, original: nil, draft: draft) else { continue }
+            let result = await CommandemExec.capture(commandemPath: path, args)
+            guard result.ok else {
+                error = Self.failureText(result, fallback: "Adding \(draft.name) failed.")
+                break
+            }
+            created.append(draft.name)
+        }
+        await reload(path: path, project: project)
+        notice = skipped.isEmpty ? "" : "Kept the existing \(skipped.joined(separator: ", "))."
+        return created
+    }
+
     /// The full instructions body for editing -- reload()'s --json listing
     /// only carries name/description/model/tools, never the body. A failed
     /// read is reported as a failure, never as an empty body: the edit sheet
@@ -150,21 +204,72 @@ final class AgentPersonaSettingsModel {
     }
 }
 
+/// What the persona sheet is opened for. Duplicate starts a create from an
+/// existing persona's fields; for a read-only VS Code persona the suggested
+/// name is its own, which makes the new .claude file the editable copy.
+struct AgentPersonaSheetRequest: Identifiable {
+    enum Kind { case create, edit, duplicate }
+    let id = UUID()
+    let kind: Kind
+    var source: AgentPersonaFile? = nil
+    var suggestedName = ""
+
+    static func duplicate(of agent: AgentPersonaFile) -> AgentPersonaSheetRequest {
+        AgentPersonaSheetRequest(kind: .duplicate, source: agent,
+                                 suggestedName: agent.isReadOnly ? agent.name : agent.name + "-copy")
+    }
+}
+
 struct AgentPersonaSettingsPane: View {
     let project: String
     let commandemPath: String?
     @State private var model = AgentPersonaSettingsModel()
-    @State private var editing: AgentPersonaFile? = nil
-    @State private var creating = false
+    @State private var sheet: AgentPersonaSheetRequest? = nil
     @State private var pendingDelete: AgentPersonaFile? = nil
+    @State private var showStarters = false
+    /// Read once per mount, never observed: the picker auto-opens only for a
+    /// project with no editable personas until the user adds or skips once.
+    @State private var onboardingDone = true
+
+    static let onboardingKey = "commandem.agentsOnboardingDone"
+    private let fixture: Bool
+    private let fixtureWorkType: AgentWorkType?
+
+    init(project: String, commandemPath: String?) {
+        self.project = project
+        self.commandemPath = commandemPath
+        fixture = false
+        fixtureWorkType = nil
+    }
+
+    /// Snapshot harness: render a seeded list (and optionally the starter
+    /// picker with a work type chosen) without shelling the CLI.
+    init(fixtureProject: String, agents: [AgentPersonaFile], starterWorkType: AgentWorkType? = nil) {
+        project = fixtureProject
+        commandemPath = nil
+        fixture = true
+        fixtureWorkType = starterWorkType
+        let seeded = AgentPersonaSettingsModel()
+        seeded.seedFixture(project: fixtureProject, agents: agents)
+        _model = State(initialValue: seeded)
+        _showStarters = State(initialValue: starterWorkType != nil)
+    }
+
+    private var editableCount: Int { model.agents.filter { !$0.isReadOnly }.count }
+    private var pickerVisible: Bool {
+        guard !project.isEmpty, model.loadedProject == project else { return false }
+        return showStarters || (!onboardingDone && editableCount == 0)
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
                 Text("Personas").font(.headline)
                 Spacer()
+                Button("Starter personas…") { showStarters = true }
+                    .disabled(project.isEmpty || commandemPath == nil || pickerVisible)
                 Button {
-                    creating = true
+                    sheet = AgentPersonaSheetRequest(kind: .create)
                 } label: {
                     Label("New persona", systemImage: "plus")
                 }
@@ -173,29 +278,40 @@ struct AgentPersonaSettingsPane: View {
             if project.isEmpty {
                 Text("Pick a project above to manage its personas.")
                     .font(.callout).foregroundStyle(.secondary)
-            } else if model.agents.isEmpty && model.error.isEmpty {
-                Text("No personas yet in this project's .claude/agents/.")
-                    .font(.callout).foregroundStyle(.secondary)
             } else {
-                GroupBox {
-                    VStack(alignment: .leading, spacing: 0) {
-                        ForEach(Array(model.agents.enumerated()), id: \.element.id) { index, agent in
-                            if index > 0 { Divider() }
-                            agentRow(agent)
+                if pickerVisible {
+                    AgentStarterPicker(saving: model.saving, initialWorkType: fixtureWorkType, onAdd: { drafts in
+                        Task {
+                            await model.addStarters(path: commandemPath, project: project, drafts: drafts)
+                            finishOnboarding()
+                        }
+                    }, onSkip: finishOnboarding)
+                }
+                if model.agents.isEmpty && model.error.isEmpty && !pickerVisible {
+                    Text("No personas yet in this project's .claude/agents/.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if !model.agents.isEmpty {
+                    GroupBox {
+                        VStack(alignment: .leading, spacing: 0) {
+                            ForEach(Array(model.agents.enumerated()), id: \.element.id) { index, agent in
+                                if index > 0 { Divider() }
+                                agentRow(agent)
+                            }
                         }
                     }
                 }
             }
+            if !model.notice.isEmpty { Text(model.notice).font(.caption).foregroundStyle(.secondary) }
             if !model.error.isEmpty { Text(model.error).font(.caption).foregroundStyle(.red) }
         }
-        .task(id: project) { await model.reload(path: commandemPath, project: project) }
-        .sheet(item: $editing) { agent in
-            AgentPersonaEditSheet(project: project, commandemPath: commandemPath,
-                                  model: model, existing: agent)
+        .task(id: project) {
+            guard !fixture else { return }
+            onboardingDone = UserDefaults.standard.bool(forKey: Self.onboardingKey)
+            await model.reload(path: commandemPath, project: project)
         }
-        .sheet(isPresented: $creating) {
+        .sheet(item: $sheet) { request in
             AgentPersonaEditSheet(project: project, commandemPath: commandemPath,
-                                  model: model, existing: nil)
+                                  model: model, request: request)
         }
         .alert("Delete persona?", isPresented: Binding(
             get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } })) {
@@ -211,10 +327,23 @@ struct AgentPersonaSettingsPane: View {
         }
     }
 
+    private func finishOnboarding() {
+        UserDefaults.standard.set(true, forKey: Self.onboardingKey)
+        onboardingDone = true
+        showStarters = false
+    }
+
     private func agentRow(_ agent: AgentPersonaFile) -> some View {
         HStack(alignment: .top) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(agent.name).font(.body.weight(.medium))
+                HStack(spacing: 6) {
+                    Text(agent.name).font(.body.weight(.medium))
+                    if agent.isReadOnly {
+                        Label("VS Code, read-only", systemImage: "lock")
+                            .font(.caption2).foregroundStyle(.secondary)
+                            .help("Read from .github/agents. Make an editable copy to change it here; the copy takes precedence.")
+                    }
+                }
                 Text(agent.description).font(.caption).foregroundStyle(.secondary).lineLimit(2)
                 HStack(spacing: 8) {
                     if let model = agent.model, !model.isEmpty {
@@ -227,13 +356,89 @@ struct AgentPersonaSettingsPane: View {
                 }
             }
             Spacer()
-            Button("Edit") { editing = agent }.buttonStyle(.link)
-            Button(role: .destructive) { pendingDelete = agent } label: {
-                Image(systemName: "trash")
-            }.buttonStyle(.plain)
+            if agent.isReadOnly {
+                Button("Make editable copy") { sheet = .duplicate(of: agent) }.buttonStyle(.link)
+            } else {
+                Button("Edit") { sheet = AgentPersonaSheetRequest(kind: .edit, source: agent) }
+                    .buttonStyle(.link)
+                Button("Duplicate") { sheet = .duplicate(of: agent) }.buttonStyle(.link)
+                Button(role: .destructive) { pendingDelete = agent } label: {
+                    Image(systemName: "trash")
+                }.buttonStyle(.plain).help("Delete")
+            }
         }
         .padding(10)
         .disabled(model.saving)
+    }
+}
+
+/// The first-run "what's most of your work?" picker. It previews exactly the
+/// personas it would add and writes nothing until Add is pressed; Skip
+/// leaves the project untouched.
+struct AgentStarterPicker: View {
+    let saving: Bool
+    let onAdd: ([AgentPersonaDraft]) -> Void
+    let onSkip: () -> Void
+    @State private var workType: AgentWorkType?
+    @State private var detail = ""
+
+    init(saving: Bool, initialWorkType: AgentWorkType? = nil,
+         onAdd: @escaping ([AgentPersonaDraft]) -> Void, onSkip: @escaping () -> Void) {
+        self.saving = saving
+        self.onAdd = onAdd
+        self.onSkip = onSkip
+        _workType = State(initialValue: initialWorkType)
+    }
+
+    private var drafts: [AgentPersonaDraft] {
+        guard let workType else { return [] }
+        return AgentStarterCatalog.starters(for: workType, detail: workType == .other ? detail : "")
+    }
+
+    var body: some View {
+        GroupBox {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("What's most of your work in this project?").font(.callout.weight(.medium))
+                Text("Pick one to preview starter personas. Nothing is added until you confirm.")
+                    .font(.caption).foregroundStyle(.secondary)
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 130), spacing: 8)], spacing: 8) {
+                    ForEach(AgentWorkType.allCases) { type in
+                        Button { workType = type } label: {
+                            Label(type.title, systemImage: type.icon)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(8)
+                                .background(workType == type ? Color.accentColor.opacity(0.15)
+                                                             : Color.secondary.opacity(0.06),
+                                            in: RoundedRectangle(cornerRadius: 7))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                if workType == .other {
+                    TextField("Describe your work (optional)", text: $detail)
+                }
+                if !drafts.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        ForEach(drafts, id: \.name) { d in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text(d.name).font(.caption.weight(.medium))
+                                Text(d.description).font(.caption).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                    Text("These are written to .claude/agents/ in this project.")
+                        .font(.caption2).foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    Button("Skip", action: onSkip)
+                    Button("Add \(drafts.count) personas") { onAdd(drafts) }
+                        .keyboardShortcut(.defaultAction)
+                        .disabled(drafts.isEmpty || saving)
+                }
+            }
+            .padding(6)
+        }
     }
 }
 
@@ -243,11 +448,18 @@ struct AgentPersonaSettingsPane: View {
 /// semantics, not something this sheet conflates with an edit. When editing,
 /// Save stays disabled until the instructions body has actually loaded: a
 /// failed read shows its error and a Retry, never an empty editor.
-private struct AgentPersonaEditSheet: View {
+struct AgentPersonaEditSheet: View {
     let project: String
     let commandemPath: String?
     let model: AgentPersonaSettingsModel
-    let existing: AgentPersonaFile?
+    let request: AgentPersonaSheetRequest
+    /// Snapshot harness: a pre-loaded body instead of the --show round trip.
+    var fixtureBody: String? = nil
+
+    /// The persona being edited in place; nil for create and duplicate.
+    private var existing: AgentPersonaFile? { request.kind == .edit ? request.source : nil }
+    /// A duplicate's source, whose body is loaded but never written to.
+    private var template: AgentPersonaFile? { request.kind == .duplicate ? request.source : nil }
 
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
@@ -259,8 +471,26 @@ private struct AgentPersonaEditSheet: View {
     @State private var saveError = ""
 
     private var isCreate: Bool { existing == nil }
+    private var title: String {
+        if let template {
+            return template.isReadOnly ? "Editable copy of \(template.name)" : "Duplicate \(template.name)"
+        }
+        return isCreate ? "New persona" : "Edit \(existing?.name ?? "")"
+    }
+    /// A VS Code persona's tool names (search, fetch) and model names are not
+    /// the vocabulary a .claude/agents file uses, so they are named here but
+    /// not copied into the editable file.
+    private var droppedNote: String {
+        guard let template, template.isReadOnly else { return "" }
+        var parts: [String] = []
+        if !template.toolsText.isEmpty { parts.append("tools (\(template.toolsText))") }
+        if let m = template.model, !m.isEmpty { parts.append("model (\(m))") }
+        guard !parts.isEmpty else { return "" }
+        return "Not copied from VS Code: \(parts.joined(separator: " and ")). This file uses names "
+            + "like Read, Grep, Edit and Bash; leave them empty to keep the defaults."
+    }
     private var bodyReady: Bool {
-        if isCreate { return true }
+        if isCreate && template == nil { return true }
         if case .loaded = load { return true }
         return false
     }
@@ -272,7 +502,7 @@ private struct AgentPersonaEditSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(isCreate ? "New persona" : "Edit \(existing?.name ?? "")")
+            Text(title)
                 .font(.headline)
             if isCreate {
                 TextField("Name (e.g. reviewer)", text: $name)
@@ -280,6 +510,11 @@ private struct AgentPersonaEditSheet: View {
             TextField("Description", text: $description)
             TextField("Model (optional; clear to remove an override)", text: $modelText)
             TextField("Tools, comma-separated (optional, e.g. Read, Grep, Bash)", text: $toolsText)
+            if !droppedNote.isEmpty {
+                Text(droppedNote)
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             Text("Instructions").font(.caption).foregroundStyle(.secondary)
             instructionsEditor
             if !saveError.isEmpty { Text(saveError).font(.caption).foregroundStyle(.red) }
@@ -294,12 +529,18 @@ private struct AgentPersonaEditSheet: View {
         .padding(20)
         .frame(width: 520)
         .task {
-            guard let existing else { load = .loaded(""); return }
-            name = existing.name
-            description = existing.description
-            modelText = existing.model ?? ""
-            toolsText = existing.toolsText
-            await loadBody(existing.name)
+            guard let source = existing ?? template else { load = .loaded(""); return }
+            name = template != nil ? request.suggestedName : source.name
+            description = source.description
+            let fromVSCode = source.isReadOnly && template != nil
+            modelText = fromVSCode ? "" : (source.model ?? "")
+            toolsText = fromVSCode ? "" : source.toolsText
+            if let fixtureBody {
+                instructions = fixtureBody
+                load = .loaded(fixtureBody)
+                return
+            }
+            await loadBody(source.name)
         }
     }
 
@@ -309,11 +550,11 @@ private struct AgentPersonaEditSheet: View {
             ProgressView().frame(maxWidth: .infinity, minHeight: 160)
         case .failed(let message):
             VStack(alignment: .leading, spacing: 8) {
-                Text("Could not load this persona's instructions, so saving is disabled to avoid replacing them.")
+                Text("Could not load the instructions, so saving is disabled rather than writing an empty body.")
                     .font(.callout)
                 Text(message).font(.caption).foregroundStyle(.red)
                 Button("Retry") {
-                    if let existing { Task { await loadBody(existing.name) } }
+                    if let source = existing ?? template { Task { await loadBody(source.name) } }
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 160, alignment: .topLeading)
