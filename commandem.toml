@@ -12505,6 +12505,10 @@ unit_kind = "task"
     id = "t-f64d40b5"
     title = "Discriminate queued own-send and busy callbacks when preference switches to Never before delivery."
 
+  [[mission.comment]]
+    text = "2026-10-05 delivery configuration: release compilation exposed a fixture-only call to the DEBUG-only setSessionIDForTesting helper. The debug suite did not cover that configuration. Guard only the runtime-ID diagnostic and report its release skip, preserving conversation-selection checks and production lifecycle. Failed compile retained; repeat normal native gate and require a successful release/install before delivery."
+    at = "2026-10-05T09:22:54Z"
+
 [[mission]]
   id = "m-d836e06f"
   design = "docs/design-chat-style-presets.md"

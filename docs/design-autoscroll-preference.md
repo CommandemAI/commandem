@@ -228,3 +228,17 @@ suite: 2,079 tests, 32 intentional skips, zero failures, including the snapshot
 test. Compilation took41.46 seconds and the suite254.01 seconds. The three
 preference tests prove persistence/default fallback, policy truth table and
 reset-key registration only; they do not upgrade the failed window matrices.
+
+## Release-fixture configuration correction (2026-10-05)
+
+The integrated release compile failed at the navigation fixture's three calls
+to `setSessionIDForTesting`. The setter is declared only under `#if DEBUG`,
+but the diagnostic calling it was compiled in every configuration. The debug
+suite and mounted receipts therefore did not validate release compilation.
+This is a fixture configuration error, not evidence of a chat lifecycle bug.
+
+Only the runtime-ID simulation is now guarded by the same DEBUG condition;
+release fixtures explicitly record that control as skipped. Conversation
+selection and all production chat behavior remain unchanged. The original
+failure is retained in `/tmp/commandem-ux-oct5-release-build.log`. A successful
+release build and installed artifact are required before delivery is reported.
