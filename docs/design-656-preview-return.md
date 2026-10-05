@@ -81,8 +81,12 @@ The separate CLI preservation check **failed**, and its original failure log
 is retained. Prior checksum `8aa19b54` changed to `4a7970a0`; the CLI timestamp
 and post-commit ledger attribute it to `agent/claude` commit `68215f2d` at
 00:42:32 ET, while this lane was still compiling the app. The app installer
-ran later and does not install the Go CLI. Coordination was sent to Claude
-and the product lane; this lane did not overwrite another lane's binary.
+ran later and does not install the Go CLI. The owner clarified that Claude
+made the needed fix in VS Code because Commandem's Claude chat was unavailable.
+The Commandem coordination note cannot reach that external VS Code session;
+delivery or acknowledgement by Claude is not claimed. The product lane was
+informed separately. This lane leaves Claude's fix and installed CLI in place
+and does not restore the prior binary.
 This is app-only acceptance, not whole-tree app/CLI version parity or a claim
 that the prior research runtime pin survived. The completed zero-model
 preparation sample made no CLI/provider calls, so this change did not alter it.

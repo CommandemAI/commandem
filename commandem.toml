@@ -12477,6 +12477,10 @@ unit_kind = "task"
     text = "2026-10-05: Delivered app-only Commandem1.1.0 build3102 from clean b174e3d0. Source/native-snapshot commit gate and fullGo/e2e pre-push gate PASS; private source push completed. Optimized jobs2 build and dependency guard PASS; installed/package executable and plist match, deep/strict persistent signing and prior designated requirement match, six-component arm64 audit PASS. Original appPID34275 survives with unchanged start time/executable identity; no forced relaunch. Seven actual Close file pane mouse cases and22 restoration assertions PASS. App acceptance PASS; separate CLI pin preservation FAIL: prior8aa19b54 became4a7970a0 via agent/claude post-commit installer68215f2d at00:42:32ET, before this app installation. Root did no make install and did not overwrite that other lane binary; coordination sent to Claude and the product lane. Whole-tree CLI/source version parity and actual-provider acceptance are excluded. Completed zero-model preparation remains unaffected."
     at = "2026-10-05T04:56:24Z"
 
+  [[mission.comment]]
+    text = "2026-10-05 owner correction: Claude made the needed CLI fix in VS Code because Commandem was unavailable for that Claude session. The Commandem coordination note cannot reach the external VS Code session; no delivery or acknowledgement there is claimed. Leave the fix and installed CLI in place rather than restoring the prior runtime pin. The separate preservation check remains FAIL as recorded; the completed zero-model preparation sample was unaffected. This does not retract the separately confirmed exact-UUID Codex experiment handoff."
+    at = "2026-10-05T05:16:35Z"
+
 [[mission]]
   id = "m-f47f96fe"
   title = "Uncap watched chats per project; stop misreading local refusals as usage limits"
