@@ -10672,25 +10672,37 @@ unit_kind = "task"
   depends_on = ["Commandem@m-bc37d675", "Commandem@m-db5d3c91"]
 
   [[mission.task]]
+    id = "t-8ea02f6e"
     title = "Run and record a capability/auth/conflict spike for Local Markdown, Obsidian, generic Git, WebDAV, Nextcloud, CloudKit/iCloud, and Commandem peer/Tailscale; unsupported semantics remain explicit rather than emulated invisibly."
 
   [[mission.task]]
+    id = "t-a1fcbeeb"
     title = "Ship Local Markdown and Obsidian adapters with stable frontmatter IDs, portable Markdown bodies, attachment references, file watching, rename detection, and round-trip preservation."
 
   [[mission.task]]
+    id = "t-7417b555"
     title = "Ship generic Git synchronization over ordinary repositories with branch/path selection, commit provenance, pull-before-push conflict detection, private-remote auth, and no implicit publication."
 
   [[mission.task]]
+    id = "t-8c7ce0be"
     title = "Ship WebDAV and Nextcloud adapters with ETag preconditions, collection discovery, incremental polling, offline outbox replay, and conflict copies that never overwrite a remote edit."
 
   [[mission.task]]
+    id = "t-8eda3607"
     title = "Ship iCloud/CloudKit synchronization with account/container health, offline reconciliation, share permissions, record-change tokens, and a documented distinction between iCloud Drive files and CloudKit collaboration."
 
   [[mission.task]]
+    id = "t-23173b6a"
     title = "Ship Commandem peer/Tailscale synchronization over paired devices/nodes with mutual identity, least-authority scopes, encrypted transport, revocation, and no public relay requirement."
 
   [[mission.task]]
+    id = "t-99f39de9"
     title = "Pass conformance and opt-in live round trips for every adapter across two writers, offline edits, concurrent Note conflicts, comment reply ordering, attachments, private resources, and recovery after interruption."
+
+  [[mission.task]]
+    id = "t-8020206d"
+    title = "Prove bounded Obsidian file conformance, sequential two-store pull/replay, offline recovery and capability/vault refusal through the shared runtime."
+    done = true
 
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
@@ -10727,6 +10739,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final duplicate-metadata slice gates passed: full Go including actual e2e46.377s, full vet, native and Linux/amd64 cross-build, focused core regressions, six CLI integrity cases and full collabsync race25.304s. A prior full-test/build launch lost output handles, so no result was inferred; final gate was repeated at nice10 with captured output. Mandatory commit hooks remain enforced before landing; installation suppressed. Evidence docs/design-610-markdown-editor-integrity.md. Mission610 now and Task2 partial; live editor/provider certification remains open."
     at = "2026-10-04T02:56:29Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 coordinated slice landed e9662fc5. Trigger: file compatibility lacked reusable conformance and actual independent-store recovery evidence. Mechanism: wrap the real Obsidian adapter at the existing conformance-driver seam; retain a visibly open live-provider check. Effect: all 13 named conformance checks exercised, eight focused Obsidian tests and focused race passed; real sequential stores prove stable parents/replies/attachment references, offline outbox/reopen/replay, namespace preservation and missing-vault refusal/recovery. Full go test ./... including e2e70.201s, go vet ./... and go build ./... passed; mandatory commit gates passed. Limits: queued hostile Pull is an explicit conformance boundary, separate from actual filesystem Pull; concurrent same-file edits, attachment copying, Obsidian application/Sync and SaaS round trips remain unproven. Original Tasks2/7 remain pending. No installer/provider/study changes."
+    at = "2026-10-05T19:03:06Z"
 
 [[mission]]
   id = "m-1c5df524"
