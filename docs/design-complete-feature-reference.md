@@ -74,8 +74,21 @@ inventory JSON unless actual `man --json` parity proves it changed. Distinguish
 reviewed source from installation, delivery, permissions and public publication.
 
 Pin the three owned behavior-bearing helper/view sources and the independently
-reviewed preview-return state helper in the freshness gate,
-so changing only a helper cannot leave the reviewed callsite hash unchanged.
+reviewed preview-return state helper in the freshness gate. Independent review
+also convicted gaps in the direct Task and Saved destination producers: pin
+the Planning command response, exact parent reader, roadmap revision projector,
+common projection/digest contract and project-wide Task-ID validation, plus the
+Saved destination decoder, full catalog decoder, inventory panel and Comments
+entry point. These thirteen sources cover the new documented contracts, not
+every transitive implementation dependency. Changing one must require review
+even if its already-watched caller's bytes remain unchanged.
+
+The first content review found an incorrect Notes-to-adapters route. The real
+entry point is Comments → Adapters; the scratchpad has no adapter button. It
+also narrowed preview Close wording so a following pane's ordinary project
+selection is not confused with explicitly replacing the secondary pane.
+The Task preview explains schema_version 1 and separates a supplied child
+target from an absent-target descriptive preview; neither proves live access.
 Retain freshness failure controls; after source landing, manually review changed
 code/content, update exact source evidence and coordinated metadata, and rerun
 coverage, freshness, static/scripted browser and real CLI parity checks. No

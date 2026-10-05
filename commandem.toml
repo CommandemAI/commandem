@@ -12114,6 +12114,10 @@ unit_kind = "task"
     text = "2026-10-05 bounded source-maintenance task started. Actual handbook freshness gate is RED for cmd/commandem/notes.go after reviewedNotes608 source change; Task617 flag also changes the watched CLI contract. Document only ownedNotes append/privacy, Saved destinations inspection and authoredTask preview behavior in existingchapters, preserve realanchors/codecopy/offline styling and CLI parity; pin three new behaviorbearing sources to catch helper-only drift. Acceptance added before implementation in docs/design-complete-feature-reference.md. Manualcode/content review must precede exactsource/metadata evidence refresh; no silentrestamp, deployment/push, install or studychange. Original four completed reference tasks remain historical sourceacceptance, not universalruntime certification."
     at = "2026-10-05T04:29:57Z"
 
+  [[mission.comment]]
+    text = "Independent review before refresh caught an incorrect Notes-to-adapters route and insufficient helper-only freshness coverage. Corrected access to Comments -> Adapters, narrowed preview-return wording to explicit secondary layout changes, named schema_version 1 and distinguished supplied versus absent child targets. Root reviewed direct producers; exactly13 new contract pins now guard owned Task/Saved/Notes plus independently reviewed656 behavior. Source2b6cc4d7 proves the reviewed contracts. Initial freshness RED retained. Production site guard also refused an inherited external registry override; isolated rerun with only registry overrides unset passed39 pages,51 structural/control fixtures and8 freshness fixtures. Browser/pixel/Lighthouse acceptance is still pending; no completion or deployment claimed."
+    at = "2026-10-05T04:56:26Z"
+
 [[mission]]
   id = "m-fda0f8a3"
   design = "docs/design-website-hosting-parity.md"
