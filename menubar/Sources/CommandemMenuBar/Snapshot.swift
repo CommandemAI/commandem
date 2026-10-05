@@ -2390,6 +2390,51 @@ enum Snapshot {
             .padding(Space.md)
         }
 
+        // Mission 659: compare the same fixture in the shipped, single-document
+        // renderer. Save and restore every preset key, so this harness never
+        // changes the owner's appearance preferences.
+        do {
+            let defaults = UserDefaults.standard
+            let saved = ChatStylePreset.managedKeys.map { ($0, defaults.object(forKey: $0)) }
+            defer {
+                for (key, value) in saved {
+                    if let value { defaults.set(value, forKey: key) }
+                    else { defaults.removeObject(forKey: key) }
+                }
+            }
+            let short = CommandemChat.ChatMessage(role: "user", text: "Can you review this change?")
+            let long = CommandemChat.ChatMessage(role: "user", text:
+                String(repeating: "Keep the transcript as one document. Preserve **copy, reply** and `sender labels` while changing its appearance. ", count: 5)
+                + "\n\n```swift\nlet transcript = messages.suffix(60)\n```\n")
+            var tool = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "style-tool-1", toolName: "Read")
+            tool.toolResult = "reviewed"
+            var tool2 = CommandemChat.ChatMessage(role: "tool", text: "", toolID: "style-tool-2", toolName: "Bash")
+            tool2.toolInput = "go test ./..."
+            tool2.toolResult = "ok"
+            let reply = CommandemChat.ChatMessage(role: "assistant", text:
+                "The same conversation now uses your chosen style.\n\n**Verified:** sender labels, `inline code`, and message actions remain available.")
+            for preset in ChatStylePreset.allCases {
+                preset.apply()
+                let name = "34-style-" + preset.rawValue
+                trace(name)
+                shot(name, into: dir, size: CGSize(width: 640, height: 660)) {
+                    stylePresetFixtureView(preset, messages: [short, long, tool, tool2, reply])
+                        .preferredColorScheme(.dark)
+                }
+            }
+            ChatStylePreset.vsCode.apply()
+            trace("34-style-vsCode-light")
+            shot("34-style-vsCode-light", into: dir, size: CGSize(width: 640, height: 660)) {
+                stylePresetFixtureView(.vsCode, messages: [short, long, tool, tool2, reply])
+                    .preferredColorScheme(.light)
+            }
+            defaults.set("Green", forKey: ChatAppearancePrefs.colorKey)
+            trace("34-style-custom")
+            shot("34-style-custom", into: dir, size: CGSize(width: 560, height: 170)) {
+                ChatStylePresetControls(current: ChatStylePreset.current()).padding(Space.md)
+            }
+        }
+
         trace("34-transcript-doc")
         shot("34-transcript-doc", into: dir, size: CGSize(width: 560, height: 620)) {
             var tool = CommandemChat.ChatMessage(role: "tool", text: "",
@@ -3610,6 +3655,19 @@ enum Snapshot {
         let line = CTLineCreateWithAttributedString(s)
         ctx.textPosition = p
         CTLineDraw(line, ctx)
+    }
+
+    private static func stylePresetFixtureView(_ preset: ChatStylePreset,
+        messages: [CommandemChat.ChatMessage]) -> some View {
+        VStack(alignment: .leading, spacing: Space.sm) {
+            ChatStylePresetControls(current: ChatStylePreset.current())
+            Divider()
+            AppKitTranscriptView(messages: messages,
+                fontSizeName: preset.values.size, fontDesignName: preset.values.design,
+                newMarker: nil, followBottom: false, windowBase: messages.count,
+                bubbleColorName: preset.values.color, agentName: "Assistant")
+        }
+        .padding(Space.md)
     }
 
     @ViewBuilder private static func chatBackgroundFixtureView() -> some View {
