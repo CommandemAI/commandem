@@ -265,6 +265,7 @@ struct CollaborationAdaptersPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyPosture(presentation)
+                    CollaborationSavedDestinationsView(bindings: snapshot.bindings)
                     CollaborationRecoveryPanel(presentation: .init(snapshot: snapshot),
                         commandemPath: model.commandemPath,
                         onResolved: { Task { await model.reloadAfterRecovery() } })

@@ -514,6 +514,26 @@ enum Snapshot {
                 }
             }
         }
+        for mode in ["complete", "unknown", "ambiguous"] {
+            if let destinations = collaborationDestinationsFixture(mode: mode) {
+                let inventory = CollaborationSavedDestinations(bindings: destinations.bindings)
+                var firstLink: URL?
+                inventory.text.enumerateAttribute(.link, in: NSRange(location: 0, length: inventory.text.length)) { value, _, _ in
+                    if firstLink == nil { firstLink = value as? URL }
+                }
+                if let firstLink, let inspection = inventory.inspect(firstLink) {
+                    shot("00x-saved-destination-\(mode)", into: dir, size: CGSize(width: 676, height: 616)) {
+                        CollaborationSavedDestinationSheet(inspection: inspection, close: {})
+                            .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                    }
+                }
+                if mode == "complete" {
+                    shot("00x-saved-destinations-panel", into: dir, size: CGSize(width: 760, height: 760)) {
+                        CollaborationAdaptersPanel(snapshot: destinations)
+                    }
+                }
+            }
+        }
 
         if let plan = try? CollaborationNoteResolutionPlan(response: #"{"schema_version":1,"action":"preview","note_resolution_plan":{"schema_version":1,"request":{"schema_version":1,"conflict_id":"conflict:fixture","choice":"use_remote"},"digest":"0000000000000000000000000000000000000000000000000000000000000000","document_id":"note:release-checklist","local_revision":"local:2","remote_revision":"remote:2","local_text":"Release checklist\nKeep provider capabilities explicit.\nRun offline checks before installation.","remote_text":"Release checklist\nKeep provider capabilities explicit.\nPreserve both branches when resolving edits.","display_truncated":false,"effect":"Local only. Preserve both branches and all prior revisions; no provider write or audience change."}}"#) {
             shot("00k-note-conflict-review", into: dir, size: CGSize(width: 620, height: 560)) {
@@ -3530,6 +3550,28 @@ enum Snapshot {
         guard let envelope = try? CollaborationSyncEnvelope.decode(data)
         else { return nil }
         return envelope.collaborationSync
+    }
+
+    private static func collaborationDestinationsFixture(mode: String) -> CollaborationSyncSnapshot? {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        guard let data = try? Data(contentsOf: root.appendingPathComponent("testdata/collaboration-sync-surface-v1.json")),
+              var envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              var snapshot = envelope["collaboration_sync"] as? [String: Any] else { return nil }
+        let complete: [String: Any] = ["binding": ["id": "release-docs",
+            "connection": ["provider": "local_markdown", "account": "local-folder", "profile": "Release"],
+            "local_project_id": "fixture-project", "remote_container": "release-notes",
+            "direction": "bidirectional", "authority": "local_primary"],
+            "capability_revision": "local-markdown:2", "credential_configured": false,
+            "created_at": "2026-10-04T12:00:00Z", "updated_at": "2026-10-04T12:05:00Z"]
+        switch mode {
+        case "unknown": snapshot["bindings"] = [["binding": ["id": "older-record", "connection": false]]]
+        case "ambiguous": snapshot["bindings"] = [complete, ["binding": ["id": "release-docs", "connection": false]]]
+        default: snapshot["bindings"] = [complete, [:]]
+        }
+        envelope["collaboration_sync"] = snapshot
+        guard let encoded = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
+        return try? CollaborationSyncEnvelope.decode(encoded).collaborationSync
     }
 
     // fixturePDFPageImage generates the fixture PDF and renders its first page
