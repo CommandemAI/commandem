@@ -899,6 +899,12 @@ destination behavior (Tasks 5-8).
 
 ## Full adapter catalog
 
+Contributor entry point: [Author a Notes & Comments adapter](collaboration-adapter-authoring.md)
+documents the existing source-integrated transport and reusable conformance
+seam, with credential-free temporary fixtures and refusal controls. Passing
+those deterministic checks does not certify a live provider or close the
+catalog's remaining setup, migration and device evidence.
+
 This is a committed implementation catalog, not a claim that these providers
 work today. It contains 48 named adapter families/protocol surfaces. An adapter
 appears as **Supported** only after deterministic conformance and an opt-in live

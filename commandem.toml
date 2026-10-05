@@ -10864,6 +10864,11 @@ unit_kind = "task"
     title = "Add a searchable read-only desktop adapter browser with declared resource/network filters, selected capability/support/reason inspection, explicit unknowns and render bounds; preserve shared recovery and privacy controls."
     done = true
 
+  [[mission.task]]
+    id = "t-cae00ba3"
+    title = "Publish source-integrated adapter authoring foundation with current capability matrix and executable refusal/replay evidence"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -10875,6 +10880,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04 adapter browser Task 9 landed as 25c27c0b with closure evidence 3a72ca4d; independent read-only review found no blockers in status/capability fields, internal links, bounded rendering and preserved privacy/recovery. Combined native retry passes 1,986 tests (32 skips), full snapshot check, full Go/e2e and vet. Initial integrated timing failure retained with source-unchanged passing rechecks; evidence in docs/product-progress-2026-10-04.md. Original eight setup/live/device-certification tasks remain open. One app-only update prepared; installed study CLI/helpers untouched."
     at = "2026-10-04T05:13:36Z"
+
+  [[mission.comment]]
+    text = "Authoring foundation verified: source-integrated guide now documents actual transport/review/privacy/conformance seams, source-derived five-row capability matrix, support/upgrade/security limits and exported-API Local Markdown fixture. Changed valid approval/source proofs are refused without durable-byte changes; exact replay preserves identity. Both documented selectors execute real named tests, full collabsync20.998s, race1.937s and vet pass. This closes only the new bounded foundation task; Task7 and provider-wide/live/device certification remain pending. No provider calls, new adapters, external writes or installed runtime changes."
+    at = "2026-10-05T00:13:15Z"
 
 [[mission]]
   id = "m-fdfba2a1"
