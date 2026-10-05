@@ -12342,6 +12342,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9564a36e"
     title = "Correct convicted layout and pass focused, full native and visual gates"
+    done = true
 
   [[mission.task]]
     id = "t-8686002d"
@@ -12350,4 +12351,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task1 reproduced and source candidateverified: actualtwo-wordrotation in quietCountingHostingView retainsoldword whileclockmovesunderit; plainhostsettlescorrectly. Singletonidle/widthhypothesisrefuted. Removingonlyoriginalanimationmodifiers correctsrotation; animation-onlyRED fails10assertions incl32.33ptgap. Finalcandidate22focusedtests0failures/skips: normal420pt andnarrow190pt, whitespace, longcustomword singleline, complete10hourclock, deliveredshort/longrotation, advancingclock andquietguard preserved. PassivePNGs inspected andindependentproduction/testreviewapproved. Fullnativegate, landing andapp-onlyinstallstillpending; noCLI/study/providerchanges."
     at = "2026-10-05T01:19:59Z"
+
+  [[mission.comment]]
+    text = "Task 2 complete: source ba2e0539 landed after the mandatory full Swift test/snapshot gate and secret, roadmap and workbench guards passed. Final focused acceptance is 22 tests with no failures or skips, including actual short/long rotation, narrow clock-width parity, complete ten-hour values, custom-word fitting and the unchanged advancing-clock oracle. Fresh passive captures were inspected and independent production/test review approved. One app-only installation remains pending; no provider, study or installed CLI changes."
+    at = "2026-10-05T01:26:49Z"
 # <<< commandem roadmap <<<

@@ -111,3 +111,11 @@ the correction removes the modifiers rather than changing the constraint guard.
 Review additionally required proving actual short/long rotation delivery and
 comparing narrow clock ink width with the plain host, since containment alone
 could accept a truncated clock. Those assertions were added before final gates.
+
+Final focused acceptance passed all 22 tests with no failures or skips. The
+advancing-clock crop still records 213 significantly changed numeral pixels;
+the original clock regression oracle was not weakened. Fresh spacing captures
+were inspected again after the assertion changes. The mandatory full Swift
+test/snapshot commit gate and secret, roadmap and workbench guards passed.
+Source `ba2e0539` landed through the durable workbench. Installation remains a
+separate step; no running-app, provider or research acceptance is implied.
