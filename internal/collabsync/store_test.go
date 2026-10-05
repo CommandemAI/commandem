@@ -187,6 +187,112 @@ func TestMigrateLegacyIsIdempotentAndScratchpadChangesBecomeRevisions(t *testing
 	}
 }
 
+func TestPreviewLegacyPredictsApplyAndReplayWithoutWrites(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "not-created", "collaboration.json")
+	store := NewNativeStore(path)
+	input := comprehensiveLegacyInput()
+	preview, err := store.PreviewLegacy(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if preview.NotesAdded != 1 || preview.RevisionsAdded != 1 || preview.ThreadsAdded != 3 || preview.CommentsAdded != 3 || preview.BackupPath != "" {
+		t.Fatalf("initial plan = %+v", preview)
+	}
+	if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
+		t.Fatalf("preview created store directory or lock: %v", err)
+	}
+	applied, err := store.MigrateLegacy(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied.BackupPath = ""
+	if preview != applied {
+		t.Fatalf("unchanged state preview=%+v apply=%+v", preview, applied)
+	}
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	replay, err := store.PreviewLegacy(input)
+	if err != nil || replay.AlreadyMigrated != 4 || replay.NotesAdded+replay.RevisionsAdded+replay.ThreadsAdded+replay.CommentsAdded != 0 || replay.BackupPath != "" {
+		t.Fatalf("replay preview=%+v err=%v", replay, err)
+	}
+	input.Projects[0].Scratchpad.Body += "appended scratchpad\n"
+	changed, err := store.PreviewLegacy(input)
+	if err != nil || changed.RevisionsAdded != 1 || changed.NotesAdded != 0 || changed.AlreadyMigrated != 3 {
+		t.Fatalf("changed scratchpad preview=%+v err=%v", changed, err)
+	}
+	if after, _ := os.ReadFile(path); string(before) != string(after) {
+		t.Fatal("replay or revision preview rewrote native state")
+	}
+	backups, err := filepath.Glob(path + ".migration-*.bak")
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("previews created backups: paths=%v err=%v", backups, err)
+	}
+	applied, err = store.MigrateLegacy(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied.BackupPath = ""
+	if changed != applied {
+		t.Fatalf("unchanged revised state preview=%+v apply=%+v", changed, applied)
+	}
+}
+
+func TestPreviewLegacyRefusesInvalidStateWithoutQuarantine(t *testing.T) {
+	for _, fixture := range []struct {
+		name, data, want string
+	}{
+		{"corrupt", `{"schema_version":2,"notes":[`, "decode collaboration store"},
+		{"missing_schema", `{}`, "invalid collaboration store"},
+		{"invalid", `{"schema_version":2,"notes":[{"id":"broken"}]}`, "invalid collaboration store"},
+		{"future", `{"schema_version":99,"future_field":{"must":"survive"}}`, "newer commandem"},
+	} {
+		t.Run(fixture.name, func(t *testing.T) {
+			root := t.TempDir()
+			path := filepath.Join(root, "collaboration.json")
+			if err := os.WriteFile(path, []byte(fixture.data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := NewNativeStore(path).PreviewLegacy(comprehensiveLegacyInput()); err == nil || !strings.Contains(err.Error(), fixture.want) {
+				t.Fatalf("preview error = %v", err)
+			}
+			entries, err := os.ReadDir(root)
+			if err != nil || len(entries) != 1 || entries[0].Name() != "collaboration.json" {
+				t.Fatalf("preview created lock, backup, or quarantine: entries=%v err=%v", entries, err)
+			}
+			if after, _ := os.ReadFile(path); string(after) != fixture.data {
+				t.Fatal("refused preview changed native bytes")
+			}
+		})
+	}
+}
+
+func TestPreviewLegacyRefusesChangedImmutableIdentityWithoutPartialWrite(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "collaboration.json")
+	store := NewNativeStore(path)
+	input := comprehensiveLegacyInput()
+	if _, err := store.MigrateLegacy(input); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(path)
+	// A changed scratchpad must never be persisted by a preview that also
+	// contains a conflicting immutable source.
+	input.Projects[0].Scratchpad.Body += "pending revision\n"
+	input.ActivityComments[0].Text = "changed under same source id"
+	if _, err := store.PreviewLegacy(input); err == nil || !strings.Contains(err.Error(), "changed after migration") {
+		t.Fatalf("changed identity preview error = %v", err)
+	}
+	if after, _ := os.ReadFile(path); string(before) != string(after) {
+		t.Fatal("conflicted preview rewrote native history")
+	}
+	backups, err := filepath.Glob(path + ".migration-*.bak")
+	if err != nil || len(backups) != 1 {
+		t.Fatalf("conflicted preview created backup: paths=%v err=%v", backups, err)
+	}
+}
+
 func TestMigrateLegacyRefusesChangedImmutableIdentityWithoutPartialWrite(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "collaboration.json")
 	store := NewNativeStore(path)
