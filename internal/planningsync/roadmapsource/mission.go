@@ -148,7 +148,7 @@ func ProjectMission(project string, mission registry.Mission, campaigns []regist
 			Reason: "Mission comments remain owned by the collaboration thread contract; they are not merged into the Planning description",
 		})
 	}
-	projection.Source.Revision, err = sourceRevision(projection.Source, projection.Omissions, mission.Tasks, mission.Comments)
+	projection.Source.Revision, err = sourceRevision(projection.Source, projection.Omissions, mission.Tasks, mission.Comments, mission.Issue)
 	if err != nil {
 		return MissionProjection{}, err
 	}
@@ -205,7 +205,7 @@ type revisionTask struct {
 	State string `json:"state"`
 }
 
-func sourceRevision(source planningsync.PlanningObject, omissions []Omission, tasks []registry.MissionTask, comments []registry.MissionComment) (string, error) {
+func sourceRevision(source planningsync.PlanningObject, omissions []Omission, tasks []registry.MissionTask, comments []registry.MissionComment, legacyIssue int) (string, error) {
 	source.Revision = ""
 	envelope := struct {
 		Source    planningsync.PlanningObject `json:"source"`
@@ -215,7 +215,13 @@ func sourceRevision(source planningsync.PlanningObject, omissions []Omission, ta
 		// the projection response. Omit an empty thread to retain revisions
 		// for sources reviewed before this additive omission was supported.
 		Comments []registry.MissionComment `json:"comments,omitempty"`
+		// Bind the omitted local link without inferring a remote target. Keep
+		// no-link revisions compatible with the earlier envelope.
+		LegacyIssue int `json:"legacy_issue,omitempty"`
 	}{Source: source, Omissions: make([]revisionOmission, 0, len(omissions)), Tasks: make([]revisionTask, 0, len(tasks)), Comments: comments}
+	if legacyIssue > 0 {
+		envelope.LegacyIssue = legacyIssue
+	}
 	for _, omission := range omissions {
 		envelope.Omissions = append(envelope.Omissions, revisionOmission{Kind: omission.Kind, Count: omission.Count})
 	}
