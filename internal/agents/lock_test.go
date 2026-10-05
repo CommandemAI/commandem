@@ -230,19 +230,17 @@ func TestProcLstartSelf(t *testing.T) {
 // WORKTREE a real fix for cross-agent starvation: the lock keys on the
 // working DIR, so a second checkout of the same repo is an independent slot.
 //
-// It also pins the interactive-chat carve-out that makes the starvation
-// SURPRISING. Per-project cap is 1 by default, but Acquire raises it to 2
-// when the task and every same-key holder are interactive chats (the app has
-// two visible project panes). So two chat agents coexist on one repo and the
-// THIRD is refused -- which is what an operator actually hits after an app
-// relaunch leaves a previous chat holder occupying one of the two slots.
+// Watched chats are uncapped by default (TestWatchedChatsMayShareProjectButNothingElseMay), so
+// this runs under an explicit per-project cap of 2, which stays authoritative
+// for chats too: the THIRD chat on one checkout is refused while a worktree
+// of the same repo still acquires.
 func TestLockDistinctKeysRunConcurrently(t *testing.T) {
 	t.Setenv("COMMANDEM_MAX_AGENTS", "")
-	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "") // default 1, chats get 2
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "2")
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 	const main, worktree = "/w/repo", "/w/worktrees/repo-codex"
 
-	// Two interactive chats on the SAME checkout are allowed by the carve-out.
+	// Two interactive chats on the SAME checkout fit the explicit cap.
 	relA, err := AcquireAt(lp, main, "Repo", "chat")
 	if err != nil {
 		t.Fatalf("first chat could not acquire: %v", err)
@@ -250,10 +248,10 @@ func TestLockDistinctKeysRunConcurrently(t *testing.T) {
 	defer relA()
 	relB, err := AcquireAt(lp, main, "Repo", "chat:antigravity")
 	if err != nil {
-		t.Fatalf("second chat refused; the cap-2 chat carve-out regressed: %v", err)
+		t.Fatalf("second chat refused under an explicit cap of 2: %v", err)
 	}
 
-	// The THIRD is refused -- the operator-visible symptom.
+	// The THIRD is refused by the explicit cap.
 	if rel, err := AcquireAt(lp, main, "Repo", "chat:codex"); err == nil {
 		rel()
 		t.Fatal("third chat on one key admitted; the per-project cap regressed")
@@ -269,8 +267,12 @@ func TestLockDistinctKeysRunConcurrently(t *testing.T) {
 			t.Fatalf("full project context = %+v, want limit 2 and both active chats", busy)
 		}
 		message := busy.Error()
+		var quota *QuotaExhaustedError
+		if errors.As(ClassifyQuotaError("claude", "", busy), &quota) {
+			t.Errorf("local chat-cap refusal %q classified as a provider quota", message)
+		}
 		for _, want := range []string{
-			`project chat session limit (2) reached for "Repo"`,
+			`project chat limit (2) reached for "Repo"`,
 			"Claude chat", "Antigravity chat", "finish or stop one, then retry",
 		} {
 			if !strings.Contains(message, want) {

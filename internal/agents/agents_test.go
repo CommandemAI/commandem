@@ -855,7 +855,10 @@ func TestPerProjectLock(t *testing.T) {
 	relC()
 }
 
-func TestTwoInteractiveChatsMayShareProjectButNothingElseMay(t *testing.T) {
+// Watched chats share a project without a count cap (the app keeps
+// background chats alive per agent and account, so a cap of 2 refused the
+// pane the user was looking at, 2026-10-05); unattended work never overlaps.
+func TestWatchedChatsMayShareProjectButNothingElseMay(t *testing.T) {
 	t.Setenv("COMMANDEM_MAX_AGENTS", "")
 	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "")
 	lp := filepath.Join(t.TempDir(), "agents.lock")
@@ -871,13 +874,15 @@ func TestTwoInteractiveChatsMayShareProjectButNothingElseMay(t *testing.T) {
 		t.Fatalf("second watched chat should coexist: %v", err)
 	}
 
-	if _, err := AcquireAt(lp, dir, "TwoPane", "chat:local"); err == nil {
-		t.Fatal("third same-project chat must be refused")
+	rLocal, err := AcquireAt(lp, dir, "TwoPane", "chat:local")
+	if err != nil {
+		t.Fatalf("third watched chat should coexist: %v", err)
 	}
 	if _, err := AcquireAt(lp, dir, "TwoPane", "autopilot"); err == nil {
 		t.Fatal("unattended work must not overlap watched chats")
 	}
 
+	rLocal()
 	r2()
 	r1()
 	r3, err := AcquireAt(lp, dir, "TwoPane", "autopilot")
