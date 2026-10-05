@@ -10676,6 +10676,10 @@ unit_kind = "task"
     text = "2026-10-05 coordinated preview fix landed94dd7b6a. Trigger/evidence: five RED controls reproduced successful dry-run against corrupt, invalid, future-schema and changed immutable history, or missing exact plan counts; an intermediate schema0 regression was caught and corrected. Mechanism/change: PreviewLegacy reads an independent native snapshot and validates the existing migration planner without Load, quarantine, lock, backup or write; CLI reports conditional current counts and apply rechecks independently. Effect: core/Cobra, real isolated CLI preservation/replay/refusal, focused race and independent review passed; full Go/e2e61.357s, full vet/build and mandatory commit gates passed. Apply recovery policy unchanged; original sources/native state/backup bytes survive refused previews; no content is echoed. Limits: source-key immutable conflicts are tested, not universal native destination-ID collision protection. Independent review found pre-existing same-ID thread reuse without target/privacy comparison; reproduce this as a separate bounded guard before claiming lossless certification. Original Task8 and whole Mission remain open. No user migration, provider calls, installer or research changes."
     at = "2026-10-05T19:04:15Z"
 
+  [[mission.comment]]
+    text = "2026-10-05 separate native-destination guard now active. Eight RED controls on valid native fixtures convict a pre-existing same-ID thread mismatch for target or private-to-shared visibility, in fresh import and ledger replay, for preview and apply. Apply currently appends comments to the incompatible destination and writes backup/native; replay falsely accepts it. Bounded store-only guard will validate destination provenance before reuse and before ledger skip, preserve compatible replay, and refuse without migration backup/native write. Broader destination families remain unclaimed unless separately reproduced. Parent review/full gates pending; no real user migration/provider/study/installer changes."
+    at = "2026-10-05T19:08:27Z"
+
 [[mission]]
   id = "m-2fc6d03d"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -11013,6 +11017,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 bounded Task13 source acceptance landed840d006b. Trigger/evidence: idle saved bindings existed in the content-free CLI catalog but were invisible without a delivery. Change: bounded native Saved destinations inventory and immutable read-only selected metadata, opaque exact snapshot-local links, full-catalog duplicate detection, control/Unicode escaping and explicit unknown credentials/audience/retention; current saved settings never claim historical execution or live authorization. Final pixels convicted plain-looking links; tested leading chevrons/selection instruction corrected discoverability. Effect/evidence: final28 focused native tests (10new) pass with no failures/skips; two retained225-PNG catalogs exit0 and finalpanel/complete/unknown/ambiguous pixels inspected by implementer/root; independent source/delta reviews and mandatory fullnative/snapshot commit gate passed, hidden full-suite totals not invented. Design docs/design-collaboration-saved-destinations.md. Task13 only complete; original Tasks1-8 setup/editing/live/device gates stay open. Source-only: no install, provider/backgroundworker, chat restart or study change; researchCLI8aa19b54 unchanged."
     at = "2026-10-05T04:20:25Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 owner-approved coordinated continuation: other live Codex lane4b1446f3 proposed and was assigned the bounded file-mode catalog slice CM-PROPOSAL-615-FILE-MODES. Trigger/evidence: real Obsidian file transport exists and conformance landed e9662fc5, but current CLI catalog lists LocalMarkdown without that file mode. Owns surface.go and uniquely named core/Cobra/e2e tests; root owns roadmap. Preserve existing provider identity, capability evidence, adapter count and schema; metadata must disclose only file transport/namespace and unproven application/Sync/live round-trip limitations. Focus/race then serialized fullGo/review/commit gates; no UI mode-display or broad Task completion claim, installer/provider/study changes."
+    at = "2026-10-05T19:08:27Z"
 
 [[mission]]
   id = "m-fdfba2a1"
