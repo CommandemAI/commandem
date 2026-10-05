@@ -17,7 +17,6 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/Scarcrux/commandem/internal/store"
 	"github.com/Scarcrux/commandem/internal/support"
 )
 
@@ -65,7 +64,7 @@ func cmdNotes(cmd *cobra.Command, args []string) int {
 		text := strings.Join(positional[1:], " ")
 		ts := time.Now().Format("2006-01-02 15:04")
 		line := fmt.Sprintf("- [%s] %s", ts, text)
-		if err := store.AppendLine(path, []byte(line), 0o644); err != nil {
+		if err := appendPrivateScratchpadLine(path, line); err != nil {
 			fmt.Fprintf(os.Stderr, "commandem: write note: %v\n", err)
 			return 1
 		}
