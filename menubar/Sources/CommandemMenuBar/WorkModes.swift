@@ -368,7 +368,7 @@ enum WorkModeApplier {
             commands: commands,
             appliesAppPresentation: scope == .app,
             warning: scope == .project && !mode.persona.isEmpty
-                ? "Security persona and app appearance remain global; this project received routing and chat defaults only."
+                ? "The guardrail profile and app appearance remain global; this project received routing and chat defaults only."
                 : nil)
     }
 
