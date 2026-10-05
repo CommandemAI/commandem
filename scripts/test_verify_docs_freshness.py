@@ -55,6 +55,26 @@ class FreshnessTests(unittest.TestCase):
                 self.assertIn("reviewed file changed: " + path, self.errors())
                 file.write_bytes(original)
 
+    def test_owned_product_helpers_remain_reviewed_contracts(self):
+        for path in (
+            "cmd/commandem/notes_private.go",
+            "cmd/commandem/planning_sync_task.go",
+            "cmd/commandem/planning_sync.go",
+            "cmd/commandem/planning_sync_mission.go",
+            "internal/planningsync/roadmapsource/mission.go",
+            "internal/planningsync/contract.go",
+            "internal/registry/task_ids.go",
+            "menubar/Sources/CommandemMenuBar/CollaborationSavedDestinations.swift",
+            "menubar/Sources/CollaborationSyncContract/CollaborationRecoveryContract.swift",
+            "menubar/Sources/CollaborationSyncContract/CollaborationSyncContract.swift",
+            "menubar/Sources/CommandemMenuBar/CollaborationAdaptersPanel.swift",
+            "menubar/Sources/CommandemMenuBar/LocalCommentsThread.swift",
+            "menubar/Sources/CommandemMenuBar/SecondaryPanePreview.swift",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(checker.CONTRACTS.count(path), 1)
+                self.assertIn(path, checker.REVIEW_FILES)
+
     def test_missing_and_extra_coverage_refused(self):
         self.manifest["sha256"].pop(checker.CONTRACTS[0])
         self.save()
