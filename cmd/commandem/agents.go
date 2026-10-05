@@ -32,10 +32,11 @@ import (
 )
 
 type agentFile struct {
-	Path        string `json:"path"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	Model       string `json:"model,omitempty"`
+	Path        string   `json:"path"`
+	Name        string   `json:"name"`
+	Description string   `json:"description"`
+	Model       string   `json:"model,omitempty"`
+	Tools       []string `json:"tools,omitempty"`
 }
 
 type agentsProject struct {
@@ -53,6 +54,20 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 	if renameOld, _ := cmd.Flags().GetString("rename"); renameOld != "" {
 		renameTo, _ := cmd.Flags().GetString("to")
 		return renameAgent(args, renameOld, renameTo)
+	}
+
+	// Author modes for the Agents center (menubar Settings): create, edit,
+	// delete a .claude/agents/*.md file. The menubar shells these rather than
+	// writing markdown itself -- "the shell owns no business logic" holds for
+	// agent authoring same as everything else; this is the one write path.
+	if createName, _ := cmd.Flags().GetString("create"); createName != "" {
+		return createAgent(cmd, args, createName)
+	}
+	if editName, _ := cmd.Flags().GetString("edit"); editName != "" {
+		return editAgent(cmd, args, editName)
+	}
+	if deleteName, _ := cmd.Flags().GetString("delete"); deleteName != "" {
+		return deleteAgent(args, deleteName)
 	}
 
 	projects, err := registry.Load()
@@ -158,6 +173,7 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 	fm := rest[:end]
 	var descBlock strings.Builder
 	inDescBlock := false
+	inToolsList := false
 	for _, line := range strings.Split(fm, "\n") {
 		trim := strings.TrimSpace(line)
 		if inDescBlock {
@@ -169,6 +185,13 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 				continue
 			}
 			inDescBlock = false
+		}
+		if inToolsList {
+			if strings.HasPrefix(trim, "- ") {
+				af.Tools = append(af.Tools, strings.TrimSpace(strings.TrimPrefix(trim, "-")))
+				continue
+			}
+			inToolsList = false
 		}
 		switch {
 		case strings.HasPrefix(trim, "name:"):
@@ -182,6 +205,19 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 			af.Description = v
 		case strings.HasPrefix(trim, "model:"):
 			af.Model = strings.TrimSpace(strings.TrimPrefix(trim, "model:"))
+		case strings.HasPrefix(trim, "tools:"):
+			v := strings.TrimSpace(strings.TrimPrefix(trim, "tools:"))
+			if v == "" {
+				// Block list form: tools:\n  - Read\n  - Edit
+				inToolsList = true
+			} else {
+				// Inline form: tools: Read, Edit, Bash
+				for _, t := range strings.Split(v, ",") {
+					if t = strings.TrimSpace(t); t != "" {
+						af.Tools = append(af.Tools, t)
+					}
+				}
+			}
 		}
 	}
 	if af.Description == "" && descBlock.Len() > 0 {
@@ -315,6 +351,209 @@ func rewriteAgentNameField(content, newName string) (string, bool) {
 	return content, false
 }
 
+// buildAgentMarkdown renders a new .claude/agents/*.md file: YAML frontmatter
+// (name, description as a "|" block so multi-line descriptions are never
+// truncated, optional tools list, optional model) followed by the free-form
+// instructions body. Pure and tested so the Agents-center UI's "create" and
+// "duplicate" actions share one byte-exact writer with no drift between them.
+func buildAgentMarkdown(name, description, model string, tools []string, instructions string) string {
+	var b strings.Builder
+	b.WriteString("---\n")
+	fmt.Fprintf(&b, "name: %s\n", name)
+	b.WriteString("description: |\n")
+	for _, line := range strings.Split(strings.TrimRight(description, "\n"), "\n") {
+		fmt.Fprintf(&b, "  %s\n", line)
+	}
+	if len(tools) > 0 {
+		b.WriteString("tools:\n")
+		for _, t := range tools {
+			fmt.Fprintf(&b, "  - %s\n", t)
+		}
+	}
+	if model != "" {
+		fmt.Fprintf(&b, "model: %s\n", model)
+	}
+	b.WriteString("---\n\n")
+	b.WriteString(strings.TrimRight(instructions, "\n"))
+	b.WriteString("\n")
+	return b.String()
+}
+
+// createAgent writes a new .claude/agents/<name>.md. Refuses if an agent by
+// that name already exists in the project (use --edit to change one).
+func createAgent(cmd *cobra.Command, args []string, rawName string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --create <name> [flags]")
+		return 2
+	}
+	name := normalizeAgentName(rawName)
+	if name == "" {
+		fmt.Fprintf(os.Stderr, "commandem: %q is not a usable agent name (need letters/digits).\n", rawName)
+		return 2
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+	hit := matchProject(args[0], registry.ToProjects(projects))
+	if hit == nil {
+		return 1
+	}
+	dir := filepath.Join(hit.WorkingDir, ".claude", "agents")
+	path := filepath.Join(dir, name+".md")
+	if _, err := os.Stat(path); err == nil {
+		fmt.Fprintf(os.Stderr, "commandem: an agent named %q already exists in %s; use --edit to change it.\n", name, hit.Name)
+		return 1
+	}
+	description, _ := cmd.Flags().GetString("description")
+	model, _ := cmd.Flags().GetString("model")
+	toolsRaw, _ := cmd.Flags().GetString("tools")
+	instructions, _ := cmd.Flags().GetString("instructions")
+	content := buildAgentMarkdown(name, description, model, splitTools(toolsRaw), instructions)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: create %s: %v\n", dir, err)
+		return 1
+	}
+	if err := store.WriteAtomic(path, []byte(content), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)
+		return 1
+	}
+	fmt.Printf("Created agent %q in %s (invoke it as `%s`).\n", name, hit.Name, name)
+	return 0
+}
+
+// editAgent rewrites the frontmatter fields the caller supplied (flags left
+// empty leave that field unchanged) and, if --instructions is given, replaces
+// the body. Unlike createAgent this only touches what was asked for, so a UI
+// that wants to change just the model doesn't need to resend the whole file.
+func editAgent(cmd *cobra.Command, args []string, rawName string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --edit <name> [flags]")
+		return 2
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+	hit := matchProject(args[0], registry.ToProjects(projects))
+	if hit == nil {
+		return 1
+	}
+	path, existing, err := findAgentFile(hit.WorkingDir, rawName)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read %s: %v\n", path, err)
+		return 1
+	}
+	description := existing.Description
+	if v, _ := cmd.Flags().GetString("description"); cmd.Flags().Changed("description") {
+		description = v
+	}
+	model := existing.Model
+	if v, _ := cmd.Flags().GetString("model"); cmd.Flags().Changed("model") {
+		model = v
+	}
+	tools := existing.Tools
+	if cmd.Flags().Changed("tools") {
+		v, _ := cmd.Flags().GetString("tools")
+		tools = splitTools(v)
+	}
+	instructions := bodyAfterFrontmatter(string(raw))
+	if v, _ := cmd.Flags().GetString("instructions"); cmd.Flags().Changed("instructions") {
+		instructions = v
+	}
+	content := buildAgentMarkdown(existing.Name, description, model, tools, instructions)
+	if err := store.WriteAtomic(path, []byte(content), 0o644); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)
+		return 1
+	}
+	fmt.Printf("Updated agent %q in %s.\n", existing.Name, hit.Name)
+	return 0
+}
+
+// deleteAgent removes an agent's .md file.
+func deleteAgent(args []string, rawName string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --delete <name>")
+		return 2
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+	hit := matchProject(args[0], registry.ToProjects(projects))
+	if hit == nil {
+		return 1
+	}
+	path, existing, err := findAgentFile(hit.WorkingDir, rawName)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	if err := os.Remove(path); err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: delete %s: %v\n", path, err)
+		return 1
+	}
+	fmt.Printf("Deleted agent %q from %s.\n", existing.Name, hit.Name)
+	return 0
+}
+
+// findAgentFile locates an agent by filename stem or frontmatter name,
+// the same lookup renameAgent already uses -- factored out so create/edit/
+// delete/rename agree on what "an agent named X" means.
+func findAgentFile(workingDir, name string) (string, agentFile, error) {
+	slug := normalizeAgentName(name)
+	path := filepath.Join(workingDir, ".claude", "agents", slug+".md")
+	if _, err := os.Stat(path); err == nil {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return "", agentFile{}, err
+		}
+		return path, parseAgentFrontmatter(path, data), nil
+	}
+	files, _ := loadAgentFiles(workingDir)
+	for _, f := range files {
+		if strings.EqualFold(f.Name, name) || strings.EqualFold(f.Name, slug) {
+			return f.Path, f, nil
+		}
+	}
+	return "", agentFile{}, fmt.Errorf("no agent %q found", name)
+}
+
+// splitTools parses a comma-separated --tools flag value into a clean list.
+func splitTools(raw string) []string {
+	var out []string
+	for _, t := range strings.Split(raw, ",") {
+		if t = strings.TrimSpace(t); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// bodyAfterFrontmatter returns everything after the closing "---" of the
+// frontmatter block, trimmed of leading blank lines -- i.e. the instructions
+// text editAgent should preserve when the caller didn't pass --instructions.
+func bodyAfterFrontmatter(content string) string {
+	if !strings.HasPrefix(content, "---") {
+		return strings.TrimSpace(content)
+	}
+	rest := strings.TrimLeft(content[3:], "\r\n")
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return strings.TrimSpace(content)
+	}
+	after := rest[end+4:]
+	return strings.TrimLeft(after, "\r\n")
+}
+
 func writeAgentsTable(rows []agentsProject) int {
 	if len(rows) == 0 {
 		fmt.Println("(no projects in the commandem registry)")
@@ -338,6 +577,9 @@ func writeAgentsTable(rows []agentsProject) int {
 			}
 			if a.Model != "" {
 				fmt.Printf("  (model: %s)", a.Model)
+			}
+			if len(a.Tools) > 0 {
+				fmt.Printf("  (tools: %s)", strings.Join(a.Tools, ", "))
 			}
 			fmt.Println()
 		}

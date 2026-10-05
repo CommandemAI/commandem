@@ -1112,11 +1112,18 @@ func subcommands() []*cobra.Command {
 				fs.String("token-file", "", "Path to a file whose contents are the required bearer token.")
 				fs.String("rate", "60", "Per-IP request budget per minute.")
 			}, cmdControl),
-		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator).",
+		withProjectCompletion(leafCobra("agents [<pattern>]", "List .claude/agents/*.md across registered projects; `agents <project> --rename <old> --to <new>` renames a subagent (e.g. the Commander orchestrator); `--create`/`--edit`/`--delete <name>` author one (the Agents-center backend).",
 			func(fs *pflag.FlagSet) {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
 				fs.String("to", "", "New name for --rename (normalized to a kebab-case identifier).")
+				fs.String("create", "", "Create a new agent with this name in the given project.")
+				fs.String("edit", "", "Edit this existing agent's frontmatter/instructions in the given project.")
+				fs.String("delete", "", "Delete this agent from the given project.")
+				fs.String("description", "", "With --create/--edit: the agent's description.")
+				fs.String("model", "", "With --create/--edit: the agent's model override.")
+				fs.String("tools", "", "With --create/--edit: comma-separated tool allowlist.")
+				fs.String("instructions", "", "With --create/--edit: the agent's instructions body (Markdown).")
 			}, cmdAgents)),
 		withProjectCompletion(leafCobra("skills [<pattern>]", "List .claude/skills across projects + user level; `skills install <name|dir|proj:name>` installs a builtin/published/fleet skill; `skills search`/`skills publish <dir>` use the marketplace.",
 			func(fs *pflag.FlagSet) {
