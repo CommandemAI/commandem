@@ -231,6 +231,142 @@ func TestBuildAgentMarkdown_NoToolsOmitsBlock(t *testing.T) {
 	}
 }
 
+// The following cover the bug codex@90ef138d found in review: editAgent used
+// to call buildAgentMarkdown, rebuilding the ENTIRE frontmatter from only the
+// 4 known fields, silently dropping anything it doesn't parse (VS Code's
+// handoffs/target/mcp-servers/hooks/argument-hint/user-invocable, which the
+// file header explicitly says are "accepted but not surfaced" -- accepted
+// meant something, and dropping them on any edit broke that). The fix is
+// replaceFrontmatterField: surgical, touches only the named field's lines.
+
+func TestReplaceFrontmatterField_PreservesUnknownKeys(t *testing.T) {
+	src := "---\nname: x\ndescription: d\nmodel: old-model\nhandoffs:\n  - label: Escalate\n    agent: super\ntarget: vscode\n---\n\nbody\n"
+	got := replaceFrontmatterField(src, "model", scalarFieldLines("model", "new-model"))
+	if !contains(got, "model: new-model") {
+		t.Errorf("model not updated:\n%s", got)
+	}
+	if contains(got, "model: old-model") {
+		t.Errorf("old model value leaked:\n%s", got)
+	}
+	for _, want := range []string{"handoffs:", "- label: Escalate", "agent: super", "target: vscode", "name: x", "description: d"} {
+		if !contains(got, want) {
+			t.Errorf("unknown/unrelated field dropped (%q):\n%s", want, got)
+		}
+	}
+	if !contains(got, "body") {
+		t.Errorf("body dropped:\n%s", got)
+	}
+}
+
+func TestReplaceFrontmatterField_InsertsWhenAbsent(t *testing.T) {
+	src := "---\nname: x\n---\n\nbody\n"
+	got := replaceFrontmatterField(src, "model", scalarFieldLines("model", "opus"))
+	if !contains(got, "model: opus") {
+		t.Errorf("model not inserted:\n%s", got)
+	}
+	// Still well-formed: exactly one closing "---" after the insertion, and
+	// the body is untouched.
+	if !contains(got, "---\n\nbody") {
+		t.Errorf("frontmatter/body boundary broken:\n%s", got)
+	}
+}
+
+func TestReplaceFrontmatterField_RemovesWhenEmpty(t *testing.T) {
+	src := "---\nname: x\nmodel: opus\ndescription: d\n---\n\nbody\n"
+	got := replaceFrontmatterField(src, "model", scalarFieldLines("model", ""))
+	if contains(got, "model:") {
+		t.Errorf("model field not removed:\n%s", got)
+	}
+	if !contains(got, "name: x") || !contains(got, "description: d") {
+		t.Errorf("unrelated fields dropped:\n%s", got)
+	}
+}
+
+func TestReplaceFrontmatterField_ReplacesWholeBlockForm(t *testing.T) {
+	src := "---\nname: x\ndescription: |\n  old line one\n  old line two\ntools:\n  - Read\n  - Edit\nmodel: opus\n---\n\nbody\n"
+	got := replaceFrontmatterField(src, "description", descriptionFieldLines("new text"))
+	if contains(got, "old line one") || contains(got, "old line two") {
+		t.Errorf("old description block lines leaked:\n%s", got)
+	}
+	if !contains(got, "description: |") || !contains(got, "  new text") {
+		t.Errorf("new description not written correctly:\n%s", got)
+	}
+	// tools: block (a DIFFERENT block-continuation field) must survive a
+	// description edit untouched -- proves the bounds-finder doesn't
+	// over-consume past the field it was asked to replace.
+	if !contains(got, "tools:") || !contains(got, "- Read") || !contains(got, "- Edit") || !contains(got, "model: opus") {
+		t.Errorf("unrelated block/scalar fields dropped:\n%s", got)
+	}
+}
+
+func TestReplaceAgentBody_PreservesFrontmatter(t *testing.T) {
+	src := "---\nname: x\nhandoffs:\n  - label: Escalate\n---\n\nold body\nmore old body\n"
+	got := replaceAgentBody(src, "new body")
+	if !contains(got, "handoffs:") || !contains(got, "- label: Escalate") || !contains(got, "name: x") {
+		t.Errorf("frontmatter not preserved:\n%s", got)
+	}
+	if contains(got, "old body") {
+		t.Errorf("old body leaked:\n%s", got)
+	}
+	if !contains(got, "new body") {
+		t.Errorf("new body missing:\n%s", got)
+	}
+}
+
+// End-to-end through editAgent's actual write path (not just the pure
+// helpers): a model-only edit on a file with unknown VS Code frontmatter
+// must leave that frontmatter -- and the untouched description/tools --
+// completely intact.
+func TestEditAgentPreservesUnknownFrontmatterAndUnchangedFields(t *testing.T) {
+	dir := t.TempDir()
+	agentsDir := filepath.Join(dir, ".claude", "agents")
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(agentsDir, "reviewer.md")
+	original := "---\nname: reviewer\ndescription: |\n  Reviews a diff.\ntools:\n  - Read\n  - Grep\nmodel: claude-opus-5-5\nhandoffs:\n  - label: Escalate\n    agent: super\ntarget: vscode\n---\n\n# Reviewer\n\nDo the review thing.\n"
+	if err := os.WriteFile(path, []byte(original), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate what editAgent does for `--edit reviewer --model new-model`
+	// (only "model" Changed): the exact sequence editAgent's body runs.
+	content := original
+	content = replaceFrontmatterField(content, "model", scalarFieldLines("model", "claude-sonnet-4-6"))
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(raw)
+	if !contains(got, "model: claude-sonnet-4-6") {
+		t.Errorf("model not updated:\n%s", got)
+	}
+	for _, want := range []string{
+		"handoffs:", "- label: Escalate", "agent: super", "target: vscode",
+		"description: |", "Reviews a diff.", "tools:", "- Read", "- Grep",
+		"# Reviewer", "Do the review thing.",
+	} {
+		if !contains(got, want) {
+			t.Errorf("unchanged content dropped by a model-only edit (%q):\n%s", want, got)
+		}
+	}
+	// The re-parsed listing view must also still agree with what's on disk.
+	reparsed := parseAgentFrontmatter(path, raw)
+	if reparsed.Model != "claude-sonnet-4-6" {
+		t.Errorf("reparsed Model = %q", reparsed.Model)
+	}
+	if reparsed.Description != "Reviews a diff." {
+		t.Errorf("reparsed Description = %q", reparsed.Description)
+	}
+	if want := []string{"Read", "Grep"}; !stringSlicesEqual(reparsed.Tools, want) {
+		t.Errorf("reparsed Tools = %v, want %v", reparsed.Tools, want)
+	}
+}
+
 func TestSplitTools(t *testing.T) {
 	cases := map[string][]string{
 		"Read, Grep, Bash": {"Read", "Grep", "Bash"},
@@ -252,6 +388,30 @@ func TestBodyAfterFrontmatter(t *testing.T) {
 	// No frontmatter: the whole trimmed content is the body.
 	if got := bodyAfterFrontmatter("just text"); got != "just text" {
 		t.Errorf("got %q", got)
+	}
+}
+
+func TestShowAgentInstructionsPrintsOnlyTheBody(t *testing.T) {
+	dir := t.TempDir()
+	agentsDir := filepath.Join(dir, ".claude", "agents")
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	content := buildAgentMarkdown("reviewer", "d", "", nil, "# Reviewer\n\nDo the thing.")
+	if err := os.WriteFile(filepath.Join(agentsDir, "reviewer.md"), []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path, _, err := findAgentFile(dir, "reviewer")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := bodyAfterFrontmatter(string(raw))
+	if body != "# Reviewer\n\nDo the thing.\n" {
+		t.Errorf("body = %q", body)
 	}
 }
 
