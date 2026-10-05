@@ -10995,6 +10995,10 @@ unit_kind = "task"
     title = "Bind native Local Markdown approval to the exact captured request and actual provider/authority/direction/retention; refuse unsupported external-primary intent and protect canceled or newer drafts."
     done = true
 
+  [[mission.task]]
+    id = "t-fbb5bd84"
+    title = "Prepare and atomically create a standalone reviewed push-only Local Markdown destination without sending content or replacing existing bindings."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11078,6 +11082,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task17 t-db80ffc3 completed at source05f60f8f: generic external-primary intent contradicted actual local-primary/BOTH Markdown binding and parser did not correlate returned source/account/audience. Native now validates exact captured request and complete operation evidence, shows actual direction/authority/account/Profile/container/audience/retention and binding/daemon effects, refuses unsupported tracker-only before save/preview, preserves generation/canonical-save/retry/new raw-draft behavior. Initial112GREEN missed canonical Unicode equality; actual toolchain reproduced it, two new controls produced8RED assertions, and UTF8 byte guards returnedGREEN. Removing request equality deliberately produced1provenanceRED while bothUnicodecontrols passed; exact productionhash restored. Final115focused tests GREEN0failure/skips, two full offscreen catalog renders exit0 and four600-point review-state captures inspected. Independent review clear; normal full Swift/snapshot commit hook PASSED. Apparent header clipping refuted by original-resolution review; only convicted duplicate refusal removed. Land rebase over independentGo-only e91a7e6f preserved native hashes. No fullGo claim for this native-only slice; actualGo read-only synthetic preview is retained as contract evidence, not live delivery. DRYRUN install suppression; installedCLI ae2098f1 unchanged, no restart/provider/study/scorer/publication changes. BroadTasks1-8 and standalone setup remain open; Mission stays now."
     at = "2026-10-05T21:09:52Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 standalone destination setup foundation started. Trigger/evidence: existing ApplyLocalMarkdownWrite saves a two-way binding, enqueues and delivers comment content; Add destination needs a separate save-only boundary. Bounded design and discriminating acceptance written first in docs/design-collaboration-standalone-markdown-setup.md. New package-only API derives push-only/local-primary for an existing real Markdown directory, binds explicit account/Profile/project identity and configuration review, and uses a current-schema-only create transaction with byte-stable exact replay. No source/body/outbox/pull/watch, hidden legacy migration, existing binding replacement, Obsidian persisted-mode or live/installed support claim. Five new-file implementation/design partition posted before edits; two child lanes are disjoint. Root retains615 records; peer661 native gate untouched, focused Go only until a fresh fullGo grant."
+    at = "2026-10-05T21:22:15Z"
 
 [[mission]]
   id = "m-fdfba2a1"
