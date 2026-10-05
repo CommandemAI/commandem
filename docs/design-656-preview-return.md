@@ -68,3 +68,21 @@ The original callback RED and final GREEN both use the same physical-button
 mouse event path. An independent source review found no regression. The native
 commit gate and integrated artifact installation are still required; they are
 not inferred from this bounded check.
+
+Delivered verification: the mandatory full native/snapshot commit gate passed;
+the full Go/e2e pre-push gate passed and source `b174e3d0` reached private origin.
+The optimized two-job release build and dependency guard passed. Installed
+Commandem 1.1.0 build 3102 has the exact packaged executable/plist and source
+stamp; deep/strict certificate signing, the prior designated requirement and
+six-component arm64 audit pass. Original app PID 34275 retains its captured
+start time and executable identity, and is not a zombie. No relaunch was forced.
+
+The separate CLI preservation check **failed**, and its original failure log
+is retained. Prior checksum `8aa19b54` changed to `4a7970a0`; the CLI timestamp
+and post-commit ledger attribute it to `agent/claude` commit `68215f2d` at
+00:42:32 ET, while this lane was still compiling the app. The app installer
+ran later and does not install the Go CLI. Coordination was sent to Claude
+and the product lane; this lane did not overwrite another lane's binary.
+This is app-only acceptance, not whole-tree app/CLI version parity or a claim
+that the prior research runtime pin survived. The completed zero-model
+preparation sample made no CLI/provider calls, so this change did not alter it.

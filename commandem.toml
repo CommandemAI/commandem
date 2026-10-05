@@ -12450,7 +12450,7 @@ unit_kind = "task"
   id = "m-5a91bf83"
   design = "docs/design-656-preview-return.md"
   title = "Return from file previews without closing the existing pane"
-  status = "now"
+  status = "done"
   note = "Owner can now open links, but closing the file viewer hides the whole secondary pane. Source evidence: preview overwrites secondaryContent; file/image onClose calls hideSecondPane; persistence observer changes companion state. Capture transient origin once, restore prior pane and tab on preview close, retain deliberate Hide, test selection and nested replacement, and verify assembled real window before install."
   issue = 0
 
@@ -12462,11 +12462,15 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-22749328"
     title = "Prove real-window close behavior, pass required gates and install verified build"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-05: RED original FilePane Close callback (retained DlHkMa run) closed a pinned pane, hid its companion and erased durable content after a confirmed rendered-button mouse press. GREEN final eaKpcS real-window run: 7 actual Close file pane mouse presses, all 22 assertions pass (explicit, nested, pinned/following project switch, implicit companion, hidden origin and reopen after Hide); original tab/model/session identities preserved. Independent source review clear. Cmd-W is deliberately unchanged; extra menu checks were BLOCKED and speculative alternatives removed. Task 2 remains open for required native/visual gate and verified integrated installation."
     at = "2026-10-05T04:23:07Z"
 
+  [[mission.comment]]
+    text = "2026-10-05: Delivered app-only Commandem1.1.0 build3102 from clean b174e3d0. Source/native-snapshot commit gate and fullGo/e2e pre-push gate PASS; private source push completed. Optimized jobs2 build and dependency guard PASS; installed/package executable and plist match, deep/strict persistent signing and prior designated requirement match, six-component arm64 audit PASS. Original appPID34275 survives with unchanged start time/executable identity; no forced relaunch. Seven actual Close file pane mouse cases and22 restoration assertions PASS. App acceptance PASS; separate CLI pin preservation FAIL: prior8aa19b54 became4a7970a0 via agent/claude post-commit installer68215f2d at00:42:32ET, before this app installation. Root did no make install and did not overwrite that other lane binary; coordination sent to Claude and the product lane. Whole-tree CLI/source version parity and actual-provider acceptance are excluded. Completed zero-model preparation remains unaffected."
+    at = "2026-10-05T04:56:24Z"
 [[mission]]
   id = "m-f47f96fe"
   title = "Uncap watched chats per project; stop misreading local refusals as usage limits"
