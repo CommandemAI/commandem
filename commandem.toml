@@ -12072,7 +12072,7 @@ unit_kind = "task"
   id = "m-cebc0bc3"
   design = "docs/design-complete-feature-reference.md"
   title = "Complete app feature reference and documentation coverage"
-  status = "now"
+  status = "done"
   note = "Owner requests a strong reference covering all app features, beyond six workflow guides. Inventory declared project tabs, workspaces, Settings sections and controls, shortcuts and CLI commands; document access, behavior, scope, provider limits and recovery. Coverage must fail on undeclared new surfaces, not claim every implementation detail is certified. Local authoring only; no deployment, install or experiment changes."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
@@ -12101,6 +12101,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-78da3752"
     title = "Document the owned Notes privacy, Saved destinations and authored Task preview deltas; pin new helper contracts and revalidate handbook freshness without publication"
+    done = true
 
   [[mission.comment]]
     text = "Implemented 11-page feature reference with offline search/glossary, 304 declared app surfaces and 161 visible CLI commands. Exact source-to-anchor/index coverage rejects additions, removals, changed evidence and missing/duplicate targets; reviewed defaults are not private stored values. Verified 39-page site, 17 coverage/publication/site fixtures, JS search controls, 7 freshness fixtures, real CLI parity, full Go/e2e/vet, mobile/desktop/light and source/dist offline browser controls. All 38 indexable pages and 9 light fixtures score 100 automated accessibility/SEO; final overview rerun passes. Initial lowercase-anchor and Chrome completion/exit failures plus layout correction retained in docs/reference-audit-2026-10-04.md. No deploy, push, install, model run or study mutation; publication remains 645 and human acceptance 637."
@@ -12117,6 +12118,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Independent review before refresh caught an incorrect Notes-to-adapters route and insufficient helper-only freshness coverage. Corrected access to Comments -> Adapters, narrowed preview-return wording to explicit secondary layout changes, named schema_version 1 and distinguished supplied versus absent child targets. Root reviewed direct producers; exactly13 new contract pins now guard owned Task/Saved/Notes plus independently reviewed656 behavior. Source2b6cc4d7 proves the reviewed contracts. Initial freshness RED retained. Production site guard also refused an inherited external registry override; isolated rerun with only registry overrides unset passed39 pages,51 structural/control fixtures and8 freshness fixtures. Browser/pixel/Lighthouse acceptance is still pending; no completion or deployment claimed."
     at = "2026-10-05T04:56:26Z"
+
+  [[mission.comment]]
+    text = "Task5 t-78da3752 accepted and landed in bbf2f59e: substantive owned Notes608 privacy, Saved destinations615 inspection, authored Task617 preview and independently reviewed visible preview Close656 guidance, with13 direct producer pins. Root reviewed code/content/pixels before manual evidence refresh to committed production source2b6cc4d7; frozen CLI inventory and coverage tuples unchanged. Corrected wrong Notes route to Comments -> Adapters. Preserved initial freshness RED and production endpoint guard refusal; isolated standard-endpoint rerun passed39 pages,51 structural/control tests and8 freshness tests. Seven source-built site CLI/browser tests passed in139.567s; final richness62 and targeted sections16 passed with zero diagnostics/remote attempts. Pixel/DOM RED convicted3 double-escaped CLI TOC labels, exact entity correction and targeted GREEN retained. Four final local Lighthouse reports100 accessibility/100 SEO, not human screen-reader certification. Required secret/workbench hooks passed and final source/freshness proof GREEN. No install/restart/push/deploy/provider/model/Docker or study changes by this lane. Other lanes changed installed artifacts during review; earlier CLI hold hash is not claimed globally unchanged. Broader608/615/617 tasks remain open;646 task5 and all authored tasks complete."
+    at = "2026-10-05T05:09:20Z"
 
 [[mission]]
   id = "m-fda0f8a3"
@@ -12471,6 +12476,7 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05: Delivered app-only Commandem1.1.0 build3102 from clean b174e3d0. Source/native-snapshot commit gate and fullGo/e2e pre-push gate PASS; private source push completed. Optimized jobs2 build and dependency guard PASS; installed/package executable and plist match, deep/strict persistent signing and prior designated requirement match, six-component arm64 audit PASS. Original appPID34275 survives with unchanged start time/executable identity; no forced relaunch. Seven actual Close file pane mouse cases and22 restoration assertions PASS. App acceptance PASS; separate CLI pin preservation FAIL: prior8aa19b54 became4a7970a0 via agent/claude post-commit installer68215f2d at00:42:32ET, before this app installation. Root did no make install and did not overwrite that other lane binary; coordination sent to Claude and the product lane. Whole-tree CLI/source version parity and actual-provider acceptance are excluded. Completed zero-model preparation remains unaffected."
     at = "2026-10-05T04:56:24Z"
+
 [[mission]]
   id = "m-f47f96fe"
   title = "Uncap watched chats per project; stop misreading local refusals as usage limits"

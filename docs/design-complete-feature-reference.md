@@ -93,3 +93,33 @@ Retain freshness failure controls; after source landing, manually review changed
 code/content, update exact source evidence and coordinated metadata, and rerun
 coverage, freshness, static/scripted browser and real CLI parity checks. No
 automatic restamp, deploy, source push, installer or study change is authorized.
+
+### Local acceptance evidence
+
+The corrected content and thirteen direct producer pins passed independent
+review. The source/freshness proof binds committed production source
+`2b6cc4d7`; coverage tuples and the actual CLI inventory remain unchanged.
+The production endpoint guard refused an inherited external registry override.
+That failure is retained; the isolated standard-endpoint rerun passed all
+39 pages, 51 structural/control fixtures and eight freshness fixtures.
+
+The source-built site suite passed seven top-level tests in 139.567 seconds,
+including real CLI parity and source/dist offline search. The unchanged richer
+browser checks passed 62 observations, including copy, anchor, keyboard and
+rejected negative controls. Sixteen additional local-file observations prove
+the new sections are visible and within desktop/narrow bounds, with no browser
+errors or remote attempts. Root personally inspected changed-section pixels.
+Four final scoped Lighthouse reports scored 100 for accessibility and SEO;
+these local automated audits do not certify human screen-reader acceptance.
+
+Pixel review found a separate inherited blemish: three CLI contents labels
+displayed literal `&amp;` because their source was double-escaped. The original
+pixels and targeted DOM failure are retained. Correcting those three entities
+and only the reviewed CLI content digest passed the final static, freshness,
+browser and Lighthouse reruns. No CLI summary or anchor was changed.
+
+This is local source/documentation acceptance, not public publication or full
+provider/runtime certification. This lane ran no installer, app restart,
+provider/model call, Docker command or study mutation. Other lanes updated the
+installed artifacts during review; no claim is made that the earlier binary
+hash remained unchanged globally.
