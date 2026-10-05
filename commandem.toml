@@ -12689,4 +12689,28 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 research: source proves local FIFO buffering while watched Codex uses one open app-server RPC child per turn; generic follow-ups never reach turn/steer. Installed codex-cli 0.160 stable schema and fetched official docs expose turn/steer, refuting the no-live-stdin/upstream-absence premise. Seven existing fake-provider fixture tests pass without model calls. Content-free journals show 30 Codex busy-queued groups and 16 first-output endpoints, but no matched Claude endpoints or RPC receipt/uptake timing; no comparative or startup latency claim. Decision and future discrimination criteria documented. Real owner-approved bounded measurement stays open; no source, provider, daemon, native build, install or chat restart."
     at = "2026-10-05T06:20:59Z"
+
+[[mission]]
+  id = "m-3cb1a8bb"
+  title = "Drag-to-grant onboarding for macOS permission panels"
+  status = "later"
+  note = "Trigger: owner showed ChatGPT desktop's permission-grant flow (2026-10-05) -- an overlay with a draggable app shortcut the user drags straight into System Settings > Privacy & Security > Device Control and Data Access, which adds + enables the entry without the manual + button / Finder browse to /Applications. Evidence: Commandem.app already appears in that exact list (enabled) on this machine, so every fresh install already pays this manual-grant cost once; Codex Computer Use.app sits in the same list disabled, suggesting a computer-use-style feature elsewhere in the fleet needs the same affordance. Scope: a drag source (NSFilePromiseProvider or a plain file URL drag) in Commandem's own onboarding/Settings that the user drags onto System Settings' permission list -- macOS doesn't let an app auto-grant this permission (Apple requires the explicit user drag/click), so this only removes the + -> browse -> select steps, not the grant itself. Not blocking: v1.0 release does not depend on this. Confidence: the drag-target API is a known, documented pattern; unverified here is whether 'Device Control and Data Access' (vs the older 'Accessibility' pane naming) is a renamed system pane in the current macOS or a third-party overlay ChatGPT draws itself -- needs confirming before implementation."
+  issue = 0
+  estimate = "S"
+
+  [[mission.task]]
+    id = "t-7fa8b6f9"
+    title = "Design the drag-source UI (onboarding + Settings) for the permission-list entry"
+
+  [[mission.task]]
+    id = "t-1a2828b9"
+    title = "Verify the system pane name and whether a drag target can add+enable an entry, not just the app's own toggle"
+
+  [[mission.task]]
+    id = "t-1e52b02f"
+    title = "Poll real permission state (TCC-backed, e.g. AXIsProcessTrusted or the matching API for this pane) and flip each onboarding step to a checkmark live as the user completes it, matching ChatGPT's observed behavior"
+
+  [[mission.comment]]
+    text = "Owner, same session: ChatGPT's screen also live-updates -- each onboarding step shows a checkmark as soon as the user actually completes it, not just a static instruction list. So this is two parts: the drag affordance, and a poll loop against the real permission state that drives the checklist UI."
+    at = "2026-10-05T13:04:22Z"
 # <<< commandem roadmap <<<
