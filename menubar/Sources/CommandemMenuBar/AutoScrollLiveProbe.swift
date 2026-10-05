@@ -15,6 +15,19 @@ enum AutoScrollLiveProbe {
     nonisolated static let settingsAcceptanceEnabled = enabled
         && ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_SETTINGS_ACCEPTANCE"] == "1"
 
+    nonisolated static let followTraceEnabled = enabled
+        && ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_TRACE_FOLLOW"] == "1"
+
+    private struct FollowGeometry: Codable {
+        var delivery: Int
+        var label: String
+        var phase: String
+        var uptime: Double
+        var position: Position
+        var sentinelFrames: [Double]
+        var lastRowFrames: [Double]
+    }
+
     struct Position: Codable {
         var origin: Double
         var bottom: Double
@@ -33,6 +46,7 @@ enum AutoScrollLiveProbe {
         var actualMousePresses: Int
         var actualSettingsMousePresses: Int
         var events: [String]
+        var followGeometry: [FollowGeometry]
         let limitations = [
             "Fictional data in an actual NSWindow hosting the production transcript views; no provider process or real session.",
             "Document streaming is outside its scroll region; streaming movement is checked on the fallback renderer.",
@@ -60,6 +74,7 @@ enum AutoScrollLiveProbe {
                       text: "Fixture message \(number).\n" + String(repeating: "A bounded fictional transcript line.\n", count: 3))
             }
             chat.connected = true
+            AutoScrollLiveProbe.fixtureChat = chat
         }
         var actions: ChatRowActions {
             .init(copy: { _ in }, reply: { _ in }, editRewind: { _ in }, copyToComposer: { _ in },
@@ -126,14 +141,26 @@ enum AutoScrollLiveProbe {
     private static var actualMousePresses = 0
     private static var actualSettingsMousePresses = 0
     private static var events: [String] = []
+    private static var followGeometry: [FollowGeometry] = []
+    private static var followDelivery = 0
+    private static weak var tracedScroll: NSScrollView?
+    private static var boundsObserver: NSObjectProtocol?
+    private static var boundsTraceUntil = 0.0
+    private static var lastFollowLabel = ""
     private static var styleButtonFrames: [ChatStylePreset: NSView] = [:]
     private static var cancelNextQueuedFollow = false
     private static var fallbackBottomFrames = NSHashTable<NSView>.weakObjects()
+    private static var fallbackSentinelFrames = NSHashTable<NSView>.weakObjects()
+    private static var fallbackLastRowFrames = NSHashTable<NSView>.weakObjects()
+    private static var lastRowIDs: [ObjectIdentifier: UUID] = [:]
+    private static weak var fixtureChat: CommandemChat?
     private static var fallbackThinkingFrames = NSHashTable<NSView>.weakObjects()
     private static var fallbackLatestFrames = NSHashTable<NSView>.weakObjects()
-    static func registerFallbackBottom(_ frame: NSView) {
+    static func registerFallbackBottom(_ frame: NSView, isSentinel: Bool, lastRowID: UUID?) {
         guard enabled else { return }
         fallbackBottomFrames.add(frame)
+        (isSentinel ? fallbackSentinelFrames : fallbackLastRowFrames).add(frame)
+        if let lastRowID { lastRowIDs[ObjectIdentifier(frame)] = lastRowID }
     }
     static func registerFallbackThinking(_ frame: NSView) {
         guard enabled else { return }
@@ -153,6 +180,57 @@ enum AutoScrollLiveProbe {
     static func didDeliverAutomaticFollow(_ label: String) {
         guard enabled else { return }
         events.append("callback-delivered: \(label), persisted-mode=\(ChatAutoScrollPrefs.mode().rawValue)")
+    }
+
+    /// Observe the real proxy call, without supplying a scroll substitute.
+    /// Samples only read geometry. Remounting invalidates deferred readings.
+    static func traceAutomaticFollow(_ label: String, action: () -> Void) {
+        guard followTraceEnabled, let scroll = tracedScroll else { action(); return }
+        followDelivery += 1
+        let delivery = followDelivery
+        lastFollowLabel = label
+        boundsTraceUntil = ProcessInfo.processInfo.systemUptime + 0.4
+        traceGeometry(scroll, delivery: delivery, label: label, phase: "before")
+        action()
+        traceGeometry(scroll, delivery: delivery, label: label, phase: "after")
+        for milliseconds in [20, 120, 400] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(milliseconds)) { [weak scroll] in
+                guard let scroll, tracedScroll === scroll, scroll.window != nil else { return }
+                traceGeometry(scroll, delivery: delivery, label: label, phase: "\(milliseconds)ms")
+            }
+        }
+    }
+
+    private static func traceGeometry(_ scroll: NSScrollView, delivery: Int, label: String, phase: String) {
+        guard followGeometry.count < 1024, let document = scroll.documentView else { return }
+        func frames(_ witnesses: NSHashTable<NSView>) -> [Double] {
+            witnesses.allObjects.compactMap { frame -> Double? in
+                guard frame.window === scroll.window, frame.bounds.height > 1,
+                      belongsToDocument(frame, document) else { return nil }
+                if witnesses === fallbackLastRowFrames,
+                   lastRowIDs[ObjectIdentifier(frame)] != fixtureChat?.messages.last?.id { return nil }
+                return frame.convert(frame.bounds, to: document).maxY
+            }.sorted()
+        }
+        followGeometry.append(.init(delivery: delivery, label: label, phase: phase,
+            uptime: ProcessInfo.processInfo.systemUptime, position: position(scroll),
+            sentinelFrames: frames(fallbackSentinelFrames), lastRowFrames: frames(fallbackLastRowFrames)))
+    }
+
+    private static func traceScroll(_ scroll: NSScrollView) {
+        guard followTraceEnabled else { return }
+        tracedScroll = scroll
+        if let boundsObserver { NotificationCenter.default.removeObserver(boundsObserver) }
+        scroll.contentView.postsBoundsChangedNotifications = true
+        boundsObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification, object: scroll.contentView, queue: .main
+        ) { [weak scroll] _ in
+            MainActor.assumeIsolated {
+                guard let scroll, tracedScroll === scroll, scroll.window != nil,
+                      ProcessInfo.processInfo.systemUptime <= boundsTraceUntil else { return }
+                traceGeometry(scroll, delivery: followDelivery, label: lastFollowLabel, phase: "bounds-change-latest-delivery-context")
+            }
+        }
     }
 
     /// Runs after the two production callbacks are enqueued. The paired
@@ -232,6 +310,10 @@ enum AutoScrollLiveProbe {
                     await settle(0.8)
                     let after = try record("\(prefix)-reading-append", scroll)
                     try capture(window, "\(prefix)-02-append", output)
+                    if followTraceEnabled, renderer == "fallback", mode == .always, !after.atBottom {
+                        await compareFailedFollow(fixture, scroll: scroll, window: window,
+                            prefix: "\(prefix)-failed-append", output: output, sameCount: true)
+                    }
                     try require(mode == .always ? after.atBottom : abs(after.origin - before.origin) <= 2,
                                 "\(prefix): append while reading violated the mode.")
                     assertions["\(prefix)-reading-append"] = true
@@ -301,10 +383,16 @@ enum AutoScrollLiveProbe {
                     try await readEarlier(scroll)
                     await settle(0.5)
                     let userBefore = try record("\(prefix)-user-before", scroll)
+                    if followTraceEnabled { try capture(window, "\(prefix)-user-before", output) }
                     fixture.chat.messages.append(.init(role: "user", text: appendedText("Local user message")))
                     await settle(0.8)
                     let sent = try record("\(prefix)-user-message", scroll)
                     let ownSendFollows = mode == .always || (mode == .atBottomOnly && renderer == "fallback")
+                    if followTraceEnabled { try capture(window, "\(prefix)-user-message", output) }
+                    if followTraceEnabled, renderer == "fallback", ownSendFollows, !sent.atBottom {
+                        await compareFailedFollow(fixture, scroll: scroll, window: window,
+                            prefix: "\(prefix)-failed-own-send", output: output, sameCount: mode == .always)
+                    }
                     try require(ownSendFollows ? sent.atBottom : abs(sent.origin - userBefore.origin) <= 2,
                                 "\(prefix): local send violated current default/Never behavior.")
                     assertions["\(prefix)-user-message"] = true
@@ -467,13 +555,15 @@ enum AutoScrollLiveProbe {
             let scope = control.isEmpty ? "all modes and explicit navigation/find controls; queued controls remain unverified" : "diagnostic \(control) control only"
             try write(Verdict(status: "PASS", detail: "Verified \(renderers.joined(separator: ", ")): \(scope); \(actualMousePresses) real mouse Latest presses.",
                               positions: positions, assertions: assertions, actualMousePresses: actualMousePresses,
-                              actualSettingsMousePresses: actualSettingsMousePresses, events: events), output)
+                              actualSettingsMousePresses: actualSettingsMousePresses, events: events,
+                              followGeometry: followGeometry), output)
             log("PASS; evidence: \(output.path)")
             exit(0)
         } catch {
             try? write(Verdict(status: "FAIL", detail: error.localizedDescription,
                                positions: positions, assertions: assertions, actualMousePresses: actualMousePresses,
-                               actualSettingsMousePresses: actualSettingsMousePresses, events: events), output)
+                               actualSettingsMousePresses: actualSettingsMousePresses, events: events,
+                               followGeometry: followGeometry), output)
             log("FAIL: \(error.localizedDescription); evidence: \(output.path)")
             exit(1)
         }
@@ -489,6 +579,30 @@ enum AutoScrollLiveProbe {
     private static func appendedText(_ label: String) -> String {
         label + "\n" + String(repeating: "Fictional new transcript content.\n", count: 9)
     }
+    /// Comparators never replace the frozen failed matrix assertion.
+    private static func compareFailedFollow(_ fixture: Fixture, scroll: NSScrollView,
+        window: NSWindow, prefix: String, output: URL, sameCount: Bool) async {
+        do {
+            guard let frame = fallbackLatestFrames.allObjects.first(where: { $0.window === window }) else {
+                throw ProbeError("Failed-follow comparator has no mounted Latest button.")
+            }
+            try press(frame, window: window)
+            await settle(0.8)
+            let latest = try record("\(prefix)-manual-latest", scroll)
+            assertions["\(prefix)-manual-latest-reached-edge"] = latest.atBottom
+            try capture(window, "\(prefix)-manual-latest", output)
+            guard sameCount else { return }
+            try await readEarlier(scroll)
+            await settle(0.5)
+            _ = try record("\(prefix)-isolated-update-before", scroll)
+            fixture.chat.messages[fixture.chat.messages.count - 1].text += appendedText("Same-count discriminator")
+            await settle(0.8)
+            _ = try record("\(prefix)-isolated-update-after", scroll)
+            try capture(window, "\(prefix)-isolated-update-after", output)
+        } catch {
+            events.append("\(prefix)-comparator-error: \(error.localizedDescription)")
+        }
+    }
     private static func transcriptScroll(_ window: NSWindow) throws -> NSScrollView {
         func visit(_ view: NSView) -> [NSScrollView] {
             (view as? NSScrollView).map { [$0] } ?? view.subviews.flatMap(visit)
@@ -496,6 +610,7 @@ enum AutoScrollLiveProbe {
         guard let root = window.contentView, let scroll = visit(root).first(where: {
             $0.hasVerticalScroller && $0.contentView.bounds.height > 100
         }) else { throw ProbeError("No native transcript scroll view in the real window.") }
+        traceScroll(scroll)
         return scroll
     }
     private static func position(_ scroll: NSScrollView) -> Position {
@@ -506,7 +621,9 @@ enum AutoScrollLiveProbe {
         // estimates. Keep both readings so the instrumentation is auditable.
         let bottom = fallbackBottomFrames.allObjects.compactMap { frame -> CGFloat? in
             guard frame.window === scroll.window, frame.bounds.height > 1,
-                  let document = scroll.documentView else { return nil }
+                  let document = scroll.documentView, belongsToDocument(frame, document) else { return nil }
+            if fallbackLastRowFrames.contains(frame),
+               lastRowIDs[ObjectIdentifier(frame)] != fixtureChat?.messages.last?.id { return nil }
             return frame.convert(frame.bounds, to: document).maxY - scroll.contentView.bounds.height
         }.max() ?? nativeBottom
         return Position(origin: scroll.contentView.bounds.minY,
@@ -518,6 +635,14 @@ enum AutoScrollLiveProbe {
         positions[key] = value
         try require(value.bottom > 100, "The fixture transcript is not scrollable (\(key)).")
         return value
+    }
+    private static func belongsToDocument(_ frame: NSView, _ document: NSView) -> Bool {
+        var ancestor: NSView? = frame
+        while let current = ancestor {
+            if current === document { return true }
+            ancestor = current.superview
+        }
+        return false
     }
     private static func resizePreservesReader(before: Position, after: Position, tolerance: Double) -> Bool {
         abs(after.origin - min(before.origin, after.nativeBottom)) <= tolerance
@@ -617,8 +742,10 @@ struct ChatStylePresetButtonProbe: NSViewRepresentable {
 }
 
 struct AutoScrollBottomProbe: NSViewRepresentable {
+    var isSentinel = false
+    var lastRowID: UUID?
     func makeNSView(context: Context) -> AutoScrollLiveProbe.LatestFrame.Frame { .init() }
-    func updateNSView(_ view: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) { AutoScrollLiveProbe.registerFallbackBottom(view) }
+    func updateNSView(_ view: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) { AutoScrollLiveProbe.registerFallbackBottom(view, isSentinel: isSentinel, lastRowID: lastRowID) }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 16, height: proposal.height ?? 12)
     }
