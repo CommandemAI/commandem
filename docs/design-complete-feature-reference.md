@@ -64,12 +64,17 @@ destinations with unknown/ambiguous evidence; exact authored Task preview with
 separate Task/parent revision guards and no provider or store call.
 
 Add substantive sections and real local anchors in the existing collaboration,
-Planning and CLI chapters. Preserve modern shared styling, code-copy controls,
+Planning and CLI chapters. Concurrent Mission 656 also changed the watched
+window source. Independently review that exact diff and document only visible
+preview Close versus whole-pane Hide in the existing Project Files section;
+do not extend the claim to shortcuts or idle chat-registry lifetime.
+Preserve modern shared styling, code-copy controls,
 offline `.html` links and all declared inventory targets. Do not alter CLI
 inventory JSON unless actual `man --json` parity proves it changed. Distinguish
 reviewed source from installation, delivery, permissions and public publication.
 
-Pin the three new behavior-bearing helper/view sources in the freshness gate,
+Pin the three owned behavior-bearing helper/view sources and the independently
+reviewed preview-return state helper in the freshness gate,
 so changing only a helper cannot leave the reviewed callsite hash unchanged.
 Retain freshness failure controls; after source landing, manually review changed
 code/content, update exact source evidence and coordinated metadata, and rerun
