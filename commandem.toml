@@ -12487,4 +12487,58 @@ unit_kind = "task"
   status = "done"
   note = "Trigger: Claude pane held messages behind a phantom usage limit (2026-10-05) while the account was at 5%. Evidence: the app's exact chat command returned 'project chat session limit (2) reached' with two background Codex chats holding both slots. Mechanism: cap of 2 assumed two visible panes, but background chats persist per agent/account; the refusal text matched the bare 'session limit' quota pattern in both Go and Swift classifiers. Change: 60dfc425 (watched chats uncapped, unattended stays single-flight, ErrBusy skipped by type, red-checked) + 429923de (Swift classifier excludes local refusals). Verified: re-probe resumes a7ecfd87 beside both Codex chats."
   issue = 0
+
+[[mission]]
+  id = "m-14cf2fe7"
+  design = "docs/design-autoscroll-preference.md"
+  title = "Chat auto-scroll preference"
+  status = "next"
+  note = "Add Always/At-bottom-only/Never scroll mode to the existing follow-bottom logic in both chat renderers."
+  issue = 0
+  estimate = "XS"
+
+[[mission]]
+  id = "m-d836e06f"
+  design = "docs/design-chat-style-presets.md"
+  title = "Chat style presets (incl. VS Code look)"
+  status = "next"
+  note = "Bundle existing appearance keys into Bubbles/VS Code/Compact presets on the current document renderer; no new rendering code path."
+  issue = 0
+  estimate = "S"
+
+[[mission]]
+  id = "m-6daa13a5"
+  design = "docs/design-agents-center.md"
+  title = "Agents center: persona presets + Guardrail profile rename"
+  status = "next"
+  note = "In-app agent authoring (instructions+tools+model) reading/writing .claude/agents and .github/agents; rename Security posture label to Guardrail profile (display only, CLI unchanged); ChatGPT-style first-run role picker."
+  issue = 0
+  estimate = "L"
+
+[[mission]]
+  id = "m-57de6f67"
+  design = "docs/design-mouse-gestures.md"
+  title = "Mouse gestures + custom taps (Pathem standard)"
+  status = "next"
+  note = "In-app right-drag stroke gestures dispatching to existing KBCommandAction ids, no system permission required; beats Pathem by making item-flick bindings actually editable and adding middle-click/back-forward-button/trackpad-swipe."
+  issue = 0
+  estimate = "M"
+
+[[mission]]
+  id = "m-fe2d8395"
+  design = "docs/design-multi-chat-tabs.md"
+  title = "Multiple chat tabs per project in one pane"
+  status = "next"
+  note = "Add a session-id dimension to ChatRegistry + ChatPrefs keys, a per-pane tab strip, and resolve the @latest-resume race for a second tab. Unblocked by the 2026-10-05 per-project chat-lock cap removal."
+  issue = 0
+  estimate = "L"
+
+[[mission]]
+  id = "m-1755da93"
+  design = "docs/design-codex-steering-investigation.md"
+  title = "Investigate Codex mid-turn steering gap vs Claude"
+  status = "next"
+  note = "Research only: confirm codex-cli's resume-per-turn model has no live mid-turn stdin window (vs Claude's same-process auto-queue), check for a long-lived server mode, measure actual latency, write a decision doc before any fix mission."
+  issue = 0
+  estimate = "S"
 # <<< commandem roadmap <<<
