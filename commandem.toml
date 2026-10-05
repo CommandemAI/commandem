@@ -10362,6 +10362,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-54c98118"
     title = "Harden explicit legacy private Notes append to owner-only files while preserving content and refusing unsafe aliased targets; prove actual CLI permission parity"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 planning expansion. Trigger: the owner explicitly requested both Notes and Comments plus the full provider set, not a GitHub-only mirror. Evidence: Commandem currently splits scratchpad Notes, activity comments, roadmap comments, Board Messages, GitHub issue sync, and one-way Notion/Linear status sinks. Mechanism: no canonical collaboration contract or capability-negotiated sync seam exists. Change: Mission 608 now owns the native model and obvious UI inside a dedicated Campaign; Missions 609-615 own the adapter engine, complete provider waves, and catalog certification. Confidence: source fragmentation is proven; provider capabilities remain unclaimed until each adapter passes its conformance and live opt-in gate."
@@ -10442,6 +10443,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Current bounded privacy slice: docs/design-private-scratchpad-permissions.md. Source shows legacy notes append uses0644 while native content store uses0600. Tighten only explicit append of its validated exact file, preserve read/JSON semantics, and retain old-source RED plus hermetic CLI/Go controls. No broad migration or mobile parity claim."
     at = "2026-10-05T03:38:50Z"
+
+  [[mission.comment]]
+    text = "2026-10-04 bounded Task12 source acceptance landed e4b708f6. Trigger/evidence: private legacy scratchpad append used0644 and followed aliases; original Cobra and actual-binary RED controls proved permissive new/legacy files and redirected writes. Change: owner-controlled directory plus no-follow file descriptors, regular/current-owner/single-link and named-inode validation, exclusive0600 creation or exact-target chmod before append; prior bytes and read/list/JSON/clear behavior preserved. Effect/evidence: five new unit/Cobra controls and two real-binary e2e controls GREEN, focused Notes race1.628s, vet, native/Linux builds, uncached full Go/e2e GREEN (e2e271.946s), independent/root reviews and mandatory commit gates passed. Confidence: filesystem permission parity, not an airtight same-owner race sandbox. Design docs/design-private-scratchpad-permissions.md. Task9 migration/device/private-provider parity stays open. Source-only acceptance: research CLI SHA8aa19b54 unchanged, no installed/runtime delivery claim, no provider/study/app mutation."
+    at = "2026-10-05T03:57:59Z"
 
 [[mission]]
   id = "m-db5d3c91"
