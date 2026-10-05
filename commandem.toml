@@ -12278,7 +12278,7 @@ unit_kind = "task"
   id = "m-26737983"
   design = "docs/design-active-chat-elapsed-clock.md"
   title = "Keep the active chat elapsed clock advancing under pane isolation"
-  status = "now"
+  status = "done"
   note = "Owner reports changing activity words beside a clock stuck at 0:00. Isolated quiet-host controls suppress native SwiftUI timer rendering; an explicit one-Hz leaf advances with stable start and the guard intact. Replace only the elapsed leaf, prove state and hosted rendering contracts, retain broader probe-render limitations, and verify before installation."
   issue = 0
 
@@ -12295,6 +12295,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-bcdc4350"
     title = "Verify a coordinated installed app without interrupting sessions or research executables"
+    done = true
 
   [[mission.comment]]
     text = "Task 1 verified: actual ReplyingIndicatorBar in the production constraint-quiet host froze native elapsed text at 1:05 (0 significant changed clock pixels) but the explicit one-Hz leaf advanced 1:06 to 1:09 (213 pixels; same >25 oracle). Stable start, reset, idle, minute/hour and independent-chat controls passed: 25 tests, no skips. OCR false starts preserved as fixture failures. Full native gate and app-only installation remain pending; no provider, study or CLI changes."
@@ -12303,4 +12304,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 2 complete: mandatory full Swift test/snapshot commit gate and secret/roadmap/workbench guards passed. Actual-host source captures inspected and independent lifecycle/privacy review approved with capture-environment limits retained. Implementation landed via durable clock workbench; app-only installation still pending. No installed CLI or study changes."
     at = "2026-10-05T00:17:22Z"
+
+  [[mission.comment]]
+    text = "Task 3 verified: clean app-only release installed Commandem1.1.0 build3084 from53db6681. Packaged/installed executable+plist match, deep/strict persistent signing passes, prior designated requirement retained and6MachO components support arm64. Existing app PID survived; no restart. Installed research CLI SHA2568aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c unchanged. Intentional app-only update, not combined CLI/tree version parity; owner relaunch needed to load code. No provider/study intervention."
+    at = "2026-10-05T00:25:25Z"
 # <<< commandem roadmap <<<

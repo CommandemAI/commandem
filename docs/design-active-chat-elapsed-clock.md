@@ -78,6 +78,23 @@ in addition to the inspected pixel progression.
 
 ## Confidence and scope
 
+## Installed artifact acceptance, October 4
+
+Commandem 1.1.0 build 3084 was installed from clean source `53db6681` after the
+full gate. Installed executable and plist match the packaged build. Deep/strict
+codesigning passed with a persistent certificate and the same designated
+requirement as the previous installation; six app/CLI/helper Mach-O components
+support arm64. The existing app process remained alive. No relaunch was invoked.
+
+The installed Go CLI retained SHA256
+`8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c`.
+This is an intentional app-only update, not a claim that the CLI reports the new
+Swift source version. The combined `make verify-install` version-parity gate was
+not claimed; its artifact checks were executed separately while preserving the
+research CLI. The owner must relaunch to load the installed clock code.
+
+## Remaining confidence boundary
+
 The owner symptom is directly reported. The hosting differential and leaf-local
 bypass are reproduced in isolated controls. Exact live-process state is not
 directly inspected because the diagnostic process lacks accessibility and
