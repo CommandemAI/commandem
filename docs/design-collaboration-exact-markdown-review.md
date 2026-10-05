@@ -112,3 +112,19 @@ unsupported state shows the refusal once with no send action. These are
 offscreen native captures, not live-provider delivery or installed interaction
 certification. The normal commit hook still must pass its full native/snapshot
 gate before this source is accepted.
+
+## Source acceptance
+
+Landed as `05f60f8f` after the normal full Swift/snapshot commit gate passed.
+Landing rebased over the independent Go-only planning relink fix; both reviewed
+native production hashes were unchanged and the workbench returned to zero
+divergence. Mission 615 Task 17 (`t-db80ffc3`) is complete at source acceptance.
+The earlier 112-test blind spot, eight Unicode RED assertions, deliberate
+provenance RED control, exact restoration, final 115-test GREEN and actual
+native captures remain part of the evidence, not replaced by the final pass.
+
+Post-commit installation was explicitly suppressed. Installed CLI SHA256 stayed
+`ae2098f18804d9a6915c6d3c686d786960223dc791cc2c0388e98c439efe7b2e`.
+No app/session restart, provider request, study/scorer mutation or source
+publication occurred. Standalone destination setup, broad provider/live/private
+and device acceptance remain pending; the whole Mission is not complete.

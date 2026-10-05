@@ -10993,6 +10993,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-db80ffc3"
     title = "Bind native Local Markdown approval to the exact captured request and actual provider/authority/direction/retention; refuse unsupported external-primary intent and protect canceled or newer drafts."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11073,6 +11074,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Next bounded slice starts: docs/design-collaboration-exact-markdown-review.md. Convicted source mismatch: generic tracker_only review says external_primary, while existing Go Markdown preview/apply fixes local_primary/BOTH and saves a binding; Swift parser also drops source/account/audience evidence. Correct existing reviewed operation, not another static catalog card or standalone save form. Native partition posted before edits; disjoint children, root integration/snapshots/roadmap/serialized gate. Refuse unsupported intent before save/preview, validate returned captured request and actual operation evidence, preserve canceled/new drafts. No Go/store/provider/research/install/restart changes; broad615 remains open."
     at = "2026-10-05T20:34:06Z"
+
+  [[mission.comment]]
+    text = "Task17 t-db80ffc3 completed at source05f60f8f: generic external-primary intent contradicted actual local-primary/BOTH Markdown binding and parser did not correlate returned source/account/audience. Native now validates exact captured request and complete operation evidence, shows actual direction/authority/account/Profile/container/audience/retention and binding/daemon effects, refuses unsupported tracker-only before save/preview, preserves generation/canonical-save/retry/new raw-draft behavior. Initial112GREEN missed canonical Unicode equality; actual toolchain reproduced it, two new controls produced8RED assertions, and UTF8 byte guards returnedGREEN. Removing request equality deliberately produced1provenanceRED while bothUnicodecontrols passed; exact productionhash restored. Final115focused tests GREEN0failure/skips, two full offscreen catalog renders exit0 and four600-point review-state captures inspected. Independent review clear; normal full Swift/snapshot commit hook PASSED. Apparent header clipping refuted by original-resolution review; only convicted duplicate refusal removed. Land rebase over independentGo-only e91a7e6f preserved native hashes. No fullGo claim for this native-only slice; actualGo read-only synthetic preview is retained as contract evidence, not live delivery. DRYRUN install suppression; installedCLI ae2098f1 unchanged, no restart/provider/study/scorer/publication changes. BroadTasks1-8 and standalone setup remain open; Mission stays now."
+    at = "2026-10-05T21:09:52Z"
 
 [[mission]]
   id = "m-fdfba2a1"
