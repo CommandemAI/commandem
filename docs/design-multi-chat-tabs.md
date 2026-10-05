@@ -5,6 +5,30 @@ Owner: "is there support for multiple chat tabs within the same project?
 let's say i want to have multiple chat tabs in a single pane instead of
 splitting them across both panes."
 
+## Prior art in this codebase (owner-recalled, confirmed by inspection)
+The Shell tab already shipped this exact problem, solved, for terminal
+sessions: `TerminalRegistry` (`TerminalPane.swift:45-121`) holds `[String:
+[Session]]` keyed by project, each `Session` an ordered `(id: Int, view:
+LocalProcessTerminalView)`; `newSession`/`close`/`select`/`ids(for:)` are
+the whole mutation surface, and `selectedByProject` persists which session
+is active per project across switches. `TerminalRegistry`'s own comment
+says it "mirrors ChatRegistry" — true of ChatRegistry's SINGLE-instance
+shape today (`chats: [String: CommandemChat]`, `CommandemChat.swift:4880`),
+which is exactly the "before" state the terminal registry evolved past
+when a project needed more than one live shell. `TerminalTabView.sessionBar`
+(`TerminalPane.swift:225-247`) is the UI half: a small `HStack` of numbered
+capsule pills (one per session, an inline "x" to close, a trailing "+"),
+distinct from both `ProjectTabBar` and the detail-tab enum below.
+
+This is the template to COPY, not just a precedent to cite: ChatRegistry's
+upgrade from one `CommandemChat` per key to an ordered array per key is
+structurally the same change `TerminalRegistry` already made and shipped,
+down to the close-falls-back-to-a-neighbor selection logic. The plan below
+is written against it directly — `newSession`/`close`/`select` on
+ChatRegistry should read as siblings of the terminal registry's methods of
+the same name, and the tab strip should read as `TerminalTabView.sessionBar`
+retargeted at chat sessions instead of terminal sessions.
+
 ## Current state (confirmed by inspection, file:line)
 - `ChatRegistry` (`CommandemChat.swift:4881`) keys a live chat as
   project + pane-namespace (`\u{1}secondary`) + `\u{1}agent:<provider>`
@@ -28,19 +52,30 @@ splitting them across both panes."
   mission wants to build.
 
 ## Design
-Add a session dimension to the existing keys rather than inventing a
-parallel structure:
-1. `ChatRegistry` key gains a session id: project + pane-namespace +
-   `\u{1}agent:<provider>` + `\u{1}session:<id>` (default id = "" for
-   back-compat with the single-chat case, so existing single-chat
-   behavior is byte-identical when only one tab exists).
-2. A per-pane TAB STRIP (visually modeled on `ProjectTabBar`, but a
-   distinct instance scoped to chat tabs, not detail tabs) listing the
-   open sessions for that pane's current project. New tab = new
-   `ChatRegistry` entry with a fresh session id; closing a tab tears down
-   that entry (respecting the existing `stopAll`-on-close discipline, not
-   the "invisible background shell" trap already learned from the
-   terminal/chat registries).
+Give `ChatRegistry` the same explicit multi-session shape
+`TerminalRegistry` already has, rather than inventing a parallel structure
+or leaning on string-key suffixing alone:
+1. `ChatRegistry` gains an ordered-array-per-key store (today's
+   `chats: [String: CommandemChat]` becomes `[String: [Session]]`, a
+   `Session` pairing an id with the existing `CommandemChat`), plus
+   `newSession(for pane:, agent:) -> Int`, `close(pane:, session:)`,
+   `select(_:for pane:)`, `ids(for pane:) -> [Int]`, and
+   `selectedSession(for pane:) -> Int?` — the same five-method surface
+   `TerminalRegistry` exposes, keyed by the existing pane+agent string so
+   a pane with one session behaves exactly as today (ids = [0]). The
+   underlying `CommandemChat` key gains the session id as its session
+   suffix the way the original plan described; the methods above are
+   the only call sites that need to know that.
+2. A per-pane TAB STRIP, a direct retarget of
+   `TerminalTabView.sessionBar` (`TerminalPane.swift:225-247`): one
+   capsule pill per open session, a trailing "+" (`newSession`), an
+   inline "x" per pill (`close`), tap-to-select. Distinct from both
+   `ProjectTabBar` (detail tabs) and the terminal tab strip (a different
+   instance, scoped to chat). Closing a tab tears down that entry
+   (respecting the existing `stopAll`-on-close discipline, not the
+   "invisible background shell" trap already learned from the
+   terminal/chat registries) and falls back to a neighbor exactly as
+   `TerminalRegistry.close` does.
 3. Drafts and view-state keys that were per-pane+provider become
    per-pane+provider+session. Audit every `ChatPrefs` key keyed that way
    (`ChatPrefs.swift` — the whole file) rather than special-casing a few;
@@ -67,11 +102,13 @@ needed to key more than one chat per project+provider (the lock change
 already shipped).
 
 ## Tasks
-1. Add the session-id dimension to `ChatRegistry` keys (default ""
-   preserves current behavior).
+1. Give `ChatRegistry` the ordered-array-per-key store and the
+   newSession/close/select/ids/selectedSession surface, mirroring
+   `TerminalRegistry` (existing single-chat behavior unchanged: ids = [0]).
 2. Audit and re-key every per-pane+provider `ChatPrefs` entry to also
    carry session id.
-3. Tab strip UI per pane, scoped to chat tabs.
+3. Tab strip UI per pane, scoped to chat tabs, a direct retarget of
+   `TerminalTabView.sessionBar`.
 4. New-tab / close-tab wiring, with proper teardown on close.
 5. Resolve the `@latest`-resume race (recommend: first tab resumes,
    subsequent new tabs always start fresh) — confirm with owner.
