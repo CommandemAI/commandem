@@ -1896,7 +1896,8 @@ extension ChatPaneView {
                 else { expandedTools.insert(id) }
             },
             openFile: { path in
-                FileLinkOpen.open(absPath: path, project: project, model: model)
+                FileLinkOpen.open(absPath: path, project: project, model: model,
+                                  paneKey: chatNamespace)
             },
             // A roadmap reference in prose was clicked: show the Roadmap tab
             // and hand it the row to focus. The roadmap owns the scroll and

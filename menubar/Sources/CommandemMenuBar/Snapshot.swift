@@ -3543,15 +3543,16 @@ enum Snapshot {
                                   request: .duplicate(of: personaFixtures[1]),
                                   fixtureBody: "Plan the work as numbered steps before any edit.\n")
         }
-        // Mission 662: the chat tab strip -- three tabs, the second working,
-        // the third selected; tab 1 (the pane's own) has no close button.
+        // Mission 662: the chat tab strip -- three chats (the second working)
+        // and a selected file tab; tab 1 (the pane's own) has no close button.
         trace("59a-chat-tab-strip")
         shot("59a-chat-tab-strip", into: dir, size: CGSize(width: 640, height: 48)) {
             ChatTabStrip(items: [
                 .init(id: 0, title: "Chat 1", agent: "claude", busy: false),
                 .init(id: 3, title: "Chat 2", agent: "codex", busy: true),
+                .init(id: 4, title: "CHANGELOG.md", agent: "", busy: false, filePath: "CHANGELOG.md"),
                 .init(id: 5, title: "Chat 3", agent: "claude", busy: false),
-            ], selected: 5, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+            ], selected: 4, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
         }
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
