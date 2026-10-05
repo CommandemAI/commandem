@@ -56,6 +56,12 @@ func ClassifyQuotaError(provider, account string, err error) error {
 	if errors.As(err, &existing) {
 		return err
 	}
+	// Commandem's own concurrency refusal is never a provider quota, whatever
+	// its wording happens to contain (it once said "chat session limit").
+	var busy *ErrBusy
+	if errors.As(err, &busy) {
+		return err
+	}
 	detail := err.Error()
 	lower := strings.ToLower(detail)
 	if !quotaMarked(lower) {

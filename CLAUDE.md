@@ -1190,8 +1190,8 @@ section above or in `commandem <verb> -h`.
   is a trailing POSITIONAL per the CLI convention, never `--project`; `--force`,
   `--push`;
   `internal/workbench`). Two agents on ONE checkout collide twice: the
-  per-project agent lock keys on the working DIR (and its interactive-chat
-  carve-out caps a repo at two concurrent chats, so a third is refused), and
+  per-project agent lock keys on the working DIR (watched chats share it
+  uncapped since 2026-10-05, but any unattended run is single-flight), and
   pre-commit STASHES unstaged tracked changes, which splits one agent's
   untracked new file from its unstaged dependency and fails the build check
   for EVERY committer -- that wedged this repo on 2026-09-14 until the
