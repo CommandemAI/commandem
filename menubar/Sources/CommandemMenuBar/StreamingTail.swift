@@ -87,7 +87,9 @@ struct StreamScrollDriver: View {
         guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
         throttle.last = now
         AutoScrollLiveProbe.noteStreamFollow(id: id, pin: atBottom, mode: autoScrollMode, delivered: true)
-        proxy.scrollTo(id, anchor: .bottom)
+        AutoScrollLiveProbe.traceAutomaticFollow("stream-direct-\(id)") {
+            proxy.scrollTo(id, anchor: .bottom)
+        }
         // Re-assert one runloop later. When a message settles into the settled
         // NSTextView document (TranscriptDocView), the document's NEW typeset
         // height propagates to the enclosing ScrollView a frame AFTER this
@@ -98,7 +100,9 @@ struct StreamScrollDriver: View {
         // accepted follow, not per token.
         DispatchQueue.main.async {
             guard ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom) else { return }
-            proxy.scrollTo(id, anchor: .bottom)
+            AutoScrollLiveProbe.traceAutomaticFollow("stream-reassert-\(id)") {
+                proxy.scrollTo(id, anchor: .bottom)
+            }
         }
     }
 }

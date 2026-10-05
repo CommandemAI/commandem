@@ -1479,11 +1479,15 @@ struct ChatTranscriptView: View, Equatable {
     private func reassertBottom(_ proxy: ScrollViewProxy) {
         Task { @MainActor in
             AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
-            proxy.scrollTo("chatBottom", anchor: .bottom)
+            AutoScrollLiveProbe.traceAutomaticFollow("count-task") {
+                proxy.scrollTo("chatBottom", anchor: .bottom)
+            }
         }
         DispatchQueue.main.async {
             AutoScrollLiveProbe.didDeliverAutomaticFollow("main-queue")
-            proxy.scrollTo("chatBottom", anchor: .bottom)
+            AutoScrollLiveProbe.traceAutomaticFollow("count-main-queue") {
+                proxy.scrollTo("chatBottom", anchor: .bottom)
+            }
         }
         AutoScrollLiveProbe.didQueueAutomaticFollow()
     }
@@ -1654,7 +1658,7 @@ struct ChatTranscriptView: View, Equatable {
                             .id(m.id)
                             .background {
                                 if AutoScrollLiveProbe.enabled, m.id == chat.messages.last?.id {
-                                    AutoScrollBottomProbe()
+                                    AutoScrollBottomProbe(lastRowID: m.id)
                                 }
                             }
                         if m.historical,
@@ -1689,7 +1693,7 @@ struct ChatTranscriptView: View, Equatable {
                     Color.clear.frame(height: 12)
                         .id("chatBottom")
                         .background {
-                            if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe() }
+                            if AutoScrollLiveProbe.enabled { AutoScrollBottomProbe(isSentinel: true) }
                         }
                         .onAppear {
                             RenderWatch.FollowChurn.noteAppear()
@@ -1829,7 +1833,9 @@ struct ChatTranscriptView: View, Equatable {
                     Button {
                         setAtBottom(true)
                         withAnimation(Motion.animation(.default)) {
-                            proxy.scrollTo("chatBottom", anchor: .bottom)
+                            AutoScrollLiveProbe.traceAutomaticFollow("manual-latest") {
+                                proxy.scrollTo("chatBottom", anchor: .bottom)
+                            }
                         }
                     } label: {
                         Label("Latest", systemImage: "arrow.down.to.line")

@@ -249,3 +249,75 @@ The installed bundle matches the built artifact, preserves its certificate/TCC
 identity and passes the ARM64/helper audit. The Go CLI checksum/version are
 unchanged. This proves configuration and artifact delivery, not the unresolved
 fallback-follow or queued-callback behavior; those two tasks remain open.
+
+## Fallback delivery timeline (2026-10-05, criteria before execution)
+
+The retained v9 positive arm proves a missed live edge after delivered proxy
+calls, but cannot distinguish a stale target from a subsequent layout/anchor
+correction. Add opt-in `COMMANDEM_AUTOSCROLL_TRACE_FOLLOW=1` instrumentation in
+the private fixture: native viewport, native bottom and separately witnessed
+sentinel/last-row frames immediately before/after the existing call and at
+20/120/400ms, plus native clip-bounds changes in that interval. Samples only
+read geometry, never force layout or move the viewport. Remounted views
+invalidate delayed samples. Production follow policy and timing are unchanged.
+Row witnesses must match the current last message and belong to the sampled
+native document, so cached earlier rows cannot masquerade as the live edge.
+Bounds-event delivery numbers name the most recent observed call, not the
+cause of that movement. No TextKit measurement generation is recorded, so
+geometry alone cannot prove TextKit specifically. Comparator errors are
+retained separately and must not replace the original append-failure reason.
+
+The bounded fallback sample must still exercise the original append while
+reading. Acceptance of the instrument requires the persisted mode, real
+height growth, actual delivered calls and all five time checkpoints for at
+least one failing append, plus the existing before/after screenshots. Missing
+target frames are retained explicitly, not replaced with a fabricated target.
+After a failed Always append, record a real Latest tap on that same fixture,
+then a same-count last-row update, without replacing the original FAIL verdict.
+The latter avoids settled/live split migration and helps isolate that variable.
+A failed default own-send append also receives the same Latest comparator and
+before/after captures; its same-count update is omitted because default mode
+deliberately preserves a scrolled-up reader on assistant content updates.
+
+If immediate geometry reaches Latest then moves away, investigate layout
+correction; if target coordinates grow only later, investigate measurement
+timing; if current targets are present but no call reaches them, investigate
+the proxy's target resolution. These are discriminating observations, not
+preapproved fixes. A sample that happens to pass cannot prove the failed v9
+mechanism; keep Mission 658 open until the full matrix is verified.
+
+### Bounded timeline verdicts
+
+The instrument compiled in debug after correcting one actor-isolated default
+initializer in its private Codable receipt; that failed build is retained as
+`commandem-658-follow-trace-build.log`. Subsequent complete builds passed.
+Read-only independent review confirmed unchanged production call order/guards,
+private isolation, remount rejection and preservation of the original FAIL.
+
+Three bounded private fallback receipts are retained:
+
+- `commandem-autoscroll.FGRt0k`: Always passed; default stopped at the append
+  height oracle. This predates the newest-row identity correction, and is not
+  accepted as a reproduction of the original missed Always follow.
+- `commandem-autoscroll.AxtFYv`: Always passed; default own-send failed. Both
+  real count callbacks have before/after/20/120/400ms samples. No newest-row or
+  sentinel frame was present at any checkpoint. Origin was2128 at delivery,
+  then2610, while native bottom grew4644→5104. No observed jump reached Latest.
+  Earlier manual Latest in that same default fixture passed. This narrows the
+  observation to a missing/unrealized target during a missed follow; it does
+  not prove whether SwiftUI ID resolution or later layout caused it. This
+  predates the own-send comparator/captures, so post-failure click equivalence
+  remains unverified.
+- `commandem-autoscroll.KLJ0Ft`: Always passed; default again stopped at the
+  append height oracle. It exercised neither failed-follow comparator. The
+  original Always failure remains intermittent and unreproduced in this batch.
+
+Criteria: persisted mode and real delivered callbacks **PASS**; all five
+geometry checkpoints for the default own-send failure **PASS**; original
+Always failure reproduction **FAIL**; fresh before/after screenshots of the
+own-send failure **NOT RUN**; post-failure same-fixture Latest/same-count
+comparison **NOT RUN**. The existing v9 screenshots remain valid retained
+evidence, not a substitute for missing new captures. No full matrix PASS, exact
+mechanism, callback-cancellation result or product fix is claimed. Observation
+overhead, the400ms timeline window and absent TextKit measurement generation
+are explicit limits. No provider, real-session or installed-app changes.
