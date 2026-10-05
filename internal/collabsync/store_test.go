@@ -2,6 +2,7 @@ package collabsync
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -309,6 +310,436 @@ func TestMigrateLegacyRefusesChangedImmutableIdentityWithoutPartialWrite(t *test
 	if string(before) != string(after) {
 		t.Fatal("failed migration partially rewrote native state")
 	}
+}
+
+func TestLegacyMigrationRefusesDestinationThreadIdentityAndPrivacyDrift(t *testing.T) {
+	for _, replay := range []bool{false, true} {
+		for _, mutation := range []string{"target", "visibility"} {
+			for _, action := range []string{"preview", "apply"} {
+				name := fmt.Sprintf("replay_%t/%s/%s", replay, mutation, action)
+				t.Run(name, func(t *testing.T) {
+					root := t.TempDir()
+					store := NewNativeStore(filepath.Join(root, "collaboration.json"))
+					input := comprehensiveLegacyInput()
+					plan, _, err := buildLegacyPlan(input)
+					if err != nil {
+						t.Fatal(err)
+					}
+					var plannedThread CommentThread
+					for _, item := range plan {
+						if item.sourceKind == "activity_comment" {
+							plannedThread = *item.thread
+						}
+					}
+					if replay {
+						if _, err := store.MigrateLegacy(input); err != nil {
+							t.Fatal(err)
+						}
+					}
+					if err := store.Update(func(state *NativeState) error {
+						if !replay {
+							state.Threads = append(state.Threads, plannedThread)
+						}
+						for i := range state.Threads {
+							if state.Threads[i].ID != plannedThread.ID {
+								continue
+							}
+							if mutation == "target" {
+								state.Threads[i].Target = TargetRef{Kind: TargetProject, ProjectID: "Other", ObjectID: "Other"}
+							} else {
+								state.Threads[i].Visibility = VisibilityShared
+							}
+						}
+						return nil
+					}); err != nil {
+						t.Fatalf("adversarial native fixture must remain valid: %v", err)
+					}
+					before := legacyMigrationDestinationFiles(t, root)
+					var report MigrationReport
+					if action == "preview" {
+						report, err = store.PreviewLegacy(input)
+					} else {
+						report, err = store.MigrateLegacy(input)
+					}
+					if err == nil || !strings.Contains(err.Error(), "destination thread") {
+						state, _, loadErr := store.Load()
+						t.Fatalf("accepted incompatible %s destination: report=%+v threads=%+v comments=%d err=%v load=%v", mutation, report, state.Threads, len(state.Comments), err, loadErr)
+					}
+					if after := legacyMigrationDestinationFiles(t, root); !reflect.DeepEqual(before, after) {
+						t.Fatal("refused migration changed native bytes or backup files")
+					}
+				})
+			}
+		}
+	}
+}
+
+func TestLegacyMigrationRefusesReplayDestinationIdentityDrift(t *testing.T) {
+	for _, fixture := range []struct {
+		name, want string
+		mutate     func(*NativeState)
+	}{
+		{"comment_moved_to_other_thread", "migration destination", func(state *NativeState) {
+			var otherThreadID string
+			for _, thread := range state.Threads {
+				if thread.Target.Kind == TargetMission {
+					otherThreadID = thread.ID
+				}
+			}
+			for i := range state.Comments {
+				if state.Comments[i].Provenance.Provider == "commandem_activity" {
+					state.Comments[i].ThreadID = otherThreadID
+				}
+			}
+		}},
+		{"missing_activity_rebound_to_other_comment", "migration destination", func(state *NativeState) {
+			var removed, replacement CommentEntry
+			for _, comment := range state.Comments {
+				if comment.Provenance.Provider == "commandem_activity" {
+					removed = comment
+				} else {
+					replacement = comment
+				}
+			}
+			var retained []CommentEntry
+			for _, comment := range state.Comments {
+				if comment.ID != removed.ID {
+					retained = append(retained, comment)
+				}
+			}
+			state.Comments = retained
+			var revisions []CommentRevision
+			for _, revision := range state.CommentRevisions {
+				if revision.CommentID != removed.ID {
+					revisions = append(revisions, revision)
+				}
+			}
+			state.CommentRevisions = revisions
+			for i := range state.Migrations {
+				if state.Migrations[i].SourceKind == "activity_comment" {
+					state.Migrations[i].DestinationID = replacement.ID
+					state.Migrations[i].DestinationRevision = replacement.Revision
+				}
+			}
+		}},
+		{"missing_scratchpad_rebound_to_other_note", "migration destination", func(state *NativeState) {
+			doc, revision := validStoredNote("foreign")
+			state.Notes, state.NoteRevisions = []NoteDocument{doc}, []NoteRevision{revision}
+			for i := range state.Migrations {
+				if state.Migrations[i].SourceKind == "scratchpad" {
+					state.Migrations[i].DestinationID = doc.ID
+					state.Migrations[i].DestinationRevision = revision.ID
+				}
+			}
+		}},
+		{"note_target", "destination note", func(state *NativeState) {
+			state.Notes[0].Target = TargetRef{Kind: TargetProject, ProjectID: "Other", ObjectID: "Other"}
+		}},
+		{"note_visibility", "destination note", func(state *NativeState) {
+			state.Notes[0].Visibility = VisibilityShared
+		}},
+		{"note_revision_owned_by_other_note", "migration destination", func(state *NativeState) {
+			doc, revision := validStoredNote("foreign")
+			state.Notes = append(state.Notes, doc)
+			state.NoteRevisions = append(state.NoteRevisions, revision)
+			for i := range state.Migrations {
+				if state.Migrations[i].SourceKind == "scratchpad" {
+					state.Migrations[i].DestinationRevision = revision.ID
+				}
+			}
+		}},
+	} {
+		for _, action := range []string{"preview", "apply"} {
+			t.Run(fixture.name+"/"+action, func(t *testing.T) {
+				root := t.TempDir()
+				store := NewNativeStore(filepath.Join(root, "collaboration.json"))
+				input := comprehensiveLegacyInput()
+				if _, err := store.MigrateLegacy(input); err != nil {
+					t.Fatal(err)
+				}
+				if err := store.Update(func(state *NativeState) error {
+					fixture.mutate(state)
+					return nil
+				}); err != nil {
+					t.Fatalf("adversarial native fixture must remain valid: %v", err)
+				}
+				before := legacyMigrationDestinationFiles(t, root)
+				var report MigrationReport
+				var err error
+				if action == "preview" {
+					report, err = store.PreviewLegacy(input)
+				} else {
+					report, err = store.MigrateLegacy(input)
+				}
+				if err == nil || !strings.Contains(err.Error(), fixture.want) {
+					state, _, loadErr := store.Load()
+					t.Fatalf("accepted incompatible migration ledger: report=%+v notes=%d comments=%d err=%v load=%v", report, len(state.Notes), len(state.Comments), err, loadErr)
+				}
+				if after := legacyMigrationDestinationFiles(t, root); !reflect.DeepEqual(before, after) {
+					t.Fatal("refused replay changed native bytes or backup files")
+				}
+			})
+		}
+	}
+}
+
+func TestLegacyMigrationReusesCompatibleThreadAndPreservesNativeEdits(t *testing.T) {
+	root := t.TempDir()
+	store := NewNativeStore(filepath.Join(root, "collaboration.json"))
+	input := comprehensiveLegacyInput()
+	plan, _, err := buildLegacyPlan(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var retainedThread CommentThread
+	for _, item := range plan {
+		if item.sourceKind == "activity_comment" {
+			retainedThread = *item.thread
+		}
+	}
+	retainedThread.Target.DisplayPath = "Renamed display"
+	retainedThread.Watchers = []AuthorRef{{Kind: AuthorHuman, ID: "watcher"}}
+	retainedThread.Resolved = true
+	if err := store.Update(func(state *NativeState) error {
+		state.Threads = append(state.Threads, retainedThread)
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before := legacyMigrationDestinationFiles(t, root)
+	preview, err := store.PreviewLegacy(input)
+	if err != nil || preview.ThreadsAdded != 2 || preview.CommentsAdded != 3 {
+		t.Fatalf("compatible destination preview=%+v err=%v", preview, err)
+	}
+	if after := legacyMigrationDestinationFiles(t, root); !reflect.DeepEqual(before, after) {
+		t.Fatal("compatible reuse preview changed state")
+	}
+	applied, err := store.MigrateLegacy(input)
+	if err != nil {
+		t.Fatal(err)
+	}
+	applied.BackupPath = ""
+	if applied != preview {
+		t.Fatalf("compatible reuse preview=%+v apply=%+v", preview, applied)
+	}
+	state, _, err := store.Load()
+	if err != nil || !reflect.DeepEqual(findThread(t, state.Threads, retainedThread.ID), retainedThread) {
+		t.Fatalf("compatible reuse changed thread display/watchers/resolution: %v", err)
+	}
+	var mission CommentEntry
+	for _, comment := range state.Comments {
+		if findThread(t, state.Threads, comment.ThreadID).Target.Kind == TargetMission {
+			mission = comment
+		}
+	}
+	if _, err := store.EditComment(findThread(t, state.Threads, mission.ThreadID).Target, mission.ID, "native comment edit", AuthorRef{Kind: AuthorHuman, ID: "owner"}); err != nil {
+		t.Fatal(err)
+	}
+	nativeRevisionID := "native-note-edit"
+	if err := store.Update(func(state *NativeState) error {
+		parent := state.Notes[0].CurrentRevision
+		revision := state.NoteRevisions[0]
+		revision.ID, revision.ParentRevision = nativeRevisionID, parent
+		revision.Body, revision.BodyHash = "native note edit", digestString("native note edit")
+		state.NoteRevisions = append(state.NoteRevisions, revision)
+		state.Notes[0].CurrentRevision = revision.ID
+		state.Notes[0].Title = "Renamed Note"
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	before = legacyMigrationDestinationFiles(t, root)
+	for _, action := range []string{"preview", "apply"} {
+		var report MigrationReport
+		if action == "preview" {
+			report, err = store.PreviewLegacy(input)
+		} else {
+			report, err = store.MigrateLegacy(input)
+		}
+		if err != nil || report.AlreadyMigrated != 4 || report.BackupPath != "" || report.NotesAdded+report.RevisionsAdded+report.ThreadsAdded+report.CommentsAdded != 0 {
+			t.Fatalf("native-edit %s replay=%+v err=%v", action, report, err)
+		}
+	}
+	if after := legacyMigrationDestinationFiles(t, root); !reflect.DeepEqual(before, after) {
+		t.Fatal("ledger replay rewrote native edits")
+	}
+	input.Projects[0].Scratchpad.Body += "new scratchpad source\n"
+	if report, err := store.MigrateLegacy(input); err != nil || report.RevisionsAdded != 1 || report.AlreadyMigrated != 3 {
+		t.Fatalf("scratchpad append after native edit=%+v err=%v", report, err)
+	}
+	state, _, err = store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	current := findRevision(t, state.NoteRevisions, state.Notes[0].CurrentRevision)
+	if current.ParentRevision != nativeRevisionID || findRevision(t, state.NoteRevisions, nativeRevisionID).Body != "native note edit" {
+		t.Fatal("scratchpad append lost the native Note branch")
+	}
+	comment, found := findComment(state.Comments, mission.ID)
+	if !found || comment.Body != "native comment edit" {
+		t.Fatal("scratchpad import lost the native Comment edit")
+	}
+}
+
+func TestLegacyMigrationReplaysHistoricalRoadmapThreads(t *testing.T) {
+	for _, stage := range []string{"schema_v1", "promoted_v2", "native_sibling"} {
+		for _, action := range []string{"preview", "apply"} {
+			t.Run(stage+"/"+action, func(t *testing.T) {
+				root := t.TempDir()
+				store, input := historicalRoadmapMigrationFixture(t, root)
+				switch stage {
+				case "promoted_v2":
+					if err := store.Update(func(state *NativeState) error {
+						state.Threads[0].Resolved = true
+						return nil
+					}); err != nil {
+						t.Fatal(err)
+					}
+				case "native_sibling":
+					target := TargetRef{Kind: TargetMission, ProjectID: input.Projects[0].ProjectID, ObjectID: input.Projects[0].Missions[0].ObjectID}
+					thread, err := store.EnsureThread(target, VisibilityProject)
+					if err != nil || thread.Visibility != VisibilityProject {
+						t.Fatalf("native sibling=%+v err=%v", thread, err)
+					}
+				}
+				if stage != "schema_v1" {
+					state, _, err := store.Load()
+					if err != nil || state.SchemaVersion != NativeStoreSchemaVersion || len(state.CommentRevisions) != 0 {
+						t.Fatalf("promoted historical fixture=%+v err=%v", state, err)
+					}
+				}
+				before := legacyMigrationDestinationFiles(t, root)
+				var report MigrationReport
+				var err error
+				if action == "preview" {
+					report, err = store.PreviewLegacy(input)
+				} else {
+					report, err = store.MigrateLegacy(input)
+				}
+				if err != nil || report.AlreadyMigrated != 4 || report.BackupPath != "" || report.NotesAdded+report.RevisionsAdded+report.ThreadsAdded+report.CommentsAdded != 0 {
+					t.Fatalf("historical %s replay=%+v err=%v", action, report, err)
+				}
+				if after := legacyMigrationDestinationFiles(t, root); !reflect.DeepEqual(before, after) {
+					t.Fatal("historical replay changed native bytes or backup files")
+				}
+			})
+		}
+	}
+}
+
+func TestLegacyMigrationRejectsHistoricalRoadmapThreadDrift(t *testing.T) {
+	for _, mutation := range []string{"target", "visibility", "foreign_same_target_thread"} {
+		for _, action := range []string{"preview", "apply"} {
+			t.Run(mutation+"/"+action, func(t *testing.T) {
+				root := t.TempDir()
+				store, input := historicalRoadmapMigrationFixture(t, root)
+				state, _, err := store.Load()
+				if err != nil {
+					t.Fatal(err)
+				}
+				for i := range state.Threads {
+					thread := &state.Threads[i]
+					if thread.Target.Kind != TargetCampaign {
+						continue
+					}
+					switch mutation {
+					case "target":
+						thread.Target.ObjectID = "other-campaign"
+					case "visibility":
+						thread.Visibility = VisibilityShared
+					case "foreign_same_target_thread":
+						for j := range state.Comments {
+							if state.Comments[j].ThreadID == thread.ID {
+								state.Comments[j].ThreadID = "foreign-private-thread"
+							}
+						}
+						thread.ID = "foreign-private-thread"
+					}
+				}
+				if err := ValidateNativeState(state); err != nil {
+					t.Fatalf("historical drift fixture must remain valid: %v", err)
+				}
+				if err := store.writeUnlocked(state); err != nil {
+					t.Fatal(err)
+				}
+				before := legacyMigrationDestinationFiles(t, root)
+				var report MigrationReport
+				if action == "preview" {
+					report, err = store.PreviewLegacy(input)
+				} else {
+					report, err = store.MigrateLegacy(input)
+				}
+				if err == nil || !strings.Contains(err.Error(), "destination") {
+					t.Fatalf("accepted historical %s drift: report=%+v err=%v", mutation, report, err)
+				}
+				if after := legacyMigrationDestinationFiles(t, root); !reflect.DeepEqual(before, after) {
+					t.Fatal("refused historical replay changed native bytes or backup files")
+				}
+			})
+		}
+	}
+}
+
+func historicalRoadmapMigrationFixture(t *testing.T, root string) (*NativeStore, LegacyInput) {
+	t.Helper()
+	store := NewNativeStore(filepath.Join(root, "collaboration.json"))
+	input := comprehensiveLegacyInput()
+	if _, err := store.MigrateLegacy(input); err != nil {
+		t.Fatal(err)
+	}
+	state, _, err := store.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The v1 migrator used the source kind, not the later "native/" target
+	// identity, for roadmap thread IDs and stored no Comment revision history.
+	state.SchemaVersion, state.CommentRevisions = 1, nil
+	for i := range state.Threads {
+		thread := &state.Threads[i]
+		var sourceKind string
+		switch thread.Target.Kind {
+		case TargetCampaign:
+			sourceKind = "campaign_comment"
+		case TargetMission:
+			sourceKind = "mission_comment"
+		default:
+			continue
+		}
+		historicalID := stableID("thread", sourceKind+"/"+thread.Target.ProjectID+"/"+thread.Target.ObjectID)
+		if historicalID == thread.ID {
+			t.Fatal("historical thread fixture must differ from the current planned ID")
+		}
+		for j := range state.Comments {
+			if state.Comments[j].ThreadID == thread.ID {
+				state.Comments[j].ThreadID = historicalID
+			}
+		}
+		thread.ID = historicalID
+	}
+	if err := ValidateNativeState(state); err != nil {
+		t.Fatalf("historical native fixture must remain valid: %v", err)
+	}
+	if err := store.writeUnlocked(state); err != nil {
+		t.Fatal(err)
+	}
+	return store, input
+}
+
+func legacyMigrationDestinationFiles(t *testing.T, root string) map[string]string {
+	t.Helper()
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, entry := range entries {
+		data, err := os.ReadFile(filepath.Join(root, entry.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[entry.Name()] = string(data)
+	}
+	return files
 }
 
 func TestNativeStoreQuarantinesCorruptionAndSelfHeals(t *testing.T) {
