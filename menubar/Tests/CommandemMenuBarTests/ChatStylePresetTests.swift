@@ -1,0 +1,293 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import CommandemMenuBar
+
+final class ChatStylePresetTests: XCTestCase {
+    private var defaults: UserDefaults!
+    private var suite: String!
+
+    override func setUp() {
+        suite = "commandem-style-tests-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)!
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+        defaults = nil
+    }
+
+    func testUnsetPreferencesMatchActualBubblesDefaults() {
+        XCTAssertEqual(ChatStylePreset.current(in: defaults), .bubbles)
+        XCTAssertEqual(ChatStylePreset.bubbles.values.radius, 14)
+        XCTAssertEqual(ChatStylePreset.bubbles.values.longUserStyle, "block")
+    }
+
+    func testApplyEachPresetOverwritesCustomValuesAndRoundTrips() {
+        for preset in ChatStylePreset.allCases {
+            defaults.set("unknown", forKey: ChatAppearancePrefs.colorKey)
+            defaults.set(false, forKey: ChatAppearancePrefs.senderKey)
+            preset.apply(to: defaults)
+            XCTAssertEqual(ChatStylePreset.current(in: defaults), preset)
+            XCTAssertEqual(ChatStylePreset.Values.read(from: defaults), preset.values)
+            XCTAssertTrue(ChatAppearancePrefs.bubbleColors.contains(preset.values.color))
+            XCTAssertTrue(ChatAppearancePrefs.fontDesigns.contains(preset.values.design))
+            XCTAssertTrue(ChatAppearancePrefs.fontSizes.contains(preset.values.size))
+            XCTAssertTrue(ChatAppearancePrefs.animationSpeeds.contains(preset.values.speed))
+        }
+    }
+
+    func testEveryBundledControlCanMakeTheStyleCustomWithoutReasserting() {
+        let edits: [(String, Any)] = [
+            (ChatAppearancePrefs.colorKey, "Green"),
+            (ChatAppearancePrefs.designKey, "Serif"),
+            (ChatAppearancePrefs.sizeKey, "110"),
+            (ChatAppearancePrefs.speedKey, "Slow"),
+            (ChatAppearancePrefs.senderKey, false),
+            (ChatAppearancePrefs.stampKey, false),
+            (ChatAppearancePrefs.showThinkingKey, false),
+            (ChatAppearancePrefs.foldStepsKey, false),
+            (ChatAppearancePrefs.bubbleRadiusKey, 15.0),
+            (ChatAppearancePrefs.inlineActionsKey, true),
+            (ChatAppearancePrefs.thinkingIconKey, "custom"),
+            (ChatAppearancePrefs.longUserStyleKey, "pills"),
+        ]
+        XCTAssertEqual(Set(edits.map(\.0)), Set(ChatStylePreset.managedKeys))
+        for preset in ChatStylePreset.allCases {
+            for (key, value) in edits {
+                preset.apply(to: defaults)
+                defaults.set(value, forKey: key)
+                XCTAssertNil(ChatStylePreset.current(in: defaults), "\(preset): \(key)")
+                XCTAssertEqual(defaults.object(forKey: key) as? NSObject, value as? NSObject,
+                               "detecting Custom must not rewrite the user's change")
+            }
+        }
+    }
+
+    func testAppearanceDoesNotChangeRendererProviderBackgroundOrScrollSettings() {
+        let unrelated: [(String, Any)] = [
+            ("commandem.chatList", false), ("commandem.appkitChat", true),
+            (ChatBackgroundCatalog.key, "aurora"), ("commandem.defaultChatAgent", "codex"),
+            (ThemePrefs.modeKey, "light"),
+            ("commandem.chatAutoScroll", "never"),
+        ]
+        for (key, value) in unrelated { defaults.set(value, forKey: key) }
+        for preset in ChatStylePreset.allCases {
+            preset.apply(to: defaults)
+            for (key, value) in unrelated {
+                XCTAssertEqual(defaults.object(forKey: key) as? NSObject, value as? NSObject)
+            }
+        }
+        XCTAssertTrue(Set(ChatStylePreset.managedKeys).isSubset(of: Set(SettingsWindowView.resettableKeys)))
+    }
+}
+
+/// These assertions interrogate the rendered document attributes, including
+/// message targeting; storing a preset name alone cannot make them pass.
+final class ChatStylePresetRendererTests: XCTestCase {
+    private var saved: [(String, Any?)] = []
+
+    override func setUp() {
+        saved = ChatStylePreset.managedKeys.map { ($0, UserDefaults.standard.object(forKey: $0)) }
+        ChatStylePreset.bubbles.apply()
+    }
+
+    override func tearDown() {
+        for (key, value) in saved {
+            if let value { UserDefaults.standard.set(value, forKey: key) }
+            else { UserDefaults.standard.removeObject(forKey: key) }
+        }
+    }
+
+    func testFlatShortUserTurnIsLeadingReadableAndStillTargetable() throws {
+        let message = CommandemChat.ChatMessage(role: "user", text: "flat body")
+        let style = TranscriptDoc.Style(bodySize: 14, designName: "Monospaced", bubbleName: "None")
+        let fragment = TranscriptDoc.fragment(message, style: style)
+        let body = (fragment.string as NSString).range(of: "flat body").location
+        let decoration = try XCTUnwrap(fragment.attribute(TranscriptDoc.bubbleAttr, at: body,
+                                                          effectiveRange: nil) as? BubbleDecoration)
+        let paragraph = try XCTUnwrap(fragment.attribute(.paragraphStyle, at: body,
+                                                         effectiveRange: nil) as? NSParagraphStyle)
+        XCTAssertEqual(decoration.fill.alphaComponent, 0)
+        XCTAssertEqual(decoration.messageID, message.id, "flat messages retain hover/action targeting")
+        XCTAssertEqual(paragraph.alignment, .natural)
+        XCTAssertEqual(paragraph.headIndent, 0)
+        XCTAssertEqual(paragraph.tailIndent, -12)
+        XCTAssertEqual(fragment.attribute(.foregroundColor, at: body, effectiveRange: nil) as? NSColor,
+                       NSColor.labelColor)
+        let font = try XCTUnwrap(fragment.attribute(.font, at: body, effectiveRange: nil) as? NSFont)
+        XCTAssertTrue(font.isFixedPitch, "monospaced preference must reach prose glyphs")
+        XCTAssertTrue(fragment.string.hasPrefix("● You"))
+    }
+
+    func testFlatAssistantHasFullWidthAndBubblesKeepTrailingUserLayout() throws {
+        for (color, role, alignment, head, tail) in [
+            ("None", "assistant", NSTextAlignment.natural, CGFloat(0), CGFloat(-12)),
+            ("Blue", "user", NSTextAlignment.right, TranscriptDoc.bubbleInset, CGFloat(-12)),
+        ] {
+            let fragment = TranscriptDoc.fragment(.init(role: role, text: "some body"),
+                style: .init(bodySize: 14, designName: "System", bubbleName: color))
+            let body = (fragment.string as NSString).range(of: "some body").location
+            let paragraph = try XCTUnwrap(fragment.attribute(.paragraphStyle, at: body,
+                                                             effectiveRange: nil) as? NSParagraphStyle)
+            XCTAssertEqual(paragraph.alignment, alignment)
+            XCTAssertEqual(paragraph.headIndent, head)
+            XCTAssertEqual(paragraph.tailIndent, tail)
+        }
+    }
+
+    func testStreamingEquatableGateRecognizesFlatAppearanceChange() {
+        let bubbles = ChatStreamingBubble(text: "reply", fontDesignName: "System", fontSizeName: "100")
+        UserDefaults.standard.set("None", forKey: ChatAppearancePrefs.colorKey)
+        let flat = ChatStreamingBubble(text: "reply", fontDesignName: "System", fontSizeName: "100")
+        XCTAssertNotEqual(bubbles, flat, "equal text must still repaint a changed appearance")
+    }
+
+    @MainActor
+    func testFlatDocumentPaintsNoBubbleAfterKnownBlueControl() throws {
+        let blue = try paintedBubble("Blue")
+        XCTAssertGreaterThan(blue.sample.blueComponent - blue.sample.redComponent, 0.2,
+                             "the positive control must actually paint a blue bubble")
+        let flat = try paintedBubble("None")
+        XCTAssertGreaterThan(flat.sample.redComponent, 0.98)
+        XCTAssertGreaterThan(flat.sample.greenComponent, 0.98)
+        XCTAssertGreaterThan(flat.sample.blueComponent, 0.98,
+                             "flat must preserve the white page even in the bubble's padding")
+        if let dir = ProcessInfo.processInfo.environment["COMMANDEM_STYLE_PROBE_DIR"] {
+            try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try blue.png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("blue-control.png"))
+            try flat.png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("flat-treatment.png"))
+        }
+    }
+
+    @MainActor
+    private func paintedBubble(_ color: String) throws -> (sample: NSColor, png: Data) {
+        let _ = NSApplication.shared
+        let storage = NSTextStorage()
+        let layout = BubbleLayoutManager()
+        storage.addLayoutManager(layout)
+        let container = NSTextContainer(size: NSSize(width: 400, height: 140))
+        layout.addTextContainer(container)
+        let tv = NSTextView(frame: NSRect(x: 0, y: 0, width: 400, height: 140), textContainer: container)
+        tv.textContainerInset = NSSize(width: 12, height: 16)
+        tv.isEditable = false
+        tv.drawsBackground = true
+        tv.backgroundColor = .white
+        tv.appearance = NSAppearance(named: .aqua)
+        let message = CommandemChat.ChatMessage(role: "user", text: "some body text")
+        storage.setAttributedString(TranscriptDoc.fragment(message,
+            style: .init(bodySize: 14, designName: "System", bubbleName: color,
+                         showSender: false, showStamp: false)))
+        let window = NSWindow(contentRect: tv.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+        window.contentView = tv
+        window.setIsVisible(true)
+        defer { window.orderOut(nil) }
+        window.makeFirstResponder(nil)
+        layout.ensureLayout(for: container)
+        tv.layoutSubtreeIfNeeded()
+        let glyphs = layout.glyphRange(forCharacterRange: NSRange(location: 0, length: 14), actualCharacterRange: nil)
+        let bounds = layout.boundingRect(forGlyphRange: glyphs, in: container)
+        let point = NSPoint(x: tv.textContainerOrigin.x + bounds.midX,
+                            y: tv.textContainerOrigin.y + bounds.maxY + 2)
+        XCTAssertTrue(tv.bounds.contains(point), "sample must be inside the painted view")
+        let bitmap = try XCTUnwrap(tv.bitmapImageRepForCachingDisplay(in: tv.bounds))
+        tv.cacheDisplay(in: tv.bounds, to: bitmap)
+        let pixelX = Int(point.x * CGFloat(bitmap.pixelsWide) / tv.bounds.width)
+        let pixelY = Int(point.y * CGFloat(bitmap.pixelsHigh) / tv.bounds.height)
+        let sample = try XCTUnwrap(bitmap.colorAt(x: pixelX, y: pixelY)?.usingColorSpace(.deviceRGB))
+        print("chat-style painter: color=\(color) pixel=(\(pixelX),\(pixelY)) rgb=(\(sample.redComponent),\(sample.greenComponent),\(sample.blueComponent))")
+        return (sample, try XCTUnwrap(bitmap.representation(using: .png, properties: [:])))
+    }
+
+    func testExplicitZeroRadiusIsDifferentFromMissingAndBoundsStillHold() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: ChatAppearancePrefs.bubbleRadiusKey)
+        XCTAssertEqual(ChatAppearancePrefs.bubbleRadius, 14)
+        defaults.set(0, forKey: ChatAppearancePrefs.bubbleRadiusKey)
+        XCTAssertEqual(ChatAppearancePrefs.bubbleRadius, 0)
+        defaults.set(-10, forKey: ChatAppearancePrefs.bubbleRadiusKey)
+        XCTAssertEqual(ChatAppearancePrefs.bubbleRadius, 0)
+        defaults.set(100, forKey: ChatAppearancePrefs.bubbleRadiusKey)
+        XCTAssertEqual(ChatAppearancePrefs.bubbleRadius, 24)
+    }
+
+    func testLongUserStyleChangeRebuildsAlreadyCachedFragmentWithoutRestart() throws {
+        let message = CommandemChat.ChatMessage(role: "user", text: String(repeating: "long message ", count: 50))
+        let defaults = UserDefaults.standard
+        defaults.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
+        let block = TranscriptDoc.Style(bodySize: 14, designName: "System")
+        let first = TranscriptDoc.fragment(message, style: block)
+        defaults.set("document", forKey: ChatAppearancePrefs.longUserStyleKey)
+        let document = TranscriptDoc.Style(bodySize: 14, designName: "System")
+        let second = TranscriptDoc.fragment(message, style: document)
+        XCTAssertNotEqual(TranscriptDoc.fragmentKey(message, style: block),
+                          TranscriptDoc.fragmentKey(message, style: document))
+        XCTAssertNotEqual(TranscriptDoc.docKey([message], style: block, newMarker: nil),
+                          TranscriptDoc.docKey([message], style: document, newMarker: nil))
+        let body = (second.string as NSString).range(of: "long message").location
+        XCTAssertEqual((first.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle)?.alignment,
+                       .right)
+        XCTAssertEqual((second.attribute(.paragraphStyle, at: body, effectiveRange: nil) as? NSParagraphStyle)?.alignment,
+                       .natural)
+    }
+
+    /// No rootView replacement or unrelated preference change may deliver this
+    /// update: the native leaf must observe the long-message preference itself.
+    @MainActor
+    func testMountedRenderersObserveLongStyleOnlyChangeWithoutReplacingNativeView() throws {
+        let _ = NSApplication.shared
+        let message = CommandemChat.ChatMessage(role: "user", text: String(repeating: "long message ", count: 50))
+        let views: [(String, AnyView)] = [
+            ("AppKit", AnyView(AppKitTranscriptView(messages: [message], fontSizeName: "100",
+                fontDesignName: "System", newMarker: nil, followBottom: false, windowBase: 1))),
+            ("fallback", AnyView(TranscriptDocView(messages: [message], fontSizeName: "100",
+                fontDesignName: "System", newMarker: nil))),
+        ]
+        for (name, view) in views {
+            UserDefaults.standard.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
+            let hosting = NSHostingView(rootView: view.frame(width: 640, height: 440))
+            hosting.frame = NSRect(x: 0, y: 0, width: 640, height: 440)
+            let window = NSWindow(contentRect: hosting.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.setFrameOrigin(NSPoint(x: -10000, y: -10000))
+            window.contentView = hosting
+            window.setIsVisible(true)
+            defer { window.orderOut(nil) }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.4))
+            hosting.layoutSubtreeIfNeeded()
+            let initial = try XCTUnwrap(longMessageTextView(in: hosting), "\(name) must mount the actual transcript")
+            XCTAssertEqual(longMessageAlignment(in: initial), .right, "\(name) Block positive control")
+
+            UserDefaults.standard.set("document", forKey: ChatAppearancePrefs.longUserStyleKey)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            hosting.layoutSubtreeIfNeeded()
+            let changed = try XCTUnwrap(longMessageTextView(in: hosting))
+            XCTAssertTrue(changed === initial, "\(name) must update the existing native view")
+            XCTAssertEqual(longMessageAlignment(in: changed), .natural, "\(name) long-style-only Document edit must repaint")
+
+            UserDefaults.standard.set("block", forKey: ChatAppearancePrefs.longUserStyleKey)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.6))
+            hosting.layoutSubtreeIfNeeded()
+            XCTAssertEqual(longMessageAlignment(in: initial), .right, "\(name) return to Block must repaint")
+            print("chat-style mounted: renderer=\(name) native-view-retained=\(changed === initial) final-alignment=\(String(describing: longMessageAlignment(in: initial)))")
+        }
+    }
+
+    @MainActor
+    private func longMessageTextView(in view: NSView) -> NSTextView? {
+        if let text = view as? NSTextView, text.string.contains("long message") { return text }
+        for child in view.subviews {
+            if let text = longMessageTextView(in: child) { return text }
+        }
+        return nil
+    }
+
+    @MainActor
+    private func longMessageAlignment(in view: NSTextView) -> NSTextAlignment? {
+        let range = (view.string as NSString).range(of: "long message")
+        guard range.location != NSNotFound else { return nil }
+        return (view.textStorage?.attribute(.paragraphStyle, at: range.location,
+                                           effectiveRange: nil) as? NSParagraphStyle)?.alignment
+    }
+}

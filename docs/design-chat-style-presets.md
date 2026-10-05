@@ -51,3 +51,62 @@ afterward isn't fighting a preset that keeps re-asserting itself. Show a
    this is per-pane appearance, not window-level structure).
 5. Verify `commandem.chatList` stays hidden/removed if unused after this
    (don't leave a second half-built renderer nobody reaches).
+
+## Implementation evidence (2026-10-05)
+Inspection corrected the draft's assumed defaults: bubble color is a named
+choice, default radius is 14, long user messages default to `block`, step
+folding is already on, and zoom choices are 80/90/100/.../150. Bubbles therefore
+preserves Blue/System/100/Normal/14/block and the current default toggles;
+Compact uses the supported 90% choice and Fast, with step folding on.
+
+VS Code adds an explicit `None (flat)` color and an honored zero radius.
+The current document renderer keeps its message decoration attributes for
+hover/action targeting, but uses label-colored, leading-aligned, full-width
+text and skips clear fills before gradient blending. Monospaced prose already
+uses the document's font design. This is an appearance bundle, with the
+existing text document and its action links preserved.
+
+Long-message style is read when constructing the document style and included
+in its fragment cache key and decorations. This replaces the prior launch-only
+global, allowing a one-shot style change to take effect immediately. No preset
+selection is persisted or reasserted. Exact comparison of the twelve bundled
+appearance keys detects Custom; background, provider, scroll behavior and the
+hidden `commandem.chatList` flag are outside the bundle.
+
+## Verification and claim boundaries (2026-10-05)
+Original-source controls compiled against the previous document renderer and
+produced eight semantic failures: `None` still painted/aligned as Blue,
+assistant text retained the bubble inset, and long-message cache keys/style
+stayed launch-only. The final focused suite passes all eleven tests, including
+each bundled key's Custom detection and preservation of unrelated preferences.
+
+A review identified a separate delivery seam: rebuilding a Style in a unit
+test does not prove a mounted view observes a preference edit. A native
+NSHostingView/NSWindow control mounted both AppKitTranscriptView and
+TranscriptDocView, then changed only the long-message key. Both initially
+failed to change Block's right alignment to Document's natural alignment,
+while retaining the same NSTextView. Direct leaf `@AppStorage` bindings fix
+that measured cause. The unchanged control now passes Block → Document →
+Block with the same native views; no transcript lifecycle changes were needed.
+
+The actual native painter has a Blue positive control and a flat treatment.
+The first padding-pixel sample was above the bubble and failed its positive
+control; it is retained as an invalid instrument result. A corrected sample
+passes on the final painter. Applying the same corrected coordinate to retained
+original PNGs finds Blue and None identical, while final None is white. This
+is post-hoc instrument calibration, not a rerun of the corrected original
+test. The eight original semantic failures remain independent RED evidence.
+
+The first preset snapshot fixture produced empty transcripts because it used
+the native renderer's zero-message default window budget. Setting its explicit
+budget to the fixture message count corrected the instrument. The subsequent
+`make snapshots` produced 230 images; inspected preset images contain short
+and long user markdown/code, folded tool steps and assistant prose. Bubbles
+retains its fills, VS Code is readable/flat/monospaced in dark and light modes,
+Compact uses smaller text, and the Custom/Settings controls fit.
+
+Settings reads all twelve bound `@AppStorage` values to compute the current
+label. Its assembled Apply → Custom interaction and the integrated installed
+artifact remain a separate required check; the off-screen Settings image is
+not evidence of that interaction. Mission 659 remains `now` until those
+integration checks complete.

@@ -12501,8 +12501,8 @@ unit_kind = "task"
   id = "m-d836e06f"
   design = "docs/design-chat-style-presets.md"
   title = "Chat style presets (incl. VS Code look)"
-  status = "next"
-  note = "Bundle existing appearance keys into Bubbles/VS Code/Compact presets on the current document renderer; no new rendering code path."
+  status = "now"
+  note = "Implemented one-shot Bubbles (actual Blue/System/100/Normal/14/block defaults), VS Code (honored None/zero/mono/document), and Compact (supported90/Fast); exact12-key comparison reports Custom without reassertion. Original document controls compiled and exposed8 semantic failures; final focused11 tests pass. Mounted long-key-only Block->Document edits separately failed in both native leaves; direct AppStorage observers make unchanged Block->Document->Block control pass with same NSTextViews. Actual Blue/None painter control and inspected230 corrected snapshots verify rendered appearance; initial invalid pixel sample and zero-window fixture retained and graded in design doc. No provider/lifecycle/hidden chatList change. Full normal commit gate and land follow; assembled Settings Apply->Custom and integrated installed artifact remain root-owned required checks, so Mission stays now."
   issue = 0
   estimate = "S"
 

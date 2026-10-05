@@ -95,6 +95,10 @@ struct AppKitTranscriptView: NSViewRepresentable {
     /// environment default can.
     var agentName: String = "Assistant"
 
+    // A long-message-only Settings edit must invalidate this native leaf even
+    // when its parent transcript's message/font/color inputs compare equal.
+    @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
+
     private var style: TranscriptDoc.Style {
         .init(bodySize: ChatAppearancePrefs.size(fontSizeName),
               designName: fontDesignName,
@@ -104,7 +108,8 @@ struct AppKitTranscriptView: NSViewRepresentable {
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
               inlineActions: ChatAppearancePrefs.inlineActions,
               agentName: agentName,
-              foldSteps: ChatAppearancePrefs.foldSteps)
+              foldSteps: ChatAppearancePrefs.foldSteps,
+              longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

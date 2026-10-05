@@ -135,6 +135,7 @@ enum TranscriptDoc {
     /// side). Kept in the same order so the Settings picker maps 1:1.
     static func bubbleNSColor(_ name: String) -> NSColor {
         switch name {
+        case "None": return .clear
         case "Green": return .systemGreen
         case "Indigo": return .systemIndigo
         case "Purple": return .systemPurple
@@ -172,6 +173,10 @@ enum TranscriptDoc {
         /// toggle turns it off for always-expanded rows. Rides Style so a
         /// flip re-keys the document.
         var foldSteps: Bool = true
+        /// Read on each style construction, so one-shot presets take effect
+        /// without a relaunch and fragment caches distinguish long-message styles.
+        var longUserStyle: LongUserBubbleStyle = .current
+        var flat: Bool { bubbleName == "None" }
 
         var body: NSFont { TranscriptDoc.nsFont(size: bodySize, designName: designName) }
         var mono: NSFont { NSFont.monospacedSystemFont(ofSize: max(bodySize - 1, 9), weight: .regular) }
@@ -261,7 +266,7 @@ enum TranscriptDoc {
 
     static func fragmentKey(_ m: CommandemChat.ChatMessage, style: Style,
                             grouped: Bool = false) -> String {
-        let base = "\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(grouped)"
+        let base = "\(m.toolImages.hashValue):\(style.agentName):\(m.id):\(m.role):\(m.text.count):\(m.text.hashValue):\(m.toolName):\(m.toolResult?.count ?? -1):\(m.toolError):\(m.sidecarAnswer?.count ?? -1):\(m.queued):\(m.steering):\(m.timestamp.timeIntervalSince1970):\(style.bodySize):\(style.designName):\(style.bubbleName):\(style.showSender):\(style.showStamp):\(style.longUserStyle.rawValue):\(grouped)"
         // Fold the copy-confirmation state into the key ONLY for messages that
         // contain a fence -- so a copy busts just those fragments and leaves
         // every prose fragment's cache entry untouched.
@@ -512,11 +517,11 @@ enum TranscriptDoc {
             // A LONG user message (a pasted diff/plan/commit) as a full
             // saturated bubble is an ugly WALL (owner 2026-09-05) -- the same
             // problem the carried-summary path above already dodges. Over a
-            // threshold it gets a subtle treatment (gLongUserBubbleStyle);
+            // threshold it gets a subtle treatment (style.longUserStyle);
             // `document` also LEFT-aligns it (a shared document, not a bubble).
             let isLongUser = isUser && m.text.count > 500
             let align: NSTextAlignment =
-                (isLongUser && gLongUserBubbleStyle == .document) ? .natural
+                (style.flat || (isLongUser && style.longUserStyle == .document)) ? .natural
                 : (isUser ? .right : .natural)
             // THE HEADER, and when there ISN'T one (owner 2026-08-19: "weird
             // how it says who sent the message repeatedly"). Three rules:
@@ -541,7 +546,7 @@ enum TranscriptDoc {
                     // rows never had, at the cost of one glyph.
                     header.append(NSAttributedString(string: "\u{25CF} ", attributes: [
                         .font: NSFont.systemFont(ofSize: max(style.bodySize - 5, 7)),
-                        .foregroundColor: isUser ? bubbleNSColor(style.bubbleName)
+                        .foregroundColor: isUser ? (style.flat ? .controlAccentColor : bubbleNSColor(style.bubbleName))
                                                  : NSColor.systemGray,
                         .paragraphStyle: headerPara,
                     ]))
@@ -600,8 +605,9 @@ enum TranscriptDoc {
                         bubbleAttr: BubbleDecoration(fill: bubbleNSColor(style.bubbleName),
                                                      isUser: true, messageID: m.id,
                                                      foldable: ChatMessageRow.shouldFold(m.text),
-                                                     long: isLongUser),
-                        .foregroundColor: isLongUser ? NSColor.labelColor : NSColor.white,
+                                                     long: isLongUser,
+                                                     longUserStyle: style.longUserStyle),
+                        .foregroundColor: style.flat || isLongUser ? NSColor.labelColor : NSColor.white,
                     ], range: bodyRange)
                 } else {
                     bodyBuf.addAttribute(bubbleAttr,
@@ -636,7 +642,7 @@ enum TranscriptDoc {
                     // edge. Only such control headers arrive already right-aligned.
                     if ps.alignment == .right { return }
                     ps.alignment = align
-                    if isLongUser && gLongUserBubbleStyle == .document {
+                    if style.flat || (isLongUser && style.longUserStyle == .document) {
                         // Document style: full-width, left-aligned (a shared
                         // document, not a right-column bubble). Only a small
                         // tail indent to clear the scroller.
@@ -1870,14 +1876,13 @@ enum TranscriptDoc {
 /// ugly saturated-blue WALL (owner 2026-09-05). Short user messages always keep
 /// the full gradient pop. Selected via the `commandem.longUserBubbleStyle` pref;
 /// the snapshot harness sets it per render to preview the choices.
-enum LongUserBubbleStyle: String { case pills, block, document }
-nonisolated(unsafe) var gLongUserBubbleStyle: LongUserBubbleStyle = {
-    switch UserDefaults.standard.string(forKey: "commandem.longUserBubbleStyle") {
-    case "pills": return .pills
-    case "document": return .document
-    default: return .block
+enum LongUserBubbleStyle: String {
+    case pills, block, document
+    static var current: Self {
+        UserDefaults.standard.string(forKey: ChatAppearancePrefs.longUserStyleKey)
+            .flatMap(Self.init(rawValue:)) ?? .block
     }
-}()
+}
 
 /// One message's bubble treatment. An NSObject so it can ride as an attribute
 /// value; identity comparison is DESIRED -- two adjacent user messages hold
@@ -1897,13 +1902,15 @@ final class BubbleDecoration: NSObject {
     /// saturated gradient, so a pasted diff/plan doesn't become an ugly blue
     /// wall (owner, 2026-09-05). Short bubbles keep the iMessage pop.
     let long: Bool
+    let longUserStyle: LongUserBubbleStyle
     init(fill: NSColor, isUser: Bool, messageID: UUID? = nil, foldable: Bool = false,
-         long: Bool = false) {
+         long: Bool = false, longUserStyle: LongUserBubbleStyle = .block) {
         self.fill = fill
         self.isUser = isUser
         self.messageID = messageID
         self.foldable = foldable
         self.long = long
+        self.longUserStyle = longUserStyle
     }
 }
 
@@ -2168,6 +2175,9 @@ final class BubbleLayoutManager: NSLayoutManager {
     }
 
     private func drawBubble(_ path: NSBezierPath, deco: BubbleDecoration) {
+        // Clear decorations retain hover/action targeting without painting a fill.
+        // Skip before blending a gradient: blending clear with white creates a fill.
+        guard deco.fill.alphaComponent > 0 else { return }
         // (see the no-tail note below)
         if deco.isUser {
             // A LONG user message (pasted diff/plan): a SUBTLE tint, not a
@@ -2177,7 +2187,7 @@ final class BubbleLayoutManager: NSLayoutManager {
             // would vanish on a faint fill).
             if deco.long {
                 let b = path.bounds
-                switch gLongUserBubbleStyle {
+                switch deco.longUserStyle {
                 case .pills:
                     // Per-line hug (the shared bubble path), subtle tint.
                     deco.fill.withAlphaComponent(0.16).setFill()
@@ -2781,6 +2791,9 @@ final class HoverTextView: TranscriptTextView {
 /// sizeThatFits that made the FilesPane editor immune to the wedge class.
 struct TranscriptDocView: NSViewRepresentable {
     @Environment(\.chatAgentName) private var agentName
+    // Observe the setting here: the enclosing transcript can compare equal
+    // after a long-message-only edit, while this existing document must repaint.
+    @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
     let messages: [CommandemChat.ChatMessage]
     let fontSizeName: String
     let fontDesignName: String
@@ -2815,7 +2828,8 @@ struct TranscriptDocView: NSViewRepresentable {
               showSender: ChatAppearancePrefs.showSender,
               showStamp: ChatAppearancePrefs.showTimestamp,
               bubbleRadius: ChatAppearancePrefs.bubbleRadius,
-              agentName: agentName)
+              agentName: agentName,
+              longUserStyle: LongUserBubbleStyle(rawValue: longUserStyle) ?? .block)
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

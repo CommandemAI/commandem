@@ -235,7 +235,7 @@ enum AgentIdentityPrefs {
 // Settings for users who want them.
 enum ChatAppearancePrefs {
     static let bubbleColors = ["Blue", "Green", "Indigo", "Purple",
-                               "Pink", "Teal", "Orange", "Gray", "Accent"]
+                               "Pink", "Teal", "Orange", "Gray", "Accent", "None"]
     static let fontDesigns = ["System", "Rounded", "Monospaced", "Serif"]
     // Zoom percentages (100% = the base body size). The zoom control + Settings
     // show these as "100%". Legacy "Small"/"Medium"/"Large" and the brief
@@ -247,6 +247,10 @@ enum ChatAppearancePrefs {
     static let designKey = "commandem.chatFontDesign"
     static let sizeKey = "commandem.chatFontSize"
     static let speedKey = "commandem.chatAnimationSpeed"
+    static let longUserStyleKey = "commandem.longUserBubbleStyle"
+    static var flat: Bool {
+        UserDefaults.standard.string(forKey: colorKey) == "None"
+    }
     /// Show the sender name on each turn. Off collapses the header to the
     /// timestamp (or removes it entirely when timestamps are off too).
     static let senderKey = "commandem.chatShowSender"
@@ -296,8 +300,9 @@ enum ChatAppearancePrefs {
     /// boxy -- the "rectangular chat boxes" report). Slider in Settings.
     static let bubbleRadiusKey = "commandem.chatBubbleRadius"
     static var bubbleRadius: CGFloat {
-        let v = UserDefaults.standard.double(forKey: bubbleRadiusKey)
-        return v > 0 ? CGFloat(min(max(v, 2), 24)) : 14
+        guard let v = UserDefaults.standard.object(forKey: bubbleRadiusKey) as? NSNumber,
+              v.doubleValue.isFinite else { return 14 }
+        return CGFloat(min(max(v.doubleValue, 0), 24))
     }
 
     /// The old always-visible action line under each message. OFF by default
@@ -373,6 +378,7 @@ enum ChatAppearancePrefs {
 
     static func color(_ name: String) -> Color {
         switch name {
+        case "None": return .clear
         case "Green": return .green
         case "Indigo": return .indigo
         case "Purple": return .purple

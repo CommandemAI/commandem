@@ -571,21 +571,22 @@ struct ChatMessageRow: View, Equatable {
         let chatFont = Font.system(size: ChatAppearancePrefs.size(fontSizeName),
                                    design: ChatAppearancePrefs.design(fontDesignName))
         let sentColor = ChatAppearancePrefs.color(bubbleColorName)
+        let flat = bubbleColorName == "None"
         // Fold huge content by default (bounds the per-row layout cost that
         // makes big sessions lag). `shown` is the painted text; `text` stays
         // full for copy/select.
         let isLong = Self.shouldFold(text)
         let shown = (isLong && !toolExpanded) ? Self.foldedPreview(text) : text
         return HStack {
-            if isUser { Spacer(minLength: 48) }
-            VStack(alignment: isUser ? .trailing : .leading, spacing: 2) {
+            if isUser && !flat { Spacer(minLength: 48) }
+            VStack(alignment: isUser && !flat ? .trailing : .leading, spacing: 2) {
                 if showSenderHeader {
                     // A tinted dot + name, matching the document renderer. The
                     // 2pt VStack spacing plus this padding give a little more
                     // breathing room to the bubble than the doc's cramped gap.
                     HStack(spacing: 4) {
                         Circle()
-                            .fill(isUser ? ChatAppearancePrefs.color(bubbleColorName) : Color.secondary)
+                            .fill(isUser ? (flat ? Color.accentColor : sentColor) : Color.secondary)
                             .frame(width: 6, height: 6)
                         Text(isUser ? "You" : (isSystem ? "System" : agentName))
                             .font(ChatAppearancePrefs.chromeFont(11, weight: .semibold))
@@ -605,7 +606,7 @@ struct ChatMessageRow: View, Equatable {
                         MarkdownText(text: shown, scale: ChatAppearancePrefs.chromeScale,
                                      menu: { AnyView(self.menuItems) })
                             .font(chatFont)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(flat ? Color.primary : Color.white)
                             .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                                 bottom: Space.sm, trailing: Space.md))
                             .background(sentColor,
@@ -616,7 +617,7 @@ struct ChatMessageRow: View, Equatable {
                             .font(chatFont)
                             .padding(EdgeInsets(top: Space.sm, leading: Space.md,
                                                 bottom: Space.sm, trailing: Space.md))
-                            .background(Color.gray.opacity(0.22),
+                            .background(flat ? Color.clear : Color.gray.opacity(0.22),
                                         in: RoundedRectangle(cornerRadius: ChatAppearancePrefs.bubbleRadius))
                     }
                 }
@@ -641,8 +642,8 @@ struct ChatMessageRow: View, Equatable {
             // (clipped). The assistant side (`bubble; Spacer()`) happened to
             // wrap, so the fix restores symmetry AND caps line length in a
             // very wide single-chat pane.
-            .frame(maxWidth: Self.bubbleMaxWidth,
-                   alignment: isUser ? .trailing : .leading)
+            .frame(maxWidth: flat ? .infinity : Self.bubbleMaxWidth,
+                   alignment: isUser && !flat ? .trailing : .leading)
             // Dim replayed history (context, not the live thread) and
             // queued turns (held by the proxy, not sent yet) so both
             // read as "not the active conversation".
@@ -650,7 +651,7 @@ struct ChatMessageRow: View, Equatable {
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(isUser ? "You" : (isSystem ? "System" : agentName)): \(text)")
             .accessibilityHint(message.historical ? "Earlier message from history" : (message.queued ? "Queued, not yet sent" : ""))
-            if !isUser { Spacer(minLength: 48) }
+            if !isUser && !flat { Spacer(minLength: 48) }
         }
         // The footer (action bar + timestamp) is an OVERLAY, not a VStack
         // sibling (phase 146). As a sibling it participated in the bubble
@@ -1003,6 +1004,7 @@ struct ChatStreamingBubble: View, Equatable {
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.text == rhs.text && lhs.fontDesignName == rhs.fontDesignName
             && lhs.fontSizeName == rhs.fontSizeName && lhs.groupedWithPrevious == rhs.groupedWithPrevious
+            && lhs.flat == rhs.flat
     }
     @Environment(\.chatAgentName) private var agentName
     let text: String
@@ -1012,6 +1014,9 @@ struct ChatStreamingBubble: View, Equatable {
     /// assistant turn -- the doc's grouped-turn rule, so a continuation
     /// doesn't repeat "Claude" mid-conversation.
     var groupedWithPrevious: Bool = false
+    // Capture this preference as a value so the Equatable gate sees a style
+    // change even when the current streaming text and font are unchanged.
+    var flat: Bool = ChatAppearancePrefs.flat
 
     var body: some View {
         let size = ChatAppearancePrefs.size(fontSizeName)
@@ -1040,9 +1045,9 @@ struct ChatStreamingBubble: View, Equatable {
                     .textSelection(.enabled)
             }
             // The settled doc constrains assistant text with a trailing
-            // tailIndent of bubbleInset; mirror it so the wrap width is
-            // IDENTICAL on both sides of the seam (no reflow at settle).
-            Spacer(minLength: TranscriptDoc.bubbleInset)
+            // tailIndent of bubbleInset (12pt for flat text); mirror it so
+            // the wrap width stays the same when the reply settles.
+            Spacer(minLength: flat ? 12 : TranscriptDoc.bubbleInset)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
