@@ -43,11 +43,12 @@ func TestAdapterGuideDocumentContract(t *testing.T) {
 			t.Errorf("broken source link %q: %v", link[1], err)
 		}
 	}
-	// The executable snippets select known hermetic tests. An empty/stale regex
-	// must not masquerade as successful documentation verification.
+	// Catalog examples are exact read-only commands; test snippets select
+	// known hermetic tests. Neither an unreviewed command nor an empty/stale
+	// regex may masquerade as successful documentation verification.
 	commands := regexp.MustCompile("(?s)```sh\\n(.*?)\\n```").FindAllStringSubmatch(doc, -1)
-	if len(commands) != 2 {
-		t.Fatalf("expected two bounded executable commands, got %d", len(commands))
+	if len(commands) != 3 {
+		t.Fatalf("expected one catalog and two hermetic executable blocks, got %d", len(commands))
 	}
 	sources, err := filepath.Glob("*_test.go")
 	if err != nil {
@@ -65,18 +66,59 @@ func TestAdapterGuideDocumentContract(t *testing.T) {
 			}
 		}
 	}
+	kinds := map[string]int{}
 	for _, command := range commands {
-		lines := strings.Split(command[1], "\n")
-		if len(lines) != 2 || lines[0] != "unset GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY" || !strings.HasPrefix(lines[1], "GOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '") {
-			t.Errorf("unreviewed executable command: %q", command[1])
+		kind, err := validateAdapterGuideCommand(command[1], testNames)
+		if err != nil {
+			t.Errorf("documented command: %v", err)
 			continue
 		}
-		start := strings.Index(lines[1], "-run '") + len("-run '")
-		if !strings.HasSuffix(lines[1], "'") {
-			t.Fatal("unterminated documented test selector")
+		kinds[kind]++
+	}
+	if kinds["catalog"] != 1 || kinds["hermetic"] != 2 {
+		t.Errorf("expected one reviewed catalog and two hermetic blocks, got %v", kinds)
+	}
+}
+
+func validateAdapterGuideCommand(command string, names map[string]bool) (string, error) {
+	if command == "commandem sync collaboration\ncommandem sync collaboration --json" {
+		return "catalog", nil
+	}
+	lines := strings.Split(command, "\n")
+	const prefix = "GOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '"
+	if len(lines) != 2 || lines[0] != "unset GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY" || !strings.HasPrefix(lines[1], prefix) || !strings.HasSuffix(lines[1], "'") {
+		return "", fmt.Errorf("unreviewed executable command: %q", command)
+	}
+	if err := validateAdapterGuideSelector(lines[1][len(prefix):len(lines[1])-1], names); err != nil {
+		return "", fmt.Errorf("documented command selection: %w", err)
+	}
+	return "hermetic", nil
+}
+
+func TestAdapterGuideCommandsRefuseUnreviewedExecution(t *testing.T) {
+	names := map[string]bool{"TestGuideOne": true}
+	hermetic := "unset GEMINI_API_KEY OPENAI_API_KEY ANTHROPIC_API_KEY\nGOMAXPROCS=2 go test -p 2 -count=1 ./internal/collabsync -run '^(TestGuideOne)$'"
+	for command, want := range map[string]string{
+		"commandem sync collaboration\ncommandem sync collaboration --json": "catalog",
+		hermetic: "hermetic",
+	} {
+		if kind, err := validateAdapterGuideCommand(command, names); err != nil || kind != want {
+			t.Fatalf("reviewed %s block refused: kind=%s err=%v", want, kind, err)
 		}
-		if err := validateAdapterGuideSelector(lines[1][start:len(lines[1])-1], testNames); err != nil {
-			t.Errorf("documented command selection: %v", err)
+	}
+	for _, command := range []string{
+		"commandem sync collaboration --apply\ncommandem sync collaboration --json",
+		"commandem sync collaboration\ncommandem sync collaboration --json --apply",
+		"commandem sync collaboration\ncommandem sync collaboration --json\ncommandem sync collaboration --apply",
+		"commandem sync collaboration\ncommandem sync collaboration --json && commandem sync collaboration --apply",
+		strings.Replace(hermetic, "-p 2", "-p 8", 1),
+		strings.Replace(hermetic, "^(TestGuideOne)$", "^TestGuide.*$", 1),
+		strings.Replace(hermetic, "TestGuideOne", "TestMissing", 1),
+		strings.TrimSuffix(hermetic, "'"),
+		"",
+	} {
+		if kind, err := validateAdapterGuideCommand(command, names); err == nil || kind != "" {
+			t.Errorf("unreviewed block accepted: kind=%s command=%q", kind, command)
 		}
 	}
 }
