@@ -10990,6 +10990,10 @@ unit_kind = "task"
     title = "Decode and display existing static file modes in the native adapter browser with bounded metadata search/detail, legacy compatibility and explicit unavailable/uncertified evidence."
     done = true
 
+  [[mission.task]]
+    id = "t-db80ffc3"
+    title = "Bind native Local Markdown approval to the exact captured request and actual provider/authority/direction/retention; refuse unsupported external-primary intent and protect canceled or newer drafts."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11065,6 +11069,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Native file-mode inspection landed as bc47d79a: Swift previously dropped the optional CLI file_modes declarations, leaving native users without scope/conformance/limits. The additive contract now preserves valid declarations, degrades malformed optional lists without blanking core capability evidence, and refuses laundering unavailable metadata during encode. The existing adapter browser adds bounded sanitized metadata search and static-only detail, with legacy/fake safety. Final focused gate: 66 tests GREEN; the initial three expected-error assertions failed due to the test helper and were corrected without changing production hashes. Deliberately suppressing mode detail produced 26 RED assertions in the real selector; restoring the original production hash returned GREEN. Two complete offscreen native render runs passed; five new actual captures plus legacy inspected, including a 400-point detail capture with all current mode limits. Independent reviews found no blockers; mandatory full Swift/snapshot commit gate passed. Numeric byte/count boundaries are tested, not streaming input-memory caps or exhaustive cross-language Unicode whitespace equivalence. Source-only: no app/CLI install, restart, provider/study/scoring action, or live/configured vault/Properties/plugin/Sync certification. Whole Mission 615 and broad Tasks 1-8 remain open."
     at = "2026-10-05T20:32:05Z"
+
+  [[mission.comment]]
+    text = "Next bounded slice starts: docs/design-collaboration-exact-markdown-review.md. Convicted source mismatch: generic tracker_only review says external_primary, while existing Go Markdown preview/apply fixes local_primary/BOTH and saves a binding; Swift parser also drops source/account/audience evidence. Correct existing reviewed operation, not another static catalog card or standalone save form. Native partition posted before edits; disjoint children, root integration/snapshots/roadmap/serialized gate. Refuse unsupported intent before save/preview, validate returned captured request and actual operation evidence, preserve canceled/new drafts. No Go/store/provider/research/install/restart changes; broad615 remains open."
+    at = "2026-10-05T20:34:06Z"
 
 [[mission]]
   id = "m-fdfba2a1"
