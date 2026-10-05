@@ -21,7 +21,9 @@ empty mode lists preserve older-CLI rendering. Malformed mode metadata is
 explicitly unavailable without blanking unrelated adapter evidence. Reject
 duplicate or invalid identities, incorrect transport association and invalid
 field/count bounds at this read-only presentation boundary. Do not promote a
-partly invalid list into support evidence.
+partly invalid list into support evidence. Encoding an unavailable list must
+fail rather than silently turn unreadable metadata into an ordinary absent or
+valid catalog declaration.
 
 Add mode identity, label, transport, scope, conformance and limitations to the
 existing selected-adapter document. The heading states that these are static
@@ -66,3 +68,32 @@ vault discovery, background activity, installation, app/session restart,
 publication, research generation or scorer changes are included. Existing
 Obsidian file/app/Properties/plugin/Sync and cloud-replication limits remain
 visible. Installation hooks stay in dry-run mode.
+
+## Verification evidence (2026-10-05)
+
+The final focused native selection passed 66 tests without failures or skips,
+including 12 new contract controls, 10 browser controls and existing catalog,
+loading, recovery, saved-destination and delivery-evidence regressions.
+The first run had three assertion failures in the new test helper: it wrapped
+expected strict decoder errors in `XCTUnwrap`, recording failures before the
+surrounding error assertion could accept them. Separating decode from unwrap
+corrected the helper without changing production code.
+
+A temporary bypass of the new mode-detail branch produced 26 assertion
+failures in the real complete-evidence test. Restoring the exact reviewed
+browser bytes restored the 66-test passing result. This control demonstrates
+that the test rejects disappearing mode evidence, rather than merely accepting
+fixture values. Independent source and final-delta reviews found no blocker.
+
+Actual full-width, Obsidian-search, narrow-panel, unavailable-metadata and
+legacy captures were inspected. Both modes and all eight current limitations
+fit the full-width view; malformed mode metadata leaves core evidence visible.
+At narrow panel width, later limits fall below the first viewport. A separate
+400-point detail-only capture shows every current limit with readable wrapping;
+it is explicitly not evidence for an assembled panel's complete viewport or
+interactive scroll behavior. All five new capture names are required by the
+normal snapshot test. No installed-app uptake is claimed.
+
+The mandatory full native/snapshot commit gate and exact landed source identity
+are recorded on bounded Task `t-80e1df7e` in Mission `m-bf5eb082`; focused
+results do not substitute for that gate or close the broader Mission.

@@ -13,6 +13,8 @@ enum CollaborationCatalogBrowserContent {
     static let maxRows = 80
     static let maxDetailBytes = 24 * 1024
     static let maxCapabilityRows = 80
+    static let maxFileModeRows = 16
+    static let maxFileModeLimitRows = 16
 
     static func inventoryHeight(count: Int) -> CGFloat {
         min(180, max(72, CGFloat(min(maxRows, max(0, count))) * 48 + 16))
@@ -36,6 +38,21 @@ enum CollaborationCatalogBrowserContent {
         return out
     }
 
+    /// Optional mode metadata is untrusted prose. Escape before byte clipping
+    /// so it cannot create document lines or redirect the evidence's reading order.
+    static func fileModeText(_ text: String) -> String {
+        var out = ""
+        for scalar in text.unicodeScalars {
+            switch scalar.properties.generalCategory {
+            case .control, .format, .lineSeparator, .paragraphSeparator:
+                out += String(format: "\\u{%04X}", scalar.value)
+            default:
+                out.unicodeScalars.append(scalar)
+            }
+        }
+        return out
+    }
+
     static func matches(_ adapter: CollaborationAdapterRecord, query: String,
                         resource: Resource, localOnly: Bool) -> Bool {
         guard !adapter.testOnly && adapter.status != .testOnly else { return false }
@@ -52,6 +69,12 @@ enum CollaborationCatalogBrowserContent {
         var fields = [adapter.id, adapter.label, adapter.conformance,
                       adapter.supportsNotes ? "Notes" : "", adapter.supportsComments ? "Comments" : ""]
         fields += adapter.limitations.prefix(80)
+        if !adapter.fileModeCatalogUnavailable {
+            for mode in adapter.fileModes.prefix(maxFileModeRows) {
+                fields += ([mode.id, mode.label, mode.transport, mode.scope, mode.conformance]
+                    + mode.limitations.prefix(maxFileModeLimitRows)).map { clip(fileModeText($0)) }
+            }
+        }
         for (name, capabilities) in adapter.capabilities.resources.sorted(by: { $0.key < $1.key }).prefix(8) {
             fields += [name] + capabilities.remoteKinds.prefix(80)
             fields += capabilities.operations.keys.sorted().prefix(80)
@@ -141,6 +164,34 @@ enum CollaborationCatalogBrowserContent {
         add("\nCurrent limits", heading: true)
         for limitation in adapter.limitations.prefix(80) { add("• \(field(limitation))") }
         if adapter.limitations.count > 80 { add("Additional limits omitted from this bounded view."); clipped = true }
+        // Keep both test-only representations excluded even when callers
+        // bypass the browser's normal product filter to request a detail.
+        if !adapter.testOnly && adapter.status != .testOnly,
+           adapter.fileModeCatalogUnavailable || !adapter.fileModes.isEmpty {
+            add("\nStatic file compatibility declarations", heading: true)
+            add("Configured modes and live providers remain unverified.")
+            add("Catalog metadata does not discover or configure a vault, grant authorization, or certify app, Properties, plugin, or Sync behavior.")
+            if adapter.fileModeCatalogUnavailable {
+                add("File-mode metadata unavailable because the optional catalog metadata was invalid. The adapter's capability evidence remains available.")
+            } else {
+                func modeField(_ text: String, limit: Int = 400) -> String {
+                    field(fileModeText(text), limit: limit)
+                }
+                for mode in adapter.fileModes.prefix(maxFileModeRows) {
+                    add("\n\(modeField(mode.label, limit: 160))", heading: true)
+                    add("Mode identity: \(modeField(mode.id, limit: 120))")
+                    add("Transport: \(modeField(mode.transport, limit: 120))")
+                    add("Scope: \(modeField(mode.scope))")
+                    add("Mode conformance: \(modeField(mode.conformance))")
+                    add("Mode limits", heading: true)
+                    for limitation in mode.limitations.prefix(maxFileModeLimitRows) {
+                        add("• \(modeField(limitation))")
+                    }
+                    if mode.limitations.count > maxFileModeLimitRows { clipped = true }
+                }
+                if adapter.fileModes.count > maxFileModeRows { clipped = true }
+            }
+        }
         for (resource, capability) in adapter.capabilities.resources.sorted(by: { $0.key < $1.key }).prefix(8) {
             add("\n\(field(resource).capitalized) capabilities", heading: true)
             add("Remote kinds: \(capability.remoteKinds.prefix(30).map { field($0, limit: 80) }.joined(separator: ", "))")
@@ -197,7 +248,7 @@ struct CollaborationCatalogBrowser: View {
         let selected = CollaborationCatalogBrowserContent.selection(selectedID, in: visible)
         VStack(alignment: .leading, spacing: 10) {
             Label("Find an adapter", systemImage: "magnifyingglass").font(.headline)
-            TextField("Search providers, capabilities, or limits", text: $query)
+            TextField("Search providers, file modes, capabilities, or limits", text: $query)
                 .textFieldStyle(.roundedBorder)
                 .accessibilityLabel("Search collaboration adapters")
             HStack {

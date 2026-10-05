@@ -486,6 +486,35 @@ enum Snapshot {
                     .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
             }
         }
+        for (name, mode, query, width, height) in [
+            ("00y-file-mode-browser", "declared", "", 740.0, 900.0),
+            ("00y-file-mode-search", "declared", "Obsidian", 620.0, 820.0),
+            ("00y-file-mode-narrow", "declared", "Obsidian", 400.0, 900.0),
+            ("00y-file-mode-unavailable", "unavailable", "", 680.0, 620.0),
+        ] {
+            if let catalog = collaborationSyncFixture(fileModeCatalog: mode) {
+                shot(name, into: dir, size: CGSize(width: width, height: height)) {
+                    ScrollView {
+                        CollaborationCatalogBrowser(adapters: catalog.productAdapters, query: query)
+                            .padding(16)
+                    }
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                }
+            }
+        }
+        if let catalog = collaborationSyncFixture(fileModeCatalog: "declared"),
+           let adapter = catalog.productAdapters.first {
+            // Inspect lower mode limits at narrow width without attributing
+            // this detail-only capture to a complete assembled panel.
+            shot("00y-file-mode-detail-narrow", into: dir, size: CGSize(width: 400, height: 900)) {
+                ScrollView {
+                    DecoratedDocInlineView(text: CollaborationCatalogBrowserContent.detail(adapter),
+                                           onLink: { _ in true })
+                        .padding(16)
+                }
+                .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
+        }
         for (name, connected, loading, error) in [
             ("00t-adapter-catalog-retry", true, false, "The local catalog could not be read. No delivery was attempted." as String?),
             ("00u-adapter-catalog-disconnected", false, false, nil),
@@ -3595,7 +3624,8 @@ enum Snapshot {
     }
 
     private static func collaborationSyncFixture(withRecovery: Bool = false,
-                                                 evidenceMode: String = "complete") -> CollaborationSyncSnapshot? {
+                                                 evidenceMode: String = "complete",
+                                                 fileModeCatalog: String? = nil) -> CollaborationSyncSnapshot? {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -3603,6 +3633,37 @@ enum Snapshot {
             .deletingLastPathComponent()
         let fixture = root.appendingPathComponent("testdata/collaboration-sync-surface-v1.json")
         guard var data = try? Data(contentsOf: fixture) else { return nil }
+        if let fileModeCatalog {
+            guard var envelope = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  var snapshot = envelope["collaboration_sync"] as? [String: Any],
+                  var adapters = snapshot["adapters"] as? [[String: Any]],
+                  let index = adapters.firstIndex(where: { $0["id"] as? String == "local_markdown" })
+            else { return nil }
+            if fileModeCatalog == "unavailable" {
+                adapters[index]["file_modes"] = "invalid optional metadata"
+            } else {
+                adapters[index]["file_modes"] = [
+                    ["id": "directory", "label": "Markdown directory", "transport": "local_markdown",
+                     "scope": "selected directory: notes/ and comments/ only",
+                     "conformance": "Local Markdown file and shared-runtime controls; no editor or live provider certification",
+                     "limitations": ["current Markdown and tombstones; no immutable remote revision history",
+                                     "filesystem-owner permissions only",
+                                     "attachment references are preserved; attachment files are not transferred"]],
+                    ["id": "obsidian_vault", "label": "Obsidian vault files", "transport": "local_markdown",
+                     "scope": "existing vault's Commandem/notes and Commandem/comments only; unrelated notes and vault settings are not imported or changed",
+                     "conformance": "deterministic file and shared-runtime controls; queued pull observations are synthetic, not an Obsidian application round trip",
+                     "limitations": ["file compatibility only; no Obsidian plugin API or Obsidian Sync integration",
+                                     "vault cloud/file replication is outside Commandem and must be reviewed separately",
+                                     "attachment references are preserved; attachment files and wiki-link rewriting are not provided",
+                                     "Commandem frontmatter must stay intact; Obsidian Properties rewrites are not certified",
+                                     "current Markdown and stable identities; immutable remote history and collaborator ACLs are unavailable"]],
+                ]
+            }
+            snapshot["adapters"] = adapters
+            envelope["collaboration_sync"] = snapshot
+            guard let encoded = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
+            data = encoded
+        }
         if withRecovery {
             guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   var snapshot = root["collaboration_sync"] as? [String: Any] else { return nil }
