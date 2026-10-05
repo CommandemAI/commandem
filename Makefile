@@ -247,9 +247,27 @@ snapshots:
 # (NavigationSplitView assertion-fails off-screen). This is the surface where
 # every unverified UI bug has lived. It briefly opens a window then self-quits.
 # See LiveSnapshot.swift + "tested visually" in CLAUDE.md.
+#
+# The debug binary is codesigned here (mirroring build.sh's rationale in
+# signing-identity.sh): `swift build` alone leaves it ad-hoc, and TCC's
+# Screen Recording grant (needed for COMMANDEM_LIVE_COMPOSITE=1's full
+# composited capture) is keyed to the code identity -- an ad-hoc identifier
+# embeds a changing content hash, so a grant made against one debug build
+# stops matching the very next rebuild. Signing with the same persistent
+# "Commandem Local Development" (or Apple Development) identity build.sh
+# uses gives the debug binary a STABLE designated requirement, so granting
+# Screen Recording to it once keeps working across rebuilds. Falls back to
+# ad-hoc (today's behavior) when no persistent identity exists yet; the
+# cacheDisplay fallback in LiveSnapshot.swift needs no permission regardless.
 LIVEDIR ?= menubar/.live-snapshots
 live-snapshots:
 	cd menubar && GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=all ./swiftpm.sh build -c debug
+	cd menubar && source ./signing-identity.sh && \
+	IDENTITY="$$(commandem_codesign_identity || echo -)" && \
+	if [ "$$IDENTITY" = "-" ]; then \
+	  echo "commandem: no persistent signing identity (run ./menubar/setup-signing.sh once); signing the debug binary ad-hoc, so a Screen Recording grant will not survive the next rebuild."; \
+	fi && \
+	codesign --force --timestamp=none --sign "$$IDENTITY" --identifier com.scarcrux.commandem.menubar.debug .build/debug/CommandemMenuBar
 	mkdir -p $(LIVEDIR)
 	rm -f $(LIVEDIR)/*.png
 	@COMMANDEM_LIVE_SNAPSHOT=$(abspath $(LIVEDIR)) menubar/.build/debug/CommandemMenuBar >/dev/null 2>&1 & \
