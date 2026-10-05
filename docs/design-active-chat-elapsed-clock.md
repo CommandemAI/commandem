@@ -76,8 +76,6 @@ in addition to the inspected pixel progression.
    replacing study executables, or implying a running app has already updated.
    Record source verification separately if runtime deployment remains held.
 
-## Confidence and scope
-
 ## Installed artifact acceptance, October 4
 
 Commandem 1.1.0 build 3084 was installed from clean source `53db6681` after the
@@ -92,6 +90,10 @@ This is an intentional app-only update, not a claim that the CLI reports the new
 Swift source version. The combined `make verify-install` version-parity gate was
 not claimed; its artifact checks were executed separately while preserving the
 research CLI. The owner must relaunch to load the installed clock code.
+
+The subsequent integrated app-only build 3086 from `3ee23665` also includes
+Mission 615's verified catalog recovery. Its artifact/signature checks passed
+with the same unchanged CLI. Original installation evidence above is retained.
 
 ## Remaining confidence boundary
 

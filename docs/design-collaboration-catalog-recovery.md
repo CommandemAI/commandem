@@ -64,6 +64,23 @@ fixtures were rendered and inspected: actionable Retry, disabled disconnected
 Retry with explanation, and read-only loading. Full native commit and installed
 artifact acceptance remain separate.
 
+## Integrated acceptance, October 4
+
+The mandatory full Swift test/snapshot commit gate and secret, roadmap and
+workbench guards passed. Independent review approved the corrected model, and
+the coherent slice landed as `3ee23665`. The three rendered recovery states are
+legible; this is not live provider, private-repository or account certification.
+
+Commandem 1.1.0 build 3086 was then installed from that clean source. Installed
+executable and plist match the package. Persistent deep/strict signing and the
+previous designated requirement match; six app/CLI/helper Mach-O components
+support arm64. The existing app process stayed alive and no relaunch was invoked.
+The research CLI retained SHA256
+`8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c`.
+This intentionally verifies an app-only update, not combined CLI/tree version
+parity. The owner must relaunch to use the installed UI. Broad Mission 615 setup,
+provider coverage and live/device acceptance remain pending.
+
 - Injected failure then Retry then valid response recovers the existing model.
 - Overlapping loads issue one read; loading remains true until it completes.
 - A disconnected CLI produces an explanation and no runner call.

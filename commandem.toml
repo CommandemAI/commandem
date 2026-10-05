@@ -10872,6 +10872,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-710cdd5b"
     title = "Recover failed adapter catalog reads with explicit Retry, disconnected-CLI explanation and single-flight loading controls"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -10896,6 +10897,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded catalog-recovery implementation ready for full gate: unavailable Retry, disconnected explanation and exact read command preserved. Behavioral RED proved duplicate reads/premature loading and absent CLI explanation. Review caught OUR draft single-flight regression dropping successful-recovery reload; new held-read control failed, then coalesced reread fixes it. Separate RED removed only stale-publication guard and caught briefly published old evidence despite final correctness. Final35tests no skips, only fresh publication/loading false-true-false;218fixture PNGs/65expectednames validated and3newstates inspected. Full commit gate, land and install remain pending. No provider/study changes."
     at = "2026-10-05T00:44:11Z"
+
+  [[mission.comment]]
+    text = "Bounded Task11 complete, not broadTask1: mandatory full native/snapshot commit gate passed; source3ee23665 landed throughcatalog workbench. Final35focusedtests, three retained behavioral RED controls, inspected Retry/disconnected/loading fixtures and independent approval verify single-flight reads plus serialized confirmed-recovery invalidation without stale publication. Installedapp1.1.0 build3086 fromclean3ee23665: packaged bytes/plist match, persistent deep/strict signature/prior requirement and6arm64 components pass. App process preserved, no relaunch. ResearchCLI SHA2568aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c unchanged; intentional app-only deployment, not CLI/tree version parity. Provider/live/device gates remain open."
+    at = "2026-10-05T00:55:44Z"
 
 [[mission]]
   id = "m-fdfba2a1"
