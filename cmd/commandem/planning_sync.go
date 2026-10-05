@@ -31,6 +31,7 @@ type planningSyncResponse struct {
 	CampaignBinding *planningsync.SaveBindingRequest  `json:"campaign_binding,omitempty"`
 	MissionSource   *roadmapsource.MissionProjection  `json:"mission_source,omitempty"`
 	CampaignSource  *roadmapsource.CampaignProjection `json:"campaign_source,omitempty"`
+	TaskSource      *taskPlanningSource               `json:"task_source,omitempty"`
 }
 
 func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
@@ -38,6 +39,7 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 	previewPath, _ := cmd.Flags().GetString("preview")
 	missionPath, _ := cmd.Flags().GetString("preview-mission")
 	campaignPreviewPath, _ := cmd.Flags().GetString("preview-campaign")
+	taskPath, _ := cmd.Flags().GetString("preview-task")
 	applyPath, _ := cmd.Flags().GetString("prepare-apply")
 	pullPath, _ := cmd.Flags().GetString("prepare-pull")
 	saveBindingPath, _ := cmd.Flags().GetString("save-binding")
@@ -60,9 +62,13 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --preview-campaign requires a request file or - for stdin")
 		return 2
 	}
+	if cmd.Flags().Changed("preview-task") && strings.TrimSpace(taskPath) == "" {
+		fmt.Fprintln(os.Stderr, "commandem: --preview-task requires a request file or - for stdin")
+		return 2
+	}
 
 	modes := 0
-	for _, value := range []string{previewPath, missionPath, campaignPreviewPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
+	for _, value := range []string{previewPath, missionPath, campaignPreviewPath, taskPath, applyPath, pullPath, saveBindingPath, saveReviewPath, enqueueReviewPath, migrateGitHub, discoverGitHub, campaignPath} {
 		if strings.TrimSpace(value) != "" {
 			modes++
 		}
@@ -100,6 +106,20 @@ func cmdPlanningSync(cmd *cobra.Command, _ []string) int {
 
 	response := planningSyncResponse{SchemaVersion: planningsync.SurfaceSchemaVersion}
 	switch {
+	case taskPath != "":
+		var request taskPlanningPreviewRequest
+		if err := decodePlanningSyncInput(taskPath, &request); err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Task planning preview:", err)
+			return 1
+		}
+		projection, preview, err := previewRegisteredTask(request)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: Task planning preview:", err)
+			return 1
+		}
+		response.Action = planningsync.SurfacePreview
+		response.TaskSource = &projection
+		response.Preview = &preview
 	case campaignPreviewPath != "":
 		var request campaignPlanningPreviewRequest
 		if err := decodePlanningSyncInput(campaignPreviewPath, &request); err != nil {
@@ -330,6 +350,15 @@ func printPlanningSyncResponse(response planningSyncResponse) {
 			fmt.Print(" (blocked)")
 		}
 		fmt.Println()
+		if response.TaskSource != nil {
+			source := response.TaskSource
+			fmt.Printf("Source %s@%s: authored Task in parent %s@%s (not applied).\n", source.Source.Ref.Project, source.Source.Ref.ID, source.Parent.Project, source.Parent.ID)
+			fmt.Printf("Parent revision %s is a local read guard, not common Task digest coverage or an apply-time reread.\n", source.ParentRevision)
+			for _, omission := range source.ParentOmissions {
+				fmt.Printf("  Parent omitted %s (%d): %s\n", omission.Kind, omission.Count, omission.Reason)
+			}
+			fmt.Println("Read-only projection with caller-supplied target/capability evidence, not saved or live permission. No roadmap change, binding save, queued operation or provider call.")
+		}
 		if response.MissionSource != nil {
 			fmt.Printf("Source %s@%s: %d identified Task sources (not applied).\n", response.MissionSource.Source.Ref.Project, response.MissionSource.Source.Ref.ID, len(response.MissionSource.Tasks))
 			for _, omission := range response.MissionSource.Omissions {

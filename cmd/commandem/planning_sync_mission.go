@@ -28,42 +28,11 @@ func previewRegisteredMission(request missionPlanningPreviewRequest) (roadmapsou
 	if err := planningsync.ValidateSurfaceSchema(request.SchemaVersion); err != nil {
 		return source, preview, err
 	}
-	if request.LocalProject == "" || request.LocalProject != strings.TrimSpace(request.LocalProject) || request.MissionID == "" {
-		return source, preview, fmt.Errorf("exact registered project and durable Mission id are required")
-	}
-	projects, err := registry.Load()
+	manifest, mission, err := readRegisteredPlanningMission(request.LocalProject, request.MissionID)
 	if err != nil {
-		return source, preview, fmt.Errorf("resolve registered project: %w", err)
+		return source, preview, err
 	}
-	var selected *registry.ProjectConfig
-	for i := range projects {
-		if projects[i].Name == request.LocalProject {
-			if selected != nil {
-				return source, preview, fmt.Errorf("registered project identity is ambiguous")
-			}
-			selected = &projects[i]
-		}
-	}
-	if selected == nil {
-		return source, preview, fmt.Errorf("Mission preview requires one exact registered project identity; fuzzy matches are refused")
-	}
-	manifest, err := registry.LoadManifest(selected.WorkingDir)
-	if err != nil {
-		return source, preview, fmt.Errorf("read authored roadmap: %w", err)
-	}
-	var mission *registry.Mission
-	for i := range manifest.Missions {
-		if manifest.Missions[i].Id == request.MissionID {
-			if mission != nil {
-				return source, preview, fmt.Errorf("Mission id is ambiguous in the authored roadmap")
-			}
-			mission = &manifest.Missions[i]
-		}
-	}
-	if mission == nil {
-		return source, preview, fmt.Errorf("durable Mission id is absent from the authored roadmap; positions and titles are not identities")
-	}
-	source, err = roadmapsource.ProjectMission(selected.Name, *mission, manifest.Campaigns)
+	source, err = roadmapsource.ProjectMission(request.LocalProject, mission, manifest.Campaigns)
 	if err != nil {
 		return source, preview, err
 	}
@@ -72,4 +41,46 @@ func previewRegisteredMission(request missionPlanningPreviewRequest) (roadmapsou
 	}
 	preview, err = planningsync.PreviewProjection(source.Source, request.Binding, request.Capabilities, request.Operation)
 	return source, preview, err
+}
+
+// Resolve the exact authored parent once, without fuzzy lookup, migration or
+// operations-store access. Task and Mission previews share this read boundary.
+func readRegisteredPlanningMission(localProject, missionID string) (registry.ProjectConfig, registry.Mission, error) {
+	var manifest registry.ProjectConfig
+	if localProject == "" || localProject != strings.TrimSpace(localProject) || missionID == "" {
+		return manifest, registry.Mission{}, fmt.Errorf("exact registered project and durable Mission id are required")
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		return manifest, registry.Mission{}, fmt.Errorf("resolve registered project: %w", err)
+	}
+	var selected *registry.ProjectConfig
+	for i := range projects {
+		if projects[i].Name == localProject {
+			if selected != nil {
+				return manifest, registry.Mission{}, fmt.Errorf("registered project identity is ambiguous")
+			}
+			selected = &projects[i]
+		}
+	}
+	if selected == nil {
+		return manifest, registry.Mission{}, fmt.Errorf("Mission preview requires one exact registered project identity; fuzzy matches are refused")
+	}
+	manifest, err = registry.LoadManifest(selected.WorkingDir)
+	if err != nil {
+		return manifest, registry.Mission{}, fmt.Errorf("read authored roadmap: %w", err)
+	}
+	var mission *registry.Mission
+	for i := range manifest.Missions {
+		if manifest.Missions[i].Id == missionID {
+			if mission != nil {
+				return manifest, registry.Mission{}, fmt.Errorf("Mission id is ambiguous in the authored roadmap")
+			}
+			mission = &manifest.Missions[i]
+		}
+	}
+	if mission == nil {
+		return manifest, registry.Mission{}, fmt.Errorf("durable Mission id is absent from the authored roadmap; positions and titles are not identities")
+	}
+	return manifest, *mission, nil
 }
