@@ -315,6 +315,81 @@ project/session identity are not persisted in bindings, exports or gesture
 diagnostics. Diagnostics use fixed reason enums, not interpolated context
 strings. Configuration export includes bindings/settings only.
 
+### Bounded read-only binding document codec
+
+The next Task 3 foundation slice reads and inspects an immutable document;
+it does not install a configuration. The existing `GestureBinding` Codable
+shape is not the persisted schema: synthesized struct decoding drops future
+fields, and synthesized enum decoding refuses future cases. A reader that
+keeps only the recognized prefix could lose a future guard or an inactive
+override. Preserve the entire original document for exact re-export instead.
+
+Version 1 has required `schema_version: 1`, `defaults`, and `overrides` fields.
+Both layers are arrays. Each entry requires `input`, `action`, and Boolean
+`disabled`; omission from overrides means inherit, while `disabled: true`
+is an explicit suppression marker. Input requires `platform`, `surface`, and
+`pattern`. Pattern requires `family` and `value`: `directionalStroke` uses an
+array of canonical direction strings, `extraButton` a button string,
+`customTap` a tap string, and `discreteSwipe` a direction string. Action
+requires `family` and a nonempty stable `id`. Vocabulary comes from the
+existing shared types; an ID remains unresolved metadata, not an allowlist
+decision. Its defined fields contain no capture-enabled setting, invocation
+context, coordinates, paths, or project/session identity. Opaque imported
+bytes are retained as supplied; exact re-export is not content sanitization,
+and the codec never adds transient context to them.
+
+The codec returns inspection entries, never active binding arrays or a
+resolver. An unfamiliar enum token within a known family's expected
+scalar/array shape, or an unfamiliar field, makes that entry inert. An unknown
+pattern family requires a present `value` but keeps its bounded JSON shape
+opaque; this version cannot validate a future family's value vocabulary.
+Recognizable input keys in
+inert entries still reserve their layer's ownership; duplicate recognized
+keys within either layer are refused, while one key across both layers is
+allowed. No runtime projection is provided, so unknown overrides cannot be
+silently filtered into a default-resurrecting resolver. Known cross-platform
+bindings remain inspectable metadata without inferring local support.
+
+Malformed known fields refuse the whole document even when an unknown
+sibling field is present: missing fields, wrong types, invalid stroke bounds
+or adjacent repeats, and invalid action IDs are not future compatibility.
+An unknown root field makes the whole version-1 document inert and withholds
+its entries, after validating its required known payload. A positive future
+schema version is inspected only as a versioned inert document; version-1
+payload requirements are not imposed. Neither result is downgraded or
+rewritten. The decoder's ordinary JSON object-member semantics apply; this
+slice does not add a lexical duplicate-member audit.
+
+Explicit format budgets are at most 1 MiB of source bytes, 256 total entries
+across both version-1 layers, 256 UTF-8 bytes per nonempty action ID (no control
+characters or whitespace-only IDs), and 32 key/index path components in the
+JSON structural preflight. These are conservative format hypotheses, not
+ergonomic defaults or performance evidence. The preflight traverses unknown
+values without converting scalar numbers; exact original bytes preserve
+large numeric lexemes, whitespace, key order and Unicode escape spelling.
+Errors use fixed enums without imported content. Decoder failure leaves the
+caller-owned bytes available for recovery; this codec has no filesystem API.
+
+Local Foundation witnesses confirmed both original decoding mechanisms:
+an extra guard field disappears from the synthesized binding value, and a
+future action-family token is refused. Prototype review also reproduced a
+post-decode alias defect: changing an external `Data(bytesNoCopy:)` buffer
+changed the supposedly immutable re-export. The actual codec regression
+failed one snapshot assertion before the correction; the document now owns
+a copied byte buffer, and all 70 standalone Foundation controls pass. This
+does not promise safety for concurrent external-memory mutation during
+parsing. Native package and normal commit gates still precede acceptance.
+
+Acceptance requires all four families and both layers, disabled and inherited
+metadata, same-layer known/inert conflicts, unknown fields and discriminators,
+future schemas, malformed-known-plus-unknown controls, cross-platform exact
+re-export, immutable input-data snapshots, and passing/failing byte, entry,
+ID and nesting boundaries. Public mobile tests must consume the same module.
+These controls prove inspection and byte fidelity only. Atomic persistence,
+recovery UI, mutable editing/export, activation, capability checks, revision
+allocation, native capture/dispatch and device input remain later slices;
+original Task 3 remains open.
+
 ## Implementation slices and acceptance
 
 The roadmap has one completed design task and eight pending implementation
