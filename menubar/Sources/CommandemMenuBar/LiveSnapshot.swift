@@ -340,6 +340,10 @@ enum LiveSnapshot {
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async { try? await Task.sleep(nanoseconds: UInt64(s * 1_000_000_000)) }
+            if PreviewReturnVerification.enabled {
+                await PreviewReturnVerification.run(model: model)
+                return
+            }
             if savedViewsOnly {
                 await settle(2)
                 model.pendingWindowCommand = "savedViewsFixture"

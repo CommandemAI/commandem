@@ -397,6 +397,11 @@ struct FilePaneView: View {
             .buttonStyle(.borderless).help("Reveal in Finder").accessibilityLabel("Reveal in Finder")
             Button(action: onClose) { Image(systemName: "xmark.circle.fill") }
                 .buttonStyle(.borderless).help("Close file pane").accessibilityLabel("Close file pane")
+                .background {
+                    if PreviewReturnVerification.enabled {
+                        PreviewReturnCloseButtonProbe().allowsHitTesting(false)
+                    }
+                }
         }
         .padding(.horizontal, Space.sm).padding(.vertical, 5).themedSurface(.surface, fallback: .bar)
     }

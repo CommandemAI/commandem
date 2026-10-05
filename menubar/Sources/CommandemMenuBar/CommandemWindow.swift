@@ -373,6 +373,7 @@ struct CommandemWindowView: View {
     // image preview (PaneContent). Phase 2 generalized this from a bare project
     // name so panes can host review artifacts, not just project tabs.
     @State private var secondaryContent: PaneContent?
+    @State private var secondaryPreview = SecondaryPanePreview()
     // Does the second pane FOLLOW the sidebar selection, or is it PINNED to a
     // specific project? A COMPANION (the roadmap/diff split of the project you
     // are viewing) follows -- switch projects and it re-points, carrying its
@@ -735,7 +736,7 @@ struct CommandemWindowView: View {
         panel.canChooseDirectories = false
         panel.allowedContentTypes = [.image]
         if panel.runModal() == .OK, let url = panel.url {
-            secondaryContent = .image(url)
+            openSecondaryPreview(.image(url))
         }
     }
 
@@ -1084,6 +1085,7 @@ struct CommandemWindowView: View {
     // Shared by toggleSecondPane and the title-bar split button so the two
     // entry points cannot drift.
     private func pinSecondPane(_ sel: String) {
+        secondaryPreview.discard()
         let dir = model.projects.first { $0.name == sel }?.workingDir ?? ""
         let has = !dir.isEmpty && commandemManifestExists(inDir: dir)
         chatRegistry.viewState(for: sel, secondary: true).tab = Self.pinDefaultTab(hasManifest: has)
@@ -1100,13 +1102,36 @@ struct CommandemWindowView: View {
     // newly-free slot in the same render, so Close appeared to replace one
     // pane with another.
     private func hideSecondPane() {
+        secondaryPreview.discard()
         secondaryContent = nil
+        lastSecondaryRaw = ""
         roadmapCompanionHidden = true
         companionExpectedRaw = ""
         launchReserveSecondPane = false
     }
 
-    // One show/hide contract for the title bar, Cmd-\\, and Cmd-W: any visible
+    /// A preview borrows this slot; replacement files/images keep its first
+    /// origin. Restoring never pins a project or resets its independent tab.
+    private func openSecondaryPreview(_ content: PaneContent) {
+        let layout = SecondaryPanePreview.Layout(
+            content: secondaryContent, followsSelection: secondPaneFollowsSelection,
+            companionHidden: roadmapCompanionHidden, durableContent: lastSecondaryRaw)
+        secondaryContent = secondaryPreview.open(content, from: layout)
+    }
+
+    private func closeSecondaryPreview() {
+        guard let layout = secondaryPreview.close() else {
+            hideSecondPane() // a Saved View may deliberately contain a file
+            return
+        }
+        secondaryContent = layout.content
+        secondPaneFollowsSelection = layout.followsSelection
+        roadmapCompanionHidden = layout.companionHidden
+        lastSecondaryRaw = layout.durableContent
+        if launchSettled { companionExpectedRaw = roadmapCompanionProject ?? "" }
+    }
+
+    // One show/hide contract for the title bar and Cmd-\\: any visible
     // second pane closes completely; an empty slot opens the current project's
     // normal detail pane, including its independent toolbar and tab memory.
     private func toggleSecondPane() {
@@ -1121,6 +1146,68 @@ struct CommandemWindowView: View {
     // anything -- an explicit pinned pane OR the auto roadmap companion.
     private var secondPaneShowing: Bool {
         secondaryContent != nil || roadmapCompanionProject != nil
+    }
+
+    /// Isolated assembled-window verification; never reads the real registry
+    /// or starts a provider. The driver's close action presses the real button.
+    private func previewFixtureCommand(_ command: String) {
+        guard PreviewReturnVerification.enabled, let dir = LiveSnapshot.dir else { return }
+        switch command {
+        case "record":
+            let primary = chatRegistry.viewState(for: selection ?? "Preview A")
+            let secondaryProject = secondPaneFollowsSelection ? selection ?? "Preview A" : "Preview B"
+            let state = chatRegistry.viewState(for: secondaryProject, secondary: true)
+            let identity = chatRegistry.existingChat(for: secondaryProject, secondary: true)
+                .map { String(describing: ObjectIdentifier($0)) } ?? ""
+            let receipt: [String: Any] = [
+                "selection": selection ?? "", "secondary": secondaryContent?.encoded ?? "",
+                "visible": secondPaneShowing, "follows": secondPaneFollowsSelection,
+                "companion_hidden": roadmapCompanionHidden, "durable_secondary": lastSecondaryRaw,
+                "primary_tab": primary.tab.rawValue, "secondary_tab": state.tab.rawValue,
+                "secondary_agent": state.chatAgent, "secondary_model": state.chatModel,
+                "secondary_chat_identity": identity,
+            ]
+            do {
+                let data = try JSONSerialization.data(withJSONObject: receipt, options: [.sortedKeys])
+                try data.write(to: URL(fileURLWithPath: dir).appendingPathComponent("preview-state.json"),
+                               options: .atomic)
+            } catch { NSLog("Preview fixture receipt failed: %@", error.localizedDescription) }
+        case "selectB": selection = "Preview B"
+        case "hide": hideSecondPane()
+        case "explicit", "following", "companion", "hidden":
+            secondaryPreview.discard()
+            didRestoreSession = true
+            didDefaultPanes = true
+            homeActive = false
+            simpleLayoutPref = false
+            launchSettled = true
+            launchReserveSecondPane = false
+            paneSplitVertical = false
+            paneSplit = 0.5
+            selection = "Preview A"
+            lastProject = "Preview A"
+            refreshCompanionToml("Preview A")
+            let primary = chatRegistry.viewState(for: "Preview A")
+            primary.tab = .chat
+            primary.chatAgent = "codex"
+            primary.chatModel = "gpt-6.1-sol"
+            for project in ["Preview A", "Preview B"] {
+                let state = chatRegistry.viewState(for: project, secondary: true)
+                state.tab = project == "Preview A" ? .diff : .chat
+                state.chatAgent = project == "Preview A" ? "codex" : "claude"
+                state.chatModel = project == "Preview A" ? "gpt-6.1-sol" : "opus"
+                _ = chatRegistry.chat(for: project, secondary: true)
+            }
+            secondPaneFollowsSelection = command != "explicit"
+            roadmapCompanionHidden = command == "hidden"
+            switch command {
+            case "explicit": secondaryContent = .project("Preview B")
+            case "following": secondaryContent = .project("Preview A")
+            default: secondaryContent = nil
+            }
+            updateDisplayedChats()
+        default: break
+        }
     }
 
     // windowTopBar is the full-width bar across the top of the window (the
@@ -1974,15 +2061,15 @@ struct CommandemWindowView: View {
             }
         case .image(let url):
             ImagePaneView(url: url, commandemPath: model.commandemPath) {
-                hideSecondPane()
+                closeSecondaryPreview()
             }
         case .file(let proj, let path):
             if let fp = model.projects.first(where: { $0.name == proj }) {
                 FilePaneView(project: proj, workingDir: fp.workingDir,
                              relativePath: path,
-                             onOpenBuffer: { b in secondaryContent = .file(b.project, b.path) },
+                             onOpenBuffer: { b in openSecondaryPreview(.file(b.project, b.path)) },
                              commandemPath: model.commandemPath) {
-                    hideSecondPane()
+                    closeSecondaryPreview()
                 }
                 .id("\(proj)/\(path)")
             }
@@ -2461,7 +2548,7 @@ struct CommandemWindowView: View {
             if let project = selectedSidebarProject {
                 SidebarFileBrowser(
                     project: project.name, workingDir: project.workingDir,
-                    onOpenFile: { rel in secondaryContent = .file(project.name, rel) },
+                    onOpenFile: { rel in openSecondaryPreview(.file(project.name, rel)) },
                     onBack: { openSidebarActivity(.projects) })
             } else {
                 sidebarNeedsProject("Files")
@@ -2644,7 +2731,7 @@ struct CommandemWindowView: View {
                    let p = model.projects.first(where: { $0.name == sel }) {
                     QuickOpenSheet(project: p.name,
                                    workingDir: (p.workingDir as NSString).expandingTildeInPath) { rel in
-                        secondaryContent = .file(p.name, rel)
+                        openSecondaryPreview(.file(p.name, rel))
                     }
                 }
             }
@@ -3089,6 +3176,7 @@ struct CommandemWindowView: View {
             // to a DIFFERENT project is left alone (cross-project comparison is
             // the reason pinning exists). Must run BEFORE lastProject is
             // overwritten below: lastProject is the previous selection here.
+            if let sel { secondaryPreview.followSelection(sel, previous: lastProject) }
             let pinnedProj: String? = {
                 if case .project(let p)? = secondaryContent { return p }
                 return nil
@@ -3137,12 +3225,12 @@ struct CommandemWindowView: View {
         // request so an identical re-tap fires again.
         .onChange(of: model.openFileRequest) { req in
             guard let req else { return }
-            secondaryContent = .file(req.project, req.relativePath)
+            openSecondaryPreview(.file(req.project, req.relativePath))
             model.openFileRequest = nil
         }
         .onChange(of: model.openImageRequest) { url in
             guard let url else { return }
-            secondaryContent = .image(url)
+            openSecondaryPreview(.image(url))
             model.openImageRequest = nil
         }
         // Persist the 2nd-pane composition so it restores next launch -- but
@@ -3150,16 +3238,21 @@ struct CommandemWindowView: View {
         // it persisted, one tap on a chat file chip silently became the
         // permanent companion, evicting the roadmap companion on every later
         // launch ("roadmap no longer opens; files shows instead" -- user
-        // regression 2026-07-25). Images are transient the same way. Only an
-        // explicit close (nil) clears.
+        // regression 2026-07-25). Images are transient the same way. Only a
+        // whole-pane close clears; a preview return restores its durable origin.
         .onChange(of: secondaryContent) { content in
             updateDisplayedChats()
+            if let restored = secondaryPreview.observe(content) {
+                secondPaneFollowsSelection = restored.followsSelection
+                roadmapCompanionHidden = restored.companionHidden
+                lastSecondaryRaw = restored.durableContent
+                return
+            }
             if let content {
-                // Any explicit open means the second-pane feature is active
-                // again. This also prevents a dismissal from a previous run
-                // from suppressing a pane the user has just requested.
-                roadmapCompanionHidden = false
                 if case .project = content {
+                    // A deliberate project pane reactivates the slot. A
+                    // transient preview preserves the hidden-origin preference.
+                    roadmapCompanionHidden = false
                     let enc = content.encoded
                     if !enc.isEmpty { lastSecondaryRaw = enc }
                 }
@@ -3311,6 +3404,8 @@ struct CommandemWindowView: View {
             case "announce": openHome(inlet: "announce")
             case "saveWorkspace": workspaceName = ""; workspaceNamePrompt = true
             case "savedViews": showSavedViews = true
+            case let command where command.hasPrefix("previewFixture:") && PreviewReturnVerification.enabled:
+                previewFixtureCommand(String(command.dropFirst("previewFixture:".count)))
             case "savedViewsFixture" where LiveSnapshot.savedViewsOnly:
                 let view = LiveSnapshot.savedViewFixture()
                 do {
@@ -3944,6 +4039,7 @@ struct CommandemWindowView: View {
                 }
                 try view.validate(projects: projects, agents: Set(ChatAgentPrefs.all),
                                   accounts: accounts, busyPanes: busyPanes)
+                secondaryPreview.discard()
                 defaultConsideredProject = view.primary.project
                 @MainActor func restore(_ pane: SavedProjectPane, secondary: Bool) {
                     let state = chatRegistry.viewState(for: pane.project, secondary: secondary)

@@ -122,6 +122,11 @@ enum LiveSoak {
     /// CommandemStream's snapshot case).
     private(set) static var ownsProjects = false
 
+    static func claimPreviewFixtureProjects() {
+        guard PreviewReturnVerification.enabled else { return }
+        ownsProjects = true
+    }
+
     /// The harness's own git repo -- created under the throwaway support dir,
     /// never a user repo. It exists so the soak can EDIT files freely (the
     /// field's agent does) without writing a byte into real project state, and
@@ -918,7 +923,7 @@ enum LiveSoak {
     }
 
     static func run(model: CommandemModel) {
-        guard enabled, !hasRun else { return }
+        guard enabled, !hasRun, !PreviewReturnVerification.enabled else { return }
         hasRun = true
         Task { @MainActor in
             func settle(_ s: Double) async {

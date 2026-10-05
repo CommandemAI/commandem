@@ -12436,4 +12436,25 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final integrated installed acceptance: app-only build 3091 from clean 468f1d08 includes the verified word/clock spacing fix and read-only delivery inspector. Executable/plist parity, deep/strict signing, unchanged designated requirement and six-component arm64 audit pass. Existing process 45352 stays alive until owner relaunch; held research CLI hash unchanged. Mission remains done; this documentation record does not trigger another install."
     at = "2026-10-05T02:32:39Z"
+
+[[mission]]
+  id = "m-5a91bf83"
+  design = "docs/design-656-preview-return.md"
+  title = "Return from file previews without closing the existing pane"
+  status = "now"
+  note = "Owner can now open links, but closing the file viewer hides the whole secondary pane. Source evidence: preview overwrites secondaryContent; file/image onClose calls hideSecondPane; persistence observer changes companion state. Capture transient origin once, restore prior pane and tab on preview close, retain deliberate Hide, test selection and nested replacement, and verify assembled real window before install."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-ce5c63f7"
+    title = "Restore preview origin and verify nested, following, pinned and hidden pane semantics"
+    done = true
+
+  [[mission.task]]
+    id = "t-22749328"
+    title = "Prove real-window close behavior, pass required gates and install verified build"
+
+  [[mission.comment]]
+    text = "2026-10-05: RED original FilePane Close callback (retained DlHkMa run) closed a pinned pane, hid its companion and erased durable content after a confirmed rendered-button mouse press. GREEN final eaKpcS real-window run: 7 actual Close file pane mouse presses, all 22 assertions pass (explicit, nested, pinned/following project switch, implicit companion, hidden origin and reopen after Hide); original tab/model/session identities preserved. Independent source review clear. Cmd-W is deliberately unchanged; extra menu checks were BLOCKED and speculative alternatives removed. Task 2 remains open for required native/visual gate and verified integrated installation."
+    at = "2026-10-05T04:23:07Z"
 # <<< commandem roadmap <<<
