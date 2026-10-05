@@ -133,3 +133,10 @@ The research CLI retained SHA256
 This is app-only acceptance, not combined CLI/source version parity. Source
 integration of the next read-only collaboration inspector is separate from
 this verified spacing installation.
+
+The final integrated app-only release 1.1.0 build 3091 from clean `468f1d08`
+also includes the read-only Sync Activity inspector. Executable/plist parity,
+deep/strict signing, unchanged designated requirement and six-component arm64
+acceptance passed again. Process 45352 remained alive and the held research
+CLI hash above was unchanged. This supersedes build 3089 as the installed
+artifact; relaunch is still the owner's choice.

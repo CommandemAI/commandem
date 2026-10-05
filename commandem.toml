@@ -10919,6 +10919,10 @@ unit_kind = "task"
     text = "Task 12 source integrated as 3f94b5f2: read-only Sync Activity evidence sheet captures an operation and its current binding from one snapshot, with explicit Unknown and no authorization/history claim. Independent review corrections preserve malformed duplicate IDs and readable project mismatches, escape Unicode field-forging controls and discriminate both byte caps. 34 focused tests and mandatory full native/snapshot gate passed; all 221 renders completed and complete/legacy/orphan/entry pixels were inspected. Empty-ID hypothesis was refuted by existing snapshot validation. App installation pending; broad Task 3 and live/private/device gates remain open."
     at = "2026-10-05T01:56:58Z"
 
+  [[mission.comment]]
+    text = "Task 12 installed acceptance: app-only 1.1.0 build 3091 from clean 468f1d08 includes Inspect evidence. Packaged/installed executable and plist match; deep/strict signing, unchanged designated requirement and six-component arm64 audit pass. Running app PID 45352 remained alive; relaunch required. Research CLI SHA256 remains 8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c. Broader live/private-provider, device and release gates remain open; no combined CLI/source parity or provider-delivery claim."
+    at = "2026-10-05T02:32:38Z"
+
 [[mission]]
   id = "m-fdfba2a1"
   design = "docs/design-616-planning-sync-connections.md"
@@ -12377,4 +12381,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 3 verified: installed Commandem 1.1.0 build 3089 from clean 6009856c. Packaged and installed executable/plist match; deep/strict signing passed with unchanged designated requirement; architecture audit supports arm64. Existing app PID 45352 remains alive and no restart was invoked. Installed research CLI SHA256 8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c is unchanged. App-only acceptance, not CLI/source version parity or live-provider acceptance; owner relaunch loads the fix."
     at = "2026-10-05T01:56:09Z"
+
+  [[mission.comment]]
+    text = "Final integrated installed acceptance: app-only build 3091 from clean 468f1d08 includes the verified word/clock spacing fix and read-only delivery inspector. Executable/plist parity, deep/strict signing, unchanged designated requirement and six-component arm64 audit pass. Existing process 45352 stays alive until owner relaunch; held research CLI hash unchanged. Mission remains done; this documentation record does not trigger another install."
+    at = "2026-10-05T02:32:39Z"
 # <<< commandem roadmap <<<

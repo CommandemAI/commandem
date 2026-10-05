@@ -78,3 +78,19 @@ The later empty-ID concern was refuted by the existing snapshot validation
 guard; no redundant production change was made. Runtime installation is still
 a separate acceptance step. No live provider, credential, private permission
 or historical execution-account claim is implied.
+
+## Installed acceptance
+
+App-only release 1.1.0 build 3091 was installed from clean `468f1d08`,
+including the reviewed inspector and activity-word spacing correction.
+Packaged and installed executable and plist match. Deep/strict signing passed
+with the unchanged designated requirement; all six audited Mach-O components
+support arm64. Existing app process 45352 remained alive; no restart was
+invoked. Relaunch is required to load the new inspector.
+
+The held research CLI retained SHA256
+`8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c`.
+This verifies the installed app artifact, not combined CLI/source version
+parity or live-provider delivery. Mission 615 remains open for its broader
+acceptance gates. This record advances documentation beyond the installed
+source; it does not imply another build or an automatic session restart.
