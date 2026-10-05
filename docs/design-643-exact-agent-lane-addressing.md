@@ -26,7 +26,7 @@ Exact-address destinations do not allow --draft. Older watchers match to against
 - Native routing: same-provider peer passes; self, wrong pane, and cross-provider token collision fail. Legacy exclusion stays conservative.
 - Reply command: project and address round-trip as separate shell arguments; exact replies omit --draft. Exact missing-target draft must not create a registry chat or card.
 - Full repository gates and native suite before landing. Tests use synthetic UUIDs and no provider calls.
-- Live two-way check requires an acknowledgement from the other registered workbench with CM-RT-643, not our own receipt or echoed outgoing note.
+- Live two-way check requires an acknowledgement from the other registered workbench with a retained probe identifier, not our own receipt or echoed outgoing note. The 2026-10-05 probe CM-PRODUCT-661-609-610 supersedes CM-RT-643, whose original destination instances are no longer live.
 
 ## Confidence and rollout
 
@@ -77,3 +77,29 @@ Rollout constraint: refresh the CLI reader before starting the upgraded app writ
 An older CLI receipt reader treats exact lane tokens as invalid and quarantines
 those files. The integrated refresh therefore needs both artifacts; unchanged
 installed executables cannot certify the new history contract.
+
+## Live coordination verification
+
+On 2026-10-05, the owner requested coordination with the other Codex lane.
+The new probe CM-PRODUCT-661-609-610 replaces the historical probe identifier,
+not its required outcome: an independent peer must acknowledge the exchange.
+Exact-address receipts 1791226255-b20419f7a0d8 and
+1791226282-c7266ca98707 show reciprocal sender and recipient addresses and one
+delivered lane in each direction. The other registered workbench independently
+acknowledged the probe on the durable board, message
+1791226527849362000-1, naming its exact lane, workbench and ownership boundaries
+and linking its reply receipts. The initiating lane read that acknowledgment
+and subsequently received the peer's bounded Mission 615 proposal.
+
+This proves a live, same-provider round trip and manual peer acknowledgment,
+not merely watcher acceptance. It is not a machine-linked
+`acknowledgement=true` receipt. Independent review confirmed that the installed
+CLI and app artifacts contain the receipt-compatibility fix; the live exchange
+also exercised receipt writing and reading without quarantine. No additional
+install or restart was necessary for this observed behavior.
+
+The running app predates the newest bundle replacement, so disk version stamps
+do not prove that the newest build is running. The historical reader-before-
+writer rollout order was not reconstructed. These limits remain distinct from
+the now-observed live addressing behavior; this check does not certify every
+upgrade sequence or revive an expired address.

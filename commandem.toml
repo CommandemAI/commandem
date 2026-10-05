@@ -11962,7 +11962,7 @@ unit_kind = "task"
   id = "m-a2f79e4a"
   design = "docs/design-643-exact-agent-lane-addressing.md"
   title = "Reply to individual live agent chat lanes"
-  status = "now"
+  status = "done"
   note = "Owner-authorized A2A test reproduced same-provider self rejection and nickname reply mismatch. Implement exact app-instance addressing with conservative legacy routing and safe missing-target behavior; real acknowledgement remains a separate check."
   issue = 0
 
@@ -11984,6 +11984,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-40d9c0b8"
     title = "Verify a real two-way acknowledgement after research-safe integrated refresh"
+    done = true
 
   [[mission.task]]
     id = "t-edfb56e5"
@@ -12034,6 +12035,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Receipt fix landed cc175d7a with mandatory full native commit gate passed; focused26 native tests and Go/race/vet/native/Linux checks passed. Durable board ACK CM-RT-643 independently found from registered Commandem-codex-relaunch640, posted 01:33, confirms probe consumption and no overlap. This supersedes earlier no-ACK observations for the BOARD path only. Exact-address installed chat exchange remains unverified; CLI reader must be upgraded before app writer. No installed executable or experiment mutation. Normal full-Go private push gate follows."
     at = "2026-10-04T06:52:50Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 owner-approved actual coordination closes Task4 and Mission643. New retained probe CM-PRODUCT-661-609-610 supersedes historical CM-RT-643 after old destination instances expired, preserving the independent-ACK criterion. Reciprocal exact receipts1791226255-b20419f7a0d8 and1791226282-c7266ca98707 deliver exactly1 lane in each direction; independent registered-workbench boardACK1791226527849362000-1 names the peer/ownership and its reply receipts; root read it and received the peer615 proposal. Independent review confirmed installed artifact ancestry includes receipt fix and live inherited address/reciprocal receipt behavior. Proven: real same-provider addressing and manually linked peerACK, not machine acknowledgement=true. Newest disk build3150 is not proven loaded by the older running process; historical reader-before-writer rollout order not reconstructed. No additional installer/restart/provider/study change. Existing full source gates remain recorded; local design/roadmap verification follows this evidence-only update."
+    at = "2026-10-05T19:11:27Z"
 
 [[mission]]
   id = "m-2b582e22"
