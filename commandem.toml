@@ -12658,7 +12658,7 @@ unit_kind = "task"
   design = "docs/design-mouse-gestures.md"
   title = "Desktop and mobile gestures + custom taps"
   status = "now"
-  note = "Optional desktop and mobile gestures using shared pure contracts and existing action identities; default-off capture, pane-aware dispatch, bounded recognition, native input preservation, explicit mobile shortcut pad and end-to-end persistence/arbitration gates. Design complete; runtime pending."
+  note = "Optional desktop/mobile gestures with shared pure contracts and existing action identities. Foundation verified; binding persistence, default-off platform capture, pane-aware dispatch, settings, calibration and native/device arbitration remain pending."
   issue = 0
   estimate = "L"
 
@@ -12670,6 +12670,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-895be63c"
     title = "Build shared Foundation gesture contracts and bounded online recognition with coordinate, segment, timeout and high-rate controls."
+    done = true
 
   [[mission.task]]
     id = "t-77797a85"
@@ -12710,6 +12711,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 owner requested coordinated multi-agent implementation, not design-only. Three scoped agents are implementing 661 pure gesture foundation, 609 migration-preview correctness and 610 Obsidian file conformance in separate durable workbenches. Root owns package wiring, review, serialized gates/lands and roadmap writes. Source design remains draft, not self-approved; now records active implementation via explicit force and this owner trigger. No custom capture/UI activation, account/provider run, publication, installer, app restart or experiment/scorer edits."
     at = "2026-10-05T18:50:30Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 Task2 shared foundation landed after full native commit gate passed. Three Foundation-only sources define typed platforms/surfaces/patterns/actions, transient frozen invocation identity, four collapsed online direction segments, finite monotonic timestamps and strict10s ceiling, one terminal release and an independent256-point visual ring. Shared macOS product plus iOS SwiftPM/XcodeGen wiring and public mobile tests consume one module. Effect:26 isolated controls GREEN; copied unsafe fifth-segment prefix mutant RED with4 assertions; all68 mobile logic tests GREEN, including iOS/iPadOS coordinate/exact-once/stale-pad controls; independent source review and full native mandatory commit gate passed. First bare Swift attempt failed due unrelated toolchain/SDK mismatch before compilation; XcodeDefault harness passed. Limits:18pt/10s are explicit hypotheses, not calibrated mobile defaults; no capture, dispatch authorization, binding persistence/settings, actual timer/lifecycle adapters or device/accessibility/performance certification. Only Task2 closed; native feature stays inactive. Installer/research/provider state untouched."
+    at = "2026-10-05T19:13:04Z"
 
 [[mission]]
   id = "m-fe2d8395"
