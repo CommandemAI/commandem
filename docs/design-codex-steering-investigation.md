@@ -1,64 +1,209 @@
-# Design: investigate Codex mid-turn steering (why it's less responsive than Claude)
+# Decision: Codex follow-up acceptance and active-turn steering
 
-## Trigger
-Owner: "why is codex so much less responsive to new messages? it doesn't
-have steering like claude?"
+Mission `m-1755da93` (663). Research updated 2026-10-05 against source
+`75db399b212ef77f9f9e1f6cd818f4d98a65a83c` and installed `codex-cli 0.160.0`.
+No provider request, quota query, running-chat restart, or installation was
+performed for this investigation.
 
-## What's established already (CLAUDE.md, "Multi-agent chat proxy")
-Claude's chat proxy holds one persistent `--input-format stream-json`
-process; a second stdin message mid-turn is auto-queued as the next turn
-(documented, `reference_claude_midturn_stdin_autoqueue` memory) — this is
-the "steering" feel: you can type again before the current turn finishes
-and it's accepted, just deferred.
+## Trigger and decision
 
-Codex (and Gemini's unwatched path) use the RESUME-PER-TURN model instead:
-each turn is a fresh, short-lived `codex exec resume` invocation chained
-by session id (`ChatViaAgent` + `TurnAgent`, `internal/agents/
-agentproxy.go`). There is structurally no live process holding open stdin
-mid-turn to queue a message into — a message sent while a turn is running
-has nowhere to land until that turn's process exits and a new one spawns.
-This is very likely the actual mechanism behind the owner's observation,
-not a bug — but it needs confirming, not assuming (per the causal-design
-directive: name the mechanism, don't guess).
+The owner asks why Codex responds less readily to new messages than Claude.
+The original design attributed this to Codex having no live stdin or server
+transport. Current source refutes that explanation for watched, gated chats.
 
-## Investigation tasks (research only, this mission does not ship a fix)
-1. Confirm from `internal/agents/agentproxy.go` + `ChatViaAgent`: is there
-   truly no in-flight write path during an active `codex exec resume`
-   call, or does codex-cli's `--json` stream accept a second input on the
-   same stdin before it exits? (Check actual codex-cli behavior, not just
-   assume from the architecture doc — the project's own doctrine: CLI
-   stream formats are external contracts, re-verify against the live
-   version.)
-2. Check whether `codex exec` supports a long-lived/server mode (codex-cli
-   has had `codex mcp`/app-server modes in some versions) that WOULD
-   support mid-turn input, which would mean the resume-per-turn choice is
-   a design decision, not a hard limitation — worth knowing which.
-3. Quantify "less responsive": is it (a) a message literally can't be
-   delivered until the turn ends (data point: time-to-acceptance), or (b)
-   messages ARE accepted but something else about per-turn spawn latency
-   (process startup, context reload) makes EVERY turn feel slower, which
-   would be a different problem with a different fix?
-4. Compare against the EXISTING `steer` verb (phase 381, for autopilot
-   runs) — it stages an operator note the run consumes on its NEXT turn
-   rather than claiming live mid-turn injection, and is explicitly
-   documented as not a live channel. Is interactive `chat --agent codex`
-   already effectively doing the same thing (queue-for-next-turn) and the
-   owner's complaint is really about the DELAY until "next turn" (an
-   entire process respawn) vs. Claude's cheaper same-process requeue?
+**Commandem accepts a Codex follow-up locally while busy, but delivers it to
+Codex only after the active turn completes.** Watched, gated Codex already
+uses app-server with open stdin; Commandem does not connect generic follow-ups
+to its active-turn `turn/steer` method. Upstream exposes that method today.
+This is an integration gap rather than an established upstream absence.
 
-## Candidate fix directions (NOT yet designed, pending investigation results)
-- If codex-cli has no live mid-turn channel: build an explicit "queued,
-  will apply after this turn" UI affordance (so the delay is visible and
-  expected, like `steer`'s model), rather than trying to fake immediacy.
-- If codex-cli DOES support a server/long-lived mode: a follow-up mission
-  to move `ChatViaAgent`'s codex path onto it, closing the gap for real.
+This names a mechanism for delayed provider receipt. It does not establish
+how much of the owner's perceived delay comes from queue wait, process
+startup, thread loading, generation, approvals, or rendering. Comparative
+real-session latency remains an open research task.
 
-## Tasks
-1. Read current codex-cli docs/changelog for server/long-lived exec modes.
-2. Trace `internal/agents/agentproxy.go`'s codex turn lifecycle precisely;
-   confirm no live stdin window exists today.
-3. Measure actual message-to-next-turn-start latency on a real codex
-   session vs. claude's same-process requeue latency.
-4. Write up findings as a decision doc: is this fixable now, or is it
-   gated on an upstream codex-cli capability? Hand findings back to the
-   owner before any implementation mission is created.
+## Distinct observations
+
+| Observation | Proves | Does not prove |
+|---|---|---|
+| Local queued acceptance | App/proxy retained the follow-up | Codex received it or the active turn changed |
+| Request written | Bytes entered the provider transport | Provider acceptance or model uptake |
+| Provider acceptance | Matching provider response accepted the request | The model acted on it |
+| Active-turn uptake | Later behavior in the same identified turn reflects the correction | Earlier actions were undone or running tools cancelled |
+
+The legacy `accepted_mid_turn` event name cannot prove model uptake on either
+provider without a matching behavior trace.
+
+## Actual routing and lifecycle
+
+These source anchors identify current mechanisms, not proposed code.
+
+| Path | Current mechanism and source |
+|---|---|
+| Desktop send while busy | `send()` adds a queued user bubble, then schedules a newline-delimited write to Commandem stdin. This is not a direct Codex write. [CommandemChat.swift:2794](../menubar/Sources/CommandemMenuBar/CommandemChat.swift#L2794) |
+| Codex input owner | `ChatViaAgent` scans during the active turn and buffers generic input in a FIFO bounded at 64 messages or 16 MiB. It dequeues only with `cancelTurn == nil`. Stop and approval replies have separate active paths. [agentproxy.go:336](../internal/agents/agentproxy.go#L336), [agentproxy.go:373](../internal/agents/agentproxy.go#L373), [agentproxy.go:496](../internal/agents/agentproxy.go#L496) |
+| Watched, gated Codex | `CodexApprovalEnabled` requires interactive approval, attended execution, a non-Plan mode, and the permitted full-access/autonomy combination. The desktop sets the opt-in environment; CLI chat supports `--approve`. [codexapproval.go:17](../internal/agents/codexapproval.go#L17), [CommandemChat.swift:1818](../menubar/Sources/CommandemMenuBar/CommandemChat.swift#L1818), [chat.go:250](../cmd/commandem/chat.go#L250) |
+| Watched transport | `runAgentTurnPreflighted` calls `runCodexApprovalTurn`. Each turn creates `codex app-server --listen stdio://` with open RPC stdin, initializes, starts/resumes the exact thread, and sends one `turn/start`. Matching `turn/completed` returns; deferred cleanup closes/cancels the child. [agentproxy.go:596](../internal/agents/agentproxy.go#L596), [codexapproval.go:72](../internal/agents/codexapproval.go#L72), [codexapproval.go:167](../internal/agents/codexapproval.go#L167), [codexapproval.go:211](../internal/agents/codexapproval.go#L211), [codexapproval.go:616](../internal/agents/codexapproval.go#L616) |
+| Missing active input connection | The RPC loop receives approval decisions, cancellation, timeout ticks and provider messages. It has no generic follow-up channel and issues no `turn/steer`. The outer proxy retains those follow-ups until completion. [codexapproval.go:319](../internal/agents/codexapproval.go#L319), [agentproxy.go:528](../internal/agents/agentproxy.go#L528) |
+| Noninteractive Codex | Plan, unattended and other routes without the approval transport use `exec --json` / `exec resume --json`. The prompt is argv; Commandem creates no writable stdin pipe for this child. This proves the adapter lacks an active follow-up channel without asserting all upstream exec behavior was live-tested. [agentproxy.go:613](../internal/agents/agentproxy.go#L613), [agentproxy.go:903](../internal/agents/agentproxy.go#L903) |
+| Claude comparison | The persistent stream-json writer forwards follow-ups before the current result. The historical July probe recorded next-turn auto-queue, expressly not incorporation into the current turn. `classifyInput` emits `accepted_mid_turn` before its ordered writer attempts the write; this event alone is not a provider receipt. [chat.go:2041](../internal/agents/chat.go#L2041), [chat.go:2318](../internal/agents/chat.go#L2318), [chat.go:2400](../internal/agents/chat.go#L2400) |
+| `commandem steer` | Notes are staged and drained between autopilot turns, then placed in the next prompt. This is separate from interactive app-server steering. [steer.go:1](../internal/steer/steer.go#L1), [autopilot.go:491](../cmd/commandem/autopilot.go#L491) |
+
+The app converts `accepted_mid_turn` into its `steering` bubble treatment.
+Codex's proxy does not emit that event, so its follow-ups remain visually
+queued. This can explain part of the perceived difference; the size of the
+perceptual effect is unmeasured.
+[CommandemChat.swift:4248](../menubar/Sources/CommandemMenuBar/CommandemChat.swift#L4248)
+
+## Upstream capability verified without a model request
+
+Official OpenAI documentation describes app-server's conversation lifecycle
+and active-turn `turn/steer`. It requires `threadId`, user `input` and a
+matching `expectedTurnId`; returns accepted `turnId`; fails without an active
+turn; creates no new `turn/started`; and cannot change model, working directory
+or sandbox overrides. This differs from starting or interrupting a turn.
+[OpenAI App Server documentation](https://learn.chatgpt.com/docs/app-server#steer-an-active-turn)
+
+The installed CLI independently confirmed its local contract:
+
+```text
+codex --version                         -> codex-cli 0.160.0
+codex --help                            -> app-server, exec, queue, daemon-related commands
+codex app-server --help                 -> stdio://, unix://, ws:// transports
+codex exec --help                       -> initial prompt input; --json output
+codex app-server generate-json-schema   -> exit 0, temporary export only
+TurnSteerParams.required                -> expectedTurnId, input, threadId
+TurnSteerResponse.required              -> turnId
+```
+
+Schema export used the default stable surface without `--experimental`.
+`expectedTurnId` describes a required active-turn precondition. Its temporary
+export directory was removed. No conversation, daemon attachment, login,
+account RPC or turn was started. Help/schema establish an installed protocol,
+not successful steering on the owner's particular account/model.
+
+## Existing quantitative evidence and limits
+
+A read-only scan at `2026-10-05T06:14:14Z` examined existing content-free
+interaction journals: newest 20,000 rows / 8 MiB per source, 30-day retention,
+exact `(event_id, stage, attempt)` deduplication. It read no provider transcript
+text and wrote no telemetry.
+
+| Source | Bytes / rows scanned | Retained chat rows | Invalid / expired |
+|---|---:|---:|---:|
+| `interaction_events.jsonl` | 976,134 / 1,723 | 731 | 0 / 0 |
+| `interaction_go.jsonl` | 2,657,526 / 5,239 | 0 | 0 / 0 |
+| `interaction_ios_import.jsonl` | Absent | 0 | N/A |
+
+There were 397 retained chat lifecycle groups. For groups with the observed
+provider label and a `queued` stage whose outcome is `busy`:
+
+| Descriptive observation | Codex | Claude |
+|---|---:|---:|
+| Busy-queued lifecycle groups | 30 | 7 |
+| Joined `first_output` elapsed samples | 16 | 0 |
+| First-output min / median / max (ms) | 143,310 / 1,412,901.5 / 9,011,867 | Unknown |
+| Joined `completed` elapsed samples | 21 | 0 |
+| Completion min / median / max (ms) | 21,142 / 1,464,161 / 9,128,785 | Unknown |
+
+These endpoints have different matched subsets; their medians are not
+intervals from the same paired sample. They describe retained observations,
+not a controlled comparison or a healthy-session performance baseline.
+
+Timing originates at `markSubmitted`, before the async write to Commandem
+stdin. `first_output` uses uptime from that origin after the oldest queued
+bubble becomes active. Values can include prior-turn queue wait, scheduling,
+transport and provider work. They do not isolate process startup or thread
+loading. `provider_ready` is proxy readiness, not per-turn provider receipt.
+The journals lack exact Codex RPC acceptance/uptake timestamps, a transport
+mode field and matched Claude busy-queued endpoints. No comparative latency
+ratio, startup penalty, active-steering latency or causal distribution is
+claimable.
+[CommandemChat.swift:794](../menubar/Sources/CommandemMenuBar/CommandemChat.swift#L794),
+[CommandemChat.swift:2821](../menubar/Sources/CommandemMenuBar/CommandemChat.swift#L2821),
+[Mission 602 hook map](design-602-interactive-product-evidence.md#agreed-macos-chat-hook-map-mission-571-owner-2026-09-27)
+
+Source digests at the scan boundary, without interaction identifiers/content:
+
+```text
+interaction_events.jsonl SHA256 d1f9029c2b2bfced5b73db02ccb54234dc5e21f34d760a0bc53533b53a152f71
+interaction_go.jsonl     SHA256 4a6a1ad297a91a85630fef27dfdfb9812e9042eb4860d0d6d24f8ebc921ec13a
+```
+
+## Follow-up implementation seam
+
+Retain queued send as the defined fallback. A separate implementation mission
+can connect an explicitly requested active-turn correction to the existing
+watched Codex RPC owner, carrying exact thread/turn/message identity and
+advertising steering only for that verified transport. The RPC owner must
+serialize writes and match responses while preserving streamed notifications,
+approval handling and Stop. Matching `turn/steer` success means provider
+acceptance; behavioral uptake needs separate evidence. Completion races or
+stale turn ids must retain the follow-up once for queued dispatch, never drop
+it or dispatch it twice.
+
+A persistent app-server across turns is a possible later optimization. It is
+not required to reach the active child already held open during a watched
+turn. Its latency benefit remains unknown. Plan/full-auto/unwatched paths need
+an explicit product decision; silently changing their permission transport
+would exceed this research.
+
+## Small future discrimination protocol (not run)
+
+Before any quota-consuming sample, create an isolated study root and write
+these criteria, exact versions/routes, sample cap and stop conditions in
+`PREREGISTRATION.md`. Obtain owner approval for the bounded live sample. Do
+not attach to existing chats or change the research runtime.
+
+1. **Instrument gate, without a provider:** pass fake queued and steering
+   transports through the real dispatch path. A queue-only provider must fail
+   the active-uptake oracle even if the UI says accepted. A matching steer
+   response must pass the acceptance oracle. Stale/mismatched ids, no active
+   turn, late completion, disconnect and duplicate response controls must
+   each produce the specified failure or exactly-once fallback. If every
+   input can look successful, the design is broken; stop before the live sample.
+2. **Live treatment delivery:** use fresh isolated read-only threads with a
+   known long-running read-only tool boundary. Record content-free monotonic
+   timestamps for enqueue, proxy receipt, successful RPC write, matching
+   acceptance, tool boundary, subsequent output and completion. Retain exact
+   joined thread/turn/message ids locally. Bubble state or command exit alone
+   does not prove treatment delivery.
+3. **Uptake control:** preregister first-turn final marker `BASELINE` and a
+   follow-up correction to `OVERRIDE`. Queue control must produce first-turn
+   `BASELINE`, then later-turn `OVERRIDE`. Active-steer treatment must show
+   matching active-turn acceptance and `OVERRIDE` within that same turn,
+   without a new `turn/started`. A missed correction fails uptake; it cannot
+   be counted successful from the acknowledgement. Already-running tools may
+   finish; this is not a cancellation test.
+4. **Timing separation:** report local-acceptance delay, queue wait, RPC
+   acceptance delay and acceptance-to-observed-uptake separately. For queued
+   dispatch, instrument child creation, initialization, exact resume and
+   first output to distinguish startup/loading from remaining prior-turn time.
+   Measure current Claude stream behavior as a comparator instead of
+   extrapolating the historical July probe.
+5. **Verdict and stop:** start with one queue and one steering case plus the
+   negative controls, not a benchmark. Grade every criterion PASS, FAIL or
+   UNKNOWN from events. Missing joins, wrong controls, undelivered treatment
+   or misleading timing labels stop the design. This sample cannot establish
+   p95 or provider ranking. Present its evidence and obtain further owner
+   go-ahead before a larger quota/hour-consuming study.
+
+## Verification and completion status
+
+Source tracing and installed help/schema establish the local queue, watched
+app-server transport, missing `turn/steer` connection and upstream protocol.
+Existing fake-provider tests validate current sequencing, command shape,
+approval boundaries, decisions, cancellation and disconnection. They do not
+exercise real model uptake.
+
+Focused local verification passed (`ok`, 0.900 s; seven named tests and their
+subtests). Codex RPC tests use a wrapper that launches the test executable as
+the provider, and the sequencing tests use a fake agent:
+
+```sh
+go test ./internal/agents -run '^(TestChatViaAgentLoop|TestChatViaAgentReadyUnblocksModelSwitch|TestCodexCommandShape|TestCodexApprovalModeBoundary|TestCodexApprovalAllowDenyFileAndStaleReply|TestCodexApprovalCancelAndDisconnect|TestCodexApprovalProxyDisconnectFailsClosed)$' -count=1
+```
+
+The decision and future protocol are complete. Comparative real-session
+receipt/uptake measurements remain pending; Mission 663 stays `now` with that
+task open. No implementation or installed acceptance is claimed.

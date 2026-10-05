@@ -2745,16 +2745,21 @@ standard `brief` was held to):
   resume-per-turn adapter under its native sandbox (see the agent runtime
   section). Architecture: the
   claude proxy (`chat.go`) is UNTOUCHED -- it holds one persistent
-  `--input-format stream-json` process. codex/gemini instead use the
-  RESUME-PER-TURN model (each turn a fresh headless `exec resume`/
-  `--resume` invocation chained by session id), so they get a SEPARATE
+  `--input-format stream-json` process. Codex and Gemini use a SEPARATE
   proxy (`ChatViaAgent` + a `TurnAgent` adapter per agent) that emits the
-  SAME `ChatEvent` NDJSON protocol -- the desktop Chat pane consumes every
-  agent identically. Each agent CLI's stream format is an EXTERNAL
-  contract (re-verify on a CLI upgrade), like claude's. Codex (0.135)
-  works today (`codex exec --json` + `exec resume`; full auto-approve via
-  `-s danger-full-access`, the user's chosen posture), verified end to
-  end. Gemini (0.44) now has an adapter too, with an honesty caveat:
+  SAME `ChatEvent` NDJSON protocol. Generic follow-ups are buffered locally
+  until the active turn completes. Noninteractive Codex retains fresh
+  `codex exec --json` / `exec resume` children chained by session id;
+  watched, gated Codex uses one `codex app-server --listen stdio://` child
+  PER TURN, with an open RPC stdin for approval replies. That path does
+  not yet route follow-ups to upstream `turn/steer`, which is present in
+  installed Codex 0.160's stable exported schema and current official docs.
+  See `docs/design-codex-steering-investigation.md` for the traced contracts,
+  observed timing and remaining live-measurement limits. Each agent CLI's
+  stream format is an EXTERNAL contract (re-verify on a CLI upgrade), like
+  Claude's. Codex's exec/resume path was verified end to end at 0.135
+  (full auto-approve via `-s danger-full-access`, the user's chosen posture).
+  Gemini (0.44) now has an adapter too, with an honesty caveat:
   Gemini has two verified transports. Unwatched turns retain headless
   `gemini -p -o stream-json`; watched desktop/`--approve` turns use Gemini
   0.59 ACP over stdio, including exact session load, thinking/message/tool

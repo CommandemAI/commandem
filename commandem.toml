@@ -12537,8 +12537,31 @@ unit_kind = "task"
   id = "m-1755da93"
   design = "docs/design-codex-steering-investigation.md"
   title = "Investigate Codex mid-turn steering gap vs Claude"
-  status = "next"
-  note = "Research only: confirm codex-cli's resume-per-turn model has no live mid-turn stdin window (vs Claude's same-process auto-queue), check for a long-lived server mode, measure actual latency, write a decision doc before any fix mission."
+  status = "now"
+  note = "Research only: trace the actual exec/app-server routing and local queued acceptance versus provider receipt and active-turn steering; verify installed CLI and official docs, preserve unmeasured latency as open, then record a causal decision before any fix."
   issue = 0
   estimate = "S"
+
+  [[mission.task]]
+    id = "t-1096f92b"
+    title = "Trace actual Codex exec/app-server routing and separate local acceptance, provider receipt and uptake"
+    done = true
+
+  [[mission.task]]
+    id = "t-b2e05695"
+    title = "Verify installed Codex help/schema and current official steering documentation"
+    done = true
+
+  [[mission.task]]
+    id = "t-a4536fc7"
+    title = "Record causal decision, existing content-free timing limits and a discriminating future protocol"
+    done = true
+
+  [[mission.task]]
+    id = "t-ccb193e2"
+    title = "Measure comparative real-session receipt, startup and active-turn uptake with owner-approved bounded quota"
+
+  [[mission.comment]]
+    text = "2026-10-05 research: source proves local FIFO buffering while watched Codex uses one open app-server RPC child per turn; generic follow-ups never reach turn/steer. Installed codex-cli 0.160 stable schema and fetched official docs expose turn/steer, refuting the no-live-stdin/upstream-absence premise. Seven existing fake-provider fixture tests pass without model calls. Content-free journals show 30 Codex busy-queued groups and 16 first-output endpoints, but no matched Claude endpoints or RPC receipt/uptake timing; no comparative or startup latency claim. Decision and future discrimination criteria documented. Real owner-approved bounded measurement stays open; no source, provider, daemon, native build, install or chat restart."
+    at = "2026-10-05T06:20:59Z"
 # <<< commandem roadmap <<<
