@@ -122,6 +122,11 @@ struct ChatStylePresetControls: View {
                         .tint(current == preset ? Color.accentColor : Color.secondary)
                         .help(preset.summary)
                         .accessibilityLabel("Apply \(preset.name) conversation style")
+                        .background {
+                            if AutoScrollLiveProbe.settingsAcceptanceEnabled {
+                                ChatStylePresetButtonProbe(preset: preset)
+                            }
+                        }
                 }
             }
             Text("Apply a style, then adjust it below. Custom appears when you change its font, bubbles or message details.")

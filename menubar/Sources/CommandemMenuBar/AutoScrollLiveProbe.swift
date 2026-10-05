@@ -12,6 +12,9 @@ enum AutoScrollLiveProbe {
             && !(env["COMMANDEM_SUPPORT_DIR"] ?? "").isEmpty
     }()
 
+    nonisolated static let settingsAcceptanceEnabled = enabled
+        && ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_SETTINGS_ACCEPTANCE"] == "1"
+
     struct Position: Codable {
         var origin: Double
         var bottom: Double
@@ -28,6 +31,7 @@ enum AutoScrollLiveProbe {
         var positions: [String: Position]
         var assertions: [String: Bool]
         var actualMousePresses: Int
+        var actualSettingsMousePresses: Int
         var events: [String]
         let limitations = [
             "Fictional data in an actual NSWindow hosting the production transcript views; no provider process or real session.",
@@ -120,7 +124,9 @@ enum AutoScrollLiveProbe {
     private static var positions: [String: Position] = [:]
     private static var assertions: [String: Bool] = [:]
     private static var actualMousePresses = 0
+    private static var actualSettingsMousePresses = 0
     private static var events: [String] = []
+    private static var styleButtonFrames: [ChatStylePreset: NSView] = [:]
     private static var cancelNextQueuedFollow = false
     private static var fallbackBottomFrames = NSHashTable<NSView>.weakObjects()
     private static var fallbackThinkingFrames = NSHashTable<NSView>.weakObjects()
@@ -161,6 +167,11 @@ enum AutoScrollLiveProbe {
     static func registerFallbackLatest(_ frame: NSView) {
         guard enabled else { return }
         fallbackLatestFrames.add(frame)
+    }
+
+    static func registerStyleButton(_ frame: NSView, preset: ChatStylePreset) {
+        guard settingsAcceptanceEnabled else { return }
+        styleButtonFrames[preset] = frame
     }
 
     static func run(model: CommandemModel) async {
@@ -416,6 +427,33 @@ enum AutoScrollLiveProbe {
             window.setContentSize(NSSize(width: 1040, height: 840))
             await settle(1)
             try capture(window, "autoscroll-settings-appearance", output)
+            if settingsAcceptanceEnabled {
+                UserDefaults.standard.set(6.0, forKey: ChatAppearancePrefs.bubbleRadiusKey)
+                await settle(0.4)
+                try capture(window, "autoscroll-settings-seeded-custom", output)
+                try require(ChatStylePreset.current() == nil, "The nonmatching starting state was not Custom.")
+                assertions["settings-nonmatching-start-control"] = true
+                for preset in [ChatStylePreset.bubbles, .vsCode, .compact] {
+                    guard let frame = styleButtonFrames[preset], frame.window === window,
+                          frame.bounds.width > 10, frame.bounds.height > 10 else {
+                        throw ProbeError("Mounted Settings did not lay out the \(preset.name) button.")
+                    }
+                    try press(frame, window: window, isSettings: true)
+                    await settle(0.4)
+                    try require(ChatStylePreset.Values.read(from: .standard) == preset.values,
+                                "Settings \(preset.name) action did not deliver all twelve values.")
+                    try require(ChatStylePreset.current() == preset, "The delivered \(preset.name) did not match the current style.")
+                    assertions["settings-\(preset.rawValue)-actual-action"] = true
+                    try capture(window, "autoscroll-settings-\(preset.rawValue)", output)
+                }
+                UserDefaults.standard.set(false, forKey: ChatAppearancePrefs.senderKey)
+                await settle(0.4)
+                try require(ChatStylePreset.current() == nil, "Independent sender preference did not produce Custom.")
+                assertions["settings-independent-edit-custom-state"] = true
+                try capture(window, "autoscroll-settings-custom", output)
+                assertions["settings-assembled-actions-verified"] = true
+                events.append("Settings: three mounted button mouse presses delivered all twelve values; current-style labels captured for visual review.")
+            }
             let requestedHold = Double(ProcessInfo.processInfo.environment["COMMANDEM_AUTOSCROLL_SETTINGS_HOLD_SECONDS"] ?? "") ?? 0
             let hold = requestedHold.isFinite ? min(120, max(0, requestedHold)) : 0
             if hold > 0 {
@@ -424,12 +462,14 @@ enum AutoScrollLiveProbe {
             }
             let scope = control.isEmpty ? "all modes and explicit navigation/find controls; queued controls remain unverified" : "diagnostic \(control) control only"
             try write(Verdict(status: "PASS", detail: "Verified \(renderers.joined(separator: ", ")): \(scope); \(actualMousePresses) real mouse Latest presses.",
-                              positions: positions, assertions: assertions, actualMousePresses: actualMousePresses, events: events), output)
+                              positions: positions, assertions: assertions, actualMousePresses: actualMousePresses,
+                              actualSettingsMousePresses: actualSettingsMousePresses, events: events), output)
             log("PASS; evidence: \(output.path)")
             exit(0)
         } catch {
             try? write(Verdict(status: "FAIL", detail: error.localizedDescription,
-                               positions: positions, assertions: assertions, actualMousePresses: actualMousePresses, events: events), output)
+                               positions: positions, assertions: assertions, actualMousePresses: actualMousePresses,
+                               actualSettingsMousePresses: actualSettingsMousePresses, events: events), output)
             log("FAIL: \(error.localizedDescription); evidence: \(output.path)")
             exit(1)
         }
@@ -524,7 +564,7 @@ enum AutoScrollLiveProbe {
     private static func require(_ condition: Bool, _ message: String) throws {
         guard condition else { throw ProbeError(message) }
     }
-    private static func press(_ frame: NSView, window: NSWindow) throws {
+    private static func press(_ frame: NSView, window: NSWindow, isSettings: Bool = false) throws {
         let point = frame.convert(NSPoint(x: frame.bounds.midX, y: frame.bounds.midY), to: nil)
         let time = ProcessInfo.processInfo.systemUptime
         guard let down = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: time,
@@ -534,7 +574,8 @@ enum AutoScrollLiveProbe {
         else { throw ProbeError("Could not construct real mouse events.") }
         window.sendEvent(down)
         window.sendEvent(up)
-        actualMousePresses += 1
+        if isSettings { actualSettingsMousePresses += 1 }
+        else { actualMousePresses += 1 }
     }
     private static func capture(_ window: NSWindow, _ name: String, _ output: URL) throws {
         _ = try WindowSelfCapture.captureViewHierarchy(window: window, to: output.appendingPathComponent("\(name).png"))
@@ -553,6 +594,19 @@ enum AutoScrollLiveProbe {
 struct AutoScrollLatestProbe: NSViewRepresentable {
     func makeNSView(context: Context) -> AutoScrollLiveProbe.LatestFrame.Frame { .init() }
     func updateNSView(_ view: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) { AutoScrollLiveProbe.registerFallbackLatest(view) }
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) -> CGSize? {
+        CGSize(width: proposal.width ?? 16, height: proposal.height ?? 16)
+    }
+}
+
+/// Only mounted by the isolated Settings fixture. It records the production
+/// button's frame without intercepting input or replacing its action.
+struct ChatStylePresetButtonProbe: NSViewRepresentable {
+    let preset: ChatStylePreset
+    func makeNSView(context: Context) -> AutoScrollLiveProbe.LatestFrame.Frame { .init() }
+    func updateNSView(_ view: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) {
+        AutoScrollLiveProbe.registerStyleButton(view, preset: preset)
+    }
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: AutoScrollLiveProbe.LatestFrame.Frame, context: Context) -> CGSize? {
         CGSize(width: proposal.width ?? 16, height: proposal.height ?? 16)
     }
