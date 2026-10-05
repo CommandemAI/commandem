@@ -26,6 +26,9 @@ struct StreamingTail: View {
             ChatThinkingIndicator(text: chat.thinking, provider: chat.thinkingProvider)
                 .equatable()
                 .id("thinking")
+                .background {
+                    if AutoScrollLiveProbe.enabled { AutoScrollThinkingProbe() }
+                }
         }
         if !chat.streaming.isEmpty {
             // groupedWithPrevious mirrors the settled doc's grouped-turn rule
@@ -55,6 +58,7 @@ struct StreamScrollDriver: View {
     // bottom. Passed by value -- a flip re-inits this zero-size leaf, which
     // costs nothing and keeps the gate out of the transcript's own body.
     var atBottom: Bool = true
+    var autoScrollMode: ChatAutoScrollMode = .atBottomOnly
 
     @State private var throttle = ScrollThrottle()
 
@@ -77,10 +81,12 @@ struct StreamScrollDriver: View {
     }
 
     private func scroll(_ id: String) {
-        guard atBottom else { return }
+        AutoScrollLiveProbe.noteStreamFollow(id: id, pin: atBottom, mode: autoScrollMode, delivered: false)
+        guard autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
         let now = Date()
         guard now.timeIntervalSince(throttle.last) >= 0.25 else { return }
         throttle.last = now
+        AutoScrollLiveProbe.noteStreamFollow(id: id, pin: atBottom, mode: autoScrollMode, delivered: true)
         proxy.scrollTo(id, anchor: .bottom)
         // Re-assert one runloop later. When a message settles into the settled
         // NSTextView document (TranscriptDocView), the document's NEW typeset
@@ -90,7 +96,10 @@ struct StreamScrollDriver: View {
         // catches the true bottom once the host has re-measured. Bounded: this
         // path is already throttled to <=4x/s, so it is one extra scrollTo per
         // accepted follow, not per token.
-        DispatchQueue.main.async { proxy.scrollTo(id, anchor: .bottom) }
+        DispatchQueue.main.async {
+            guard ChatAutoScrollPrefs.mode().followsActivity(wasAtBottom: atBottom) else { return }
+            proxy.scrollTo(id, anchor: .bottom)
+        }
     }
 }
 

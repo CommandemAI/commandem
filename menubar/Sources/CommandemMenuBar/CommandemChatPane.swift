@@ -286,6 +286,10 @@ struct ChatPaneView: View {
                                       preferenceKey: activeSessionPreferenceKey)
     }
 
+    private var transcriptPresentationIdentity: ChatTranscriptPresentationIdentity {
+        .init(project: project, provider: chatAgent, selection: pick, reloadNonce: reloadNonce)
+    }
+
     static func providerSafeSessionLabel(agent: String, pick: SessionPick,
                                          effectiveResume: String?) -> String {
         if agent.hasPrefix("api:") { return "Pane conversation" }
@@ -820,6 +824,7 @@ struct ChatPaneView: View {
                     messages: showAllHistory ? chat.messages
                         : ChatTranscriptView.displayedMessages(messages: chat.messages,
                                                                showAll: true),
+                    presentationIdentity: transcriptPresentationIdentity,
                     fontSizeName: fontSizeName,
                     fontDesignName: fontDesignName,
                     newMarker: nil,
