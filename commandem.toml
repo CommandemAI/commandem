@@ -12557,7 +12557,7 @@ unit_kind = "task"
   id = "m-6daa13a5"
   design = "docs/design-agents-center.md"
   title = "Agents center: persona presets + Guardrail profile rename"
-  status = "now"
+  status = "done"
   note = "In-app agent authoring (instructions+tools+model) reading/writing .claude/agents and .github/agents; rename Security posture label to Guardrail profile (display only, CLI unchanged); ChatGPT-style first-run role picker."
   issue = 0
   estimate = "L"
@@ -12575,18 +12575,25 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-0627e159"
     title = "Read .github/agents/*.agent.md (VS Code's superset keys) in the listing, read-only"
+    done = true
 
   [[mission.task]]
     id = "t-a520a374"
     title = "ChatGPT-style first-run persona picker with starter suggestions"
+    done = true
 
   [[mission.task]]
     id = "t-4872fdeb"
     title = "Rename Security posture label to Guardrail profile (display only, CLI unchanged)"
+    done = true
 
   [[mission.comment]]
     text = "Review round 2026-10-05 (codex@90ef138d): 4 source defects in the shipped slice, all convicted then fixed. 621228f5: edit bounds missed column-0 '- item' lists and blank lines inside '|' blocks; stale tool lines re-parsed into the new allowlist (a narrowing edit kept old tools); listing kept only a block's first paragraph. b167fcef: failed --show could erase the body on Save; a blank model could not clear an override; errors read stdout not stderr. Defect tests red on old code; e2e verified against the built binary. Generated CLI docs owned by codex's handbook refresh."
     at = "2026-10-05T07:59:54Z"
+
+  [[mission.comment]]
+    text = "Shipped 02dc920a/61d89aeb (CLI .github ingestion), 50ef51fa/83579f9a (Guardrail-profile rename, Duplicate/Make-editable-copy, first-run starter picker with 6 work types x 2-3 starters each via AgentStarterCatalog, make snapshots 58f/58g/58h eyeballed). codex@90ef138d's review of the backend/pane slice (7fd9ddf5/621228f5/b167fcef) is folded in. Starter picker is UserDefaults-gated, shown once per fresh project; reachable afterward via 'Starter personas...'."
+    at = "2026-10-05T13:02:57Z"
 
 [[mission]]
   id = "m-57de6f67"
