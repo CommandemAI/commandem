@@ -52,20 +52,29 @@ func cmdCommentMigrateLegacy(cmd *cobra.Command, args []string) int {
 	}
 
 	if !apply {
+		report, err := collabsync.DefaultNativeStore().PreviewLegacy(input)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "commandem: comment migrate-legacy preview:", err)
+			return 1
+		}
 		result := map[string]any{
 			"dry_run":            true,
 			"projects":           len(input.Projects),
 			"activity_comments":  len(input.ActivityComments),
 			"manifest_skip_note": manifestErrors,
+			"migration":          report,
 		}
 		if jsonOut {
 			return emitJSON(result)
 		}
 		fmt.Printf("Legacy migration preview: %d project(s), %d activity comment(s).\n", len(input.Projects), len(input.ActivityComments))
+		fmt.Printf("  Current plan: %d note(s), %d revision(s), %d thread(s), %d comment(s) (%d already migrated).\n",
+			report.NotesAdded, report.RevisionsAdded, report.ThreadsAdded, report.CommentsAdded, report.AlreadyMigrated)
 		for _, note := range manifestErrors {
 			fmt.Printf("  no roadmap manifest, migrating Notes/activity only: %s\n", note)
 		}
 		fmt.Println("Run with --apply to migrate into the native local-comment store (a mode-0600 backup is written first).")
+		fmt.Println("Apply rechecks the sources and native history; changes since this preview can change the plan or block migration.")
 		return 0
 	}
 

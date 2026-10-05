@@ -369,6 +369,48 @@ type MigrationReport struct {
 	AlreadyMigrated int    `json:"already_migrated"`
 }
 
+// PreviewLegacy validates the same migration plan as MigrateLegacy against a
+// read-only snapshot of the native store. It never locks, quarantines, writes
+// a backup, or persists the projected state. Counts describe the current
+// sources and native state only; a later apply rechecks both independently.
+func (s *NativeStore) PreviewLegacy(input LegacyInput) (MigrationReport, error) {
+	if s == nil || strings.TrimSpace(s.path) == "" {
+		return MigrationReport{}, fmt.Errorf("collaboration store path is required")
+	}
+	plan, batchID, err := buildLegacyPlan(input)
+	if err != nil {
+		return MigrationReport{}, err
+	}
+	report := MigrationReport{BatchID: batchID}
+	var state NativeState
+	b, err := os.ReadFile(s.path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return report, fmt.Errorf("read collaboration store: %w", err)
+	}
+	if err == nil {
+		if err := json.Unmarshal(b, &state); err != nil {
+			return report, fmt.Errorf("decode collaboration store: %w", err)
+		}
+	} else {
+		state = emptyNativeState()
+	}
+	if state.SchemaVersion > NativeStoreSchemaVersion {
+		return report, newerStoreError(state.SchemaVersion)
+	}
+	if err := ValidateNativeState(state); err != nil {
+		return report, fmt.Errorf("invalid collaboration store: %w", err)
+	}
+	if err := applyLegacyPlan(&state, plan, batchID, s.now().UTC(), &report); err != nil {
+		return report, err
+	}
+	state.SchemaVersion = NativeStoreSchemaVersion
+	canonicalizeNativeState(&state)
+	if err := ValidateNativeState(state); err != nil {
+		return report, fmt.Errorf("validate migrated collaboration state: %w", err)
+	}
+	return report, nil
+}
+
 // MigrateLegacy copies legacy records into the native store. It never deletes
 // or edits a source file. A pre-migration, mode-0600 backup is written before
 // every changing batch, giving rollback an explicit validated path.
