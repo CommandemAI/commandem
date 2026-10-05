@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 	"time"
@@ -292,14 +293,30 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		fmt.Fprintln(os.Stderr, "commandem: collaboration sync response has no payload")
 		return 1
 	}
-	fmt.Println("Collaboration Sync contract")
+	writeCollaborationSyncContract(os.Stdout, *snapshot)
+	return 0
+}
+
+func writeCollaborationSyncContract(w io.Writer, snapshot collabsync.CollaborationSurfaceSnapshot) {
+	fmt.Fprintln(w, "Collaboration Sync contract")
 	for _, adapter := range snapshot.Adapters {
 		qualifier := string(adapter.Status)
 		if adapter.TestOnly {
 			qualifier += ", test only"
 		}
-		fmt.Printf("  %-18s %s (%s; network=%t)\n", adapter.ID, adapter.Label, qualifier, adapter.Network)
+		fmt.Fprintf(w, "  %-18s %s (%s; network=%t)\n", adapter.ID, adapter.Label, qualifier, adapter.Network)
+		if adapter.TestOnly || adapter.Status == collabsync.AdapterTestOnly || len(adapter.FileModes) == 0 {
+			continue
+		}
+		fmt.Fprintln(w, "    File modes (static file compatibility; configured modes and live providers are not verified):")
+		for _, mode := range adapter.FileModes {
+			fmt.Fprintf(w, "      %q: %q (transport=%q)\n", mode.ID, mode.Label, mode.Transport)
+			fmt.Fprintf(w, "        Scope: %q\n", mode.Scope)
+			fmt.Fprintf(w, "        Evidence: %q\n", mode.Conformance)
+			for _, limit := range mode.Limitations {
+				fmt.Fprintf(w, "        Limit: %q\n", limit)
+			}
+		}
 	}
-	fmt.Printf("  %d binding(s), %d operation(s), %d pending inbound event(s), %d conflict(s), %d receipt(s)\n", len(snapshot.Bindings), len(snapshot.Operations), len(snapshot.Inbox), len(snapshot.Conflicts), len(snapshot.Receipts))
-	return 0
+	fmt.Fprintf(w, "  %d binding(s), %d operation(s), %d pending inbound event(s), %d conflict(s), %d receipt(s)\n", len(snapshot.Bindings), len(snapshot.Operations), len(snapshot.Inbox), len(snapshot.Conflicts), len(snapshot.Receipts))
 }
