@@ -10874,6 +10874,11 @@ unit_kind = "task"
     title = "Recover failed adapter catalog reads with explicit Retry, disconnected-CLI explanation and single-flight loading controls"
     done = true
 
+  [[mission.task]]
+    id = "t-b5c632fe"
+    title = "Inspect Sync Activity source revisions and current binding metadata in a bounded read-only desktop sheet; unknown evidence stays explicit."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -10901,6 +10906,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded Task11 complete, not broadTask1: mandatory full native/snapshot commit gate passed; source3ee23665 landed throughcatalog workbench. Final35focusedtests, three retained behavioral RED controls, inspected Retry/disconnected/loading fixtures and independent approval verify single-flight reads plus serialized confirmed-recovery invalidation without stale publication. Installedapp1.1.0 build3086 fromclean3ee23665: packaged bytes/plist match, persistent deep/strict signature/prior requirement and6arm64 components pass. App process preserved, no relaunch. ResearchCLI SHA2568aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c unchanged; intentional app-only deployment, not CLI/tree version parity. Provider/live/device gates remain open."
     at = "2026-10-05T00:55:44Z"
+
+  [[mission.comment]]
+    text = "Bounded delivery-evidence slice started. Source proof: Go emits source target/revision, action, stored digests and remote identity; Swift discarded them and kept binding counts only. Capture one operation plus exact current binding from the same catalog; unavailable/duplicate/orphan/mismatched metadata remains unknown, never an execution-account or authorization claim. Linked design: docs/design-collaboration-delivery-evidence.md. No provider requests, external opens, installed CLI/app or study changes; broad Task 3 stays open."
+    at = "2026-10-05T01:32:06Z"
+
+  [[mission.comment]]
+    text = "Task 12 bounded source unit: existing catalog bytes now support captured read-only operation/source/stable-target/recorded-remote evidence plus exact current-binding metadata. Tolerant independent fields preserve duplicate IDs and project mismatches; missing/incompatible bytes stay Unknown, never verified rights/history. Supported-wrapper focused suite passed 34 tests (nine inspector controls), and actual complete/legacy/orphan plus entry-point PNGs fit without clipping. Mandatory full native/snapshot commit gate required before commit; design: docs/design-collaboration-delivery-evidence.md. Broad Task 3, live/private-provider, physical-device, migration and release acceptance remain open; no provider/account/network/CLI mutation or installation performed."
+    at = "2026-10-05T01:47:37Z"
 
 [[mission]]
   id = "m-fdfba2a1"

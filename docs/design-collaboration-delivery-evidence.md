@@ -1,0 +1,64 @@
+---
+mission_id: m-bf5eb082
+---
+
+# Read-only delivery evidence inspection
+
+Trigger: Sync Activity exposes operation and binding IDs, but cannot explain
+which source revision and target an operation names or the recorded remote
+identity. Evidence: the Go content-free catalog already emits source, action,
+digest and remote fields; the Swift decoder drops them and reduces bindings
+to counts. This is a consumer projection gap, not a provider-delivery defect.
+
+Change: Inspect evidence captures one operation and its exact current binding
+from the same presentation snapshot. A bounded native text document shows
+source kind/ID/revision and stable target keys, visibility, action, state, update
+time, stored digests, and recorded remote ID/revision. Current provider,
+account, Profile, container, direction and authority are labeled current
+settings, not an execution-account receipt. Missing, incompatible, orphaned,
+duplicate or mismatched binding evidence remains unknown. No credential,
+endpoint, body, display path or reviewed payload is decoded.
+Unknown means unavailable in this catalog; it does not prove that a producer
+never recorded metadata that this reader cannot understand.
+
+The document is limited to 24 KiB and each metadata value to 2048 UTF-8 bytes;
+scalar-safe clipping is disclosed. Metadata controls, Unicode separators and
+bidi/format marks are escaped so values cannot manufacture or reverse another
+field. The sheet starts no command, sync, retry,
+provider request or external open. Its captured value cannot silently adopt
+new binding settings behind an open inspection.
+
+Acceptance: exact source/destination tuples; legacy and incompatible optional
+metadata; wrong, missing, duplicate and cross-project bindings; captured
+snapshot stability; adversarial combining sequences and field-spoofing controls;
+normal/legacy/orphan rendered fixtures. Focused tests and mandatory native/
+snapshot commit gates must pass, with actual pixels inspected before landing.
+
+Negative-control evidence: synthesized optional-object decoding erased a
+readable binding ID when an unrelated connection field had an incompatible
+type. A standalone actual-decoder control reproduced that loss (exit 1) and
+passed with tolerant field-by-field decoding (exit 0). The same mechanism can
+erase a readable target project when source revision or target kind changes
+type. Independent optional projection preserves those mismatch and duplicate
+IDs so the inspector cannot choose a convenient current account. Tests cover
+both source variants, the partly incompatible duplicate, U+2028/U+2029 and bidi
+controls, and a whole-document overflow where every field individually fits.
+
+Local verification: the supported `menubar/swiftpm.sh` wrapper passed 34 focused
+collaboration tests with zero failures, including all nine inspector tests.
+Actual off-screen PNGs were inspected for complete metadata, legacy unknowns,
+orphan binding and the Sync Activity entry point; all visible metadata and
+warnings fit without clipping. The mandatory full native/snapshot commit gate
+remains required before this unit can be committed and offered for landing.
+These results do not exercise a live provider or establish device acceptance.
+
+Retained negatives: PATH Swift 6.1.2 was incompatible with the Xcode SDK before
+source compilation; the supported repository wrapper fixes toolchain selection.
+The first cold wrapper build was invalidated by review edits during compilation
+and exited 1, so it supplies no test verdict. The unchanged rerun above is the
+claimable focused result.
+
+Confidence boundary: stored catalog bytes are inspectable. A stored digest is
+not fresh review or authorization, and current settings do not prove which
+account historically executed an operation. Mission 615 Task 3 and live,
+private-provider, physical-device, migration and release gates remain open.

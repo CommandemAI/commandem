@@ -67,6 +67,7 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
     public let privacy: CollaborationPrivacyPosture
     public let adapters: [CollaborationAdapterRecord]
     public let bindingCount: Int
+    public let bindings: [CollaborationSyncBindingRecord]
     public let operations: [CollaborationSyncOperation]
     public var operationCount: Int { operations.count }
     public let inboxCount: Int
@@ -102,7 +103,8 @@ public struct CollaborationSyncSnapshot: Decodable, Equatable, Sendable {
             throw CollaborationSyncContractError.invalidPrivacyPosture
         }
         adapters = try values.decode([CollaborationAdapterRecord].self, forKey: .adapters)
-        bindingCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .bindings).count
+        bindings = try values.decode([CollaborationSyncBindingRecord].self, forKey: .bindings)
+        bindingCount = bindings.count
         operations = try values.decode([CollaborationSyncOperation].self, forKey: .operations)
         inboxCount = try values.decode([IgnoredSurfaceRecord].self, forKey: .inbox).count
         health = try values.decode([CollaborationSyncHealth].self, forKey: .health)

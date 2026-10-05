@@ -504,6 +504,16 @@ enum Snapshot {
                     .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
             }
         }
+        for mode in ["complete", "legacy", "orphan"] {
+            if let recovery = collaborationSyncFixture(withRecovery: true, evidenceMode: mode),
+               let operation = recovery.operations.first {
+                shot("00w-delivery-evidence-\(mode)", into: dir, size: CGSize(width: 676, height: 696)) {
+                    CollaborationOperationEvidenceSheet(evidence: .init(operation: operation,
+                        bindings: recovery.bindings), close: {})
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                }
+            }
+        }
 
         if let plan = try? CollaborationNoteResolutionPlan(response: #"{"schema_version":1,"action":"preview","note_resolution_plan":{"schema_version":1,"request":{"schema_version":1,"conflict_id":"conflict:fixture","choice":"use_remote"},"digest":"0000000000000000000000000000000000000000000000000000000000000000","document_id":"note:release-checklist","local_revision":"local:2","remote_revision":"remote:2","local_text":"Release checklist\nKeep provider capabilities explicit.\nRun offline checks before installation.","remote_text":"Release checklist\nKeep provider capabilities explicit.\nPreserve both branches when resolving edits.","display_truncated":false,"effect":"Local only. Preserve both branches and all prior revisions; no provider write or audience change."}}"#) {
             shot("00k-note-conflict-review", into: dir, size: CGSize(width: 620, height: 560)) {
@@ -3479,7 +3489,8 @@ enum Snapshot {
         return try? PlanningPreviewFile.decode(data)
     }
 
-    private static func collaborationSyncFixture(withRecovery: Bool = false) -> CollaborationSyncSnapshot? {
+    private static func collaborationSyncFixture(withRecovery: Bool = false,
+                                                 evidenceMode: String = "complete") -> CollaborationSyncSnapshot? {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()
             .deletingLastPathComponent()
@@ -3490,9 +3501,24 @@ enum Snapshot {
         if withRecovery {
             guard var root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   var snapshot = root["collaboration_sync"] as? [String: Any] else { return nil }
-            snapshot["operations"] = [["id": "op-reviewed-comment", "binding_id": "local-docs",
+            var operation: [String: Any] = ["id": "op-reviewed-comment", "binding_id": "local-docs",
                 "state": "retry", "attempts": 2, "failure_code": "rate_limited",
-                "next_attempt_at": "2026-10-03T12:05:00Z", "updated_at": "2026-10-03T12:00:00Z"]]
+                "next_attempt_at": "2026-10-03T12:05:00Z", "updated_at": "2026-10-03T12:00:00Z"]
+            if evidenceMode != "legacy" {
+                operation["source"] = ["kind": "comment", "id": "comment:checklist", "revision": "revision:2",
+                    "visibility": "project", "target": ["kind": "mission", "project_id": "fixture-project", "object_id": "m-release"]]
+                operation["action"] = "create"
+                operation["preview_digest"] = "sha256:" + String(repeating: "1", count: 64)
+                operation["review_digest"] = "sha256:" + String(repeating: "2", count: 64)
+                operation["remote_id"] = "comment:remote-checklist"
+                operation["remote_revision"] = "remote:2"
+                snapshot["bindings"] = evidenceMode == "orphan" ? [] : [["binding": [
+                    "id": "local-docs", "connection": ["provider": "local_markdown", "account": "local-folder", "profile": "Release"],
+                    "local_project_id": "fixture-project", "remote_container": "release-notes", "direction": "bidirectional", "authority": "local_primary"]]]
+            } else {
+                snapshot["bindings"] = [[:]]
+            }
+            snapshot["operations"] = [operation]
             snapshot["conflicts"] = [["id": "conflict-note-branches", "binding_id": "local-docs",
                 "kind": "note", "object_id": "note-release", "base_revision": "revision-1",
                 "local_revision": "revision-local-2", "remote_revision": "revision-remote-2",
