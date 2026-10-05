@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "action": "preview",
+  "collaboration_sync": null,
+  "local_markdown_plan": {
+    "schema_version": 1,
+    "request": {
+      "schema_version": 1,
+      "binding_id": "local-markdown-review-fixture",
+      "account": "local-folder",
+      "profile": "commandem-review-fixture",
+      "directory": "/tmp/commandem-review-fixture",
+      "source": {
+        "kind": "comment",
+        "id": "comment-review-fixture",
+        "target": {
+          "kind": "mission",
+          "project_id": "Demo",
+          "object_id": "m-12345678"
+        },
+        "revision": "revision-review-fixture",
+        "body": "Review this synthetic project decision before mirroring it.",
+        "visibility": "project",
+        "provenance": {
+          "origin": "local"
+        }
+      },
+      "operation": "create",
+      "privacy_mode": "standard",
+      "acknowledged": true
+    },
+    "preview": {
+      "schema_version": 1,
+      "binding_id": "local-markdown-review-fixture",
+      "connection": {
+        "provider": "local_markdown",
+        "account": "local-folder",
+        "profile": "commandem-review-fixture"
+      },
+      "source_kind": "comment",
+      "source_id": "comment-review-fixture",
+      "source_revision": "revision-review-fixture",
+      "target": {
+        "kind": "mission",
+        "project_id": "Demo",
+        "object_id": "m-12345678"
+      },
+      "operation": "create",
+      "remote_kind": "markdown_comment",
+      "remote_container": "/tmp/commandem-review-fixture",
+      "direction": "both",
+      "authority": "local_primary",
+      "mapping_version": "local-markdown/v1",
+      "writes": [
+        {
+          "local_field": "body",
+          "remote_field": "body",
+          "value": "Review this synthetic project decision before mirroring it."
+        },
+        {
+          "local_field": "visibility",
+          "remote_field": "visibility",
+          "value": "project"
+        }
+      ],
+      "coercions": [],
+      "losses": [],
+      "egress": {
+        "provider": "local_markdown",
+        "account": "local-folder",
+        "profile": "commandem-review-fixture",
+        "project_id": "Demo",
+        "artifact_kind": "comment",
+        "visibility": "project",
+        "has_attachments": false,
+        "has_mentions": false
+      },
+      "blocked": false,
+      "digest": "sha256:1bcac271849bf2a69ff62fb0871c65bb78ad0cdb4bc6661e8069dbb547e90c33"
+    },
+    "review": {
+      "schema_version": 1,
+      "sync_posture": "bound",
+      "privacy_mode": "standard",
+      "binding_id": "local-markdown-review-fixture",
+      "source_kind": "comment",
+      "source_id": "comment-review-fixture",
+      "source_revision": "revision-review-fixture",
+      "operation": "create",
+      "preview_digest": "sha256:1bcac271849bf2a69ff62fb0871c65bb78ad0cdb4bc6661e8069dbb547e90c33",
+      "audience": {
+        "provider": "local_markdown",
+        "account": "local-folder",
+        "profile": "commandem-review-fixture",
+        "remote_container": "/tmp/commandem-review-fixture",
+        "visibility": "project"
+      },
+      "direction": "both",
+      "authority": "local_primary",
+      "mapping_version": "local-markdown/v1",
+      "capability_evidence": "local-markdown/v1",
+      "private_resources": {
+        "support": "supported"
+      },
+      "source_visibility": "project",
+      "writes": [
+        {
+          "local_field": "body",
+          "remote_field": "body",
+          "value": "Review this synthetic project decision before mirroring it."
+        },
+        {
+          "local_field": "visibility",
+          "remote_field": "visibility",
+          "value": "project"
+        }
+      ],
+      "decision": {
+        "decision": "allow",
+        "classification": "internal",
+        "observed_posture": "local",
+        "required_posture": "unknown",
+        "reason": "project posture requirement satisfied",
+        "finding_count": 0,
+        "restricted_context": false
+      },
+      "acknowledged": true,
+      "private_sync_enabled": false,
+      "retention": {
+        "provider": "local_filesystem",
+        "local_payload": "mode_0600_until_explicit_deletion",
+        "audit_receipt": "content_free_durable"
+      },
+      "audit": {
+        "schema_version": 1,
+        "privacy_mode": "standard",
+        "decision": "allow",
+        "classification": "internal",
+        "finding_count": 0,
+        "restricted_context": false,
+        "audience_digest": "sha256:67f3f17f1884fb42344a12673b4dee9d9aa330f1809d3936e825023d7dee8f4f",
+        "retention": {
+          "provider": "local_filesystem",
+          "local_payload": "mode_0600_until_explicit_deletion",
+          "audit_receipt": "content_free_durable"
+        },
+        "digest": "sha256:4887427fc8d8fc1e1f9171771a4d4f2eb6fb2340183b21d5839e4182a1e1a887"
+      },
+      "allowed": true,
+      "denials": [],
+      "digest": "sha256:a2b282fe9e02407c3ebcb5f4ab046e05692900e6c1115892515b8673d9454208"
+    }
+  }
+}

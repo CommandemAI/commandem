@@ -39,6 +39,16 @@ plan bytes/digests and do not duplicate a saved local comment. The backend
 remains responsible for recomputing the full plan and verifying approval; a
 native equality check is not a cryptographic authorization mechanism.
 
+A changed composer body is a separate newer draft: it does not change the
+captured reviewed comment. Successful Apply clears only the original, exactly
+unchanged raw draft, including its whitespace. Completed local saves are
+reconciled even after cancellation, without reopening the sheet or starting a
+preview; a later review of that same revision can reuse it. A changed selected
+or resolved destination plan invalidates the review generation.
+Closing the sheet cannot roll back a local save or an approved Apply already
+dispatched to the CLI. Late results do not reopen a closed generation; durable
+operation state remains available in Sync Activity.
+
 ## Acceptance and controls
 
 - A complete actual-wire plan is accepted and its operation evidence shown.
@@ -62,3 +72,43 @@ not complete standalone Add/Edit destination setup, live/private-provider,
 device, website/mobile parity or the full Mission. No Go API change, provider
 request, install, restart, study mutation or publication is included. Tests
 use injected runners and isolated temporary state; previews remain in memory.
+
+## Verification record
+
+The read-only source CLI generated the retained synthetic request/preview
+fixtures successfully, with actual local-primary/two-way evidence and backend
+digests. No Apply was issued; the fixture destination remained nonexistent.
+The first focused native run passed 112 tests with no failures. Independent
+review then found an uncovered exactness edge: Swift String equality considers
+NFC/NFD spellings equal. An actual supported-toolchain control returned `true`
+for String equality and `false` for UTF-8 equality. This passing first gate is
+not evidence for preserving canonically equivalent newer draft bytes; dedicated
+regression controls and byte comparisons are required before completion.
+
+The two new NFC/NFD controls failed with eight assertions against the earlier
+model, proving both newer-draft deletion and reuse of different saved body
+bytes. Body, identity, revision and raw-draft comparisons now use exact UTF-8
+bytes. Final GREEN verification remains required. A grouped image preview
+suggested a clipped unprepared header, but separate original-resolution review
+refuted that concern; no speculative layout fix is justified. The actual
+unsupported capture did show a duplicated refusal, which is removed once.
+
+Both Unicode controls passed after the byte correction. Temporarily removing
+captured-request equality made the dedicated request-provenance selector fail
+as intended (one RED assertion); the same run passed both Unicode controls.
+The exact parser hash was restored to
+`800efbfc53f2176781acffc14fbb3c5917530669f76c02e10ec429139dbb9865`.
+The final focused run then passed all 115 tests with zero failures or skips,
+including actual-Go wire compatibility, mismatches, lifecycle controls and
+legacy collaboration behavior. Independent review found no remaining blockers.
+The first full offscreen native catalog render completed successfully and its
+four review states were inspected. A final restored-source render and the
+mandatory full native/snapshot commit gate still precede source acceptance.
+
+The final restored-source catalog render also completed successfully. Actual
+600-point ready, retry, unsupported and unprepared captures were inspected;
+the action, disclaimers and full ordinary-fixture evidence fit, and the
+unsupported state shows the refusal once with no send action. These are
+offscreen native captures, not live-provider delivery or installed interaction
+certification. The normal commit hook still must pass its full native/snapshot
+gate before this source is accepted.

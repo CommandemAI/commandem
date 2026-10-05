@@ -161,6 +161,27 @@ boundary, not in Notes, Comments, Roadmap, Plan or mobile views.
 
 ## Bind projection, privacy and approval
 
+The existing desktop Local Markdown comment flow implements **Local + linked
+tracker** using a local-primary, two-way binding. It does not implement **Linked
+tracker only**, which needs external-primary semantics; that intent is refused
+before saving or previewing. The approval sheet matches the returned request
+and operation evidence to the captured source and destination rather than
+using the generic intent label as evidence of actual authority.
+
+Review the actual logical account, Profile, folder, visibility, authority,
+direction and retention. Applying this operation saves a binding and delivers
+content. It is not a standalone, content-free “Add destination” command. An
+enabled collaboration daemon can poll/import that two-way binding. The project
+visibility label does not create filesystem collaborator ACLs. Closing a sheet
+cannot roll back an approved write already dispatched to the CLI.
+
+See the [exact desktop review design](design-collaboration-exact-markdown-review.md)
+and the synthetic [request](../testdata/local-markdown-review-request-v1.json)
+and [actual Go preview](../testdata/local-markdown-review-preview-v1.json)
+fixtures. The latter is a read-only preview, not proof of live delivery or
+installed-client parity. Native tests also cover cancellation, mismatches,
+unconfirmed receipts and preserving a newer composer draft.
+
 1. Identify the already-authorized `ConnectionRef`: provider, account and
    Profile, with no token value. Bind its local project, remote container,
    direction, authority mode and mapping version explicitly.
