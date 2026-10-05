@@ -43,12 +43,20 @@ and ownership. Child-object mappings retain their own reviewed target. No
 remote lookup, mutation, credential request, capability refresh, binding save,
 roadmap write, operations-store access or automatic worker is introduced.
 
+The new authored Task seam refuses a missing parent remote target for
+`managed_block` or `property` representations, including Task creation inside
+an existing parent. This does not change generic preview behavior. Independent
+object previews retain the common planner's descriptive target semantics; an
+absent or caller-supplied target is not saved/live authorization.
+
 ## Acceptance written before implementation
 
 - Exact authored Task preview equals the common planner's digest for the same
   unchanged Task and mapping; replay output is byte-stable.
 - Managed-block and child-object controls differ as appropriate. Wrong binding
-  source/parent/remote owner and unavailable mappings refuse before transport.
+  source/parent/remote owner, missing embedded parent remote targets and
+  unavailable mappings refuse before transport. Independent-object previews
+  retain parity with the common planner.
 - Missing IDs, title/ordinal/fuzzy selectors, duplicates, malformed manifests,
   removed/reparented tasks, and stale Task or parent revisions fail closed.
 - Task title/state/order edits invalidate the selected Task revision. Parent
