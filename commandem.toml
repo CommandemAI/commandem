@@ -12665,7 +12665,7 @@ unit_kind = "task"
   id = "m-fe2d8395"
   design = "docs/design-multi-chat-tabs.md"
   title = "Multiple chat tabs per project in one pane"
-  status = "now"
+  status = "done"
   note = "Several chat tabs in one pane, modeled on the Shell tab's terminal sessions. A tab is a chat namespace under the pane key (the secondary-pane mechanism one level down), so per-tab agent/session/draft/view state needed no per-key audit and a new tab starts fresh then resumes its own session. Shipped 6dc3d227. Remaining: file-preview tabs in the same strip (owner's VS Code reference) and Saved Views capturing open tabs."
   issue = 0
   estimate = "L"
@@ -12698,6 +12698,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d0116403"
     title = "Saved Views capture open chat tabs"
+    done = true
 
   [[mission.comment]]
     text = "Shipped 6dc3d227 (2026-10-05). Live harness behavioral check caught two defects before landing, both fixed with red-checked tests: the window's per-render pane lookup stole the displayed slot from the selected tab, and ChatTabHost's onChange read the previous render's namespace. The harness now also waits for the registry (206 projects: cold first snapshot took 18-21s, so project-dependent live states had silently captured an empty window). Live pixels are unverified on this machine (no Screen Recording grant; load 5x cores from the Windows VM); behavior and off-screen shot 59a are the evidence."
@@ -12706,6 +12707,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "File-preview tabs shipped (2026-10-05): new file-link destination 'Commandem tab' opens a file beside the chats in the clicked pane, deduped, cross-project safe, persisted with the chat tabs. The second-pane 'Commandem preview' stays the default pending the owner's choice. Evidence: 7 unit tests + off-screen 59a; live file-tab open in the assembled window not verified here."
     at = "2026-10-05T16:43:39Z"
+
+  [[mission.comment]]
+    text = "Saved Views capture/restore chat + file tabs and the selected tab (1ddd6062): configuration only (fresh conversations, no session identity), every tab agent's accounts verified first, manual apply replaces tabs, automatic project-default apply only fills a pane with just its own chat. Scripted restore verified by scripts/verify-saved-views.sh (fixture tabs closed before leave, rebuilt on re-entry); the script fails with automatic restore disabled."
+    at = "2026-10-05T17:31:00Z"
 
 [[mission]]
   id = "m-1755da93"
