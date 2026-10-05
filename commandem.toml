@@ -12774,6 +12774,10 @@ unit_kind = "task"
     id = "t-2854edb3"
     title = "Publish gesture guides and exact platform support with required runtime gates and completion evidence."
 
+  [[mission.task]]
+    id = "t-9ac408cf"
+    title = "Resolve exact shared gesture keys through immutable defaults/overrides with duplicate-owner refusal and explicit caller eligibility; candidate lookup only"
+
   [[mission.comment]]
     text = "2026-10-05 owner gesture-design request: expanded the existing draft, not a duplicate Mission. Read-only audits pinned Commandem 75db399b and Pathem b9ef2e3e. Evidence: Pathem item flicks can swallow disabled/unbound input and lack an override loader; Commandem command strings target the primary pane, while iOS has separate root destinations. Corrected those claims and specified shared Foundation contracts, explicit origins/outcomes, default-off capture, bounded online recognition, local persistence, native-menu/scroll/accessibility gates, and separate desktop/mobile slices. Estimate is L for both surfaces (desktop alone was M). No runtime implementation, install, restart or study change. Design remains draft; no approval gate bypass."
     at = "2026-10-05T06:23:35Z"
@@ -12789,6 +12793,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 Task2 shared foundation landed after full native commit gate passed. Three Foundation-only sources define typed platforms/surfaces/patterns/actions, transient frozen invocation identity, four collapsed online direction segments, finite monotonic timestamps and strict10s ceiling, one terminal release and an independent256-point visual ring. Shared macOS product plus iOS SwiftPM/XcodeGen wiring and public mobile tests consume one module. Effect:26 isolated controls GREEN; copied unsafe fifth-segment prefix mutant RED with4 assertions; all68 mobile logic tests GREEN, including iOS/iPadOS coordinate/exact-once/stale-pad controls; independent source review and full native mandatory commit gate passed. First bare Swift attempt failed due unrelated toolchain/SDK mismatch before compilation; XcodeDefault harness passed. Limits:18pt/10s are explicit hypotheses, not calibrated mobile defaults; no capture, dispatch authorization, binding persistence/settings, actual timer/lifecycle adapters or device/accessibility/performance certification. Only Task2 closed; native feature stays inactive. Installer/research/provider state untouched."
     at = "2026-10-05T19:13:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded shared binding-resolver infrastructure started. Trigger/evidence: shipped GestureInput and recognizer emit exact platform/surface/family keys and cancel changed binding revisions, but no executable resolves defaults/overrides. Mechanism: independently indexed immutable layers reject duplicate input ownership, select one exact override/default, then require explicit caller eligibility; disabled or ineligible overrides suppress defaults. New source/test partition is three files only under GestureContract plus public mobile tests. Isolated byte-identical Foundation controls44/0 and actual make ios-test74/0 are GREEN; normal full menubar/snapshot commit gate still precedes source acceptance. Lookup candidates are not invocation/authorization or shipped configuration/availability evidence. Codec/store, activation/revision allocation and native capture/dispatch remain open; original Task3 not closed. No installed runtime, provider or device certification claimed."
+    at = "2026-10-05T21:23:13Z"
 
 [[mission]]
   id = "m-fe2d8395"
