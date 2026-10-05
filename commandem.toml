@@ -10966,6 +10966,11 @@ unit_kind = "task"
     title = "Expose saved collaboration destinations in a bounded read-only desktop inventory with captured identity inspection and explicit unknown/ambiguous evidence"
     done = true
 
+  [[mission.task]]
+    id = "t-213c222e"
+    title = "Expose implemented Markdown-directory and Obsidian-vault file modes beneath the existing transport in the read-only CLI catalog, preserving evidence and legacy consumers."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11021,6 +11026,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 owner-approved coordinated continuation: other live Codex lane4b1446f3 proposed and was assigned the bounded file-mode catalog slice CM-PROPOSAL-615-FILE-MODES. Trigger/evidence: real Obsidian file transport exists and conformance landed e9662fc5, but current CLI catalog lists LocalMarkdown without that file mode. Owns surface.go and uniquely named core/Cobra/e2e tests; root owns roadmap. Preserve existing provider identity, capability evidence, adapter count and schema; metadata must disclose only file transport/namespace and unproven application/Sync/live round-trip limitations. Focus/race then serialized fullGo/review/commit gates; no UI mode-display or broad Task completion claim, installer/provider/study changes."
     at = "2026-10-05T19:08:27Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 coordinated other-Codex slice landed92568cf4 after parent full-file review and independent Swift compatibility audit. Trigger/evidence: implemented bounded Obsidian file mode and e9662fc5 conformance were absent from the consumer catalog. Change: additive optional file_modes metadata under existing LocalMarkdownProvider plus bounded validation, no new provider/capabilities/schema. Effect: directory/obsidian_vault appear in real CLI JSON; legacy fields/two-adapter inventory/schema1/reference|test_only/evidence unchanged; malformed/duplicate/wrong-transport/test-only declarations refused. Core/Cobra/realCLI focused and race controls GREEN, full uncached go test -p2 ./... including e2e35.190s, full vet/build and mandatory commit hooks passed. Filesystem mutation witness discriminates; missing/populated-state reads preserve entries/bytes/modes/mtime/symlinks and exclude private content/credential canaries. Limits: only new static metadata is content-free; existing Binding.RemoteContainer exposure remains. Queued conformance pulls synthetic, no application/Properties/plugin/Sync/cloud/live certification or configured-vault/health inference. Existing Swift ignores optional field: no native file-mode display is claimed. Broad Mission staysopen. Source/helper installations, app restart, publication and research untouched; installed CLI hash unchanged."
+    at = "2026-10-05T19:26:12Z"
 
 [[mission]]
   id = "m-fdfba2a1"
