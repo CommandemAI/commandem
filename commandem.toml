@@ -12510,10 +12510,32 @@ unit_kind = "task"
   id = "m-6daa13a5"
   design = "docs/design-agents-center.md"
   title = "Agents center: persona presets + Guardrail profile rename"
-  status = "next"
+  status = "now"
   note = "In-app agent authoring (instructions+tools+model) reading/writing .claude/agents and .github/agents; rename Security posture label to Guardrail profile (display only, CLI unchanged); ChatGPT-style first-run role picker."
   issue = 0
   estimate = "L"
+
+  [[mission.task]]
+    id = "t-0467d27b"
+    title = "Ship commandem agents --create/--edit/--delete/--show backend (field-surgical edits preserving unknown VS Code frontmatter)"
+    done = true
+
+  [[mission.task]]
+    id = "t-0ce8c88d"
+    title = "Ship the Settings Agents-center pane (list/create/edit/delete personas via a sheet)"
+    done = true
+
+  [[mission.task]]
+    id = "t-0627e159"
+    title = "Read .github/agents/*.agent.md (VS Code's superset keys) in the listing, read-only"
+
+  [[mission.task]]
+    id = "t-a520a374"
+    title = "ChatGPT-style first-run persona picker with starter suggestions"
+
+  [[mission.task]]
+    id = "t-4872fdeb"
+    title = "Rename Security posture label to Guardrail profile (display only, CLI unchanged)"
 
 [[mission]]
   id = "m-57de6f67"
