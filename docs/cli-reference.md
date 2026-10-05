@@ -737,6 +737,7 @@ List .claude/agents/*.md across registered projects; `agents <project> --rename 
 | `--json` | Emit machine-readable JSON. |
 | `--model` | With --create/--edit: the agent's model override. |
 | `--rename` | Rename this agent (by name/filename) in the given project. |
+| `--show` | Print just this agent's instructions body (no frontmatter), read-only. |
 | `--to` | New name for --rename (normalized to a kebab-case identifier). |
 | `--tools` | With --create/--edit: comma-separated tool allowlist. |
 

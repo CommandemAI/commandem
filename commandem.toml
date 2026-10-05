@@ -12514,6 +12514,10 @@ unit_kind = "task"
   issue = 0
   estimate = "S"
 
+  [[mission.comment]]
+    text = "Handbook progress: new chat appearance controls/presets and project Agents authoring changed the reviewed contract. Added bounded Appearance/Agents prose, searchable styles, four appended control/default records and three style records while preserving old anchors. Audited 83 production contracts at ancestor 4e727f25, including the byte-matched private Settings frame witness, and exact source CLI Markdown/JSON exports. Local gallery validation passes 81 Python fixture tests, search controls, 39 pages, freshness/reference coverage, 62 browser observations plus 8 targeted Appearance/search cases; four screenshots inspected. First gallery build correctly refused an inherited external registry endpoint; build-only /api/registry variables passed the same guard. Documentation/source coverage is not installed-app acceptance: Mission 658 fallback follow remains open and root owns the remaining installed artifact check. No provider probe, publication or installed/source CLI replacement."
+    at = "2026-10-05T09:18:50Z"
+
 [[mission]]
   id = "m-6daa13a5"
   design = "docs/design-agents-center.md"
