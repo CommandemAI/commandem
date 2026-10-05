@@ -40,15 +40,29 @@ const (
 )
 
 type AdapterRecord struct {
-	ID           string        `json:"id"`
-	Label        string        `json:"label"`
-	Status       AdapterStatus `json:"status"`
-	Network      bool          `json:"network"`
-	TestOnly     bool          `json:"test_only"`
-	Credential   string        `json:"credential"`
-	Conformance  string        `json:"conformance"`
-	Capabilities Capabilities  `json:"capabilities"`
-	Limitations  []string      `json:"limitations"`
+	ID           string                  `json:"id"`
+	Label        string                  `json:"label"`
+	Status       AdapterStatus           `json:"status"`
+	Network      bool                    `json:"network"`
+	TestOnly     bool                    `json:"test_only"`
+	Credential   string                  `json:"credential"`
+	Conformance  string                  `json:"conformance"`
+	Capabilities Capabilities            `json:"capabilities"`
+	Limitations  []string                `json:"limitations"`
+	FileModes    []AdapterFileModeRecord `json:"file_modes,omitempty"`
+}
+
+// AdapterFileModeRecord describes a file namespace of an existing transport,
+// not another provider or a configured destination. Its static evidence says
+// nothing about a user's vault, editor, cloud replication or current health.
+// Older consumers can ignore this additive catalog metadata.
+type AdapterFileModeRecord struct {
+	ID          string   `json:"id"`
+	Label       string   `json:"label"`
+	Transport   string   `json:"transport"`
+	Scope       string   `json:"scope"`
+	Conformance string   `json:"conformance"`
+	Limitations []string `json:"limitations"`
 }
 
 // SurfacePrivacy keeps product privacy copy bound to the same authoritative
@@ -203,6 +217,29 @@ func CollaborationContractSnapshot() CollaborationSurfaceSnapshot {
 				Conformance:  "reviewed outbox plus typed pull round trip",
 				Capabilities: LocalMarkdownCapabilities(),
 				Limitations:  []string{"event-driven while commandem daemon is running", "current Markdown plus tombstones; no immutable remote revision history", "filesystem-owner permissions only"},
+				// NewObsidianVaultAdapter selects the same transport's bounded
+				// namespace. Expose that implemented mode without inventing an
+				// Obsidian provider identity or increasing capability evidence.
+				FileModes: []AdapterFileModeRecord{
+					{
+						ID: "directory", Label: "Markdown directory", Transport: LocalMarkdownProvider,
+						Scope:       "selected directory: notes/ and comments/ only",
+						Conformance: "Local Markdown file and shared-runtime controls; no editor or live provider certification",
+						Limitations: []string{"current Markdown and tombstones; no immutable remote revision history", "filesystem-owner permissions only", "attachment references are preserved; attachment files are not transferred"},
+					},
+					{
+						ID: "obsidian_vault", Label: "Obsidian vault files", Transport: LocalMarkdownProvider,
+						Scope:       "existing vault's Commandem/notes and Commandem/comments only; unrelated notes and vault settings are not imported or changed",
+						Conformance: "deterministic file and shared-runtime controls; queued pull observations are synthetic, not an Obsidian application round trip",
+						Limitations: []string{
+							"file compatibility only; no Obsidian plugin API or Obsidian Sync integration",
+							"vault cloud/file replication is outside Commandem and must be reviewed separately",
+							"attachment references are preserved; attachment files and wiki-link rewriting are not provided",
+							"Commandem frontmatter must stay intact; Obsidian Properties rewrites are not certified",
+							"current Markdown and stable identities; immutable remote history and collaborator ACLs are unavailable",
+						},
+					},
+				},
 			},
 			{
 				ID: "adversarial_fake", Label: "Adversarial fake", Status: AdapterTestOnly,
@@ -477,6 +514,40 @@ func ValidateCollaborationSurface(snapshot CollaborationSurfaceSnapshot) error {
 		if adapter.ID == "" || adapter.Label == "" || adapter.Credential == "" || adapter.Conformance == "" || ValidateCapabilities(adapter.Capabilities) != nil || adapter.Capabilities.Provider != adapter.ID {
 			return fmt.Errorf("collaboration surface adapter %q is invalid", adapter.ID)
 		}
+		if err := validateAdapterFileModes(adapter); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func validateAdapterFileModes(adapter AdapterRecord) error {
+	invalid := func() error { return errors.New("collaboration surface has invalid adapter file modes") }
+	if len(adapter.FileModes) > 16 || ((adapter.TestOnly || adapter.Status == AdapterTestOnly) && len(adapter.FileModes) != 0) {
+		return invalid()
+	}
+	seen := make(map[string]bool, len(adapter.FileModes))
+	for _, mode := range adapter.FileModes {
+		if mode.ID == "" || len(mode.ID) > 64 || seen[mode.ID] || mode.Transport != adapter.ID {
+			return invalid()
+		}
+		for _, char := range mode.ID {
+			if !(char >= 'a' && char <= 'z' || char >= '0' && char <= '9' || char == '_') {
+				return invalid()
+			}
+		}
+		if strings.TrimSpace(mode.Label) == "" || len(mode.Label) > 256 ||
+			strings.TrimSpace(mode.Scope) == "" || len(mode.Scope) > 1024 ||
+			strings.TrimSpace(mode.Conformance) == "" || len(mode.Conformance) > 512 ||
+			len(mode.Limitations) == 0 || len(mode.Limitations) > 16 {
+			return invalid()
+		}
+		for _, limitation := range mode.Limitations {
+			if strings.TrimSpace(limitation) == "" || len(limitation) > 1024 {
+				return invalid()
+			}
+		}
+		seen[mode.ID] = true
 	}
 	return nil
 }
