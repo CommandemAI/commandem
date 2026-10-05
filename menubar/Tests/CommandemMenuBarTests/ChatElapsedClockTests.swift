@@ -1,0 +1,184 @@
+import XCTest
+import SwiftUI
+import AppKit
+import Darwin
+@testable import CommandemMenuBar
+
+@MainActor
+final class ChatElapsedClockTests: XCTestCase {
+    func testFormatsMinuteAndHourBoundaries() {
+        for (seconds, expected) in [(0, "0:00"), (9, "0:09"), (59, "0:59"),
+                                    (60, "1:00"), (3599, "59:59"), (3600, "1:00:00"),
+                                    (3661, "1:01:01"), (36_000, "10:00:00"), (-1, "0:00")] {
+            XCTAssertEqual(ChatElapsedClockTime.format(seconds: seconds), expected)
+        }
+    }
+
+    func testElapsedUsesStartNotAccumulatedTicks() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        XCTAssertEqual(ChatElapsedClockTime.seconds(startedAt: start, now: start), 0)
+        XCTAssertEqual(ChatElapsedClockTime.seconds(startedAt: start, now: start.addingTimeInterval(3.99)), 3)
+        XCTAssertEqual(ChatElapsedClockTime.seconds(startedAt: start, now: start.addingTimeInterval(127.9)), 127,
+                       "A delayed main-thread wake must catch up to elapsed time")
+        XCTAssertEqual(ChatElapsedClockTime.seconds(startedAt: start, now: start.addingTimeInterval(-2)), 0)
+        XCTAssertEqual(ChatElapsedClockTime.seconds(startedAt: start, now: Date(timeIntervalSince1970: .infinity)), 0)
+        XCTAssertEqual(ChatElapsedClockTime.seconds(startedAt: start, now: Date(timeIntervalSince1970: Double.greatestFiniteMagnitude)), Int.max)
+    }
+
+    func testImmediateMountAndChangedStartDoNotShowPreviousTurn() {
+        let oldStart = Date(timeIntervalSince1970: 1_000)
+        let now = oldStart.addingTimeInterval(125)
+        XCTAssertEqual(ChatElapsedClockTime.text(startedAt: oldStart, sample: nil, now: now), "2:05")
+        let oldSample = ChatElapsedClockSample(startedAt: oldStart, now: now)
+        let newStart = now.addingTimeInterval(-3)
+        XCTAssertEqual(ChatElapsedClockTime.text(startedAt: newStart, sample: oldSample, now: now), "0:03")
+        XCTAssertEqual(ChatElapsedClockTime.text(startedAt: oldStart, sample: oldSample, now: now.addingTimeInterval(5)), "2:05",
+                       "Matching samples remain stable between one-Hz updates")
+    }
+
+    // This captures only this test process's own window. It neither requests
+    // screen-recording/AX permissions nor captures the owner's running app.
+    // Capture precedes any forced layout, so a bitmap refresh cannot secretly
+    // repair the native .timer failure this regression gate must discriminate.
+    func testActivityClockTicksInActualConstraintQuietHost() async throws {
+        guard HostConstraintStats.quiet else { throw XCTSkip("Requires default constraint-quiet host") }
+        let suiteName = "commandem-clock-test-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        defaults.set("Working", forKey: CustomMessages.thinkingWordsKey)
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let app = NSApplication.shared
+        let oldPolicy = app.activationPolicy()
+        app.setActivationPolicy(.accessory)
+        app.finishLaunching()
+        defer { app.setActivationPolicy(oldPolicy) }
+        let evidence = FileManager.default.temporaryDirectory.appendingPathComponent("commandem-clock-render-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: evidence, withIntermediateDirectories: true)
+        let chat = CommandemChat()
+        chat.busy = true
+        let start = Date().addingTimeInterval(-65)
+        chat.turnStartedAt = start
+        let statsBefore = HostConstraintStats.snapshot()
+        let window = NSWindow(contentRect: NSRect(x: 40, y: 40, width: 1260, height: 210),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: QuietActivityHost(chat: chat, defaults: defaults)
+            .frame(width: 420, height: 70)
+            .scaleEffect(3, anchor: .topLeading)
+            .frame(width: 1260, height: 210, alignment: .topLeading))
+        window.orderFrontRegardless()
+        defer { chat.busy = false; window.orderOut(nil); window.close() }
+
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        let firstImage = try captureOwnWindow(window)
+        try save(firstImage, to: evidence.appendingPathComponent("first.png"))
+        let firstClock = try clockRegion(firstImage)
+        try save(firstClock, to: evidence.appendingPathComponent("first-clock.png"))
+        let firstPixels = try pixels(firstClock)
+        try await Task.sleep(nanoseconds: 3_200_000_000)
+        let lastImage = try captureOwnWindow(window)
+        try save(lastImage, to: evidence.appendingPathComponent("last.png"))
+        let lastClock = try clockRegion(lastImage)
+        try save(lastClock, to: evidence.appendingPathComponent("last-clock.png"))
+        let lastPixels = try pixels(lastClock)
+        XCTAssertTrue(hasVisiblePixels(firstPixels), "Mounted activity clock must paint immediately")
+        XCTAssertTrue(hasVisiblePixels(lastPixels), "The second capture must not be a blank-render false positive")
+        let changed = changedPixelCount(firstPixels, lastPixels)
+        print("clock-render-significant-changed-pixels \(changed)")
+        XCTAssertGreaterThan(changed, 25, "Visible clock glyphs must advance, not merely differ by capture noise")
+        XCTAssertEqual(chat.turnStartedAt, start, "Ticks must not reset the source timestamp")
+        XCTAssertGreaterThan(HostConstraintStats.snapshot().swallowed, statsBefore.swallowed,
+                             "Fixture must exercise the real constraint-quiet guard")
+
+        // A new start re-keys the clock without displaying stale previous-turn
+        // state. Ending a turn unmounts the clock, not merely a hidden timer.
+        chat.turnStartedAt = Date().addingTimeInterval(-5)
+        try await Task.sleep(nanoseconds: 1_200_000_000)
+        let restartImage = try captureOwnWindow(window)
+        try save(restartImage, to: evidence.appendingPathComponent("restart.png"))
+        let restartClock = try clockRegion(restartImage)
+        try save(restartClock, to: evidence.appendingPathComponent("restart-clock.png"))
+        let restartPixels = try pixels(restartClock)
+        XCTAssertTrue(hasVisiblePixels(restartPixels))
+        XCTAssertGreaterThan(changedPixelCount(restartPixels, lastPixels), 25,
+                             "New start must replace the previous elapsed display")
+        chat.busy = false
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let idleImage = try captureOwnWindow(window)
+        try save(idleImage, to: evidence.appendingPathComponent("idle.png"))
+        XCTAssertFalse(try hasVisiblePixels(pixels(clockRegion(idleImage))), "Idle must contain no clock")
+    }
+
+    private func captureOwnWindow(_ window: NSWindow) throws -> CGImage {
+        // The symbol remains available at runtime on new SDKs where its direct
+        // declaration is unavailable. This is a test-only compatibility shim.
+        typealias Capture = @convention(c) (CGRect, UInt32, UInt32, UInt32) -> Unmanaged<CGImage>?
+        guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGWindowListCreateImage") else {
+            throw XCTSkip("Own-window capture unavailable on this macOS")
+        }
+        let capture = unsafeBitCast(symbol, to: Capture.self)
+        guard let image = capture(.null, CGWindowListOption.optionIncludingWindow.rawValue,
+                                  CGWindowID(window.windowNumber),
+                                  CGWindowImageOption.boundsIgnoreFraming.rawValue)?.takeRetainedValue() else {
+            throw XCTSkip("Own-window capture unavailable in this test environment; no permission requested")
+        }
+        return image
+    }
+
+    private func save(_ image: CGImage, to url: URL) throws {
+        let data = try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+        try data.write(to: url)
+        print("clock-render-evidence \(url.path)")
+    }
+
+    private func clockRegion(_ image: CGImage) throws -> CGImage {
+        // Fixed three-times fixture scale + isolated "Working" word. This
+        // region excludes both the animated spinner and rotating-word text.
+        // Compare the painted numerals themselves, not accessibility text or
+        // OCR (the faint caption's colon is inconsistently recognized).
+        let scale = CGFloat(image.width) / 1260
+        return try XCTUnwrap(image.cropping(to: CGRect(x: 240 * scale, y: 70 * scale,
+                                                     width: 115 * scale, height: 85 * scale)))
+    }
+
+    private func pixels(_ image: CGImage) throws -> Data {
+        let rowBytes = image.width * 4
+        let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
+        let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                                              bitsPerComponent: 8, bytesPerRow: rowBytes,
+                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: bitmapInfo))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return Data(bytes: try XCTUnwrap(context.data), count: rowBytes * image.height)
+    }
+
+    private func hasVisiblePixels(_ data: Data) -> Bool {
+        stride(from: 0, to: data.count, by: 4).filter { data[$0] >= 8 }.count > 25
+    }
+
+    private func changedPixelCount(_ first: Data, _ last: Data) -> Int {
+        guard first.count == last.count else { return 0 }
+        return stride(from: 0, to: first.count, by: 4)
+            .filter { abs(Int(first[$0]) - Int(last[$0])) >= 8 }.count
+    }
+}
+
+private struct QuietActivityHost: NSViewRepresentable {
+    let chat: CommandemChat
+    let defaults: UserDefaults
+
+    func makeNSView(context: Context) -> CountingHostingView<AnyView> {
+        let host = CountingHostingView(rootView: AnyView(ReplyingIndicatorBar(chat: chat)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.black)
+            .defaultAppStorage(defaults)
+            .environment(\.colorScheme, .dark)))
+        host.translatesAutoresizingMaskIntoConstraints = false
+        host.sizingOptions = []
+        host.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        host.setContentHuggingPriority(.defaultLow, for: .vertical)
+        host.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        host.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        return host
+    }
+
+    func updateNSView(_ host: CountingHostingView<AnyView>, context: Context) {}
+}
