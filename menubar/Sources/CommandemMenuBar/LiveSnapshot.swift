@@ -194,10 +194,18 @@ enum LiveSnapshot {
     }
 
     @MainActor static func savedViewFixture() -> ProjectSavedView {
+        // Mission 662: the primary pane also carries a chat tab and a file
+        // tab (tab 2 selected); the secondary records an explicit empty tab
+        // list, which is what capture produces for a pane with one chat.
         ProjectSavedView(name: "Build + review", primary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
-            chat: .init(agent: "codex", account: "default", model: "gpt-6.1-sol", effort: "high", mode: "plan")),
+            chat: .init(agent: "codex", account: "default", model: "gpt-6.1-sol", effort: "high", mode: "plan"),
+            extraTabs: [.chat(.init(agent: "claude", account: "default", model: "opus",
+                                    effort: "high", mode: "default")),
+                        .file(project: "Data Pipeline", path: "README.md")],
+            selectedTab: 1),
             secondary: .init(project: "Data Pipeline", tab: ProjectDetailView.Tab.chat.rawValue,
-                chat: .init(agent: "claude", account: "default", model: "opus", effort: "high", mode: "default")),
+                chat: .init(agent: "claude", account: "default", model: "opus", effort: "high", mode: "default"),
+                extraTabs: [], selectedTab: 0),
             vertical: false, fraction: 0.55, followsSelection: true)
     }
 
@@ -385,7 +393,7 @@ enum LiveSnapshot {
                         log("Saved View default did not restore the complete configuration")
                         exit(1)
                     }
-                    log("Saved View default restored both agents/models, tabs and split after project re-entry")
+                    log("Saved View default restored both agents/models, tabs, chat tabs and split after project re-entry")
                     exit(0)
                 } catch { log("Saved View verification failed: \(error)"); exit(1) }
             }
