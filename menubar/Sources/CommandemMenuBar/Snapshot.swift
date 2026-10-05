@@ -3543,6 +3543,16 @@ enum Snapshot {
                                   request: .duplicate(of: personaFixtures[1]),
                                   fixtureBody: "Plan the work as numbered steps before any edit.\n")
         }
+        // Mission 662: the chat tab strip -- three tabs, the second working,
+        // the third selected; tab 1 (the pane's own) has no close button.
+        trace("59a-chat-tab-strip")
+        shot("59a-chat-tab-strip", into: dir, size: CGSize(width: 640, height: 48)) {
+            ChatTabStrip(items: [
+                .init(id: 0, title: "Chat 1", agent: "claude", busy: false),
+                .init(id: 3, title: "Chat 2", agent: "codex", busy: true),
+                .init(id: 5, title: "Chat 3", agent: "claude", busy: false),
+            ], selected: 5, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+        }
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,

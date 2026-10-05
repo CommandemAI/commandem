@@ -4662,7 +4662,10 @@ struct ProjectDetailView: View {
     var chatRegistry: ChatRegistry? = nil
     var secondaryChat = false
     var openRoadmapRef: ((TranscriptDoc.RoadmapRef) -> Void)? = nil
-    @State private var providerChat: CommandemChat?
+    // Mission 662: chat tabs live in ChatTabStore (observable, persisted per
+    // pane key), so reading them in body tracks changes. Provider switching
+    // moved into ChatTabHost, which owns it per chat namespace.
+    @State private var pendingTabClose: Int?
     // Snapshot-only count injection keeps the visual gate hermetic. Live detail
     // loads the one content-free Project count in its own task below.
     var previewLocalCommentCount: Int? = nil
@@ -4684,46 +4687,71 @@ struct ProjectDetailView: View {
             commandemManifestExists(inDir: project.workingDir)
     }
 
-    private var visibleChat: CommandemChat {
-        guard let providerChat,
-              providerChat.registryProject == project.name,
-              providerChat.registryAgent == state.chatAgent else { return chat }
-        return providerChat
+    private var chatTabs: ChatTabState {
+        chatRegistry == nil ? ChatTabState() : ChatTabStore.state(for: state.prefKey)
     }
 
-    private var providerBinding: Binding<String> {
-        Binding(get: { state.chatAgent }, set: { selected in
-            guard selected != state.chatAgent else { return }
-            if let chatRegistry {
-                let previous = providerChat ?? chat
-                let current = chatRegistry.chat(for: project.name,
-                                                secondary: secondaryChat,
-                                                agent: selected)
-                providerChat = current
-                chatRegistry.setDisplayedChat(project: project.name,
-                                              secondary: secondaryChat,
-                                              agent: selected)
-                chatRegistry.releaseUnusedProviderChat(previous,
-                                                       replacingWith: current)
-            }
-            state.chatAgent = selected
-        })
+    private func chatNamespace(_ tab: Int) -> String {
+        ChatRegistry.chatTabKey(paneKey: state.prefKey, tab: tab)
     }
 
-    private func syncProviderChat() {
+    /// The selected tab's view state: the pane's own state for tab 1, the
+    /// tab namespace's state otherwise.
+    private var selectedChatState: ProjectViewState {
+        let tabs = chatTabs
+        guard tabs.selected != 0, let chatRegistry else { return state }
+        return chatRegistry.viewState(project: project.name, key: chatNamespace(tabs.selected))
+    }
+
+    /// The chat the Chat tab button's busy dot follows: the selected tab's.
+    /// A pure registry read; the window's pane chat is the fallback.
+    private var tabBarChat: CommandemChat {
+        let ns = chatNamespace(chatTabs.selected)
+        return chatRegistry?.existingChat(project: project.name, key: ns,
+                                          agent: ns == state.prefKey ? state.chatAgent : nil) ?? chat
+    }
+
+    /// Creates the target tab's chat BEFORE the render that shows it, so a
+    /// tab switch keeps ChatPaneView mounted (see ChatTabHost.visibleChat).
+    private func prepareChatTab(_ tab: Int) {
         guard let chatRegistry else { return }
-        let previous = providerChat
-        let current = chatRegistry.chat(for: project.name,
-                                        secondary: secondaryChat,
-                                        agent: state.chatAgent)
-        providerChat = current
-        chatRegistry.setDisplayedChat(project: project.name,
-                                      secondary: secondaryChat,
-                                      agent: state.chatAgent)
-        if let previous {
-            chatRegistry.releaseUnusedProviderChat(previous,
-                                                   replacingWith: current)
-        }
+        let ns = chatNamespace(tab)
+        _ = chatRegistry.chat(project: project.name, key: ns,
+                              agent: chatRegistry.viewState(project: project.name, key: ns).chatAgent)
+    }
+
+    private func selectChatTab(_ tab: Int) {
+        guard tab != chatTabs.selected else { return }
+        prepareChatTab(tab)
+        ChatTabStore.select(tab, in: state.prefKey)
+    }
+
+    private func addChatTab() {
+        let next = ChatTabStore.addTab(to: state.prefKey)
+        prepareChatTab(next.selected)
+    }
+
+    /// Closing a tab mid-turn would kill the reply in flight, so a busy tab
+    /// asks first.
+    private func requestCloseChatTab(_ tab: Int) {
+        let busy = chatRegistry?.existingChat(project: project.name, key: chatNamespace(tab))?.busy ?? false
+        if busy { pendingTabClose = tab } else { closeChatTab(tab) }
+    }
+
+    private func closeChatTab(_ tab: Int) {
+        let ns = chatNamespace(tab)
+        let next = ChatTabStore.closeTab(tab, in: state.prefKey)
+        prepareChatTab(next.selected)
+        chatRegistry?.closeChatTab(namespace: ns)
+    }
+
+    private var chatTabItems: [ChatTabStrip.Item] {
+        ChatTabStrip.items(ids: chatTabs.ids, agent: { id in
+            id == 0 ? state.chatAgent
+                : ChatAgentPrefs.agent(for: project.name, preferenceKey: chatNamespace(id))
+        }, busy: { id in
+            chatRegistry?.existingChat(project: project.name, key: chatNamespace(id))?.busy ?? false
+        })
     }
 
     var body: some View {
@@ -4733,7 +4761,7 @@ struct ProjectDetailView: View {
         let _ = RenderWatch.mark("detail:\(state.tab.rawValue)")
         let _ = AppResponsivenessEvidence.markPaneBody(
             project: project.name, paneKey: state.prefKey, pane: state.tab.rawValue)
-        let activeChat = visibleChat
+        let activeChat = tabBarChat
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 VStack(alignment: .leading) {
@@ -4931,15 +4959,21 @@ struct ProjectDetailView: View {
             // instead of being torn down. That's the freeze fix.
             switch state.tab {
             case .chat:
-                ChatPaneView(project: project.name, model: model,
-                             chat: activeChat, mode: $state.chatMode,
-                             chatModel: $state.chatModel,
-                             chatEffort: $state.chatEffort,
-                             chatAgent: providerBinding,
-                             chatWorkbench: $state.chatWorkbench,
-                             pick: $state.chatPick,
-                             reloadNonce: $state.chatReloadNonce,
-                             openRoadmapRef: openRoadmapRef)
+                let tabs = chatTabs
+                let ns = chatNamespace(tabs.selected)
+                VStack(spacing: 0) {
+                    if chatRegistry != nil {
+                        ChatTabStrip(items: chatTabItems, selected: tabs.selected,
+                                     onSelect: selectChatTab,
+                                     onClose: requestCloseChatTab,
+                                     onAdd: addChatTab)
+                    }
+                    ChatTabHost(project: project.name, model: model,
+                                paneChat: tabs.selected == 0 ? chat : nil,
+                                chatState: selectedChatState,
+                                chatRegistry: chatRegistry, namespace: ns,
+                                openRoadmapRef: openRoadmapRef)
+                }
             case .files:
                 FilesPaneView(project: project.name,
                               workingDir: project.workingDir, model: model)
@@ -4964,13 +4998,16 @@ struct ProjectDetailView: View {
             case .history:
                 HistoryPaneView(project: project.name,
                                 workbench: state.chatWorkbench, model: model) { session in
-                    state.selectSession(session.id, agent: session.effectiveProvider,
-                                        account: session.effectiveAccount)
+                    // Opens in the selected chat tab, then shows the Chat tab.
+                    selectedChatState.selectSession(session.id, agent: session.effectiveProvider,
+                                                    account: session.effectiveAccount)
+                    state.tab = .chat
                 }
                 .id("\(project.name)|all-providers|\(state.chatWorkbench)")
             case .graph:
                 SessionGraphView(project: project.name, commandemPath: model.commandemPath) { sessionID, agent, account in
-                    state.selectSession(sessionID, agent: agent, account: account)
+                    selectedChatState.selectSession(sessionID, agent: agent, account: account)
+                    state.tab = .chat
                 }
                 .id(project.name)
             case .diff:
@@ -5003,7 +5040,6 @@ struct ProjectDetailView: View {
         .task(id: project.name) {
             observeDismissed = ObserveBannerDismissals.isDismissed(project.name)
             recomputeHasManifest()
-            syncProviderChat()
         }
         .task(id: "project-comments:\(project.name)") {
             if let previewLocalCommentCount {
@@ -5023,7 +5059,22 @@ struct ProjectDetailView: View {
                 if count != localCommentCount { localCommentCount = count }
             }
         }
-        .onChange(of: state.chatAgent) { _ in syncProviderChat() }
+        // Text handed to the pane's chat (roadmap "work on it in chat", a
+        // Matrix handoff) lands in tab 1, the pane's own conversation; show
+        // it rather than leave it waiting behind another tab.
+        .onChange(of: chat.pendingDraft != nil) { hasDraft in
+            if hasDraft, chatTabs.selected != 0 { selectChatTab(0) }
+        }
+        .alert("Close this chat tab?", isPresented: Binding(
+            get: { pendingTabClose != nil }, set: { if !$0 { pendingTabClose = nil } })) {
+            Button("Cancel", role: .cancel) { pendingTabClose = nil }
+            Button("Close", role: .destructive) {
+                if let tab = pendingTabClose { closeChatTab(tab) }
+                pendingTabClose = nil
+            }
+        } message: {
+            Text("A reply is in progress in this tab. Closing it stops that turn. The conversation stays in History.")
+        }
         // manifestRefresh bumps after an in-app `commandem init` scaffolds the
         // manifest; re-stat then (and only then -- see hasManifestCached).
         .onChange(of: manifestRefresh) { _ in

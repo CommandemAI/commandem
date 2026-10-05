@@ -204,7 +204,8 @@ enum LiveSnapshot {
     private static var hasRun = false
 
     private static func log(_ s: String) {
-        FileHandle.standardError.write("commandem-livesnapshot: \(s)\n".data(using: .utf8) ?? Data())
+        let ts = ISO8601DateFormatter().string(from: Date())
+        FileHandle.standardError.write("commandem-livesnapshot: \(ts) \(s)\n".data(using: .utf8) ?? Data())
     }
 
     // The main Commandem document window (the wide split-view window, not a
@@ -392,6 +393,17 @@ enum LiveSnapshot {
 
             await settle(2.6) // window up + first stream snapshot loaded
 
+            // Wait (bounded) for the stream's first snapshot. Every fixed settle
+            // below assumes the registry is loaded; with ~200 registered
+            // projects a cold first snapshot outlasted them, so live-01 and every
+            // later project-dependent state silently captured the EMPTY window
+            // ("0 repos") and skipped the chat-pane shots (2026-10-05).
+            var waitedForProjects = 0.0
+            while model.projects.isEmpty && waitedForProjects < 30 {
+                await settle(0.5)
+                waitedForProjects += 0.5
+            }
+            log("registry loaded: \(model.projects.count) project(s) after \(waitedForProjects)s")
             // HOME first (the review-C5 verification gate: no window-level home
             // change ships without this capture). Clear the restored selection
             // so the assembled OverviewView renders inline, and seed fixture
@@ -453,6 +465,45 @@ enum LiveSnapshot {
                 ChatRegistry.shared.viewState(for: chatty).tab = .chat
                 await settle(2.0)   // transcript preload + document build
                 capture("live-07-chat-document")
+
+                // Mission 662: the same pane with a second chat tab open,
+                // assembled at the real width (a window-level structural
+                // change the off-screen set cannot show). The tab is closed
+                // right after the capture: closeTab purges its preferences and
+                // closeChatTab stops its chat, so the user's real pane is left
+                // exactly as it was.
+                let pane = ChatRegistry.storageKey(for: chatty)
+                let before = ChatTabStore.state(for: pane)
+                let opened = ChatTabStore.addTab(to: pane)
+                log("chat-tabs: added tab \(opened.selected) to \(pane.debugDescription); paneDisplayed=\(ChatRegistry.shared.isDisplayedPane(pane))")
+                // Behavioral proof, independent of the capture path: the pane
+                // must come to host the NEW tab's chat namespace. Polled with a
+                // deadline (and the latency logged) because a fixed settle
+                // cannot tell "slow on a loaded machine" from "never happens".
+                let expected = ChatRegistry.chatTabKey(paneKey: pane, tab: opened.selected)
+                var hosted = "nil"
+                var waitedForTab = 0.0
+                while waitedForTab < 15 {
+                    hosted = ChatRegistry.shared.displayedChatKey(pane: pane) ?? "nil"
+                    if hosted.hasPrefix(expected + "\u{1}agent:") { break }
+                    await settle(0.25)
+                    waitedForTab += 0.25
+                }
+                log("chat-tabs: opened tab \(opened.selected); pane hosts "
+                    + (hosted.hasPrefix(expected + "\u{1}agent:")
+                       ? "the new tab after \(waitedForTab)s (PASS)"
+                       : "\(hosted.debugDescription) after \(waitedForTab)s (FAIL)"))
+                await settle(1.0)
+                capture("live-07b-chat-tabs")
+                ChatTabStore.closeTab(opened.selected, in: pane)
+                ChatRegistry.shared.closeChatTab(
+                    namespace: ChatRegistry.chatTabKey(paneKey: pane, tab: opened.selected))
+                ChatTabStore.select(before.selected, in: pane)
+                await settle(1.0)
+                let restored = ChatRegistry.shared.displayedChatKey(pane: pane) ?? "nil"
+                log("chat-tabs: after close, pane hosts "
+                    + (restored.contains(ChatRegistry.chatTabMarker) ? "a tab (FAIL)" : "its own chat (PASS)")
+                    + " \(restored.debugDescription)")
             }
 
             // PROJECT SWITCHER overlay (phase 165). The Ctrl-Tab MRU switcher

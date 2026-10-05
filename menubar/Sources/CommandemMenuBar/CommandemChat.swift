@@ -4916,10 +4916,29 @@ final class ChatRegistry: ObservableObject {
         displayedChatsByPane = displayedChatsByPane.filter { panes.contains($0.key) }
     }
     func setDisplayedChat(project: String, secondary: Bool, agent: String) {
-        let pane = Self.storageKey(for: project, secondary: secondary)
-        guard displayedPanes.contains(pane) else { return }
-        displayedChatsByPane[pane] = Self.chatStorageKey(
-            for: project, secondary: secondary, agent: agent)
+        setDisplayedChat(project: project, key: Self.storageKey(for: project, secondary: secondary),
+                         agent: agent)
+    }
+
+    func setDisplayedChat(project: String, key namespace: String, agent: String) {
+        let pane = Self.basePaneKey(namespace)
+        guard displayedPanes.contains(pane), isSelectedNamespace(namespace) else { return }
+        displayedChatsByPane[pane] = Self.chatStorageKey(key: namespace, agent: agent)
+    }
+
+    /// Stops and forgets every chat (all providers) and the view state of one
+    /// closed chat tab. A pane's own namespace is never closed this way.
+    func closeChatTab(namespace: String) {
+        guard Self.isChatTabKey(namespace) else { return }
+        let prefix = namespace + "\u{1}agent:"
+        for k in chats.keys where k.hasPrefix(prefix) {
+            chats[k]?.evidenceStopReason = "chat-tab-closed"
+            chats[k]?.stop()
+            chats.removeValue(forKey: k)
+            idleOrder.removeAll { $0 == k }
+        }
+        viewStates.removeValue(forKey: namespace)
+        displayedChatsByPane = displayedChatsByPane.filter { !$0.value.hasPrefix(prefix) }
     }
 
     /// Release a provider process that a pane started but never used before
@@ -4946,6 +4965,23 @@ final class ChatRegistry: ObservableObject {
             + "replacement=\(current.registryAgent) reason=idle-empty")
         previous.stop()
     }
+    /// Whether `namespace` is the chat its pane is currently SHOWING: the pane
+    /// key itself when tab 1 is selected, else the selected tab. Only that
+    /// namespace may claim the pane's displayed slot. Without this the window,
+    /// which looks up the pane's own chat on every render, re-pointed the slot
+    /// at tab 1 while another tab was on screen, leaving the visible tab's
+    /// chat unprotected from eviction (caught by the live harness 2026-10-05).
+    private func isSelectedNamespace(_ namespace: String) -> Bool {
+        let pane = Self.basePaneKey(namespace)
+        return namespace == Self.chatTabKey(paneKey: pane,
+                                            tab: ChatTabStore.state(for: pane).selected)
+    }
+
+    /// The chat key a displayed pane is hosting (diagnostics and the live
+    /// harness): proves which chat namespace a pane actually switched to.
+    func displayedChatKey(pane: String) -> String? { displayedChatsByPane[pane] }
+    func isDisplayedPane(_ pane: String) -> Bool { displayedPanes.contains(pane) }
+
     private func isDisplayed(_ key: String) -> Bool {
         displayedChatsByPane.values.contains(key)
     }
@@ -5003,23 +5039,58 @@ final class ChatRegistry: ObservableObject {
     /// is the project being left (2026-09-26: ACCOUNT-RESOLVE logged
     /// project=Housem key=Commandem, loading the old project's account).
     nonisolated static func paneKey(switchingTo newProject: String, fromPaneKey previousPaneKey: String) -> String {
-        storageKey(for: newProject, secondary: previousPaneKey.hasSuffix("\u{1}secondary"))
+        storageKey(for: newProject,
+                   secondary: basePaneKey(previousPaneKey).hasSuffix("\u{1}secondary"))
     }
 
     nonisolated static func chatStorageKey(for project: String, secondary: Bool = false,
                                            agent: String) -> String {
-        storageKey(for: project, secondary: secondary) + "\u{1}agent:" + agent
+        chatStorageKey(key: storageKey(for: project, secondary: secondary), agent: agent)
     }
 
-    private func resolvedAgent(for project: String, secondary: Bool,
-                               requested: String?) -> String {
+    nonisolated static func chatStorageKey(key: String, agent: String) -> String {
+        key + "\u{1}agent:" + agent
+    }
+
+    // MARK: Chat tabs (Mission 662)
+    //
+    // A chat tab is a namespace under its pane key, the same way the secondary
+    // pane is a namespace under the project: tab 0 IS the pane key, tab N is
+    // `<paneKey>\u{1}tab:<N>`. \u{1} never appears in a project name.
+    nonisolated static let chatTabMarker = "\u{1}tab:"
+
+    nonisolated static func chatTabKey(paneKey: String, tab: Int) -> String {
+        tab == 0 ? paneKey : paneKey + chatTabMarker + String(tab)
+    }
+
+    nonisolated static func isChatTabKey(_ key: String) -> Bool {
+        splitChatTabKey(key) != nil
+    }
+
+    /// (pane key, tab id) for a tab namespace; nil for a pane's own key.
+    nonisolated static func splitChatTabKey(_ key: String) -> (pane: String, tab: Int)? {
+        guard let r = key.range(of: chatTabMarker, options: .backwards),
+              let id = Int(key[r.upperBound...]), id > 0 else { return nil }
+        return (String(key[..<r.lowerBound]), id)
+    }
+
+    /// The pane a namespace belongs to: itself for a pane key, the owning pane
+    /// for a tab namespace.
+    nonisolated static func basePaneKey(_ key: String) -> String {
+        splitChatTabKey(key)?.pane ?? key
+    }
+
+    private func resolvedAgent(project: String, key: String, requested: String?) -> String {
         if let requested, ChatAgentPrefs.all.contains(requested) { return requested }
-        let pane = Self.storageKey(for: project, secondary: secondary)
-        return ChatAgentPrefs.agent(for: project, preferenceKey: pane)
+        return ChatAgentPrefs.agent(for: project, preferenceKey: key)
     }
 
     func viewState(for project: String, secondary: Bool = false) -> ProjectViewState {
-        let key = Self.storageKey(for: project, secondary: secondary)
+        viewState(project: project, key: Self.storageKey(for: project, secondary: secondary))
+    }
+
+    /// The view state for any chat namespace: a pane key or a chat tab.
+    func viewState(project: String, key: String) -> ProjectViewState {
         if let s = viewStates[key] { return s }
         let s = ProjectViewState(project: project, prefKey: key)
         viewStates[key] = s
@@ -5053,17 +5124,34 @@ final class ChatRegistry: ObservableObject {
 
     func existingChat(for project: String, secondary: Bool = false,
                       agent: String? = nil) -> CommandemChat? {
-        let provider = resolvedAgent(for: project, secondary: secondary, requested: agent)
-        return chats[Self.chatStorageKey(for: project, secondary: secondary, agent: provider)]
+        existingChat(project: project, key: Self.storageKey(for: project, secondary: secondary),
+                     agent: agent)
+    }
+
+    func existingChat(project: String, key namespace: String,
+                      agent: String? = nil) -> CommandemChat? {
+        let provider = resolvedAgent(project: project, key: namespace, requested: agent)
+        return chats[Self.chatStorageKey(key: namespace, agent: provider)]
     }
 
     func chat(for project: String, secondary: Bool = false,
               agent: String? = nil) -> CommandemChat {
-        let provider = resolvedAgent(for: project, secondary: secondary, requested: agent)
-        let paneKey = Self.storageKey(for: project, secondary: secondary)
-        let key = Self.chatStorageKey(for: project, secondary: secondary, agent: provider)
+        chat(project: project, key: Self.storageKey(for: project, secondary: secondary),
+             agent: agent)
+    }
+
+    /// The chat for any namespace (a pane key or a chat tab). Displayed-pane
+    /// bookkeeping is by the BASE pane key, so the selected tab's chat is the
+    /// one protected from eviction while its pane is on screen.
+    func chat(project: String, key namespace: String,
+              agent: String? = nil) -> CommandemChat {
+        let provider = resolvedAgent(project: project, key: namespace, requested: agent)
+        let paneKey = Self.basePaneKey(namespace)
+        let key = Self.chatStorageKey(key: namespace, agent: provider)
         if let c = chats[key] {
-            if displayedPanes.contains(paneKey) { displayedChatsByPane[paneKey] = key }
+            if displayedPanes.contains(paneKey), isSelectedNamespace(namespace) {
+                displayedChatsByPane[paneKey] = key
+            }
             return c
         }
         // Reap every OTHER project's chat that is NOT currently
@@ -5137,9 +5225,11 @@ final class ChatRegistry: ObservableObject {
         // bursts), which made the 2026-08-09 blank-pane trail untraceable.
         c.registryProject = project
         c.registryAgent = provider
-        c.registryPreferenceKey = paneKey
+        c.registryPreferenceKey = namespace
         chats[key] = c
-        if displayedPanes.contains(paneKey) { displayedChatsByPane[paneKey] = key }
+        if displayedPanes.contains(paneKey), isSelectedNamespace(namespace) {
+            displayedChatsByPane[paneKey] = key
+        }
         return c
     }
 

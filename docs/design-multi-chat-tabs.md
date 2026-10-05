@@ -94,6 +94,50 @@ or leaning on string-key suffixing alone:
    open, and raise it if needed (with the existing teardown-on-close
    discipline keeping steady-state low).
 
+## As built (2026-10-05) -- and why it differs from the plan above
+Implementation found a better seam than the session array, so steps 1, 3
+and 4 were satisfied by construction instead of by new machinery:
+
+- **A tab is a chat NAMESPACE, exactly like the secondary pane.** The
+  secondary pane already gives one project an independent agent, session
+  pick, live-session pointer, draft, account and view state by suffixing
+  the pane key (`\u{1}secondary`). A chat tab does the same one level down:
+  tab 0 IS the pane key (byte-identical behavior with one tab) and tab N is
+  `<paneKey>\u{1}tab:<N>` (`ChatRegistry.chatTabKey`). Every preference
+  already keyed by the pane key (`ProjectViewState`, `ChatPickPrefs`,
+  `ChatLiveSessionPrefs`, drafts, accounts, work modes, privacy) is
+  therefore per-tab with no per-key audit (step 3 dissolved), and the
+  registry's existing `chats` dictionary holds each tab's chats under
+  `<namespace>\u{1}agent:<provider>` with no array.
+- **The @latest race (step 4) was already solved.** `ProjectViewState`
+  falls back to a FRESH pick for any non-primary namespace, the rule the
+  secondary pane needed; a fresh pick reverts to `.auto` once its session
+  has an id, so a tab later resumes its OWN conversation (after eviction or
+  relaunch), never the project's @latest.
+- **The TerminalRegistry surface lives in `ChatTabStore`** (`ChatTabs.swift`):
+  ordered ids, selection, new/close/select, persisted per base pane key,
+  ids never reused, tab 1 (the pane's own) not closable. Closing a tab
+  stops its chats (`ChatRegistry.closeChatTab`), asks first if a reply is
+  in flight, and purges its namespace's preferences (prefix-safe:
+  closing tab 1 never touches tab 12).
+- **ChatTabHost** (`ChatTabStrip.swift`) took over provider switching from
+  ProjectDetailView, per namespace. Tab switches create the target chat in
+  the click handler so ChatPaneView stays mounted (render-path lookups stay
+  pure). ChatPaneView's state-migration handler now fires on
+  `(project, namespace)`, so a tab switch flushes and restores drafts like a
+  project switch; `chatKey` and the 658 transcript presentation identity
+  gain the namespace for tab namespaces only (pane identities unchanged, so
+  no running chat restarts on upgrade).
+- History, the session graph, and text handoffs: History/graph picks open
+  in the SELECTED tab; a pending draft handed to the pane's chat (roadmap
+  "work on it in chat") switches to tab 1, where it lands.
+- Known v1 limits: Saved Views do not capture open chat tabs; the per-chat
+  last-read bookmark is per project, shared across its tabs.
+
+Follow-up in scope (owner, 2026-10-05, VS Code screenshot): file-preview
+tabs in the same strip, so a file opened from chat sits beside the
+conversations instead of replacing the second pane.
+
 ## Scope boundary
 This is UI/state plumbing, not a new execution model — each tab is still
 an ordinary `commandem chat` session under the hood, same guardrails,

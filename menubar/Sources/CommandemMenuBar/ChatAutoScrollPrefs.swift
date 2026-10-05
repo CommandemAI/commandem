@@ -43,4 +43,9 @@ struct ChatTranscriptPresentationIdentity: Equatable {
     let provider: String
     let selection: SessionPick
     let reloadNonce: Int
+    /// The chat namespace (Mission 662). Two fresh chat tabs on the same
+    /// project and provider are otherwise identical, so an explicit tab
+    /// switch must change this to reset the reader. Empty for pane keys,
+    /// keeping single-tab identities unchanged.
+    var paneKey: String = ""
 }
