@@ -12,6 +12,7 @@ from urllib.parse import unquote, urlparse
 import sys
 from site_content import pages, CONTENT_PAGES, articles, feed, sitemap
 from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
+from site_screenshots import version_screenshots, screenshot_errors
 from verify_reference import reference_errors as feature_reference_errors
 import xml.etree.ElementTree as ET
 
@@ -124,6 +125,7 @@ def main():
         errors.append("built HTML differs from explicit reviewed publication inputs")
     errors.extend(stylesheet_errors(ROOT, pages(ROOT)))
     errors.extend(script_errors(ROOT, pages(ROOT)))
+    errors.extend(screenshot_errors(ROOT, pages(ROOT)))
     for name in ("feed.xml", "sitemap.xml"):
         expected = feed(ROOT) if name == "feed.xml" else sitemap(ROOT)
         for folder in (ROOT / "gallery", DIST):
@@ -188,7 +190,7 @@ def main():
     for category in ("start", "configure", "work", "collaborate", "connect", "recover", "reference"):
         if f'href="#{category}"' not in docs or f'id="{category}"' not in docs:
             errors.append(f"Docs missing task category: {category}")
-    if docs_path.is_file() and docs != version_scripts(ROOT, version_stylesheets(ROOT, (ROOT / "gallery" / "docs.html").read_text())):
+    if docs_path.is_file() and docs != version_screenshots(ROOT, version_scripts(ROOT, version_stylesheets(ROOT, (ROOT / "gallery" / "docs.html").read_text()))):
         errors.append("Docs source and offline build differ")
     redirects = (DIST / "_redirects").read_text() if (DIST / "_redirects").is_file() else ""
     directives = "\n".join(line for line in redirects.splitlines()

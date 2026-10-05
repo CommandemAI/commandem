@@ -32,6 +32,31 @@ or a proven cache-rule mechanism.
 
 ## Limits and acceptance
 
+## October 4 source implementation: screenshot identity
+
+Task 2 uses the exact 23 already-public PNG/WebP fixtures as an explicit
+allowlist. The build retains their human-readable legacy filenames and adds
+aliases containing the first 16 hexadecimal digits of each file's SHA256.
+Only built screenshot references change; source HTML still opens directly from
+disk. The verifier compares source and built bytes and reference counts, and
+rejects missing, unversioned, stale, unknown or symlinked outputs. No private
+screenshots, repository tree export or query-key cache assumption is involved.
+
+Verification passed: 39 pages, 51 static/control tests, seven freshness tests
+and the frozen CLI contract. Real Chrome produced 62 reference observations,
+including 11 file-preview checks without JavaScript and four deliberate
+rejections. The final 39 HTML and 46 screenshot outputs were byte-identical to
+that browser-tested build. Mobile Plan rendering was inspected.
+
+This is source acceptance only, not a deployment or a diagnosis of the host's
+cache configuration. Builds keep only current aliases: historical hashed
+filenames are not a durable asset archive. Cached older HTML could therefore
+reference an alias removed by a later deployment. Warm-cache publication must
+evaluate that transition alongside clean-HTML revalidation before Task 4 can
+close. Original legacy filenames remain available but unversioned.
+
+## Remaining acceptance
+
 No changes to account-level analytics, other domains, model accounts, installed
 CLI/app or experiment resources. Do not call a hostname-specific header
 difference a proven rule override until the relevant rule is observed. Current

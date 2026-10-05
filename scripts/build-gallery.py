@@ -26,6 +26,7 @@ import re
 import tomllib
 from site_content import pages, feed, sitemap
 from site_styles import version_stylesheets, version_scripts
+from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
 root = pathlib.Path(__file__).resolve().parent.parent
 
@@ -235,6 +236,7 @@ registry_url = (os.environ.get("COMMANDEM_RECIPE_REGISTRY")
 if registry_url != "/api/registry":
     raise SystemExit("Website registry must use /api/registry; external client endpoints are refused.")
 
+shot_urls = screenshot_urls(root)
 for name in pages(root):
     src = root / "gallery" / name
     if not src.is_file():
@@ -243,7 +245,8 @@ for name in pages(root):
            .replace("__RECIPES_JSON__", safe)
            .replace("__STOREFRONT_JSON__", store_safe)
            .replace("__REGISTRY_URL__", registry_url))
-    (root / "dist" / name).write_text(version_scripts(root, version_stylesheets(root, out)))
+    (root / "dist" / name).write_text(version_screenshots(
+        root, version_scripts(root, version_stylesheets(root, out)), shot_urls))
     print("wrote dist/" + name)
 
 # Copy the landing's GUI screenshots (committed snapshot renders -- fixture
@@ -251,21 +254,14 @@ for name in pages(root):
 # refresh gallery/shots/). Local assets keep the page self-contained -- no CDN.
 import shutil
 
-shots_src = root / "gallery" / "shots"
 # Social share card (Open Graph / Twitter). Copied so <meta og:image> resolves.
 _og = root / "gallery" / "og-card.png"
 if _og.is_file():
     shutil.copy2(_og, root / "dist" / "og-card.png")
     print("copied og-card.png")
 
-if shots_src.is_dir():
-    shots_dst = root / "dist" / "shots"
-    shots_dst.mkdir(exist_ok=True)
-    n = 0
-    for img in sorted(shots_src.glob("*.png")) + sorted(shots_src.glob("*.webp")):
-        shutil.copy2(img, shots_dst / img.name)
-        n += 1
-    print("copied %d screenshot(s) to dist/shots/" % n)
+copy_screenshots(root, shot_urls)
+print("copied %d reviewed screenshot(s) and content aliases to dist/shots/" % len(shot_urls))
 
 # Copy Cloudflare Pages routing and response-header contracts.
 for _name in ("_redirects", "_headers"):

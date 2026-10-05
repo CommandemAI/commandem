@@ -10,6 +10,7 @@ import test_site_content
 import test_reference_inventory
 import test_reference_quality
 import test_site_styles
+import test_site_screenshots
 
 
 def load_tests(loader, suite, pattern):
@@ -17,6 +18,7 @@ def load_tests(loader, suite, pattern):
     suite.addTests(loader.loadTestsFromModule(test_reference_inventory))
     suite.addTests(loader.loadTestsFromModule(test_reference_quality))
     suite.addTests(loader.loadTestsFromModule(test_site_styles))
+    suite.addTests(loader.loadTestsFromModule(test_site_screenshots))
     return suite
 
 spec = importlib.util.spec_from_file_location("verify_site", Path(__file__).with_name("verify-site.py"))

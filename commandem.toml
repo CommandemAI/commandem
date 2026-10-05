@@ -12028,6 +12028,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-bf8b1d45"
     title = "Version screenshot asset URLs while preserving source and offline preview"
+    done = true
 
   [[mission.task]]
     id = "t-200c0c4d"
@@ -12044,6 +12045,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "CSS cache subcase is now convicted: original byte digests, HIT and ages3192/3194s on mutable custom-domain URLs; deployment host and version queries return correct new bytes. Added bounded content-derived identity for only two published stylesheets, preserving source filenames/offline preview, plus stale/missing/remote URL and copied-byte rejection. No account cache rule changes; screenshot versioning and clean HTML freshness tasks remain open. Current retained audit Chrome profile proves seven old underlined nav links before the versioned publication."
     at = "2026-10-04T18:04:03Z"
+
+  [[mission.comment]]
+    text = "Task 2 source verified: 23 explicitly reviewed public screenshots now get byte-derived filename aliases in built HTML, retaining legacy files and source/offline links. Source/dist bytes, references and publication scope fail closed. Gates: 39 pages, 51 static/control +7 freshness tests, frozen CLI contract, Chrome62 observations incl11 file-preview/JS-off and4 negative controls. Final85 file digests equal the browser-tested output. No deployment or host-rule claim. Current aliases only, not historical asset retention; warm-cache/clean-HTML transitions remain open in Tasks1/3/4."
+    at = "2026-10-05T00:12:21Z"
 
 [[mission]]
   id = "m-028227a0"
