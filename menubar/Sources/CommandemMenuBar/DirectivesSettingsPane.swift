@@ -89,7 +89,7 @@ struct DirectivesEditorSheet: View {
             } else {
                 List {
                     if !personas.isEmpty {
-                        Section("Security posture") {
+                        Section("Guardrail profile") {
                             HStack {
                                 Menu {
                                     ForEach(personas) { p in

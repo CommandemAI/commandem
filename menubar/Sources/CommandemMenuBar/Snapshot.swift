@@ -3515,6 +3515,34 @@ enum Snapshot {
                       gradeClass: "chat-grade", gradeScore: 6, gradeTotal: 13,
                       conformance: "unmeasured", use: "chat_only"),
             ]))
+        // Mission 660: the Agents center list (one editable persona, one
+        // read-only VS Code persona), the first-run starter picker with a
+        // work type chosen, and the duplicate sheet for the VS Code persona.
+        let personaFixtures = [
+            AgentPersonaFile(path: "/p/.claude/agents/code-reviewer.md", name: "code-reviewer",
+                             description: "Reviews changes for bugs and risk before they land.",
+                             model: "opus", tools: AgentStarterCatalog.readOnlyTools),
+            AgentPersonaFile(path: "/p/.github/agents/planner.agent.md", name: "planner",
+                             description: "Plans multi-step work before implementation.",
+                             model: "GPT-5", tools: ["search", "fetch"], source: "github", readOnly: true),
+        ]
+        trace("58f-agents-center")
+        shot("58f-agents-center", into: dir, size: CGSize(width: 640, height: 260)) {
+            AgentPersonaSettingsPane(fixtureProject: "Commandem", agents: personaFixtures)
+                .padding()
+        }
+        trace("58g-agents-starter-picker")
+        shot("58g-agents-starter-picker", into: dir, size: CGSize(width: 640, height: 420)) {
+            AgentPersonaSettingsPane(fixtureProject: "Commandem", agents: [], starterWorkType: .backend)
+                .padding()
+        }
+        trace("58h-agents-duplicate-sheet")
+        shot("58h-agents-duplicate-sheet", into: dir, size: CGSize(width: 560, height: 560)) {
+            AgentPersonaEditSheet(project: "Commandem", commandemPath: nil,
+                                  model: AgentPersonaSettingsModel(),
+                                  request: .duplicate(of: personaFixtures[1]),
+                                  fixtureBody: "Plan the work as numbered steps before any edit.\n")
+        }
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
             AgentModelSettingsView(projects: ["Commandem", "Pathem"], commandemPath: nil,
