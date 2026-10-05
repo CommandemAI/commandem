@@ -37,6 +37,29 @@ body
 	if want := "Reviews a diff against the project's CLAUDE.md, commandem.toml, and recent history. Surfaces inconsistencies, missing tests, and scope creep."; got.Description != want {
 		t.Errorf("Description = %q,\n want %q", got.Description, want)
 	}
+	if want := []string{"Read", "Grep"}; !stringSlicesEqual(got.Tools, want) {
+		t.Errorf("Tools = %v, want %v", got.Tools, want)
+	}
+}
+
+func TestParseAgentFrontmatter_InlineTools(t *testing.T) {
+	src := "---\nname: x\ndescription: d\ntools: Read, Edit, Bash\n---\n\nbody\n"
+	got := parseAgentFrontmatter("/tmp/x.md", []byte(src))
+	if want := []string{"Read", "Edit", "Bash"}; !stringSlicesEqual(got.Tools, want) {
+		t.Errorf("Tools = %v, want %v", got.Tools, want)
+	}
+}
+
+func stringSlicesEqual(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func TestParseAgentFrontmatter_InlineDescription(t *testing.T) {
@@ -174,5 +197,85 @@ func TestRewriteAgentNameField(t *testing.T) {
 	// A file with no frontmatter name reports no change.
 	if _, ok := rewriteAgentNameField("no frontmatter here", "x"); ok {
 		t.Error("a file without a name field must report no change")
+	}
+}
+
+func TestBuildAgentMarkdown_RoundTripsThroughParse(t *testing.T) {
+	content := buildAgentMarkdown("reviewer", "line one\nline two", "claude-sonnet-4-6",
+		[]string{"Read", "Grep", "Bash"}, "# Reviewer\n\nDo the review thing.")
+	got := parseAgentFrontmatter("/tmp/reviewer.md", []byte(content))
+	if got.Name != "reviewer" {
+		t.Errorf("Name = %q", got.Name)
+	}
+	if got.Model != "claude-sonnet-4-6" {
+		t.Errorf("Model = %q", got.Model)
+	}
+	if want := "line one line two"; got.Description != want {
+		t.Errorf("Description = %q, want %q", got.Description, want)
+	}
+	if want := []string{"Read", "Grep", "Bash"}; !stringSlicesEqual(got.Tools, want) {
+		t.Errorf("Tools = %v, want %v", got.Tools, want)
+	}
+	if body := bodyAfterFrontmatter(content); body != "# Reviewer\n\nDo the review thing.\n" {
+		t.Errorf("body = %q", body)
+	}
+}
+
+func TestBuildAgentMarkdown_NoToolsOmitsBlock(t *testing.T) {
+	content := buildAgentMarkdown("x", "d", "", nil, "body")
+	if contains(content, "tools:") {
+		t.Errorf("empty tools must not emit a tools: block:\n%s", content)
+	}
+	if contains(content, "model:") {
+		t.Errorf("empty model must not emit a model: line:\n%s", content)
+	}
+}
+
+func TestSplitTools(t *testing.T) {
+	cases := map[string][]string{
+		"Read, Grep, Bash": {"Read", "Grep", "Bash"},
+		" Read ,, Edit ":   {"Read", "Edit"},
+		"":                 nil,
+	}
+	for in, want := range cases {
+		if got := splitTools(in); !stringSlicesEqual(got, want) {
+			t.Errorf("splitTools(%q) = %v, want %v", in, got, want)
+		}
+	}
+}
+
+func TestBodyAfterFrontmatter(t *testing.T) {
+	src := "---\nname: x\n---\n\nbody line 1\nbody line 2\n"
+	if got := bodyAfterFrontmatter(src); got != "body line 1\nbody line 2\n" {
+		t.Errorf("got %q", got)
+	}
+	// No frontmatter: the whole trimmed content is the body.
+	if got := bodyAfterFrontmatter("just text"); got != "just text" {
+		t.Errorf("got %q", got)
+	}
+}
+
+func TestFindAgentFile(t *testing.T) {
+	dir := t.TempDir()
+	agentsDir := filepath.Join(dir, ".claude", "agents")
+	if err := os.MkdirAll(agentsDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(agentsDir, "reviewer.md")
+	if err := os.WriteFile(path, []byte("---\nname: reviewer\ndescription: d\n---\n\nbody\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// By filename stem.
+	got, af, err := findAgentFile(dir, "reviewer")
+	if err != nil || got != path || af.Name != "reviewer" {
+		t.Errorf("by stem: got=%q af=%+v err=%v", got, af, err)
+	}
+	// By a differently-cased frontmatter name.
+	if got, _, err := findAgentFile(dir, "Reviewer"); err != nil || got != path {
+		t.Errorf("by frontmatter name (case-insensitive): got=%q err=%v", got, err)
+	}
+	// Unknown name errors.
+	if _, _, err := findAgentFile(dir, "nope"); err == nil {
+		t.Error("expected an error for an unknown agent name")
 	}
 }
