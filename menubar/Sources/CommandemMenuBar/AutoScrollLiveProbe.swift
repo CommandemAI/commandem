@@ -322,6 +322,7 @@ enum AutoScrollLiveProbe {
                 let scroll = try transcriptScroll(window)
                 try await readEarlier(scroll)
                 await settle(0.4)
+                #if DEBUG
                 let restartBefore = try record("document-conversation-a-reading", scroll)
                 // A provider restart clears/restores the runtime session ID
                 // and toggles busy without an explicit conversation selection.
@@ -337,6 +338,9 @@ enum AutoScrollLiveProbe {
                 let restarted = try record("document-same-conversation-restarted", scroll)
                 try require(abs(restarted.origin - restartBefore.origin) <= 2, "A same-conversation restart moved the reader when runtime ID returned.")
                 assertions["document-same-conversation-restart-preserves-reader"] = true
+                #else
+                events.append("Runtime session-ID restart control skipped: its fixture setter is DEBUG-only.")
+                #endif
                 fixture.project = "Conversation B"
                 fixture.chat.messages = (1...30).map { .init(role: "assistant", text: appendedText("Conversation B message \($0)")) }
                 await settle(0.8)
