@@ -11070,6 +11070,10 @@ unit_kind = "task"
     title = "Inspect complete Planning previews in the desktop: target identity, representation, mapped values, coercions, losses and authored-source omissions; local review only."
     done = true
 
+  [[mission.task]]
+    id = "t-669e3e3a"
+    title = "Preview one exact authored durable Task through the common Planning contract with selected/parent revision guards, managed-block ownership and real no-write CLI controls"
+
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
     at = "2026-09-28T02:04:05Z"
@@ -11161,6 +11165,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04 desktop inspection Task 7 landed as d94c3daf; independent read-only review found no blockers. Combined product verification: full Go/e2e and vet pass; full native retry passes 1,986 tests, 32 intentional skips, zero failures and the full snapshot check. The first integrated run failed an unchanged width timing probe (1.758x versus >1.8); unchanged isolated and full retries passed, cause remains unknown and negative is retained. No threshold/source change. Exact evidence, limits and delivery boundary: docs/product-progress-2026-10-04.md. Remaining live-delivery/concurrency tasks stay open; one app-only update is prepared, installed study CLI/helpers remain unchanged."
     at = "2026-10-04T05:13:34Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded authored Task preview slice started. Evidence: ProjectMission emits durable Task sources but the authored CLI preview invokes the common planner only for the parent Mission. Add --preview-task through exact registered project/Mission/Task resolution and unchanged common projection, explicit Task vs parent revision guards and source evidence; preserve issue/checklist and migrated managed-block parent ownership. Design/acceptance written in docs/design-authored-task-preview.md before implementation. No provider or shared-store call, roadmap migration, installed CLI change or research activity; broad Task3 live/apply-time/write gates remain open."
+    at = "2026-10-05T04:02:32Z"
 
 [[mission]]
   id = "m-afb52f79"
