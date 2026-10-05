@@ -25,6 +25,7 @@ let package = Package(
     products: [
         .library(name: "PlanningSyncContract", targets: ["PlanningSyncContract"]),
         .library(name: "CollaborationSyncContract", targets: ["CollaborationSyncContract"]),
+        .library(name: "GestureContract", targets: ["GestureContract"]),
     ],
     dependencies: [
         // Independent system-framework-only helper; no private remote or
@@ -46,11 +47,18 @@ let package = Package(
             name: "CollaborationSyncContract",
             path: "Sources/CollaborationSyncContract"
         ),
+        // Input recognition and value contracts only. Platform views keep
+        // capture ownership and route through their existing action handlers.
+        .target(
+            name: "GestureContract",
+            path: "Sources/GestureContract"
+        ),
         .executableTarget(
             name: "CommandemMenuBar",
             dependencies: [
                 "PlanningSyncContract",
                 "CollaborationSyncContract",
+                "GestureContract",
                 .product(name: "CommandemRelaunch", package: "RelaunchSupport"),
                 .product(name: "SwiftTerm", package: "SwiftTerm"),
                 .product(name: "CodeEditSourceEditor", package: "CodeEditSourceEditor"),
@@ -92,6 +100,11 @@ let package = Package(
             name: "RelaunchSupportTests",
             dependencies: [.product(name: "CommandemRelaunch", package: "RelaunchSupport")],
             path: "RelaunchSupport/Tests/CommandemRelaunchTests"
+        ),
+        .testTarget(
+            name: "GestureContractTests",
+            dependencies: ["GestureContract"],
+            path: "Tests/GestureContractTests"
         ),
         .testTarget(
             name: "CommandemMenuBarTests",
