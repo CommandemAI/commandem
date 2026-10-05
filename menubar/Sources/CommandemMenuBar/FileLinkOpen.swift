@@ -40,8 +40,8 @@ enum FileLinkOpen {
     }
 
     static func destination(rawValue: String? = nil) -> Destination {
-        Destination(rawValue: rawValue ?? UserDefaults.standard.string(forKey: prefKey) ?? "pane")
-            ?? .pane
+        Destination(rawValue: rawValue ?? UserDefaults.standard.string(forKey: prefKey) ?? "chat-tab")
+            ?? .chatTab
     }
 
     static func selectedApplicationName(path: String? = nil) -> String? {

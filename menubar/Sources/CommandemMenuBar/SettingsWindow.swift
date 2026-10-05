@@ -173,7 +173,7 @@ struct SettingsWindowView: View {
     // Default "sidebar-files": double-click turns the sidebar into the project's
     // file browser (owner request 2026-08-28). MUST match CommandemWindow.
     @AppStorage("commandem.sidebarDoubleClick") private var sidebarDoubleClick = "sidebar-files"
-    @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "pane"
+    @AppStorage(FileLinkOpen.prefKey) private var openFilesIn = "chat-tab"
     @AppStorage(FileLinkOpen.applicationPathKey) private var openFilesApplication = ""
     @AppStorage("commandem.paneSplitVertical") private var paneSplitVertical = false
     @AppStorage("commandem.tabBarIconsOnly") private var tabBarIconsOnly = false
