@@ -12462,4 +12462,11 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05: RED original FilePane Close callback (retained DlHkMa run) closed a pinned pane, hid its companion and erased durable content after a confirmed rendered-button mouse press. GREEN final eaKpcS real-window run: 7 actual Close file pane mouse presses, all 22 assertions pass (explicit, nested, pinned/following project switch, implicit companion, hidden origin and reopen after Hide); original tab/model/session identities preserved. Independent source review clear. Cmd-W is deliberately unchanged; extra menu checks were BLOCKED and speculative alternatives removed. Task 2 remains open for required native/visual gate and verified integrated installation."
     at = "2026-10-05T04:23:07Z"
+
+[[mission]]
+  id = "m-f47f96fe"
+  title = "Uncap watched chats per project; stop misreading local refusals as usage limits"
+  status = "done"
+  note = "Trigger: Claude pane held messages behind a phantom usage limit (2026-10-05) while the account was at 5%. Evidence: the app's exact chat command returned 'project chat session limit (2) reached' with two background Codex chats holding both slots. Mechanism: cap of 2 assumed two visible panes, but background chats persist per agent/account; the refusal text matched the bare 'session limit' quota pattern in both Go and Swift classifiers. Change: 60dfc425 (watched chats uncapped, unattended stays single-flight, ErrBusy skipped by type, red-checked) + 429923de (Swift classifier excludes local refusals). Verified: re-probe resumes a7ecfd87 beside both Codex chats."
+  issue = 0
 # <<< commandem roadmap <<<
