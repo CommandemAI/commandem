@@ -29,9 +29,26 @@ enum ChatCapacityError {
         return contextOverflowPatterns.contains(where: lower.contains)
     }
 
+    // Commandem's OWN concurrency refusals (agents.ErrBusy). They are not a
+    // provider quota: there is no reset to wait for, and the fix is to stop
+    // another chat. Older binaries worded the per-project one "project chat
+    // session limit (2) reached", which the bare "session limit" pattern read
+    // as Claude's 5-hour window, so the pane entered a quota hold and stored
+    // every message instead of saying a third chat was refused (2026-10-05).
+    private static let localConcurrencyPatterns = [
+        "project chat session limit (", "project chat limit (",
+        "project agent limit (", "global agent limit (",
+    ]
+
+    static func isLocalConcurrencyLimit(_ raw: String) -> Bool {
+        let lower = raw.lowercased()
+        return localConcurrencyPatterns.contains(where: lower.contains)
+    }
+
     // Classify only explicit provider diagnostics, never ordinary tool errors
     // or conversational mentions of a budget.
     static func kind(_ raw: String) -> Kind? {
+        if isLocalConcurrencyLimit(raw) { return nil }
         let lower = raw.lowercased()
         if creditPatterns.contains(where: lower.contains) { return .credits }
         if limitPatterns.contains(where: lower.contains) { return .limit }
