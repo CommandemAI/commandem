@@ -568,7 +568,11 @@ func applyLegacyPlan(state *NativeState, plan []legacyPlanItem, batchID string, 
 		existing[record.SourceKey] = record
 	}
 	for _, item := range plan {
-		if prior, ok := existing[item.sourceKey]; ok {
+		prior, migrated := existing[item.sourceKey]
+		if err := validateLegacyDestination(state, item, prior, migrated); err != nil {
+			return err
+		}
+		if migrated {
 			if prior.SourceDigest == item.digest {
 				report.AlreadyMigrated++
 				continue
@@ -618,6 +622,82 @@ func applyLegacyPlan(state *NativeState, plan []legacyPlanItem, batchID string, 
 			report.CommentsAdded++
 		}
 		state.Migrations = append(state.Migrations, record)
+	}
+	return nil
+}
+
+// A generated destination ID and a source digest are not proof of an import.
+// Reuse and ledger replay must preserve the source's target and private audience,
+// including when a valid native file has been retargeted since the first import.
+// Display metadata and later native edits remain independent of that identity.
+func validateLegacyDestination(state *NativeState, item legacyPlanItem, prior MigrationRecord, migrated bool) error {
+	if item.document != nil {
+		for _, document := range state.Notes {
+			if document.ID == item.document.ID && (!sameTargetIdentity(document.Target, item.document.Target) || document.Visibility != item.document.Visibility) {
+				return fmt.Errorf("legacy destination note %q has incompatible target or visibility", document.ID)
+			}
+		}
+	} else if !migrated {
+		for _, thread := range state.Threads {
+			if thread.ID == item.thread.ID && (!sameTargetIdentity(thread.Target, item.thread.Target) || thread.Visibility != item.thread.Visibility) {
+				return fmt.Errorf("legacy destination thread %q has incompatible target or visibility", thread.ID)
+			}
+		}
+	}
+	if !migrated {
+		return nil
+	}
+	expectedKind, expectedID := ArtifactComment, ""
+	if item.document != nil {
+		expectedKind, expectedID = ArtifactNote, item.document.ID
+	} else {
+		expectedID = item.comment.ID
+	}
+	if prior.SourceKind != item.sourceKind || prior.DestinationKind != expectedKind || prior.DestinationID != expectedID {
+		return fmt.Errorf("legacy migration destination identity for %q does not match its source", item.sourceKey)
+	}
+	if item.document != nil {
+		expectedRevision := stableID("revision", item.sourceKey+"\x00"+prior.SourceDigest)
+		if prior.DestinationRevision != expectedRevision {
+			return fmt.Errorf("legacy migration destination revision for %q does not match its source", item.sourceKey)
+		}
+		for _, revision := range state.NoteRevisions {
+			if revision.ID == prior.DestinationRevision {
+				if revision.DocumentID == expectedID && revision.BodyHash == prior.SourceDigest {
+					return nil
+				}
+				break
+			}
+		}
+		return fmt.Errorf("legacy migration destination revision for %q has missing or foreign source evidence", item.sourceKey)
+	}
+	comment, found := findComment(state.Comments, prior.DestinationID)
+	matchingThreadID := comment.ThreadID == item.thread.ID
+	if !matchingThreadID && (item.sourceKind == "campaign_comment" || item.sourceKind == "mission_comment") {
+		// Schema-v1 roadmap imports used this source-derived thread ID. A later
+		// unrelated native update can promote their schema without rebinding
+		// their threads, so compatibility depends on identity, not schema.
+		historicalID := stableID("thread", item.sourceKind+"/"+item.thread.Target.ProjectID+"/"+item.thread.Target.ObjectID)
+		matchingThreadID = comment.ThreadID == historicalID
+	}
+	if !found || !matchingThreadID {
+		return fmt.Errorf("legacy migration destination comment for %q has a missing or foreign thread", item.sourceKey)
+	}
+	threadFound := false
+	for _, thread := range state.Threads {
+		if thread.ID == comment.ThreadID {
+			if !sameTargetIdentity(thread.Target, item.thread.Target) || thread.Visibility != item.thread.Visibility {
+				return fmt.Errorf("legacy destination thread %q has incompatible target or visibility", thread.ID)
+			}
+			threadFound = true
+			break
+		}
+	}
+	if !threadFound {
+		return fmt.Errorf("legacy migration destination comment for %q has a missing or foreign thread", item.sourceKey)
+	}
+	if prior.SourceDigest == item.digest && prior.DestinationRevision != item.comment.Revision {
+		return fmt.Errorf("legacy migration destination revision for %q does not match its source", item.sourceKey)
 	}
 	return nil
 }
