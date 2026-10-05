@@ -10476,6 +10476,10 @@ unit_kind = "task"
     text = "2026-10-04 bounded Task12 source acceptance landed e4b708f6. Trigger/evidence: private legacy scratchpad append used0644 and followed aliases; original Cobra and actual-binary RED controls proved permissive new/legacy files and redirected writes. Change: owner-controlled directory plus no-follow file descriptors, regular/current-owner/single-link and named-inode validation, exclusive0600 creation or exact-target chmod before append; prior bytes and read/list/JSON/clear behavior preserved. Effect/evidence: five new unit/Cobra controls and two real-binary e2e controls GREEN, focused Notes race1.628s, vet, native/Linux builds, uncached full Go/e2e GREEN (e2e271.946s), independent/root reviews and mandatory commit gates passed. Confidence: filesystem permission parity, not an airtight same-owner race sandbox. Design docs/design-private-scratchpad-permissions.md. Task9 migration/device/private-provider parity stays open. Source-only acceptance: research CLI SHA8aa19b54 unchanged, no installed/runtime delivery claim, no provider/study/app mutation."
     at = "2026-10-05T03:57:59Z"
 
+  [[mission.comment]]
+    text = "2026-10-05 owner-approved queue item 3/4: record 1791218258-a55ac74924d3 stages mobile Local Comments recovery/readability. Evidence: LocalCommentsView initial failure renders as empty, refresh failure with retained response is ignored, timestamp/reply context is decoded but not shown. Scope explicit failed/empty/stale states, Retry/Refresh, history/draft retention and author/time/reply context with scripted fixture/render acceptance. May run alongside 658 after release verification, native builds serialized; physical acceptance is separate. Batch plan in design-637. Claude owns 662; broader parity remains open."
+    at = "2026-10-05T16:38:53Z"
+
 [[mission]]
   id = "m-db5d3c91"
   design = "docs/design-608-notes-comments-adapter-platform.md"
@@ -11712,6 +11716,10 @@ unit_kind = "task"
     text = "Owner assigned a website audit to the other Codex lane, potentially including the handbook. This lane cancelled duplicate queued run1791097258-4cb63f6e9548 while it was still queued (no worker/PID) and verified terminal state. Mission637 remains open for that audit; editable acceptance spec retained for handback if gaps remain. Other queued slices644/602/592 continue unchanged. Coordination posted on the shared board."
     at = "2026-10-04T07:04:59Z"
 
+  [[mission.comment]]
+    text = "2026-10-05 owner-approved queue item 1/4: record 1791218213-1471d0d95ed1 stages installed artifact identity checks and semantic review of the seven stale handbook source contracts. Editable batch/order/limits: docs/design-637-website-documentation-guides.md, Approved product queue section. No runner started; no pins restamped or runtime acceptance claimed. Claude owns 662."
+    at = "2026-10-05T16:38:52Z"
+
 [[mission]]
   id = "m-3a351b78"
   design = "docs/design-release-export-hardening.md"
@@ -12536,6 +12544,10 @@ unit_kind = "task"
     text = "Verification follow-up: private timeline source landed as11249a60 after debug compilation, three bounded fictional actual-window samples, independent source review and the normal full Swift/native commit gate. Two valid manual-Latest before/after captures reviewed. Both open task states preserved: no original Always-failure reproduction, no post-failure comparator or cancellation verdict, and no production policy/timing fix. Hand-reviewed two diagnostic-only source deltas; source pins updated against the landed commit and freshness passes. Full Go pre-push gate next. No app/CLI installation; build3131 remains the verified installed artifact."
     at = "2026-10-05T10:17:24Z"
 
+  [[mission.comment]]
+    text = "2026-10-05 owner-approved queue item 2/4: record 1791218258-f622e8df6256 stages fallback three-mode acceptance and queued own-send/busy -> Never controls. Retain failed receipts; fix only a reproduced mechanism. After release/handbook verification, may run alongside mobile 608 in isolated workbenches with native verification serialized. Order is advisory, not an enforced queue DAG. Batch plan linked from design-637; existing design-autoscroll-preference.md remains the acceptance contract. Claude owns 662; both pending tasks remain open."
+    at = "2026-10-05T16:38:53Z"
+
 [[mission]]
   id = "m-d836e06f"
   design = "docs/design-chat-style-presets.md"
@@ -12721,6 +12733,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 research: source proves local FIFO buffering while watched Codex uses one open app-server RPC child per turn; generic follow-ups never reach turn/steer. Installed codex-cli 0.160 stable schema and fetched official docs expose turn/steer, refuting the no-live-stdin/upstream-absence premise. Seven existing fake-provider fixture tests pass without model calls. Content-free journals show 30 Codex busy-queued groups and 16 first-output endpoints, but no matched Claude endpoints or RPC receipt/uptake timing; no comparative or startup latency claim. Decision and future discrimination criteria documented. Real owner-approved bounded measurement stays open; no source, provider, daemon, native build, install or chat restart."
     at = "2026-10-05T06:20:59Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 owner-approved queue item 4/4: record 1791218258-aed9adecce78 stages research-only steering preregistration and synthetic controls, after product slices or a recorded independent-blocker exception. Separate queue acceptance, RPC receipt, active-turn uptake and startup timing. No real sample/full-run quota spending or feature implementation is authorized by staging; check approved budget before a sample, then require discriminating validation and owner go-ahead before full scale. Existing design-codex-steering-investigation.md and batch plan in design-637 retain the exact limits. No runner started; measurement task stays open."
+    at = "2026-10-05T16:38:53Z"
 
 [[mission]]
   id = "m-3cb1a8bb"

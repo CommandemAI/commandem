@@ -246,3 +246,63 @@ record the exact page/viewport/interaction evidence. Scripted task-finding check
 and agent inspection are useful evidence, but do not satisfy the remaining human
 or screen-reader study by renaming them. Keep publication, slides, capstone
 presentation edits and active product/experiment files outside this slice.
+
+## Approved product queue, 2026-10-05
+
+Trigger: the owner approved the recommended follow-ups and confirmed Claude owns
+Mission 662. Evidence: installed build 3141 identifies chat-tabs commit
+`6dc3d227`; the handbook freshness check reports seven changed source contracts.
+Mission 658 still has failed fallback receipts and unverified Never callbacks;
+Mission 608's mobile reader conflates failed reads with empty comments; Mission
+663 distinguishes local queue acceptance from actual provider steering.
+
+The following durable records are staged for project Commandem, provider Codex,
+role super and mode plan. No runner was started. Model, effort, Profile and
+available quota must be checked at dispatch; omitted values are unresolved,
+not claims about which account or model will execute the work.
+
+| Order | Mission and bounded scope | Queue record |
+| --- | --- | --- |
+| 1 | 637: release identity checks and semantic handbook freshness review | `1791218213-1471d0d95ed1` |
+| 2 | 658: fallback scrolling acceptance and queued Never controls | `1791218258-f622e8df6256` |
+| 3 | 608: mobile Local Comments errors, Retry, timestamps and reply context | `1791218258-a55ac74924d3` |
+| 4 | 663: steering preregistration and synthetic validation readiness | `1791218258-aed9adecce78` |
+
+### Dispatch order and ownership
+
+Finish item 1 before dispatching items 2 and 3. Items 2 and 3 may proceed in
+separate durable workbenches; serialize native compilation and verification.
+Prepare item 4 afterward, or record why an unresolved earlier blocker permits
+independent readiness work. These are advisory prerequisites in the task
+descriptions, not an enforced dependency graph: the current queue is FIFO per
+project, with no success-dependency or per-record hold field. A single runner
+does not parallelize these same-project records; a coordinating agent must
+explicitly dispatch the independent work.
+
+Claude retains all Mission 662 work, including chat tabs, file-preview tabs and
+Saved Views. Announce any overlap before editing shared chat-pane files. Keep
+other agents' WIP, running studies, controllers, scorers and installed study
+executables untouched. Do not spawn a competing native build or publish output
+as a side effect. No automatic provider fallback is authorized by this batch;
+review dispatch policy before running because queue records do not enforce a
+provider lock. Mode plan alone also does not stop an auto-executing runner.
+
+### Verification and confidence
+
+For item 1, review the actual Agents CLI/UI, auto-scroll preferences, chat-pane,
+window and Guardrail-label changes before modifying their seven source pins.
+Do not auto-restamp the release gate. Verify current artifacts and the relevant
+site build/link/freshness and browser contracts; identity/signing checks alone
+are not runtime acceptance. Preserve local `.html` previews.
+
+Items 2–4 retain their existing linked designs and acceptance limits. Mobile
+fixture/simulator checks do not imply physical-device acceptance. Item 4 is
+local synthetic readiness only: criteria, discriminating controls, treatment
+delivery and a verdict precede any scale-up. Check existing owner-approved
+budget before a real sample; a full quota-consuming run still requires a
+validated sample verdict and owner go-ahead. This queue does not close any
+Mission or authorize a new steering implementation in the research-only one.
+
+Effect claim: four inspectable work records and this editable dispatch plan
+exist. Feature completion, full fallback acceptance, mobile device behavior
+and comparative upstream steering performance remain unverified.
