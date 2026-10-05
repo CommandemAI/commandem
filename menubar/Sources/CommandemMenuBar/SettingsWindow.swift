@@ -133,6 +133,7 @@ struct SettingsWindowView: View {
     @AppStorage("commandem.companionFullPane") private var companionFullPane = true
     @AppStorage(ChatAppearancePrefs.thinkingIconKey) private var thinkingIcon = ""
     @AppStorage(ChatAppearancePrefs.bubbleRadiusKey) private var bubbleRadius = 14.0
+    @AppStorage(ChatAppearancePrefs.longUserStyleKey) private var longUserStyle = "block"
     @AppStorage(ChatAppearancePrefs.inlineActionsKey) private var inlineActions = false
     @AppStorage(ChatAppearancePrefs.foldStepsKey) private var foldSteps = true
     @AppStorage(ChatAppearancePrefs.showThinkingKey) private var chatShowThinking = true
@@ -240,7 +241,8 @@ struct SettingsWindowView: View {
                        "routing", "role", "account", "bundle", "plugin", "recipe", "mcp"],
         "appearance": ["appearance", "theme", "color", "accent", "dark", "light", "font",
                        "bubble", "background", "sender", "timestamp", "thinking icon", "animation",
-                       "text size", "palette", "density", "colorblind", "control size"],
+                       "text size", "palette", "density", "colorblind", "control size",
+                       "style", "preset", "vs code", "vscode", "compact", "flat"],
         "layout": ["layout", "pane", "split", "sidebar", "tab", "icon", "double-click",
                    "double click", "single-click", "single click", "simple", "companion",
                    "roadmap", "files", "vertical", "overflow", "click"],
@@ -499,6 +501,7 @@ struct SettingsWindowView: View {
             }
             }
             if showsTab("appearance") { Section("Conversation appearance") {
+                ChatStylePresetControls(current: currentChatStyle)
                 Toggle("Show sender name", isOn: $chatShowSender)
                 Toggle("Show timestamps", isOn: $chatShowTimestamp)
                 Toggle("Show thinking", isOn: $chatShowThinking)
@@ -543,13 +546,13 @@ struct SettingsWindowView: View {
                 }
                 HStack {
                     Text("Bubble corners")
-                    Slider(value: $bubbleRadius, in: 2...24, step: 1)
+                    Slider(value: $bubbleRadius, in: 0...24, step: 1)
                     Text(bubbleRadius <= 4 ? "Square" : (bubbleRadius >= 18 ? "Round" : "\(Int(bubbleRadius))"))
                         .font(.caption).foregroundStyle(.secondary)
                         .frame(width: 44, alignment: .trailing)
                         .monospacedDigit()
                 }
-                Text("One radius for every bubble, in both renderers — the settled document and the live tail used to disagree (12 vs 16), which read as boxy.")
+                Text("Zero gives square corners. Applies to bubbles in the conversation; the flat style has no bubble fill.")
                     .font(.caption).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Show actions under each message", isOn: $inlineActions)
@@ -563,7 +566,14 @@ struct SettingsWindowView: View {
                 Text("Independent: turn either off and the other still shows. Consecutive messages from the same sender are already grouped under one header, so turning both off leaves a clean run of messages.")
                     .font(.caption).foregroundStyle(.secondary)
                 Picker("Bubble color", selection: $bubbleColor) {
-                    ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) { Text($0).tag($0) }
+                    ForEach(ChatAppearancePrefs.bubbleColors, id: \.self) {
+                        Text($0 == "None" ? "None (flat)" : $0).tag($0)
+                    }
+                }
+                Picker("Long messages", selection: $longUserStyle) {
+                    Text("Block").tag("block")
+                    Text("Pills").tag("pills")
+                    Text("Document").tag("document")
                 }
                 Picker("Background", selection: $chatBackground) {
                     ForEach(ChatBackgroundCatalog.all) { Text($0.name).tag($0.id) }
@@ -620,7 +630,7 @@ struct SettingsWindowView: View {
                                 forKey: AppKitTranscriptView.defaultsKey) as? NSNumber)?.boolValue ?? false
                         },
                         set: { UserDefaults.standard.set($0, forKey: AppKitTranscriptView.defaultsKey) }))
-                Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. What it does NOT have: bubble colours and the chat background, because a document has no bubbles. Takes effect on the next launch.")
+                Text("Draws the whole conversation as one text document instead of a stack of message views. Measured 229x cheaper to scroll on the same content, and the chat pane is where most freezes happen. Copy, Reply, Edit, Resend, Retry, tool expansion, open-file, share, show-earlier and find all work here. Conversation styles, bubble colors, corner radius and fonts apply to this document too. The rendering choice takes effect on the next launch; appearance changes apply immediately.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
@@ -907,6 +917,18 @@ struct SettingsWindowView: View {
         hiddenRaw = HiddenProjects.serialize(s)
     }
 
+    // Read the same AppStorage values the individual controls bind to. This
+    // makes the label a live dependency of every slider/toggle/picker edit;
+    // it does not depend on a persisted preset name or a relaunch.
+    private var currentChatStyle: ChatStylePreset? {
+        ChatStylePreset.matching(.init(color: bubbleColor, design: chatFontDesign,
+            size: chatFontSize, speed: chatAnimationSpeed,
+            showSender: chatShowSender, showTimestamp: chatShowTimestamp,
+            showThinking: chatShowThinking, foldSteps: foldSteps,
+            radius: bubbleRadius, inlineActions: inlineActions,
+            thinkingIcon: thinkingIcon, longUserStyle: longUserStyle))
+    }
+
     // MARK: Reset
 
     // The appearance/behavior keys reset clears -- deliberately NOT the user's
@@ -946,6 +968,12 @@ struct SettingsWindowView: View {
         "commandem.paneSplit", "commandem.roadmapAlwaysExpandDone",
         "commandem.sidebarStatus", "commandem.simpleLayout", "commandem.monitor.scope",
         "commandem.isolateComposer",
+        // Presets expose these existing appearance keys together. The exact
+        // bundle test caught their omission from the older literal-only guard.
+        ChatAppearancePrefs.senderKey, ChatAppearancePrefs.stampKey,
+        ChatAppearancePrefs.showThinkingKey, ChatAppearancePrefs.foldStepsKey,
+        ChatAppearancePrefs.bubbleRadiusKey, ChatAppearancePrefs.inlineActionsKey,
+        ChatAppearancePrefs.thinkingIconKey,
         SpeechPlaybackPrefs.voiceKey, SpeechPlaybackPrefs.rateKey, SpeechPlaybackPrefs.volumeKey,
         SpeechPlaybackPrefs.autoReadKey,
         // Graceful pause/resume across quit/relaunch (mission m-1066c30f).
