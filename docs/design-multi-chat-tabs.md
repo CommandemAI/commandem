@@ -131,8 +131,27 @@ and 4 were satisfied by construction instead of by new machinery:
 - History, the session graph, and text handoffs: History/graph picks open
   in the SELECTED tab; a pending draft handed to the pane's chat (roadmap
   "work on it in chat") switches to tab 1, where it lands.
-- Known v1 limits: Saved Views do not capture open chat tabs; the per-chat
-  last-read bookmark is per project, shared across its tabs.
+- File tabs (owner's VS Code reference): a "Commandem tab" file-link
+  destination opens a file beside the chats in the clicked pane, deduped,
+  persisted with the chat tabs (`ChatTabState.fileTabs`). The second-pane
+  "Commandem preview" stays the default.
+- **Saved Views capture and restore tabs** (owner via Codex, 2026-10-05).
+  `SavedProjectPane` gains `extraTabs` (each a chat CONFIGURATION or a file
+  ref) and `selectedTab`, both optional so earlier views decode unchanged
+  and leave a pane's tabs alone. Configuration only, like the pane's chat:
+  a restored chat tab is a fresh conversation with the saved agent,
+  account, model, effort, mode and workbench; old conversations stay in
+  History. Every tab agent's accounts are verified before anything is
+  applied (no fallback), file tabs pass the same path rules as the file
+  companion, and busy chats in any affected pane (tabs included) refuse
+  the apply. A MANUAL apply replaces the pane's tabs; an AUTOMATIC
+  project-default apply, which re-runs on every return to the project,
+  only fills a pane that has just its own chat and never closes a tab the
+  user opened. Verified by `scripts/verify-saved-views.sh`: the fixture
+  carries a chat and a file tab, the leave step closes them, and re-entry
+  must rebuild them from the default view.
+- Known v1 limit: the per-chat last-read bookmark is per project, shared
+  across its tabs.
 
 Follow-up in scope (owner, 2026-10-05, VS Code screenshot): file-preview
 tabs in the same strip, so a file opened from chat sits beside the

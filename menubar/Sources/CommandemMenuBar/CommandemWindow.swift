@@ -3417,7 +3417,17 @@ struct CommandemWindowView: View {
                 showSavedViews = false
                 // Deliberately perturb the primary preference before leaving:
                 // re-entry must restore the assigned view, not last-used state.
-                if let project = selection { chatRegistry.viewState(for: project).chatModel = "default" }
+                if let project = selection {
+                    chatRegistry.viewState(for: project).chatModel = "default"
+                    // Close the restored chat tabs too: re-entry must rebuild
+                    // them from the default view (the automatic apply fills a
+                    // pane that has only its own chat), proving restore rather
+                    // than mere persistence.
+                    for id in ChatTabStore.state(for: project).ids.dropFirst() {
+                        ChatTabStore.closeTab(id, in: project)
+                        chatRegistry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: project, tab: id))
+                    }
+                }
                 selection = model.projects.last?.name
             case "savedViewsFixtureReopen" where LiveSnapshot.savedViewsOnly:
                 selection = LiveSnapshot.savedViewFixture().primary.project
@@ -4007,7 +4017,7 @@ struct CommandemWindowView: View {
         // different default when its selection onChange subsequently fires.
         let startingSelection = selection
         Task { @MainActor in
-            let providers = Set([view.primary, view.secondary].compactMap { $0?.chat?.agent })
+            let providers = view.configuredAgents
             var accounts: [String: Set<String>] = [:]
             for provider in providers where AgentAccountPrefs.supports(provider) {
                 if LiveSnapshot.savedViewsOnly {
@@ -4045,6 +4055,7 @@ struct CommandemWindowView: View {
                     let state = chatRegistry.viewState(for: pane.project, secondary: secondary)
                     pane.chat?.apply(to: state)
                     state.tab = ProjectDetailView.Tab(rawValue: pane.tab)!
+                    pane.restoreTabs(paneKey: state.prefKey, automatic: automatic)
                 }
                 restore(view.primary, secondary: false)
                 if let pane = view.secondary { restore(pane, secondary: true) }
