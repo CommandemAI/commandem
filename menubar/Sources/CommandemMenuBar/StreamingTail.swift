@@ -98,9 +98,9 @@ struct StreamScrollDriver: View {
 // free of token-rate reads (RenderStormGuardTests bans them file-wide).
 
 // ReplyingIndicatorBar isolates the animated "claude is replying" indicator (an
-// indeterminate ProgressView + a live elapsed Text(_, style: .timer)) into its
-// own leaf view. Both are CONTINUOUS animations; when they lived inline in
-// ChatPaneView.body they re-evaluated the whole pane + transcript ~40x/second (a
+// indeterminate ProgressView + a one-Hz ChatElapsedClock) into its own leaf
+// view. When activity animations lived inline in ChatPaneView.body, they
+// re-evaluated the whole pane + transcript ~40x/second (a
 // measured RenderWatch storm that made even project switching lag). As a
 // separate view whose inputs are plain values, their animation invalidations
 // stay contained here. A fixed row height keeps the outer tree shape constant
@@ -152,7 +152,7 @@ struct ReplyingIndicatorBar: View {
                 .contentTransition(.opacity)
                 .animation(Motion.animation(.easeInOut(duration: 0.25)), value: wordIndex)
             if show, let startedAt {
-                Text(startedAt, style: .timer)
+                ChatElapsedClock(startedAt: startedAt)
                     .font(.caption.monospacedDigit())
                     .foregroundStyle(.tertiary)
             }
