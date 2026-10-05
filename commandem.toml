@@ -10493,35 +10493,48 @@ unit_kind = "task"
   depends_on = ["Commandem@m-bc37d675"]
 
   [[mission.task]]
+    id = "t-5a1ee07b"
     title = "Define versioned TargetRef, NoteDocument, NoteRevision, CommentThread, CommentEntry, author/Profile identity, visibility, tombstone, attachment, mention, reaction, and provenance contracts without conflating Notes, Comments, Board Messages, or Agent Chat."
     done = true
 
   [[mission.task]]
+    id = "t-725934f0"
     title = "Build a schema-versioned native store and lossless migration from project scratchpads, Campaign/Mission comments, and activity comments; preserve original identities and meanings, quarantine corruption, and refuse older-writer field loss."
     done = true
 
   [[mission.task]]
+    id = "t-f559bd65"
     title = "Define the capability-negotiated Adapter interface for note/comment read, create, edit, delete, reply, reactions, mentions, attachments, permissions, webhooks, cursors, offline behavior, and private resources."
     done = true
 
   [[mission.task]]
+    id = "t-5c8d1cbe"
     title = "Implement binding, cursor, inbox, durable outbox, idempotency, retry/backoff, rate-limit, deletion-tombstone, and per-Profile credential resolution with a dry-run preview for every outbound mapping."
     done = true
 
   [[mission.task]]
+    id = "t-02e238bb"
     title = "Implement three explicit authority modes: Local primary (default), External primary, and Bidirectional mirror; merge comments by stable operation identity and route concurrent Note edits to a conflict review instead of silently choosing a winner."
     done = true
 
   [[mission.task]]
+    id = "t-8a04e21a"
     title = "Integrate privacy classification, Data Use Gate, secret redaction, audience/retention disclosure, mode-0600 local state, account-scoped credentials, audit receipts, and Incognito no-persist/no-sync behavior."
     done = true
 
   [[mission.task]]
+    id = "t-e7d8d74b"
     title = "Build one reusable adapter conformance suite covering capability truthfulness, private-resource auth, pagination/cursors, duplicate delivery, replay, conflicts, deletion, retry, throttling, partial outages, hostile payloads, and exact provenance."
     done = true
 
   [[mission.task]]
+    id = "t-ec4d1617"
     title = "Prove the seam with Local Markdown plus a deterministic adversarial fake adapter before any SaaS wave; expose CLI JSON and Swift contracts without provider branches in Notes, Comments, Roadmap, Plan, notifications, or mobile UI."
+
+  [[mission.task]]
+    id = "t-7b33b339"
+    title = "Validate legacy migration previews read-only through core and real-CLI preservation, replay and native-state refusal controls."
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 foundation slice. Trigger: provider waves need one reviewed mapping contract before adapters can branch. Evidence: native scratchpad Notes, activity comments, roadmap comments, and Board Messages have incompatible identities and semantics; the Planning Sync contract also proved deterministic approval-bound previews are a useful seam. Mechanism: no collaboration-native type system or evidence-bound capability/loss preview existed, so an adapter could conflate Notes with Comments or silently drop audience/content features. Change: internal/collabsync now defines schema-versioned Note/Comment/target/author/provenance records; explicitly excludes Board Messages and Agent Chat; defines a capability-negotiated Adapter boundary; and emits deterministic operation-specific previews with blocking/advisory loss, content-free egress context, and tamper-detecting digests. Effect: focused race tests pass; full Go/e2e verification remains before commit. Confidence: contract behavior is test-proven; store, migration, outbox, conflicts, privacy enforcement, conformance adapters, and UI remain open and are not claimed."
@@ -10658,6 +10671,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Verified Notes release-polish slice landed fd8f0422; mandatory full native gate, eleven focused tests, actual CLI literal flags and 196 snapshots pass. Draft/history preservation, duplicate-submit guard and read-only CLI recovery are certified by focused controls. External sync providers, multi-device/private-repo live certification and broader collaborative storage remain open. Installed CLI/app and experiment unchanged."
     at = "2026-10-04T00:28:34Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 coordinated preview fix landed94dd7b6a. Trigger/evidence: five RED controls reproduced successful dry-run against corrupt, invalid, future-schema and changed immutable history, or missing exact plan counts; an intermediate schema0 regression was caught and corrected. Mechanism/change: PreviewLegacy reads an independent native snapshot and validates the existing migration planner without Load, quarantine, lock, backup or write; CLI reports conditional current counts and apply rechecks independently. Effect: core/Cobra, real isolated CLI preservation/replay/refusal, focused race and independent review passed; full Go/e2e61.357s, full vet/build and mandatory commit gates passed. Apply recovery policy unchanged; original sources/native state/backup bytes survive refused previews; no content is echoed. Limits: source-key immutable conflicts are tested, not universal native destination-ID collision protection. Independent review found pre-existing same-ID thread reuse without target/privacy comparison; reproduce this as a separate bounded guard before claiming lossless certification. Original Task8 and whole Mission remain open. No user migration, provider calls, installer or research changes."
+    at = "2026-10-05T19:04:15Z"
 
 [[mission]]
   id = "m-2fc6d03d"
