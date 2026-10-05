@@ -9351,23 +9351,37 @@ unit_kind = "task"
   design = "docs/design-586-windows-port-feasibility.md"
   title = "Prototype a Windows shell around the portable Commandem core"
   status = "later"
-  note = "Trigger: owner asked whether a later Windows port is realistic without owning an x86 machine. Evidence: the Go command/orchestration core is cross-compilable, while the production desktop shell depends on SwiftUI/AppKit and must be replaced on Windows. Plan: keep the Go core and wire contract, prototype one native Windows shell slice, use Windows 11 ARM plus x64 emulation for daily development, x64 CI/cloud runners for architecture coverage, and require one real Windows validation lane before release. Confidence: high on core portability; shell stack, terminal fidelity, signing, updater, tray, credential storage, and sleep/resume remain prototype-gated."
+  note = "Trigger: owner asked whether a later Windows port is realistic without owning an x86 machine; refined 2026-10-05: start after the macOS v1.0 release (Mission 66), developing on Windows 11 ARM in a VM on this Mac. Evidence: the Go core cross-compiles for Linux, but GOOS=windows fails on internal/store's syscall.Flock, Setpgid process groups and Unix signals (docs/known-limitations.md; Mission 590 matrix), and the desktop shell is SwiftUI/AppKit, so Windows needs a new shell over the existing stream and command contracts. Development host: Apple silicon virtualizes ARM64 Windows only (Parallels is Microsoft-authorized; VMware Fusion is installed here). Windows 11 on ARM runs the x64 build under Prism emulation, which covers daily smoke tests but is not native x64, so a native x64 gate (a Windows CI runner under the PR+manual posture, or a cloud x64 VM) is required before release. Order: Mission 587 (WSL2) first as the cheapest reach for Windows power users, then core portability, then the shell spike. Confidence: high on core portability; shell stack, terminal fidelity, signing, updater, tray, credential storage, and sleep/resume remain prototype-gated."
   issue = 0
+  depends_on = ["Commandem@m-625f8d30"]
 
   [[mission.task]]
+    id = "t-ea97b7a7"
     title = "Inventory Darwin-only core seams and establish Windows ARM64/x64 CLI builds"
 
   [[mission.task]]
+    id = "t-49a787d9"
     title = "Prototype one shell stack against the existing stream and command contracts"
 
   [[mission.task]]
+    id = "t-9a28cc49"
     title = "Implement Windows terminal, credential, tray, notification, and process bridges"
 
   [[mission.task]]
+    id = "t-e9f035b4"
     title = "Run Windows 11 ARM/x64-emulation and native x64 CI acceptance tests"
 
   [[mission.task]]
+    id = "t-9bafd22c"
     title = "Verify one signed release candidate on real Windows hardware or a dedicated native host"
+
+  [[mission.task]]
+    id = "t-f8eb9701"
+    title = "Stand up a Windows 11 ARM VM on this Mac and confirm Go windows/arm64 and windows/amd64 builds run there (x64 under emulation)"
+
+  [[mission.task]]
+    id = "t-d246e014"
+    title = "Verify the claude, codex and gemini CLIs install and run on Windows ARM64 and under x64 emulation"
 
 [[mission]]
   id = "m-bcbdd7de"
@@ -9376,6 +9390,11 @@ unit_kind = "task"
   note = "Trigger: the launch plan targets macOS + Linux/Unix power users, deferring Windows -- but Windows power devs running agent CLIs largely already work inside WSL2, which IS Linux under the hood. Evidence: GOOS=linux go build ./... already succeeds and the OS-split logic (internal/actions, notify, launchd->systemd) is unit-tested, but nothing has verified running INSIDE WSL2 specifically, where systemd availability, notify-send, xdg-open, and clipboard interop behave differently from a bare Linux box. Plan: run add/status/health/doctor/search/autopilot/queue end to end inside a real WSL2 Ubuntu instance; fix or explicitly document the smallest set of gaps found (wslview for browser open, systemd user-unit availability, clipboard). If this passes cleanly it converts the funding ask from 'port to Windows' (expensive: file locks, Job Objects, signals, AppContainer, a new GUI since the shell is SwiftUI) to 'polish native Windows' -- a materially smaller, more fundable claim, and complementary to mission 586's separate native-shell prototype."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
+  depends_on = ["Commandem@m-625f8d30"]
+
+  [[mission.task]]
+    id = "t-cebed312"
+    title = "Confirm nested virtualization lets WSL2 run inside the Windows 11 ARM VM on this M4 Max (VMware Fusion, else Parallels or a cloud Windows host)"
 
 [[mission]]
   id = "m-f97a1b20"
