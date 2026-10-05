@@ -12611,7 +12611,7 @@ unit_kind = "task"
   id = "m-57de6f67"
   design = "docs/design-mouse-gestures.md"
   title = "Desktop and mobile gestures + custom taps"
-  status = "next"
+  status = "now"
   note = "Optional desktop and mobile gestures using shared pure contracts and existing action identities; default-off capture, pane-aware dispatch, bounded recognition, native input preservation, explicit mobile shortcut pad and end-to-end persistence/arbitration gates. Design complete; runtime pending."
   issue = 0
   estimate = "L"
@@ -12660,6 +12660,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Design verification: two independent read-only source audits and adversarial rereviews completed; resolved segment limits, online-vs-visual buffering, native-menu cancellation, explicit mobile root mappings, tap-mode arbitration, unsupported imports, transient privacy identities and project-optional global actions. Local internal/roadmap and internal/registry suites passed, as did focused durable-design-ID and roadmap-ID preservation e2e guards. Runtime UI/device/arbitration/accessibility/performance tests are not run because no runtime feature is implemented; those remain tasks 2-9. Only this Mission and its existing design are changed."
     at = "2026-10-05T06:27:18Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 owner requested coordinated multi-agent implementation, not design-only. Three scoped agents are implementing 661 pure gesture foundation, 609 migration-preview correctness and 610 Obsidian file conformance in separate durable workbenches. Root owns package wiring, review, serialized gates/lands and roadmap writes. Source design remains draft, not self-approved; now records active implementation via explicit force and this owner trigger. No custom capture/UI activation, account/provider run, publication, installer, app restart or experiment/scorer edits."
+    at = "2026-10-05T18:50:30Z"
 
 [[mission]]
   id = "m-fe2d8395"
