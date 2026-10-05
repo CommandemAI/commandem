@@ -41,6 +41,15 @@ wait "$test_pid" || {
 }
 status=$(/usr/bin/plutil -extract status raw -o - "$run_dir/captures/autoscroll-verification.json")
 test "$status" = "PASS"
+if [ "${COMMANDEM_AUTOSCROLL_SETTINGS_ACCEPTANCE:-}" = "1" ]; then
+    actions=$(/usr/bin/plutil -extract assertions.settings-assembled-actions-verified raw -o - "$run_dir/captures/autoscroll-verification.json")
+    test "$actions" = "true"
+    settings_presses=$(/usr/bin/plutil -extract actualSettingsMousePresses raw -o - "$run_dir/captures/autoscroll-verification.json")
+    test "$settings_presses" -eq 3
+    for preset in bubbles vsCode compact custom; do
+        test -s "$run_dir/captures/autoscroll-settings-$preset.png"
+    done
+fi
 if [ -n "${COMMANDEM_AUTOSCROLL_CONTROLS:-}${COMMANDEM_AUTOSCROLL_RENDERERS:-}" ]; then
     echo "Diagnostic subset passed; full three-mode coverage was not run. Evidence: $run_dir"
     exit 0

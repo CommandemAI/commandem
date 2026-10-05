@@ -110,3 +110,43 @@ label. Its assembled Apply → Custom interaction and the integrated installed
 artifact remain a separate required check; the off-screen Settings image is
 not evidence of that interaction. Mission 659 remains `now` until those
 integration checks complete.
+
+## Mounted Settings action acceptance (2026-10-05)
+
+The remaining interaction check now drives the production Bubbles, VS Code
+and Compact buttons in a private fixture window. A test-only background
+witness records each real button frame without intercepting input; the
+fixture sends mouse-down/up events to that window. It neither calls the
+apply helper in place of clicking nor creates a replacement action.
+Starting from a nonmatching radius makes an inert Bubbles click fail;
+each subsequent distinct style must deliver all twelve exact values.
+An independent sender-key edit must then produce Custom. Settings presses
+have their own counter, separate from transcript Latest presses.
+
+Run the bounded check with:
+
+```sh
+COMMANDEM_AUTOSCROLL_CONTROLS=find \
+COMMANDEM_AUTOSCROLL_SETTINGS_ACCEPTANCE=1 \
+scripts/verify-chat-autoscroll.sh
+```
+
+The final receipt `/tmp/commandem-autoscroll.q9ELRm/captures/autoscroll-verification.json`
+passes all three actions, the nonmatching starting control and independent
+edit, with three Settings presses and zero Latest presses. The four
+captured Settings screens were visually inspected: each style name and
+selected button update correctly; the independent edit shows Custom.
+These are actual mounted actions plus image review, rather than an
+accessibility-label assertion or a claim of full auto-scroll coverage.
+The find controls also pass in both renderers; fallback three-mode and
+queued-callback acceptance remain open under Mission 658.
+
+The initial accessibility traversal could not observe the SwiftUI label
+although its capture visibly showed Custom. That invalid instrument result
+is retained at `/tmp/commandem-autoscroll.O4hein`; it does not establish a
+product defect. The final frame witness is enabled only when all existing
+isolated live-fixture gates and the explicit Settings-acceptance flag hold.
+Private support/home directories, throwaway defaults and provider suppression
+keep this check away from real projects, accounts and sessions.
+
+Integrated installation remains the last delivery check.
