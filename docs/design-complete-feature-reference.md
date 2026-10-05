@@ -53,3 +53,25 @@ each coherent slice, update the Mission in the same session, preserve ongoing
 studies, installed CLI/app and other agents' work. No deployment/publication
 is authorized here; Mission 645 retains that owner gate and Mission 637 its
 separate human acceptance.
+
+## Owned product delta review, 2026-10-05
+
+The actual freshness gate became RED after the reviewed private Notes append
+changed `cmd/commandem/notes.go`. The authored Task preview also changes the
+watched CLI flag contract. Refresh only after documenting the owned deltas:
+owner-only explicit Notes append and refused aliases; read-only saved
+destinations with unknown/ambiguous evidence; exact authored Task preview with
+separate Task/parent revision guards and no provider or store call.
+
+Add substantive sections and real local anchors in the existing collaboration,
+Planning and CLI chapters. Preserve modern shared styling, code-copy controls,
+offline `.html` links and all declared inventory targets. Do not alter CLI
+inventory JSON unless actual `man --json` parity proves it changed. Distinguish
+reviewed source from installation, delivery, permissions and public publication.
+
+Pin the three new behavior-bearing helper/view sources in the freshness gate,
+so changing only a helper cannot leave the reviewed callsite hash unchanged.
+Retain freshness failure controls; after source landing, manually review changed
+code/content, update exact source evidence and coordinated metadata, and rerun
+coverage, freshness, static/scripted browser and real CLI parity checks. No
+automatic restamp, deploy, source push, installer or study change is authorized.
