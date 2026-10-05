@@ -212,6 +212,7 @@ final class LocalCommentThreadModel: ObservableObject {
     private var destinationWasSelected = false
     private var pendingMirrorSource: LocalCommentEntry?
     private var pendingBindingID: String?
+    private var pendingReviewDraft: String?
 
     init(target: LocalCommentTarget, commandemPath: String?,
          defaults: UserDefaults = .standard,
@@ -255,6 +256,7 @@ final class LocalCommentThreadModel: ObservableObject {
     }
 
     func selectDestination(_ mode: CommentDestinationMode) {
+        if destinationMode != mode { dismissDestinationReview() }
         destinationMode = mode
         destinationWasSelected = true
         destinationStatus = nil
@@ -264,6 +266,7 @@ final class LocalCommentThreadModel: ObservableObject {
         pendingDestinationReview = nil
         pendingMarkdownPlan = nil
         pendingBindingID = nil
+        pendingReviewDraft = nil
         externalWriteError = nil
     }
 
@@ -272,42 +275,51 @@ final class LocalCommentThreadModel: ObservableObject {
     /// retry reuses the same source revision and binding identity.
     func prepareLocalMarkdown(directory rawDirectory: String) async {
         guard !working, !refreshing, let review = pendingDestinationReview else { return }
-        let directory = NSString(
-            string: rawDirectory.trimmingCharacters(in: .whitespacesAndNewlines))
-            .expandingTildeInPath
-        guard !directory.isEmpty else {
-            externalWriteError = "Choose a Local Markdown folder."
+        pendingMarkdownPlan = nil
+        guard review.supportsLocalMarkdown, destinationMode == review.plan.mode else {
+            externalWriteError = review.localMarkdownRefusal
             return
         }
+        let expanded = NSString(
+            string: rawDirectory.trimmingCharacters(in: .whitespacesAndNewlines))
+            .expandingTildeInPath
+        guard expanded.hasPrefix("/") else {
+            externalWriteError = "Choose an absolute Local Markdown folder."
+            return
+        }
+        let directory = NSString(string: expanded).standardizingPath
         working = true
         externalWriteError = nil
         defer { working = false }
 
         let source: LocalCommentEntry
-        if let existing = pendingMirrorSource, existing.body == review.body {
+        if let existing = pendingMirrorSource, existing.body.utf8.elementsEqual(review.body.utf8) {
+            guard comments.contains(where: {
+                $0.id.utf8.elementsEqual(existing.id.utf8)
+                    && $0.revision.utf8.elementsEqual(existing.revision.utf8)
+                    && $0.body.utf8.elementsEqual(existing.body.utf8) && $0.tombstone != true
+            }) else {
+                externalWriteError = "The saved local comment changed or was removed. Review its current revision before writing."
+                return
+            }
             source = existing
-        } else if review.plan.persistLocal {
-            let knownIDs = Set(comments.map(\.id))
+        } else {
+            let knownIDs = Set(comments.map { Data($0.id.utf8) })
             let result = await runner(arguments() + ["--add", review.body])
             guard apply(result),
                   let saved = comments.last(where: {
-                      !knownIDs.contains($0.id) && $0.body == review.body && $0.tombstone != true
+                      !knownIDs.contains(Data($0.id.utf8))
+                          && $0.body.utf8.elementsEqual(review.body.utf8) && $0.tombstone != true
                   }) else {
                 if error == nil { error = "The local comment was not returned after saving." }
                 return
             }
+            // Reconcile a completed local save even if its sheet was closed.
+            // A later review can reuse that revision without saving it twice.
             pendingMirrorSource = saved
+            guard pendingDestinationReview?.id == review.id else { return }
             source = saved
             destinationStatus = "Saved locally · mirror pending"
-        } else {
-            let id = "external-draft-\(UUID().uuidString.lowercased())"
-            source = LocalCommentEntry(
-                id: id, threadID: "external-draft", parentID: nil,
-                revision: "revision-\(UUID().uuidString.lowercased())", body: review.body,
-                author: LocalCommentAuthor(kind: "human", id: "local-owner", displayName: nil),
-                createdAt: ISO8601DateFormatter().string(from: Date()), editedAt: nil,
-                tombstone: false)
-            pendingMirrorSource = source
         }
 
         let bindingID = pendingBindingID ?? "local-markdown-\(UUID().uuidString.lowercased())"
@@ -318,13 +330,14 @@ final class LocalCommentThreadModel: ObservableObject {
                 revision: source.revision, directory: directory, bindingID: bindingID)
             let result = await syncRunner(
                 ["sync", "collaboration", "--preview-local-markdown", "-", "--json"], payload)
+            guard pendingDestinationReview?.id == review.id else { return }
             guard result.ok else {
                 externalWriteError = result.combined.isEmpty
                     ? "Local Markdown preview failed. The draft remains available to retry."
                     : result.combined
                 return
             }
-            let plan = try LocalMarkdownDesktopPlan(response: result.output)
+            let plan = try LocalMarkdownDesktopPlan(response: result.output, expectedRequest: payload)
             guard plan.allowed else {
                 externalWriteError = plan.denials.isEmpty
                     ? "The outbound privacy review blocked this write."
@@ -333,6 +346,7 @@ final class LocalCommentThreadModel: ObservableObject {
             }
             pendingMarkdownPlan = plan
         } catch {
+            guard pendingDestinationReview?.id == review.id else { return }
             externalWriteError = error.localizedDescription
         }
     }
@@ -340,14 +354,27 @@ final class LocalCommentThreadModel: ObservableObject {
     /// Apply only the exact plan/digest returned by preview. Delivery failure
     /// leaves the same retryable plan, draft, and any local canonical comment.
     func applyLocalMarkdown() async {
-        guard !working, !refreshing, let plan = pendingMarkdownPlan else { return }
+        guard !working, !refreshing, let review = pendingDestinationReview,
+              review.supportsLocalMarkdown, let plan = pendingMarkdownPlan,
+              plan.allowed, destinationMode == review.plan.mode else { return }
+        guard let source = pendingMirrorSource, comments.contains(where: {
+            $0.id.utf8.elementsEqual(source.id.utf8)
+                && $0.revision.utf8.elementsEqual(source.revision.utf8)
+                && $0.body.utf8.elementsEqual(source.body.utf8) && $0.tombstone != true
+        }) else {
+            pendingMarkdownPlan = nil
+            externalWriteError = "The saved local comment changed or was removed. Review its current revision before writing."
+            return
+        }
         working = true
         externalWriteError = nil
+        let capturedDraft = pendingReviewDraft
         defer { working = false }
         let result = await syncRunner([
             "sync", "collaboration", "--apply-local-markdown", "-",
             "--approve-digest", plan.approvalDigest, "--json",
         ], plan.rawPlan)
+        guard pendingDestinationReview?.id == review.id else { return }
         guard result.ok else {
             externalWriteError = result.combined.isEmpty
                 ? "Local Markdown delivery failed. Retry uses the same reviewed plan."
@@ -364,11 +391,14 @@ final class LocalCommentThreadModel: ObservableObject {
             return
         }
         destinationStatus = "Written to Local Markdown"
-        draft = ""
+        if let capturedDraft, editingID == nil, draft.utf8.elementsEqual(capturedDraft.utf8) {
+            draft = ""
+        }
         pendingDestinationReview = nil
         pendingMarkdownPlan = nil
         pendingMirrorSource = nil
         pendingBindingID = nil
+        pendingReviewDraft = nil
         externalWriteError = nil
     }
 
@@ -431,8 +461,22 @@ final class LocalCommentThreadModel: ObservableObject {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty, !working, !refreshing else { return }
         if editingID == nil, selectedDestinationPlan.requiresOutboundReview {
+            dismissDestinationReview()
+            if let cached = pendingMirrorSource,
+               let current = comments.first(where: {
+                   $0.id.utf8.elementsEqual(cached.id.utf8)
+                       && $0.body.utf8.elementsEqual(body.utf8) && $0.tombstone != true
+               }) {
+                // A fresh review may recapture a newer canonical revision.
+                // Never alter the source behind an already-prepared approval.
+                pendingMirrorSource = current
+            }
             pendingDestinationReview = CommentDestinationReview(
                 target: target, body: body, plan: selectedDestinationPlan)
+            pendingReviewDraft = draft
+            if let review = pendingDestinationReview, !review.supportsLocalMarkdown {
+                externalWriteError = review.localMarkdownRefusal
+            }
             return
         }
         let before = comments
@@ -518,6 +562,9 @@ final class LocalCommentThreadModel: ObservableObject {
             destinationResolution = resolution
             if !destinationWasSelected { destinationMode = resolution.mode }
         }
+        if let review = pendingDestinationReview, selectedDestinationPlan != review.plan {
+            dismissDestinationReview()
+        }
         error = nil
         onCountChange(visibleCount)
         return true
@@ -537,6 +584,9 @@ final class LocalCommentThreadModel: ObservableObject {
         destinationWasSelected = false
         if let plans = envelope.commentDestinations {
             destinationPlans = Dictionary(uniqueKeysWithValues: plans.map { ($0.mode, $0) })
+        }
+        if let review = pendingDestinationReview, selectedDestinationPlan != review.plan {
+            dismissDestinationReview()
         }
         error = nil
         return true

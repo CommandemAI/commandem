@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "binding_id": "local-markdown-review-fixture",
+  "account": "local-folder",
+  "profile": "commandem-review-fixture",
+  "directory": "/tmp/commandem-review-fixture",
+  "source": {
+    "kind": "comment",
+    "id": "comment-review-fixture",
+    "target": {"kind": "mission", "project_id": "Demo", "object_id": "m-12345678"},
+    "revision": "revision-review-fixture",
+    "body": "Review this synthetic project decision before mirroring it.",
+    "visibility": "project",
+    "provenance": {"origin": "local"}
+  },
+  "operation": "create",
+  "acknowledged": true
+}
