@@ -10998,6 +10998,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-fbb5bd84"
     title = "Prepare and atomically create a standalone reviewed push-only Local Markdown destination without sending content or replacing existing bindings."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11086,6 +11087,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 standalone destination setup foundation started. Trigger/evidence: existing ApplyLocalMarkdownWrite saves a two-way binding, enqueues and delivers comment content; Add destination needs a separate save-only boundary. Bounded design and discriminating acceptance written first in docs/design-collaboration-standalone-markdown-setup.md. New package-only API derives push-only/local-primary for an existing real Markdown directory, binds explicit account/Profile/project identity and configuration review, and uses a current-schema-only create transaction with byte-stable exact replay. No source/body/outbox/pull/watch, hidden legacy migration, existing binding replacement, Obsidian persisted-mode or live/installed support claim. Five new-file implementation/design partition posted before edits; two child lanes are disjoint. Root retains615 records; peer661 native gate untouched, focused Go only until a fresh fullGo grant."
     at = "2026-10-05T21:22:15Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded Task18 standalone destination setup foundation accepted, source80bced9b2aa433c6fa4ade2449a36853a297bd68. Trigger: existing Markdown Apply binds two-way and sends content; Add destination cannot safely reuse it. Change: separate deterministic metadata-only configuration review, derived push-only/local-primary directory binding, explicit ack/Incognito refusal, exact approval proof and locked create-only current-schema transaction. Exact replay is byte-stable; occupied identities, older/future/corrupt/unknown/trailing/lossy UTF8 state, nonregular paths and unsafe auxiliary entries refuse without hidden migration/quarantine. Evidence: actual case/NFC aliases, FIFO, lock/temp symlink and hardlink/UTF8 fixtures convicted draft failures; all synthetic fixtures only. Initial pre-lock temp refusal caused4/8 concurrent failures and was corrected under serialization, tests unchanged. Tuple mutant13RED and whole-plan mutant31RED restored; 35 focused tests/177 pass events, both focused races and independent full-source reviews GREEN. First fullGo failed my prior bc47d79a catalog guide block-count regression; exact catalog/hermetic allowlists and rejection controls fixed it without removing docs or loosening selectors. Corrected uncached full Go/e2e (39.486s e2e), vet/build, normal commit hooks/immediate land PASS. InstalledCLI ae2098f1 unchanged; DRYRUN only. Scope is Go package source: no source/body/outbox/pull/watch/default or synthetic content approval. CLI/desktop Add/Edit, other modes, provider/auth/live/device and broader Tasks1-8 remain open; whole615 now10/18. Causal design docs/design-collaboration-standalone-markdown-setup.md. No installation, restart, provider request, study/scorer change or publication."
+    at = "2026-10-05T21:54:53Z"
 
 [[mission]]
   id = "m-fdfba2a1"

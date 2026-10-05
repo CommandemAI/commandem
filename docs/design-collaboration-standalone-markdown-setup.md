@@ -160,3 +160,19 @@ uncached Go rerun then passed, including collabsync (23.229s), command tests
 (22.327s) and e2e (39.486s). All four frozen implementation/test hashes stayed
 unchanged. Normal commit/land guards still govern acceptance; installation is
 explicitly suppressed.
+
+## Source acceptance
+
+Landed as `80bced9b` after the corrected uncached full Go/e2e suite, vet,
+build and normal fmt/vet/tidy/secrets/workbench commit guards passed.
+Mission 615 Task 18 (`t-fbb5bd84`) is complete at package source acceptance.
+The preceding failed gate, artifact/UTF-8 REDs, concurrency regression and
+both deliberate guard mutations remain part of this evidence.
+
+The post-commit hook was explicitly dry-run and did not execute `make install`.
+Installed CLI SHA256 remained
+`ae2098f18804d9a6915c6d3c686d786960223dc791cc2c0388e98c439efe7b2e`.
+No provider, app/session restart, research, scorer or publication action
+occurred. Existing Markdown content-write behavior is unchanged. CLI and
+desktop Add/Edit destination integration are still future work; no installed
+or live-device support claim follows from these package tests.
