@@ -15,6 +15,7 @@ enum FileLinkOpen {
 
     enum Destination: String, CaseIterable {
         case pane
+        case chatTab = "chat-tab"
         case pathemPreview = "pathem-preview"
         case pathemReveal = "pathem-reveal"
         case system
@@ -24,6 +25,7 @@ enum FileLinkOpen {
         var title: String {
             switch self {
             case .pane: "Commandem preview"
+            case .chatTab: "Commandem tab"
             case .pathemPreview: "Pathem preview"
             case .pathemReveal: "Reveal in Pathem"
             case .system: "Default application"
@@ -65,6 +67,18 @@ enum FileLinkOpen {
         return URL(fileURLWithPath: decoded).standardizedFileURL.path
     }
 
+    /// Opens a file as a tab in `paneKey`'s chat strip and brings that pane to
+    /// its Chat tab. The file may belong to another project (agents write
+    /// across repos); the tab still lands in the pane that was clicked.
+    @MainActor
+    static func openAsChatTab(project: String, relativePath: String, paneKey: String,
+                              model: CommandemModel) {
+        let pane = ChatRegistry.basePaneKey(paneKey)
+        ChatTabStore.openFile(project: project, path: relativePath, in: pane)
+        let paneProject = pane.components(separatedBy: "\u{1}").first ?? pane
+        ChatRegistry.shared.viewState(project: paneProject, key: pane).tab = .chat
+    }
+
     /// Shared click decision for SwiftUI Text and the settled NSTextView.
     /// Returning false tells each renderer to retain its normal URL behavior.
     @discardableResult
@@ -77,7 +91,8 @@ enum FileLinkOpen {
     /// Route an absolute (or project-relative) file path through the selected
     /// typed destination. Every external failure uses the visible flash channel.
     @MainActor
-    static func open(absPath: String, project: String, model: CommandemModel) {
+    static func open(absPath: String, project: String, model: CommandemModel,
+                     paneKey: String? = nil) {
         // Claude frequently reports RELATIVE paths in tool calls (Read/Edit/
         // Write with cwd-relative inputs). The resolver assumed absolute, so
         // a relative path failed every containment check and fell through to
@@ -116,7 +131,7 @@ enum FileLinkOpen {
         case .vscode:
             openFileInVSCode(absPath, onError: { model.flash($0) })
             return
-        case .pane:
+        case .pane, .chatTab:
             break
         }
 
@@ -131,16 +146,27 @@ enum FileLinkOpen {
         // clicked-project-only resolution sent any cross-project file
         // straight to VS Code (which then just fails without the `code`
         // CLI). "One surface for many projects" applies to file views too.
+        // "Commandem tab" opens the file beside the chats of the pane the
+        // link was clicked in (Mission 662); "Commandem preview" keeps its
+        // second-pane glance with the preview-return contract.
+        let deliver: (String, String) -> Void = { fileProject, rel in
+            if destination == .chatTab {
+                openAsChatTab(project: fileProject, relativePath: rel,
+                              paneKey: paneKey ?? project, model: model)
+            } else {
+                model.openFileRequest = FileOpenRequest(project: fileProject, relativePath: rel)
+            }
+        }
         if let raw = model.projects.first(where: { $0.name == project })?.workingDir,
            !raw.isEmpty,
            let rel = relativePath(absPath, under: (raw as NSString).expandingTildeInPath) {
-            model.openFileRequest = FileOpenRequest(project: project, relativePath: rel)
+            deliver(project, rel)
             return
         }
         for p in model.projects where p.name != project {
             let wd = (p.workingDir as NSString).expandingTildeInPath
             guard !wd.isEmpty, let rel = relativePath(absPath, under: wd) else { continue }
-            model.openFileRequest = FileOpenRequest(project: p.name, relativePath: rel)
+            deliver(p.name, rel)
             return
         }
         model.flash("Outside a registered project — opening the default application.")
