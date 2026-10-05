@@ -231,7 +231,10 @@ struct AgentModelSettingsView: View {
                     .frame(minWidth: 190, idealWidth: 220, maxWidth: 250)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 18) {
-                        if selectedAgent == "roles" {
+                        if selectedAgent == "personas" {
+                            AgentPersonaSettingsPane(project: scopeProject, commandemPath: commandemPath)
+                                .id(scopeProject)
+                        } else if selectedAgent == "roles" {
                             RolesSettingsPane(project: scopeProject, commandemPath: commandemPath,
                                               shownAgents: visibleAgents, catalogRaw: catalogRaw,
                                               fixture: rolesFixture)
@@ -255,7 +258,7 @@ struct AgentModelSettingsView: View {
         .frame(minWidth: 760, idealWidth: 860, minHeight: 560, idealHeight: 680)
         .background(Color(nsColor: .windowBackgroundColor))
         .task(id: selectedAgent) {
-            if selectedAgent == "providers" || selectedAgent == "roles" {
+            if selectedAgent == "providers" || selectedAgent == "roles" || selectedAgent == "personas" {
                 return
             } else if AgentAccountProfiles.supports(selectedAgent) {
                 // Swap to this provider's cached catalog before the CLI
@@ -294,6 +297,13 @@ struct AgentModelSettingsView: View {
         VStack(spacing: 0) {
             ScrollView {
                 LazyVStack(spacing: 4) {
+                    Button { selectedAgent = "personas" } label: {
+                        Label(AgentPersonaSettingsModel.railEntry, systemImage: "person.text.rectangle")
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(9)
+                            .background(selectedAgent == "personas" ? Color.accentColor.opacity(0.13) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 7))
+                    }.buttonStyle(.plain)
                     Button { selectedAgent = "roles" } label: {
                         Label(RolesSettingsPayload.railEntry, systemImage: "person.3.sequence")
                             .frame(maxWidth: .infinity, alignment: .leading)
