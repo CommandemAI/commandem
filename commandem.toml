@@ -10359,6 +10359,10 @@ unit_kind = "task"
     title = "Make native Comments readable and recoverable: show bounded canonical author/time and reply context; distinguish unavailable from verified-empty threads; expose read-only Refresh/Retry preserving drafts and last good history; verify focused controls and snapshots."
     done = true
 
+  [[mission.task]]
+    id = "t-54c98118"
+    title = "Harden explicit legacy private Notes append to owner-only files while preserving content and refusing unsafe aliased targets; prove actual CLI permission parity"
+
   [[mission.comment]]
     text = "2026-09-27 planning expansion. Trigger: the owner explicitly requested both Notes and Comments plus the full provider set, not a GitHub-only mirror. Evidence: Commandem currently splits scratchpad Notes, activity comments, roadmap comments, Board Messages, GitHub issue sync, and one-way Notion/Linear status sinks. Mechanism: no canonical collaboration contract or capability-negotiated sync seam exists. Change: Mission 608 now owns the native model and obvious UI inside a dedicated Campaign; Missions 609-615 own the adapter engine, complete provider waves, and catalog certification. Confidence: source fragmentation is proven; provider capabilities remain unclaimed until each adapter passes its conformance and live opt-in gate."
     at = "2026-09-28T01:33:29Z"
@@ -10434,6 +10438,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-04 comment attribution/read-only recovery Task 11 landed as d6143423. Combined native retry passes 1,986 tests (32 intentional skips), full snapshot check, full Go/e2e and vet. Merged 620-point comment/error pixels inspected; author/time/reply provenance and unavailable-versus-empty copy are legible, draft/history recovery controls remain canonical. Full gate's first width timing failure retained with unchanged passing rechecks; details in docs/product-progress-2026-10-04.md. Broader collaboration parity/migration tasks remain open; no external sync or study runtime changes."
     at = "2026-10-04T05:13:35Z"
+
+  [[mission.comment]]
+    text = "Current bounded privacy slice: docs/design-private-scratchpad-permissions.md. Source shows legacy notes append uses0644 while native content store uses0600. Tighten only explicit append of its validated exact file, preserve read/JSON semantics, and retain old-source RED plus hermetic CLI/Go controls. No broad migration or mobile parity claim."
+    at = "2026-10-05T03:38:50Z"
 
 [[mission]]
   id = "m-db5d3c91"
@@ -10879,6 +10887,10 @@ unit_kind = "task"
     title = "Inspect Sync Activity source revisions and current binding metadata in a bounded read-only desktop sheet; unknown evidence stays explicit."
     done = true
 
+  [[mission.task]]
+    id = "t-02137940"
+    title = "Expose saved collaboration destinations in a bounded read-only desktop inventory with captured identity inspection and explicit unknown/ambiguous evidence"
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -10922,6 +10934,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 12 installed acceptance: app-only 1.1.0 build 3091 from clean 468f1d08 includes Inspect evidence. Packaged/installed executable and plist match; deep/strict signing, unchanged designated requirement and six-component arm64 audit pass. Running app PID 45352 remained alive; relaunch required. Research CLI SHA256 remains 8aa19b54fee751512dc3dc4ed451abc1b56f8aa5da1ab8310a63bea6be3bc94c. Broader live/private-provider, device and release gates remain open; no combined CLI/source parity or provider-delivery claim."
     at = "2026-10-05T02:32:38Z"
+
+  [[mission.comment]]
+    text = "Current bounded slice: docs/design-collaboration-saved-destinations.md. Trigger: idle saved binding metadata is decoded but has no product inventory. Read-only native documents will expose exact current settings without provider calls, credentials, auth/health inference or configuration writes. Broader setup/certification tasks remain open."
+    at = "2026-10-05T03:38:49Z"
 
 [[mission]]
   id = "m-fdfba2a1"
