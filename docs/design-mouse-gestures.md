@@ -1,86 +1,384 @@
-# Design: mouse gestures + custom taps (Pathem standard)
+# Design: gestures and custom taps
 
-## Trigger
-Owner: "add support for mouse gestures and maybe custom taps too... take
-a look at pathem's implementation... and the minimum standard."
+Mission 661 (`m-57de6f67`). Revised 2026-10-05. Design only: no gesture
+runtime, settings pane, or mobile adapter has shipped with this document.
+The implementation remains subject to the normal design-approval gate.
 
-## Pathem's implementation (confirmed by inspection, file:line)
-In-app only — right-button drag stroke recognition via view overrides
-(`rightMouseDown/Dragged/Up`), no event taps, no global monitors, **no
-Accessibility/Input Monitoring permission needed**.
-- Pure recognizer: `PathemEngine/MouseGesture.swift` — `reduce()` quantizes
-  into up to 4 directions after an 18pt move threshold, merging repeats.
-- Collection: `MouseGestureTracker.swift`; dispatch via `DragSessionEvent`
-  through `BrowserViewController+InputDispatch.swift`.
-- Two gesture families: navigation strokes on empty space (back/forward/up/
-  new-tab/close-tab/Quick-Look) and item flicks (open/copy/move/trash) —
-  **the item-flick map is NOT actually user-editable despite the docs
-  claiming it is** (`BrowserViewController.swift:159` never loads it from
-  config). Don't repeat that gap.
-- Visual feedback: `DragTrailOverlay.swift` — a fading trail,
-  `hitTest` returns nil so it never steals clicks, a tip badge names the
-  resolved command + its keyboard shortcut.
-- Conflict handling: empty/unbound stroke opens the normal context menu;
-  left-drag is untouched; disabled commands don't consume a stroke.
-- Settings: a command table + a draw-to-record `GestureRecorderView`;
-  bindings persist as a diff over defaults (empty string removes a
-  default). 6 unit tests cover thresholds, jitter, and the settings
-  round-trip.
-- No tap-zone/multi-finger/tap-and-hold support in Pathem at all —
-  middle-click is the only "custom tap," and it's a bare on/off toggle,
-  not a configurable binding.
+Commandem should offer optional gesture shortcuts on desktop and mobile.
+The shared part is recognition, bindings, and action identity; each platform
+keeps control of its own input and navigation. Pathem supplies useful design
+concepts, not a dependency or source-code transplant.
 
-## Commandem's starting point (confirmed by inspection)
-`KeyBindings.swift` (512 lines) already has an editable id-to-command
-map persisted in UserDefaults with a settings sheet and tests
-(`KeyBindingsTests.swift`) — this is the natural command-dispatch target
-for gestures, so a gesture resolves to the SAME `KBCommandAction` ids
-keyboard shortcuts already use, not a second action vocabulary.
-`ZoomableImageView.swift:136` already overrides `magnify(with:)`.
-`DeferredMenu.swift:244` already overrides `rightMouseDown`. No stroke
-recognizer, trail overlay, or gesture map exists yet.
+## Trigger and evidence
 
-## Design (minimum standard, beating Pathem on the one real gap)
-1. Pure Swift recognizer (no AppKit import), ported logic from Pathem's
-   `reduce()`: 4-direction quantization, configurable move threshold,
-   repeat-merge, stroke-length cap. Unit-tested standalone.
-2. Right-drag stroke capture scoped to the chat/transcript panes (not
-   global — matching Pathem's in-app-only posture, so **no Accessibility
-   or Input Monitoring permission is required**). A stroke dispatches to
-   a `KBCommandAction` id; an unbound or empty stroke falls through to
-   whatever right-click already does there.
-3. Gesture map persists as a diff over defaults (same pattern as Pathem),
-   and — unlike Pathem's item-flick gap — the loader must actually read
-   user overrides on every binding family, with a test asserting that
-   specifically (the regression class to guard against).
-4. Trail overlay: fading stroke + a tip badge naming the resolved command
-   and its keyboard-shortcut equivalent (reuse `KeyBindings`' existing
-   display-string helper so the two surfaces never drift apart).
-5. Settings pane: command table + draw-to-record, mirroring
-   `KeyBindingsView`'s existing structure so it reads as one feature
-   family, not two.
-6. "Custom taps" (the part Pathem has none of, this is where we beat the
-   standard, not just meet it): middle-click (button 2) and back/forward
-   mouse buttons (3/4) as bindable actions; trackpad `swipe(with:)` as a
-   third optional binding family. All default to a sane built-in (e.g.
-   back/forward buttons -> navigation) but are rebindable through the
-   same table.
+The owner requested mouse gestures on desktop and mobile, with Pathem as
+the reference. Claude's initial draft covered desktop strokes and extra
+mouse buttons but omitted mobile behavior and overstated some Pathem
+fallback and feedback guarantees. This revision retains the same Mission
+and design path rather than create a competing feature.
 
-## Scope boundary
-Explicitly NOT in scope: any global/system-wide gesture capture (CGEvent
-tap, Accessibility permission). If a future mission wants gestures outside
-the app's own window, that is a new permission-bearing feature and a
-separate, explicit decision — not a silent expansion of this one.
+Read-only audits used Commandem `75db399b` and Pathem `b9ef2e3e`.
+Paths below are repo-relative at those revisions. They establish current
+behavior, not runtime validation of the proposed feature.
 
-## Tasks
-1. `GestureRecognizer` (pure, unit-tested): direction quantization,
-   threshold, repeat-merge, cap.
-2. `GestureMap` + defaults-diff persistence + loader, WITH a test proving
-   every binding family (not just navigation) honors a user override.
-3. Right-drag capture in the chat/transcript panes, dispatching to
-   existing `KBCommandAction` ids.
-4. Trail overlay (non-hit-testing) + tip badge.
-5. Settings pane: table + draw-to-record sheet.
-6. Middle-click + back/forward-button + trackpad-swipe bindable actions.
-7. `make live-snapshots` scripted through a gesture capture + the
-   settings pane (window-level interaction, not just static appearance).
+### What Pathem actually does
+
+Pathem captures right-button input in participating views. Empty-space
+strokes navigate; item-started flicks act on files. Left-button drag stays
+with native drag-and-drop. The useful separation is input collection,
+UI-free recognition, command lookup, and non-interactive feedback.
+
+- `Sources/PathemEngine/MouseGesture.swift:14`: dominant-axis recognition,
+  an 18-point per-axis threshold, repeat collapse, and a four-direction
+  prefix. This prefix limit does not bound collected points.
+- `Sources/Pathem/MouseGestureTracker.swift:11`: window-coordinate point
+  collection is unbounded until release. Commandem must bound storage and
+  explicitly cancel interrupted captures.
+- `Sources/Pathem/BrowserViewController+InputDispatch.swift:49,101`:
+  navigation uses the existing command registry and loads `gestures.json`.
+  Empty-space unbound or unavailable strokes reach the existing menu
+  presenter when a menu is available.
+- `Sources/Pathem/BrowserViewController.swift:159`: item flicks initialize
+  the standard map without an override loader. The engine supports a map,
+  but the app does not expose a complete editable path for this family.
+- `Sources/Pathem/KeyTableView.swift:63` and
+  `Sources/Pathem/IconCollectionController.swift:51`: a sufficiently long
+  item flick returns after a void callback even if disabled or unbound.
+  Native fallback is therefore not universal.
+- `Sources/Pathem/DragTrailOverlay.swift:45`: feedback does not hit-test.
+  `BrowserViewController+InputDispatch.swift:60,72` gates the trail with
+  the item-flick preference and supplies action hints only for item flicks.
+- `Sources/Pathem/SettingsWindowController.swift:1363`: recording can
+  replace another binding automatically. Commandem will disclose a
+  conflict before replacement, rather than silently evict the prior owner.
+
+Pathem's six engine tests do not prove app-level override loading, native
+fallback, or cancellation. Its middle-click setting is a folder-new-tab
+toggle, not a general tap-binding system. No mobile implementation was
+established by this audit.
+
+### Commandem's available seams
+
+The desktop [keyboard registry](../menubar/Sources/CommandemMenuBar/KeyBindings.swift)
+has two existing identities: `KBAction` for selection/palette/notifications
+and `KBCommandAction` for window commands and detail tabs. Both are in the
+macOS executable, not a shared mobile command catalog. `KBCommandPrefs`
+already distinguishes a missing override from an explicitly cleared binding;
+the older required-default `KeyBindingsPrefs` does not. Preserve their
+existing preference keys and semantics when adding gesture adapters.
+
+[CommandemWindow.swift](../menubar/Sources/CommandemMenuBar/CommandemWindow.swift)
+currently sends command strings through `pendingWindowCommand`. Its tab
+cycling and `tab:` handling target the selected project's primary view
+state, while secondary panes have separate state. Sending the same bare
+string from a gesture in a secondary pane would not prove correct targeting.
+
+The existing Keyboard settings destination and native transcript/editor/menu
+views remain desktop integration points. The two transcript renderer paths
+both need eligibility checks, not a wrapper around just one representable.
+See `AppKitTranscript.swift:438`, `CommandemChatPane.swift:814`, and
+`ChatTranscriptViews.swift:1562` in `menubar/Sources/CommandemMenuBar/`.
+
+Mobile currently offers Status, Chat, Fleet, Roadmap, and Approvals root
+destinations in [CommandemApp.swift](../ios/Sources/CommandemApp.swift),
+not desktop detail tabs. [ChatView.swift](../ios/Sources/ChatView.swift)
+owns a NavigationStack, selectable transcript, horizontal code scrolling,
+and a multiline composer. Local settings live in
+[StatusView.swift](../ios/Sources/StatusView.swift). Gestures must not create
+a second dispatch or business-policy system.
+
+## Experience and defaults
+
+All custom gesture families start off. Enabling a family offers the Standard
+bindings below, a practice area, and per-binding editing. Ordinary scrolling,
+selection, menus, zoom, and system gestures stay available without setup.
+These mappings are proposals, not measured optimal defaults.
+
+| Input | Desktop proposal after opt-in | Mobile proposal after opt-in |
+| --- | --- | --- |
+| Left / right stroke | Previous / next detail tab in the originating pane | Open Status / Chat root destination from the shortcut pad |
+| Up / down stroke | Command palette / Notifications | Open Fleet / Roadmap root destination from the shortcut pad |
+| Extra mouse button | Middle, back, and forward buttons can bind an eligible action | iPad pointer buttons only if the app receives and validates those events |
+| Custom tap | Extra-button click; primary single/double-click behavior unchanged | Optional single, double, or long press inside an explicit shortcut pad |
+| Trackpad / ordinary touch | Preserve native scroll, pinch, and system swipes | Preserve scrolling, selection, long-press menus, and system edge navigation |
+
+Tab cycling means detail sections, not conversation history or browser-style
+Back. Multiple chat tabs belong to their own Mission; gestures do not create
+that feature implicitly. Unsupported mobile actions appear disabled with a
+reason, never as a successful no-op or an automatic desktop remote action.
+The mobile preset names its actual root destinations; it does not pretend
+that desktop Notifications or project-section cycling exists on the phone.
+
+On desktop, use right-button hold, draw, release in explicitly participating
+pane chrome or verified empty transcript padding. Show the resolved action
+before release. Do not attach an app-wide interceptor over every child view.
+
+On mobile, an accessible **Shortcuts** button opens a small panel containing
+ordinary action buttons and an optional draw area. Custom strokes and taps
+belong to that area, not the scrolling transcript or screen edges. A visible
+close control is always available. Do not reserve multifinger gestures that
+assistive technology uses. iPad touch and pointer are separate capabilities.
+
+## Shared contract and dispatch
+
+Proposed `GestureContract` is a small Foundation-only Swift target, exported
+to macOS and iOS using the existing shared-contract package pattern. It
+contains value types and pure decisions, not platform views, model calls,
+CLI spawning, business policy, or a second action implementation.
+
+The contract contains:
+
+- `GestureInput`: family, canonical directions or button/tap identity,
+  platform, and eligible surface. Normalize platform coordinates to one
+  y-up convention before recognition.
+- `ActionRef`: existing action family plus stable existing ID. An explicit
+  adapter resolves `KBAction` and `KBCommandAction`; do not invent parallel
+  gesture-only names for their commands. Mobile advertises the subset it
+  can perform through its existing UI, including its own root-destination
+  identities. Cross-platform equivalents must be explicit mappings, never
+  inferred from matching display titles.
+- `GestureBinding`: input, action reference, supported scope, and explicit
+  disabled state. An action may have several inputs; one input in the same
+  effective scope cannot own two actions. Initial scopes are disjoint named
+  surfaces, with no wildcard, project, or profile precedence. Expand a
+  multisurface preset into per-surface keys before checking conflicts; edits
+  and imports cannot leave two owners for the same family/input/surface key.
+- `InvocationContext`: originating window/view instance, pane ID, stable
+  project identity where required by the action, session identity where
+  relevant, and local context and binding revisions. Project/session are
+  optional for root/global actions. This is not a grant or proof of human
+  authorization.
+- `GestureOutcome`: performed, unbound, unavailable, rejected, cancelled,
+  or native fallback, with a reason suitable for visible feedback.
+
+The lifecycle is:
+
+```text
+Eligible origin + frozen context
+  -> bounded capture -> preview binding -> release
+  -> revalidate context, binding and action availability
+  -> existing pane-aware action handler OR explicit fallback/cancellation
+```
+
+Native adapters decide eligibility before taking ownership. UI-only action
+handlers may be refactored into a shared local invocation seam so keyboard,
+palette, and gestures use the same implementation. The first implementation
+must support the originating secondary pane, not forward gestures through
+the primary-only string path. No chat restart or transcript content/protocol
+changes are needed; participating native views may need capture adapters.
+
+Release fails closed if the originating pane disappeared, its project or
+session changed, the window deactivated, or bindings changed mid-capture.
+Global presenters use the originating window. Project-scoped navigation with
+no project reports unavailable rather than selecting a different project;
+root/global navigation does not require a project. Mobile root shortcuts use
+the same native destination-selection handler. Leaving `ChatSessionView`
+currently invokes `stopStreaming(preservePartial: false)`
+(`ios/Sources/ChatView.swift:366`); verify and document this existing
+disappearance behavior rather than promise side-effect-free navigation or
+invent a gesture-specific chat lifecycle.
+
+The initial eligible set is navigation and presenters: detail-section
+selection, pane/sidebar visibility, palette, Notifications, and existing
+read-only workspaces. Use an explicit allowlist. A discovered palette entry,
+plugin command, or imported arbitrary string does not automatically qualify.
+Gestures cannot send prompts, start runs, approve tools, clear notifications,
+delete items, switch accounts, or grant permissions. Future mutating bindings
+require a separately reviewed extension and their normal confirmation path.
+
+## Input ownership and cancellation
+
+Text, links, attachments, controls, editors, terminals, web views, scrollbars,
+split dividers, image zoom/pan, and Matrix canvas manipulation remain owned
+by their current input handlers. A view without an explicit participating
+adapter remains untouched. Primary clicks and left drag never enter the
+desktop recognizer.
+
+Apple documents that `NSGestureRecognizer` cannot hand event tracking to
+non-recognizer mechanisms such as pop-up menus. Therefore, desktop capture
+uses a view-owned secondary-button state machine with an explicit menu
+presenter, rather than assume a late `super.rightMouseDown` or event replay
+restores a native menu. See [AppKit's recognizer contract](https://developer.apple.com/documentation/appkit/nsgesturerecognizer).
+
+An ineligible origin follows its native handler immediately. An eligible
+origin must have a defined right-click/menu policy before taking ownership:
+an ordinary click opens the same contextual menu once on release; an empty,
+unbound, or unavailable stroke uses that fallback, or shows an unavailable
+hint where the surface has no menu. The opt-in release timing is an explicit
+usability trade-off to test. Never dispatch an action and also open a menu.
+Cancellation on context loss clears feedback without opening a stale menu.
+Malformed or overlong strokes report rejected and show a reason, without an
+action or menu. All cancellations, including timeout and lost release,
+suppress both actions and menus until the original sequence ends. They are
+not reinterpreted as ordinary clicks when a late mouse-up arrives.
+
+Trackpad support does not translate `scrollWheel` deltas into commands.
+Optional discrete swipe support may follow only after native navigation and
+device-delivery probes pass on its opt-in surface. Unsupported devices show
+that state; they are not advertised as equivalent to a mouse.
+
+Mobile recognizers reject touches outside the shortcut area before claiming
+them. System edge navigation and native scrolling win arbitration. Single
+and double/triple tap bindings cannot coexist on the same shortcut area if
+that would delay an ordinary single tap. Triple tap and pressure gestures
+are outside the first release. Long press outside the pad remains native.
+
+Inside the pad, **Draw** and **Tap** are exclusive modes; Draw is the
+default after opting in. Draw mode never dispatches a stationary tap. Tap
+mode selects exactly one of single tap, double tap, or long press. Movement
+beyond the tap slop cancels the tap/hold rather than converting it to a
+stroke. A hold previews at its threshold and acts only on release. Double
+tap waits for the second release; a lone first tap times out without an
+action. Initial hypotheses are 10-point touch slop, a 0.35-second double-tap
+interval and a 0.5-second hold threshold, adjustable in practice/settings
+after device testing. A second concurrent touch, outside-pad release or
+accessibility arbitration cancels capture. Each pointer/touch sequence can
+produce at most one action, including when platform callbacks repeat.
+
+Escape, window deactivation, app backgrounding, view removal, unexpected
+button/touch cancellation, capture timeout, and context revision changes
+all end capture without an action. The recorder uses the same recognition
+contract but can never dispatch an action.
+
+## Recognition, feedback, and performance
+
+Use deterministic directional recognition, not an AI classifier or GNN.
+Initial tunable hypotheses are an 18-point desktop segment threshold,
+repeat collapse, at most four accepted direction segments after repeat
+collapse (three transitions), a 256-point visual ring, and a ten-second
+capture ceiling. A fifth accepted segment after repeat collapse rejects the
+whole capture instead of treating its four-segment prefix as a different
+valid command. Define
+dead-zone/diagonal behavior and test it before selecting final thresholds.
+Mobile thresholds need touch-device calibration; do not copy desktop values
+without evidence. Compare points in logical units, not display pixels.
+
+Limit native overlay redraws to at most once per display frame. Do not
+publish every pointer sample through the SwiftUI transcript/window tree,
+rebuild transcript documents, query a provider, or poll the CLI while
+tracking. Recognition processes samples incrementally with a fixed-size
+anchor/direction state; do not collect an unbounded path to reduce on release.
+The visual ring evicts old samples independently of recognition, so high-rate
+pointer input cannot turn buffer truncation into a different valid action.
+After the duration or segment limit, retain a cancelled/rejected state until
+release, not a partial binding. Test high-polling mice as well as coalesced
+touch delivery, and distinguish visual eviction from semantic cancellation.
+
+Feedback shows directions, resolved action title, scope, and the current
+keyboard equivalent on desktop. Unknown or disabled actions say why they
+will not run. Trail drawing never hit-tests and is independent of binding
+enablement. Respect Reduce Motion with a static hint/no fading trail;
+high-contrast appearance uses text and shapes rather than color alone.
+
+Every gesture action also has a visible control or menu and an accessible
+label. Test VoiceOver, keyboard access, Switch Control, and enlarged text;
+provide 44-point mobile shortcut controls. Apple recommends simple gestures,
+equivalent onscreen actions, and preserving familiar system interactions.
+See [Apple accessibility guidance](https://developer.apple.com/design/human-interface-guidelines/accessibility).
+
+## Settings and persistence
+
+Keep the existing stable `keyboard` settings destination; broaden its display
+title to **Input** and add Keyboard / Gestures sections and search aliases.
+Old Keyboard deep links still work. Mobile exposes the same binding editor
+under its local Input settings, not a desktop-only configuration page.
+
+Provide independent family toggles, Standard / Custom / Disabled presets,
+allowed surfaces, sensitivity, feedback, an input tester, draw-to-record,
+and per-binding reset. Settings show each input's action and supported
+platforms. Recording offers Save, Replace existing binding, or Cancel when
+an input is occupied; importing reports the same conflict before activation.
+
+Use one versioned defaults-plus-overrides contract for every family.
+Missing means inherit; an explicit disabled marker suppresses a default.
+Persist a complete validated snapshot atomically. Validate action references,
+canonical strokes, budgets, duplicate ownership, scope, and platform support.
+Known bindings unsupported on the current platform are retained but inactive
+with a visible reason; they are not corruption and must not trigger a remote
+fallback. Unknown future entries are also inert for round-trip compatibility.
+Neither category can be activated by import. A corrupt
+document is preserved for recovery and leaves custom capture disabled with
+a visible diagnostic. It must not unexpectedly re-enable Standard bindings.
+
+Initial preferences are local to the device/user, separate from agent account
+credentials. Profiles/Loadouts may later reference a named input preset;
+switching one must never silently enable capture or grant a new capability.
+Project manifests, remote sync, imported documents, and Saved Views do not
+activate gestures automatically. This is not a scheduled mode or security
+profile feature.
+
+Raw pointer paths, coordinates, text under the pointer, and project/session
+names are never added to analytics or sent to a model. Optional local
+diagnostics retain only bounded counts/outcome reasons. Practice state is
+ephemeral. Invocation context is transient: window/pane instance IDs and
+project/session identity are not persisted in bindings, exports or gesture
+diagnostics. Diagnostics use fixed reason enums, not interpolated context
+strings. Configuration export includes bindings/settings only.
+
+## Implementation slices and acceptance
+
+The roadmap has one completed design task and eight pending implementation
+tasks. Desktop and mobile are separate deliverables; desktop completion
+alone is not Mission completion.
+
+1. **Source-backed design.** Audit Pathem and both Commandem surfaces;
+   specify shared contract, mobile scope, fallback, privacy, and gates.
+2. **Shared contract and bounded recognizer.** Foundation-only types and
+   recognition tests for all directions, coordinate normalization, jitter,
+   diagonal ties, repeats, fifth segment, timeout, visual-ring eviction,
+   high-rate delivery, cancellation and invalid input. No platform UI dependency.
+3. **Bindings and persistence.** Test actual runtime loading and reload for
+   every family, not only an in-memory map. Cover disable/reset, corruption,
+   unknown entries, unsupported entries, occupied/overlapping inputs,
+   desktop-to-mobile import/re-export without activation, and revisions
+   changed during capture.
+4. **Desktop routing and pane-aware dispatch.** Prove one action in each
+   origin pane/window, native menus for click/unbound/disabled, immediate
+   native handling at excluded origins, explicit no-menu origins, and zero
+   actions/menus for rejection or cancellation.
+   Include an inactive secondary pane and mid-capture project/session change.
+5. **Feedback and desktop settings.** Exercise record/replace/cancel/reset,
+   both binding registries' shortcut hints, Input deep links, narrow layouts,
+   Reduce Motion, appearance variants, and a non-hit-testing bounded trail.
+6. **Extra buttons and trackpad capability.** Prove delivered events on
+   supported hardware; ensure no accidental primary-click or scrolling
+   takeover. Retain explicit unsupported states where probes do not pass.
+7. **Mobile adapters and settings.** Share contract tests; exercise touch
+   strokes/custom taps in the pad, default-off migration, unsupported actions,
+   pointer capability handling, scrolling and system-edge arbitration.
+   Prove mode exclusivity, tap/hold movement cancellation, hold release,
+   lone first-tap expiry, and one action per sequence under repeated callbacks.
+   Prove root actions work without a selected project and match native
+   navigation's chat-streaming/disappearance behavior.
+8. **Interaction and accessibility proof.** Script real desktop capture,
+   fallback and settings, plus iOS simulator/device input where supported.
+   Check VoiceOver/Switch Control/keyboard alternatives, both panes, large
+   text, and long captures. A static snapshot or Mac-hosted iOS logic test
+   alone does not prove native input arbitration. Record unavailable device
+   coverage, and do not advertise unverified hardware support.
+9. **Guides and completion evidence.** Document enabling, bindings, practice,
+   scope/exclusions, recovery, privacy and platform support. Run the required
+   Go/native gates for changed runtime surfaces and record exact results.
+
+Before choosing final defaults, prototype the menu/scroll arbitration and
+practice area. Acceptance requires zero unintended actions in scripted
+native-input controls, correct origin targeting, bounded capture, and
+successful persistence reload. Performance measurements compare input
+responsiveness and transcript render counts with capture off/on on the same
+fixture, reporting machine load rather than inventing a latency improvement.
+
+## Causal result and confidence
+
+**Mechanism established by inspection:** gesture collection and dispatch
+must retain input ownership and pane identity; Pathem's void item callback
+and missing override loader cannot prove universal fallback/configurability.
+Commandem's primary-only command routing cannot prove secondary-pane intent.
+
+**Change:** this design specifies shared pure contracts, platform-owned
+capture, explicit outcomes, bounded buffers, pane-aware invocation, and
+end-to-end binding/arbitration gates. It corrects the prior draft's claims.
+
+**Intended effect:** faster optional navigation without breaking native
+interaction or bypassing normal action policy. This effect is unmeasured.
+Source behavior is supported by the pinned audits; thresholds, ergonomics,
+device support, accessibility and performance remain implementation gates.

@@ -12518,11 +12518,56 @@ unit_kind = "task"
 [[mission]]
   id = "m-57de6f67"
   design = "docs/design-mouse-gestures.md"
-  title = "Mouse gestures + custom taps (Pathem standard)"
+  title = "Desktop and mobile gestures + custom taps"
   status = "next"
-  note = "In-app right-drag stroke gestures dispatching to existing KBCommandAction ids, no system permission required; beats Pathem by making item-flick bindings actually editable and adding middle-click/back-forward-button/trackpad-swipe."
+  note = "Optional desktop and mobile gestures using shared pure contracts and existing action identities; default-off capture, pane-aware dispatch, bounded recognition, native input preservation, explicit mobile shortcut pad and end-to-end persistence/arbitration gates. Design complete; runtime pending."
   issue = 0
-  estimate = "M"
+  estimate = "L"
+
+  [[mission.task]]
+    id = "t-7ba4f727"
+    title = "Complete source-backed Pathem and Commandem desktop/mobile design, causal audit and independent review."
+    done = true
+
+  [[mission.task]]
+    id = "t-895be63c"
+    title = "Build shared Foundation gesture contracts and bounded online recognition with coordinate, segment, timeout and high-rate controls."
+
+  [[mission.task]]
+    id = "t-77797a85"
+    title = "Persist and load all binding families with disable/reset, conflict review, corruption recovery and inert cross-platform round trips."
+
+  [[mission.task]]
+    id = "t-87ee8b4b"
+    title = "Integrate desktop right-drag ownership and pane-aware action dispatch; prove native fallback and rejection/cancellation behavior."
+
+  [[mission.task]]
+    id = "t-cad935e9"
+    title = "Build bounded native feedback and Input settings with practice, recording, shortcut hints and accessibility appearance controls."
+
+  [[mission.task]]
+    id = "t-13bbb05a"
+    title = "Add opt-in extra mouse buttons and evidence-gated trackpad capabilities without stealing native clicks or scrolling."
+
+  [[mission.task]]
+    id = "t-efa3dbbf"
+    title = "Build mobile shortcut pad, exclusive draw/tap modes, local settings and explicit touch/pointer capability adapters."
+
+  [[mission.task]]
+    id = "t-8f71a420"
+    title = "Prove scripted desktop and mobile input, exact-once actions, origin targeting, native arbitration, accessibility and performance."
+
+  [[mission.task]]
+    id = "t-2854edb3"
+    title = "Publish gesture guides and exact platform support with required runtime gates and completion evidence."
+
+  [[mission.comment]]
+    text = "2026-10-05 owner gesture-design request: expanded the existing draft, not a duplicate Mission. Read-only audits pinned Commandem 75db399b and Pathem b9ef2e3e. Evidence: Pathem item flicks can swallow disabled/unbound input and lack an override loader; Commandem command strings target the primary pane, while iOS has separate root destinations. Corrected those claims and specified shared Foundation contracts, explicit origins/outcomes, default-off capture, bounded online recognition, local persistence, native-menu/scroll/accessibility gates, and separate desktop/mobile slices. Estimate is L for both surfaces (desktop alone was M). No runtime implementation, install, restart or study change. Design remains draft; no approval gate bypass."
+    at = "2026-10-05T06:23:35Z"
+
+  [[mission.comment]]
+    text = "Design verification: two independent read-only source audits and adversarial rereviews completed; resolved segment limits, online-vs-visual buffering, native-menu cancellation, explicit mobile root mappings, tap-mode arbitration, unsupported imports, transient privacy identities and project-optional global actions. Local internal/roadmap and internal/registry suites passed, as did focused durable-design-ID and roadmap-ID preservation e2e guards. Runtime UI/device/arbitration/accessibility/performance tests are not run because no runtime feature is implemented; those remain tasks 2-9. Only this Mission and its existing design are changed."
+    at = "2026-10-05T06:27:18Z"
 
 [[mission]]
   id = "m-fe2d8395"
