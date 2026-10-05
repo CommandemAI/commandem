@@ -14,6 +14,7 @@ REGISTRIES = {
     "workspace": (UI + "ProductLanguage.swift", "ProductWorkspace"),
     "sidebar": (UI + "SidebarActivity.swift", "SidebarActivityDestination"),
     "shortcut": (UI + "KeyBindings.swift", "KBAction"),
+    "conversation-style": (UI + "ChatStylePreset.swift", "ChatStylePreset"),
 }
 CONTROL_FILES = tuple(UI + name + ".swift" for name in (
     "SettingsWindow", "AutoContinueSettings", "LimitSettings", "MicSettings",

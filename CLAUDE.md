@@ -2047,6 +2047,14 @@ a clean primary commits as before, and `COMMANDEM_ALLOW_PRIMARY_COMMIT=1` is
 the named escape hatch. With two or more agents on this repo: `commandem
 workbench new <agent> Commandem` once, commit there, `land` per logical unit.
 
+**Git stashes are shared across worktrees (observed 2026-10-05).** Give an
+owned stash a unique note and restore its exact commit ID, rather than using
+bare `git stash pop` or assuming `stash@{0}` still names it. Concurrent pushes
+can change the top entry between a stash and a rebase: that race applied a UI
+lane's pending changes into a documentation workbench. Both originals were
+preserved and only byte-verified duplicate files were removed. Inspect the
+owned paths after restoring, and never drop another lane's stash.
+
 **Post-commit auto-install:** run `make hooks` once after cloning
 (commandem only). It installs `scripts/git-hooks/post-commit`, which
 rebuilds + installs the artifact a commit changed so the running app
