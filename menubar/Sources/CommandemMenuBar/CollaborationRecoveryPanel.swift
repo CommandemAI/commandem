@@ -7,10 +7,12 @@ struct CollaborationRecoveryPresentation {
     let conflicts: [CollaborationSyncConflict]
     let operationTotal: Int
     let conflictTotal: Int
+    let bindings: [CollaborationSyncBindingRecord]
 
     init(snapshot: CollaborationSyncSnapshot) {
         operationTotal = snapshot.operationCount
         conflictTotal = snapshot.conflictCount
+        bindings = snapshot.bindings
         // Pending/problematic deliveries come first; completed history cannot
         // bury an actionable failure. Stable IDs break ties reproducibly.
         func rank(_ state: String) -> Int {
@@ -54,6 +56,7 @@ struct CollaborationRecoveryPanel: View {
     @StateObject private var resolution: CollaborationNoteResolutionModel
     @StateObject private var retry: CollaborationDeliveryRetryModel
     let onResolved: () -> Void
+    @State private var inspected: CollaborationOperationEvidence?
 
     init(presentation: CollaborationRecoveryPresentation, commandemPath: String = "",
          onResolved: @escaping () -> Void = {}) {
@@ -79,6 +82,12 @@ struct CollaborationRecoveryPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                     evidence("Operation", operation.id)
                     evidence("Binding", operation.bindingID)
+                    Button("Inspect evidence") {
+                        inspected = CollaborationOperationEvidence(operation: operation, bindings: presentation.bindings)
+                    }
+                    .font(.caption)
+                    .accessibilityIdentifier("collaboration.operation.inspect.\(operation.id)")
+                    .accessibilityLabel("Inspect delivery evidence for operation \(CollaborationCatalogBrowserContent.clip(operation.id, limit: 120))")
                     if let deadline = operation.nextAttemptAt { evidence("Not before", deadline) }
                     if let code = operation.failureCode { evidence("Failure code", code) }
                     if ["queued", "retry", "executing"].contains(operation.state) {
@@ -144,6 +153,9 @@ struct CollaborationRecoveryPanel: View {
         .textSelection(.enabled)
         .padding(12)
         .background(Color.secondary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10))
+        .sheet(item: $inspected) { evidence in
+            CollaborationOperationEvidenceSheet(evidence: evidence, close: { inspected = nil })
+        }
         .sheet(item: $resolution.plan) { plan in
             CollaborationNoteResolutionSheet(plan: plan, working: resolution.working,
                 error: resolution.error, close: { resolution.plan = nil },
