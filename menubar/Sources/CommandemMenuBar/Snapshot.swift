@@ -1521,18 +1521,30 @@ enum Snapshot {
             mode: .localAndTracker, syncPosture: "bound", authority: "local_primary",
             persistLocal: true, requiresBinding: true,
             requiresOutboundReview: true, createsRemoteObject: false)
-        shot("21p-comment-destination-review", into: dir, size: CGSize(width: 600, height: 620)) {
-            CommentDestinationReviewSheet(
-                review: CommentDestinationReview(
-                    target: LocalCommentTarget(kind: .mission, project: "Commandem",
-                                               objectID: "m-snapshot", title: "Release evidence"),
-                    body: "Mirror this exact release decision only after the linked tracker audience and retention are reviewed.",
-                    plan: destinationReviewPlan), close: {},
-                plan: LocalMarkdownDesktopPlan(
-                    rawPlan: "{reviewed plan}", approvalDigest: "sha256:7df9…b21a",
-                    previewDigest: "sha256:snapshot-preview",
-                    bindingID: "local-markdown-release", directory: "/Users/demo/Shared/Release Notes"),
-                error: ReviewedCollaborationDeliveryError.notCompleted("retry").localizedDescription)
+        if let markdown = localMarkdownReviewFixture() {
+            let review = CommentDestinationReview(
+                target: LocalCommentTarget(kind: .mission, project: "Demo",
+                                           objectID: "m-12345678", title: "Release decision"),
+                body: "Review this synthetic project decision before mirroring it.",
+                plan: destinationReviewPlan)
+            shot("21p-comment-destination-review", into: dir, size: CGSize(width: 600, height: 820)) {
+                CommentDestinationReviewSheet(review: review, close: {}, plan: markdown)
+            }
+            shot("21s-comment-destination-retry", into: dir, size: CGSize(width: 600, height: 820)) {
+                CommentDestinationReviewSheet(
+                    review: review, close: {}, plan: markdown,
+                    error: ReviewedCollaborationDeliveryError.notCompleted("retry").localizedDescription)
+            }
+            shot("21t-comment-destination-unsupported", into: dir, size: CGSize(width: 600, height: 820)) {
+                let unsupported = CommentDestinationReview(
+                    target: review.target, body: review.body,
+                    plan: .safeFallback(for: .trackerOnly))
+                CommentDestinationReviewSheet(review: unsupported, close: {},
+                                              error: unsupported.localMarkdownRefusal)
+            }
+            shot("21u-comment-destination-before-preview", into: dir, size: CGSize(width: 600, height: 820)) {
+                CommentDestinationReviewSheet(review: review, close: {})
+            }
         }
 
         // The two remaining direct-entry surfaces from Mission 608 Task 3:
@@ -3621,6 +3633,18 @@ enum Snapshot {
         ]
         guard let data = try? JSONSerialization.data(withJSONObject: envelope) else { return nil }
         return try? PlanningPreviewFile.decode(data)
+    }
+
+    private static func localMarkdownReviewFixture() -> LocalMarkdownDesktopPlan? {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        guard let request = try? String(contentsOf: root.appendingPathComponent(
+            "testdata/local-markdown-review-request-v1.json"), encoding: .utf8),
+              let response = try? String(contentsOf: root.appendingPathComponent(
+            "testdata/local-markdown-review-preview-v1.json"), encoding: .utf8)
+        else { return nil }
+        return try? LocalMarkdownDesktopPlan(response: response, expectedRequest: request)
     }
 
     private static func collaborationSyncFixture(withRecovery: Bool = false,

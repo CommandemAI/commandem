@@ -30,7 +30,29 @@ final class LocalCommentsThreadTests: XCTestCase {
             guard !results.isEmpty else {
                 return .init(ok: false, output: "", stderr: "unexpected sync call", exitCode: 1)
             }
-            return results.removeFirst()
+            let result = results.removeFirst()
+            // The old fixture used a fixed binding even though the model
+            // captures a generated one. Echo the actual request into a complete
+            // wire plan; explicit malformed result overrides stay malformed.
+            if result.ok, args.contains("--preview-local-markdown"),
+               result.output == LocalCommentsThreadTests.markdownPreview,
+               let stdin, let response = try? LocalMarkdownReviewFixture.preview(request: stdin) {
+                return .init(ok: true, output: response, stderr: "", exitCode: 0)
+            }
+            if result.ok, args.contains("--apply-local-markdown"), let stdin,
+               let plan = try? JSONSerialization.jsonObject(with: Data(stdin.utf8)) as? [String: Any],
+               let request = plan["request"] as? [String: Any],
+               let binding = request["binding_id"] as? String,
+               var root = try? JSONSerialization.jsonObject(with: Data(result.output.utf8)) as? [String: Any],
+               var receipt = root["local_markdown_write"] as? [String: Any],
+               receipt["binding_id"] as? String == "binding-test" {
+                receipt["binding_id"] = binding
+                root["local_markdown_write"] = receipt
+                if let bytes = try? JSONSerialization.data(withJSONObject: root) {
+                    return .init(ok: true, output: String(decoding: bytes, as: UTF8.self), stderr: "", exitCode: 0)
+                }
+            }
+            return result
         }
     }
 
@@ -72,24 +94,22 @@ final class LocalCommentsThreadTests: XCTestCase {
     }],"revisions":[]}}
     """
 
-    nonisolated private static let markdownPreview = """
-    {"schema_version":1,"action":"preview","local_markdown_plan":{
-      "schema_version":1,
-      "request":{"schema_version":1,"binding_id":"binding-test","account":"local-folder",
+    nonisolated private static let markdownRequest = """
+    {"schema_version":1,"binding_id":"binding-test","account":"local-folder",
         "profile":"shared","directory":"/tmp/shared","source":{"kind":"comment",
           "id":"comment-mirror","target":{"kind":"mission","project_id":"Demo","object_id":"m-12345678"},
           "revision":"revision-mirror","body":"Mirror this exact body","visibility":"project",
-          "provenance":{"origin":"local"}},"operation":"create","acknowledged":true},
-      "preview":{"binding_id":"binding-test","digest":"sha256:preview"},
-      "review":{"digest":"sha256:approved","allowed":true,"denials":[]}
-    }}
+          "provenance":{"origin":"local"}},"operation":"create","acknowledged":true}
     """
+
+    nonisolated private static let markdownPreview = try! LocalMarkdownReviewFixture.preview(request: markdownRequest)
 
     nonisolated private static func markdownWrite(_ overrides: [String: Any] = [:],
                                                   envelopeOverrides: [String: Any] = [:]) -> String {
         var write: [String: Any] = [
             "schema_version": 1, "operation_id": "operation-test", "binding_id": "binding-test",
-            "state": "done", "preview_digest": "sha256:preview", "review_digest": "sha256:approved",
+            "state": "done", "preview_digest": LocalMarkdownReviewFixture.previewDigest,
+            "review_digest": LocalMarkdownReviewFixture.reviewDigest,
             "remote_id": "comment-mirror.md", "remote_revision": "revision-written", "created": true,
         ]
         write.merge(overrides) { _, replacement in replacement }
@@ -463,7 +483,7 @@ final class LocalCommentsThreadTests: XCTestCase {
         XCTAssertEqual(model.externalWriteError, "preview unavailable")
 
         await model.prepareLocalMarkdown(directory: "/tmp/shared")
-        XCTAssertEqual(model.pendingMarkdownPlan?.approvalDigest, "sha256:approved")
+        XCTAssertEqual(model.pendingMarkdownPlan?.approvalDigest, LocalMarkdownReviewFixture.reviewDigest)
         let localCalls = await comments.calls
         XCTAssertEqual(localCalls.count, 1, "preview retry must not duplicate local comment")
         await model.applyLocalMarkdown()
@@ -478,14 +498,14 @@ final class LocalCommentsThreadTests: XCTestCase {
         XCTAssertEqual(syncCalls.map(\.0), [
             ["sync", "collaboration", "--preview-local-markdown", "-", "--json"],
             ["sync", "collaboration", "--preview-local-markdown", "-", "--json"],
-            ["sync", "collaboration", "--apply-local-markdown", "-", "--approve-digest", "sha256:approved", "--json"],
-            ["sync", "collaboration", "--apply-local-markdown", "-", "--approve-digest", "sha256:approved", "--json"],
+            ["sync", "collaboration", "--apply-local-markdown", "-", "--approve-digest", LocalMarkdownReviewFixture.reviewDigest, "--json"],
+            ["sync", "collaboration", "--apply-local-markdown", "-", "--approve-digest", LocalMarkdownReviewFixture.reviewDigest, "--json"],
         ])
         XCTAssertEqual(syncCalls[2].1, syncCalls[3].1, "retry must use the exact reviewed plan")
         XCTAssertTrue(syncCalls[2].1?.contains("Mirror this exact body") == true)
     }
 
-    func testExternalOnlyPreviewDoesNotCreateLocalCommentAndFailureRetainsDraft() async {
+    func testExternalOnlyIntentRefusedBeforeLocalSaveOrPreviewAndRetainsDraft() async {
         let comments = ResultQueue([])
         let sync = SyncResultQueue([
             Self.result(true, output: Self.markdownPreview),
@@ -506,9 +526,12 @@ final class LocalCommentsThreadTests: XCTestCase {
 
         XCTAssertTrue(model.comments.isEmpty)
         let localCalls = await comments.calls
+        let syncCalls = await sync.calls
         XCTAssertTrue(localCalls.isEmpty)
+        XCTAssertTrue(syncCalls.isEmpty)
+        XCTAssertNil(model.pendingMarkdownPlan)
         XCTAssertEqual(model.draft, "Mirror this exact body")
-        XCTAssertEqual(model.externalWriteError, "write refused")
+        XCTAssertTrue(model.externalWriteError?.contains("external-primary") == true)
     }
 
     func testSuccessfulCLIExitRequiresExactCompletedReceiptBeforeClearingDraft() async {
@@ -572,7 +595,7 @@ final class LocalCommentsThreadTests: XCTestCase {
             var invalid = root
             invalid["schema_version"] = replacement
             let response = String(decoding: try JSONSerialization.data(withJSONObject: invalid), as: UTF8.self)
-            XCTAssertThrowsError(try LocalMarkdownDesktopPlan(response: response))
+            XCTAssertThrowsError(try LocalMarkdownDesktopPlan(response: response, expectedRequest: Self.markdownRequest))
         }
         for field in ["binding_id", "digest"] {
             var invalid = root
@@ -582,7 +605,7 @@ final class LocalCommentsThreadTests: XCTestCase {
             plan["preview"] = preview
             invalid["local_markdown_plan"] = plan
             let response = String(decoding: try JSONSerialization.data(withJSONObject: invalid), as: UTF8.self)
-            XCTAssertThrowsError(try LocalMarkdownDesktopPlan(response: response))
+            XCTAssertThrowsError(try LocalMarkdownDesktopPlan(response: response, expectedRequest: Self.markdownRequest))
         }
     }
 }
