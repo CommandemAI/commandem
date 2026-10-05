@@ -64,3 +64,29 @@ This advances Mission 615's setup/catalog visibility, not its full certification
 or editing tasks. Live/private-provider, migration, physical-device and release
 gates stay open. Source, installed-artifact and running-process acceptance must
 be reported separately; do not replace the research CLI or restart chats.
+
+## Source acceptance, 2026-10-05
+
+Landed as `840d006b`. Final focused native checks passed 28 tests, including
+10 new Saved destinations controls, with zero failures/skips. The full
+mandatory native/snapshot commit hook passed; its hidden output does not
+support an exact full-suite test count. Both retained render catalogs completed
+successfully with 225 PNGs each. Implementer and integration owner inspected
+the final panel and complete, unknown and ambiguous inspection captures.
+
+The first pixels exposed links that looked like plain bold text. Leading
+navigation chevrons and concise selection instructions made inspection
+discoverable; final heading/link assertions and fresh captures passed. Independent
+review accepted both the contract and this presentation-only correction.
+
+Idle saved entries are now inspectable without delivery history. The bounded
+inventory, immutable selected metadata, opaque local links, full-catalog
+duplicate detection, explicit unknown credentials/audience/retention, and
+unchanged Local only default were retained. No writer, provider call or
+background worker was introduced.
+
+Mission 615 Task 13 (`t-02137940`) is complete at source acceptance. Original
+Tasks 1-8 remain open for setup/editing, parity and live/device certification.
+The installed app and research CLI were not changed by this landing. Installed
+or running-process delivery requires a separate coordinated app-only update;
+the CLI remains pinned and no experiment or chat was restarted.

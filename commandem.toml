@@ -10895,6 +10895,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-02137940"
     title = "Expose saved collaboration destinations in a bounded read-only desktop inventory with captured identity inspection and explicit unknown/ambiguous evidence"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -10943,6 +10944,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Current bounded slice: docs/design-collaboration-saved-destinations.md. Trigger: idle saved binding metadata is decoded but has no product inventory. Read-only native documents will expose exact current settings without provider calls, credentials, auth/health inference or configuration writes. Broader setup/certification tasks remain open."
     at = "2026-10-05T03:38:49Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded Task13 source acceptance landed840d006b. Trigger/evidence: idle saved bindings existed in the content-free CLI catalog but were invisible without a delivery. Change: bounded native Saved destinations inventory and immutable read-only selected metadata, opaque exact snapshot-local links, full-catalog duplicate detection, control/Unicode escaping and explicit unknown credentials/audience/retention; current saved settings never claim historical execution or live authorization. Final pixels convicted plain-looking links; tested leading chevrons/selection instruction corrected discoverability. Effect/evidence: final28 focused native tests (10new) pass with no failures/skips; two retained225-PNG catalogs exit0 and finalpanel/complete/unknown/ambiguous pixels inspected by implementer/root; independent source/delta reviews and mandatory fullnative/snapshot commit gate passed, hidden full-suite totals not invented. Design docs/design-collaboration-saved-destinations.md. Task13 only complete; original Tasks1-8 setup/editing/live/device gates stay open. Source-only: no install, provider/backgroundworker, chat restart or study change; researchCLI8aa19b54 unchanged."
+    at = "2026-10-05T04:20:25Z"
 
 [[mission]]
   id = "m-fdfba2a1"
