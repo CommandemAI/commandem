@@ -12513,6 +12513,10 @@ unit_kind = "task"
     text = "2026-10-05 follow-up: added opt-in private geometry timeline around actual ScrollViewProxy calls, distinct sentinel/current-last-row witnesses, remount filtering and real Latest comparators preserving the original FAIL. Three bounded fictional fallback receipts retained in design. Always passed these repeats, so original v9 failure is not reproduced. AxtFYv default own-send FAILED with both callbacks observed before/after/20/120/400ms: targets absent, origin2128->2610, bottom4644->5104; no observed Latest jump. Post-failure comparator and fresh own-send captures remain unexercised; no exact mechanism or production scroll fix claimed. 658 stays now with both tasks open. Native/debug commit gate pending; no provider or installed artifact changes."
     at = "2026-10-05T10:10:45Z"
 
+  [[mission.comment]]
+    text = "Verification follow-up: private timeline source landed as11249a60 after debug compilation, three bounded fictional actual-window samples, independent source review and the normal full Swift/native commit gate. Two valid manual-Latest before/after captures reviewed. Both open task states preserved: no original Always-failure reproduction, no post-failure comparator or cancellation verdict, and no production policy/timing fix. Hand-reviewed two diagnostic-only source deltas; source pins updated against the landed commit and freshness passes. Full Go pre-push gate next. No app/CLI installation; build3131 remains the verified installed artifact."
+    at = "2026-10-05T10:17:24Z"
+
 [[mission]]
   id = "m-d836e06f"
   design = "docs/design-chat-style-presets.md"

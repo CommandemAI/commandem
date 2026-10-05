@@ -321,3 +321,12 @@ evidence, not a substitute for missing new captures. No full matrix PASS, exact
 mechanism, callback-cancellation result or product fix is claimed. Observation
 overhead, the400ms timeline window and absent TextKit measurement generation
 are explicit limits. No provider, real-session or installed-app changes.
+
+The normal full native commit gate passed and source landed as `11249a60`.
+The handbook freshness gate correctly rejected updating source hashes alone:
+the named source must contain those bytes and match page source labels. The
+review compared all83 pinned source contracts against4e727f25; exactly the two
+reviewed diagnostic call-site files differed. Update their hashes and32 page
+source labels to11249a60, preserving every other page byte and the review date.
+Freshness then passed. The initial failed checkpoints are retained in the
+`commandem-658-follow-trace-freshness-*` logs; they were not successful gates.
