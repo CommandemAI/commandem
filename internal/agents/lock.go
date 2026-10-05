@@ -24,11 +24,11 @@ import (
 // git edits in a deliberate fan-out, which the orchestrator owns):
 //
 //   - Per project (same working dir): default 1. This protects unattended
-//     work from overlapping another writer. The one bounded exception is two
-//     explicitly opened interactive chats: the desktop has two panes and a
-//     human can deliberately run one provider in each. A third chat, or any
-//     chat/unattended mixture, still fails closed. Larger deliberate fan-out
-//     raises COMMANDEM_MAX_AGENTS_PER_PROJECT (0 = unlimited).
+//     work from overlapping another writer. The one exception is watched
+//     interactive chats: any number may coexist, because a human supervises
+//     each one. Any chat/unattended mixture still fails closed. An explicit
+//     COMMANDEM_MAX_AGENTS_PER_PROJECT is authoritative for every task
+//     (0 = unlimited).
 //   - Global (all projects): default unlimited. Serializing projects
 //     against each other would defeat commandem's whole purpose (a
 //     command center across MANY projects). The quota-conscious set
@@ -137,7 +137,12 @@ func (e *ErrBusy) Error() string {
 				time.Since(run.Since).Round(time.Second)))
 		}
 		if allChats {
-			kind = "chat session"
+			// "chat", never "chat session": every quota classifier (Go
+			// quotaMarkers, Swift ChatCapacityError) matches a bare
+			// "session limit" as Claude's five-hour window, so the old
+			// wording turned this local refusal into a phantom usage-limit
+			// hold that stored the user's messages (2026-10-05).
+			kind = "chat"
 			collection = "sessions"
 		}
 		return fmt.Sprintf(
@@ -227,25 +232,24 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 					same = append(same, h)
 				}
 			}
-			// The app exposes exactly two visible project panes. When the
-			// operator deliberately opens a watched chat in both, allow those
-			// two sessions to coexist. Keep this narrower than simply changing
-			// the default cap: an unattended task in either direction preserves
-			// single-flight, and an explicit environment cap remains authoritative.
-			if os.Getenv("COMMANDEM_MAX_AGENTS_PER_PROJECT") == "" &&
-				isInteractiveChatTask(task) {
-				allChats := true
-				for _, h := range same {
-					if !isInteractiveChatTask(h.Task) {
-						allChats = false
-						break
-					}
-				}
-				if allChats {
-					ppc = 2
+			// Watched interactive chats coexist without a count. This was once
+			// a cap of 2 ("the app exposes exactly two visible project panes"),
+			// but the app keeps chats alive in the background per agent and
+			// per account, so the cap counted hidden sessions: two background
+			// codex chats refused the claude pane the user was looking at
+			// (2026-10-05). A human supervises each chat; the commit-time
+			// workbench gate covers shared-checkout collisions. An unattended
+			// task in either direction keeps single-flight, and an explicit
+			// environment cap remains authoritative.
+			chatsOnly := os.Getenv("COMMANDEM_MAX_AGENTS_PER_PROJECT") == "" &&
+				isInteractiveChatTask(task)
+			for _, h := range same {
+				if !isInteractiveChatTask(h.Task) {
+					chatsOnly = false
+					break
 				}
 			}
-			if len(same) >= ppc {
+			if !chatsOnly && len(same) >= ppc {
 				busy = busiest(same, false, ppc)
 				return
 			}
