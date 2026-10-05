@@ -73,3 +73,26 @@ e2e GREEN, focused race, vet/native/Linux builds, full Go/e2e and mandatory
 commit gates. Keep the installed research CLI unchanged. This closes one
 bounded authored-Task preview task only; Mission 617's live write, reconciliation,
 private-provider, apply-time reread and legacy-path retirement gates stay open.
+
+## Source acceptance, 2026-10-05
+
+Landed as `2b6cc4d7`. Original-source Cobra and real-binary RED controls
+confirmed the authored Task flag was missing. Seven new source/Cobra controls
+and one actual-binary e2e control passed alongside existing Mission/Campaign,
+help/flag, man and site CLI-summary controls. Focused race passed (2.017 seconds),
+as did vet, native/Linux builds, the uncached full Go/e2e suite (e2e 128.805
+seconds), root/independent reviews and mandatory commit guards.
+
+The first fixture draft used an incomplete/invalid capability descriptor. It
+was corrected to the real unsupported vocabulary with its reason before the
+stable GREEN run; no production permission was upgraded. A further e2e assertion
+checks original authored bytes before deliberately changing the parent comment,
+so a later fixture write cannot hide an earlier accidental rewrite. Final help
+copy names the Task-only common preview rather than implying parent digest
+coverage. Exact final help-corrected focused checks also passed.
+
+Mission 617 Task 8 (`t-669e3e3a`) is complete at source acceptance. Broader
+Task 3 and live/private-provider, reconciliation, apply-time reread and legacy
+retirement gates remain open. The installed study CLI stays unchanged, so new
+flag availability in that installed binary is not claimed. Handbook source
+freshness for this owned contract change is separately tracked on Mission 646.

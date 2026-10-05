@@ -11087,6 +11087,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-669e3e3a"
     title = "Preview one exact authored durable Task through the common Planning contract with selected/parent revision guards, managed-block ownership and real no-write CLI controls"
+    done = true
 
   [[mission.comment]]
     text = "2026-09-27 GitHub migration foundation (partial Task 1). Audit proved the shipped path stores Mission.issue as a repository-local number plus sync_hash/synced_at and derives repository identity from the working tree at runtime; issue number alone cannot identify a remote object globally. Added a pure githublegacy migration planner that requires a resolved repository container, preserves Mission durable id/issue/stamps/current fingerprint, deterministically creates or reuses binding seeds, flags unstamped or locally changed links for reconciliation, skips unlinked Missions, and blocks duplicate issue ownership, missing durable ids, changed remote targets, and cross-source binding collisions. Focused tests pass. Task 1 remains open until the shared binding store applies this plan idempotently and live/private-repository migration proves no duplicate issues or lost state."
@@ -11183,6 +11184,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 bounded authored Task preview slice started. Evidence: ProjectMission emits durable Task sources but the authored CLI preview invokes the common planner only for the parent Mission. Add --preview-task through exact registered project/Mission/Task resolution and unchanged common projection, explicit Task vs parent revision guards and source evidence; preserve issue/checklist and migrated managed-block parent ownership. Design/acceptance written in docs/design-authored-task-preview.md before implementation. No provider or shared-store call, roadmap migration, installed CLI change or research activity; broad Task3 live/apply-time/write gates remain open."
     at = "2026-10-05T04:02:32Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded Task8 source acceptance landed2b6cc4d7. Evidence: durable Task sources existed but only parentMission had an authoredCLI preview. Change: --preview-task exactregistered project/Mission/Task read through unchangedProjectMission source/commonplanner, project-wide persistedTaskID validation, separate Task/parent revision guards and content-free parent omissions; embeddedmissingremoteparent refused in newmode only, childgeneric semantics preserved. Existingissue/checklist path/migratedparentIssue/account/Profile remain unchanged, callerbinding/caps are not saved/livepermission. Effect/evidence: originalsource Cobra/actualbinary RED; seven new source/Cobra controls+one actualbinary e2e GREEN with Mission/Campaign/help/man/siteCLI parity; focusedrace2.017s, vet, native/Linux builds, uncachedfullGo/e2e128.805s, root/independentreviews and mandatorycommitguards pass. Initialinvalidcapabilityfixture corrected, originalbytes assertion prevents maskedrewrites, helpcorrected toTask-only digestscope. Design docs/design-authored-task-preview.md. Task8 onlydone; broadTask3/live/reconciliation/applytime/retirement open. InstalledstudyCLI8aa19b54 unchanged; no newflag runtimeclaim/provider/store/studychange. Ownedhandbook freshnessreview tracked646."
+    at = "2026-10-05T04:34:06Z"
 
 [[mission]]
   id = "m-afb52f79"
