@@ -185,7 +185,10 @@ func parseAgentFrontmatter(path string, data []byte) agentFile {
 	for _, line := range strings.Split(fm, "\n") {
 		trim := strings.TrimSpace(line)
 		if inDescBlock {
-			if strings.HasPrefix(line, "  ") || strings.HasPrefix(line, "\t") {
+			if trim == "" {
+				continue // a paragraph break inside the block, not its end
+			}
+			if strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t") {
 				if descBlock.Len() > 0 {
 					descBlock.WriteString(" ")
 				}
@@ -485,25 +488,40 @@ func editAgent(cmd *cobra.Command, args []string, rawName string) int {
 }
 
 // frontmatterFieldBounds returns the [start, end) line range key's entry
-// occupies within content's frontmatter (start..end exclusive of end): the
-// key line itself plus every immediately-following line that is indented
-// (a "|"/">" description block's body, or a "tools:" list's "- item" lines
-// -- both are just indented continuation lines, so one rule covers both
-// without the caller needing to know which shape a given field uses).
-// frontStart/frontEnd bound the search to the frontmatter block, exclusive
-// of the "---" delimiters. Returns (-1, -1) if key has no top-level entry
-// (a line starting with "key:" at column 0, not merely containing it).
+// occupies within the frontmatter (exclusive of the "---" delimiters bounded
+// by frontStart/frontEnd): the top-level "key:" line plus its continuation.
+// Continuation is every following line that is indented, blank lines that
+// sit BETWEEN indented lines (a "|" block keeps its paragraph breaks), and,
+// when the key has no inline value, column-0 "- item" lines -- the YAML
+// block-sequence form parseAgentFrontmatter also accepts. Missing either of
+// the last two left stale lines behind on an edit: an orphaned paragraph
+// joined the new description, and stale "- Read" lines re-parsed into the
+// new tools list, silently keeping tools the edit meant to remove.
+// Trailing blank lines before the next key are not consumed. Returns
+// (-1, -1) if key has no top-level entry.
 func frontmatterFieldBounds(lines []string, frontStart, frontEnd int, key string) (int, int) {
 	prefix := key + ":"
 	for i := frontStart; i < frontEnd; i++ {
 		if !strings.HasPrefix(lines[i], prefix) {
 			continue
 		}
-		j := i + 1
-		for j < frontEnd && (strings.HasPrefix(lines[j], " ") || strings.HasPrefix(lines[j], "\t")) {
-			j++
+		blockSeq := strings.TrimSpace(strings.TrimPrefix(lines[i], prefix)) == ""
+		end := i + 1
+		for j := i + 1; j < frontEnd; j++ {
+			line := lines[j]
+			switch {
+			case strings.TrimSpace(line) == "":
+				continue // provisional; kept only if more continuation follows
+			case strings.HasPrefix(line, " ") || strings.HasPrefix(line, "\t"):
+				end = j + 1
+				continue
+			case blockSeq && (line == "-" || strings.HasPrefix(line, "- ")):
+				end = j + 1
+				continue
+			}
+			break
 		}
-		return i, j
+		return i, end
 	}
 	return -1, -1
 }
@@ -511,11 +529,11 @@ func frontmatterFieldBounds(lines []string, frontStart, frontEnd int, key string
 // replaceFrontmatterField splices newLines in place of key's existing entry
 // (found via frontmatterFieldBounds), or inserts them just before the
 // closing "---" if key is absent, or removes the entry entirely if newLines
-// is empty. Every other line -- including frontmatter keys this parser
-// never surfaces, like VS Code's handoffs/target/mcp-servers -- is preserved
-// byte for byte. This is the fix for the full-rebuild bug createAgent's
-// sibling buildAgentMarkdown has when reused for an edit: a model-only edit
-// must never touch unrelated lines, let alone drop ones it doesn't parse.
+// is empty. Lines outside that span -- including keys this parser never
+// surfaces, like VS Code's handoffs/target/mcp-servers -- are left as they
+// were. This is not a YAML parser: the span rule covers the subset agent
+// files use (scalars, "|"/">" blocks, block lists, indented mappings), and
+// an exotic construct outside it could still be mis-bounded.
 // A file with no closed frontmatter block is returned unchanged -- refusing
 // to guess at one rather than corrupting a hand-edited file.
 func replaceFrontmatterField(content, key string, newLines []string) string {
