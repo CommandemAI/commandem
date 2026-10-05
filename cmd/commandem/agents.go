@@ -60,6 +60,14 @@ func cmdAgents(cmd *cobra.Command, args []string) int {
 	// delete a .claude/agents/*.md file. The menubar shells these rather than
 	// writing markdown itself -- "the shell owns no business logic" holds for
 	// agent authoring same as everything else; this is the one write path.
+	// Read-only: print just the instructions body of one agent. The --json
+	// listing never carries the body (it's the listing shape, name/
+	// description/model/tools only), so the Agents-center edit sheet needs
+	// this to pre-populate the instructions field without guessing at a
+	// filesystem path the menubar shouldn't read directly.
+	if showName, _ := cmd.Flags().GetString("show"); showName != "" {
+		return showAgentInstructions(args, showName)
+	}
 	if createName, _ := cmd.Flags().GetString("create"); createName != "" {
 		return createAgent(cmd, args, createName)
 	}
@@ -451,29 +459,179 @@ func editAgent(cmd *cobra.Command, args []string, rawName string) int {
 		fmt.Fprintf(os.Stderr, "commandem: read %s: %v\n", path, err)
 		return 1
 	}
-	description := existing.Description
-	if v, _ := cmd.Flags().GetString("description"); cmd.Flags().Changed("description") {
-		description = v
+	content := string(raw)
+	if cmd.Flags().Changed("description") {
+		v, _ := cmd.Flags().GetString("description")
+		content = replaceFrontmatterField(content, "description", descriptionFieldLines(v))
 	}
-	model := existing.Model
-	if v, _ := cmd.Flags().GetString("model"); cmd.Flags().Changed("model") {
-		model = v
+	if cmd.Flags().Changed("model") {
+		v, _ := cmd.Flags().GetString("model")
+		content = replaceFrontmatterField(content, "model", scalarFieldLines("model", v))
 	}
-	tools := existing.Tools
 	if cmd.Flags().Changed("tools") {
 		v, _ := cmd.Flags().GetString("tools")
-		tools = splitTools(v)
+		content = replaceFrontmatterField(content, "tools", toolsFieldLines(splitTools(v)))
 	}
-	instructions := bodyAfterFrontmatter(string(raw))
-	if v, _ := cmd.Flags().GetString("instructions"); cmd.Flags().Changed("instructions") {
-		instructions = v
+	if cmd.Flags().Changed("instructions") {
+		v, _ := cmd.Flags().GetString("instructions")
+		content = replaceAgentBody(content, v)
 	}
-	content := buildAgentMarkdown(existing.Name, description, model, tools, instructions)
 	if err := store.WriteAtomic(path, []byte(content), 0o644); err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: write %s: %v\n", path, err)
 		return 1
 	}
 	fmt.Printf("Updated agent %q in %s.\n", existing.Name, hit.Name)
+	return 0
+}
+
+// frontmatterFieldBounds returns the [start, end) line range key's entry
+// occupies within content's frontmatter (start..end exclusive of end): the
+// key line itself plus every immediately-following line that is indented
+// (a "|"/">" description block's body, or a "tools:" list's "- item" lines
+// -- both are just indented continuation lines, so one rule covers both
+// without the caller needing to know which shape a given field uses).
+// frontStart/frontEnd bound the search to the frontmatter block, exclusive
+// of the "---" delimiters. Returns (-1, -1) if key has no top-level entry
+// (a line starting with "key:" at column 0, not merely containing it).
+func frontmatterFieldBounds(lines []string, frontStart, frontEnd int, key string) (int, int) {
+	prefix := key + ":"
+	for i := frontStart; i < frontEnd; i++ {
+		if !strings.HasPrefix(lines[i], prefix) {
+			continue
+		}
+		j := i + 1
+		for j < frontEnd && (strings.HasPrefix(lines[j], " ") || strings.HasPrefix(lines[j], "\t")) {
+			j++
+		}
+		return i, j
+	}
+	return -1, -1
+}
+
+// replaceFrontmatterField splices newLines in place of key's existing entry
+// (found via frontmatterFieldBounds), or inserts them just before the
+// closing "---" if key is absent, or removes the entry entirely if newLines
+// is empty. Every other line -- including frontmatter keys this parser
+// never surfaces, like VS Code's handoffs/target/mcp-servers -- is preserved
+// byte for byte. This is the fix for the full-rebuild bug createAgent's
+// sibling buildAgentMarkdown has when reused for an edit: a model-only edit
+// must never touch unrelated lines, let alone drop ones it doesn't parse.
+// A file with no closed frontmatter block is returned unchanged -- refusing
+// to guess at one rather than corrupting a hand-edited file.
+func replaceFrontmatterField(content, key string, newLines []string) string {
+	lines := strings.Split(content, "\n")
+	frontStart, frontEnd := -1, -1
+	inFront := false
+	for i, line := range lines {
+		if strings.TrimSpace(line) != "---" {
+			continue
+		}
+		if !inFront {
+			inFront = true
+			frontStart = i + 1
+			continue
+		}
+		frontEnd = i
+		break
+	}
+	if frontEnd < 0 {
+		return content
+	}
+	start, end := frontmatterFieldBounds(lines, frontStart, frontEnd, key)
+	var out []string
+	if start >= 0 {
+		out = append(out, lines[:start]...)
+		out = append(out, newLines...)
+		out = append(out, lines[end:]...)
+	} else {
+		out = append(out, lines[:frontEnd]...)
+		out = append(out, newLines...)
+		out = append(out, lines[frontEnd:]...)
+	}
+	return strings.Join(out, "\n")
+}
+
+// descriptionFieldLines renders the "|" block form createAgent already uses,
+// so an edited description stays byte-structurally consistent with a
+// freshly created one. An empty value removes the field (newLines == nil).
+func descriptionFieldLines(value string) []string {
+	if strings.TrimSpace(value) == "" {
+		return nil
+	}
+	out := []string{"description: |"}
+	for _, line := range strings.Split(strings.TrimRight(value, "\n"), "\n") {
+		out = append(out, "  "+line)
+	}
+	return out
+}
+
+// scalarFieldLines renders "key: value" as one line, or removes the field
+// (nil) if value is empty.
+func scalarFieldLines(key, value string) []string {
+	if value == "" {
+		return nil
+	}
+	return []string{key + ": " + value}
+}
+
+// toolsFieldLines renders the list form examples/agents/reviewer.md
+// documents, or removes the field (nil) if tools is empty.
+func toolsFieldLines(tools []string) []string {
+	if len(tools) == 0 {
+		return nil
+	}
+	out := []string{"tools:"}
+	for _, t := range tools {
+		out = append(out, "  - "+t)
+	}
+	return out
+}
+
+// replaceAgentBody swaps everything after the closing "---" for newBody,
+// leaving the entire frontmatter block -- known fields, unknown fields,
+// comments, whatever a hand-author put there -- completely untouched. A
+// file with no closed frontmatter block is returned unchanged.
+func replaceAgentBody(content, newBody string) string {
+	if !strings.HasPrefix(content, "---") {
+		return content
+	}
+	rest := strings.TrimLeft(content[3:], "\r\n")
+	end := strings.Index(rest, "\n---")
+	if end < 0 {
+		return content
+	}
+	head := content[:len(content)-len(rest)+end+4] // up through the closing "---"
+	return head + "\n\n" + strings.TrimRight(newBody, "\n") + "\n"
+}
+
+// showAgentInstructions prints ONLY the instructions body (everything after
+// the frontmatter) to stdout -- no frontmatter, no trailing newline noise
+// beyond what the file itself has. Read-only; writes nothing.
+func showAgentInstructions(args []string, rawName string) int {
+	if len(args) == 0 {
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem agents <project> --show <name>")
+		return 2
+	}
+	projects, err := registry.Load()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: load registry: %v\n", err)
+		return 1
+	}
+	hit := matchProject(args[0], registry.ToProjects(projects))
+	if hit == nil {
+		return 1
+	}
+	path, _, err := findAgentFile(hit.WorkingDir, rawName)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
+		return 1
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "commandem: read %s: %v\n", path, err)
+		return 1
+	}
+	fmt.Print(bodyAfterFrontmatter(string(raw)))
 	return 0
 }
 

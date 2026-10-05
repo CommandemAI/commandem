@@ -1117,6 +1117,7 @@ func subcommands() []*cobra.Command {
 				fs.Bool("json", false, "Emit machine-readable JSON.")
 				fs.String("rename", "", "Rename this agent (by name/filename) in the given project.")
 				fs.String("to", "", "New name for --rename (normalized to a kebab-case identifier).")
+				fs.String("show", "", "Print just this agent's instructions body (no frontmatter), read-only.")
 				fs.String("create", "", "Create a new agent with this name in the given project.")
 				fs.String("edit", "", "Edit this existing agent's frontmatter/instructions in the given project.")
 				fs.String("delete", "", "Delete this agent from the given project.")
