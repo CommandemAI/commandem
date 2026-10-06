@@ -1117,7 +1117,13 @@ final class CommandemChat {
     // stale event would then mutate @Published state belonging to the NEXT
     // session. Bumping `generation` in start()/stop() and guarding each
     // main hop on the value captured at spawn makes such late work a no-op.
-    private var generation = 0
+    // private(set): a deferred-restart caller (ChatActions' stop()+sleep+start()
+    // sites) captures this the instant after stop() and threads it back as
+    // start(expectedGeneration:), so a start whose wait overlapped a NEWER
+    // restart becomes a no-op instead of a duplicate resume (the 14s
+    // double-restart class, mission m-b8e348b0). Write stays internal to this
+    // instance; only stop()/start() mutate it.
+    private(set) var generation = 0
     // Serial queue for writes to the proxy's stdin. FileHandle.write is a
     // BLOCKING write: a small text turn fits the OS pipe buffer and returns
     // at once, but a multi-MB turn (base64 image attachments) or a proxy
@@ -1653,6 +1659,7 @@ final class CommandemChat {
                workbench: Bool = false, noSeed: Bool = false,
                privacyMode: PrivacyMode = .standard,
                handoffFromSession: String? = nil, handoffFromAgent: String? = nil,
+               expectedGeneration: Int? = nil,
                callerFile: String = #fileID, callerLine: Int = #line) {
         // Name the code path that asked for this start, so every KEPT/CLEARED/
         // REPLACED trace line says WHY the chat restarted (2026-09-25: this
@@ -1668,6 +1675,21 @@ final class CommandemChat {
         // covers every auto-start path.
         if LiveSoak.enabled {
             NSLog("commandem-soak: suppressed chat start for %@", project)
+            return
+        }
+        // SUPERSEDED-RESTART guard (mission m-b8e348b0). A deferred restart
+        // (ChatActions' stop() -> sleep(300ms) -> start()) captures `generation`
+        // right after its stop() and passes it here. If a NEWER stop()/start()
+        // intervened during that wait, `generation` has moved on, so this stale
+        // closure must NOT fire a second resume of the same conversation -- the
+        // double-KEPT-ACROSS-RESTART / transcript-shrink symptom. routeTierTurn
+        // already carried this guard inline; its six sibling deferred-restart
+        // sites did not, so a model switch (etc.) whose window overlapped the
+        // pane's own .task restart issued two resumes. A `nil` expectation (the
+        // ordinary direct callers: the pane, cold-start retry) is unguarded, as
+        // before. Placed before `generation &+= 1` so a skip leaves it untouched.
+        if let expectedGeneration, generation != expectedGeneration {
+            ChatTrace.note("START-SUPERSEDED \(project) expected=\(expectedGeneration) now=\(generation) via=\(lastStartCaller)")
             return
         }
         guard process == nil else {
