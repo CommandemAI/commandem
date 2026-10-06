@@ -111,3 +111,78 @@ partition before edits/gates. No existing chat/window/tab-transfer paths belong
 to this design. Creation, persisted ceiling, active pool requests and actual
 execution evidence are reported separately. No install/restart, deployment,
 push, provider run or research/scoring is implied by source acceptance.
+
+## Native units 2 through 4 contract, before implementation
+
+Add optional `workerCount` and a Codable application policy with `full` and
+`routingOnly` cases to WorkMode. Legacy records default to full with no count.
+Explicit counts must be integers 1 through 16; malformed/out-of-range imported
+counts refuse decoding, and mutable invalid counts refuse application before
+any CLI command. Unknown policy values refuse rather than becoming full.
+
+Full application preserves existing behavior. Routing-only application is a
+global operation: its plan may set declared roles/task bindings and a saved
+worker ceiling, but never calls persona or writes autonomy/default_mode.
+Its app commit may change the explicitly selected agent/model/effort/account
+routing and active Loadout ID; it must not write permissions, privacy, elevated
+arms, behavior, presentation, audio, shortcuts or integrations. Refuse project
+application before any command. A nil count inherits without changing a saved
+ceiling. These existing multi-command operations are not atomic transactions;
+do not imply rollback of earlier successful role commands if a later one fails.
+
+The pane picker has its own direct application function in CommandemChatPane.
+It currently bypasses WorkModeApplier and changes permissions/privacy. Before
+exposing routing-only creation, a separately coordinated early guard must refuse
+that policy in the pane before any routing/default change, with a notice to use
+Global defaults. This exact function is peer-owned while tab transfer is active;
+root must not edit it until that small seam is explicitly released. A manager
+guard alone is not accepted as a complete safety boundary.
+
+High Throughput creation is an explicit clone of the selected Loadout. Change
+only identity/name/summary/symbol, built-in status, count to 16 and policy to
+routingOnly. Copy all selected routing, effort and non-secret account/fallback
+references exactly. Saving it writes only custom Loadout data and does not apply
+it, set active IDs, start work or reset safety settings. Existing high effort
+may remain if the operator selected it; the feature never forces maximum effort
+or assumes a currently available provider/model/account.
+
+Home and Runner resolve pool counts from the exact global active Loadout, not
+the pane/project precedence helper. An explicit invocation override wins;
+otherwise a valid global count wins, then the existing request of 3. Home's
+existing remembered request is preserved when no count exists, but its default
+3 must not mask an explicitly selected count. Editing a stepper establishes an
+override; Use Loadout restores inheritance. Show that these are requested
+Commandem workers and that the CLI ceiling/account limits may reduce them.
+Do not fabricate an effective ceiling from configured JSON alone, because
+explicit environment and trusted dotenv can override it.
+
+Production launch functions must call testable actual argument builders.
+Home's conduct builder emits one bounded --fanout while retaining scope,
+Auto-continue flags, reviewed assignments and detach/execute behavior. Runner
+emits one --workers for both Start and Install; keep its current budget,
+auto-execute, confirmation and detach semantics. Saving a count is not evidence
+that these launch paths use it.
+
+Acceptance before any completion claim:
+
+- The original Codable roundtrip loses a supplied workerCount of 16; a
+  compiling original-code control must observe that failure before replacement.
+- Legacy JSON, new count/policy roundtrips and malformed/unknown imports are
+  covered. Existing built-in/role/account behavior remains unchanged.
+- Global-only routing plans contain no safety/presentation commands, and the
+  actual local-write guard is separately exercised. A private omitted guard
+  must fail a controlled write witness; merely inspecting a desired recipe
+  is not application certification.
+- High Throughput clone/save uses isolated defaults and preserves every field
+  except the declared clone fields. Active IDs, routing/safety preferences and
+  unrelated Loadouts are byte/semantically unchanged.
+- Exact global selection, inherit/override/reset, old remembered request,
+  nil/invalid values and bounds are covered. Real Home and Runner builders
+  demonstrate 16 or the override, default 3, exactly one count flag, and unchanged
+  execute/install/approval behavior without starting a runner or provider.
+- The pane refusal is tested before any mutation; no broad privacy guarantee
+  is accepted while that alternative application path remains unguarded.
+- Actual focused native tests, independent frozen reviews, scoped layouts and
+  mandatory full native/snapshot hooks pass under a fresh serialized slot.
+  No owner preferences, provider, research, installed tools or app restart are
+  used as a substitute for isolated evidence.
