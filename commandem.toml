@@ -11003,6 +11003,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-d03d5ccd"
     title = "Expose reviewed standalone Local Markdown destination setup through the CLI with strict bounded input, metadata-only creation and real no-export/refusal/replay controls."
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11099,6 +11100,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 next bounded CLI setup slice. Trigger: accepted package setup 80bced9b has no operator entry point; existing Markdown write flags export content and cannot safely act as Add destination. Change planned: distinct preview/apply-local-markdown-setup flags, exact immutable plan/digest and create-only transaction reuse, strict bounded UTF-8/duplicate/unknown/trailing input refusal, fixed diagnostics, explicit configuration-only text and additive JSON. Acceptance requires Cobra and real-binary no-write/create-only/replay/tampering/provider-tripwire controls, focused race and serialized full Go/e2e/vet/build plus normal hooks. Desktop setup/defaults/live/device work remains open. Design: docs/design-collaboration-standalone-markdown-setup.md. No install/restart/provider/research action."
     at = "2026-10-06T00:21:04Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded Task19 t-d03d5ccd accepted as source d43539b0ab148223c4b2e759d043a978ca6dd116. Trigger: standalone setup package had no operator entry point; reusing content-write Apply would export notes. Change: distinct preview/apply-local-markdown-setup flags with file/stdin input, exact plan/digest and metadata-only create-only transaction; additive JSON and explicit configuration-only text/help/reference/examples. Real controls convicted ignored changed flags, case-alias identity replacement (e2e actually configured a synthetic binding) and malformed Unicode escape replacement; fixed setup-only allowlist, exact typed tags without map-key folding, raw UTF-8/duplicate/Unicode/size/depth refusal with fixed diagnostics. Valid Unicode/dynamic maps preserved. Effect/evidence: Cobra19/122pass events normal0.488s/race3.547s, realCLI12groups/79leaf/89events normal19.348s/race15.799s (harness only), independent corrected-source review clear, full uncached Go/e2e GREEN (cmd27.687s, collabsync28.115s, e2e66.305s), vet/build and normal commit hooks PASS. Initial failures retained, no weakening tests. Source/tests hashes unchanged; immediate source land and postcommit explicit DRYRUN, installed CLI hash unchanged. Only Task19 done; original eight broad tasks and whole615 remain open. Desktop Add/Edit/defaults/provider/live/device work unclaimed. Website handbook freshness FAIL14: baseline disproved my initial inherited-CLI assumption; this slice adds one cobra pin failure atop13 prior changes. Open documentation Task7 retains coordinated handbook review, no blind restamp or website freshness/deploy claim. No install/restart/provider/research/scoring/push."
+    at = "2026-10-06T00:39:19Z"
 
 [[mission]]
   id = "m-fdfba2a1"

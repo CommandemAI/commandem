@@ -279,3 +279,15 @@ and real-binary tests
 remained unchanged through the gate. Normal commit guards and immediate
 source land still govern acceptance. Post-commit installation is explicitly
 suppressed; the website handbook freshness failure remains disclosed above.
+
+### CLI source acceptance
+
+The nine-file CLI slice landed as `d43539b0` after all required Go gates and
+normal fmt/vet/tidy/secrets/workbench commit guards passed. Task 19
+(`t-d03d5ccd`) is complete at source acceptance only. Post-commit dry-run
+printed `make install` as a would-run action but executed no installer;
+the installed CLI hash remained unchanged. The generated CLI reference and
+usage examples describe the new flags. The website handbook still requires
+its coordinated source-contract review, including this new CLI pin, under
+the Mission's open documentation work. Desktop destination Add/Edit,
+defaults and the other original setup/live/device tasks remain open.
