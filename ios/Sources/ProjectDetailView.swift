@@ -33,6 +33,15 @@ struct ProjectDetailView: View {
                 }
             }
 
+            Section("Collaboration") {
+                NavigationLink {
+                    MobileDestinationsView(projectName: project.name)
+                } label: {
+                    Label("Saved destinations", systemImage: "tray.full")
+                }
+                .accessibilityIdentifier("project.destinations")
+            }
+
             if let branch = gitBranch, !branch.isEmpty {
                 Section("Git") {
                     LabeledContent("Branch", value: branch)
