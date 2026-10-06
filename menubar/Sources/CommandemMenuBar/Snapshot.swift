@@ -568,7 +568,45 @@ enum Snapshot {
                 }
             }
         }
-        for mode in ["complete", "unknown", "ambiguous"] {
+        for (name, choices) in [
+            ("00z-destination-choices-populated", CollaborationDestinationReferenceChoices(
+                projectNames: ["fixture-project", "release-checklist"], profileReferences: ["Default", "Release"])),
+            ("00z-destination-choices-unavailable", CollaborationDestinationReferenceChoices()),
+            ("00z-destination-choices-custom", CollaborationDestinationReferenceChoices(
+                projectNames: [], profileReferences: [])),
+        ] {
+            let draft = CollaborationDestinationSetupDraft(bindingID: "markdown:setup-fixture",
+                account: "local-folder", profile: "Default", projectID: "fixture-project",
+                directory: "/fixture/existing-directory", acknowledged: false)
+            shot(name, into: dir, size: CGSize(width: 660, height: 700)) {
+                CollaborationDestinationSetupContent(draft: .constant(draft), privacyMode: "standard",
+                    plan: nil, result: nil, working: false, error: nil, referenceChoices: choices,
+                    chooseDirectory: {}, close: {}, back: {}, preview: {}, apply: {})
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
+        }
+        if let removal = destinationRemovalFixture(), let denied = destinationRemovalFixture(used: true) {
+            let receipt = "{\"schema_version\":1,\"action\":\"apply\",\"binding_removal\":{\"schema_version\":1,\"binding_id\":\"fixture-destination\",\"review_digest\":\"" + removal.id + "\",\"removed\":true}}"
+            let result = try? CollaborationDestinationRemovalResult(response: receipt, plan: removal)
+            for (name, plan, confirmed, unconfirmed, error) in [
+                ("00z-destination-removal-selection", nil as CollaborationDestinationRemovalPlan?, nil as CollaborationDestinationRemovalResult?, false, nil as String?),
+                ("00z-destination-removal-review", removal, nil, false, nil),
+                ("00z-destination-removal-denied", denied, nil, false, nil),
+                ("00z-destination-removal-unconfirmed", nil, nil, true, "Configuration removal was not confirmed. Close this review and refresh the destination inventory before trying again."),
+                ("00z-destination-removal-confirmed", nil, result, false, nil),
+            ] {
+                shot(name, into: dir, size: CGSize(width: 660, height: 700)) {
+                    CollaborationDestinationRemovalContent(request: removal.submittedRequest,
+                        plan: plan, result: confirmed, working: false, error: error,
+                        unconfirmed: unconfirmed, acknowledged: .constant(false),
+                        close: {}, preview: {}, apply: {})
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                }
+            }
+        }
+        for mode in ["complete", "unknown", "ambiguous", "removable"] {
             if let destinations = collaborationDestinationsFixture(mode: mode) {
                 let inventory = CollaborationSavedDestinations(bindings: destinations.bindings)
                 var firstLink: URL?
@@ -577,7 +615,8 @@ enum Snapshot {
                 }
                 if let firstLink, let inspection = inventory.inspect(firstLink) {
                     shot("00x-saved-destination-\(mode)", into: dir, size: CGSize(width: 676, height: 616)) {
-                        CollaborationSavedDestinationSheet(inspection: inspection, close: {})
+                        CollaborationSavedDestinationSheet(inspection: inspection,
+                            commandemPath: mode == "removable" ? "/fixture/commandem" : "", close: {})
                             .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
                     }
                 }
@@ -3683,6 +3722,23 @@ enum Snapshot {
         return try? LocalMarkdownDesktopPlan(response: response, expectedRequest: request)
     }
 
+    // Exact synthetic allowed/used artifacts from TestBindingRemovalDigestVectors.
+    // No installed CLI, store or provider is invoked by these value-only views.
+    private static func destinationRemovalFixture(used: Bool = false) -> CollaborationDestinationRemovalPlan? {
+        var raw = #"{"schema_version":1,"request":{"schema_version":1,"binding_id":"fixture-destination","contract_digest":"sha256:d7cab585e30b9e0aad6049c46c820b11449174c3cb3a103ff9eac89af4f11bd8"},"binding":{"id":"fixture-destination","capability":"collaboration","provider":"local_markdown","account":"fixture-account","profile":"fixture-profile","local_project":"fixture-project","remote_container":"/fixture/saved-destination","direction":"push","authority":"local_primary","push_enabled":true,"pull_enabled":false,"mapping_version":"local-markdown/v1","capability_revision":"local-markdown/v1","credential":{"profile":"fixture-profile"},"contract":{"id":"fixture-destination","connection":{"provider":"local_markdown","account":"fixture-account","profile":"fixture-profile"},"local_project_id":"fixture-project","remote_container":"/fixture/saved-destination","direction":"push","authority":"local_primary","mapping":{"version":"local-markdown/v1","kinds":{"comment":{"remote_kind":"markdown_comment","fields":{"attachments":"attachments","body":"body","mentions":"mentions","parent":"parent","reactions":"reactions","resolved":"resolved","visibility":"visibility"}},"note":{"remote_kind":"markdown_note","fields":{"attachments":"attachments","body":"body","mentions":"mentions","title":"title","visibility":"visibility"}}}}},"contract_digest":"sha256:d7cab585e30b9e0aad6049c46c820b11449174c3cb3a103ff9eac89af4f11bd8","created_at":"2026-10-05T12:00:00Z","updated_at":"2026-10-05T12:00:00Z"},"checkpoint":{"binding_id":"capability:collaboration:fixture-destination","rate_limited_until":"0001-01-01T00:00:00Z","updated_at":"2026-10-05T12:00:00Z"},"state_digest":"sha256:4a54a192a3cdf84e2360789e26e7976232b2896556945bc584bfde3c93dc5ad3","allowed":true,"denials":[],"disclosures":["Removes only unused saved collaboration destination configuration and its empty checkpoint.","Preserves native content, destination files, provider objects, credentials and every other saved record; no provider is contacted.","Any operations-file change invalidates this review. Retained use or a touched checkpoint requires a separate recovery workflow.","This local configuration action is not content deletion, outbound approval or account authentication."],"digest":"sha256:170213b1ee9d3852eb16cffc07c9ca0d4271e65c7768b73db29cd7e981f2d860"}"#
+        if used {
+            raw = raw.replacingOccurrences(of: "\"allowed\":true", with: "\"allowed\":false")
+                .replacingOccurrences(of: "\"denials\":[]", with: "\"denials\":[\"binding has retained receipts\"]")
+                .replacingOccurrences(of: "sha256:4a54a192a3cdf84e2360789e26e7976232b2896556945bc584bfde3c93dc5ad3", with: "sha256:4d16bcff9648e4aa13e724af178abced22c139a344b424057b3d4b968f35bd91")
+                .replacingOccurrences(of: "sha256:170213b1ee9d3852eb16cffc07c9ca0d4271e65c7768b73db29cd7e981f2d860", with: "sha256:18c1a8dcb59c40e7e42431d02d2b4c1e31f7abc743977cbeb439d4bf7078edc2")
+        }
+        let request = CollaborationDestinationRemovalRequest(bindingID: "fixture-destination",
+            contractDigest: "sha256:d7cab585e30b9e0aad6049c46c820b11449174c3cb3a103ff9eac89af4f11bd8")
+        return try? CollaborationDestinationRemovalPlan(response:
+            "{\"schema_version\":1,\"action\":\"preview\",\"binding_removal_plan\":" + raw + "}",
+            submittedRequest: request)
+    }
+
     private static func destinationSetupFixture() -> CollaborationDestinationSetupPlan? {
         // Synthetic configuration returned by the actual Go preview boundary.
         // No Apply, user directory mutation or delivery was used to obtain it.
@@ -3782,6 +3838,14 @@ enum Snapshot {
             "capability_revision": "local-markdown:2", "credential_configured": false,
             "created_at": "2026-10-04T12:00:00Z", "updated_at": "2026-10-04T12:05:00Z"]
         switch mode {
+        case "removable":
+            var captured = complete
+            captured["binding"] = ["id": "fixture-destination",
+                "connection": ["provider": "local_markdown", "account": "fixture-account", "profile": "fixture-profile"],
+                "local_project_id": "fixture-project", "remote_container": "/fixture/saved-destination",
+                "direction": "push", "authority": "local_primary"]
+            captured["contract_digest"] = "sha256:d7cab585e30b9e0aad6049c46c820b11449174c3cb3a103ff9eac89af4f11bd8"
+            snapshot["bindings"] = [captured]
         case "unknown": snapshot["bindings"] = [["binding": ["id": "older-record", "connection": false]]]
         case "ambiguous": snapshot["bindings"] = [complete, ["binding": ["id": "release-docs", "connection": false]]]
         default: snapshot["bindings"] = [complete, [:]]
