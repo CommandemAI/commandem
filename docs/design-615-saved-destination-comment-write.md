@@ -119,6 +119,54 @@ those future units or of Mission 615.
 
 ## Confidence
 
-Current evidence is source inspection and existing accepted setup semantics.
-Runtime mismatch, new preview, mutation calibration and acceptance are pending.
+The first read-only unit is implemented and locally verified as recorded below.
 No provider, credential, filesystem-write or synchronization incident is claimed.
+Native-source existence/current revision, locked-current binding continuity,
+apply/delivery and CLI/UI exposure are not established by this preview.
+
+## Read-only unit acceptance
+
+Actual temporary-store setup, native Comment creation and `SourceFromComment`
+deliver a canonical local source and a saved push-only destination. The legacy
+prepare control returns both-direction metadata for that identity; the new
+preview preserves the saved push-only binding. The legacy apply/export was not
+run. This is a reproduced path mismatch, not an alleged credential incident.
+
+Fifteen focused test groups with 100 subcases passed normally and under the
+race detector. Independent review strengthened one credential fixture: the
+initial `env:` spelling was already generically invalid, so it did not isolate
+the deliberate empty-reference eligibility rule. A bare synthetic reference
+now first passes generic binding validation, then the saved-preview rule
+refuses it. The unchanged source and strengthened tests passed normally in
+0.495 seconds and under the race detector in 1.811 seconds.
+
+A private Go overlay removed only `binding.ID != request.BindingID` from the
+actual production predicate. The same other-ID and case-substituted-ID refusal
+assertions failed; healthy preview and digest controls still passed. Unmodified
+production restored both groups and six subcases to GREEN in 0.012 seconds.
+No repository source was weakened or restored from that private control.
+
+The complete uncached Go suite passed, including e2e in 50.303 seconds. Vet and
+all-package/private CLI builds passed for Darwin arm64 and Linux amd64. Their
+build metadata correctly reports base `1b3bf93c` with `vcs.modified=true`; they
+are verification artifacts, not installed clean-source executables. Complete
+source/test and actual dependency reviews found no blocker. The source SHA256
+is `8f9f104dddd67a6890b7096998914bc8cfa1a600c26f88b4144b3bfc40640df7`;
+the strengthened test SHA256 is
+`9050940b680edd3183d60ab4834e4351e226ab59fe0edf3934fb71266b44d831`.
+
+Private retained evidence:
+
+- Focused runs: `/private/tmp/commandem-615-saved-comment-focused.0sJdWH0w`.
+- Guard calibration: `/private/tmp/commandem-saved-comment-id-calibration.BmRhRr`.
+- Complete suite: `/private/tmp/commandem-615-saved-comment-gate.09dMQTfw`.
+- Vet/platform artifacts: `/private/tmp/commandem-615-saved-comment-verify.KYedSdPH`.
+
+Pure preparation reads no destination or state. Strict inspection reads retained
+local state but outputs only the supplied Comment and selected configuration;
+it does not migrate, quarantine, lock or write. Tree checks cover bytes, modes,
+modification times and inventory. The absent-container control plus source
+inspection supports the no-destination-access claim, not a syscall trace or
+future filesystem authorization. Full semantic snapshot proof is distinct from
+contract proof and privacy review. `apply_available` remains false. No account,
+provider, native UI, installed CLI or research run was changed by this unit.
