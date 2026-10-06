@@ -13212,6 +13212,10 @@ unit_kind = "task"
     text = "2026-10-05 owner-approved queue item 4/4: record 1791218258-aed9adecce78 stages research-only steering preregistration and synthetic controls, after product slices or a recorded independent-blocker exception. Separate queue acceptance, RPC receipt, active-turn uptake and startup timing. No real sample/full-run quota spending or feature implementation is authorized by staging; check approved budget before a sample, then require discriminating validation and owner go-ahead before full scale. Existing design-codex-steering-investigation.md and batch plan in design-637 retain the exact limits. No runner started; measurement task stays open."
     at = "2026-10-05T16:38:53Z"
 
+  [[mission.comment]]
+    text = "2026-10-06 (Claude/Opus) read-only re-verification + implementability sizing, appended to docs/design-codex-steering-investigation.md (commit a858c84e). Codex still 0.160.0; turn/steer confirmed in the DEFAULT exported schema (TurnSteerParams required expectedTurnId/input/threadId + optional clientUserMessageId; TurnSteerResponse required turnId); no drift from the 2026-10-05 trace. VERDICT: active-turn steering IS implementable against the installed CLI (the watched runCodexApprovalTurn RPC owner already holds sid/turnID/open stdin and issues mid-turn rpc calls, e.g. setElicitationPaused), and the Swift 'steering'/accepted_mid_turn render path already exists; Codex just never emits it. But Claude-parity is a STRUCTURAL rework, not one adapter method: a per-turn ChatOpts steer channel, outer-loop routing of an explicit steer control (agentproxy.go pending FIFO today), the turn/steer RPC, an exactly-once fallback across the completion race, transport gating to CodexApprovalEnabled, plus a fake-provider test matrix. Sized above the small-fix bar so NOT implemented. Recommend a dedicated implementation mission or a new task here alongside t-ccb193e2. No provider request/quota/install."
+    at = "2026-10-06T21:49:41Z"
+
 [[mission]]
   id = "m-3cb1a8bb"
   title = "Drag-to-grant onboarding for macOS permission panels"
