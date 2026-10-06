@@ -13286,10 +13286,12 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-af03ed50"
     title = "Preserve stable namespaces, order, allocation and atomic placement for additional-tab moves and reorder"
+    done = true
 
   [[mission.task]]
     id = "t-8c5ec781"
     title = "Wire production drag/drop and accessible moves with actual composer flush and safe file/review preflight"
+    done = true
 
   [[mission.task]]
     id = "t-55b1c18a"
@@ -13314,6 +13316,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Fresh qualified private normal-outer-loop result, no task completion and no source acceptance: fixturea6eaa5e7 runs NSApp.run before XCTest, freezes immutable observations before one synchronous SDK case. Helpers were corrected before execution to verify owned process-group cleanup even on natural exit; prereg2e7e7fa7/buildere10ea954/runner7c9239ae, exact copied inputs and15candidate pins preserved. Forced recorder control completes1case/0skip/1intendedassertRED0.331s. Valid no-input waits60.000690s with all callbacks0, then finishes1case/0skip/15positiveassertfails60.275s. Exactly one attributable root4899 CUA drag[145,182]to[475,182] occurred11.187..11.753s after fresh zero-counter readiness within60s: source/provider/type/validate/entered1each, updated8/exited1, perform/loaders0. Full60deadline freezes before SDK; completed1case/0skip/8positiveassertfails/0unexpected60.317s, owned group closed. This is a completed negative for that private single-drag protocol, not parent timeout. Hover differs from prior modal fixture, suggesting architecture sensitivity only; no product cause is convicted. Without enabled positive, callback-disabled/restored-positive pair remains unrun. Read-only root and independent raw source/helper/runtime review CLEAR. All15source/test paths remain reserved UNLANDED; all5tasks pending. Production physical drop, discrimination and latest combined normal gates remain required. Native slot released; no install/restart/deploy/push/provider/research/scoring/study."
     at = "2026-10-06T10:59:44Z"
+
+  [[mission.comment]]
+    text = "Owner decision 2026-10-06: Codex pulled from this Mission after its verification effort (recorded above) spent many hours narrowing a synthetic-drag test-infrastructure question without landing source -- the fifteen-file candidate in codex-coordination-4b1446f3 was never used as a base. Claude implemented tasks 1-2 directly on main (667.1, 667.2 now done): TabRef/externalRefs namespace-alias indirection so a moved tab's registry namespace, provider process and session never change (ChatTabStore.move/.reorder, ChatRegistry.basePaneKey now ownership-index-aware); production .onDrag/.onDrop UI with a custom UTType payload (placement identity only); move-left/move-right/move-to-other-pane context-menu+accessibility actions through the identical onMove path a drop uses; cross-pane validation (same-project only, refuse mid-tool-confirmation chats, refuse dirty file tabs); ComposerFlushRegistry closing BOTH debounce layers (NSTextView->binding AND binding->ChatDraftPrefs) so a move never drops in-progress typing. Fixed a real latent bug found while pinning task 1's high-water-mark invariant: ChatTabStore.save dropped a pane's persisted next counter once ids==[0], so an id could already be reissued after closing every extra tab -- predates this Mission, not introduced by it. 26 new unit tests, full suite 2467/2467 green, live-harness check against the real running ChatRegistry.shared PASS. Task 3 (native drag certification) stays open: the actual OS-level synthetic-drag proof remains unverified against the production app (see docs/design-pane-tab-transfer.md's 'As built' section for the full disclosure, including the separately-investigated root cause -- NSEvent.pressedMouseButtons needs real HID-level CGEvent posting, which this Mission's verification does not attempt). Tasks 4-5 untouched, exactly as the design doc already scoped them as follow-ups."
+    at = "2026-10-06T20:16:07Z"
 
 [[mission]]
   id = "m-532c90c1"
