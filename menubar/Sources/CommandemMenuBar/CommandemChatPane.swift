@@ -424,8 +424,15 @@ struct ChatPaneView: View {
         return busy ? .deferUntilIdle : .applyNow
     }
 
+    /// No "Profile: " prefix (owner, 2026-10-06: the label of a control
+    /// sitting next to Loadout/Agent/Model/Effort already identifies itself
+    /// by position; the word added nothing a bare name didn't already say).
+    /// The control is hidden ENTIRELY while on the default Profile and
+    /// nothing is switching (see profileHeaderControl) -- this title is only
+    /// reached, for the no-pending case, once there is a non-default name
+    /// actually worth showing.
     static func profileHeaderTitle(current: String, pending: String?) -> String {
-        guard let pending else { return "Profile: \(compactHeaderValue(current))" }
+        guard let pending else { return compactHeaderValue(current) }
         func transitionValue(_ value: String) -> String {
             // Generated OAuth Profile names share this non-distinguishing
             // prefix. Drop it only in the temporary transition label so the
@@ -481,8 +488,14 @@ struct ChatPaneView: View {
         } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
     }
 
+    /// Hidden entirely on the default Profile with nothing switching (owner,
+    /// 2026-10-06: "Profile: default" is permanently true for most sessions
+    /// -- the one time it's worth a header control is when you're actually
+    /// ON something else, or mid-switch). Reachable the same way regardless
+    /// -- Loadout and Agent Settings both offer account switching -- so
+    /// nothing is lost, only the always-on default-case chrome.
     @ViewBuilder var profileHeaderControl: some View {
-        if AgentAccountProfiles.supports(chatAgent) {
+        if AgentAccountProfiles.supports(chatAgent), agentAccount != "default" || pendingAgentAccount != nil {
             DeferredMenu(
                 title: Self.profileHeaderTitle(
                     current: agentAccount, pending: pendingAgentAccount),

@@ -4869,7 +4869,15 @@ struct ProjectDetailView: View {
                 }
                 if let trailing { trailing }
             }
-            .padding()
+            // Owner, 2026-10-06: "too much wasted spacing... should be much
+            // tighter... same height as the sidebar menu." The unqualified
+            // .padding() applied SwiftUI's full default inset on all four
+            // sides (~16-20pt); the sidebar's own ProjectRow carries NO
+            // extra padding of its own at all. This does not fully close the
+            // gap on its own -- .title2 is an inherently taller glyph than
+            // the sidebar's row text -- but it removes the padding most of
+            // the excess height actually was.
+            .padding(.horizontal, Space.md).padding(.vertical, Space.xs)
 
 			if let budget = project.tokenBudget, budget.limit > 0 {
 				VStack(alignment: .leading, spacing: 5) {

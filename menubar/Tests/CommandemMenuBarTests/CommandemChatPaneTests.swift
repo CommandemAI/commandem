@@ -44,7 +44,7 @@ final class CommandemChatPaneTests: XCTestCase {
     func testPendingProfileLabelKeepsRunningAndQueuedIdentitiesVisible() {
         XCTAssertEqual(
             ChatPaneView.profileHeaderTitle(current: "default", pending: nil),
-            "Profile: default")
+            "default", "no prefix -- the control's position already identifies it as Profile")
         XCTAssertEqual(
             ChatPaneView.profileHeaderTitle(
                 current: "reg-at-first-example", pending: "reg-at-second-example"),

@@ -40,11 +40,22 @@ struct PrivacyPreflight: Equatable {
     /// control, so repeating it here spent scarce horizontal space without
     /// adding information. The full three-part evidence stays in compactLabel
     /// for the tooltip and Privacy details.
+    ///
+    /// Posture is omitted when "unknown" (owner, 2026-10-06: it read as dead
+    /// weight sitting in the one row glanced at constantly). For a consumer
+    /// subscription account (not an API key), the provider's own data-use
+    /// setting is not programmatically readable at all -- see
+    /// provider_postures.json -- so "Unknown" is not a transient gap, it is
+    /// the PERMANENT state for that whole account type. Showing it as a
+    /// resolved-looking two-part label every time implied there was
+    /// something to learn by reading it; there wasn't. The full caveat
+    /// (including the explicit "Unknown" wording) still reaches the user
+    /// via explanation(for:) in the tooltip and Privacy settings -- this
+    /// only stops repeating it as always-visible chrome.
     var toolbarLabel: String {
         if !allowsLaunch { return "Privacy: Blocked" }
-        return [classification, posture]
-            .map(Self.display)
-            .joined(separator: " · ")
+        let parts = [classification] + (posture == "unknown" ? [] : [posture])
+        return parts.map(Self.display).joined(separator: " · ")
     }
 
     func toolbarLabel(for mode: PrivacyMode) -> String {
