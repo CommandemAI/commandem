@@ -12218,7 +12218,7 @@ unit_kind = "task"
   id = "m-5f610447"
   design = "docs/design-codex-item-error-recovery.md"
   title = "Stop recovered Codex item errors persisting as chat tool rows"
-  status = "now"
+  status = "done"
   note = "Trigger: owner screenshot on 2026-10-04 shows an error tool row surviving a model switch. Evidence: codexAgent.MapEvent treats item.completed/type=error as a generic tool and does not decode item.message; start clears lastError only. Reproduce the mapper and subprocess completion paths before fixing. Successful turns must supersede transient diagnostics; failed exits must retain the actual diagnostic. No installed CLI or experiment changes."
   issue = 0
   estimate = "XS"
@@ -12236,6 +12236,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b1c7d0a3"
     title = "Verify the installed CLI after a research-safe refresh and transcript reload"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 source fix verified. Trigger: owner screenshot shows an error tool row after a model switch. Mechanism reproduced RED: item.completed/type=error fell into generic tool mapping and item.message was discarded, leaving a row after recovered success and an empty diagnostic on failed exit. Change: decode message and map the item to the existing deferred error path, so successful completion supersedes the diagnostic while unsuccessful exit retains it. GREEN: five mapper/subprocess cases plus existing Codex mapping/failure/model-routing controls, focused race, full Go including e2e, vet, and native Go build pass. No Swift or installed artifact changed, no experimental worker/scorer touched. Tasks 1-2 complete; Task 3 remains open for coordinated installation and transcript reload. Exact original stdout was unavailable; the screenshot is consistent with the reproduced defect, not claimed as a recovered provider diagnostic."
@@ -12244,6 +12245,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Push-gate negative evidence: after the full bounded Go run passed, the mandatory pre-push Go rerun failed TestGitWorkspaceInspectionSymlinkFileAndNestedRepositoryRefused/namespace in unrelated internal/collabsync. The check returned canceled or timed out after 35.42 seconds instead of namespace_unsafe while host load was extreme. The exact unchanged six-case test then passed in isolation in 15.789 seconds. No timeout, test oracle, production permission, or gate was altered; a normal push retry follows. This is a host-load-sensitive observation, not proof of the stall root cause."
     at = "2026-10-04T04:31:57Z"
+
+  [[mission.comment]]
+    text = "2026-10-06 Task 3 verified (Opus audit lane). Installed CLI already carries the fix: ~/go/bin/commandem is v1.1.0-3139-gbbe3cd60 (built 2026-10-05T13:04Z, rev bbe3cd60), 122 commits past the fix fc2f152a (merge-base --is-ancestor confirms). The post-commit auto-install refreshed it organically, so the deferred coordinated installation is moot. Focused controls GREEN on the current tree: TestCodexItemErrorIsDiagnosticNotTool (message/legacy_text/empty) + TestCodexItemErrorRecoveryThroughTurnDrain (recovered/failed). The running Commandem.app execs that binary, so NEW codex turns route item errors through the deferred error path (agentproxy.go:988-1001) not a fake tool row -- recovered turns emit only a result, failed exits retain the diagnostic. PROVEN: CLI-side behavior. USER-SIDE residual: already-materialized stale rows in a live in-memory transcript clear on the next transcript reload (the fix does not retroactively delete them; design line 34). The swebench experiment that gated installation is no longer live (only orphan tail watchers; newest archive 2026-10-05 00:24); no reinstall forced since the installed binary is already correct and concurrent lanes coordinate installedCLI-unchanged. No Swift/CLI/experiment source changed."
+    at = "2026-10-06T21:48:05Z"
 
 [[mission]]
   id = "m-a2f79e4a"
