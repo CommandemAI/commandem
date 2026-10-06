@@ -12510,6 +12510,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b5cae069"
     title = "Identify hostname-specific cache behavior with bounded source and live evidence"
+    done = true
 
   [[mission.task]]
     id = "t-bf8b1d45"
@@ -12519,6 +12520,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-200c0c4d"
     title = "Define and test explicit clean-route HTML freshness without weakening CSP"
+    done = true
 
   [[mission.task]]
     id = "t-9ec444bb"
@@ -12535,6 +12537,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 2 source verified: 23 explicitly reviewed public screenshots now get byte-derived filename aliases in built HTML, retaining legacy files and source/offline links. Source/dist bytes, references and publication scope fail closed. Gates: 39 pages, 51 static/control +7 freshness tests, frozen CLI contract, Chrome62 observations incl11 file-preview/JS-off and4 negative controls. Final85 file digests equal the browser-tested output. No deployment or host-rule claim. Current aliases only, not historical asset retention; warm-cache/clean-HTML transitions remain open in Tasks1/3/4."
     at = "2026-10-05T00:12:21Z"
+
+  [[mission.comment]]
+    text = "Tasks 1+3 shipped (87d69344). Mechanism now OBSERVED via live curl of commandem.app (retained in docs/design-website-hosting-parity.md): the custom domain injects max-age=14400 on edge-cacheable assets (CSS/screenshots) where no _headers rule sets 14400 -- a zone Browser Cache TTL override the .pages.dev host does not apply; defended already by Task-2 content-versioned URLs. HTML (/ and clean routes) is DYNAMIC and got no max-age because a clean URL only matches the broad /* rule (no-transform, no max-age) = undefined browser heuristic freshness. The /index.html 308 proved Cloudflare CONCATENATES matching rules' Cache-Control, so a max-age on /* would collide with /shots/*. Fix: site_content.clean_route_headers generates one rule per clean route (from the reviewed page list, so Journal articles never ship bare), public,max-age=0,must-revalidate, no-transform+CSP+security inherited from /*; build-gallery.py appends to dist/_headers; /* keeps no max-age. Guard: verify-site.py cache_freshness_errors, negative controls seen RED. CSP unchanged. make site-verify = 103 site tests green (pre-existing docs-freshness drift on unrelated Go/Swift files is not from this change). Task 4 OPEN: warm-cache + production deploy verification needs an owner-approved outward-facing deploy (CLAUDE.md publish gate) + re-curl against a warm cache; not performed here. Before-state evidence retained for the after-comparison."
+    at = "2026-10-06T23:28:49Z"
 
 [[mission]]
   id = "m-028227a0"
