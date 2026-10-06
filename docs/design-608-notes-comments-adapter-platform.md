@@ -1267,6 +1267,16 @@ fixture correction, not a claim about every accessibility font or screen size.
 This is a desktop contract/draft-preservation proof, not a live adapter smoke
 test or completion of the remaining tracker/recovery/mobile interfaces.
 
+### Saved-destination delivery continuation (Mission 615)
+
+The separate [saved Comment delivery design](design-615-saved-comment-delivery.md)
+advances the saved-destination workflow without repurposing its read-only
+inspection as approval. It binds complete saved configuration through enqueue,
+claim and retry, preserves push-only direction, and adds an explicitly approved
+CLI write. Focused normal/race, compiled guard omission/restoration, full Go,
+vet and build passed; source commit and landing are pending. Existing inspection
+remains read-only and broad Tasks 2/4 remain open.
+
 ## Decisions fixed by this design
 
 - Local only is the default destination.

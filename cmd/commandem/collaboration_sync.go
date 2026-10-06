@@ -13,35 +13,39 @@ import (
 )
 
 type collaborationSyncResponse struct {
-	SchemaVersion                 int                                         `json:"schema_version"`
-	Action                        collabsync.SurfaceAction                    `json:"action"`
-	CollaborationSync             *collabsync.CollaborationSurfaceSnapshot    `json:"collaboration_sync"`
-	SavedLocalMarkdownCommentPlan *collabsync.SavedLocalMarkdownCommentPlan   `json:"saved_local_markdown_comment_plan,omitempty"`
-	LocalMarkdownPlan             *collabsync.LocalMarkdownWritePlan          `json:"local_markdown_plan,omitempty"`
-	LocalMarkdownWrite            *collabsync.LocalMarkdownWriteResult        `json:"local_markdown_write,omitempty"`
-	LocalMarkdownSetupPlan        *collabsync.LocalMarkdownBindingSetupPlan   `json:"local_markdown_setup_plan,omitempty"`
-	LocalMarkdownSetup            *collabsync.LocalMarkdownBindingSetupResult `json:"local_markdown_setup,omitempty"`
-	BindingRemovalPlan            *collabsync.CapabilityBindingRemovalPlan    `json:"binding_removal_plan,omitempty"`
-	BindingRemoval                *collabsync.CapabilityBindingRemovalResult  `json:"binding_removal,omitempty"`
-	ForgeCommentPlan              *collabsync.ForgeCommentWritePlan           `json:"forge_comment_plan,omitempty"`
-	ForgeCommentWrite             *collabsync.ForgeCommentWriteResult         `json:"forge_comment_write,omitempty"`
-	ObsidianVault                 *collabsync.ObsidianVaultInspection         `json:"obsidian_vault,omitempty"`
-	GitWorkspace                  *collabsync.GitWorkspaceInspection          `json:"git_workspace,omitempty"`
-	NoteResolutionPlan            *collabsync.NoteResolutionPlan              `json:"note_resolution_plan,omitempty"`
-	NoteResolution                *collabsync.NoteConflictResolution          `json:"note_resolution,omitempty"`
-	DeliveryRetryPlan             *collabsync.DeliveryRetryPlan               `json:"delivery_retry_plan,omitempty"`
-	DeliveryRetry                 *collabsync.DeliveryRetryResult             `json:"delivery_retry,omitempty"`
+	SchemaVersion                         int                                               `json:"schema_version"`
+	Action                                collabsync.SurfaceAction                          `json:"action"`
+	CollaborationSync                     *collabsync.CollaborationSurfaceSnapshot          `json:"collaboration_sync"`
+	SavedLocalMarkdownCommentPlan         *collabsync.SavedLocalMarkdownCommentPlan         `json:"saved_local_markdown_comment_plan,omitempty"`
+	SavedLocalMarkdownCommentDeliveryPlan *collabsync.SavedLocalMarkdownCommentDeliveryPlan `json:"saved_local_markdown_comment_delivery_plan,omitempty"`
+	LocalMarkdownPlan                     *collabsync.LocalMarkdownWritePlan                `json:"local_markdown_plan,omitempty"`
+	LocalMarkdownWrite                    *collabsync.LocalMarkdownWriteResult              `json:"local_markdown_write,omitempty"`
+	LocalMarkdownSetupPlan                *collabsync.LocalMarkdownBindingSetupPlan         `json:"local_markdown_setup_plan,omitempty"`
+	LocalMarkdownSetup                    *collabsync.LocalMarkdownBindingSetupResult       `json:"local_markdown_setup,omitempty"`
+	BindingRemovalPlan                    *collabsync.CapabilityBindingRemovalPlan          `json:"binding_removal_plan,omitempty"`
+	BindingRemoval                        *collabsync.CapabilityBindingRemovalResult        `json:"binding_removal,omitempty"`
+	ForgeCommentPlan                      *collabsync.ForgeCommentWritePlan                 `json:"forge_comment_plan,omitempty"`
+	ForgeCommentWrite                     *collabsync.ForgeCommentWriteResult               `json:"forge_comment_write,omitempty"`
+	ObsidianVault                         *collabsync.ObsidianVaultInspection               `json:"obsidian_vault,omitempty"`
+	GitWorkspace                          *collabsync.GitWorkspaceInspection                `json:"git_workspace,omitempty"`
+	NoteResolutionPlan                    *collabsync.NoteResolutionPlan                    `json:"note_resolution_plan,omitempty"`
+	NoteResolution                        *collabsync.NoteConflictResolution                `json:"note_resolution,omitempty"`
+	DeliveryRetryPlan                     *collabsync.DeliveryRetryPlan                     `json:"delivery_retry_plan,omitempty"`
+	DeliveryRetry                         *collabsync.DeliveryRetryResult                   `json:"delivery_retry,omitempty"`
 }
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
 	if handled, code := dispatchCollaborationGitWorkspaceInspection(cmd); handled {
 		return code
 	}
 	if handled, code := dispatchSavedLocalMarkdownCommentPreview(cmd); handled {
+		return code
+	}
+	if handled, code := dispatchSavedLocalMarkdownCommentDelivery(cmd); handled {
 		return code
 	}
 	if handled, code := dispatchCollaborationBindingRemoval(cmd); handled {
@@ -267,7 +271,7 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		}
 		return 0
 	}
-	if printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
+	if printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printSavedLocalMarkdownCommentDeliveryText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
 		return 0
 	}
 	if response.ObsidianVault != nil {

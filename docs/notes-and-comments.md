@@ -298,10 +298,67 @@ such as `--all-workspaces`, keep their existing startup behavior.
 
 Keep JSON review artifacts private because they contain Comment content.
 There is no Apply command for this plan. Do not feed it into
-`--apply-local-markdown`, which is a different legacy operation. Retain the
-local Comment while locked delivery and native UI integration remain separate
-work. See the [saved-destination review contract](design-615-saved-destination-comment-write.md)
+`--apply-local-markdown`, which is a different legacy operation. Use the separate
+delivery workflow below to approve a write; native UI integration remains
+separate work. See the [saved-destination review contract](design-615-saved-destination-comment-write.md)
 for exact acceptance criteria and limits.
+
+## Deliver a reviewed Comment through the saved destination
+
+Delivery uses a separate plan and approval. Check `commandem sync --help` for
+both delivery flags before proceeding; source acceptance does not establish an
+installed binary refresh. The older read-only plan above still cannot be applied.
+
+Use the same captured request, save the content-bearing review privately, and
+read the complete plan, privacy verdict and disclosures:
+
+```bash
+umask 077
+commandem sync collaboration \
+  --preview-saved-local-markdown-comment-delivery saved-comment-request.json \
+  --json > delivery-review.json
+jq -ce '.saved_local_markdown_comment_delivery_plan |
+  select(.inspection.review.allowed == true)' delivery-review.json > delivery-plan.json
+```
+
+Stop on either command's nonzero exit. A successful preview only means a review
+was produced. `allowed: true` is a privacy verdict, not a delivery receipt.
+Compact extraction keeps the plan within the 2 MiB input budget; arbitrary
+pretty-printing can exceed it. Do not edit approved content or disclosures.
+
+After reviewing the plan, explicitly approve its delivery digest:
+
+```bash
+commandem sync collaboration \
+  --apply-saved-local-markdown-comment-delivery delivery-plan.json \
+  --approve-digest "$(jq -r '.digest' delivery-plan.json)" --json
+```
+
+Expected success is `local_markdown_write.state: "done"`, with an operation ID,
+binding ID, review/preview digests and managed remote identity. The delivery
+digest is different from the inspection digest and privacy-review digest;
+neither of those can authorize this apply. Plain summaries omit Comment body,
+while JSON review files contain it and must remain private.
+
+Apply never recreates or widens the saved push-only configuration, creates a
+native Comment, or verifies that the supplied source is its current native
+revision. It checks the complete saved binding before enqueue and again when
+claiming the operation. Changed metadata requires a new review. The worker
+uses the binding captured at claim, not a later replacement; this is not
+continuous revocation after claim.
+
+Exact completed replay returns the same historical operation with `created:
+false` and does not write the destination again, even if configuration has
+changed since delivery. A nonzero execution result may leave a queued or retry
+operation. Inspect durable state before retrying, and use its reviewed recovery
+workflow instead of guessing with a new Comment. Replies, deletes, other
+providers and desktop delivery controls remain outside this operation.
+
+Both flags accept `-` for stdin. Preview can use `--dry-run`; apply cannot.
+Missing approval, conflicting flags, denied privacy, Incognito, altered plans,
+stale bindings and unsafe state refuse with fixed diagnostics. See the
+[delivery contract](design-615-saved-comment-delivery.md) and its
+[real CLI controls](../test/e2e/collaboration_saved_comment_delivery_test.go).
 
 ## Inspect delivery separately
 

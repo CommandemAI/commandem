@@ -11082,6 +11082,10 @@ unit_kind = "task"
     title = "Expose exact saved-destination Comment inspection through a strict standalone no-write CLI preview with file/stdin and content-free refusal controls"
     done = true
 
+  [[mission.task]]
+    id = "t-1362f78d"
+    title = "Deliver one explicitly reviewed Comment through an exact saved push-only Local Markdown destination, preserving complete binding proof across enqueue, claim, replay and retry without configuration upsert"
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11233,6 +11237,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task30 accepted: standalone saved-Comment preview now exposes the exact saved binding without routing into legacy reconstruction or Apply. Four CLI seams use the unchanged strict decoder and read-only Inspect API; first Changed validation, fixed content-free operation errors/quoted plain metadata and explicit JSON plan with apply_available=false. Cobra8groups74subcases normal0.889/race4.580 and realCLI5groups25subcases6.694 passed; initial RawMessage/upstream-diagnostic test overconstraints retained and corrected without production changes, depth cause strengthened. Private realCobra dispatch omission reached only controlled temporary legacyApply exit0/fixture_changed=true and made refusal RED; unchanged2controls restoredGREEN0.087. Full uncachedGo cmd28.581/e2e53.815, vet and Darwin/Linux all-package/privateCLI builds passed; complete independent reviews clear and six frozen hashes retained in linked design. Generator restores prior two removal rows plus new flag; handbook freshness has same18 inherited failures on main/bench, no restamp or wholehandbook certification. Unchanged bootstrap/global controls explicitly disclosed; no native source authentication, locked delivery, Apply/UI or installed-tool/provider/study change. Whole615 remains open."
     at = "2026-10-06T05:33:41Z"
+
+  [[mission.comment]]
+    text = "Trigger: saved-destination Comment inspection is read-only/apply unavailable, while the legacy writer recreates a bidirectional binding. Source evidence: generic proof binds only the mapping contract and delivery reloads binding after claim. Plan: distinct opaque full-snapshot delivery approval, atomic reviewed enqueue and captured-binding delivery, strict CLI and private red/green controls. Design: docs/design-615-saved-comment-delivery.md. Implementation/gates are pending in isolated codex-615-saved-delivery; original Tasks 2/4 and whole Mission remain open. No installed artifact, provider, study or publication change."
+    at = "2026-10-06T16:15:10Z"
 
 [[mission]]
   id = "m-fdfba2a1"

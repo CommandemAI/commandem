@@ -403,7 +403,13 @@ func (s *OperationsStore) EnqueueReviewed(preview Preview, capabilityRevision st
 
 func outboxOperationFromCapability(op CapabilityOperation) (OutboxOperation, error) {
 	var preview Preview
-	if err := json.Unmarshal(op.Payload, &preview); err != nil {
+	plan, saved, err := savedLocalMarkdownCommentDeliveryPayload(op.Payload)
+	if err != nil {
+		return OutboxOperation{}, err
+	}
+	if saved {
+		preview = plan.Inspection.Preview
+	} else if err := json.Unmarshal(op.Payload, &preview); err != nil {
 		return OutboxOperation{}, fmt.Errorf("decode collaboration outbox %q: %w", op.ID, err)
 	}
 	result := OutboxOperation{ID: op.ID, BindingID: op.BindingID, CapabilityRevision: op.CapabilityRevision, Preview: preview, IdempotencyKey: op.IdempotencyKey, State: op.State, Attempts: op.Attempts, NextAttemptAt: op.NextAttemptAt, LeaseID: op.LeaseID, LeaseExpiresAt: op.LeaseExpiresAt, LastFailureCode: op.LastFailureCode, CreatedAt: op.CreatedAt, UpdatedAt: op.UpdatedAt}

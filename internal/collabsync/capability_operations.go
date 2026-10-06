@@ -93,6 +93,9 @@ type CapabilityOperation struct {
 	Result            *CapabilityPushResult `json:"result,omitempty"`
 	CreatedAt         time.Time             `json:"created_at"`
 	UpdatedAt         time.Time             `json:"updated_at"`
+	// claimedBinding is an owned transient authorization snapshot for saved
+	// delivery envelopes. It is never persisted or supplied by imported JSON.
+	claimedBinding *CapabilityBinding
 }
 
 type CapabilityPushResult struct {
@@ -629,11 +632,19 @@ func (s *OperationsStore) claimCapabilityDueChecked(capability, operationID stri
 			if checkpoint.RateLimitedUntil.After(now) {
 				continue
 			}
+			binding, err := savedLocalMarkdownCommentDeliveryClaimBinding(*state, *op)
+			if err != nil {
+				return err
+			}
 			op.Attempts++
 			op.State = DeliveryExecuting
 			op.LeaseID = stableID("lease", op.ID+"\x00"+fmt.Sprint(op.Attempts)+"\x00"+now.Format(time.RFC3339Nano))
 			op.LeaseExpiresAt, op.UpdatedAt = now.Add(policy.Lease), now
 			claimed, found = *op, true
+			claimed.claimedBinding = binding
+			if binding != nil {
+				claimed.Payload = append(json.RawMessage(nil), op.Payload...)
+			}
 			return nil
 		}
 		return nil
@@ -732,18 +743,45 @@ func (s *OperationsStore) runClaimedCapabilityPush(ctx context.Context, capabili
 		_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "adapter_missing", Cause: err}, policy)
 		return op, true, err
 	}
-	state, _, loadErr := s.Load()
-	if loadErr != nil {
-		_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailureTransient, Code: "state_read_failed", Cause: loadErr}, policy)
-		return op, true, loadErr
+	var binding CapabilityBinding
+	payload := append(json.RawMessage(nil), op.Payload...)
+	var saved bool
+	var plan SavedLocalMarkdownCommentDeliveryPlan
+	if capability == CollaborationCapability {
+		plan, saved, err = savedLocalMarkdownCommentDeliveryPayload(op.Payload)
+		if err != nil {
+			_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "invalid_saved_proof", Cause: err}, policy)
+			return op, true, err
+		}
 	}
-	binding, ok := capabilityBinding(state, capability, op.BindingID)
-	if !ok {
-		err = fmt.Errorf("binding %q not found", op.BindingID)
-		_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "binding_missing", Cause: err}, policy)
-		return op, true, err
+	if saved {
+		// Never reload the destination after claim. A concurrent update cannot
+		// replace the exact binding authorized while the lease was acquired.
+		if op.claimedBinding == nil {
+			err = errors.New("saved Local Markdown Comment delivery lacks its captured claim binding")
+			_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "saved_claim_missing", Cause: err}, policy)
+			return op, true, err
+		}
+		binding = cloneCapabilityBinding(*op.claimedBinding)
+		payload, err = capabilityPreviewPayload(plan.Inspection.Preview)
+		if err != nil {
+			return op, true, errors.New("saved Local Markdown Comment delivery cannot encode its adapter payload")
+		}
+	} else {
+		state, _, loadErr := s.Load()
+		if loadErr != nil {
+			_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailureTransient, Code: "state_read_failed", Cause: loadErr}, policy)
+			return op, true, loadErr
+		}
+		var ok bool
+		binding, ok = capabilityBinding(state, capability, op.BindingID)
+		if !ok {
+			err = fmt.Errorf("binding %q not found", op.BindingID)
+			_ = s.FailCapabilityPush(op.ID, op.LeaseID, &DeliveryError{Kind: FailurePermanent, Code: "binding_missing", Cause: err}, policy)
+			return op, true, err
+		}
 	}
-	result, pushErr := adapter.PushCapability(ctx, CapabilityPushRequest{Binding: binding, Payload: append(json.RawMessage(nil), op.Payload...), PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, IdempotencyKey: op.IdempotencyKey})
+	result, pushErr := adapter.PushCapability(ctx, CapabilityPushRequest{Binding: binding, Payload: payload, PreviewDigest: op.PreviewDigest, ReviewDigest: op.ReviewDigest, IdempotencyKey: op.IdempotencyKey})
 	if pushErr != nil {
 		if stateErr := s.FailCapabilityPush(op.ID, op.LeaseID, pushErr, policy); stateErr != nil {
 			return op, true, errors.Join(pushErr, stateErr)
