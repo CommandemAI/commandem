@@ -37,7 +37,7 @@ type collaborationSyncResponse struct {
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-native-source FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-native-local-markdown-comment-delivery FILE | --inspect-native-source FILE | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-saved-local-markdown-comment-delivery FILE | --apply-saved-local-markdown-comment-delivery FILE --approve-digest DIGEST | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
 	if handled, code := dispatchCollaborationGitWorkspaceInspection(cmd); handled {
@@ -53,6 +53,9 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		return code
 	}
 	if handled, code := dispatchNativeSourceCapture(cmd); handled {
+		return code
+	}
+	if handled, code := dispatchNativeSavedLocalMarkdownCommentDelivery(cmd); handled {
 		return code
 	}
 	for _, name := range []string{"preview", "preview-mission", "preview-campaign", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "prepare-github-campaign", "api-key-file"} {
@@ -275,7 +278,7 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		}
 		return 0
 	}
-	if printNativeSourceCaptureText(response) || printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printSavedLocalMarkdownCommentDeliveryText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
+	if printNativeSavedCommentDeliveryText(response) || printNativeSourceCaptureText(response) || printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printSavedLocalMarkdownCommentDeliveryText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
 		return 0
 	}
 	if response.ObsidianVault != nil {
