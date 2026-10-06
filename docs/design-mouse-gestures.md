@@ -822,7 +822,8 @@ effect is an explicit application caller for the already verified local file
 contract; usability and performance improvements are unmeasured. Original
 binding/application Task 3, feedback/settings Task 5 and the whole Mission stay
 open until their full activation and interaction deliverables are met. This
-subsection records a planned slice, without an acceptance or completion claim.
+subsection began as a planned slice; the acceptance record below grades its
+delivered local-file scope.
 
 Initial validation retained a compiled negative: all 16 methods ran, with 15
 failed and one passed, no skips, 129 reported failures including 12 unexpected
@@ -856,8 +857,36 @@ SwiftUI environment with the native control for this hosted initial state,
 without identifying a particular private SDK symbol. The caller keeps native
 constructor/update initialization and now supplies that environment condition.
 The immediate disabled assertion remains, with explicit pre-mount model
-refusal delivery. Normal uninstrumented controls and all acceptance gates
-remain required; no diagnostic subclass or trace is included in the product.
+refusal delivery. Normal uninstrumented controls and all acceptance gates were prerequisites.
+Their actual results are recorded below; no diagnostic subclass or trace is
+included in the product.
+
+Accepted bounded Task 17 source `2cdb4e3ac6c8428028cfad60a1430cae87ac0b9a` supplies the local file caller.
+Final actual focused controls deliver all 16 named methods with no failures or
+skips. The v4 full suite records 2,409 passed, 32 named skips and no failures;
+v5 changes only two visible punctuation clauses and passes fresh mandatory
+native hooks on its exact frozen bytes. Successful hook output suppresses SDK
+totals, so no final-hook case or image count is inferred. Normal commit and
+immediate workbench land passed with installation suppressed. Retained renders
+validate 265 PNGs and all 108 guarded files; root and independent UI review
+inspect the four new states. The narrow viewport shows only the start of the
+second binding, and existing palette controls wrap heavily; static images do
+not prove scrolling or whole-page narrow polish.
+
+Private uninstrumented v4 controls pass all 16 methods. Removing only the
+native Save hook compiles and fails six persistence assertions; exact
+restoration passes the same hosted control. V5 preserves all that logic and
+changes two labels only. A separate final-v5 invocation used a filename-like
+filter and delivered zero tests despite a successful build: that run is
+invalid acceptance evidence and remains retained. The private parser now
+refuses that zero-case log, and the corrected existing class prefix runs all
+16 unchanged assertions. Initial fixture/state failures and the refuted
+constructor-only hypothesis above remain part of the causal record.
+
+Only the new bounded local-file task closes. Original Tasks 3 and 5 and the
+Mission remain open. No activation, capture, dispatch, device, crash-durability
+fault injection, general filesystem-identity or concurrent path-replacement
+claim is added. Mission 615 and all unlanded Mission 667 source remain separate.
 
 ## Implementation slices and acceptance
 
