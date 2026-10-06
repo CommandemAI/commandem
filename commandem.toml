@@ -11085,6 +11085,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-1362f78d"
     title = "Deliver one explicitly reviewed Comment through an exact saved push-only Local Markdown destination, preserving complete binding proof across enqueue, claim, replay and retry without configuration upsert"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11241,6 +11242,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: saved-destination Comment inspection is read-only/apply unavailable, while the legacy writer recreates a bidirectional binding. Source evidence: generic proof binds only the mapping contract and delivery reloads binding after claim. Plan: distinct opaque full-snapshot delivery approval, atomic reviewed enqueue and captured-binding delivery, strict CLI and private red/green controls. Design: docs/design-615-saved-comment-delivery.md. Implementation/gates are pending in isolated codex-615-saved-delivery; original Tasks 2/4 and whole Mission remain open. No installed artifact, provider, study or publication change."
     at = "2026-10-06T16:15:10Z"
+
+  [[mission.comment]]
+    text = "Task31 accepted in 32069a5c86cc6939d8eb3a2e694a360cba48ea64: distinct saved-destination Comment delivery plan and complete approval, strict atomic reviewed enqueue, full binding guard at generic/selected claim, captured binding delivery and original envelope retained across retries/recovery. Real CLI writes one managed Comment while preserving push-only configuration, native/unrelated content and queue work; exact completed replay is historical and write-free. Credential-in-unmapped-metadata refusal and final compact plan plus newline 2 MiB budget proven. Focused normal/race each440 actual cases/0skips/0fail (23 new methods); private compiled guard omission delivers stale timestamp to adapter and fails intended assertion while healthy control passes, exact restoration passes. Full uncachedGo133packagesPASS/6no-test,6066PASS19namedSKIP/6085matching starts/terminals, vet/build and normal hooks GREEN. Initial JSON-format fixture RED retained, narrow complete-JSON comparison correction only; precision paired witness refutes an approval collision for supported attachment metadata, not general rawDigest safety. Linked design and operator guide record limits. Source landed with explicit install DRYRUN; CLI unchanged, no native/live/device/provider/study claim. Broad Tasks2/4 and whole615 remain open; next desktop caller must preserve full native SourceFromComment metadata, not legacy hardcoded summaries."
+    at = "2026-10-06T16:37:49Z"
 
 [[mission]]
   id = "m-fdfba2a1"

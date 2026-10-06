@@ -5,7 +5,7 @@ mission_ids:
 
 # Reviewed Comment delivery through a saved destination
 
-Status: verified implementation, source acceptance pending. Advances Mission
+Status: bounded source accepted in `32069a5c`. Advances Mission
 615 Tasks 2 and 4; neither
 broad task nor the full adapter catalog is complete.
 
@@ -148,7 +148,9 @@ run instruments its harness, not its ordinarily built child executable.
 The complete uncached Go suite passed: 133 packages, 6,066 passing cases and
 19 named skipped cases, with all 6,085 starts matched to terminals. Six packages
 had no tests. Live/provider/browser skips are not certification. Vet and build
-passed separately; mandatory commit gates and landing remain pending.
+passed separately. Mandatory normal commit gates passed and source landed with
+zero divergence. Explicit post-commit dry-run prevented installation; the
+installed CLI identity remained unchanged.
 
 A private paired attachment-size witness delivered the existing number-digest
 precision edge at 2^53, but the exact mapped attachment JSON strings and whole
