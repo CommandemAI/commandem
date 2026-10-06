@@ -11029,6 +11029,11 @@ unit_kind = "task"
     title = "Repair source-backed preference initializer coverage and matching reference search evidence without claiming whole-handbook freshness"
     done = true
 
+  [[mission.task]]
+    id = "t-846d8c2a"
+    title = "Remove only unused saved collaboration configuration through exact digest-reviewed preview and locked state recheck, preserving content and all retained history"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11140,6 +11145,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded Task22 accepted source 7a54e33c33aed237eb1a4e5ae6412797fddb7611. Trigger: actual reference checker reported two stale tuple/initializer failures after chat-tab initializer changes. Mechanism: one coverage source pointer and duplicated authored openFilesIn initializer evidence had drifted; update only the affected evidence and review hashes. Root independent review plus 70 selected Python tests, 39-page build and real site verifier GREEN; reference_errors and 74 appendix/search semantic checks empty. Original copied fixture and obsolete initializer/index/helper controls RED then restored GREEN; initial overstrict citation and search guards corrected with retained negatives. All 311 surface IDs and every unowned review hash preserved. Fifteen inherited handbook freshness failures remain; original Task7 and Mission615 stay open. Normal docs-only gates PASS, no installation/deployment/provider/research action."
     at = "2026-10-06T02:49:19Z"
+
+  [[mission.comment]]
+    text = "Bounded Task23 accepted source 881843f04be0b13a91fb99c799de0cf799ae5715. Trigger: Add destination could save but not undo unused configuration. Configuration-only preview captures exact stored contract, checkpoint and raw operations-file SHA; explicit approval and locked reread reproduce complete plan before one atomic selected binding/checkpoint removal. Pending and terminal activity, touched checkpoint, changed state, ambiguity, corrupt/future schemas and replay refuse; all other records remain. Actual focused package/Cobra/real CLI normal and race x3 GREEN; full uncached Go count1 GREEN (cmd27.355s,collabsync26.887s,e2e72.067s), vet/nativeCLI/Linuxamd64 builds and mandatory normal hooks PASS. Independent full-file review clear. Genuine REDs convicted RawMessage transport comparison, case aliases, fabricated surface proof and destructive unpaired-surrogate rewrite of unrelated receipt; narrow corrections restored GREEN. Ineffective first freshness mutant recorded separately from real constant-proof RED. Full operations bytes are read locally for validation; output body-free, no separate native/destination/provider read/delete. Eleven frozen hashes preserved on clean equal land; installed CLI unchanged. Native interface and broader Mission615 remain separate; no install/provider/study/push action."
+    at = "2026-10-06T03:02:18Z"
 
 [[mission]]
   id = "m-fdfba2a1"
