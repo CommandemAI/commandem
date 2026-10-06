@@ -8387,7 +8387,7 @@ unit_kind = "task"
   id = "m-8d8f0aa1"
   design = "docs/design-stuck-aware-auto-continue.md"
   title = "Stuck-aware auto-continue: outcome instrument, idle-after-reply stall state, orchestrator consult as decider"
-  status = "now"
+  status = "done"
   note = "Trigger: owner asked (2026-09-23) whether nudge/auto-continue should consult the orchestrator and only run when a chat is actually stuck. Evidence: rules.stalledSession flags only you-spoke-last silence and classifies agent-spoke-last as parked; GUI auto-continue fires on a fixed idle timer after ANY turn, ignores turnDidWork (computed, unused; stale comment at CommandemChat.swift:348-358), and writes no outcome record; the composer is a 4-kind classifier on a 16-case corpus; LF-2x2 shows wording flips Sonnet false claims, so generated wording stays parked (mission 99). Mechanism: a timer, not a detected state, and no feedback loop. Change: (1) autocontinue_outcomes.jsonl for GUI + CLI nudges, (2) a third session state idle_after_reply in rules/stalled/Home with auto-continue firing only in it, (3) an opt-in sidecar consult to Commander at the research tier that DECIDES among continue:<fixed template>|halt:done|halt:waiting|escalate:<options> and never writes the wording, plus a two-dry-nudges-escalate rule, (4) a >=50-case labelled corpus with deterministic checkers gating default-on. Effect to prove: fewer dry continuations per session than the rule-only baseline over one week of outcome lines."
   issue = 0
 
@@ -8414,6 +8414,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-7a9b4234"
     title = "Decide consult default-on from one week of outcome data; record the result on this mission"
+    done = true
 
   [[mission.task]]
     id = "t-fb93d3d0"
@@ -8460,6 +8461,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Landed2d5a6a0f after all mandatory hooks including full native/visual gate PASS (commit9518714e rebased over disjoint610/617). Reviewed focused73 native contracts include18 attribution/privacy/file controls; full Go/e2e64.332s, CLI identity2.129s, focused Go race1.140s and vet pass. Native gate was unusually slow under host load peaking347/16; no timeout/cause or quiet-host performance certification inferred. Installed CLI hash remains unchanged, no app install, inference or study edit. Remaining547 comparative one-week consult decision stays open."
     at = "2026-10-04T03:48:22Z"
+
+  [[mission.comment]]
+    text = "2026-10-06 task 5 DECIDED: consult stays OPT-IN (default OFF). TRIGGER: the one-week window the task waited on has elapsed, so the deferred 2026-10-03 audit is now re-runnable against real data. EVIDENCE: autocontinue_outcomes.jsonl now holds 25 rows spanning 2026-09-29T19:33:49Z to 2026-10-06T20:42:22Z (2 rows Sep 29-30, 23 rows Oct 5-6, so ~2 active logging days across a 7-day span; 3 sessions: tester 16, Cardem 8, a tester-3D-Portfolio 1). decision_source=rule on 25/25 (0 consult invocations: commandem.chat.autoContinueConsult was never enabled, and CLI nudge hard-codes DecisionSource=rule / ConsultCostUSD=0 at nudge.go:298,362). decision=halt_waiting, halt_reason=awaiting_decision, state=parked on 25/25. 0 continuations actually fired, therefore 0 dry continuations; next_turn measurements 0/25; turn_did_work_before=true on 5/25. MECHANISM: the go/no-go criterion (Slice 4: fewer dry continuations than the rule-only baseline) is structurally unmeetable here. Consult produced zero verdicts so its agreement rate and net-helpful rate are undefined; the rule-only baseline already fired zero dry continuations because the idle_after_reply gate (task 2) correctly halts every parked/awaiting-decision tail, so there is no dry rate for consult to beat and no measured problem to solve. CHANGE: leave the default OFF; do not spend a per-evaluation research-tier consult call for no measured benefit (fix only what the evidence convicts). Added a Swift pin (ConsultDeciderTests.testConsultIsOffByDefaultPendingEvidence) so a future flip must consciously edit it and cite new data; recorded the verdict in docs/design-stuck-aware-auto-continue.md Slice 4. RE-EVALUATION TRIGGER: revisit default-on only once the log shows a real continuation volume (decision=continue with a populated next_turn) AND among them a non-trivial dry rate (next_turn.tool_uses=0) that the deterministic rule fails to prevent. CONFIDENCE: decision is well-grounded (no evidence for promotion + a cost reason against it); the week is thin and uniform (one decision class on 3 sessions), so this is a do-not-promote-yet call, not a claim that consult is useless. No consult or provider calls were launched to produce this."
+    at = "2026-10-06T21:00:00Z"
 
 [[mission]]
   id = "m-9043a27c"

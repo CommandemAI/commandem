@@ -127,6 +127,19 @@ against the loop's budget.
   show fewer `dry` continuations per session than the rule-only baseline.
   Until then it is an opt-in pref, disclosed in the outcome log.
 
+**DECISION (2026-10-06, mission 547 task 5): consult stays OPT-IN, default
+OFF.** One week of `autocontinue_outcomes.jsonl` (25 rows, 2026-09-29 to
+2026-10-06, 3 sessions) carried `decision_source=rule` on 25/25 -- the opt-in
+pref was never enabled, so there are zero consult verdicts to grade. Worse for
+the criterion above, the rule-only baseline fired ZERO continuations (every row
+is `halt_waiting` on a `parked` tail: the `idle_after_reply` gate held), so the
+dry-continuation baseline is already 0 and consult has nothing to beat. Flipping
+the default on would add a per-evaluation research-tier call for no measured
+benefit, so the evidence does not convict it. Revisit only when the log shows a
+real continuation volume (`decision=continue` with a populated `next_turn`) AND
+a non-trivial dry rate (`next_turn.tool_uses=0`) the deterministic rule fails to
+prevent. Pinned by `ConsultDeciderTests.testConsultIsOffByDefaultPendingEvidence`.
+
 ## Acceptance (gates that fail without the work)
 
 - `AutoContinueOutcomeLogTests`: an armed GUI loop writes a line with

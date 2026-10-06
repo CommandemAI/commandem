@@ -75,4 +75,18 @@ final class ConsultDeciderTests: XCTestCase {
         XCTAssertTrue(p.contains("ESCALATE"))
         XCTAssertLessThan(p.count, 1600, "the tail is clipped to the classifier window")
     }
+
+    // Mission 547 task 5 decision (2026-10-06): the consult stays OPT-IN. One
+    // week of autocontinue_outcomes.jsonl (25 rows, 3 sessions) was
+    // decision_source=rule on every line -- the consult never ran, and the
+    // rule-only baseline fired zero dry continuations, so there is no measured
+    // benefit to default-on and a per-evaluation research-tier cost against it.
+    // This pins the default OFF so a future flip is a conscious edit here backed
+    // by new evidence, not a silent drift. See docs/design-stuck-aware-auto-continue.md
+    // Slice 4.
+    func testConsultIsOffByDefaultPendingEvidence() {
+        UserDefaults.standard.removeObject(forKey: AutoContinueConsult.prefKey)
+        XCTAssertFalse(AutoContinueConsult.enabled,
+                       "consult must stay opt-in: no outcome data supports default-on (mission 547.5)")
+    }
 }
