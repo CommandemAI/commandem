@@ -13233,4 +13233,30 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-33bb3a52"
     title = "Certify native capacity workflow with discriminating controls, captures, guides and coordinated gates"
+
+[[mission]]
+  id = "m-5e709770"
+  design = "docs/design-honeypot-leakage-guard.md"
+  title = "Deterministic honeypot source-isolation guard"
+  status = "now"
+  note = "Release gate: unchanged randomized numeric-substring check falsely labels parser != 2 as leaked expected sum 2; retain original RED and replace with source-dependence discrimination, not production entropy or security-policy changes."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-b572c2a5"
+    title = "Reproduce original numeric collision with a deterministic compiling control"
+    done = true
+
+  [[mission.task]]
+    id = "t-f969bd11"
+    title = "Certify revised source-isolation guard with actual input and answer leak controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-7c00cefa"
+    title = "Pass final integrated Go suite and platform builds before closing release gate"
+
+  [[mission.comment]]
+    text = "Trigger: the Mission 668 uncached full Go gate failed only the unchanged random expected-answer check: sum 2 collided with parser != 2 (test/e2e passed 48.838s). A deterministic original-test overlay forced 7 + -5 and reproduced that RED with healthy witness controls. Test-only correction holds generator metadata fixed and changes hidden pairs, requiring exact changed Env/Expected but byte-identical TestSource. Actual input-leak and answer-leak production overlays each compiled and failed all five isolation subcases; unchanged source restored GREEN. Complete verifyguard normal 0.009s and race 1.026s passed 16 groups plus 15 subcases; vet passed; root and independent full-file review clear. Test SHA256 c70310bfbd96656f457a74a699f879b2ea82894d3b2b37aad87a5072246ca12d; production generator unchanged 5d9a4887bd7b85fb860665090de3155432bb2315753541ef885ab79e77df3cd3. Evidence retained privately under commandem-669-honeypot.OQhjhm. Task 3 and whole Mission remain open pending integrated full Go/platform gates. No entropy, witness, research, provider, installed tool or owner-state changes."
+    at = "2026-10-06T06:24:48Z"
 # <<< commandem roadmap <<<
