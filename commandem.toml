@@ -13000,6 +13000,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-77797a85"
     title = "Persist and load all binding families with disable/reset, conflict review, corruption recovery and inert cross-platform round trips."
+    done = true
 
   [[mission.task]]
     id = "t-87ee8b4b"
