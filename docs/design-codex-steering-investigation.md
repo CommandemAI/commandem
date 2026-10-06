@@ -207,3 +207,124 @@ go test ./internal/agents -run '^(TestChatViaAgentLoop|TestChatViaAgentReadyUnbl
 The decision and future protocol are complete. Comparative real-session
 receipt/uptake measurements remain pending; Mission 663 stays `now` with that
 task open. No implementation or installed acceptance is claimed.
+
+## Addendum 2026-10-06: live re-verification and implementability sizing
+
+Follow-up investigation under the same read-only posture. No provider request,
+quota query, running-chat restart, daemon attachment, login, or installation
+was performed. Purpose: confirm the 2026-10-05 trace has not gone stale (APIs
+move), and answer concretely whether active-turn steering is implementable
+against the installed CLI and at roughly what size.
+
+### Re-verified against the installed CLI (CONFIRMED, local, read-only)
+
+| Fact | Result | How |
+|---|---|---|
+| Installed version | `codex-cli 0.160.0` (unchanged since the prior trace) | `codex --version` |
+| `turn/steer` present | Yes, in the DEFAULT exported surface (no `--experimental`) | `codex app-server generate-json-schema --out <dir>` |
+| Schema files carrying it | `codex_app_server_protocol.schemas.json` and `codex_app_server_protocol.v2.schemas.json` | grep of the export |
+| `TurnSteerParams` | required `expectedTurnId`, `input`, `threadId`; optional `clientUserMessageId` | schema export |
+| `TurnSteerResponse` | required `turnId` | schema export |
+| Sibling turn methods | `turn/start`, `turn/started`, `turn/steer`, `turn/interrupt`, `turn/completed`, `turn/moderationMetadata` | schema export |
+
+No drift from the 2026-10-05 findings. The one new detail is the optional
+`clientUserMessageId` parameter, which is directly useful for the exactly-once
+correlation the follow-up seam requires. The schema export used a temporary
+directory that was removed; help/schema establish an installed protocol, not
+successful steering on the owner's account/model.
+
+### Implementability verdict (CONFIRMED by source trace)
+
+Active-turn steering IS implementable against the current CLI. The watched,
+gated RPC owner already holds every ingredient inside one scope:
+
+- the open app-server stdin (`enc` / the `rpc(method, params)` helper),
+- the thread id (`sid`), suitable for `turn/steer`'s `threadId`,
+- the active turn id (`turnID`), suitable for the required `expectedTurnId`,
+- an event loop that already issues SYNCHRONOUS `rpc()` calls mid-turn
+  (`setElicitationPaused` is the precedent, called from the same goroutine
+  during approval resolution).
+
+[codexapproval.go:76](../internal/agents/codexapproval.go#L76) (child + stdin),
+[codexapproval.go:131](../internal/agents/codexapproval.go#L131) (the `rpc`
+helper), [codexapproval.go:211](../internal/agents/codexapproval.go#L211)
+(`turnID` captured), [codexapproval.go:261](../internal/agents/codexapproval.go#L261)
+(the existing mid-turn `rpc` precedent),
+[codexapproval.go:319](../internal/agents/codexapproval.go#L319) (the event
+loop a steer channel joins).
+
+So the raw "send a `turn/steer`" primitive is roughly a ten-line addition in
+the event loop. That is NOT the whole feature.
+
+### Why it is a structural rework, not one adapter method
+
+Claude-parity UX (a follow-up delivered INTO the in-flight turn, not queued
+after it) needs five coordinated pieces, because the follow-up text arrives in
+a DIFFERENT goroutine and scope than the RPC owner:
+
+1. **Per-turn steer channel on `ChatOpts`**, mirroring `approvalDecisions`,
+   created and torn down per turn exactly where the approval bridge is
+   ([agentproxy.go:400](../internal/agents/agentproxy.go#L400)).
+2. **Outer-loop routing.** Today generic text is buffered in the `pending`
+   FIFO and dequeued ONLY when `cancelTurn == nil`
+   ([agentproxy.go:372](../internal/agents/agentproxy.go#L372),
+   [agentproxy.go:518](../internal/agents/agentproxy.go#L518)). An explicit
+   steer control line (e.g. `{"type":"steer", ...}`) must be added to the
+   control `switch` ([agentproxy.go:495](../internal/agents/agentproxy.go#L495))
+   and forwarded to the new channel instead of buffered. An explicit control is
+   the safe design the prior seam called for; plain send stays the queued
+   fallback.
+3. **RPC owner consumes it.** The event loop adds the channel to its `select`
+   and calls `rpc("turn/steer", {threadId: sid, expectedTurnId: turnID, input,
+   clientUserMessageId})`, emitting `accepted_mid_turn` on a matching response.
+4. **Exactly-once fallback across the completion race.** A failed steer (no
+   active turn, stale `expectedTurnId`, disconnect, or a turn that completed
+   between forward and RPC) must retain the follow-up ONCE for queued dispatch,
+   never drop it and never deliver it twice. This is real concurrency logic
+   spanning the turn-goroutine to outer-loop boundary, and it is the part most
+   likely to be gotten subtly wrong.
+5. **Transport gating + Swift trigger.** Steering is reachable ONLY on the
+   watched, gated transport (`CodexApprovalEnabled`); the exec / exec-resume
+   path has no live stdin at all (its prompt is argv, no stdin pipe), so it
+   must keep the queued fallback and the UX must advertise steering only for
+   the verified transport.
+
+GOOD NEWS on the render side: the Swift `steering` bubble and the
+`accepted_mid_turn` to "steering" treatment ALREADY EXIST
+([CommandemChat.swift:1496](../menubar/Sources/CommandemMenuBar/CommandemChat.swift#L1496),
+[ChatTranscriptViews.swift:805](../menubar/Sources/CommandemMenuBar/ChatTranscriptViews.swift#L805),
+[ChatTranscriptDoc.swift:568](../menubar/Sources/CommandemMenuBar/ChatTranscriptDoc.swift#L568)).
+Codex simply never emits that event. So no new rendering is required; the gap
+is the Go steer primitive, the routing, an explicit composer trigger, and the
+fallback.
+
+**Tests.** The prior doc's discrimination protocol is the required bar: a
+fake-provider matrix where a matching `turn/steer` response passes an
+acceptance oracle, and stale/mismatched `expectedTurnId`, no-active-turn,
+late-completion, disconnect, and duplicate-response controls each produce the
+specified failure or exactly-once fallback. This mirrors the existing
+`TestCodexApproval*` suite in size and shape.
+
+### Sizing and recommendation
+
+This is a focused but real implementation mission (on the order of a few
+hundred lines across `internal/agents` Go, the composer Swift, and the test
+matrix), not the "small, safe, trivially fixable" change this research session
+was scoped to ship. NO implementation was performed. Recommendation: keep
+`m-1755da93` open and either fold the implementation into it as a new task
+alongside the open measurement task `t-ccb193e2`, or split a dedicated
+implementation mission that carries the five pieces above and the fake-provider
+test matrix.
+
+### Claim grading
+
+- CONFIRMED (local, read-only): version 0.160.0; `turn/steer` in the default
+  schema with the exact param/response shape above; the proxy's current
+  queue-not-steer routing (from source); the Swift steering render path already
+  exists; the RPC owner already holds `sid`/`turnID`/open stdin and issues
+  mid-turn `rpc` calls, so the primitive is feasible.
+- NOT ESTABLISHED (unchanged from the prior doc): that `turn/steer` succeeds on
+  the owner's particular account/model at runtime (no model request was made);
+  the latency or perceptual magnitude of the queue-versus-steer difference; and
+  behavioral uptake within the steered turn. Those remain the open measurement
+  task.
