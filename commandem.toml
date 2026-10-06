@@ -10742,6 +10742,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-927b15b6"
     title = "Expose the existing content-free local Git branch/path prerequisite through a standalone read-only CLI, with strict input and early no-write refusal controls; auth and synchronization remain unsupported."
+    done = true
 
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
@@ -10790,6 +10791,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "NEXT boundedTask10 before genericGit delivery: accepted InspectGitWorkspace currently has no productioncaller; published exact7pathGoCLIpartition and preregistered docs/design-610-git-workspace-readiness.md operator criteria in accepted4fbee958. Strict schema1/file-or-stdin/Changedallowlist/firstdispatch/fixeddiagnostics must prove unchangedcore healthy+blocked, pristinefixtures/corruptstores+providertripwires and actual omitteddispatchRED. OriginalTask3 and whole610stayopen; this enables localinspection only, no auth/sync/write/provider/native/installedtool claim. Peer661shortrecordrelease read before this610-only write; noautosync."
     at = "2026-10-06T07:43:03Z"
+
+  [[mission.comment]]
+    text = "Accepted bounded Task10 t-927b15b6 at source8013414558f758e725b74e27b1ade69421a88952 and handbook21dd189c7884cf62b146c4b12dbb0462b6c4cef1: strict bounded schema1 Git workspace CLI; early Changed refusals, unchanged content-free core report and explicit unknown auth/unsupported sync. Original absent-flag and compiled legacy-write omission RED; exact restoration, eight Cobra/five real-CLI groups, focused race, 133 uncached Go packages/e2e, vet and platform builds GREEN. First full Go exact-message failure retained and corrected without production change. Independent reviews and normal dry-run hooks PASS; installed CLI unchanged. Original Task3 generic synchronization and whole610 remain open. Bounded reference/link/copy/effect checks PASS; whole handbook freshness still needs manual review, pins not restamped."
+    at = "2026-10-06T08:24:15Z"
 
 [[mission]]
   id = "m-1c5df524"
@@ -13337,4 +13342,25 @@ unit_kind = "task"
   [[mission.comment]]
     text = "ACCEPTED source f27b0b83cf1b67eff0d724c19b7b18cdf8ff912e (provisional workbench0d1ec869 rebased over independent native e7ae7862; all4frozen Go/test hashes unchanged). Mission6703/3: exact six-line unattended slot classification, eight provider-free regression families; final promoted originalsource6positivePASS/3expected actualoverlapRED2.626s, unchanged corrected ready9GREEN7.840s; finalrace22top-level/all8newGREEN44.441s; uncachedfullGo133packagesGREEN (agents55.563s, realCLI/e2e48.740s), vet and Darwinarm64/Linuxamd64compileGREEN, independent full-file reviews CLEAR, enforced normal hooksPASS and immediate land zero divergence. Initial receipt parent warning and later uncontested support-lock-parent fixture correction retained and re-proven before acceptance. Local limits/typedbusy/account labels/planning nativeMode+actualchildmark/home proven for synthetic already-resolved metadata only. No credential/provider/Linuxruntime/mixed-version or independentlease guarantee; old running chat-prefixed holders needdrain; Claude separatepath/retrywording unchanged. InstalledCLIae2098 unchanged and native/studies untouched; source acceptance is not deployment."
     at = "2026-10-06T07:36:38Z"
+
+[[mission]]
+  id = "m-336ad850"
+  design = "docs/design-swarm-lease-retirement.md"
+  title = "Swarm per-turn lease retirement"
+  status = "now"
+  note = "Source Release matches only PID and directory, but concurrent web chats share a process. Direct original-source test observed two holders becoming zero when only A releases; distinct-directory/cap controls passed. First held-child marker probe invalid because UnattendedTurn buffers text; instrument amendment precedes repeat. Prove same-provider/default-account actual sibling remains held, then fix only convicted retirement with unchanged schema/caps/pruning. Source/installation, mixed older runtime and tuple-identity limits stay separate."
+  issue = 0
+  estimate = "S"
+
+  [[mission.task]]
+    id = "t-3ae32916"
+    title = "Preregister and reproduce original same-process sibling retirement with direct and actual held-child controls, preserving failed instruments and healthy opposites."
+
+  [[mission.task]]
+    id = "t-f2d9a5c2"
+    title = "Retire only the acquired existing-schema ledger entry while preserving watched sharing, ceilings, pruning, Busy metadata and once-only release."
+
+  [[mission.task]]
+    id = "t-64a57311"
+    title = "Pass identical corrected, race, full Go/e2e, vet and platform controls; record accepted source and compatibility limits without claiming installation."
 # <<< commandem roadmap <<<
