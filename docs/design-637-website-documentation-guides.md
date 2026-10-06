@@ -306,3 +306,55 @@ Mission or authorize a new steering implementation in the research-only one.
 Effect claim: four inspectable work records and this editable dispatch plan
 exist. Feature completion, full fallback acceptance, mobile device behavior
 and comparative upstream steering performance remain unverified.
+
+## Task 5 scripted acceptance, 2026-10-06
+
+Trigger: Task 5 (`t-60fe6d2c`) remained open; prior slices verified pages,
+links, pixels, search states and freshness but explicitly did NOT run human
+task-finding or keyboard/screen-reader acceptance, and warned that DOM
+focusability and agent inspection must not be renamed as that study.
+
+Evidence and mechanism: the handbook's findability rests on the on-page search
+in `gallery/docs.html`, which derives its index from the seven `section.guide`
+elements. Keyboard and assistive-technology use rest on the skip link, the
+`#main` landmark, the named `<nav>` landmarks, the heading outline, image alt
+text and link text across `docs.html` and the `guide-*` / `troubleshooting`
+pages. None of that was exercised by a browser in CI; it was asserted.
+
+Change: `scripts/check_docs_findability.cjs` (wired as `make docs-a11y`) drives
+real headless Chrome over the built `dist/` and, in one pass:
+- types eleven realistic newcomer queries (first project, documents workspace,
+  profiles, accounts, saved views, plan missions, notifications, collaboration,
+  comment, transition, handoff) and asserts each surfaces the correct guide
+  section AND excludes a named wrong section, with the live-region found-count;
+- activates a result link and asserts it reaches the matching section in view;
+- asserts the empty / no-result / over-length / reset search states;
+- asserts keyboard order (skip link first, no positive tabindex, search + a
+  topic card + a guide link all reachable), that the skip link becomes visible
+  and moves focus into `#main`, and that a real Tab-key walk traverses controls
+  each with a >=2px focus ring;
+- audits screen-reader SEMANTICS on eight pages (one h1, unbroken heading
+  outline, named/distinct landmarks, skip target == main id, img alt present,
+  descriptive link text), after a self-test that plants defects and asserts the
+  auditor flags them -- the gate is known to go red.
+
+Effect (verified 2026-10-06, three stable runs): all phases PASS -- self-test
+caught every planted defect; 11/11 task-finding cases; all four search states;
+44 focusable controls, skip link first, zero positive tabindex, skip moves
+focus to `#main` with a 3px ring, 8/8 Tab stops ringed; 8/8 pages semantically
+clean. Evidence JSON + a focused-search screenshot are written to the /tmp
+evidence dir.
+
+Observed minor finding, recorded not force-fixed: the newcomer synonym "switch
+engines" / "switch providers" does not surface the Connect/transition guide
+(its text says "changing engines"); it is reachable via "transition",
+"handoff", "change engines" and "bridge". A content fix would change the
+sha256-pinned `gallery/docs.html` and require a freshness restamp, which is out
+of this task's scope; logged here for a future content pass.
+
+Confidence: proven is the scripted browser BEHAVIOR above. NOT proven and still
+open: a live screen-reader (VoiceOver/NVDA) announcement pass and human
+task-finding usability -- this gate does not certify those, and does not change
+any installation or publication claim. The handbook's full freshness gate
+retains its 22 inherited failures (20 contracts + two pages); this task touched
+none of them and added none.

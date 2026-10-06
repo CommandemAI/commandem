@@ -47,7 +47,15 @@ Inspect finite proxy failure codes and verify all three real registry routes.
 
    ```sh
    COMMANDEM_SITE_DOCS_BROWSER=1 go test -count=1 -v ./test/e2e -run '^TestSite(Docs|Launch|Reference)'
+   make docs-a11y   # scripted task-finding + keyboard + screen-reader-semantics
    ```
+
+   `make docs-a11y` drives real headless Chrome over the built handbook and
+   fails if a reader cannot find a guide for a common task through the search,
+   if a control is not keyboard reachable with a visible focus ring, or if a
+   page's heading outline, landmarks, image alt text or link text regress. It
+   self-tests against planted defects first, so the gate is known to go red. It
+   is scripted behavior, NOT a live screen-reader announcement or human study.
 
    Inspect desktop and narrow screenshots, including result and error states.
    Search indexes seven page sections with at most 80 query characters and
@@ -61,8 +69,10 @@ Inspect finite proxy failure codes and verify all three real registry routes.
 5. Open `gallery/docs.html`, `gallery/reference.html` and their `dist/`
    counterparts directly for offline preview.
    Keep `.html` navigation; do not require hosting-specific suffix guessing.
-   Check actual keyboard navigation, screen-reader output and human task finding
-   separately. Scripted DOM focusability does not certify those outcomes.
+   Scripted task-finding, keyboard reachability and screen-reader SEMANTICS are
+   gated by `make docs-a11y` (step 4). A live screen-reader (VoiceOver/NVDA)
+   announcement pass and human task-finding usability remain a separate,
+   still-open acceptance; the scripted gate does not certify those outcomes.
    Optional cached-Lighthouse audit (no dependency installation):
 
    ```sh
