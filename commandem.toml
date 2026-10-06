@@ -10739,6 +10739,10 @@ unit_kind = "task"
     title = "Preserve stable managed Markdown and Obsidian identities across intact filename exchanges and indexed-path reuse, retaining identity-loss refusals"
     done = true
 
+  [[mission.task]]
+    id = "t-927b15b6"
+    title = "Expose the existing content-free local Git branch/path prerequisite through a standalone read-only CLI, with strict input and early no-write refusal controls; auth and synchronization remain unsupported."
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
@@ -10782,6 +10786,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded managed-filename relocation slice accepted at 06b1b2ef2f23bdb4a43114cd76448d80a9e854a1. Trigger/evidence: directory and Obsidian runtime controls reproduced intact filename exchanges failing because reconciliation rejected displaced identities before scanning both folders. Change: retain known original identities and resolve relocation after all files are observed; unknown replacements, missing/damaged/cross-binding and duplicate identities still refuse. Effect: original source RED in both modes; corrected normal regression 8.373s and focused race x3 27.596s GREEN, full uncached Go including e2e 52.840s and collabsync 28.827s, vet, native/Linux builds and normal commit hooks passed. Indexed-filename reuse is also proven when reviewed push is the first observation; bodies, parent/attachment identities, durable cursor/replay state and refusal bytes are preserved. A test initially overclaimed checkpoint UpdatedAt stability on successful Obsidian pull; corrected to promised cursor/logical-state preservation and retained the negative result. Independent review and exact frozen-file hashes survived clean landing. Original Tasks2/7 and the whole Mission remain open: no live Obsidian/Sync, concurrent editing or attachment-copy certification. Installer suppressed; installed CLI unchanged; no provider or study changes."
     at = "2026-10-06T01:53:44Z"
+
+  [[mission.comment]]
+    text = "NEXT boundedTask10 before genericGit delivery: accepted InspectGitWorkspace currently has no productioncaller; published exact7pathGoCLIpartition and preregistered docs/design-610-git-workspace-readiness.md operator criteria in accepted4fbee958. Strict schema1/file-or-stdin/Changedallowlist/firstdispatch/fixeddiagnostics must prove unchangedcore healthy+blocked, pristinefixtures/corruptstores+providertripwires and actual omitteddispatchRED. OriginalTask3 and whole610stayopen; this enables localinspection only, no auth/sync/write/provider/native/installedtool claim. Peer661shortrecordrelease read before this610-only write; noautosync."
+    at = "2026-10-06T07:43:03Z"
 
 [[mission]]
   id = "m-1c5df524"
