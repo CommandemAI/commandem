@@ -121,5 +121,8 @@ package took 55.563 seconds and real CLI/e2e coverage took 48.740 seconds.
 is compilation evidence, not a Linux runtime test. Independent full-file
 source/test reviews found no blocker.
 
-Normal commit/land acceptance is recorded on Mission 670 after it succeeds.
-No installer runs in this unit; the installed CLI remains unchanged.
+Normal hooks passed and the source landed as `f27b0b83` after rebasing over an
+independent native-only gesture commit. All four frozen Go/test file hashes
+were unchanged. Mission 670 records the exact accepted SHA and closes only
+this bounded classification repair. No installer ran; the installed CLI
+remains unchanged.

@@ -126,11 +126,16 @@ disabled. Do not set a global per-project cap as a shortcut: it would also
 affect watched multi-pane chats. Provider-native subagents and this coding
 session's four collaboration slots are separate systems.
 
-Existing non-Claude unattended task classification appears adjacent to the
-watched-chat admission exception in source. That is an unconfirmed runtime
-hazard, not grounds for a guessed lock/agentproxy change in this unit. It needs
-an independent provider-free reproducer before any fix or universal isolation
-claim. Account failover stays explicit and receipts keep existing identities.
+Mission 668 originally recorded non-Claude unattended task classification next
+to the watched-chat admission exception as an unconfirmed runtime hazard. It
+required an independent provider-free reproducer, not a guessed lock change or
+universal isolation claim. Mission 670 subsequently reproduced the default
+overlap through actual fake-adapter headless turns and changed only the shared
+turn-slot classification. [The admission record](design-swarm-admission.md)
+retains the negative controls, corrections and bounded account/planning proof.
+It does not certify live providers, Claude's separate legacy turn path, older
+running holders, mixed-version deployment or installed tools. Account failover
+stays explicit and receipts keep existing identities.
 
 Native units require the peer's fresh native-slot release and exact file
 partition before edits/gates. Apart from the explicitly handed-off early pane

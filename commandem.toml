@@ -13286,7 +13286,7 @@ unit_kind = "task"
   id = "m-1d09fcdf"
   design = "docs/design-swarm-admission.md"
   title = "Watched versus unattended Swarm admission boundaries"
-  status = "now"
+  status = "done"
   note = "Trigger: high-throughput routing must preserve independent admission limits. Source suggests shared unattended turn slots are mislabeled chat: and may cross the watched-only same-directory exception; outcome unconfirmed. Deliver actual provider-free held-child controls first, then fix only a convicted classification seam. Preserve watched coexistence/account/global/perproject/cleanup semantics; no lock rewrite, native, provider, study or installed-tool change."
   issue = 0
 
@@ -13303,6 +13303,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-5ba468cc"
     title = "Certify regression controls, full Go/platform gates and qualified source acceptance"
+    done = true
 
   [[mission.comment]]
     text = "CONVICTED, provider-free actual held-child boundary: warning-free original-source six positive controls PASS (2.115s), then nine-case run (2.241s) exactly three default same-dir probes RED with second child starts/two held ledger entries/correct markers/clean collective drain. Initial fixture privacy-receipt-directory warning retained, corrected only directory creation and repeated before production change. Six-line opts.Unattended slot-prefix correction passes unchanged nine-case controls (7.840s). Actual named-account/planning regression certification/full Go/platform source acceptance still pending; no real provider, installed CLI, native or study claim. See docs/design-swarm-admission.md; ordinary same-PID collective release and old-version live chat-prefixed holder limits retained."
@@ -13311,4 +13312,8 @@ unit_kind = "task"
   [[mission.comment]]
     text = "IMPLEMENTED, source acceptance pending: exact six-line classification prefix only; frozen provider-free regressions add account label/cap/local-busy vs quota and actual Plan/WithAccount marker/provider-home/mode delivery. Reviewed final support-parent fixture refinement; promoted final nine-case test against exact original365c6faf reproduces6PASS/3expected actualoverlapRED2.626s with no warning/invalid result. Final race22 top-level (all8newSwarm families plus existing lock/turn controls) PASS44.441s; independent full-file reviews CLEAR. Full uncached Go/e2e/vet/platform gates and normal commit/land still pending; Task3 stays open, no installed-runtime/real-provider/mixed-version migration claim."
     at = "2026-10-06T07:30:12Z"
+
+  [[mission.comment]]
+    text = "ACCEPTED source f27b0b83cf1b67eff0d724c19b7b18cdf8ff912e (provisional workbench0d1ec869 rebased over independent native e7ae7862; all4frozen Go/test hashes unchanged). Mission6703/3: exact six-line unattended slot classification, eight provider-free regression families; final promoted originalsource6positivePASS/3expected actualoverlapRED2.626s, unchanged corrected ready9GREEN7.840s; finalrace22top-level/all8newGREEN44.441s; uncachedfullGo133packagesGREEN (agents55.563s, realCLI/e2e48.740s), vet and Darwinarm64/Linuxamd64compileGREEN, independent full-file reviews CLEAR, enforced normal hooksPASS and immediate land zero divergence. Initial receipt parent warning and later uncontested support-lock-parent fixture correction retained and re-proven before acceptance. Local limits/typedbusy/account labels/planning nativeMode+actualchildmark/home proven for synthetic already-resolved metadata only. No credential/provider/Linuxruntime/mixed-version or independentlease guarantee; old running chat-prefixed holders needdrain; Claude separatepath/retrywording unchanged. InstalledCLIae2098 unchanged and native/studies untouched; source acceptance is not deployment."
+    at = "2026-10-06T07:36:38Z"
 # <<< commandem roadmap <<<

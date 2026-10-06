@@ -47,7 +47,17 @@ does not change the runner's default request of 3.
 | `max_fanout` / `COMMANDEM_MAX_FANOUT` | Each bounded Commandem worker pool, up to 16 | Select a model, start work or raise effort |
 | `--fanout` / `runner --workers` | Requested concurrency for that invocation | Bypass its effective ceiling |
 | `COMMANDEM_MAX_AGENTS` | Separate global agent-slot admission | Guarantee slots, quota or machine capacity |
+| `COMMANDEM_MAX_AGENTS_PER_PROJECT` | Same-working-directory admission; explicit 0 means unlimited | Raise the worker-pool ceiling or bypass global admission |
 | Provider-native subagent settings | A provider's own child agents | Change Commandem's pool or this coding session's collaboration slots |
+
+In the shared resume-per-turn path, headless planning and execution use ordinary
+same-working-directory admission, defaulting to one held slot. Watched-only
+interactive turns may coexist. Fixture controls with synthetic named accounts
+show that changing account names does not waive the headless limit. An explicit
+per-project cap applies to watched and headless turns alike; the global cap
+remains separate. See [the admission evidence and limits](design-swarm-admission.md)
+for the bounded proof and older-holder, separate Claude-path and installation
+qualifications; this is not live-provider or mixed-version certification.
 
 An explicit nonblank `COMMANDEM_MAX_FANOUT` environment value takes priority
 over the saved preference. Existing environment parsing remains unchanged:
