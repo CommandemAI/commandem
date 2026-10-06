@@ -188,8 +188,9 @@ Acceptance criteria, recorded before implementation:
    contains `saved_local_markdown_comment_plan`, a null ordinary surface and
    `apply_available: false`. Privacy refusal stays a visible blocked review.
 2. The operation validates every explicitly changed flag, including empty or
-   false values, before reading input or persistent state. Only its own flag,
-   `--json` and `--dry-run` are permitted. Wrong target, extra arguments,
+   false values, before reading request input or operations state. Only its own
+   flag, `--json` and `--dry-run` are permitted among registered sync flags.
+   Wrong target, extra arguments,
    approval, setup, removal, planning and content flags refuse with exit 2.
    Input/schema/state failures return exit 1 with fixed content-free causes.
 3. Reuse the existing 2-MiB, depth-64, exact-tag decoder. Unknown or duplicate
@@ -200,7 +201,7 @@ Acceptance criteria, recorded before implementation:
    state. JSON is an explicitly requested content-bearing artifact, not a
    routine-log format. Errors never echo imported content, IDs or paths.
 5. Real CLI fixtures preserve native/store/destination bytes, modes, times and
-   inventory. Incognito and incompatible flags do not open persistent state;
+   inventory. Incognito and incompatible flags do not open operations state;
    invalid, old and future stores are not quarantined, migrated or replaced.
    Provider-command tripwires remain untouched. A private production control
    omitting the first standalone dispatch must turn a refusal test RED, then
@@ -211,3 +212,62 @@ Acceptance criteria, recorded before implementation:
    workflow. Preserve, rather than restamp, inherited handbook freshness
    failures. No native UI, locked delivery, authenticated source revision or
    broad Mission completion is claimed by this second unit.
+
+The boundary is the new operation, not all executable startup. Source review of
+`main.go` and `execute` confirms existing abandoned-Incognito recovery runs
+before dispatch, and shared startup reads dotenv/preferences and initializes
+logging. Those paths are unchanged. Fixture no-write results do not promise
+that arbitrary abandoned sessions or unrelated startup state stay untouched.
+Shared `execute` also strips global `--all-workspaces` before Cobra; the new
+allowlist governs registered sync flags, not those earlier global controls.
+These source-review clarifications narrow the original broad
+"persistent state"/"all flags" wording rather than adding a bootstrap guarantee.
+
+## Standalone CLI acceptance
+
+Four narrow production paths expose the read-only operation; the core API and
+strict decoder are unchanged. Independent full-file and dependency reviews
+found no production blocker. Corrected Cobra controls passed eight groups and
+74 subcases normally in 0.889 seconds and under the race detector in 4.580
+seconds. The actual private binary passed five groups and 25 subcases in 6.694
+seconds. File/stdin artifacts agree, every encoded plan/binding field matches
+the package result, blocked reviews remain visible, imported-error/plain-output
+canaries stay absent, and fixture trees/provider tripwires stay unchanged.
+
+The first normal run failed in 0.856 seconds: one parity assertion compared
+in-memory RawMessage formatting despite JSON transport compaction; five flag
+subcases required the new diagnostic although existing planning preflight
+already safely refused them with exit 2. Only tests changed. Complete checked
+JSON-encoded field comparisons and exact named upstream causes replaced those
+overconstraints. Review also strengthened the depth control to require its
+specific structural-first nesting-limit cause, rather than accepting an
+unrelated unknown-field refusal. Original failures and hashes remain retained.
+
+A private production overlay omitted only the first three-line standalone
+dispatch block. The same mixed-operation control reached its deliberately
+valid, temporary-only legacy Apply: exit 0, fixture changed, done/created true.
+Its real refusal assertion failed. The healthy new preview also fell through
+to the ordinary contract. Unchanged production restored both controls to GREEN
+in 0.087 seconds. This calibrates the actual Cobra handler, not an unpropagated
+real-binary mutation. No repository source, user state or provider was changed.
+
+Complete uncached Go passed, including cmd tests in 28.581 seconds and e2e in
+53.815 seconds. The generated CLI reference restores two already accepted
+removal flags as well as adding the new preview flag. The complete handbook
+freshness checker fails on the same 18 reviewed paths in both clean main and
+this workbench; the source-pin artifact is deliberately not restamped. This
+unit does not certify whole-handbook freshness.
+
+Vet and Darwin-arm64/Linux-amd64 all-package and private CLI builds passed.
+Both artifacts report accepted base `aa497f50` with `vcs.modified=true`; they
+are not installed clean-source executables. Build evidence is retained in
+`/private/tmp/commandem-615-saved-comment-cli-build.OqhPQa`.
+
+Private evidence is retained in
+`/private/tmp/commandem-615-saved-comment-cli-focused.2uwnbKsH`,
+`/private/tmp/commandem-saved-comment-routing-calibration.1QLEiI` and
+`/private/tmp/commandem-615-saved-comment-cli-gate.83tBu9Ju`.
+The two final tests are SHA256 `a16ce35bdd864be0e30f42901b5f2b596796809e2b99120575448dc0c3427cbf`
+and `fb1656b85bccb323c9366f038a5282654b64a87b2b7830aca38cd852e707a8fe`.
+No Apply, native UI, authenticated source lookup or installed-build acceptance
+is implied by this CLI boundary.

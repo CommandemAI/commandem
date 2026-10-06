@@ -1908,6 +1908,10 @@ func cmdUI(cmd *cobra.Command, _ []string) int {
 // read back into commandem state. Only target today: notion. Flags
 // follow the target (stdlib flag quirk): commandem sync notion --dry-run
 func cmdSync(cmd *cobra.Command, args []string) int {
+	if cmd.Flags().Changed("preview-saved-local-markdown-comment") && (len(args) == 0 || args[0] != "collaboration") {
+		fmt.Fprintln(os.Stderr, "commandem: --preview-saved-local-markdown-comment is only used with sync collaboration")
+		return 2
+	}
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	for _, name := range []string{"prepare-github-campaign", "preview-mission", "preview-campaign", "preview-task"} {
 		if cmd.Flags().Changed(name) && (len(args) == 0 || args[0] != "planning") {

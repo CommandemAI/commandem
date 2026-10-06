@@ -218,6 +218,91 @@ characters retain their normal meaning.
 Input/refusal errors return nonzero with a fixed stderr diagnostic and empty
 JSON stdout. Do not continue extraction or apply after a failed preview.
 
+## Preview a Comment against an existing saved destination
+
+`--preview-saved-local-markdown-comment` inspects one saved push-only Markdown
+binding without recreating it or widening it to two-way sync. Check
+`commandem sync --help` first: accepted source is not proof that your installed
+binary includes this flag.
+
+Capture the exact saved binding ID and its `contract_digest` from the selected
+entry in `collaboration_sync.bindings`, not from a setup approval digest. The
+ordinary catalog command is `commandem sync collaboration --json`; unlike this
+new strict preview, ordinary catalog and native thread reads can perform their
+existing recovery behavior. Preserve any recovery notice before proceeding.
+
+Prepare `saved-comment-request.json` using the current top-level local Comment's
+actual ID, revision, target, body, visibility and provenance. This abbreviated
+example needs your captured values in place of the uppercase placeholders:
+
+```json
+{
+  "schema_version": 1,
+  "binding_id": "EXACT_SAVED_BINDING_ID",
+  "contract_digest": "STORED_CONTRACT_DIGEST",
+  "source": {
+    "kind": "comment",
+    "id": "CURRENT_COMMENT_ID",
+    "target": {
+      "kind": "project",
+      "project_id": "EXACT_SAVED_PROJECT_ID",
+      "object_id": "EXACT_SAVED_PROJECT_ID"
+    },
+    "revision": "CURRENT_COMMENT_REVISION",
+    "body": "The captured Comment body.",
+    "visibility": "project",
+    "provenance": {"origin": "local"}
+  },
+  "privacy_mode": "standard",
+  "acknowledged": true,
+  "private_sync_enabled": false
+}
+```
+
+Copy any mentions, attachments, reactions or resolved state from the captured
+source too. Campaign and Mission targets use their actual durable target IDs.
+Replies, tombstones and provider-origin Comments are outside this operation.
+Set acknowledgement and private-sync permission deliberately, not by copying
+an earlier configuration approval. `acknowledged` is your explicit policy
+decision; the CLI does not display an interactive consent prompt.
+
+Inspect the content-free summary, or request the content-bearing JSON artifact:
+
+```bash
+commandem sync collaboration \
+  --preview-saved-local-markdown-comment saved-comment-request.json
+commandem sync collaboration \
+  --preview-saved-local-markdown-comment - --json < saved-comment-request.json
+```
+
+Only this flag, `--json` and `--dry-run` can be combined as registered sync
+flags. Explicitly supplied empty or false incompatible flags still refuse.
+Flag/target errors exit 2;
+input, schema and stored-state failures exit 1 without echoing imported data.
+Unchanged CLI-parser errors, such as malformed boolean flag values, are
+handled before this operation and retain their existing diagnostics.
+A valid privacy-blocked review remains an inspectable preview, not a delivery
+success. Incognito refuses this operation before operations state is read.
+
+JSON returns `saved_local_markdown_comment_plan`. Inspect `review.allowed` and
+`review.denials`, but do not treat `allowed: true` as permission to send:
+`apply_available` is always false. The contract digest, complete semantic binding
+snapshot digest and whole-plan digest are different proofs. This command reads
+strict local operations state; it does not migrate, quarantine, lock, write,
+enqueue, open the destination or contact a provider. It also does not look up
+or authenticate the supplied native Comment's existence/current revision.
+These guarantees describe the new operation. Unchanged executable startup can
+read preferences/dotenv, initialize logging and recover abandoned Incognito
+sessions before command dispatch. Global controls handled before flag parsing,
+such as `--all-workspaces`, keep their existing startup behavior.
+
+Keep JSON review artifacts private because they contain Comment content.
+There is no Apply command for this plan. Do not feed it into
+`--apply-local-markdown`, which is a different legacy operation. Retain the
+local Comment while locked delivery and native UI integration remain separate
+work. See the [saved-destination review contract](design-615-saved-destination-comment-write.md)
+for exact acceptance criteria and limits.
+
 ## Inspect delivery separately
 
 Use the collaboration catalog and Sync Activity to inspect recorded binding,

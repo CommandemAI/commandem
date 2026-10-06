@@ -11067,6 +11067,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-0fadb59a"
     title = "Expose exact saved-destination Comment inspection through a strict standalone no-write CLI preview with file/stdin and content-free refusal controls"
+    done = true
 
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
@@ -11215,6 +11216,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task30 starts after accepted foundation b5b33592: the read-only exact saved-Comment plan has no CLI path. Add one standalone preview flag with strict bounded decoder reuse, first Changed-flag validation and exact Inspect call; do not route into legacy binding reconstruction or Apply. Linked design records acceptance before implementation: real file/stdin setup+Comment fixtures, no-write/private-state/provider tripwires, content-free plain/errors, explicit content-bearing JSON, actual dispatcher-omission RED/restoration GREEN, focused/race/full Go and platform gates. Four production paths and two new tests are partitioned between agents; root owns docs/roadmap, separate peer owns native tab-transfer. Plan only; Task30 pending, Apply/delivery/UI and whole615 remain open."
     at = "2026-10-06T05:05:20Z"
+
+  [[mission.comment]]
+    text = "Task30 accepted: standalone saved-Comment preview now exposes the exact saved binding without routing into legacy reconstruction or Apply. Four CLI seams use the unchanged strict decoder and read-only Inspect API; first Changed validation, fixed content-free operation errors/quoted plain metadata and explicit JSON plan with apply_available=false. Cobra8groups74subcases normal0.889/race4.580 and realCLI5groups25subcases6.694 passed; initial RawMessage/upstream-diagnostic test overconstraints retained and corrected without production changes, depth cause strengthened. Private realCobra dispatch omission reached only controlled temporary legacyApply exit0/fixture_changed=true and made refusal RED; unchanged2controls restoredGREEN0.087. Full uncachedGo cmd28.581/e2e53.815, vet and Darwin/Linux all-package/privateCLI builds passed; complete independent reviews clear and six frozen hashes retained in linked design. Generator restores prior two removal rows plus new flag; handbook freshness has same18 inherited failures on main/bench, no restamp or wholehandbook certification. Unchanged bootstrap/global controls explicitly disclosed; no native source authentication, locked delivery, Apply/UI or installed-tool/provider/study change. Whole615 remains open."
+    at = "2026-10-06T05:33:41Z"
 
 [[mission]]
   id = "m-fdfba2a1"
