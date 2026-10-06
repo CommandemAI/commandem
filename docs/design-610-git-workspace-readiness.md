@@ -223,3 +223,21 @@ pins. Its Cobra pin was already stale in clean pre-slice source, independently
 verified against the pinned reviewed commit. No pins were restamped. These
 operator checks do not certify the whole handbook or authorize a website
 deployment. Installed CLI identity remains unchanged.
+
+## Accepted operator source and bounded handbook additions
+
+The eight-file operator unit landed on main at `80134145`, with all mandatory
+commit gates passing and the post-commit installer explicitly dry-run only.
+The final uncached Go run passed 133 test packages, including real-executable
+e2e checks in 61.021 seconds. The corrected inherited Changed-flag controls
+passed separately under the race detector in 1.452 seconds. Source integration
+does not mean the installed CLI was refreshed.
+
+The guide and collaboration reference now add the strict request, file/stdin
+commands, exact outcome interpretation, field limits and reciprocal anchors.
+Independent source review, source-layout link/fragment checks, reference
+coverage/quality checks, shared code-copy wiring checks and request/effect
+assertions passed. The private source-built CLI's help exposes the flag.
+Existing handbook review metadata and pins were deliberately preserved:
+these bounded additions do not establish handbook-wide freshness, a built
+website, deployment, live Git synchronization or authentication.
