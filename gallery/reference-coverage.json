@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "reviewed": "2026-10-05",
-  "source": "4e727f25",
+  "source": "11249a60",
   "surfaces": {
     "control:AutoContinueSettings:Toggle:Reject a gamed verify pass (verify-guard)": {
       "evidence": {
@@ -1900,7 +1900,7 @@
         "kind": "preference",
         "key": "openFilesIn",
         "storage": "FileLinkOpen.prefKey",
-        "initializer": "\"pane\"",
+        "initializer": "\"chat-tab\"",
         "source": "menubar/Sources/CommandemMenuBar/SettingsWindow.swift"
       },
       "target": "reference-preferences.html#item-102"
