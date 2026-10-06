@@ -26,6 +26,7 @@ type collaborationSyncResponse struct {
 	ForgeCommentPlan              *collabsync.ForgeCommentWritePlan           `json:"forge_comment_plan,omitempty"`
 	ForgeCommentWrite             *collabsync.ForgeCommentWriteResult         `json:"forge_comment_write,omitempty"`
 	ObsidianVault                 *collabsync.ObsidianVaultInspection         `json:"obsidian_vault,omitempty"`
+	GitWorkspace                  *collabsync.GitWorkspaceInspection          `json:"git_workspace,omitempty"`
 	NoteResolutionPlan            *collabsync.NoteResolutionPlan              `json:"note_resolution_plan,omitempty"`
 	NoteResolution                *collabsync.NoteConflictResolution          `json:"note_resolution,omitempty"`
 	DeliveryRetryPlan             *collabsync.DeliveryRetryPlan               `json:"delivery_retry_plan,omitempty"`
@@ -34,8 +35,11 @@ type collaborationSyncResponse struct {
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-saved-local-markdown-comment FILE | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-git-workspace FILE | --preview-saved-local-markdown-comment FILE | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
+	}
+	if handled, code := dispatchCollaborationGitWorkspaceInspection(cmd); handled {
+		return code
 	}
 	if handled, code := dispatchSavedLocalMarkdownCommentPreview(cmd); handled {
 		return code
@@ -263,7 +267,7 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		}
 		return 0
 	}
-	if printSavedLocalMarkdownCommentPreviewText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
+	if printGitWorkspaceInspectionText(response) || printSavedLocalMarkdownCommentPreviewText(response) || printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
 		return 0
 	}
 	if response.ObsidianVault != nil {
