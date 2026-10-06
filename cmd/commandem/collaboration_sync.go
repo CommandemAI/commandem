@@ -20,6 +20,8 @@ type collaborationSyncResponse struct {
 	LocalMarkdownWrite     *collabsync.LocalMarkdownWriteResult        `json:"local_markdown_write,omitempty"`
 	LocalMarkdownSetupPlan *collabsync.LocalMarkdownBindingSetupPlan   `json:"local_markdown_setup_plan,omitempty"`
 	LocalMarkdownSetup     *collabsync.LocalMarkdownBindingSetupResult `json:"local_markdown_setup,omitempty"`
+	BindingRemovalPlan     *collabsync.CapabilityBindingRemovalPlan    `json:"binding_removal_plan,omitempty"`
+	BindingRemoval         *collabsync.CapabilityBindingRemovalResult  `json:"binding_removal,omitempty"`
 	ForgeCommentPlan       *collabsync.ForgeCommentWritePlan           `json:"forge_comment_plan,omitempty"`
 	ForgeCommentWrite      *collabsync.ForgeCommentWriteResult         `json:"forge_comment_write,omitempty"`
 	ObsidianVault          *collabsync.ObsidianVaultInspection         `json:"obsidian_vault,omitempty"`
@@ -33,6 +35,9 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
 		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
+	}
+	if handled, code := dispatchCollaborationBindingRemoval(cmd); handled {
+		return code
 	}
 	for _, name := range []string{"preview", "preview-mission", "preview-campaign", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "prepare-github-campaign", "api-key-file"} {
 		if value, _ := cmd.Flags().GetString(name); value != "" {
@@ -254,7 +259,7 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 		}
 		return 0
 	}
-	if printLocalMarkdownSetupText(response) {
+	if printBindingRemovalText(response) || printLocalMarkdownSetupText(response) {
 		return 0
 	}
 	if response.ObsidianVault != nil {
