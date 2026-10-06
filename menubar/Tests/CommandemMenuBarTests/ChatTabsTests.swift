@@ -116,12 +116,15 @@ final class ChatTabsTests: XCTestCase {
         XCTAssertNil(ChatTabStrip.conversationLabel(chat), "whitespace-only is not a label")
     }
 
-    func testConversationLabelTruncatesALongFirstLine() throws {
+    func testConversationTitleKeepsTheFullFirstLineForHover() throws {
         let chat = CommandemChat()
         chat.messages = [.init(role: "user", text: String(repeating: "x", count: 60))]
         let label = try XCTUnwrap(ChatTabStrip.conversationLabel(chat))
-        XCTAssertEqual(label.count, 28)
-        XCTAssertTrue(label.hasSuffix("…"))
+        XCTAssertEqual(label, String(repeating: "x", count: 60))
+        let item = ChatTabStrip.Item(id: 3, title: label, agent: "codex", busy: false)
+        XCTAssertEqual(item.displayTitle.count, 20)
+        XCTAssertTrue(item.displayTitle.hasSuffix("…"))
+        XCTAssertTrue(item.helpText.contains(label))
     }
 
     func testItemsFallBackToThePositionalTitleWithNoLabelClosure() {

@@ -14,6 +14,26 @@ struct ChatTabStrip: View {
         let busy: Bool
         /// The project-relative path for a file tab; nil for a chat tab.
         var filePath: String? = nil
+
+        /// Captions and detail have different budgets. Keep the full title for
+        /// hover/accessibility, but never let one prompt or filename own the strip.
+        var displayTitle: String {
+            let caption = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            guard caption.count > 20 else { return caption }
+            if filePath != nil {
+                return String(caption.prefix(12)) + "…" + String(caption.suffix(7))
+            }
+            return String(caption.prefix(19)) + "…"
+        }
+
+        var helpText: String {
+            filePath ?? (title + " · " + ChatAgentPrefs.label(agent)
+                         + (busy ? " · working" : ""))
+        }
+
+        var accessibilityText: String {
+            filePath.map { title + " · " + $0 } ?? helpText
+        }
     }
 
     let items: [Item]
@@ -22,18 +42,37 @@ struct ChatTabStrip: View {
     let onClose: (Int) -> Void
     let onAdd: () -> Void
 
+    /// Observe list/selection together, and consume the delivered value rather
+    /// than a selection captured by the previous render's onChange closure.
+    struct ScrollTarget: Equatable {
+        let ids: [Int]
+        let selected: Int
+    }
+
     var body: some View {
         let _ = RenderWatch.tick("ChatTabStrip")
         HStack(spacing: 6) {
-            ForEach(items) { item in
-                ChatTabPill(item: item, selected: item.id == selected,
-                            onSelect: onSelect, onClose: item.id == 0 ? nil : onClose)
+            ScrollViewReader { scroll in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(items) { item in
+                            ChatTabPill(item: item, selected: item.id == selected,
+                                        onSelect: onSelect, onClose: item.id == 0 ? nil : onClose)
+                                .id(item.id)
+                        }
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onAppear { scroll.scrollTo(selected) }
+                .onChange(of: ScrollTarget(ids: items.map(\.id), selected: selected)) { target in
+                    scroll.scrollTo(target.selected)
+                }
             }
             Button(action: onAdd) { Image(systemName: "plus") }
                 .buttonStyle(.borderless)
+                .fixedSize()
                 .help("New chat tab")
                 .accessibilityLabel("New chat tab")
-            Spacer(minLength: 0)
         }
         .padding(.horizontal).padding(.top, Space.sm).padding(.bottom, Space.xs)
     }
@@ -59,7 +98,7 @@ struct ChatTabStrip: View {
         }
     }
 
-    /// A short, content-derived label: the first line of the earliest user
+    /// A content-derived title: the first line of the earliest user
     /// message, the way a document's title is its first line. nil for a
     /// conversation that has not sent anything yet, so the caller's
     /// positional fallback applies.
@@ -67,9 +106,9 @@ struct ChatTabStrip: View {
         guard let first = chat.messages.first(where: { $0.role == "user" }) else { return nil }
         let oneLine = first.text.split(whereSeparator: \.isNewline).first.map(String.init)
             ?? first.text
-        let trimmed = oneLine.trimmingCharacters(in: .whitespaces)
+        let trimmed = oneLine.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        return trimmed.count > 28 ? String(trimmed.prefix(27)) + "…" : trimmed
+        return trimmed
     }
 }
 
@@ -90,7 +129,10 @@ private struct ChatTabPill: View, Equatable {
                 .font(.caption2)
                 .foregroundStyle(item.busy ? Color.accentColor : .secondary)
                 .accessibilityHidden(true)
-            Text(item.title).font(.caption)
+            Text(item.displayTitle).font(.caption)
+                .lineLimit(1)
+                .truncationMode(item.filePath == nil ? .tail : .middle)
+                .frame(maxWidth: 120, alignment: .leading)
             if let onClose {
                 Button { onClose(item.id) } label: {
                     Image(systemName: "xmark").font(.caption2)
@@ -105,9 +147,9 @@ private struct ChatTabPill: View, Equatable {
                     in: Capsule())
         .contentShape(Capsule())
         .onTapGesture { onSelect(item.id) }
-        .help(item.filePath ?? ("\(item.title) · \(ChatAgentPrefs.label(item.agent))"
-                                + (item.busy ? " · working" : "")))
+        .help(item.helpText)
         .accessibilityElement(children: .contain)
+        .accessibilityLabel(item.accessibilityText)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
     }
 }
