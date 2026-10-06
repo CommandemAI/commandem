@@ -61,4 +61,41 @@ final class MissionDetailTests: XCTestCase {
         XCTAssertTrue(doc.contains("a") && doc.contains("s"))
         XCTAssertTrue(doc.contains("TASKS  (0/2)"), doc)
     }
+
+    /// Owner, 2026-10-06: "why can't I toggle a task after opening a
+    /// Mission" -- the detail doc's task rows previously carried NO .link
+    /// attribute at all, so MissionDetailSheet's onLink had nothing to
+    /// receive a click from. Pins the same commandem://task/<mission>/<task>
+    /// scheme the glance/editor docs already use (RoadmapView.glanceLink),
+    /// so a future change to that scheme breaks this test too, not just the
+    /// glance's.
+    func testTaskRowsCarryAClickableLink() {
+        let p = mission("t", tasks: [RoadmapTask(title: "first", done: false, state: nil),
+                                   RoadmapTask(title: "second", done: true, state: nil)])
+        let doc = RoadmapView.missionDetailDoc(p, index: 4, campaigns: [])
+        var links: [URL] = []
+        doc.enumerateAttribute(.link, in: NSRange(location: 0, length: doc.length)) { value, _, _ in
+            if let url = value as? URL { links.append(url) }
+        }
+        XCTAssertEqual(links.sorted { $0.absoluteString < $1.absoluteString },
+                       [RoadmapView.glanceLink("task", 4, 0), RoadmapView.glanceLink("task", 4, 1)]
+                           .sorted { $0.absoluteString < $1.absoluteString })
+    }
+
+    /// MissionDetailSheet's optimistic local cycle must match the CLI's own
+    /// order exactly (cmd/commandem/roadmap.go: "--cycle-task M advances task
+    /// M through pending -> done -> ask -> skip" then wraps) -- this is what
+    /// the sheet shows BEFORE the CLI round trip completes, so a mismatch
+    /// would flash the wrong state for one frame every click, every time.
+    func testTaskCycleOrderMatchesTheCLI() {
+        let pending = RoadmapTask(title: "t", done: false, state: nil)
+        let done = MissionDetailSheet.nextTaskState(pending)
+        XCTAssertEqual(done.effectiveState, "done")
+        let ask = MissionDetailSheet.nextTaskState(done)
+        XCTAssertEqual(ask.effectiveState, "ask")
+        let skip = MissionDetailSheet.nextTaskState(ask)
+        XCTAssertEqual(skip.effectiveState, "skip")
+        let wrapped = MissionDetailSheet.nextTaskState(skip)
+        XCTAssertEqual(wrapped.effectiveState, "pending", "skip must wrap back to pending")
+    }
 }

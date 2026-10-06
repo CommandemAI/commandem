@@ -25,15 +25,65 @@ struct MissionDetailSheet: View {
     // carries bodies (mission 488 audit: ~500 missions x 48 KB per tab open).
     // Assigned only on change; rendered inside the document below.
     @State private var design: RoadmapDesignPayload.Info? = nil
+    // Optimistic per-task state after a click-to-cycle (owner, 2026-10-06:
+    // task rows had no click handling at all). Keyed by task index; applied
+    // over `mission.tasks` in missionWithDesign so the sheet reflects the
+    // click immediately rather than waiting on a full roadmap re-fetch. The
+    // CLI call is the actual source of truth -- this mirrors exactly what
+    // `--cycle-task` just set (pending -> done -> ask -> skip -> pending,
+    // cmd/commandem/roadmap.go), not a guess independent of it.
+    @State private var taskOverrides: [Int: RoadmapTask] = [:]
+    // The CALLER's missions array is stale until its own next refresh; this
+    // tells it a mutation happened so it can invalidate/reload when the
+    // sheet closes, without the sheet needing the caller's full state.
+    var onTasksChanged: () -> Void = {}
 
     private var missionWithDesign: RoadmapMission {
-        guard let d = design else { return mission }
         var p = mission
-        p.design_body = d.design_body
-        p.design_truncated = d.design_truncated
-        if let st = d.design_status { p.design_status = st }
-        if let path = d.design_resolved, !path.isEmpty { p.design_resolved = path }
+        if let d = design {
+            p.design_body = d.design_body
+            p.design_truncated = d.design_truncated
+            if let st = d.design_status { p.design_status = st }
+            if let path = d.design_resolved, !path.isEmpty { p.design_resolved = path }
+        }
+        if !taskOverrides.isEmpty, var tasks = p.tasks {
+            for (ti, override) in taskOverrides where tasks.indices.contains(ti) {
+                tasks[ti] = override
+            }
+            p.tasks = tasks
+        }
         return p
+    }
+
+    static func nextTaskState(_ current: RoadmapTask) -> RoadmapTask {
+        var t = current
+        switch current.effectiveState {
+        case "pending": t.done = true; t.state = nil
+        case "done": t.done = false; t.state = "ask"
+        case "ask": t.done = false; t.state = "skip"
+        default: t.done = false; t.state = nil
+        }
+        return t
+    }
+
+    private func cycleTask(_ ti: Int) {
+        guard let tasks = mission.tasks, tasks.indices.contains(ti) else { return }
+        let current = taskOverrides[ti] ?? tasks[ti]
+        taskOverrides[ti] = Self.nextTaskState(current)
+        Task {
+            _ = await CommandemExec.capture(
+                commandemPath: commandemPath,
+                ["roadmap", project, "--set", "\(index + 1)", "--cycle-task", "\(ti + 1)"])
+            onTasksChanged()
+        }
+    }
+
+    private func handleLink(_ url: URL) -> Bool {
+        guard url.scheme == "commandem", url.host == "task" else { return false }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count == 2, Int(parts[0]) == index, let ti = Int(parts[1]) else { return true }
+        cycleTask(ti)
+        return true
     }
 
     var body: some View {
@@ -60,13 +110,14 @@ struct MissionDetailSheet: View {
 
             DecoratedDocView(
                 text: RoadmapView.missionDetailDoc(missionWithDesign, index: index, campaigns: campaigns),
-                onLink: { _ in false })
+                onLink: handleLink)
         }
         .frame(width: 620, height: 560)
         .task(id: index) {
             // Reset first: a sheet re-pointed at a mission WITHOUT a design must
             // not keep the previous mission's body (the guard below returns early).
             if design != nil { design = nil }
+            if !taskOverrides.isEmpty { taskOverrides = [:] }
             guard !project.isEmpty, let path = mission.design_resolved, !path.isEmpty else { return }
             let r = await CommandemExec.capture(commandemPath: commandemPath,
                                                 ["roadmap", project, "--design", "\(index + 1)", "--json"])

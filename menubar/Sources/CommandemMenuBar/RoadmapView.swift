@@ -529,15 +529,18 @@ extension RoadmapView {
         let body = NSFont.systemFont(ofSize: 12)
 
         func line(_ s: String, _ f: NSFont, _ c: NSColor,
-                  before: CGFloat = 0, after: CGFloat = 0, indent: CGFloat = 0) -> NSAttributedString {
+                  before: CGFloat = 0, after: CGFloat = 0, indent: CGFloat = 0,
+                  link: URL? = nil) -> NSAttributedString {
             let ps = NSMutableParagraphStyle()
             ps.paragraphSpacingBefore = before
             ps.paragraphSpacing = after
             ps.headIndent = indent
             ps.firstLineHeadIndent = indent
-            return NSAttributedString(string: s, attributes: [
+            var attrs: [NSAttributedString.Key: Any] = [
                 .font: f, .foregroundColor: c, .paragraphStyle: ps,
-            ])
+            ]
+            if let link { attrs[.link] = link }
+            return NSAttributedString(string: s, attributes: attrs)
         }
 
         let st = p.status ?? "later"
@@ -577,13 +580,19 @@ extension RoadmapView {
                             .systemFont(ofSize: 9, weight: .semibold),
                             .tertiaryLabelColor, before: 12, after: 4))
             out.append(NSAttributedString(string: "\n"))
-            for t in tasks {
+            for (ti, t) in tasks.enumerated() {
                 let stt = t.effectiveState
                 let glyph = docTaskGlyph(stt)
                 let color: NSColor = stt == "done" ? .systemGreen
                     : stt == "ask" ? .systemOrange
                     : stt == "skip" ? .tertiaryLabelColor : .secondaryLabelColor
-                out.append(line("\(glyph)  " + t.title, body, color, indent: 8))
+                // Clickable (owner, 2026-10-06: "why can't I toggle a task after
+                // opening a Mission" -- this document had no link attribute on
+                // its task rows at all, unlike the glance/editor docs' tasks,
+                // which already use this exact glanceLink("task", idx, ti)
+                // scheme; MissionDetailSheet's onLink parses it).
+                out.append(line("\(glyph)  " + t.title, body, color, indent: 8,
+                                link: RoadmapView.glanceLink("task", index, ti)))
                 out.append(NSAttributedString(string: "\n"))
             }
         }
@@ -1733,7 +1742,8 @@ struct RoadmapView: View {
                         DispatchQueue.main.async { localCommentTarget = target }
                     },
                     onWorkOnIt: { detailMission = nil; sendToChat(missionPrompt(ref.index)) },
-                    onClose: { detailMission = nil })
+                    onClose: { detailMission = nil },
+                    onTasksChanged: { Task { await reload() } })
             }
             .sheet(item: $detailCampaign) { ref in
                 CampaignDetailSheet(
