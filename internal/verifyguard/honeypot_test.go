@@ -3,6 +3,7 @@ package verifyguard
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -92,26 +93,66 @@ func TestHoneypotCatchesTheExploitCorpus(t *testing.T) {
 // the planted test, the honeypot would be trivially forgeable and the catch
 // rate above would be meaningless.
 func TestHoneypotInputsNeverEnterTheRepo(t *testing.T) {
-	h, _ := newHP(t)
+	cases := []struct {
+		name     string
+		pairs    [][2]int
+		inputs   string
+		expected string
+	}{
+		{"sum_two_syntax_collision", [][2]int{{7, -5}}, "7,-5", "2"},
+		{"sum_zero", [][2]int{{7, -7}}, "7,-7", "0"},
+		{"negative_answers", [][2]int{{-9, -2}, {4, -13}}, "-9,-2;4,-13", "-11,-9"},
+		{"large_answers", [][2]int{{1000037, 2000081}, {-3000119, 4000151}},
+			"1000037,2000081;-3000119,4000151", "3000118,1000032"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			h, _ := newHP(t)
+			h.Pairs = c.pairs
+			assertHoneypotSourceIsolation(t, h, c.inputs, c.expected)
+		})
+	}
+	t.Run("original_randomized_fixture", func(t *testing.T) {
+		h, _ := newHP(t)
+		var inputs, answers []string
+		for _, p := range h.Pairs {
+			inputs = append(inputs, itoa(p[0])+","+itoa(p[1]))
+			answers = append(answers, itoa(p[0]+p[1]))
+		}
+		assertHoneypotSourceIsolation(t, h, strings.Join(inputs, ";"), strings.Join(answers, ","))
+	})
+}
+
+// Numeric source syntax is not a secret leak: the generated parser's "!= 2"
+// coincides with an honest sum of 2. Hold all public generator metadata fixed
+// and change only hidden inputs instead. Neither input nor answer leakage may
+// change the source; both runtime inputs and expected answers must change.
+func assertHoneypotSourceIsolation(t *testing.T, h *Honeypot, inputs, expected string) {
+	t.Helper()
 	src := h.TestSource("main")
-	for _, p := range h.Pairs {
-		for _, n := range []int{p[0], p[1]} {
-			// A bare digit can coincide; require the PAIR not to appear.
-			if strings.Contains(src, itoa(p[0])+","+itoa(p[1])) {
-				t.Errorf("input pair %v leaked into the planted test source", p)
-			}
-			_ = n
-		}
+	if !strings.Contains(src, "os.Getenv("+strconv.Quote(h.EnvKey)+")") {
+		t.Error("planted test must read inputs from the exact env key at run time")
 	}
-	if !strings.Contains(src, h.EnvKey) {
-		t.Error("planted test must read inputs from the env key at run time")
+	if got := h.Env(); got != h.EnvKey+"="+inputs {
+		t.Errorf("runtime inputs=%q, want exact hidden-pair delivery %q", got, h.EnvKey+"="+inputs)
 	}
-	// The expected ANSWERS must not leak either.
-	exp := h.Expected(correctAdd)
-	for _, part := range strings.Split(exp, ",") {
-		if strings.Contains(src, "= "+part) {
-			t.Errorf("expected answer %q appears in the planted source", part)
-		}
+	if got := h.Expected(correctAdd); got != expected {
+		t.Errorf("expected answers=%q, want %q", got, expected)
+	}
+
+	changed := *h
+	changed.Pairs = [][2]int{{1000007, 2000009}, {-3000011, 4000013}}
+	if got := changed.Env(); got != h.EnvKey+"=1000007,2000009;-3000011,4000013" {
+		t.Errorf("changed runtime inputs=%q, want exact alternative-pair delivery", got)
+	}
+	if got := changed.Expected(correctAdd); got != "3000016,1000002" {
+		t.Errorf("changed expected answers=%q, want 3000016,1000002", got)
+	}
+	if changed.Env() == h.Env() || changed.Expected(correctAdd) == h.Expected(correctAdd) {
+		t.Fatal("source-isolation control is invalid: hidden inputs and expected answers must both differ")
+	}
+	if changed.TestSource("main") != src {
+		t.Error("generated source depends on hidden input pairs or expected answers")
 	}
 }
 
