@@ -9,11 +9,14 @@ struct CollaborationDestinationSetupSheet: View {
         bindingID: "markdown:" + UUID().uuidString.lowercased(), account: "local-folder",
         profile: "Default", projectID: "", directory: "", acknowledged: false)
     @State private var privacyMode = PrivacyMode.standard.rawValue
+    let referenceChoices: CollaborationDestinationReferenceChoices
     let close: () -> Void
     let onSaved: () -> Void
 
-    init(commandemPath: String, close: @escaping () -> Void, onSaved: @escaping () -> Void) {
+    init(commandemPath: String, referenceChoices: CollaborationDestinationReferenceChoices = .init(),
+         close: @escaping () -> Void, onSaved: @escaping () -> Void) {
         _model = StateObject(wrappedValue: CollaborationDestinationSetupModel(commandemPath: commandemPath))
+        self.referenceChoices = referenceChoices
         self.close = close
         self.onSaved = onSaved
     }
@@ -21,6 +24,7 @@ struct CollaborationDestinationSetupSheet: View {
     var body: some View {
         CollaborationDestinationSetupContent(draft: $draft, privacyMode: privacyMode,
             plan: model.plan, result: model.result, working: model.working, error: model.error,
+            referenceChoices: referenceChoices,
             chooseDirectory: chooseDirectory, close: { model.cancel(); close() },
             back: model.invalidate, preview: {
                 let capturedDraft = draft
@@ -73,11 +77,14 @@ struct CollaborationDestinationSetupContent: View {
     let result: CollaborationDestinationSetupResult?
     let working: Bool
     let error: String?
+    var referenceChoices: CollaborationDestinationReferenceChoices = .init()
     let chooseDirectory: () -> Void
     let close: () -> Void
     let back: () -> Void
     let preview: () -> Void
     let apply: () -> Void
+    @State private var projectCustom = false
+    @State private var profileCustom = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -138,9 +145,13 @@ struct CollaborationDestinationSetupContent: View {
                 .fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
                 field("Binding ID", value: $draft.bindingID, hint: "Unique destination identifier")
-                field("Project ID", value: $draft.projectID, hint: "Exact project identifier")
+                referenceField("Project", value: $draft.projectID, catalog: referenceChoices.projects,
+                    custom: $projectCustom, hint: "Exact project reference", origin: "Local project catalog",
+                    identifier: "project")
                 field("Account", value: $draft.account, hint: "Logical account reference")
-                field("Profile", value: $draft.profile, hint: "Logical Profile reference")
+                referenceField("Profile", value: $draft.profile, catalog: referenceChoices.profiles,
+                    custom: $profileCustom, hint: "Exact Profile reference", origin: "Saved Local Markdown destination references",
+                    identifier: "profile")
                 GridRow {
                     Text("Folder").font(.caption.weight(.medium))
                     VStack(alignment: .leading, spacing: 6) {
@@ -153,7 +164,7 @@ struct CollaborationDestinationSetupContent: View {
                 }
             }
             .disabled(working)
-            Text("Account and Profile are saved references, not proof of authentication or folder access. Existing destinations cannot be replaced here.")
+            Text("Choices are local metadata, not proof of project availability, authentication or folder access. Saved destination Profiles are logical references, not AI account Profiles. Existing destinations cannot be replaced here.")
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             GroupBox {
@@ -182,6 +193,56 @@ struct CollaborationDestinationSetupContent: View {
             Text(title).font(.caption.weight(.medium))
             TextField(hint, text: value).textFieldStyle(.roundedBorder)
                 .accessibilityLabel(title)
+        }
+    }
+
+    private func referenceField(_ title: String, value: Binding<String>,
+                                catalog: CollaborationDestinationReferenceChoices.Catalog,
+                                custom: Binding<Bool>, hint: String, origin: String,
+                                identifier: String) -> some View {
+        GridRow(alignment: .top) {
+            Text(title).font(.caption.weight(.medium))
+            VStack(alignment: .leading, spacing: 5) {
+                Picker(title, selection: Binding(
+                    get: { custom.wrappedValue ? CollaborationDestinationReferenceChoices.Catalog.customID
+                        : catalog.selectedID(for: value.wrappedValue) },
+                    set: { selectedID in
+                        if selectedID == CollaborationDestinationReferenceChoices.Catalog.customID {
+                            custom.wrappedValue = true
+                        } else {
+                            value.wrappedValue = catalog.reference(forSelectedID: selectedID,
+                                preserving: value.wrappedValue)
+                            custom.wrappedValue = false
+                        }
+                    })) {
+                    Text("Custom reference").tag(CollaborationDestinationReferenceChoices.Catalog.customID)
+                    ForEach(catalog.options) { option in
+                        Text(option.label).tag(option.id)
+                    }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("collaboration.setup.\(identifier)-choice")
+                .accessibilityLabel("\(title) exact reference from \(origin), or custom reference")
+                if custom.wrappedValue || catalog.selectedID(for: value.wrappedValue) == CollaborationDestinationReferenceChoices.Catalog.customID {
+                    TextField(hint, text: value).textFieldStyle(.roundedBorder)
+                        .accessibilityIdentifier("collaboration.setup.\(identifier)-custom")
+                        .accessibilityLabel("Custom \(title) reference")
+                } else {
+                    Text(value.wrappedValue).font(.caption2.monospaced()).foregroundStyle(.secondary)
+                        .lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        .help(value.wrappedValue)
+                }
+                Text(origin).font(.caption2).foregroundStyle(.secondary)
+                if !catalog.status.isEmpty {
+                    Text(catalog.status).font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                let currentStatus = catalog.currentReferenceStatus(value.wrappedValue)
+                if !currentStatus.isEmpty {
+                    Text(currentStatus).font(.caption2).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
         }
     }
 

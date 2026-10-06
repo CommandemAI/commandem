@@ -41,17 +41,20 @@ final class PlanningSyncPanelModel: ObservableObject {
 /// shared contract; providers never branch the view or acquire UI-only rules.
 struct PlanningSyncPanel: View {
     @StateObject private var model: PlanningSyncPanelModel
+    let projectNames: [String]?
     @State private var showingCollaborationAdapters = false
     @State private var selectedPreview: PlanningPreviewSelection?
     @State private var importingPreview = false
     @State private var previewImportError: String?
 
-    init(commandemPath: String) {
+    init(commandemPath: String, projectNames: [String]? = nil) {
         _model = StateObject(wrappedValue: PlanningSyncPanelModel(commandemPath: commandemPath))
+        self.projectNames = projectNames
     }
 
     init(snapshot: PlanningSyncSnapshot) {
         _model = StateObject(wrappedValue: PlanningSyncPanelModel(commandemPath: "", snapshot: snapshot))
+        projectNames = nil
     }
 
     var body: some View {
@@ -71,7 +74,7 @@ struct PlanningSyncPanel: View {
         .frame(minWidth: 660, minHeight: 560)
         .task { if model.snapshot == nil { await model.load() } }
         .sheet(isPresented: $showingCollaborationAdapters) {
-            CollaborationAdaptersPanel(commandemPath: model.commandemPath)
+            CollaborationAdaptersPanel(commandemPath: model.commandemPath, projectNames: projectNames)
         }
         .sheet(item: $selectedPreview) { PlanningPreviewReview(selection: $0) }
         .fileImporter(isPresented: $importingPreview, allowedContentTypes: [.json]) { result in
