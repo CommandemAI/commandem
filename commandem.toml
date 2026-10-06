@@ -11971,7 +11971,7 @@ unit_kind = "task"
   design = "docs/design-637-website-documentation-guides.md"
   title = "Website documentation and guides: a searchable, version-aware product handbook"
   status = "now"
-  note = "Task-oriented pre-release handbook procedures verified against source 149401cd: first project/install instructions, Profiles/accounts, project-default two-agent Saved Views, notifications, Notes/Comments and reviewed transitions. 4/5 tasks done. Task 5 human task-finding/screen-reader acceptance remains open. Nineteen isolated real CLI cases, 22 Chrome captures, full Go/e2e and site/freshness checks pass. No website deployment, shared install or other experiment mutation."
+  note = "Local Documents, Simple and Blank workspace starters are findable in the landing handbook through its real search. Scoped copy/provenance correction and scripted CLI/browser/pixel checks verified; 4/5 tasks done. Task 5 human task finding and keyboard/screen-reader acceptance remains open. Full handbook freshness retains 22 inherited failures; no installation or publication claim."
   issue = 0
   estimate = "M"
 
@@ -12034,6 +12034,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 owner-approved queue item 1/4: record 1791218213-1471d0d95ed1 stages installed artifact identity checks and semantic review of the seven stale handbook source contracts. Editable batch/order/limits: docs/design-637-website-documentation-guides.md, Approved product queue section. No runner started; no pins restamped or runtime acceptance claimed. Claude owns 662."
     at = "2026-10-05T16:38:52Z"
+
+  [[mission.comment]]
+    text = "The owner requested progress on handbook task finding. The Start primer omitted supported Documents, Simple and Blank local creation and treated provider login as a first-project prerequisite; all five starter queries missed the actual seven-primer search. Source 17ee97959f08fb1580f02e858e0d63af36269b70 adds that existing create-only path and aligns the primary notice with retained 11249 provenance. Only the docs.html content pin changed; all other 130 pins and global metadata are preserved. Real source/built search at 1280/320 pixels and exact five-query omission controls pass. Literal relative CLI examples passed four Workspace outcomes: one synthetic local calibration invocation and verified zero-cost turn, then zero controlled creation invocations with exact files/registration and empty automation state. Inspected primer/search/direct-file pixels, 51 site fixtures, eight freshness fixtures, site build and 39-page links pass. Full Go at 1ed80f95: 6350 PASS, 20 named SKIP, zero FAIL; 133 tested packages PASS plus six no-test, 181.476s, e2e 74.967s, raw b6ede1f1. Vet 4.020s and build 1.711s pass on observed go1.27.1. Initial full Go had 27 failures (raw 446da1e6): the runner-wide COMMANDEM_HOME overrode temporary test HOME, sharing prior state and reading wrong fixtures. Removing only that override made four controls and every failed identity/full suite pass; source and assertions stayed unchanged. Earlier physical-path alias and quoted-browser-oracle fixture failures remain recorded in docs/design-637-local-starter-task-finding.md. Normal source hooks passed in 1.772s with explicit owned postcommit-child cleanup and final empty group; immediate DRYRUN land passed in 6.008s with natural empty group. Full freshness still FAILS with identical 22 inherited errors (20 contracts plus two pages, raw 0403b8d0); no global restamp. Human task finding and keyboard/screen-reader acceptance were NOT RUN. Original Task 5 t-60fe6d2c stays open, Mission 637 now 4/5. This is bounded source acceptance; installed CLI remains unchanged and no publication, provider or research action occurred."
+    at = "2026-10-06T19:35:43Z"
 
 [[mission]]
   id = "m-3a351b78"
