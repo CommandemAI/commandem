@@ -152,6 +152,7 @@ extension ChatPaneView {
         chat.pendingResend = flagged.text
         chat.pendingResendRoadmapRef = nil
         chat.stop()
+        let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
@@ -159,7 +160,7 @@ extension ChatPaneView {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench, noSeed: true,
-                       privacyMode: privacyMode)
+                       privacyMode: privacyMode, expectedGeneration: restartGen)
         }
     }
 
@@ -170,6 +171,7 @@ extension ChatPaneView {
         chat.flaggedTurn = nil
         chat.lastError = nil
         chat.stop()
+        let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
@@ -177,7 +179,7 @@ extension ChatPaneView {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench, noSeed: true,
-                       privacyMode: privacyMode)
+                       privacyMode: privacyMode, expectedGeneration: restartGen)
         }
     }
 
@@ -249,6 +251,7 @@ extension ChatPaneView {
             : chat.restartResume(agent: chatAgent, pick: pick, project: project,
                                  account: agentAccount)
         chat.stop()
+        let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
@@ -256,7 +259,7 @@ extension ChatPaneView {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench,
-                       privacyMode: privacyMode)
+                       privacyMode: privacyMode, expectedGeneration: restartGen)
         }
     }
 
@@ -294,6 +297,7 @@ extension ChatPaneView {
             try? await Task.sleep(nanoseconds: 1_800_000_000)
             guard chat.busy else { return }
             chat.stop()
+            let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
             try? await Task.sleep(nanoseconds: 300_000_000)
             // Respect the current agent (same bug class as reconnectChat): this
             // fallback fires for any agent, so it must not default to claude.
@@ -302,7 +306,7 @@ extension ChatPaneView {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench,
-                       privacyMode: privacyMode)
+                       privacyMode: privacyMode, expectedGeneration: restartGen)
         }
     }
 
@@ -320,6 +324,7 @@ extension ChatPaneView {
         }
         guard let sid = chat.sessionID, !sid.isEmpty else { return }
         chat.stop()
+        let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
         Task { @MainActor in
             try? await Task.sleep(nanoseconds: 300_000_000)
             chat.start(commandemPath: model.commandemPath, project: project,
@@ -327,7 +332,7 @@ extension ChatPaneView {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench,
-                       privacyMode: privacyMode)
+                       privacyMode: privacyMode, expectedGeneration: restartGen)
             model.flash("Forked conversation; original kept")
         }
     }
@@ -358,6 +363,7 @@ extension ChatPaneView {
                 return
             }
             chat.stop()
+            let restartGen = chat.generation  // superseded-restart guard (m-b8e348b0)
             // pendingResend is drained once the resumed session is ready.
             chat.pendingResend = text
             chat.pendingResendRoadmapRef = roadmapRef
@@ -367,7 +373,7 @@ extension ChatPaneView {
                        model: chatModel, effort: chatEffort, agent: chatAgent,
                        account: agentAccount,
                        workbench: chatWorkbench,
-                       privacyMode: privacyMode)
+                       privacyMode: privacyMode, expectedGeneration: restartGen)
             model.flash("Rewound to message \(beforeUserIndex); original kept")
         }
     }
