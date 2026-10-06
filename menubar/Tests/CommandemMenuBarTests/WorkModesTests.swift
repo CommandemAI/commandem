@@ -16,8 +16,8 @@ final class WorkModesTests: XCTestCase {
         let allowed = PrivacyPreflight(
             classification: "internal", account: "research",
             posture: "unknown", decision: "allow", reason: "fixture")
-        XCTAssertEqual(allowed.toolbarLabel, "Internal · Unknown",
-                       "the header must not repeat the neighboring Profile")
+        XCTAssertEqual(allowed.toolbarLabel, "Internal",
+                       "an unresolved posture is omitted, not shown as a false resolved-looking pair")
     }
 
     func testPrivacyPreflightCombinesDataUseAndRetentionCapability() {
