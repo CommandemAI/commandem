@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -217,6 +218,7 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 	}
 
 	var busy *ErrBusy
+	var acquired holder
 	// The whole read-modify-write runs under an exclusive cross-
 	// process file lock, so two processes (or goroutines) acquiring/
 	// releasing concurrently can't lose or resurrect a holder - the
@@ -258,12 +260,12 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 			busy = busiest(live, true, cap)
 			return
 		}
-		me := holder{
+		acquired = holder{
 			PID: os.Getpid(), Key: key, Project: label,
 			Task: task, StartedAt: time.Now().UTC(),
 			ProcStarted: ProcLstart(os.Getpid()),
 		}
-		_ = writeHolders(path, append(live, me)) // best-effort; flock held so partial write won't corrupt
+		_ = writeHolders(path, append(live, acquired)) // best-effort; flock held so partial write won't corrupt
 	})
 	if lerr != nil {
 		return nil, lerr
@@ -272,26 +274,31 @@ func AcquireAt(path, key, label, task string) (func(), error) {
 		return nil, busy
 	}
 
-	released := false
+	var releaseOnce sync.Once
 	return func() {
-		if released {
-			return
-		}
-		released = true
-		// Atomic under the same cross-process lock: re-read, drop only
-		// our own entry, write back.
-		_ = withFileLock(path, func() { // best-effort release; process exiting cleans up anyway
-			var kept []holder
-			for _, h := range readLiveHolders(path) {
-				if !(h.PID == os.Getpid() && h.Key == key) {
+		releaseOnce.Do(func() {
+			// Retire only this acquisition, not every same-process sibling
+			// on its directory. Keep the existing schema and match the saved
+			// instant with Equal after its JSON round trip. First-match avoids
+			// collectively retiring indistinguishable duplicate entries.
+			_ = withFileLock(path, func() { // best-effort release; process exiting cleans up anyway
+				var kept []holder
+				removed := false
+				for _, h := range readLiveHolders(path) {
+					if !removed && h.PID == acquired.PID && h.Key == acquired.Key &&
+						h.Project == acquired.Project && h.Task == acquired.Task &&
+						h.ProcStarted == acquired.ProcStarted && h.StartedAt.Equal(acquired.StartedAt) {
+						removed = true
+						continue
+					}
 					kept = append(kept, h)
 				}
-			}
-			if len(kept) == 0 {
-				_ = os.Remove(path) // last holder gone; clean up lock file
-				return
-			}
-			_ = writeHolders(path, kept) // best-effort; stale entry self-heals on next Acquire
+				if len(kept) == 0 {
+					_ = os.Remove(path) // last holder gone; clean up lock file
+					return
+				}
+				_ = writeHolders(path, kept) // best-effort; stale entry self-heals on next Acquire
+			})
 		})
 	}, nil
 }

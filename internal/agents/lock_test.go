@@ -84,8 +84,7 @@ func TestFreshLiveLockNotReclaimed(t *testing.T) {
 // Many goroutines hammering Acquire/release on DISTINCT keys (no cap)
 // must never lose or resurrect a holder: the flock-serialized RMW is
 // the only thing preventing a lost append or a stale-write overwrite.
-// Distinct keys avoid the single-process (pid,key) release-drops-all
-// artifact, so this isolates exactly the flock invariant. Run with
+// Distinct keys isolate exactly the flock invariant. Run with
 // -race to also catch shared-state data races.
 func TestLockConcurrentFanoutNoLeak(t *testing.T) {
 	t.Setenv("COMMANDEM_MAX_AGENTS", "")
@@ -124,13 +123,13 @@ func TestLockConcurrentFanoutNoLeak(t *testing.T) {
 	}
 }
 
-// Under the default per-project cap of 1, many goroutines contending
+// Under an explicit per-project cap of 1, many goroutines contending
 // the SAME key serialize: at most one holder for that key at any
 // instant, callers see only nil or *ErrBusy (never a torn read), and
 // nothing leaks once contention ends.
 func TestLockSameKeySerializes(t *testing.T) {
 	t.Setenv("COMMANDEM_MAX_AGENTS", "")
-	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "") // default 1
+	t.Setenv("COMMANDEM_MAX_AGENTS_PER_PROJECT", "1") // authoritative even for watched chats
 	lp := filepath.Join(t.TempDir(), "agents.lock")
 	const key = "/w/contended"
 
@@ -303,19 +302,15 @@ func TestLockDistinctKeysRunConcurrently(t *testing.T) {
 		}
 	}
 
-	// Freeing a main slot is what an app relaunch eventually does; the
-	// previously-refused agent then fits on the main key too.
-	//
-	// NB release is scoped by (pid, key), not by individual holder, so in this
-	// SINGLE-PROCESS test relB() drops both main-key holders at once. In
-	// production that aliasing cannot occur: every chat is its own `commandem
-	// chat` process, so each holder has a distinct pid.
+	// Release B's individual slot so the previously-refused agent fits.
+	// A remains owned until its own release, even in this same-process test.
 	relB()
 	rel3, err := AcquireAt(lp, main, "Repo", "chat:codex")
 	if err != nil {
 		t.Fatalf("a freed chat slot must admit the waiting agent: %v", err)
 	}
 	rel3()
+	relA()
 	if live := readLiveHolders(lp); len(live) != 0 {
 		t.Fatalf("all holders released, got %+v", live)
 	}
