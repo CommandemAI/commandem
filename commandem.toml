@@ -13281,4 +13281,24 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final integrated acceptance: unchanged accepted test c70310bf at source06e203f6 passed the complete uncached Go suite with Swarm Unit1 present (133 passing packages, e2e50.586s), vet, Darwin-arm64 and Linux-amd64 builds. Original full-gate false-positive and deterministic collision/leak REDs remain retained; no claim of first-pass success. This closes only the test source-isolation false-positive Mission, not research scoring or universal privacy certification. Production generator, installed tools and study state remain unchanged."
     at = "2026-10-06T06:37:20Z"
+
+[[mission]]
+  id = "m-1d09fcdf"
+  design = "docs/design-swarm-admission.md"
+  title = "Watched versus unattended Swarm admission boundaries"
+  status = "now"
+  note = "Trigger: high-throughput routing must preserve independent admission limits. Source suggests shared unattended turn slots are mislabeled chat: and may cross the watched-only same-directory exception; outcome unconfirmed. Deliver actual provider-free held-child controls first, then fix only a convicted classification seam. Preserve watched coexistence/account/global/perproject/cleanup semantics; no lock rewrite, native, provider, study or installed-tool change."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-1aa10218"
+    title = "Validate actual held-child controls and reproduce or refute the default admission overlap"
+
+  [[mission.task]]
+    id = "t-a6b156f7"
+    title = "Correct only a convicted unattended slot classification while preserving watched and explicit-cap behavior"
+
+  [[mission.task]]
+    id = "t-5ba468cc"
+    title = "Certify regression controls, full Go/platform gates and qualified source acceptance"
 # <<< commandem roadmap <<<
