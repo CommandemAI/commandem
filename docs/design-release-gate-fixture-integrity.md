@@ -100,3 +100,43 @@ by this slice. An actual recurring field failure must still be captured before
 a production timing fix or a load/throughput claim. No local inference,
 experiment mutation, runtime install or new persistent diagnostic transport
 is authorized by these checks.
+
+## Test-process failure-capture certification (2026-10-06)
+
+Trigger: the remaining actual-failure task needs evidence retained by ordinary
+Go release gates, not only an inspectable collector. Source review finds the
+shared decision helper reports progress only for acknowledgement decoding;
+dial/encode failures and later decision invariants omit it. Three other real
+decision fixtures still construct a default-disabled collector.
+
+An unchanged ten-repetition sample of the two original failing decision groups
+passed on `d009af82` in 2.266 seconds with the one-second client deadline intact.
+All selected cases executed, no skips or failures occurred, source pins matched,
+and the owned process group exited naturally. This is failure not reproduced,
+not an explanation for historical timeouts or completion of the actual-failure
+task. Original negative logs remain separate.
+
+The bounded change is test-only: enable the existing collector for the five
+fixtures that use the shared decision helper. Emit a fixed-phase JSON progress
+record immediately at dial, request-write or acknowledgement-read failure,
+before closing the client, plus a supplemental failure-only fixture snapshot
+for subsequent invariants. Healthy tests emit no failure record. Snapshots do
+not claim socket/child cleanup, causal attribution, or admission absence when
+diagnostics are disabled. Production construction, authorization, stages,
+deadlines, requests and existing assertions are unchanged.
+
+Criteria before certification: use the actual compiled test process and real
+broker socket for controlled failed acknowledgement and healthy-opposite
+cases. Require nonzero failed-child exit with one selected child case and
+parseable enabled active-action evidence at the acknowledgement boundary;
+healthy opposite exits zero and emits no failure record. Missing-socket dial,
+a closed `net.Pipe` through the same test encoder, and a deliberately failed
+post-decision invariant exercise their distinct capture paths. The closed-wire
+case certifies encoding-failure reporting, not broker admission. Exported JSON
+must exclude synthetic request/nonce/
+token/path/error canaries and accept only a closed phase vocabulary. Bound and
+join child work; a selector miss, timeout, wrong failure or missing evidence is
+invalid, not a successful negative. Normal and race controls, independent
+review, full Go/vet/build and normal hooks gate acceptance. Controlled failures
+certify capture plumbing only. An actual recurring failure remains required
+before any timing fix or broad Mission completion.

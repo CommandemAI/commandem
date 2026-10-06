@@ -221,13 +221,22 @@ func sendBrokerDecision(t *testing.T, b *Broker, id, decision, nonce string) (bo
 	t.Helper()
 	c, err := net.DialTimeout("unix", b.sock, time.Second)
 	if err != nil {
+		reportDecisionFailure(t, b, decisionFailureDial)
 		t.Fatal(err)
 	}
 	defer c.Close()
+	return sendBrokerDecisionOnConnection(t, b, c, id, decision, nonce)
+}
+
+// Keep the same encoder/deadline path available to a deterministic closed-wire
+// test. The ordinary helper still dials the real broker socket above.
+func sendBrokerDecisionOnConnection(t *testing.T, b *Broker, c net.Conn, id, decision, nonce string) (bool, string) {
+	t.Helper()
 	_ = c.SetDeadline(time.Now().Add(time.Second))
 	if err := json.NewEncoder(c).Encode(request{
 		Type: "decision", ID: id, Decision: decision, Nonce: nonce,
 	}); err != nil {
+		reportDecisionFailure(t, b, decisionFailureWrite)
 		t.Fatal(err)
 	}
 	var ack struct {
@@ -235,6 +244,7 @@ func sendBrokerDecision(t *testing.T, b *Broker, id, decision, nonce string) (bo
 		Error string `json:"error"`
 	}
 	if err := json.NewDecoder(c).Decode(&ack); err != nil {
+		reportDecisionFailure(t, b, decisionFailureRead)
 		t.Fatalf("decision acknowledgement: %v; content-free progress: %+v", err, b.RequestDiagnostics())
 	}
 	return ack.OK, ack.Error
@@ -244,10 +254,7 @@ func TestPendingAllowNeedsCeremonyThenMintsExactSingleUseGrant(t *testing.T) {
 	isolate(t)
 	dir := t.TempDir()
 	runID := testRunID(t, "run-allow")
-	b, err := NewWithDiagnostics(runID, "Commandem", dir, nil, os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := decisionBrokerForTest(t, runID, "Commandem", dir, os.Getpid())
 	defer b.Close()
 	argv := []string{"git", "push", "origin", "main"}
 	p, err := b.publishPending(argv, b.now())
@@ -298,10 +305,7 @@ func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			isolate(t)
 			runID := testRunID(t, "run-"+tc.name)
-			b, err := NewWithDiagnostics(runID, "Commandem", t.TempDir(), nil, os.Getpid())
-			if err != nil {
-				t.Fatal(err)
-			}
+			b := decisionBrokerForTest(t, runID, "Commandem", t.TempDir(), os.Getpid())
 			defer b.Close()
 			p, err := b.publishPending([]string{"git", "push", "origin", "main"}, b.now())
 			if err != nil {
@@ -339,10 +343,7 @@ func TestPendingDecisionDenyFailureAndStaleNonceFailClosed(t *testing.T) {
 func TestPendingDecisionExpiryFailsClosedAndRemovesCard(t *testing.T) {
 	isolate(t)
 	runID := testRunID(t, "run-expire")
-	b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := decisionBrokerForTest(t, runID, "Commandem", t.TempDir(), os.Getpid())
 	defer b.Close()
 	now := time.Date(2026, 9, 26, 8, 0, 0, 0, time.UTC)
 	b.now = func() time.Time { return now }
@@ -473,10 +474,7 @@ func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 	runGit(dir, "-c", "user.name=Commandem Test", "-c", "user.email=test@users.noreply.github.com", "commit", "-qm", "proof")
 	runGit(t.TempDir(), "init", "--bare", "-q", remote)
 
-	b, err := New(runID, "Commandem", dir, nil, os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := decisionBrokerForTest(t, runID, "Commandem", dir, os.Getpid())
 	defer b.Close()
 	for _, kv := range b.Env() {
 		name, value, _ := strings.Cut(kv, "=")
@@ -514,10 +512,7 @@ func TestPagedGrantExecutesOnceEndToEnd(t *testing.T) {
 func TestRoutingAndExecutionTokensAreNotInterchangeable(t *testing.T) {
 	isolate(t)
 	runID := testRunID(t, "run-hostile")
-	b, err := New(runID, "Commandem", t.TempDir(), nil, os.Getpid())
-	if err != nil {
-		t.Fatal(err)
-	}
+	b := decisionBrokerForTest(t, runID, "Commandem", t.TempDir(), os.Getpid())
 	defer b.Close()
 	p, err := b.publishPending([]string{"git", "push", "origin", "main"}, b.now())
 	if err != nil {

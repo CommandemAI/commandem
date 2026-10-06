@@ -12167,7 +12167,7 @@ unit_kind = "task"
   id = "m-e0dd02d8"
   design = "docs/design-release-gate-fixture-integrity.md"
   title = "Certify release gates with discriminating fixture and timing evidence"
-  status = "next"
+  status = "now"
   note = "Bounded instrument-only slice landed0831ac1c. Seven discriminating broker diagnostics controls, unchanged one-second decision cases under race, eleven Log tests, mandatory full native gate, full Go/e2e (43.029s), vet and Linux cross-build pass. Default-off process-local stages/counters carry no payload or identities and change no authorization/deadlines. Earlier timing failures remain unexplained; actual failed field/gate capture is next, not a guessed fix. No install/inference/study change."
   issue = 0
 
@@ -12194,6 +12194,10 @@ unit_kind = "task"
     id = "t-dcec519f"
     title = "Join socket trust-model test handlers and flush evidence before temporary state cleanup"
     done = true
+
+  [[mission.task]]
+    id = "t-0d83086b"
+    title = "Certify failure-only broker test evidence with genuine failed-process and healthy controls without changing authorization or deadlines"
 
   [[mission.comment]]
     text = "Corrected native fixture contracts, 38 focused tests and both mandatory full native gates pass; final integrated Go/e2e also passes (CapBroker10.781s, e2e45.976s). No broker deadlines, authorization or Log source changed. Earlier failures and their unknown causes are retained; next task is bounded content-free failed-stage instrumentation, not a guessed production fix."
@@ -12222,6 +12226,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Focused verification complete: TestPermGateCtxCancelDenies and TestSocketDecisionTrustModel each pass 50 repetitions with -race after the test-only cancellation-handler/journal join. Original isolated cancellation test reproduced the TempDir race. Final full publication gate remains required; validation artifacts unchanged."
     at = "2026-10-04T19:51:40Z"
+
+  [[mission.comment]]
+    text = "Trigger: unchanged ten-repeat broker decision sample did not reproduce historical timeouts (50 case PASS, zero skips/failures, 2.266s); actual failure Task4 remains open. Source review found decode-only failure snapshots and disabled collectors in three other decision fixtures. Advancing TEST-ONLY failure capture certification with closed JSON phases, genuine failed child processes and healthy opposite; assertions and one-second deadline unchanged. Focused/full verification pending, no timing cause or production fix claimed."
+    at = "2026-10-06T23:25:18Z"
 
 [[mission]]
   id = "m-5f610447"
