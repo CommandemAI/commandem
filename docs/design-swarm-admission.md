@@ -1,17 +1,17 @@
 # Watched and unattended admission boundaries
 
-Draft, 2026-10-06. High Throughput Loadouts expose larger bounded task pools.
+2026-10-06. High Throughput Loadouts expose larger bounded task pools.
 Their separate global and per-project admission limits must remain effective.
-An adjacent source observation needs an actual reproducer before a fix.
+This record preserves the pre-run criteria, observed failure and narrow fix.
 
 ## Trigger, evidence and hypothesis
 
 `UnattendedTurn` sets `ChatOpts.Unattended`. The shared turn-slot acquisition
-currently labels both watched and unattended turns with a `chat:` task prefix.
+originally labeled both watched and unattended turns with a `chat:` task prefix.
 The default same-directory exception inspects that prefix, not the flag.
 Existing lock tests supply an already-correct unattended label and therefore
-do not verify this translation seam. A same-directory unattended overlap is a
-hypothesis until delivered controls prove it.
+do not verify this translation seam. The initial hypothesis required delivered
+controls before intervention; the result below establishes that mechanism.
 
 ## Instrument before intervention
 
@@ -59,3 +59,67 @@ record that result and do not invent a production change.
 This is local product-boundary testing, not a provider benchmark or experiment.
 It establishes only the exercised fake-adapter paths. A source acceptance is
 not an installed CLI, measured Swarm throughput or provider authorization.
+
+## Observed verdict and narrow correction
+
+The original-source instrument passed all six positive controls. Each of the
+three default same-directory probes then started its second child while the
+first was held: unattended/unattended and both watched/unattended orderings.
+The real child-start callback, two-entry ledger, delivered markers and terminal
+drain agreed. All three contract assertions failed, rather than timing out.
+
+The first diagnostic also exposed a fixture defect: the explicitly pinned
+privacy receipt directory had not been created, so its lock emitted warnings.
+Those results were retained. Creating that directory before the same tests
+was the only instrumentation correction. The warning-free original-source
+repeat passed six positives in 2.115 seconds and reproduced the three failures
+in the nine-case run (2.241 seconds). No provider tripwire, timeout, privacy
+refusal or cleanup failure occurred in that repeat.
+
+Changing only the turn-slot prefix to `unattended:` when `ChatOpts.Unattended`
+is true made the unchanged nine-case instrument pass in 7.840 seconds. Watched
+turns still use `chat:`; account suffixes, lock limits, retry timing and release
+semantics are unchanged. The longer run reflects the existing bounded retry
+before project-busy refusals, not measured throughput.
+
+This proves the shared fake Codex/Gemini turn boundary, not real-provider
+authentication, model quality, sandbox behavior or system-wide performance.
+Existing running holders written as `chat:` by an older binary cannot be
+retroactively classified. No mixed-version migration is claimed: let those
+turns drain before a coordinated CLI refresh. Claude's separate legacy turn
+path is outside this change. The existing retry notice still calls a blocked
+project holder a previous "chat turn"; this wording is not repaired here.
+
+Repository account/planning regressions, race/full Go/platform checks and
+normal source acceptance are required separately. A passing private diagnostic
+alone does not close certification or deploy the fix.
+
+The promoted repository fixture additionally creates its support directory
+before the first acquisition. Review found that the old fixture's first,
+uncontested acquisition could use the existing silent lock-open fallback.
+That does not explain the three contested failures: the first write and
+held-child/ledger witness had already created the parent before each second
+acquisition. No first-acquisition serialization was claimed for those runs.
+The final promoted fixture against the exact original source again passed six
+positive controls and failed exactly the three overlap assertions in 2.626
+seconds, without warnings or invalid-instrument results.
+
+Additional repository coverage uses the actual admission seam for named
+account labels, watched coexistence and explicit project/global limits, with
+typed local-busy versus synthetic-quota discrimination. Actual planning and
+account-bound headless APIs prove the child marker, selected fixture provider
+home and `plan` versus `acceptEdits` mode. These account arguments are already-
+resolved synthetic metadata; account lookup and credentials are not tested.
+
+## Final source verification
+
+The frozen regression files and existing admission/turn controls passed race
+testing: 22 top-level tests, including all eight new Swarm test families, in
+44.441 seconds. The uncached full Go suite passed 133 packages; the agents
+package took 55.563 seconds and real CLI/e2e coverage took 48.740 seconds.
+`go vet` and Darwin arm64/Linux amd64 CLI builds also passed. The Linux build
+is compilation evidence, not a Linux runtime test. Independent full-file
+source/test reviews found no blocker.
+
+Normal commit/land acceptance is recorded on Mission 670 after it succeeds.
+No installer runs in this unit; the installed CLI remains unchanged.

@@ -708,6 +708,12 @@ func runAgentTurnPreflighted(ctx context.Context, agent TurnAgent, opts ChatOpts
 // complete ErrBusy explanation.
 func acquireAgentTurnSlot(ctx context.Context, agentName string, opts ChatOpts, emit func(ChatEvent)) (func(), error) {
 	slot := "chat:" + agentName
+	if opts.Unattended {
+		// Only watched chats receive Acquire's default same-directory exception.
+		// Headless turns must retain ordinary per-project admission, even when
+		// they share the resume-per-turn provider transport with chat.
+		slot = "unattended:" + agentName
+	}
 	if opts.Account != "" {
 		slot += ":" + opts.Account
 	}
