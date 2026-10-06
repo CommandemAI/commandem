@@ -1854,6 +1854,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | flag | meaning |
 |---|---|
 | `--api-key-file` | Path to API key file (linear target). |
+| `--apply-binding-removal` | With collaboration: remove only the exact reviewed unused configuration and empty checkpoint (`-` reads stdin); requires --approve-digest, never deletes content. |
 | `--apply-delivery-retry` | With collaboration: retry the exact reviewed durable delivery (`-` reads stdin); preserves deadlines, leases and idempotency. |
 | `--apply-forge-comment` | With collaboration: apply an exact reviewed forge comment plan via gh (`-` reads stdin). |
 | `--apply-local-markdown` | With collaboration: apply an exact reviewed Local Markdown plan (`-` reads stdin). |
@@ -1876,6 +1877,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--prepare-github-campaign` | With planning: prepare an import-only Campaign binding from exact GitHub discovery and a durable local Campaign (`-` reads stdin); no write or provider call. |
 | `--prepare-pull` | With planning: validate and prepare pull (`-` reads stdin); no provider I/O. |
 | `--preview` | With planning: build a deterministic projection from a request JSON file (`-` reads stdin). |
+| `--preview-binding-removal` | With collaboration: review removal of an unused saved destination configuration (`-` reads stdin); no writes, destination access or provider calls. |
 | `--preview-campaign` | With planning: load an exact registered project's durable Campaign into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-delivery-retry` | With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes. |
 | `--preview-forge-comment` | With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none. |
@@ -1883,6 +1885,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--preview-local-markdown-setup` | With collaboration: preview configuration of an existing Local Markdown directory (`-` reads stdin); no content export or state write. |
 | `--preview-mission` | With planning: load an exact registered project's durable Mission into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-note-resolution` | With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches. |
+| `--preview-saved-local-markdown-comment` | With collaboration: inspect an exact saved destination and preview one local Comment (`-` reads stdin); no writes, destination access or provider calls, apply unavailable. |
 | `--preview-task` | With planning: preview one exact authored Task by project/Mission/Task identity (`-` reads stdin); no writes or provider calls. |
 | `--save-binding` | With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin). |
 | `--save-review` | With planning: persist an exact approved outbound review (`-` reads stdin). |
