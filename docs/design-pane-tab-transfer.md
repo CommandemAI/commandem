@@ -195,9 +195,9 @@ across a model transfer; and a hosted composer retained fresh ordinary and
 in-memory ephemeral text through debounce, reused-editor arrival, late old-host
 teardown and reverse handoff. A compiled omitted-registry guard failed two
 assertions in 17 tests. A corrected actual missing-composer-hook control failed
-one intended assertion in three tests. The retained accepted selected controls
-passed earlier, before that corrected mutant; a subsequent hosted GREEN has not
-been verified. A fresh paired hosted-composer replay remains required. The
+one intended assertion in three tests. At this checkpoint, the accepted selected
+controls predated that corrected mutant. The fresh paired replay recorded below
+resolves that chronology gap. The
 initial seven stop-reason fixture errors, initial altered-host teardown trap,
 and conflicting combined soak/local-process setup remain recorded. These runs
 predate reconciliation of the peer's Loadout guard into the owned pane file;
@@ -240,9 +240,78 @@ observation, without repeatability or production SwiftUI certification. The
 shared launch warning is also present in successful cases and does not convict
 a failure mechanism. Independent read-only audits checked these distinctions.
 
-All private helper/controller processes and the native/iOS slot are closed and
-released. Later helpers use an explicit environment allowlist. The production
+At that checkpoint, all private helper/controller processes and the native/iOS
+slot were closed and released. Later helpers use an explicit environment
+allowlist. The production
 adapter still needs a real drop, the compiled callback-off RED/restored-GREEN
-control and the fresh paired hosted-composer replay, followed by fresh focused and mandatory full native/snapshot gates
+control, followed by fresh focused and mandatory full native/snapshot gates
 against the latest combined source. No task closes, no installed runtime or live
 provider is certified, and no install, restart, push or study action occurred.
+
+### Fresh hosted replay and physical provenance correction
+
+A private package copied 913 tracked native inputs and the exact fifteen-file
+candidate. Its three actual native controls passed with zero skips/failures in
+323.509 seconds. Removing only the native editor-context callsite produced one
+intended ordinary-draft refusal assertion in 36.451 seconds; the other two
+controls passed. Exact restoration passed all three again in 39.771 seconds.
+Both GREEN runs retained ordinary and ephemeral native-edit receipts and images.
+The RED proves the ordinary branch only; no ephemeral RED is claimed. All copied
+and candidate hashes were restored and owned process groups closed. This is
+hosted composer and adapter evidence, not physical drag delivery.
+
+A separate copied test exposed a false GREEN in the physical test's provenance
+checks. Without UI input, an actual request/provider/async adapter path loaded,
+decoded and transferred once, preserving placement, configuration and native
+text, while `source_on_drag`, `source_provider_ready` and `drop_perform` were all
+zero. The state-only XCTest passed. Adding three named route assertions made
+that same treatment fail exactly three assertions. This convicts a test gap,
+not a product drag defect. It also refutes modal MainActor starvation for that
+local adapter path; it does not establish SwiftUI drag behavior.
+
+Only seven assertion lines from that copied control were adopted in
+`ChatTabTransferDragTests.swift` (SHA256 `b76d0088`; deleting them recovers
+`dc5f3912`). The other fourteen candidate hashes are unchanged. No private
+bypass entered the repository. Fresh focused native tests executed 73 methods,
+with three explicit opt-in skips and zero failures in 16.409 seconds. The external
+log verifier initially failed because one SwiftPM stderr warning split a test
+name. Removing only that exact warning in memory recovered all 73 matching
+starts/ends; the raw log (`d1dc3abb`) and verifier RED remain retained. The skipped
+hosted, physical and local-process controls gain no new execution claim.
+
+### Private SwiftUI input calibration limits
+
+Earlier minimal SwiftUI absence runs received callbacks without an action from
+this lane; their input origin remains unknown. They are invalid absence controls.
+A separate no-window provider check passed three constructors through
+`loadItem`: legacy NSString and modern/explicit Data all matched the fixed UTF-8
+payload. A different binary API check failed only the legacy raw-byte assertion;
+its Data securely decoded to the known fake NSString, while modern and explicit
+raw UTF-8 passed. This is a local API representation contrast, not evidence about
+actual drag bytes or a reason to change the product decoder.
+
+The corrected private primitive (`c0127fdf`) changes only publication to explicit
+UTF-8 data. It retains the same view, decoder, matcher and event observations. Its
+deliberate recorder failure was RED; a fresh valid no-input control reached the
+full 60-second deadline with every callback zero and fifteen positive assertions
+failing in one completed XCTest (60.276 seconds). A fresh attributed single drag
+reached source/provider once but no destination callbacks and exceeded the parent
+deadline without finalized XCTest evidence (91.575 seconds): incomplete harness.
+
+Two separately declared protocols delivered all actions within 60 seconds: one
+drag plus an endpoint click, and one source-to-target drag plus a short target
+drag. Each completed one XCTest with twelve positive assertions failing, no skips
+or unexpected failures, source/provider once and all destination/loader counters
+zero (60.387 and 60.525 seconds). These refute those private protocols only. They
+do not convict a universal input, modal-loop, payload-type or product cause. No
+callback-disabled/restored-positive pair is claimed without a qualifying positive.
+
+All completed helpers are closed. A separately prepared normal outer-event-loop
+instrument has not yet run. The native-only slot remains separately coordinated
+for that comparison; no iOS or full Go slot is held. All fifteen source/test paths
+remain reserved and unlanded, and all five Mission tasks remain pending. Production
+physical delivery, its callback-off RED/restored-GREEN pair, latest combined gates
+and normal source commit/land remain required. Original tab 0, mirrored editors,
+installed runtime and live providers remain outside the accepted evidence. No
+install, restart, deployment, push, provider, research, scoring or study action
+occurred.
