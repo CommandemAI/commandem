@@ -14,6 +14,13 @@ struct CollaborationSavedDestinations {
         let id: UUID
         let text: String
         let bounded: Bool
+        let removalRequest: CollaborationDestinationRemovalRequest?
+
+        init(id: UUID, text: String, bounded: Bool,
+             removalRequest: CollaborationDestinationRemovalRequest? = nil) {
+            self.id = id; self.text = text; self.bounded = bounded
+            self.removalRequest = removalRequest
+        }
     }
 
     private struct Entry {
@@ -90,6 +97,7 @@ struct CollaborationSavedDestinations {
             ("Current container", binding?.remoteContainer), ("Current direction", binding?.direction),
             ("Current authority", binding?.authority),
             ("Recorded capability revision", entry.record.capabilityRevision),
+            ("Recorded contract proof", entry.record.contractDigest),
             ("Credential reference", credential), ("Created", entry.record.createdAt),
             ("Updated", entry.record.updatedAt),
             ("Audience", "Unknown (not provided by this catalog)"),
@@ -104,7 +112,13 @@ struct CollaborationSavedDestinations {
             output += row
             clipped = clipped || fieldClipped
         }
-        return Inspection(id: entry.key, text: output, bounded: clipped)
+        let request = binding?.id.flatMap { id in
+            entry.record.contractDigest.flatMap { digest in
+                let value = CollaborationDestinationRemovalRequest(bindingID: id, contractDigest: digest)
+                return value.valid ? value : nil
+            }
+        }
+        return Inspection(id: entry.key, text: output, bounded: clipped, removalRequest: request)
     }
 
     private static func field(_ value: String?) -> (String, Bool) {
@@ -115,7 +129,14 @@ struct CollaborationSavedDestinations {
 
 struct CollaborationSavedDestinationsView: View {
     let bindings: [CollaborationSyncBindingRecord]
+    let commandemPath: String
+    let onRemoved: () -> Void
     @State private var inspection: CollaborationSavedDestinations.Inspection?
+
+    init(bindings: [CollaborationSyncBindingRecord], commandemPath: String = "",
+         onRemoved: @escaping () -> Void = {}) {
+        self.bindings = bindings; self.commandemPath = commandemPath; self.onRemoved = onRemoved
+    }
 
     var body: some View {
         let captured = CollaborationSavedDestinations(bindings: bindings)
@@ -142,14 +163,18 @@ struct CollaborationSavedDestinationsView: View {
             }
         }
         .sheet(item: $inspection) { value in
-            CollaborationSavedDestinationSheet(inspection: value, close: { inspection = nil })
+            CollaborationSavedDestinationSheet(inspection: value, commandemPath: commandemPath,
+                close: { inspection = nil }, onRemoved: { inspection = nil; onRemoved() })
         }
     }
 }
 
 struct CollaborationSavedDestinationSheet: View {
     let inspection: CollaborationSavedDestinations.Inspection
+    var commandemPath: String = ""
     let close: () -> Void
+    var onRemoved: () -> Void = {}
+    @State private var removing = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -167,6 +192,15 @@ struct CollaborationSavedDestinationSheet: View {
                     .font(.caption).foregroundStyle(.orange)
             }
             HStack {
+                Button("Review removal of unused destination", role: .destructive) { removing = true }
+                    .disabled(commandemPath.isEmpty || inspection.removalRequest == nil)
+                    .accessibilityIdentifier("collaboration.destinations.remove-preview")
+                Spacer()
+            }
+            Text("Removal needs a connected CLI and an exact stored contract proof. A separate review refuses recorded activity. No exported files or provider content are deleted.")
+                .font(.caption2).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack {
                 Text("Inspecting starts no sync, configuration change or provider request.")
                     .font(.caption2).foregroundStyle(.secondary)
                 Spacer()
@@ -174,5 +208,11 @@ struct CollaborationSavedDestinationSheet: View {
             }
         }
         .padding(18).frame(width: 640, height: 580)
+        .sheet(isPresented: $removing) {
+            if let request = inspection.removalRequest {
+                CollaborationDestinationRemovalSheet(commandemPath: commandemPath, request: request,
+                    close: { removing = false }, onRemoved: { removing = false; onRemoved() })
+            }
+        }
     }
 }

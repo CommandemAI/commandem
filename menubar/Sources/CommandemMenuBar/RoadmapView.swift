@@ -1434,7 +1434,9 @@ struct RoadmapView: View {
             }
         }
         .sheet(isPresented: $showingPlanningSync) {
-            PlanningSyncPanel(commandemPath: model.commandemPath ?? "")
+            PlanningSyncPanel(commandemPath: model.commandemPath ?? "",
+                projectNames: model.lastUpdated == nil ? nil : model.projects
+                    .filter { !SidebarTree.isWorkbench($0) }.map(\.name))
         }
         .sheet(item: $localCommentTarget) { target in
             LocalCommentThreadSheet(target: target, commandemPath: model.commandemPath) { count in

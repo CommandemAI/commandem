@@ -297,10 +297,10 @@ final class CollaborationDestinationSetupModel: ObservableObject {
 
 private func setupBytesEqual(_ lhs: String, _ rhs: String) -> Bool { lhs.utf8.elementsEqual(rhs.utf8) }
 
-/// A strict, bounded envelope reader captures the original payload range and
+/// A shared strict configuration envelope reader captures the original payload range and
 /// refuses duplicate members before Foundation could collapse them. Its digest
 /// canonicalization matches Go encoding/json (including HTML/line separators).
-private struct DestinationSetupJSON {
+struct DestinationSetupJSON {
     enum ContractError: Error { case invalid }
     let payload: [String: Any]
     let rawPayload: String

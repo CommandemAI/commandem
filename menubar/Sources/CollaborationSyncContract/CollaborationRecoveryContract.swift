@@ -91,6 +91,7 @@ public struct CollaborationSyncTarget: Decodable, Equatable, Sendable {
 
 public struct CollaborationSyncBindingRecord: Decodable, Equatable, Sendable {
     public let binding: CollaborationSyncBindingIdentity?
+    public let contractDigest: String?
     public let capabilityRevision: String?
     public let credentialConfigured: Bool?
     public let createdAt: String?
@@ -98,6 +99,7 @@ public struct CollaborationSyncBindingRecord: Decodable, Equatable, Sendable {
 
     enum CodingKeys: String, CodingKey {
         case binding
+        case contractDigest = "contract_digest"
         case capabilityRevision = "capability_revision"
         case credentialConfigured = "credential_configured"
         case createdAt = "created_at"
@@ -107,6 +109,7 @@ public struct CollaborationSyncBindingRecord: Decodable, Equatable, Sendable {
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         binding = try? values.decode(CollaborationSyncBindingIdentity.self, forKey: .binding)
+        contractDigest = try? values.decode(String.self, forKey: .contractDigest)
         capabilityRevision = try? values.decode(String.self, forKey: .capabilityRevision)
         credentialConfigured = try? values.decode(Bool.self, forKey: .credentialConfigured)
         createdAt = try? values.decode(String.self, forKey: .createdAt)

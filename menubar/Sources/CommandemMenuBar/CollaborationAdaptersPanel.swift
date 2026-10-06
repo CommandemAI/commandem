@@ -217,15 +217,18 @@ struct CollaborationCatalogPresentation: Equatable {
 struct CollaborationAdaptersPanel: View {
     @StateObject private var model: CollaborationAdaptersPanelModel
     @State private var addingDestination = false
+    let projectNames: [String]?
 
-    init(commandemPath: String) {
+    init(commandemPath: String, projectNames: [String]? = nil) {
         _model = StateObject(wrappedValue: CollaborationAdaptersPanelModel(
             commandemPath: commandemPath))
+        self.projectNames = projectNames
     }
 
     init(snapshot: CollaborationSyncSnapshot) {
         _model = StateObject(wrappedValue: CollaborationAdaptersPanelModel(
             commandemPath: "", snapshot: snapshot))
+        projectNames = nil
     }
 
     var body: some View {
@@ -242,6 +245,13 @@ struct CollaborationAdaptersPanel: View {
         .task { if model.snapshot == nil { await model.load() } }
         .sheet(isPresented: $addingDestination) {
             CollaborationDestinationSetupSheet(commandemPath: model.commandemPath,
+                referenceChoices: .init(projectNames: projectNames,
+                    profileReferences: model.snapshot.map { snapshot in
+                        snapshot.bindings.compactMap { record in
+                            guard record.binding?.connection?.provider == "local_markdown" else { return nil }
+                            return record.binding?.connection?.profile
+                        }
+                    }),
                 close: { addingDestination = false },
                 onSaved: { Task { await model.reloadAfterRecovery() } })
         }
@@ -271,7 +281,9 @@ struct CollaborationAdaptersPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     privacyPosture(presentation)
-                    CollaborationSavedDestinationsView(bindings: snapshot.bindings)
+                    CollaborationSavedDestinationsView(bindings: snapshot.bindings,
+                        commandemPath: model.commandemPath,
+                        onRemoved: { Task { await model.reloadAfterRecovery() } })
                     CollaborationRecoveryPanel(presentation: .init(snapshot: snapshot),
                         commandemPath: model.commandemPath,
                         onResolved: { Task { await model.reloadAfterRecovery() } })
