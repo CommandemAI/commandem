@@ -652,6 +652,66 @@ acceptance, without an installed-runtime claim. Only the new bounded selected-ta
 Task 15 closes; original binding/application, mobile adapter and interaction
 acceptance tasks remain open.
 
+### Bounded pure directional drag-sequence guards
+
+The existing directional recognizer already owns the stroke geometry. Its
+`append(_:)` accepts a sample without a current context, and it has no
+clock-only delivery method. Consequently, an adapter which checks context
+only at release cannot remember an intervening context loss followed by a
+restored context; capture timeout also cannot be delivered without a sample
+or release. This bounded slice supplies those sequence guards as a Foundation
+composition wrapper. It does not add a gesture family, replace the geometry,
+or close native capture and runtime activation work.
+
+`GestureDragSequenceRecognizer` freezes the existing recognition configuration,
+origin, platform, surface and invocation context. It delegates every valid
+coordinate sample to `DirectionalGestureRecognizer`: the square threshold,
+dominant-axis decision, horizontal diagonal tie, accepted-anchor updates,
+repeat collapse, four-segment limit and bounded visual ring remain unchanged.
+The wrapper is selected Draw recognition and returns only the existing
+`.stroke` input or `.empty`; it never substitutes a tap, hold or discrete swipe.
+The caller chooses Draw versus Tap before construction and still owns native
+eligibility, input arbitration and action resolution.
+
+Every active move, release and caller-delivered clock advance requires the
+current context. Context loss takes priority over invalid delivered input,
+and permanently cancels capture even if the old context later returns.
+Otherwise nonfinite coordinates, nonfinite or negative time, and backwards
+time reject capture. Invalid origin coordinates or time remain the first
+rejection and cannot be replaced by a later cancellation. The first terminal
+result is returned immediately once; cancelled/rejected public state retains
+that cause. All terminal paths drop the inner recognizer, clearing directions
+and visual feedback. Later events cannot resurrect the sequence.
+
+Clock advances establish the same monotonic time floor as coordinate events.
+They never fabricate or append a point, move the geometry anchor, or change
+visual-ring contents. Delivered elapsed time equal to or greater than the
+configured maximum cancels with timeout, including when no up arrives. The
+existing finite positive maximum and ten-second ceiling apply. No timer or
+automatic clock scheduling is owned here. Only a valid release before the
+ceiling can return a recognized stroke or empty result; moves and clocks can
+return cancellation/rejection but never a recognized candidate.
+
+Acceptance compares the wrapper with the unchanged production geometry for
+threshold boundaries, corners/ties, collapsed repeats, dense delivery, visual
+eviction and segment overflow. Independent controls deliver a changed context
+then restore it before release, expire a lost-up sequence through a clock,
+assert clock-inert directions/ring contents, and deliver an event below a
+previous clock's time floor. Every context field, nil origin, invalid numbers,
+first-cause retention, release-only recognition and exactly-once terminal
+delivery are covered. Public-module mobile controls use logical iOS/iPadOS
+shortcut-pad fixtures and explicit caller eligibility. Compiled omission
+variants must fail their named context/clock/monotonic or release controls,
+followed by unchanged-source GREEN controls before an evidence claim.
+
+This is a shared prerequisite for the original desktop routing, mobile adapter
+and interaction tasks. Those tasks, original binding/application Task 3, and
+the Mission remain open. It supplies no installed capture, native mouse/touch
+delivery, input-mode UI, menu fallback, timer scheduling, device calibration,
+platform accessibility arbitration or action dispatch. Logical tests and the
+normal native/public-mobile gates remain required before source acceptance;
+no execution result is claimed by this design subsection alone.
+
 ## Implementation slices and acceptance
 
 The original task groups below define the full deliverables. Bounded Foundation
