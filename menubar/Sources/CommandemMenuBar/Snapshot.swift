@@ -1586,13 +1586,16 @@ enum Snapshot {
 
         // The real chat context header at the width used by the owner's split
         // screenshot. Render only its snapshot seam so no provider process or
-        // transcript task starts. Condensed to one row (owner, 2026-10-05):
-        // Loadout / Privacy / Profile / workbench, then live telemetry and
-        // the session trailer -- the project name is not repeated here, it
-        // already leads the pane's own title row.
+        // transcript task starts. FURTHER condensed (owner, 2026-10-05, round
+        // 2): Loadout / Privacy / Profile / workbench now lead the SAME row
+        // as Agent / Model / Effort -- the standalone header row above the
+        // transcript is gone, this is what the composer renders as its own
+        // first row. Live telemetry and the session trailer trail at the far
+        // right. Widened from 700 to fit the added Agent/Model/Effort
+        // pickers without wrapping.
         trace("21i-chat-context-header")
         shot("21i-chat-context-header", into: dir,
-             size: CGSize(width: 700, height: 48)) {
+             size: CGSize(width: 980, height: 48)) {
             ChatPaneView(
                 project: "Commandem release orchestration", model: m,
                 chat: CommandemChat(), mode: .constant("default"),

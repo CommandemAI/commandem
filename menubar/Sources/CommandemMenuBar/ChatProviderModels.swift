@@ -235,6 +235,15 @@ enum ChatProviderModels {
 }
 
 /// Keep provider selection visible instead of hiding it in the slash menu.
+///
+/// `leading`/`trailing` fold the rest of the chat's per-conversation controls
+/// (Loadout, privacy, Profile, workbench, live telemetry, session) into this
+/// SAME row (owner, 2026-10-05: "why can't you consolidate that into this
+/// row" -- the Agent/Model/Effort row already existed, so the standalone
+/// header row above the transcript was redundant with it). Type-erased
+/// (AnyView), not generic: a defaulted generic type parameter is not
+/// supported Swift syntax, and every other call site (tests, off-screen
+/// snapshots) wants the plain default with no inference burden.
 struct ChatProviderPicker: View {
     @Binding var agent: String
     @Binding var model: String
@@ -246,6 +255,8 @@ struct ChatProviderPicker: View {
     var canHandoff = false
     var onHandoff: ((String) -> Void)? = nil
     var onOpenSettings: (() -> Void)? = nil
+    var leading: () -> AnyView = { AnyView(EmptyView()) }
+    var trailing: () -> AnyView = { AnyView(EmptyView()) }
     @State private var editingModel = false
     @State private var customModel = ""
     @AppStorage(AgentModelPreferences.key) private var preferencesRaw = ""
@@ -259,6 +270,7 @@ struct ChatProviderPicker: View {
 
     var body: some View {
         HStack {
+            leading()
             ProviderSelectionMenu(title: "Agent", selection: $agent,
                                   choices: AgentModelPreferences.visibleAgents(raw: preferencesRaw,
                                                                                selected: agent),
@@ -309,7 +321,8 @@ struct ChatProviderPicker: View {
                     settingsActionTitle: "Agents & Models Settings…",
                     onSettingsAction: onOpenSettings)
             }
-            Spacer(minLength: 0)
+            Spacer(minLength: 8)
+            trailing()
         }
         .font(.caption)
         .help("Choose the agent, model, and effort. Right-click a selector for Agents & Models Settings.")
@@ -388,7 +401,7 @@ private struct ProviderSelectionMenu: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Text(title)
+            Text(title).lineLimit(1).fixedSize()
             Menu {
                 ForEach(choices, id: \.self) { value in
                     Button {

@@ -317,12 +317,11 @@ extension ChatPaneView {
                         || !(chat.connected || chat.canSendWhileDisconnected)
                         || chat.pendingConfirm != nil)
         return VStack(spacing: 0) {
-            ChatProviderPicker(agent: $chatAgent, model: $chatModel,
-                               commandemPath: model.commandemPath, effort: $chatEffort,
-                               account: agentAccount,
-                               canHandoff: !chat.messages.isEmpty,
-                               onHandoff: beginAgentHandoff,
-                               onOpenSettings: { model.openSettings(.agents) })
+            // The one per-conversation configuration row (Loadout / privacy /
+            // Profile / workbench / Agent / Model / Effort / live telemetry /
+            // session) -- formerly a separate banner above the transcript,
+            // consolidated here (owner, 2026-10-05).
+            chatContextHeader
             if let bridge = matrixBridgePreview {
                 MatrixBridgeReviewCard(
                     pending: bridge,

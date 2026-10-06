@@ -436,7 +436,7 @@ struct ChatPaneView: View {
         return "\(transitionValue(current)) → \(transitionValue(pending))"
     }
 
-    private var loadoutHeaderControl: some View {
+    var loadoutHeaderControl: some View {
         DeferredMenu(title: activeWorkModeName, accessibilityLabel: "Loadout",
                      contextItems: {
                          [.init(title: "Loadout Settings…") {
@@ -455,7 +455,7 @@ struct ChatPaneView: View {
         .help("Switch this pane's Loadout: agent, model, effort, account, and tool permissions together. Right-click for Loadout Settings.")
     }
 
-    private var privacyHeaderControl: some View {
+    var privacyHeaderControl: some View {
         DeferredMenu(title: privacyPreflight?.toolbarLabel(for: privacyMode) ?? "Privacy: \(privacyMode.label)",
                      accessibilityLabel: "Privacy preflight",
                      contextItems: {
@@ -481,7 +481,7 @@ struct ChatPaneView: View {
         } ?? privacyMode.explanation) + " Right-click for Privacy settings.")
     }
 
-    @ViewBuilder private var profileHeaderControl: some View {
+    @ViewBuilder var profileHeaderControl: some View {
         if AgentAccountProfiles.supports(chatAgent) {
             DeferredMenu(
                 title: Self.profileHeaderTitle(
@@ -554,21 +554,10 @@ struct ChatPaneView: View {
 
     /// The agent badge, when this chat is proxying a non-Claude provider.
     /// Shared by both branches below so it stays in exactly one place.
-    @ViewBuilder private var chatAgentBadge: some View {
-        if chatAgent != "claude" {
-            Text(ChatAgentPrefs.label(chatAgent))
-                .font(.caption2.weight(.semibold))
-                .padding(.horizontal, 6).padding(.vertical, 1)
-                .background(Color.accentColor.opacity(0.18), in: Capsule())
-                .fixedSize()
-                .help("This chat is proxying \(ChatAgentPrefs.label(chatAgent)). Change it in the composer's ⋯ menu → Agent.")
-        }
-    }
-
     /// sessionLabel ("Most recent", "New conversation", ...) names WHICH
     /// conversation this is; the raw id is shown alongside only when it adds
     /// information sessionLabel doesn't already carry.
-    private var sessionTrailer: some View {
+    var sessionTrailer: some View {
         HStack(spacing: Space.xs) {
             Text(sessionLabel)
                 .font(.caption).foregroundStyle(.secondary)
@@ -585,50 +574,72 @@ struct ChatPaneView: View {
         }
     }
 
-    /// The project name is NOT repeated here: it already leads the pane's
-    /// own title row one level up (ProjectDetailView), and the chat tab
-    /// strip already distinguishes which conversation this is -- a second
-    /// copy here was pure duplication (owner, 2026-10-05, condensing the
-    /// header). One row at normal pane widths, two only when the pane is
-    /// genuinely narrow: `ViewThatFits` chooses before text compression, so
-    /// a control moves rather than degrading into fragments like "Co…".
-    private var chatHeaderRow: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: Space.sm) {
-                loadoutHeaderControl
-                privacyHeaderControl
-                profileHeaderControl
-                workbenchControls
-                chatAgentBadge
-                Spacer(minLength: Space.sm)
-                ChatHeaderTelemetry(chat: chat)
-                sessionTrailer
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(spacing: Space.sm) {
-                    loadoutHeaderControl
-                    privacyHeaderControl
-                    profileHeaderControl
-                    workbenchControls
-                    Spacer(minLength: 0)
-                }
-                HStack(spacing: Space.sm) {
-                    chatAgentBadge
-                    Spacer(minLength: Space.sm)
-                    ChatHeaderTelemetry(chat: chat)
-                    sessionTrailer
-                }
-            }
+    /// The ONE per-conversation configuration row: Loadout / privacy /
+    /// Profile / workbench lead the SAME row as the Agent/Model/Effort
+    /// pickers (owner, 2026-10-05: "why can't you consolidate that into this
+    /// row" -- these controls and that row were both "configure this chat",
+    /// just split across two rows). Lives in the composer now, not as a
+    /// standalone banner above the transcript -- the project name already
+    /// leads the pane's own title row one level up, and the chat tab strip
+    /// already distinguishes which conversation this is, so neither needed
+    /// repeating here. A per-agent badge was dropped too: the Agent picker's
+    /// own button already names the active agent, so a second capsule saying
+    /// the same thing was pure duplication. Live telemetry and the session
+    /// trailer ride at the far right, after the picker's own Spacer, the
+    /// same "compact, hover for detail" shape as the composer's existing
+    /// usage indicator (owner: showing MORE usage text up here read as a
+    /// redundant second copy of what the composer's usage chip already
+    /// covers on hover).
+    ///
+    /// At the pane's REAL width (measured live, ~720px split-pane) seven
+    /// controls plus trailing telemetry overflowed one row into either
+    /// mid-word wrapping ("Mod-/el") or silent truncation ("Provid…") --
+    /// `ViewThatFits` picks the fallback BEFORE either happens. The
+    /// fallback keeps every control on row one (the thing the owner asked
+    /// to consolidate); only telemetry + session, the lower-priority
+    /// trailing status text, drop to a second row.
+    private var leadingChatControls: some View {
+        HStack(spacing: Space.sm) {
+            loadoutHeaderControl
+            privacyHeaderControl
+            profileHeaderControl
+            workbenchControls
         }
     }
 
-    /// Internal snapshot seam: the shipped header without mounting the
-    /// transcript, composer, or provider-start tasks.
+    private var trailingChatStatus: some View {
+        HStack(spacing: Space.sm) {
+            ChatHeaderTelemetry(chat: chat)
+            sessionTrailer
+        }
+    }
+
     var chatContextHeader: some View {
-        chatHeaderRow
-        .padding(.horizontal, Space.sm)
-        .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Divider() }
+        ViewThatFits(in: .horizontal) {
+            ChatProviderPicker(agent: $chatAgent, model: $chatModel,
+                               commandemPath: model.commandemPath, effort: $chatEffort,
+                               account: agentAccount,
+                               canHandoff: !chat.messages.isEmpty,
+                               onHandoff: beginAgentHandoff,
+                               onOpenSettings: { model.openSettings(.agents) },
+                               leading: { AnyView(leadingChatControls) },
+                               trailing: { AnyView(trailingChatStatus) })
+            VStack(alignment: .leading, spacing: 2) {
+                ChatProviderPicker(agent: $chatAgent, model: $chatModel,
+                                   commandemPath: model.commandemPath, effort: $chatEffort,
+                                   account: agentAccount,
+                                   canHandoff: !chat.messages.isEmpty,
+                                   onHandoff: beginAgentHandoff,
+                                   onOpenSettings: { model.openSettings(.agents) },
+                                   leading: { AnyView(leadingChatControls) })
+                HStack(spacing: Space.sm) {
+                    Spacer(minLength: 0)
+                    trailingChatStatus
+                }
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
+            }
+        }
     }
 
     var body: some View {
@@ -640,10 +651,6 @@ struct ChatPaneView: View {
             // own scaffolding (header bar / banners / composer box chain).
             Color.clear.frame(width: 0, height: 0)
                 .background(LayoutBeaconProbe(sub: .paneRoot))
-            // Identity and live state get the whole first line. Controls live
-            // below instead of competing with the project name until SwiftUI
-            // compresses both into unreadable fragments.
-            chatContextHeader
 
             if let flagged = chat.flaggedTurn {
                 flaggedBanner(flagged)
@@ -1580,7 +1587,7 @@ struct ChatPaneView: View {
     // One compact checkout control in the pane toolbar. Claude's archive is
     // cwd-keyed, so only turn-based providers expose it; their resumed turns
     // accept an explicit cwd and preserve the conversation while moving work.
-    private var workbenchControls: some View {
+    var workbenchControls: some View {
         ChatWorkbenchControls(
             agent: chatAgent, info: workbenchInfo, active: chatWorkbench,
             workbenchBusy: workbenchBusy, chatBusy: chat.busy,
