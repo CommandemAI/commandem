@@ -452,13 +452,22 @@ func loadLocalMarkdownIndex(path string) (localMarkdownIndex, error) {
 func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding CapabilityBinding) (map[string]localMarkdownDocument, error) {
 	documents := map[string]localMarkdownDocument{}
 	// A present indexed file is not evidence of deletion just because an
-	// editor removed or rewrote the header. Keep the original identity bound
-	// to its last known path until a supported rename or actual removal.
+	// editor removed or rewrote the header. Validate filename displacements
+	// against the complete scan: two intact known identities may exchange
+	// paths, but replacing an identity that disappeared is still refused.
 	indexedPaths := make(map[string]localMarkdownEntry)
+	knownIdentities := make(map[string]struct{})
+	displacedIdentities := make(map[string]struct{})
 	for _, prior := range index.Entries {
 		if prior.BindingID == binding.ID && prior.RelativePath != "" {
 			indexedPaths[filepath.Clean(prior.RelativePath)] = prior
+			if !prior.Metadata.Tombstone {
+				knownIdentities[prior.RemoteID] = struct{}{}
+			}
 		}
+	}
+	identityChanged := func() error {
+		return localMarkdownFailure("artifact_identity_changed", errors.New("existing Local Markdown artifact has unsupported or changed identity; restore its managed header or move it outside the managed folder before syncing"))
 	}
 	count := 0
 	for _, directory := range []string{"notes", "comments"} {
@@ -496,8 +505,16 @@ func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding Capa
 			if err != nil {
 				return fmt.Errorf("parse Local Markdown artifact %s: %w", entry.Name(), err)
 			}
-			if indexed && (!managed || metadata.BindingID != binding.ID || metadata.RemoteID != prior.RemoteID) {
-				return localMarkdownFailure("artifact_identity_changed", errors.New("existing Local Markdown artifact has unsupported or changed identity; restore its managed header or move it outside the managed folder before syncing"))
+			if indexed {
+				if !managed || metadata.BindingID != binding.ID {
+					return identityChanged()
+				}
+				if metadata.RemoteID != prior.RemoteID {
+					if _, known := knownIdentities[metadata.RemoteID]; !known {
+						return identityChanged()
+					}
+					displacedIdentities[prior.RemoteID] = struct{}{}
+				}
 			}
 			if !managed || metadata.BindingID != binding.ID {
 				return nil
@@ -521,6 +538,11 @@ func (a *LocalMarkdownAdapter) reconcile(index *localMarkdownIndex, binding Capa
 		})
 		if err != nil {
 			return nil, err
+		}
+	}
+	for remoteID := range displacedIdentities {
+		if _, present := documents[remoteID]; !present {
+			return nil, identityChanged()
 		}
 	}
 	for remoteID, prior := range index.Entries {
