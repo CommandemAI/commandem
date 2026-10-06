@@ -390,6 +390,50 @@ recovery UI, mutable editing/export, activation, capability checks, revision
 allocation, native capture/dispatch and device input remain later slices;
 original Task 3 remains open.
 
+### Explicit local-file import inspection and reload
+
+The accepted codec consumes memory bytes, so it does not prove real-file
+inspection or reload. The next bounded foundation exposes a shared reader
+for a caller-selected local import document. It reads afresh on every call
+and returns `missing`, a codec document, or a fixed invalid-codec reason.
+It never synthesizes defaults, stores activation, or caches the last value.
+An earlier successful document keeps its owned bytes after later file edits.
+
+Accept only local file URLs (empty or localhost host, without credentials or
+a port), with no query, fragment or NUL path. Foundation may leave encoded
+NULs as `%00` in its displayed path, so inspect the original encoded path;
+the literal filename text `%00` encodes as `%2500` and remains valid.
+Open nonblocking with close-on-exec and no-follow on the final path component,
+then require a regular file on that same opened descriptor. This avoids a
+separate attribute-check/open race and hanging on a FIFO. Ancestor symlinks
+and filesystem authorization remain the caller's
+responsibility; this is not a path sandbox. Read at most the codec's 1 MiB
+budget plus one detection byte, including short reads; EOF at the boundary
+is valid and the extra byte yields `documentTooLarge`. Fixed errors cover
+invalid URL, nonregular input and I/O failure without embedding paths or
+imported content. Missing input, invalid data and I/O failure stay distinct.
+
+This reader owns no application state path. Corrupt caller-selected imports
+remain in place for recovery, alongside their original bytes, permissions
+and modification time. Future and unknown documents retain the codec's
+inert metadata and exact re-export. Moving a foreign import into quarantine
+would mutate the inspection source. The canonical owned-state quarantine
+and self-healing policy applies when a later runtime store owns its state
+file; that store must also preserve the gesture-specific disabled outcome.
+This slice adds no directory creation, write, rename, empty-state fallback,
+atomic save, automatic watch, or runtime configuration installation.
+
+Acceptance uses real temporary files and directory canaries: all families,
+explicit disable and inert metadata; reload after an external edit with the
+prior snapshot unchanged; corrupt/future data and metadata preservation;
+missing parents, URL and regular-file refusals; permission failure; exact
+size boundaries; and nonblocking FIFO/final-symlink refusal. A copied unsafe
+reader that conflates invalid data with missing must fail the corruption
+control. Public mobile tests consume the same module. These controls prove
+bounded file inspection only, not an atomic snapshot against concurrent
+in-place writers, recovery UI, persistence writes, activation, eligibility,
+revision ownership, native input or device support. Original Task 3 stays open.
+
 ## Implementation slices and acceptance
 
 The roadmap has one completed design task and eight pending implementation
