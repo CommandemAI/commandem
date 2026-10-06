@@ -11049,6 +11049,11 @@ unit_kind = "task"
     title = "Choose exact saved project/Profile references and review unused destination configuration removal in the desktop with correlated refresh and explicit uncertainty"
     done = true
 
+  [[mission.task]]
+    id = "t-eedd11fb"
+    title = "Publish unused-destination removal operator guidance with exact proof approval, private review artifacts and source-qualified refusal/recovery boundaries"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11176,6 +11181,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: setup required typed references and inventory could not review unused removal. Source d67eafcad6145747f8a571b6fef0b229e4ad3466 adds exact project/saved Local Markdown Profile choices and captured valid unique proof -> separate CLI-owned explicit removal review, cancellation/unconfirmed states, correlated refresh. Evidence: actual focused74/0; invalid-proof mutation RED3assertions then exact-source/test restoration GREEN; normal enforced fullSwift/snapshot commit hook PASS; root plus2pixel reviews CLEAR on all19affected captures including9new states. Twenty frozen hashes preserved through normal land. Capture loop yielded no artifacts; copied19 from own actual SnapshotTests child path before cleanup and stopped own collector. Confidence: saved configuration only, no content/history/files/credentials/provider deletion or installed/device/live-provider certification. Original615tasks1-8 remain open; installedCLI unchanged, DRYRUN source-only."
     at = "2026-10-06T03:50:45Z"
+
+  [[mission.comment]]
+    text = "Bounded Task27 accepted source41a5f6126b5819b44ad3b0b2eade2147c6711f86. Trigger: accepted unused-configuration removal lacked a usable operator workflow. Change: source-qualified exact catalog contract proof -> stdin preview -> allowed extracted plan -> separate human plan-digest approval -> matching removal result, preserving content/history/files/default-preference and unconfirmed/replay boundaries. Independent review convicted actual original fixed-file overwrite of a prior0644 review despite umask: isolated harmless-capture witness RED2tests/1failure0.241s; fresh private mktemp directory and guarded entry/capture restore prior bytes/mode, require0700/0600 and refuse mktemp/cd failure; actual entry-guard bypass RED. Evidence:20focused tests GREEN15.244s,125combined GREEN69.773s,39-page static build/site/anchors and exact two-section/TOC scope/source proof GREEN; independent full-file review CLEAR. Normal docs-only secret/workbench hooks and immediate DRYRUN land PASS; five frozen hashes preserved. Only two reviewed HTML manifest SHA cells changed; all fifteen inherited whole-handbook source freshness failures remain disclosed. Original Task7 and Mission615 remain open. Design docs/design-615-destination-removal-guide.md. Source-only: installed CLI unchanged, no provider/native/Go gate, install/deploy/push/research action."
+    at = "2026-10-06T04:04:12Z"
 
 [[mission]]
   id = "m-fdfba2a1"
