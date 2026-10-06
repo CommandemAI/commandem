@@ -305,12 +305,70 @@ for exact acceptance criteria and limits.
 
 ## Deliver a reviewed Comment through the saved destination
 
+### Select the stored Comment directly
+
+To avoid copying a Source by hand, use
+`--preview-native-local-markdown-comment-delivery FILE|-`. Check
+`commandem sync --help` first; source support does not imply the installed
+binary has been refreshed. Select an exact stored Comment and saved binding:
+
+```json
+{
+  "schema_version": 1,
+  "binding_id": "saved-markdown-destination",
+  "contract_digest": "sha256:<exact stored contract digest>",
+  "native_source": {
+    "schema_version": 1,
+    "artifact_kind": "comment",
+    "artifact_id": "<native Comment ID>",
+    "target": {
+      "kind": "mission",
+      "project_id": "<exact project ID>",
+      "object_id": "<durable Mission ID>"
+    },
+    "expected_revision": "<current native Comment revision>",
+    "privacy_mode": "standard"
+  },
+  "acknowledged": true,
+  "private_sync_enabled": false
+}
+```
+
+```bash
+umask 077
+commandem sync collaboration \
+  --preview-native-local-markdown-comment-delivery native-comment-request.json \
+  --json > delivery-review.json
+jq -ce '.saved_local_markdown_comment_delivery_plan |
+  select(.inspection.review.allowed == true)' delivery-review.json > delivery-plan.json
+```
+
+Stop on any nonzero exit, then review and approve the extracted plan using the
+apply command below. This reads the actual native Comment and rejects a stale
+expected revision. Replies, tombstones, Notes and remote-origin Comments are
+not eligible. Incognito refuses before persistent reads. Preview does not
+write, lock, migrate or recover either state file, open the destination or
+contact a provider. Ordinary executable startup and the existing support
+locator retain their separate behavior.
+
+The JSON includes `native_source_capture` alongside the existing delivery plan.
+Its digests describe one local read, not authentication or an atomic read of
+both stores. Apply still delivers the approved snapshot and does not recheck
+native currentness. If the Comment is edited afterward, preview again to send
+the edited version. The capture proof itself is not part of delivery approval.
+See the [native-to-delivery preview design](design-615-native-comment-delivery-preview.md)
+for the exact boundaries.
+
+### Review and approve the delivery
+
 Delivery uses a separate plan and approval. Check `commandem sync --help` for
 both delivery flags before proceeding; source acceptance does not establish an
 installed binary refresh. The older read-only plan above still cannot be applied.
 
-Use the same captured request, save the content-bearing review privately, and
-read the complete plan, privacy verdict and disclosures:
+If you used the stored-Comment preview above, keep its extracted
+`delivery-plan.json` and skip directly to the shared approval command below.
+As a manual supplied-Source alternative, use the captured request, save the
+content-bearing review privately, and read the plan, verdict and disclosures:
 
 ```bash
 umask 077

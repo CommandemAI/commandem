@@ -306,6 +306,7 @@ func subcommands() []*cobra.Command {
 				fs.String("preview-local-markdown", "", "With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin).")
 				fs.String("preview-saved-local-markdown-comment", "", "With collaboration: inspect an exact saved destination and preview one local Comment (`-` reads stdin); no writes, destination access or provider calls, apply unavailable.")
 				fs.String("preview-saved-local-markdown-comment-delivery", "", "With collaboration: review delivery of one local Comment through its exact saved push-only destination (`-` reads stdin); no writes or destination access.")
+				fs.String("preview-native-local-markdown-comment-delivery", "", "With collaboration: capture an exact stored Comment and review its saved push-only destination (`-` reads stdin); read-only preview, apply sends the reviewed snapshot.")
 				fs.String("apply-saved-local-markdown-comment-delivery", "", "With collaboration: deliver only the exact reviewed Comment through its saved push-only destination (`-` reads stdin); requires --approve-digest from the delivery preview, no configuration changes.")
 				fs.String("preview-local-markdown-setup", "", "With collaboration: preview configuration of an existing Local Markdown directory (`-` reads stdin); no content export or state write.")
 				fs.String("apply-local-markdown-setup", "", "With collaboration: create only the exact reviewed Local Markdown destination (`-` reads stdin); requires --approve-digest, no content export.")
