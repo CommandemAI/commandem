@@ -24,7 +24,7 @@ import os
 import pathlib
 import re
 import tomllib
-from site_content import pages, feed, sitemap
+from site_content import pages, feed, sitemap, clean_route_headers
 from site_styles import version_stylesheets, version_scripts
 from site_screenshots import screenshot_urls, version_screenshots, copy_screenshots
 
@@ -269,6 +269,17 @@ for _name in ("_redirects", "_headers"):
     if _src.is_file():
         shutil.copy2(_src, root / "dist" / _name)
         print("copied %s to dist/" % _name)
+
+# Append clean-route HTML freshness rules, derived from the reviewed page list.
+# A clean URL (/privacy) only matches the broad /* rule, which carries no
+# max-age, so without these each HTML page falls to undefined browser heuristic
+# caching on the custom domain. Generated (not hand-authored) so Journal
+# articles can never ship a page with no freshness policy.
+_headers_out = root / "dist" / "_headers"
+if _headers_out.is_file():
+    with _headers_out.open("a") as fh:
+        fh.write(clean_route_headers(root))
+    print("appended clean-route freshness rules to dist/_headers")
 
 # Copy the favicon (the command-hub brand mark) into dist/.
 fav = root / "gallery" / "favicon.svg"

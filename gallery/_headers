@@ -10,5 +10,15 @@
 /shots/*
   Cache-Control: public, max-age=3600, must-revalidate
 
+# Explicit .html requests 308-redirect to clean URLs; this keeps the policy
+# coherent for the redirect itself and any direct .html hit.
 /*.html
   Cache-Control: public, max-age=0, must-revalidate
+
+# NOTE: clean-route rules (/, /privacy, /docs, ...) are APPENDED to dist/_headers
+# by scripts/build-gallery.py, generated from the reviewed page list (see
+# site_content.clean_route_headers). They are not hand-authored here because the
+# Journal article set is dynamic. A clean URL only matches /* above, so without
+# those appended rules an HTML page carries no explicit max-age. The broad /*
+# rule deliberately sets NO max-age: Cloudflare Pages concatenates every matching
+# rule's Cache-Control, so a max-age on /* would collide with /shots/*.
