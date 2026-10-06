@@ -10734,6 +10734,11 @@ unit_kind = "task"
     title = "Prove bounded Obsidian file conformance, sequential two-store pull/replay, offline recovery and capability/vault refusal through the shared runtime."
     done = true
 
+  [[mission.task]]
+    id = "t-2f2fd174"
+    title = "Preserve stable managed Markdown and Obsidian identities across intact filename exchanges and indexed-path reuse, retaining identity-loss refusals"
+    done = true
+
   [[mission.comment]]
     text = "Owner requested continuation of all three selected Missions. First local-file slice: Obsidian vault file compatibility reuses the reviewed Local Markdown transport in a dedicated Commandem namespace. Validate existing vault/config directories without reading settings, preserve unrelated files, bind preview/apply to the exact vault and disclose that Obsidian Sync/cloud replication is outside Commandem. Other adapters and live Obsidian application certification remain open."
     at = "2026-10-03T06:46:58Z"
@@ -10773,6 +10778,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 coordinated slice landed e9662fc5. Trigger: file compatibility lacked reusable conformance and actual independent-store recovery evidence. Mechanism: wrap the real Obsidian adapter at the existing conformance-driver seam; retain a visibly open live-provider check. Effect: all 13 named conformance checks exercised, eight focused Obsidian tests and focused race passed; real sequential stores prove stable parents/replies/attachment references, offline outbox/reopen/replay, namespace preservation and missing-vault refusal/recovery. Full go test ./... including e2e70.201s, go vet ./... and go build ./... passed; mandatory commit gates passed. Limits: queued hostile Pull is an explicit conformance boundary, separate from actual filesystem Pull; concurrent same-file edits, attachment copying, Obsidian application/Sync and SaaS round trips remain unproven. Original Tasks2/7 remain pending. No installer/provider/study changes."
     at = "2026-10-05T19:03:06Z"
+
+  [[mission.comment]]
+    text = "Bounded managed-filename relocation slice accepted at 06b1b2ef2f23bdb4a43114cd76448d80a9e854a1. Trigger/evidence: directory and Obsidian runtime controls reproduced intact filename exchanges failing because reconciliation rejected displaced identities before scanning both folders. Change: retain known original identities and resolve relocation after all files are observed; unknown replacements, missing/damaged/cross-binding and duplicate identities still refuse. Effect: original source RED in both modes; corrected normal regression 8.373s and focused race x3 27.596s GREEN, full uncached Go including e2e 52.840s and collabsync 28.827s, vet, native/Linux builds and normal commit hooks passed. Indexed-filename reuse is also proven when reviewed push is the first observation; bodies, parent/attachment identities, durable cursor/replay state and refusal bytes are preserved. A test initially overclaimed checkpoint UpdatedAt stability on successful Obsidian pull; corrected to promised cursor/logical-state preservation and retained the negative result. Independent review and exact frozen-file hashes survived clean landing. Original Tasks2/7 and the whole Mission remain open: no live Obsidian/Sync, concurrent editing or attachment-copy certification. Installer suppressed; installed CLI unchanged; no provider or study changes."
+    at = "2026-10-06T01:53:44Z"
 
 [[mission]]
   id = "m-1c5df524"
@@ -11005,6 +11014,16 @@ unit_kind = "task"
     title = "Expose reviewed standalone Local Markdown destination setup through the CLI with strict bounded input, metadata-only creation and real no-export/refusal/replay controls."
     done = true
 
+  [[mission.task]]
+    id = "t-0864759e"
+    title = "Create a desktop Local Markdown destination through captured configuration-only preview and explicit digest approval, with current privacy/draft guards and inventory refresh"
+    done = true
+
+  [[mission.task]]
+    id = "t-b19f16db"
+    title = "Publish verified standalone destination operator workflows and field/recovery reference with copyable examples and qualified source/installed support"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11104,6 +11123,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 bounded Task19 t-d03d5ccd accepted as source d43539b0ab148223c4b2e759d043a978ca6dd116. Trigger: standalone setup package had no operator entry point; reusing content-write Apply would export notes. Change: distinct preview/apply-local-markdown-setup flags with file/stdin input, exact plan/digest and metadata-only create-only transaction; additive JSON and explicit configuration-only text/help/reference/examples. Real controls convicted ignored changed flags, case-alias identity replacement (e2e actually configured a synthetic binding) and malformed Unicode escape replacement; fixed setup-only allowlist, exact typed tags without map-key folding, raw UTF-8/duplicate/Unicode/size/depth refusal with fixed diagnostics. Valid Unicode/dynamic maps preserved. Effect/evidence: Cobra19/122pass events normal0.488s/race3.547s, realCLI12groups/79leaf/89events normal19.348s/race15.799s (harness only), independent corrected-source review clear, full uncached Go/e2e GREEN (cmd27.687s, collabsync28.115s, e2e66.305s), vet/build and normal commit hooks PASS. Initial failures retained, no weakening tests. Source/tests hashes unchanged; immediate source land and postcommit explicit DRYRUN, installed CLI hash unchanged. Only Task19 done; original eight broad tasks and whole615 remain open. Desktop Add/Edit/defaults/provider/live/device work unclaimed. Website handbook freshness FAIL14: baseline disproved my initial inherited-CLI assumption; this slice adds one cobra pin failure atop13 prior changes. Open documentation Task7 retains coordinated handbook review, no blind restamp or website freshness/deploy claim. No install/restart/provider/research/scoring/push."
     at = "2026-10-06T00:39:19Z"
+
+  [[mission.comment]]
+    text = "Bounded desktop destination-setup slice accepted at 15bb7f8a9b698c1b29cdb5836ca55559827d31d3. Trigger: standalone setup existed only behind CLI flags and the adapter browser could not configure a destination. Change: Add destination opens an explicit configuration-only form, captures draft and current project privacy before the task, reviews exact canonical binding/account/Profile/project/policy/disclosures and original plan bytes, then forwards only that digest-approved artifact to the separate create-only Go boundary. Current draft/privacy/generation and correlated receipt guards prevent stale confirmation; confirmed saves coalesce inventory refresh. Incognito refuses persistence. Effect: authentic Go standard and Unicode digest vectors plus substitution/cancellation/single-flight/created/replay controls passed; integrated supported-wrapper focused suite45/0, normal full menubar/snapshot commit gate and independent full-file review passed. Root and independent reviewer inspected six mandatory form/incognito/review/refusal/created/replay captures plus Add toolbar without clipping. Removing captured-preview wiring caused two RED assertions in four actual source-reading tests; restored tests passed without threshold weakening. Negative results retained: plain Swift picked an incompatible toolchain before tests, corrected by project wrapper without global changes; struct-order digest hypothesis refuted by Go map canonicalization; false read-only caption corrected. Source-only; existing callbacks/picker/reopen/device timing are not certified by offscreen images, and setup sends no content, enables no watcher, changes no defaults and proves no auth/project registry rights. Freshness now has15 changed source pins (14 inherited plus this panel); broad Task7/release/live/device gates remain open. No install/restart/provider/study/push; installed CLI ae2098f1 unchanged."
+    at = "2026-10-06T01:53:32Z"
+
+  [[mission.comment]]
+    text = "Bounded operator-guide slice accepted at 405492c55f200bc492076433907d6c0265a725ac. Trigger: standalone destination setup lacked a usable guide and the scratchpad was incorrectly described as revisioned NativeStore. Change: source Markdown and two gallery pages document preview, allowed-plan extraction, exact digest approval, created versus replay, refusal/recovery, explicit account/Profile/project/privacy fields and configuration-only limits; only the two manually reviewed HTML hashes changed, not global review metadata. Effect: 44 selected Python tests, seven actual CLI e2e groups, 39-page local gallery build, link/anchor/copy checks and the exact extracted jq create/replay/refusal tutorial passed; normal secret/workbench hooks passed. Baseline 14 stale source pins plus existing coverage-source mismatch and stale openFilesIn reference remain; whole-site freshness is not certified. A blank optional Chrome capture was rejected, so scripted checks are the visual evidence. Task7 remains open. No deployment, install, provider or study activity."
+    at = "2026-10-06T01:53:43Z"
 
 [[mission]]
   id = "m-fdfba2a1"
