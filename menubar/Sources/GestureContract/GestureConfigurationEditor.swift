@@ -96,6 +96,10 @@ public enum GestureConfigurationEditor {
         return try create(defaults: layers.defaults, overrides: layers.overrides)
     }
 
+    internal static func validateEditable(_ document: GestureConfigurationDocument) throws {
+        _ = try editableLayers(document)
+    }
+
     private static func editableLayers(
         _ document: GestureConfigurationDocument
     ) throws -> (defaults: [GestureBinding], overrides: [GestureBinding]) {
