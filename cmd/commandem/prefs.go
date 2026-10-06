@@ -72,6 +72,10 @@ var knownPrefs = []struct {
 		Desc: "auto-snooze projects in attention for longer than this (default 24, 0 = disabled)",
 	},
 	{
+		Key:  "max_fanout",
+		Desc: "worker-pool concurrency ceiling (1-16; unset inherits 6; explicit COMMANDEM_MAX_FANOUT wins)",
+	},
+	{
 		Key:  "plan_human_hours_week",
 		Desc: "human hours available to Plan each week (1-168; unset keeps availability explicitly unknown)",
 	},
@@ -341,6 +345,11 @@ func prefsGetValue(prefs support.Preferences, key string) string {
 			return fmt.Sprintf("%d", prefs.AttentionDecayHours)
 		}
 		return ""
+	case "max_fanout":
+		if prefs.MaxFanout > 0 {
+			return strconv.Itoa(prefs.MaxFanout)
+		}
+		return ""
 	case "plan_human_hours_week":
 		if prefs.PlanHumanHoursWeek > 0 {
 			return strconv.Itoa(prefs.PlanHumanHoursWeek)
@@ -491,6 +500,12 @@ func prefsSet(prefs *support.Preferences, key, value string) error {
 			return fmt.Errorf("invalid value %q for %s (must be a non-negative integer)", value, key)
 		}
 		prefs.AttentionDecayHours = n
+	case "max_fanout":
+		n, err := strconv.Atoi(value)
+		if err != nil || n < 1 || n > support.MaxFanoutLimit {
+			return fmt.Errorf("invalid value %q for %s (must be an integer from 1 to %d)", value, key, support.MaxFanoutLimit)
+		}
+		prefs.MaxFanout = n
 	case "plan_human_hours_week":
 		n, err := strconv.Atoi(value)
 		if err != nil || n < 1 || n > 168 {
@@ -576,6 +591,8 @@ func prefsClear(prefs *support.Preferences, key string) error {
 		prefs.WorkerMemLimitMB = 0
 	case "attention_decay_hours":
 		prefs.AttentionDecayHours = 0
+	case "max_fanout":
+		prefs.MaxFanout = 0
 	case "plan_human_hours_week":
 		prefs.PlanHumanHoursWeek = 0
 	case "a2a_enabled":
@@ -626,9 +643,9 @@ func isKnownPref(key string) bool {
 	return lookupPref(key) != nil
 }
 
-// prefsJSON emits the effective settings as a JSON object (the wire form the
-// menubar reads via `commandem prefs --json`). Includes the file path so the app
-// can open it in its editor.
+// prefsJSON emits configured settings, not environment overrides, as the JSON
+// wire form the menubar reads via `commandem prefs --json`. Includes the file
+// path so the app can open it in its editor.
 func prefsJSON(prefs support.Preferences) int {
 	return emitJSON(struct {
 		Path     string              `json:"path"`
@@ -701,6 +718,8 @@ func prefsTemplateExample(key string) string {
 	switch key {
 	case "worker_mem_limit_mb", "attention_decay_hours":
 		return "0"
+	case "max_fanout":
+		return "6"
 	default:
 		return `""`
 	}

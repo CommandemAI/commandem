@@ -13217,6 +13217,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-f9c5b32c"
     title = "Persist validated global worker-pool ceiling with original RED and actual CLI precedence controls"
+    done = true
 
   [[mission.task]]
     id = "t-b91204e3"
@@ -13234,11 +13235,15 @@ unit_kind = "task"
     id = "t-33bb3a52"
     title = "Certify native capacity workflow with discriminating controls, captures, guides and coordinated gates"
 
+  [[mission.comment]]
+    text = "Unit 1 accepted: original compiling support/Cobra controls rejected the missing key and actual saved16/saved1 runner callbacks still peaked at6; actual original CLI printed ceiling6 for saved16. Add schema1 optional validated max_fanout, surgical save/clear and blank-env-only startup seeding; explicit env wins, requests remain3 and hard ceiling16. Retained instrument template correction and reproduced zero-key, quoted-key false-success and absent-root multiline data-loss draft regressions; final original-root/candidate metadata checks protect bytes and refuse unsafe edits. Final normal/race support+Cobra 15 groups/66 subcases GREEN; actual private CLI 7 groups/22 subcases GREEN, normal6.169s/race4.927s. Final-source ApplyEnv-only omission made saved16 print6 RED with baseline positives; restored source GREEN. Root and independent full-file reviews clear. Initial full Go gate failed solely unchanged honeypot sum2 syntax collision; separately repaired and retained as Mission669 source06e203f6. Final uncached full Go/e2e GREEN (133 passing packages; e2e50.586s), vet and Darwin-arm64/Linux-amd64 builds GREEN. Source SHA25682f25d592b50575a75dd19d0dde54cea4d0c8ea36a4caa2d7a212368fd42c0c6/3ecb4def7109f1f36cce2ac7fa00ceb24d35a4bb05fba66667c67566892aac53. Tests prove local injected callbacks/dry plans, not provider throughput or a saved native Loadout. Units2-5 remain open; native slot now released separately and implementation underway. Installed CLI/app, owner preferences and research unchanged."
+    at = "2026-10-06T06:37:20Z"
+
 [[mission]]
   id = "m-5e709770"
   design = "docs/design-honeypot-leakage-guard.md"
   title = "Deterministic honeypot source-isolation guard"
-  status = "now"
+  status = "done"
   note = "Release gate: unchanged randomized numeric-substring check falsely labels parser != 2 as leaked expected sum 2; retain original RED and replace with source-dependence discrimination, not production entropy or security-policy changes."
   issue = 0
 
@@ -13255,8 +13260,13 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-7c00cefa"
     title = "Pass final integrated Go suite and platform builds before closing release gate"
+    done = true
 
   [[mission.comment]]
     text = "Trigger: the Mission 668 uncached full Go gate failed only the unchanged random expected-answer check: sum 2 collided with parser != 2 (test/e2e passed 48.838s). A deterministic original-test overlay forced 7 + -5 and reproduced that RED with healthy witness controls. Test-only correction holds generator metadata fixed and changes hidden pairs, requiring exact changed Env/Expected but byte-identical TestSource. Actual input-leak and answer-leak production overlays each compiled and failed all five isolation subcases; unchanged source restored GREEN. Complete verifyguard normal 0.009s and race 1.026s passed 16 groups plus 15 subcases; vet passed; root and independent full-file review clear. Test SHA256 c70310bfbd96656f457a74a699f879b2ea82894d3b2b37aad87a5072246ca12d; production generator unchanged 5d9a4887bd7b85fb860665090de3155432bb2315753541ef885ab79e77df3cd3. Evidence retained privately under commandem-669-honeypot.OQhjhm. Task 3 and whole Mission remain open pending integrated full Go/platform gates. No entropy, witness, research, provider, installed tool or owner-state changes."
     at = "2026-10-06T06:24:48Z"
+
+  [[mission.comment]]
+    text = "Final integrated acceptance: unchanged accepted test c70310bf at source06e203f6 passed the complete uncached Go suite with Swarm Unit1 present (133 passing packages, e2e50.586s), vet, Darwin-arm64 and Linux-amd64 builds. Original full-gate false-positive and deterministic collision/leak REDs remain retained; no claim of first-pass success. This closes only the test source-isolation false-positive Mission, not research scoring or universal privacy certification. Production generator, installed tools and study state remain unchanged."
+    at = "2026-10-06T06:37:20Z"
 # <<< commandem roadmap <<<

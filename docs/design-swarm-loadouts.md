@@ -29,7 +29,7 @@ required for that promise; legacy full application must remain unchanged.
    policy. Preserve legacy decoding/application and copied account references.
 3. Route global Loadout counts to Home's real `--fanout` and Runner's real
    `--workers` arguments, including installation and immediate start. Expose
-   inherit versus explicit override and the effective ceiling.
+   inherit versus explicit override and explain limits on effective concurrency.
 4. Offer an explicit saved High Throughput Loadout with capacity up to 16.
    Creation must not activate it or alter current safety/account settings.
    Preserve selected routing and valid efforts rather than forcing a current
@@ -50,6 +50,13 @@ values must be integers 1 through 16; `--clear` removes the key. Invalid values
 must fail before a settings write. This additive key does not change schema 1.
 Future settings schema write refusal and surgical preservation of unrelated
 keys, comments, roles, permissions and account metadata remain mandatory.
+
+Writes must prove the resulting root value, and clearing must prove root-key
+absence. If the existing surgical editor cannot safely change an alternate
+key spelling/layout, refuse before writing with an actionable edit instruction
+rather than claiming success or adding a second TOML parser. Only remove a
+capacity line when the original decoded document actually defines that root
+key; key-looking text in an unrelated multiline value is not an assignment.
 
 ApplyEnv seeds COMMANDEM_MAX_FANOUT only from a valid saved value and only when
 the existing environment is unset/blank, following current preference
@@ -89,6 +96,25 @@ All checks use TempDir-owned registries/settings/provider tripwires. Never
 change owner preferences, start a runner/service, activate a Loadout, invoke a
 provider, spend experiment quota or alter the installed CLI for this unit.
 Failed controls and instrument corrections are retained with their mechanism.
+
+### Review convictions during unit 1
+
+Compiling original controls proved the missing wire/startup connection: a
+saved 16 still delivered six concurrent local callbacks, a saved 1 exceeded
+one, and the real CLI rejected the key. After wiring, only an over-specific
+test-template expectation failed; the contract required an integer example,
+not literal zero. The valid default-ceiling example of 6 was retained and the
+single test expectation corrected, with its original failure preserved.
+
+Further controls reproduced three clearing failures across subsequent drafts:
+literal zero survived the helper's same-value short circuit; quoted/escaped
+root keys survived a reported successful clear; and clearing an absent root
+key removed key-looking text from an unrelated multiline value. The last is a
+separate observed data-loss regression, not inferred from the quoted-key case.
+The bounded correction uses decoded original root presence before removal and
+decoded candidate value/key absence before writing. Unsupported spellings
+refuse read-only; shared TOML helpers and other preference semantics are not
+broadened. Final focused/full acceptance remains separately recorded.
 
 ## Capacity and safety boundaries
 
