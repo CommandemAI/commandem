@@ -533,8 +533,11 @@ treated as an eligible configuration by this API.
 The same quarantine policy applies to owned decoding reads during save. A save
 that newly discovers corruption stops with a conflict after preserving it;
 it cannot turn a missing-to-corrupt-to-quarantined transition into a successful
-old expectation. A fresh load is required before an explicit recovery save.
-Valid mismatched documents remain untouched at their original path.
+old expectation. Callers should inspect a fresh recovery snapshot before
+choosing a subsequent explicit repair save. Revisions record current content
+and recovery presence; an older matching recovery expectation is not invalidated
+by quarantine history. Valid mismatched documents remain untouched at their
+original path.
 
 Accept only a local file directory URL with the import reader's authority,
 query, fragment and encoded-NUL restrictions. Open the directory without
