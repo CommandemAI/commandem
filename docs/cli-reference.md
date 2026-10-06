@@ -1861,6 +1861,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--apply-local-markdown-setup` | With collaboration: create only the exact reviewed Local Markdown destination (`-` reads stdin); requires --approve-digest, no content export. |
 | `--apply-migration` | With --migrate-github: atomically import the previewed identities into local shared state; never contacts GitHub. |
 | `--apply-note-resolution` | With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write. |
+| `--apply-saved-local-markdown-comment-delivery` | With collaboration: deliver only the exact reviewed Comment through its saved push-only destination (`-` reads stdin); requires --approve-digest from the delivery preview, no configuration changes. |
 | `--approve-digest` | With a collaboration apply operation: exact review digest shown by preview. |
 | `--connection-account` | With GitHub migration/discovery: Connection account identity. |
 | `--connection-profile` | With GitHub migration/discovery: Connection Profile identity. |
@@ -1870,6 +1871,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--enqueue-review` | With planning: atomically consume a durable review into the shared outbox (`-` reads stdin). |
 | `--github-login` | With --discover-github: select and verify a stored github.com login without switching the active gh account. |
 | `--github-repository` | With --migrate-github or --discover-github: exact owner/repo (required). |
+| `--inspect-git-workspace` | With collaboration: inspect local Git branch/path prerequisites (`-` reads stdin); no writes, synchronization or remote authentication. |
 | `--inspect-obsidian-vault` | With collaboration: inspect an existing Obsidian vault's dedicated Markdown folder; no files are created or read for content. |
 | `--json` | Emit a versioned machine-readable JSON object. |
 | `--migrate-github` | With planning: preview migration of one project's shipped Mission-to-Issue links into shared bindings. |
@@ -1886,6 +1888,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--preview-mission` | With planning: load an exact registered project's durable Mission into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-note-resolution` | With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches. |
 | `--preview-saved-local-markdown-comment` | With collaboration: inspect an exact saved destination and preview one local Comment (`-` reads stdin); no writes, destination access or provider calls, apply unavailable. |
+| `--preview-saved-local-markdown-comment-delivery` | With collaboration: review delivery of one local Comment through its exact saved push-only destination (`-` reads stdin); no writes or destination access. |
 | `--preview-task` | With planning: preview one exact authored Task by project/Mission/Task identity (`-` reads stdin); no writes or provider calls. |
 | `--save-binding` | With planning: persist an explicit provider/Profile binding in the shared Connections runtime (`-` reads stdin). |
 | `--save-review` | With planning: persist an exact approved outbound review (`-` reads stdin). |
