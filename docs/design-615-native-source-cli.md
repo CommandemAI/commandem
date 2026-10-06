@@ -130,5 +130,37 @@ were unchanged. Three independent source/design/test reviews found no
 concrete blocker. One reviewer found only the existing explicit usage text
 omitted the new flag; that usage clause was added before final verification.
 
-Final focused/race and full Go acceptance remain pending. Original Mission
-tasks and whole Mission remain open until user-visible criteria are met.
+Source `8d1601a5480453fbd81007247e33fd02e57b6539` is accepted on main.
+Final normal and race selections each passed all 151 named cases across 18
+top-level methods, with zero skips or failures, in 18.831 and 21.537 seconds.
+Their raw hashes are `8d0c9fd25204f2862a303eabe393afbe27129f7acbabf519017cced9b505c3ba`
+and `df345dc9157b9ca8680d391b71aee8d69d76d8943fbfe59135ec878ca174ebfe`.
+The race build instruments the e2e harness, not its normally built CLI child.
+
+The serialized uncached full Go suite completed in 172.545 seconds: 6,340
+named tests passed, 19 explicitly skipped, zero failed; 133 tested packages
+passed and six had no tests. All 6,359 named starts had matching terminals.
+Raw hash: `7e69fa7447d0c94bd143d948f0497e55bc11efd7188ebdd784c82a1b30935d12`.
+Full vet and build passed in 4.086 and 1.708 seconds. Source pins remained
+unchanged, owned test/vet/build groups closed naturally, and independent raw
+and source/control reviews were clear. These runs used Go 1.27.1 on Darwin
+arm64; they do not certify the unchanged minimum toolchain or Linux runtime.
+
+Mandatory normal source hooks passed in 1.687 seconds, followed immediately
+by a normal dry-run workbench land in 6.637 seconds. The owned background
+post-commit child needed termination and was reaped to an empty group
+(`lingering_cleanup=true`); this is not natural child-completion evidence.
+The land group closed naturally. The post-commit installer only printed its
+dry-run action. No app or CLI was installed or restarted, and no provider,
+research, publication or delivery operation ran.
+
+All seven preregistered criteria passed within the stated scope. The copied
+whole-manifest roadmap trial initially stopped because the private verifier
+assumed all inherited Tasks had IDs. Its corrected optional-ID check passed
+without changing the writer, source or manifest expectation; the failed raw
+verdict is retained. Trial and real comparisons preserve every prior record
+and all unowned semantics, plus raw text outside the managed block.
+
+Only bounded Task 32 is closed. Original destination selection and
+desktop/CLI parity tasks, and the whole Mission, remain open. The 22 inherited
+handbook freshness failures are retained, not restamped or waived.

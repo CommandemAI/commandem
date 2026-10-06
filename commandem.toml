@@ -11100,6 +11100,11 @@ unit_kind = "task"
     title = "Deliver one explicitly reviewed Comment through an exact saved push-only Local Markdown destination, preserving complete binding proof across enqueue, claim, replay and retry without configuration upsert"
     done = true
 
+  [[mission.task]]
+    id = "t-f3d1e7ca"
+    title = "Expose strict read-only native Note/Comment source capture through CLI with exact selectors, complete typed proofs, privacy refusals and preservation controls; desktop send remains separate."
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11259,6 +11264,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task31 accepted in 32069a5c86cc6939d8eb3a2e694a360cba48ea64: distinct saved-destination Comment delivery plan and complete approval, strict atomic reviewed enqueue, full binding guard at generic/selected claim, captured binding delivery and original envelope retained across retries/recovery. Real CLI writes one managed Comment while preserving push-only configuration, native/unrelated content and queue work; exact completed replay is historical and write-free. Credential-in-unmapped-metadata refusal and final compact plan plus newline 2 MiB budget proven. Focused normal/race each440 actual cases/0skips/0fail (23 new methods); private compiled guard omission delivers stale timestamp to adapter and fails intended assertion while healthy control passes, exact restoration passes. Full uncachedGo133packagesPASS/6no-test,6066PASS19namedSKIP/6085matching starts/terminals, vet/build and normal hooks GREEN. Initial JSON-format fixture RED retained, narrow complete-JSON comparison correction only; precision paired witness refutes an approval collision for supported attachment metadata, not general rawDigest safety. Linked design and operator guide record limits. Source landed with explicit install DRYRUN; CLI unchanged, no native/live/device/provider/study claim. Broad Tasks2/4 and whole615 remain open; next desktop caller must preserve full native SourceFromComment metadata, not legacy hardcoded summaries."
     at = "2026-10-06T16:37:49Z"
+
+  [[mission.comment]]
+    text = "Trigger: desktop Comment summaries omit outbound-review metadata and no CLI could consume the accepted native authority. Evidence: unchanged healthy native fixtures failed the original command (real CLI unknown flag/exit2); source 8d1601a5480453fbd81007247e33fd02e57b6539 adds only strict standalone --inspect-native-source FILE|- transport. Final focused normal/race each151 PASS0FAIL0SKIP (18methods); full uncachedGo6340PASS19namedSKIP0FAIL/133testedpackagesPASS6no-test/172.545s,vet4.086s/build1.708s,three independent source/control reviews and raw audit CLEAR. Mandatory normal sourcehooks PASS1.687s; owned background postcommit child was reaped (lingering_cleanup=true), immediate DRYRUNland6.637s/naturalempty; installedCLI unchanged. Complete Source/digests preserved, corrupt operations irrelevant, no native recovery/write/destination/provider/approval/enqueue/delivery. Point-in-time only, no authenticity/history/apply-currentness/desktop runtime claim; originalTasks2/4 and whole615 stay open. Global startup/legacy support migration and Cobra lexical errors excluded from handler guarantees. Existing22 handbook freshness failures remain, no restamp/publication. Design docs/design-615-native-source-cli.md."
+    at = "2026-10-06T18:56:33Z"
 
 [[mission]]
   id = "m-fdfba2a1"
