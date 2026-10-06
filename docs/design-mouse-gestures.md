@@ -567,10 +567,10 @@ stay open; no corruption outcome may silently enable Standard or custom capture.
 
 ### Bounded pure selected-tap sequence recognition
 
-Typed tap identities already survive configuration inspection, editing, binding
-resolution and owned-file persistence, but the shared recognizer currently
-recognizes only directional strokes. This slice adds the missing pure tap
-sequence decision. It neither claims native touch delivery nor chooses pad
+Before this slice, typed tap identities could survive configuration inspection,
+editing, binding resolution and owned-file persistence, but shared executable
+recognition covered only directional strokes. This slice adds the missing pure
+tap sequence decision. It neither claims native touch delivery nor chooses pad
 ownership, enables configuration, resolves actions, or dispatches them.
 
 One recognizer freezes one selected `GestureTap`, its first-down sample,
@@ -644,11 +644,20 @@ contract; they do not certify simulator/device touch delivery, automatic timeout
 scheduling, gesture arbitration, UI activation or action dispatch. The normal
 full menubar/snapshot commit gate remains mandatory before source acceptance.
 
+The five-file source was accepted as `e7ae7862bb354e478da9c32f96dc47aaf73bba4a` after the
+normal enforced secret, workbench and full menubar/snapshot commit gates passed
+(392.147 seconds for the complete commit). Immediate workbench land passed in
+7.638 seconds. Installer hooks were explicitly dry-run; this is source
+acceptance, without an installed-runtime claim. Only the new bounded selected-tap
+Task 15 closes; original binding/application, mobile adapter and interaction
+acceptance tasks remain open.
+
 ## Implementation slices and acceptance
 
-The roadmap has one completed design task and eight pending implementation
-tasks. Desktop and mobile are separate deliverables; desktop completion
-alone is not Mission completion.
+The original task groups below define the full deliverables. Bounded Foundation
+completions do not close native capture, settings or interaction acceptance.
+Desktop and mobile are separate deliverables; desktop completion alone is not
+Mission completion.
 
 1. **Source-backed design.** Audit Pathem and both Commandem surfaces;
    specify shared contract, mobile scope, fallback, privacy, and gates.
