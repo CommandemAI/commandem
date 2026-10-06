@@ -11034,6 +11034,16 @@ unit_kind = "task"
     title = "Remove only unused saved collaboration configuration through exact digest-reviewed preview and locked state recheck, preserving content and all retained history"
     done = true
 
+  [[mission.task]]
+    id = "t-2b8b787e"
+    title = "Repair Agents reference provenance and editable-copy boundaries without claiming whole-handbook freshness"
+    done = true
+
+  [[mission.task]]
+    id = "t-4caa99be"
+    title = "Expose an authenticated read-only mobile saved-destination catalog with inherited authentication recovery disclosed"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11149,6 +11159,14 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded Task23 accepted source 881843f04be0b13a91fb99c799de0cf799ae5715. Trigger: Add destination could save but not undo unused configuration. Configuration-only preview captures exact stored contract, checkpoint and raw operations-file SHA; explicit approval and locked reread reproduce complete plan before one atomic selected binding/checkpoint removal. Pending and terminal activity, touched checkpoint, changed state, ambiguity, corrupt/future schemas and replay refuse; all other records remain. Actual focused package/Cobra/real CLI normal and race x3 GREEN; full uncached Go count1 GREEN (cmd27.355s,collabsync26.887s,e2e72.067s), vet/nativeCLI/Linuxamd64 builds and mandatory normal hooks PASS. Independent full-file review clear. Genuine REDs convicted RawMessage transport comparison, case aliases, fabricated surface proof and destructive unpaired-surrogate rewrite of unrelated receipt; narrow corrections restored GREEN. Ineffective first freshness mutant recorded separately from real constant-proof RED. Full operations bytes are read locally for validation; output body-free, no separate native/destination/provider read/delete. Eleven frozen hashes preserved on clean equal land; installed CLI unchanged. Native interface and broader Mission615 remain separate; no install/provider/study/push action."
     at = "2026-10-06T03:02:18Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded Agents reference repair accepted at source9b0cb73e5c413c9010b475cc37bc57568bea1815. Trigger/evidence: authored reference prose omitted the read-only .github/agents set and the explicit desktop editable-copy boundary already supported by61d89aeb/83579f9a. Change: source-qualified correction in only three owned scopes/search row and three corresponding content hashes; unchanged exported-help and11249a60 handbook baseline remain explicit. Evidence: root rerun13tests GREEN, worker105-test suite and actual39-page build/site checks GREEN; obsolete/false prose and actual-source mutation controls reject the wrong claims. Fifteen inherited global source-freshness failures remain disclosed and original Task7 remains open. This closes only the new bounded reference repair task, not whole-handbook currency, native authoring execution, account authentication, installation or deployment."
+    at = "2026-10-06T03:41:42Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 bounded mobile catalog backend accepted at source77a32900ad0bc03ec204994b0c2275098ff8932e. Trigger/evidence: shared content-free collaboration metadata existed but mobile had no read transport. Change: GET /api/collaboration under existing static/paired bearer and rate gates reuses the validated global schema1 contract with no-store success/fixed failure, no provider/subprocess or mutating store read, and no mobile mutation route. Evidence:8focused groups plus4store-state subcases GREEN, focused race1.288s, full uncached Go/e2e208.222s, vet, native/Linux CLI builds and normal commit hooks GREEN; three genuine auth/envelope/mutating-load fault controls RED then unchanged source GREEN. Independent full-file review qualified the inherited malformed-device auth quarantine: actual401 and preserved auth bytes with collaboration/watch state unchanged, not an unconditional whole-ServeHTTP no-write claim. Manual full-Go ran the identical reviewed Go source before the disjoint9b0cb73e docs FF; normal integrated hooks passed. Primary/bench clean after immediate DRYRUN land; installed CLI checksum unchanged. This closes only the new backend task, not mobile UI/device/mutation/provider parity or original Task4. No install/restart/provider/research/scoring/publication action."
+    at = "2026-10-06T03:42:23Z"
 
 [[mission]]
   id = "m-fdfba2a1"
