@@ -13210,7 +13210,7 @@ unit_kind = "task"
   id = "m-532c90c1"
   design = "docs/design-swarm-loadouts.md"
   title = "Swarm Loadouts with bounded high-throughput worker routing"
-  status = "now"
+  status = "done"
   note = "Owner wants another Loadout for maximum useful agents without maximum effort. Source cb929cae has a16-worker bounded engine but no saved Loadout count or Runner launch wiring. Deliver validated persisted ceiling, routing-only Loadout policy, actual Home/Runner count arguments and explicit non-activating High Throughput creation; preserve account references and safety settings. Criteria are linked before implementation; no guaranteed16active/native-provider child cap or installed claim."
   issue = 0
 
@@ -13222,18 +13222,22 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-b91204e3"
     title = "Add optional Loadout worker count and routing-only application preserving legacy safety behavior"
+    done = true
 
   [[mission.task]]
     id = "t-ea101152"
     title = "Wire global Loadout counts and explicit overrides to real Home and Runner launch arguments"
+    done = true
 
   [[mission.task]]
     id = "t-941f0f9d"
     title = "Create saved High Throughput Loadout without activation or silent account and guardrail changes"
+    done = true
 
   [[mission.task]]
     id = "t-33bb3a52"
     title = "Certify native capacity workflow with discriminating controls, captures, guides and coordinated gates"
+    done = true
 
   [[mission.comment]]
     text = "Unit 1 accepted: original compiling support/Cobra controls rejected the missing key and actual saved16/saved1 runner callbacks still peaked at6; actual original CLI printed ceiling6 for saved16. Add schema1 optional validated max_fanout, surgical save/clear and blank-env-only startup seeding; explicit env wins, requests remain3 and hard ceiling16. Retained instrument template correction and reproduced zero-key, quoted-key false-success and absent-root multiline data-loss draft regressions; final original-root/candidate metadata checks protect bytes and refuse unsafe edits. Final normal/race support+Cobra 15 groups/66 subcases GREEN; actual private CLI 7 groups/22 subcases GREEN, normal6.169s/race4.927s. Final-source ApplyEnv-only omission made saved16 print6 RED with baseline positives; restored source GREEN. Root and independent full-file reviews clear. Initial full Go gate failed solely unchanged honeypot sum2 syntax collision; separately repaired and retained as Mission669 source06e203f6. Final uncached full Go/e2e GREEN (133 passing packages; e2e50.586s), vet and Darwin-arm64/Linux-amd64 builds GREEN. Source SHA25682f25d592b50575a75dd19d0dde54cea4d0c8ea36a4caa2d7a212368fd42c0c6/3ecb4def7109f1f36cce2ac7fa00ceb24d35a4bb05fba66667c67566892aac53. Tests prove local injected callbacks/dry plans, not provider throughput or a saved native Loadout. Units2-5 remain open; native slot now released separately and implementation underway. Installed CLI/app, owner preferences and research unchanged."
@@ -13242,6 +13246,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Native units 2-4 source assembled in isolated bench: workerCount/full-vs-routingOnly compatibility, actual injected application, global-only Home preview/dispatch and Runner Start/Install builders, save-only High Throughput clone. Actual focused native 28/0 GREEN after a retained missing snapshot-callback compile correction. Original declarations compiled RED (workerCount16 lost; legacy/account positives PASS); actual later local-write guard omission RED3 assertions/full positivePASS then exact restoration2/0 GREEN. Independent full-file reviews clear. Scope: unique-suite effects/creation; exact pane early source guard only, not physical UI/provider/runtime concurrency. Native visual/full mandatory hook acceptance pending; no Task closure/install/activation/research claim."
     at = "2026-10-06T06:55:34Z"
+
+  [[mission.comment]]
+    text = "ACCEPTED native source b272d81384810bacc08e66ac2869fcbd15d71273 after normal enforced full Swift/snapshot hook PASS and immediate clean land; tasks2-5 done, Mission5/5. Final focused28/0 GREEN; actual later safety-write guard omission RED3assertions/fullpositivePASS then exactrestore2/0GREEN with unchanged tests. Actual app catalog261PNGs and four affected exact hook-child captures inspected independently/root; compact16/medium/routing-only Global/creation-event caption, full retained-but-disabled controls, Home/Runner default3/request-limit captions and actions fit. No-op snapshot callback compile failure retained/corrected; creation status moved above fold. Saved-only creator writes only custom data/retains prior JSON bytes; legacy editor paths excluded. Source pane early-refusal connectivity only, not physical action. Global ceiling remains distinct from requested workers/global admission/provider children/quotas. No owner activation/throughput/install/restart/push/provider/research; installedCLI ae2098f unchanged. Native/source slots released to peer667; its physical tab proof/records remain independent."
+    at = "2026-10-06T07:06:33Z"
 
 [[mission]]
   id = "m-5e709770"
