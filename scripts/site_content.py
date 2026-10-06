@@ -49,6 +49,59 @@ def pages(root: Path):
     return tuple(p + ".html" for p in LEGACY_PAGES + CONTENT_PAGES) + tuple(a["slug"] + ".html" for a in articles(root))
 
 
+def clean_route(name):
+    """Cloudflare Pages' clean URL for a built page: /privacy from privacy.html,
+    / from index.html. The 404 page keeps its own path (the _redirects contract
+    serves it on an unknown route, not as a browseable clean URL)."""
+    if name == "404.html":
+        return None
+    return "/" if name == "index.html" else "/" + name.removesuffix(".html")
+
+
+def clean_routes(root: Path):
+    """The browseable clean URLs, in reviewed page order. Shared by the sitemap
+    and the clean-route cache headers so the two can never name a different set."""
+    seen, routes = set(), []
+    for name in pages(root):
+        route = clean_route(name)
+        if route is not None and route not in seen:
+            seen.add(route)
+            routes.append(route)
+    return routes
+
+
+# HTML freshness for clean routes. Must stay a single max-age directive per
+# path: Cloudflare Pages CONCATENATES every matching _headers rule's
+# Cache-Control (verified live -- GET /index.html returned
+# "public, no-transform, public, max-age=0, must-revalidate", the /* and /*.html
+# rules combined), so adding a max-age to the broad /* glob would collide with
+# /shots/*'s own max-age. Clean routes only match /* (the request path has no
+# .html), so each gets its OWN rule here; no-transform and the security headers
+# are inherited from /*. The value mirrors the authored /*.html policy, so an
+# HTML page revalidates identically whether reached by clean route or .html.
+CLEAN_ROUTE_CACHE_CONTROL = "public, max-age=0, must-revalidate"
+
+
+def clean_route_headers(root: Path):
+    """Generated Cloudflare Pages _headers rules giving every clean route an
+    explicit HTML freshness policy. Appended to the copied gallery/_headers by
+    build-gallery.py; derived from the reviewed page list so it never drifts as
+    Journal articles are published."""
+    lines = [
+        "",
+        "# Clean-route HTML freshness (generated from the reviewed page list).",
+        "# Cloudflare Pages matches _headers on the request path, so a clean URL",
+        "# (/privacy, not /privacy.html) only hits /* and would otherwise carry no",
+        "# max-age -- browser heuristic caching, undefined freshness. Each route",
+        "# below revalidates explicitly; no max-age is added to a broad glob, so no",
+        "# path ever carries two conflicting max-age directives.",
+    ]
+    for route in clean_routes(root):
+        lines.append(route)
+        lines.append("  Cache-Control: " + CLEAN_ROUTE_CACHE_CONTROL)
+    return "\n".join(lines) + "\n"
+
+
 def xml_text(tree):
     ET.indent(tree, space="  ")
     return '<?xml version="1.0" encoding="utf-8"?>\n' + ET.tostring(tree, encoding="unicode") + "\n"
@@ -74,9 +127,7 @@ def feed(root: Path):
 
 def sitemap(root: Path):
     tree = ET.Element("urlset", xmlns="http://www.sitemaps.org/schemas/sitemap/0.9")
-    for name in pages(root):
-        if name == "404.html":
-            continue
+    for route in clean_routes(root):
         url = ET.SubElement(tree, "url")
-        ET.SubElement(url, "loc").text = ORIGIN + ("/" if name == "index.html" else "/" + name.removesuffix(".html"))
+        ET.SubElement(url, "loc").text = ORIGIN + route
     return xml_text(tree)

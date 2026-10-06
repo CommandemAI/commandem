@@ -61,3 +61,65 @@ difference a proven rule override until the relevant rule is observed. Current
 publication remains valid; this slice protects subsequent content updates.
 Complete only when new screenshots cannot inherit an old mutable URL's
 immutable cache and clean HTML has a verified freshness policy on both hosts.
+
+## October 6 live evidence: the hostname-specific rule is now observed (Task 1)
+
+Bounded source: `gallery/_headers` is the only authored response-header contract;
+`scripts/build-gallery.py` copies it verbatim into `dist/_headers` (the Cloudflare
+Pages publish dir). Nothing else sets cache headers.
+
+Live `curl -I https://commandem.app` (retained):
+
+| Request | Cache-Control observed | cf-cache-status |
+|---|---|---|
+| `GET /` (home) | `public, no-transform` (no max-age) | DYNAMIC |
+| `GET /privacy` (clean route) | `public, no-transform` (no max-age) | DYNAMIC |
+| `GET /index.html` (308) | `public, no-transform, public, max-age=0, must-revalidate` | DYNAMIC |
+| `GET /content.css` | `public, max-age=14400, no-transform` | MISS |
+| `GET /shots/...webp` | `public, max-age=14400, no-transform, must-revalidate` | MISS |
+
+Two mechanisms, now convicted rather than assumed:
+
+1. **The custom domain injects `max-age=14400` (4h) on edge-cacheable assets**
+   (CSS, images) where the authored `_headers` set `3600` or nothing. 14400 is
+   in NO `_headers` rule, so this is a zone-level Browser Cache TTL override on
+   the custom domain that the `.pages.dev` deployment host does not apply. This
+   is the hostname-specific behavior the earlier slices suspected. It cannot be
+   changed from the repo (no account/other-zone changes), so the defense is
+   content-versioned asset URLs (Task 2, shipped) -- a changed asset ships a new
+   URL, so a 4h cache can never serve stale bytes.
+2. **Cloudflare Pages CONCATENATES every matching rule's Cache-Control** (the
+   `/index.html` 308 shows the `/*` and `/*.html` values joined). A max-age on
+   the broad `/*` glob would therefore collide with `/shots/*`'s own max-age --
+   so clean-route freshness must be authored per concrete route, never on `/*`.
+
+HTML (`/`, `/privacy`) is `DYNAMIC`: the zone does not inject a max-age, so the
+authored `_headers` value reaches the browser unmodified. The gap was that a
+clean route matched only `/*` (`no-transform`, no max-age) -> undefined browser
+heuristic freshness. That is the linchpin: a stale-cached HTML page keeps
+re-requesting the old `?v=` stylesheet/script, so asset versioning cannot help
+until the HTML itself revalidates.
+
+## October 6 fix: clean-route freshness (Task 3)
+
+`site_content.clean_route_headers` generates one rule per clean route (derived
+from the reviewed page list, so Journal articles can never ship with no policy),
+each `Cache-Control: public, max-age=0, must-revalidate` -- identical to the
+authored `/*.html` policy, with `no-transform` + CSP + the security headers
+inherited from `/*`. `build-gallery.py` appends the block to `dist/_headers`.
+The broad `/*` deliberately keeps NO max-age (the concatenation trap above).
+
+Guard (the check that would have caught the original mismatch, seen RED by a
+negative control): `verify-site.py` `cache_freshness_errors` asserts every clean
+route carries `max-age` + `must-revalidate` and that `/*` carries none. CSP is
+unchanged and still asserted present. `make site-verify` passes (103 site tests).
+
+## Task 4 remains open: warm-cache + production verification is a human gate
+
+Tasks 1-3 are config/code only and verified locally. Task 4 requires an approved
+preview/production DEPLOY and a re-`curl` against a warm browser cache to prove
+the new `max-age=0, must-revalidate` reaches the browser on HTML and that a
+content update propagates within the new window. A deploy is an outward-facing,
+owner-approval action (CLAUDE.md: never publish without explicit approval), so it
+is NOT performed here. The before-state evidence above is retained for the
+after-comparison the deploy will produce.

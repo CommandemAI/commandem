@@ -96,6 +96,35 @@ class SiteReferencesTests(unittest.TestCase):
             (root / "index.html").write_text('<a href="https://example.invalid/#unknown">Remote</a><a href="mailto:help@example.invalid">Mail</a>')
             self.assertEqual(verify_site.reference_errors(root), [])
 
+    def test_cache_freshness_accepts_the_real_built_headers(self):
+        # The actual generated contract (base rules + appended clean routes)
+        # must satisfy its own gate.
+        from site_content import clean_route_headers
+        base = (verify_site.ROOT / "gallery" / "_headers").read_text()
+        built = base + clean_route_headers(verify_site.ROOT)
+        self.assertEqual(verify_site.cache_freshness_errors(built), [])
+
+    def test_cache_freshness_catches_the_original_mismatch_and_the_conflict_trap(self):
+        # NEGATIVE CONTROLS -- the gate must be seen RED. (1) a clean route with
+        # no max-age is the ORIGINAL bug; (2) a max-age on the broad /* glob is
+        # the conflicting-policy trap (Cloudflare concatenates matching rules).
+        broken = (
+            "/*\n"
+            "  Cache-Control: public, max-age=3600, no-transform\n"   # conflict trap
+            "/shots/*\n"
+            "  Cache-Control: public, max-age=3600, must-revalidate\n"
+            # deliberately no clean-route rules at all -> every route is bare
+        )
+        errors = verify_site.cache_freshness_errors(broken)
+        self.assertTrue(any("broad /* rule must not set max-age" in e for e in errors))
+        self.assertTrue(any("/privacy" in e and "freshness" in e for e in errors))
+
+    def test_parse_headers_ignores_comments_and_groups_by_pattern(self):
+        rules = verify_site.parse_headers(
+            "# comment\n/*\n  Cache-Control: public, no-transform\n/privacy\n  Cache-Control: public, max-age=0, must-revalidate\n")
+        self.assertEqual(rules["/*"]["Cache-Control"], "public, no-transform")
+        self.assertIn("max-age=0", rules["/privacy"]["Cache-Control"])
+
 
 if __name__ == "__main__":
     unittest.main()

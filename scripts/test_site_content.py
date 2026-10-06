@@ -71,6 +71,42 @@ class ContentTests(unittest.TestCase):
         self.assertNotIn("/404", text)
         self.assertIn("/guide-first-project", text)
 
+    def test_clean_routes_cover_index_and_articles_but_not_404(self):
+        routes = content.clean_routes(self.root)
+        self.assertIn("/", routes)                      # homepage, not /index
+        self.assertIn("/privacy", routes)
+        self.assertIn("/journal-example", routes)       # a dynamic article
+        self.assertNotIn("/404", routes)                # error page is not browseable
+        self.assertNotIn("/index", routes)
+        self.assertEqual(len(routes), len(set(routes)))  # no duplicate rule paths
+        # The headers and the sitemap name the exact same set -- one source.
+        self.assertEqual(set(routes), {content.clean_route(n) for n in content.pages(self.root)} - {None})
+
+    def test_clean_route_headers_give_every_page_revalidating_freshness(self):
+        text = content.clean_route_headers(self.root)
+        for route in content.clean_routes(self.root):
+            self.assertIn(route + "\n", text)
+        # Every freshness rule revalidates and carries exactly one max-age.
+        for line in text.splitlines():
+            if line.strip().startswith("Cache-Control:"):
+                self.assertIn("must-revalidate", line)
+                self.assertEqual(line.count("max-age"), 1)
+        # A newly published article must inherit a freshness rule, never ship bare.
+        self.assertIn("/journal-example\n", text)
+
+    def test_clean_route_headers_add_no_max_age_to_a_broad_glob(self):
+        # The trap the design note warns about: a max-age on /* or /shots/*
+        # would concatenate into a contradictory Cache-Control. The generated
+        # block must only ever name concrete clean routes -- so inspect the RULE
+        # lines (unindented, non-comment), not the explanatory comments.
+        rule_lines = [ln for ln in content.clean_route_headers(self.root).splitlines()
+                      if ln and not ln[0].isspace() and not ln.lstrip().startswith("#")]
+        self.assertTrue(rule_lines)
+        for line in rule_lines:
+            self.assertNotIn("*", line)        # no glob
+            self.assertFalse(line.startswith("/shots"))
+            self.assertTrue(line.startswith("/"))
+
 
 if __name__ == "__main__":
     unittest.main()

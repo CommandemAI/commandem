@@ -10,7 +10,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 import sys
-from site_content import pages, CONTENT_PAGES, articles, feed, sitemap
+from site_content import pages, CONTENT_PAGES, articles, feed, sitemap, clean_routes
 from site_styles import version_stylesheets, stylesheet_errors, version_scripts, script_errors
 from site_screenshots import version_screenshots, screenshot_errors
 from verify_reference import reference_errors as feature_reference_errors
@@ -57,6 +57,46 @@ class References(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "pre":
             self.pre_depth = max(0, self.pre_depth - 1)
+
+
+def parse_headers(text):
+    """Cloudflare Pages _headers -> {path-pattern: {Header: value}}. A line with
+    no leading whitespace starts a rule; indented lines add headers; # is a
+    comment. Later rules for the same pattern merge (last value wins per header),
+    matching how the file is authored (one block per pattern)."""
+    rules, current = {}, None
+    for raw in text.splitlines():
+        if not raw.strip() or raw.lstrip().startswith("#"):
+            continue
+        if raw[:1].isspace():
+            if current is not None and ":" in raw:
+                key, _, value = raw.strip().partition(":")
+                rules.setdefault(current, {})[key.strip()] = value.strip()
+        else:
+            current = raw.strip()
+            rules.setdefault(current, {})
+    return rules
+
+
+def cache_freshness_errors(text):
+    """Clean-route HTML freshness + anti-contradiction contract. This is the
+    check that would have caught the original mismatch: a clean URL (/privacy)
+    matched only /* and carried no max-age, so HTML freshness was undefined. It
+    also guards the trap that makes the naive fix wrong -- Cloudflare CONCATENATES
+    every matching rule's Cache-Control, so a max-age on the broad /* glob would
+    collide with /shots/*'s max-age."""
+    errors = []
+    rules = parse_headers(text)
+    broad = rules.get("/*", {}).get("Cache-Control", "")
+    if "max-age" in broad:
+        errors.append("broad /* rule must not set max-age (Cloudflare concatenates "
+                      "matching rules; it would collide with /shots/* and clean routes)")
+    for route in clean_routes(ROOT):
+        cache = rules.get(route, {}).get("Cache-Control", "")
+        if "max-age" not in cache or "must-revalidate" not in cache:
+            errors.append(f"clean route {route} has no explicit HTML freshness "
+                          "(needs max-age + must-revalidate)")
+    return errors
 
 
 def code_copy_errors(root: Path):
@@ -208,6 +248,7 @@ def main():
         errors.append("unversioned site assets must not be cached immutable")
     if "Cache-Control: public, no-transform" not in headers:
         errors.append("reviewed payload preservation missing: hosting must not inject analytics")
+    errors.extend(cache_freshness_errors(headers))
 
     if errors:
         print("site verification failed:", file=sys.stderr)
