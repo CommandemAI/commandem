@@ -39,6 +39,10 @@ type Preferences struct {
 	DefaultMode         string `json:"default_mode,omitempty" toml:"default_mode,omitempty"`
 	WorkerMemLimitMB    int    `json:"worker_mem_limit_mb,omitempty" toml:"worker_mem_limit_mb,omitzero"`
 	AttentionDecayHours int    `json:"attention_decay_hours,omitempty" toml:"attention_decay_hours,omitzero"`
+	// MaxFanout is the global worker-pool ceiling, not the requested worker
+	// count or a process-global admission cap. Zero inherits the built-in
+	// ceiling of 6. ApplyEnv seeds COMMANDEM_MAX_FANOUT; explicit env wins.
+	MaxFanout int `json:"max_fanout,omitempty" toml:"max_fanout,omitzero"`
 	// PlanHumanHoursWeek is the owner's explicitly available planning budget.
 	// Zero means unknown: Plan must never infer human availability from an
 	// empty calendar or present an absent preference as zero capacity.
@@ -346,6 +350,10 @@ var ValidModeNames = map[string]bool{
 // downgrading it.
 const CurrentPrefsSchemaVersion = 1
 
+// MaxFanoutLimit is the largest saved worker-pool ceiling. The runtime's
+// independent hard cap must remain aligned with this preference limit.
+const MaxFanoutLimit = 16
+
 // ErrPrefsFromNewerBinary is returned when settings.toml declares a schema newer
 // than this binary understands. We refuse the write instead of clobbering it.
 var ErrPrefsFromNewerBinary = errors.New("settings.toml was written by a newer commandem; refusing to rewrite it (run `commandem update`)")
@@ -382,6 +390,9 @@ func SavePreferences(p Preferences) error {
 	}
 	if p.PlanHumanHoursWeek < 0 || p.PlanHumanHoursWeek > 168 {
 		return fmt.Errorf("plan_human_hours_week must be between 1 and 168, or 0 to leave it unknown")
+	}
+	if p.MaxFanout < 0 || p.MaxFanout > MaxFanoutLimit {
+		return fmt.Errorf("max_fanout must be between 1 and %d, or 0 to inherit the built-in ceiling", MaxFanoutLimit)
 	}
 	if err := ValidateHomeWidgets(p.HomeWidgets); err != nil {
 		return err
@@ -437,8 +448,11 @@ func SavePreferences(p Preferences) error {
 	// migration by calling back into SavePreferences, so doing so would make the
 	// two mutually recursive and blow the stack. (It did; the tests caught it.)
 	var cur Preferences
+	var currentMetadata toml.MetaData
 	if len(raw) > 0 {
-		_ = toml.Unmarshal(raw, &cur) // best-effort: a corrupt file yields zero values
+		// Best-effort, as before; metadata distinguishes a root key from a
+		// lookalike line inside an opaque multiline string.
+		currentMetadata, _ = toml.Decode(string(raw), &cur)
 	}
 
 	// Ceiling: never downgrade a file a newer binary wrote.
@@ -477,6 +491,14 @@ func SavePreferences(p Preferences) error {
 	setStr("default_mode", p.DefaultMode, cur.DefaultMode)
 	setInt("worker_mem_limit_mb", p.WorkerMemLimitMB, cur.WorkerMemLimitMB)
 	setInt("attention_decay_hours", p.AttentionDecayHours, cur.AttentionDecayHours)
+	// Clearing must also remove a hand-written zero; setInt skips equal values.
+	if p.MaxFanout == 0 {
+		if currentMetadata.IsDefined("max_fanout") {
+			lines = tomledit.RemoveKey(lines, "max_fanout")
+		}
+	} else {
+		setInt("max_fanout", p.MaxFanout, cur.MaxFanout)
+	}
 	setInt("plan_human_hours_week", p.PlanHumanHoursWeek, cur.PlanHumanHoursWeek)
 	setStr("focus_window", p.FocusWindow, cur.FocusWindow)
 	setStr("home_widgets", p.HomeWidgets, cur.HomeWidgets)
@@ -595,8 +617,14 @@ func SavePreferences(p Preferences) error {
 	// registry.WriteManifestFields). A bug in the line editor must fail loudly,
 	// not corrupt the user's settings.
 	var check Preferences
-	if _, derr := toml.Decode(out, &check); derr != nil {
+	metadata, derr := toml.Decode(out, &check)
+	if derr != nil {
 		return fmt.Errorf("refusing to write settings: result would be invalid TOML: %w", derr)
+	}
+	// The line editor handles canonical root spelling only. Refuse an apparent
+	// success that leaves a quoted/escaped key present or the wrong decoded value.
+	if check.MaxFanout != p.MaxFanout || (p.MaxFanout == 0 && metadata.IsDefined("max_fanout")) {
+		return errors.New("refusing to update max_fanout: settings key spelling cannot be safely edited; use prefs --edit to remove the root max_fanout key, then retry.")
 	}
 
 	var buf bytes.Buffer
@@ -645,7 +673,7 @@ func (p Preferences) DefaultModeOr(fallback string) string {
 	return fallback
 }
 
-// ApplyEnv seeds the local-model environment from the saved preferences, WITHOUT
+// ApplyEnv seeds the environment from the saved preferences, WITHOUT
 // overriding anything already set. Order of authority: explicit env (a shell
 // export or a trusted .env) > settings.toml > unset.
 //
@@ -669,6 +697,10 @@ func (p Preferences) ApplyEnv() {
 	setIfUnset("COMMANDEM_CHAT_AUTONOMY", p.Autonomy)
 	setIfUnset("COMMANDEM_FOCUS_WINDOW", p.FocusWindow)
 	setIfUnset("COMMANDEM_CHAT_RESUME_PICK", p.ChatResumePick)
+	// Hand-edited out-of-range values must not become runtime overrides.
+	if p.MaxFanout >= 1 && p.MaxFanout <= MaxFanoutLimit {
+		setIfUnset("COMMANDEM_MAX_FANOUT", strconv.Itoa(p.MaxFanout))
+	}
 	if p.PowerMode {
 		setIfUnset("COMMANDEM_POWER_MODE", "1")
 	}
