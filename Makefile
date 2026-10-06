@@ -55,6 +55,17 @@ site-verify: gallery
 	@python3 scripts/verify-site.py
 	@python3 scripts/verify_docs_freshness.py
 
+# Scripted handbook acceptance (Mission 637 task 5): a real headless Chrome
+# proves a reader can FIND the right guide for a common task through the docs
+# search, that every control is keyboard reachable with a visible focus ring,
+# and that each page carries the semantics assistive technology relies on
+# (one h1, unbroken heading outline, named landmarks, alt text, descriptive
+# link text). A self-test plants defects first, so the gate is known to go red.
+# NOT a live screen-reader or human usability study -- that acceptance is
+# separate and still open. Needs Google Chrome; an explicit deployment gate.
+docs-a11y: gallery
+	@d=$$(mktemp -d /tmp/commandem-docs-a11y.XXXXXX) && node scripts/check_docs_findability.cjs "$$d"
+
 # `make install` builds a UNIVERSAL (arm64 + x86_64) binary. A stock
 # `go install` follows the Go *toolchain's* arch — if Go itself is the
 # Intel build (common: a Homebrew/installer Go under Rosetta on Apple
