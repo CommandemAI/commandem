@@ -488,6 +488,80 @@ atomic save/CAS, activation or revision allocation, runtime registry checks,
 settings/capture/dispatch integration or device certification. Original Task 3
 and the Mission remain open; owned-state persistence remains a later slice.
 
+### Explicit owned-directory binding persistence
+
+The codec, foreign-file reader and immutable editor do not save owned state.
+Add a shared `GestureConfigurationStore` for an explicit existing directory
+owned by the caller. It chooses no installed application path and has no
+runtime consumer. Keep `bindings.json` in the existing flat version-1 format;
+do not add a revision field that the codec would treat as an unknown root.
+Reuse the editor's strict whole-original editability audit through a narrow
+internal seam, rather than reconstructing opaque entries or copying its parser.
+
+Load returns an immutable snapshot with an opaque expected revision and a
+distinct `missing`, inspected `document`, or `recoveryRequired` state. Never
+synthesize defaults or a capture-enabled result. The revision binds the caller
+path and opened directory identity, exact current bytes, and recovery-directory
+presence. It is a content expectation, not a monotonic binding revision or an
+ABA detector. Missing-to-created, present-to-deleted and exact-byte changes must
+refuse a stale save even when size and modification time are unchanged.
+
+Retain a private `0600` sidecar lock; never unlink or replace it. A nonblocking
+exclusive lock covers load, expected-state checks, quarantine and replacement.
+Save validates both replacement and current documents before reconstruction or
+commit. Future schemas, unknown root fields, inert entries and ambiguous raw
+members remain inspectable and byte exact, but refuse writes and are never
+classified as corruption. Write a uniquely created same-directory `0600`
+temporary file, handle partial writes and interruption, sync it, re-read the
+expectation immediately before rename, then sync the directory. Rename is the
+commit point. A distinct post-commit durability error must not promise that old
+bytes remain installed. Attempt temporary cleanup on pre-commit failure; revoked
+directory authorization can also prevent cleanup and must not become success.
+
+Actual codec-invalid owned state is quarantined before returning empty recovery
+metadata. Preserve it in a uniquely reserved artifact inside the private
+`bindings.json.corrupt` directory; never replace a prior recovery artifact.
+That retained directory also supplies a durable recovery indication without a
+new parsed marker format. Quarantine followed by ordinary missing on a fresh
+load would lose the diagnostic and permit a later caller to restore Standard.
+If the main file is absent and the recovery directory exists, every fresh load
+returns `recoveryRequired`. An explicit successful save supplies a document
+while retaining all artifacts. Deleting that document later reveals recovery
+again. Quarantine failure throws without seeding replacement state; a failure
+after its rename has a separate durability verdict. No recovered state can be
+treated as an eligible configuration by this API.
+The same quarantine policy applies to owned decoding reads during save. A save
+that newly discovers corruption stops with a conflict after preserving it;
+it cannot turn a missing-to-corrupt-to-quarantined transition into a successful
+old expectation. A fresh load is required before an explicit recovery save.
+Valid mismatched documents remain untouched at their original path.
+
+Accept only a local file directory URL with the import reader's authority,
+query, fragment and encoded-NUL restrictions. Open the directory without
+following its final symlink, and perform state/lock/temporary/recovery operations
+relative to that descriptor. Refuse final symlinks and nonregular state or lock
+files; recovery must be a directory. Existing ancestors and filesystem
+authorization remain the caller's responsibility. This is no path sandbox.
+Cooperating writers must use the retained lock protocol. An external writer
+ignoring it can race the final check, so this is no general filesystem CAS.
+
+Acceptance uses actual private directories: all-family production save and
+fresh reload, private permissions, disable/reset and explicit caller eligibility,
+unchanged originals and canaries, stale same-size/same-time and presence changes,
+wrong-store expectations, an open-old-inode atomic replacement witness, a
+deterministic pre-commit recheck, independent-store lock contention, corrupt and
+oversized quarantine with repeated recovery, prior artifacts, quarantine/write
+failure, and URL/nonregular/budget refusals. Public mobile controls use the same
+production API. Copied stale-overwrite, recovery-as-missing and protected-guard
+bypass variants must fail their named controls. Ordered syncs are source-backed;
+these tests do not certify interruption at every syscall or power-loss recovery.
+
+This slice supplies owned-file persistence and recovery metadata only. Installed
+state paths, application reload/recovery UI, runtime activation and eligibility,
+recognition revision allocation, capture/dispatch integration and device storage
+or data-protection certification remain pending. Original Task 3 and the Mission
+stay open; no corruption outcome may silently enable Standard or custom capture.
+
 ## Implementation slices and acceptance
 
 The roadmap has one completed design task and eight pending implementation
