@@ -13264,6 +13264,10 @@ unit_kind = "task"
     text = "Round 3, 2026-10-06 (owner reviewing a live screenshot): removed header chrome that permanently showed nothing new -- Privacy's posture suffix ('· Unknown') is omitted when unresolved rather than shown as a resolved-looking pair (checked provider_postures.json: for a consumer subscription account this is PERMANENT, not transient, since Anthropic/OpenAI's own data-use setting isn't programmatically readable); the Profile control is hidden entirely on the default Profile, reachable the same way via Loadout/Agent Settings. Also fixed a real icon collision (LocalCommentButton's text.bubble read as a second Chat icon one row below ProjectTabBar's bubble.left.and.bubble.right -- swapped to square.and.pencil) and tightened the title+tabs row's padding (was an unqualified .padding() applying SwiftUI's full default inset; sidebar rows carry none). Verified: 3 tests updated, full suite 2467/2467, off-screen + live composite capture confirmed all four changes in real pixels. Shipped 534faabe."
     at = "2026-10-06T20:49:19Z"
 
+  [[mission.comment]]
+    text = "Round 4, 2026-10-06 (owner): 'how come i can't toggle a task on a mission after opening it?' Root cause: MissionDetailSheet's task rows (missionDetailDoc) carried no .link attribute at all, unlike the glance/editor docs which already use RoadmapView.glanceLink for the same commandem://task/N/T scheme -- the sheet's onLink was hardcoded false, but even a real handler had nothing clickable to receive. Fixed: task rows now carry the link, the sheet shells the same --cycle-task CLI call the glance uses, applies the pending->done->ask->skip->pending cycle optimistically (verified against cmd/commandem/roadmap.go's actual order) so the click registers before the round trip completes, and a new onTasksChanged callback lets the editor behind the sheet reload once it closes. 2 new tests, full suite 2469/2469, snapshot regen clean. Shipped 8d916fd9."
+    at = "2026-10-06T22:04:25Z"
+
 [[mission]]
   id = "m-92053509"
   design = "docs/design-workbench-targeted-lookup.md"
