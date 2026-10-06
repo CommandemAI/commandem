@@ -1,6 +1,8 @@
 import AppKit
 import CollaborationSyncContract
 import CoreText
+import Darwin
+import GestureContract
 import PDFKit
 import PlanningSyncContract
 import SwiftUI
@@ -787,19 +789,46 @@ enum Snapshot {
         let priorSettingsTab = UserDefaults.standard.string(forKey: "commandem.settingsTab")
         let priorFileDestination = UserDefaults.standard.string(forKey: FileLinkOpen.prefKey)
         let priorFileApplication = UserDefaults.standard.string(forKey: FileLinkOpen.applicationPathKey)
+        // Every Settings mount has an explicit private manager, including tabs
+        // that currently hide Input. No snapshot resolves the live owned file.
+        var gestureFixtureRoot: URL?
+        defer {
+            if let gestureFixtureRoot { try? FileManager.default.removeItem(at: gestureFixtureRoot) }
+        }
+        let gestureFixtures: GestureSettingsSnapshotFixtures
+        do {
+            let canonicalPath = try FileManager.default.temporaryDirectory.withUnsafeFileSystemRepresentation { path in
+                guard let path, let resolved = Darwin.realpath(path, nil) else {
+                    throw CocoaError(.fileReadUnknown)
+                }
+                defer { free(resolved) }
+                return String(cString: resolved)
+            }
+            let parent = URL(fileURLWithPath: canonicalPath, isDirectory: true)
+            guard parent.path == canonicalPath else { throw CocoaError(.fileReadUnknown) }
+            let root = parent.appendingPathComponent("commandem-gesture-settings-snapshot-\(UUID().uuidString)",
+                                                     isDirectory: true)
+            gestureFixtureRoot = root
+            gestureFixtures = try makeGestureSettingsFixtures(at: root)
+        } catch {
+            // A failed private setup is observable through missing expected
+            // PNGs; it never falls back to a manager using real support state.
+            FileHandle.standardError.write(Data("gesture_settings_fixture_failed\n".utf8))
+            return
+        }
         UserDefaults.standard.set("agents", forKey: "commandem.settingsTab")
         trace("26-settings-full")
         shot("26-settings-full", into: dir, size: CGSize(width: 640, height: 1400)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         trace("26-settings-pane")
         shot("26-settings-pane", into: dir, size: CGSize(width: 640, height: 560)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         UserDefaults.standard.set("security", forKey: "commandem.settingsTab")
         trace("26a-settings-security")
         shot("26a-settings-security", into: dir, size: CGSize(width: 640, height: 900)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         // Pin each reorganized owner: conversation behavior remains in Chat,
         // conversation visuals belong to Appearance, and companion geometry
@@ -808,19 +837,19 @@ enum Snapshot {
         UserDefaults.standard.set("chat-defaults", forKey: "commandem.settingsTab")
         trace("26a-settings-chat")
         shot("26a-settings-chat", into: dir, size: CGSize(width: 640, height: 720)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         UserDefaults.standard.set("appearance", forKey: "commandem.settingsTab")
         trace("26a-settings-appearance")
         shot("26a-settings-appearance", into: dir, size: CGSize(width: 640, height: 900)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         UserDefaults.standard.set("layout", forKey: "commandem.settingsTab")
         UserDefaults.standard.set(FileLinkOpen.Destination.pane.rawValue,
                                   forKey: FileLinkOpen.prefKey)
         trace("26a-settings-layout")
         shot("26a-settings-layout", into: dir, size: CGSize(width: 640, height: 900)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         UserDefaults.standard.set(FileLinkOpen.Destination.application.rawValue,
                                   forKey: FileLinkOpen.prefKey)
@@ -829,7 +858,7 @@ enum Snapshot {
         trace("26a-settings-layout-file-app")
         shot("26a-settings-layout-file-app", into: dir,
              size: CGSize(width: 640, height: 900)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         // Audio owns both sides of the spoken interaction loop: physical input
         // diagnosis and system-voice output. Pin its compact pane separately so
@@ -837,7 +866,7 @@ enum Snapshot {
         UserDefaults.standard.set("audio", forKey: "commandem.settingsTab")
         trace("26b-settings-audio")
         shot("26b-settings-audio", into: dir, size: CGSize(width: 640, height: 620)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         // Notification delivery is a first-class settings destination rather
         // than a submenu hidden under Chat or System. The tall render verifies
@@ -845,23 +874,40 @@ enum Snapshot {
         UserDefaults.standard.set("notifications", forKey: "commandem.settingsTab")
         trace("26b-settings-notifications")
         shot("26b-settings-notifications", into: dir, size: CGSize(width: 640, height: 1100)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         shot("26b-settings-notifications-pane", into: dir,
              size: CGSize(width: 640, height: 620)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         UserDefaults.standard.set("work-modes", forKey: "commandem.settingsTab")
         trace("26c-settings-missions")
         shot("26c-settings-missions", into: dir, size: CGSize(width: 640, height: 560)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
         }
         // Mobile pairing is a first-class Settings destination. Pin both its
         // sidebar placement and the full QR/device-management surface.
         UserDefaults.standard.set("mobile", forKey: "commandem.settingsTab")
         trace("26d-settings-mobile")
         shot("26d-settings-mobile", into: dir, size: CGSize(width: 640, height: 620)) {
-            SettingsWindowView(model: m)
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.neutral)
+        }
+        UserDefaults.standard.set("keyboard", forKey: "commandem.settingsTab")
+        trace("26e-settings-input")
+        shot("26e-settings-input", into: dir, size: CGSize(width: 640, height: 1050)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.editable)
+        }
+        trace("26e-settings-input-narrow")
+        shot("26e-settings-input-narrow", into: dir, size: CGSize(width: 460, height: 1050)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.editable)
+        }
+        trace("26f-settings-input-protected")
+        shot("26f-settings-input-protected", into: dir, size: CGSize(width: 640, height: 850)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.protected)
+        }
+        trace("26f-settings-input-recovery")
+        shot("26f-settings-input-recovery", into: dir, size: CGSize(width: 640, height: 850)) {
+            SettingsWindowView(model: m, gestureBindings: gestureFixtures.recovery)
         }
         if let priorSettingsTab {
             UserDefaults.standard.set(priorSettingsTab, forKey: "commandem.settingsTab")
@@ -4104,6 +4150,73 @@ enum Snapshot {
             try? png.write(to: url, options: .atomic)
         }
         return url
+    }
+
+    private struct GestureSettingsSnapshotFixtures {
+        let neutral: GestureBindingSettingsModel
+        let editable: GestureBindingSettingsModel
+        let protected: GestureBindingSettingsModel
+        let recovery: GestureBindingSettingsModel
+    }
+
+    /// Explicit test setup uses real files and the accepted core store. It runs
+    /// before constructing Settings views and never uses ThemeStore.supportDir.
+    private static func makeGestureSettingsFixtures(at root: URL) throws -> GestureSettingsSnapshotFixtures {
+        let manager = FileManager.default
+        try manager.createDirectory(at: root, withIntermediateDirectories: false,
+                                    attributes: [.posixPermissions: 0o700])
+        func support(_ name: String) throws -> URL {
+            let url = root.appendingPathComponent(name, isDirectory: true)
+            try manager.createDirectory(at: url, withIntermediateDirectories: false,
+                                        attributes: [.posixPermissions: 0o700])
+            return url
+        }
+        func owned(_ support: URL) throws -> URL {
+            let url = support.appendingPathComponent("gestures", isDirectory: true)
+            try manager.createDirectory(at: url, withIntermediateDirectories: false,
+                                        attributes: [.posixPermissions: 0o700])
+            return url
+        }
+        func seed(_ data: Data, at directory: URL) throws {
+            let file = directory.appendingPathComponent(GestureConfigurationStore.fileName)
+            try data.write(to: file)
+            try manager.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+        }
+
+        let neutral = GestureBindingSettingsModel(supportDirectoryURL: try support("neutral"))
+        neutral.inspectIfNeeded()
+
+        let editableSupport = try support("editable")
+        let editableDirectory = try owned(editableSupport)
+        let left = GestureInput(platform: .macOS, surface: .paneChrome,
+                                pattern: .stroke(try GestureStroke(directions: [.left])))
+        let middle = GestureInput(platform: .macOS, surface: .transcriptPadding,
+                                  pattern: .button(.middle))
+        let document = try GestureConfigurationEditor.create(
+            defaults: [.init(input: left, action: .init(family: .keyboardAction, id: "commandPalette"))],
+            overrides: [.init(input: middle, action: .init(family: .keyboardAction, id: "openSelected"))])
+        let store = try GestureConfigurationStore(directoryURL: editableDirectory)
+        let initial = try store.load()
+        _ = try store.save(document, expectedRevision: initial.revision)
+        let editable = GestureBindingSettingsModel(supportDirectoryURL: editableSupport)
+        guard editable.loadForEditing(), editable.disable(middle) else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+
+        let protectedSupport = try support("protected")
+        let protectedDirectory = try owned(protectedSupport)
+        try seed(Data(#"{"schema_version":2,"opaque_future":{"preserved":true}}"#.utf8),
+                 at: protectedDirectory)
+        let protected = GestureBindingSettingsModel(supportDirectoryURL: protectedSupport)
+        protected.inspectIfNeeded()
+
+        let recoverySupport = try support("recovery")
+        let recoveryDirectory = try owned(recoverySupport)
+        try seed(Data("invalid binding document".utf8), at: recoveryDirectory)
+        _ = try GestureConfigurationStore(directoryURL: recoveryDirectory).load()
+        let recovery = GestureBindingSettingsModel(supportDirectoryURL: recoverySupport)
+        recovery.inspectIfNeeded()
+        return .init(neutral: neutral, editable: editable, protected: protected, recovery: recovery)
     }
 
     private static func shot(_ name: String, into dir: String,

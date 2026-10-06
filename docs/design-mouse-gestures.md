@@ -733,6 +733,132 @@ forwarding is source-backed, without separate custom-threshold or calibration
 evidence. Only bounded Task 16 closes; the Mission and original application,
 desktop routing, mobile adapter and interaction tasks remain open.
 
+### Bounded desktop binding-file manager
+
+Trigger and evidence: after the shared codec, editor, reader, store and sequence
+slices, desktop application sources still do not consume `GestureContract`.
+The existing `keyboard` Settings destination provides shortcuts only. Stored
+binding documents therefore have no application review or explicit editing
+caller. This is an integration gap found by source inspection, rather than a
+reproduced regression in the existing shortcuts UI.
+
+This slice adds local binding-file review, import, explicit save, disable/reset
+and reload under that stable destination, displayed as Input. Existing shortcut
+preferences and deep links keep their identifiers and behavior. It reuses the
+accepted shared APIs without changing their schema, core recognition, storage
+mechanisms, activation or dispatch. The page visibly states: **Saved bindings do
+not yet enable gesture capture or run actions.** It adds no capture toggle or
+promise of device support.
+
+The owned location is `ThemeStore.supportDir/gestures/bindings.json`.
+`supportDir` resolves a path; it does not create it. Opening, searching or moving
+between Settings sections performs bounded read-only inspection through the
+existing file reader. Construction and inspection must not create a directory,
+lock or quarantine. An absent main file does not prove that recovery archives
+are absent or authorize default initialization.
+
+Load for editing, Create and Recover are explicit owned-state actions. Only
+those actions may establish a private missing owned directory or invoke the
+store's lock/quarantine behavior, with visible explanation. Existing shared-root
+contents and permissions remain unchanged. Creation may establish a missing
+selected support root only under its already existing real parent, followed by
+the `gestures` child. It creates no other ancestor and does not chmod an existing
+path. Symlinked path components, non-directory components and unavailable
+authorization refuse visibly rather than being silently repaired. Directory
+checks precede inspection as well as explicit operations because the reader's
+final-file `O_NOFOLLOW` does not protect an ancestor symlink. These checks do not
+claim a general sandbox against concurrent uncooperating path replacement.
+
+Imported documents are read through the shared reader and their source remains
+untouched. The manager retains the imported or edited draft separately from the
+owned-file snapshot. A decoded current-schema document is not proof of
+editability: raw duplicate members, inert entries and future documents retain
+the accepted editor/store refusal rules. Protected documents remain inspectable
+and exportable without rewriting them. Export creates a new file exclusively; it
+refuses the owned main file and the selected import source, including slash and
+case spelling aliases. A private filesystem control on the current volume
+confirmed that those alternate spellings address the same inode while raw path
+strings differ. The conservative case comparison also refuses case-distinct
+names on a case-sensitive volume; it is not a general filesystem identity or
+concurrent path-replacement guarantee. Actual editor or save validation supplies
+the decision; the UI cannot weaken it by checking only a version or entry list.
+
+Save uses the exact loaded revision. A conflicting external edit leaves the
+pending draft intact and requires explicit reload/review instead of overwrite.
+Search and section navigation must not recreate the model or replace its dirty
+document and revision. Revisions remain content/directory expectations, without
+runtime binding-revision allocation or ABA-history guarantees. Recovery is an
+explicit reviewed replacement preserving all retained archives, rather than
+automatic restoration or seeding defaults. A save conflict may already have
+quarantined newly corrupt data. Post-rename durability uncertainty is presented
+as possibly committed, with reload before retry; it must not promise rollback.
+
+Acceptance criteria written before implementation:
+
+- Real filesystem controls prove inspection leaves absent, valid and corrupt
+  fixture trees unchanged, including entries, bytes, modes and modification
+  times. Explicit creation preserves shared-root canaries and permissions;
+  symlink/non-directory/authorization refusals do not repair the fixture.
+- Actual reader/editor/store paths prove save and fresh reload, disable/reset,
+  protected future/inert/raw-duplicate refusal, archive-preserving recovery and
+  external same-length/same-time revision conflicts. Refusal retains the draft.
+- Actual Settings navigation and search preserve pending edits and the loaded
+  revision. Hosted controls invoke the real Save button and inspect the owned
+  file. A private compiled omission of only its save hook must fail that control,
+  followed by exact restoration and GREEN; model-only calls cannot prove wiring.
+- New normal/narrow/protected/recovery renders use the actual Settings assembly
+  with explicit private support/model fixtures. Existing Settings snapshots that
+  mount Input must also be isolated, rather than reading real gesture metadata.
+  The expected-image guard requires the new renders and visual inspection checks
+  readability, disabled/refusal states and the no-capture statement.
+- Focused native controls, a fresh combined full native/snapshot gate and normal
+  mandatory hooks must pass on frozen inputs before source acceptance. Initial
+  failures, omissions, skips and unavailable coverage remain reported.
+
+The seven-path partition comprises Settings, two new model/view sources, one
+combined test file, snapshot source/guard and this linked design. No Go, shared
+core/store, mobile, chat, header or lifecycle change is included. The intended
+effect is an explicit application caller for the already verified local file
+contract; usability and performance improvements are unmeasured. Original
+binding/application Task 3, feedback/settings Task 5 and the whole Mission stay
+open until their full activation and interaction deliverables are met. This
+subsection records a planned slice, without an acceptance or completion claim.
+
+Initial validation retained a compiled negative: all 16 methods ran, with 15
+failed and one passed, no skips, 129 reported failures including 12 unexpected
+errors. Save and navigation controls stopped before their actions because their
+private fixtures were refused as symlinked ancestors. A separate bounded
+Foundation/POSIX probe confirmed the mechanism: Foundation's
+`resolvingSymlinksInPath()` still returned an anchor with symlinked `var`, while
+POSIX `realpath` returned an anchor without a symlink component and explicit
+file URLs retained that path. The correction is limited to existing trusted
+temporary parents in test and snapshot setup, before appending fixture names.
+Production paths remain unnormalized and the ancestor-symlink refusal remains
+intact. This negative proves neither Save wiring nor a production path defect;
+fresh controls and acceptance gates are still required after correction.
+
+The corrected-fixture run passed 15 methods and failed one immediate native
+state assertion, with no unexpected errors or skips. Save persistence and
+actual navigation/search reached their controls and passed. The protected
+model refused writes, but its newly constructed native Save button appeared
+enabled. Explicit constructor initialization was an insufficient hypothesis:
+a fresh run still passed 15 and failed that same immediate assertion. Neither
+negative is reported as a persistence failure or a sufficient cause.
+
+A private copied caller then recorded bounded setter metadata while retaining
+the same ordinary assertion failure. The native control was false after both
+construction and updates, then later setters made it true while the inherited
+SwiftUI enabled environment remained true. No raw stack symbols, user document
+content or synthetic input was emitted. In a paired private candidate, adding
+only `.disabled(!model.canSave)` made that same unchanged control pass; its
+environment and final native state were both false. This supports aligning the
+SwiftUI environment with the native control for this hosted initial state,
+without identifying a particular private SDK symbol. The caller keeps native
+constructor/update initialization and now supplies that environment condition.
+The immediate disabled assertion remains, with explicit pre-mount model
+refusal delivery. Normal uninstrumented controls and all acceptance gates
+remain required; no diagnostic subclass or trace is included in the product.
+
 ## Implementation slices and acceptance
 
 The original task groups below define the full deliverables. Bounded Foundation
