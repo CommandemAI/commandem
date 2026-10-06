@@ -1857,6 +1857,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--apply-delivery-retry` | With collaboration: retry the exact reviewed durable delivery (`-` reads stdin); preserves deadlines, leases and idempotency. |
 | `--apply-forge-comment` | With collaboration: apply an exact reviewed forge comment plan via gh (`-` reads stdin). |
 | `--apply-local-markdown` | With collaboration: apply an exact reviewed Local Markdown plan (`-` reads stdin). |
+| `--apply-local-markdown-setup` | With collaboration: create only the exact reviewed Local Markdown destination (`-` reads stdin); requires --approve-digest, no content export. |
 | `--apply-migration` | With --migrate-github: atomically import the previewed identities into local shared state; never contacts GitHub. |
 | `--apply-note-resolution` | With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write. |
 | `--approve-digest` | With a collaboration apply operation: exact review digest shown by preview. |
@@ -1879,6 +1880,7 @@ Sync status to notion/linear, or inspect provider-neutral planning and collabora
 | `--preview-delivery-retry` | With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes. |
 | `--preview-forge-comment` | With collaboration: preview one GitHub forge comment write from a request JSON file and emit its exact review artifact (`-` reads stdin); discloses cleanly when forge=none. |
 | `--preview-local-markdown` | With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin). |
+| `--preview-local-markdown-setup` | With collaboration: preview configuration of an existing Local Markdown directory (`-` reads stdin); no content export or state write. |
 | `--preview-mission` | With planning: load an exact registered project's durable Mission into the common preview (`-` reads stdin); no writes or provider calls. |
 | `--preview-note-resolution` | With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches. |
 | `--preview-task` | With planning: preview one exact authored Task by project/Mission/Task identity (`-` reads stdin); no writes or provider calls. |
