@@ -9077,7 +9077,7 @@ unit_kind = "task"
 [[mission]]
   id = "m-b8e348b0"
   title = "Chat pane double-restart after relaunch shrinks the visible transcript"
-  status = "now"
+  status = "done"
   note = "Trigger: owner 2026-09-25 'why did you just clear the chat session' (Claude pane on Commandem). Evidence: chat_events.log 23:46:42Z KEPT-ACROSS-RESTART resume=a7ecfd87 msgs=152 + REPLACED preload=226 replay=6, then 14s later 23:46:56Z KEPT-ACROSS-RESTART same resume msgs=11 + REPLACED preload=89 replay=2 -- two full restarts of the same session, the second showing 11 of 152 messages; the app bundle had been reinstalled at 19:40 EDT (6 min earlier). Owner describes: sent a message, then the pane changed to different content. Ruled out: the pause/resume auto-resend path (no persisted ChatUnsentPrefs for any lane). Separately, the Codex lanes logged CLEARED/REPLACED on reconnect after a 401 (owner confirms that was a different issue). Mechanism: UNCONVICTED -- candidates are a second relaunch landing within 14s, the pane's .task(id: chatKey) stop+start re-firing when chatKey changes after the first start commits a session id, or a duplicate start race. Instrument shipped first (causal-design rule): start() records its call site and every KEPT/CLEARED/REPLACED line carries via=<file:line>, START-SKIPPED logs duplicate starts. Next: owner relaunches once while a session is open; read chat_events.log for the via= tags, then fix only the convicted path. Underlying claude session history is intact server-side; this is the app's displayed/cached transcript."
   campaign = "Reach native parity across every surface"
   issue = 0
@@ -9121,6 +9121,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-09-29 roadmap hygiene: removed the superseded commitLive mechanism claim and the handoff that repeated it after source review confirmed stop() already commits live state. The authoritative correction is the 07:13 comment and docs/design-571-tier-route-restart-drops-live-buffer.md; cbe318a9 fixes the convicted pre-ready historical control-event leak. The original 14-second double-restart symptom remains open pending its own call-site evidence."
     at = "2026-09-29T08:49:24Z"
+
+  [[mission.comment]]
+    text = "2026-10-06 (0f8da63f): convicted + fixed a double-RESUME mechanism in this class. Mechanism: the 6 deferred-restart sites in ChatActions (restartOnCurrentSettings, stopGenerating fallback, retryFlaggedClean, startFreshAfterRefusal, forkConversation, editAndRewind) all stop()+sleep(300ms)+start(). routeTierTurn alone carried a generation guard across that window; its siblings did not -- so a restart whose 300ms window overlapped ANOTHER restart (the pane's own .task restart, a second model switch) ran start() twice, resuming the same session twice. That is the two-KEPT-ACROSS-RESTART / shrink pattern (the shrink half was already fixed by MERGE + cache-shrink-refused). Fix: start() takes expectedGeneration; a deferred caller captures chat.generation right after its stop() and threads it back, so a superseded start is a logged no-op (START-SUPERSEDED) instead of a 2nd resume. generation is now private(set); direct callers (pane, cold-start retry, reconnectChat) pass nil, unchanged. Verified: new ChatRestartSupersededTests RED with the guard body neutralized (superseded start advances generation) / GREEN with it; full Swift suite 2470 passed. Confidence: HIGH for the convicted guard-gap (red/green + all deferred sites now guarded). The owner's EXACT 2026-09-25 14s field instance was not reproduced live; if any deferred restart is ever superseded again the new START-SUPERSEDED trace names it."
+    at = "2026-10-06T22:13:51Z"
 
 [[mission]]
   id = "m-1a90564b"
