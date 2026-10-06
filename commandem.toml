@@ -11059,6 +11059,10 @@ unit_kind = "task"
     title = "Mobile authenticated read-only saved-destination inspector with exact project/connection guards, truthful states and verified normal/Accessibility XXXL navigation"
     done = true
 
+  [[mission.task]]
+    id = "t-297268a1"
+    title = "Build a read-only reviewed Comment plan for an exact saved Local Markdown destination without recreating or widening configuration"
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11194,6 +11198,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-06 Task 28 completed. Trigger/evidence: saved collaboration destinations were inspectable on the Mac, while mobile ProjectDetail lacked a read-only destination surface; the existing authenticated GET helper and public CollaborationSyncContract were the actual reusable seams. Linked causal design: docs/design-615-mobile-destination-inspector.md. Mechanism/change: use that same helper and actual global catalog DTO, exact UTF-8 project/connection/ID joins, full-catalog duplicate evidence, captured context plus generation guards, unavailable/empty/error/stale states and explicit synthetic zero-network demo. Ordinary Status -> exact ProjectDetail -> Destinations navigation exposes metadata/Refresh only, with stored-reference/static-capability authorization and policy limits. Evidence: focused17 GREEN with generation-guard RED3/restored GREEN; actual make ios-test115/0; real SDK27/iOS27.0 owned-isolated iPhone17 hosted115/0 plus UI3/0 at UI f9fdd729, then capture-only d7ff9a8c affected UI1/0 with overlapping large-footer bottom771<=779. Actual same-held-request logs convict both stop-before and stop-after task completion; bounded stop-witness never-stop fixture RED3/restored3GREEN. Original simulator118/2, unavailable-Sendable compiler warning, incorrect copied Dynamic Type literal and incomplete enlarged capture retained/corrected without production guard/font weakening. Actual UIKit XXXL raw value and opened normal/enlarged captures prove treatment/navigation/Refresh/full scrolling disclosure; root and independent review CLEAR. Confidence: source-only fixture-verified inspection, not live account/provider authorization, saved-destination/content mutation, all-device/all-iOS/VoiceOver/performance certification, Mac/CLI install, restart, provider/study action or whole-Mission completion. Mission615 and broad Tasks1-8 remain open."
     at = "2026-10-06T04:32:44Z"
+
+  [[mission.comment]]
+    text = "Current next slice: docs/design-615-saved-destination-comment-write.md. Source inspection shows legacy folder Comment flow invents a pending ID/account/Profile and prepares both-direction upsert, unlike saved push-only configuration. Runtime mismatch control and new preview tests pending; no incident or credential bypass claimed. Separate pure captured-binding builder plus strict no-write lookup will preserve exact identity/current evidence and bind full semantic metadata, with apply_available=false. Root design, B new source and C new tests are isolated; no existing store/CLI/native/schema changes. Locked apply, explicit delivery and native review remain future work; this task and whole Mission615 stay open."
+    at = "2026-10-06T04:45:46Z"
 
 [[mission]]
   id = "m-fdfba2a1"
@@ -13123,8 +13131,8 @@ unit_kind = "task"
   id = "m-92053509"
   design = "docs/design-workbench-targeted-lookup.md"
   title = "Targeted workbench lookup preserves safety without scanning unrelated worktrees"
-  status = "now"
-  note = "Trigger: owner requests faster parallel Mission delivery and normal landing was slow. Observed latest-source read-only trace: 151 workbenches, 304 Git launches, 82.398 seconds; workbenchState and agentWorkbenchConfig call full List before target selection. Genuine unchanged-source temporary control: four workbenches produce ten target-resolution Git calls instead of four; complete-list, dirty/diverged target safety and separate-repository controls pass. Intent: inspect only exact Git-recorded target while preserving selected Observe/DecideLand/DecideRemove and mandatory hooks. Unrelated broken workbenches intentionally stop blocking a healthy target; selected/metadata/trunk failures still refuse. Compilation, hooks, wall-clock SLA and installed-runtime improvement are not claimed. Design and baseline accepted; implementation/full gate pending."
+  status = "done"
+  note = "Source 8c4e8620 accepted: exact Git-recorded target Lookup and both CLI helpers retain selected safety and full listing. Real controls: helper 4 calls, missing 2, private whole no-op land 5, full fixture List 10. Focused normal/race, second uncached full Go suite, vet, macOS/Linux builds and normal hooks passed. First full-run agents TempDir cleanup failure and unchanged 50 normal/20 race non-reproductions remain documented; async writer cause unconfirmed. Private calibrated executable only; installed CLI unchanged. No wall-clock SLA or compilation acceleration claim."
   campaign = "Ship v1.0 (public open-source release)"
   issue = 0
 
@@ -13136,12 +13144,19 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e5567d55"
     title = "Implement exact target Lookup and preserve both CLI helper contracts"
+    done = true
 
   [[mission.task]]
     id = "t-4ed3c762"
     title = "Prove selected-state safety, isolation and call bounds with normal/race controls"
+    done = true
 
   [[mission.task]]
     id = "t-233ff1f3"
     title = "Pass independently reviewed full Go gate and calibrate private runtime identity"
+    done = true
+
+  [[mission.comment]]
+    text = "Accepted 8c4e862041bb30f5ea62e60f95da673963c3c886 after root and independent frozen review. Trigger: owner asks faster parallel delivery; observed 151 benches/304 Git calls/82.398-second listing and original target fixture RED10 versus4. Mechanism: List observed every unrelated worktree before exact target selection. Lookup now observes only selected Git-recorded branch/path; full List, dirty/diverged safety and mandatory hooks remain. Normal/race controls PASS; first full Go exit1 cleanup failure retained, unchanged50/20 non-reproductions and second uncached full exit0/e2e79.435 separately recorded. Vet, Darwin/Linux builds, actual private no-op5 versus helper4/List10 and normal mandatory commit/land passed. Source accepted, installed CLI ae2098f... unchanged; no install, provider, study or push."
+    at = "2026-10-06T04:45:44Z"
 # <<< commandem roadmap <<<
