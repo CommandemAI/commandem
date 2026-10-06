@@ -19,6 +19,20 @@ struct ChatFileTab: Codable, Equatable {
     let path: String
 }
 
+/// Mission 667: a tab moved from another pane keeps its ORIGINAL (home)
+/// namespace forever -- the chat's registry entry, provider process and
+/// session are keyed off `ChatRegistry.chatTabKey(paneKey: pane, tab: id)`
+/// and must never be renamed by a move (the design doc: "never implement
+/// movement using close, reopen, rekey, stop, start, or preference
+/// migration"). `externalRefs` is the indirection that makes this possible:
+/// a destination pane allocates a fresh LOCAL display id for the moved tab,
+/// but that id's namespace resolves through the ref to the true home
+/// (pane, id), not through the normal `<thisPane>\u{1}tab:<id>` formula.
+struct TabRef: Codable, Equatable {
+    let pane: String
+    let id: Int
+}
+
 struct ChatTabState: Codable, Equatable {
     /// Open tabs in display order. Tab 0, the pane's own conversation, is
     /// always present and always first.
@@ -30,9 +44,22 @@ struct ChatTabState: Codable, Equatable {
     /// Tabs that show a file instead of a chat. Optional so tab state written
     /// before file tabs existed still decodes.
     var fileTabs: [ChatFileTab]? = nil
+    /// Local display ids in `ids` that are references to a tab MOVED here
+    /// from another pane, keyed by the local id, valued by the true home
+    /// (pane, id). Absent entries (including every tab before Mission 667)
+    /// use the normal formulaic namespace -- `resolvedNamespace` is the one
+    /// place that distinction is resolved, so every other call site stays
+    /// unchanged.
+    var externalRefs: [Int: TabRef]? = nil
 
     func fileTab(_ id: Int) -> ChatFileTab? {
         fileTabs?.first { $0.id == id }
+    }
+
+    /// The true home (pane, id) for a local display id in THIS pane -- the
+    /// id itself when native, or the stored ref when it was moved here.
+    func home(of id: Int, pane: String) -> TabRef {
+        externalRefs?[id] ?? TabRef(pane: pane, id: id)
     }
 
     /// Opens `path` as a tab and selects it; a file already open in this
@@ -67,6 +94,8 @@ struct ChatTabState: Codable, Equatable {
         s.ids.remove(at: idx)
         s.fileTabs?.removeAll { $0.id == id }
         if s.fileTabs?.isEmpty == true { s.fileTabs = nil }
+        s.externalRefs?.removeValue(forKey: id)
+        if s.externalRefs?.isEmpty == true { s.externalRefs = nil }
         if s.selected == id {
             s.selected = s.ids.indices.contains(idx) ? s.ids[idx] : (s.ids.last ?? 0)
         }
@@ -77,6 +106,22 @@ struct ChatTabState: Codable, Equatable {
         guard ids.contains(id) else { return self }
         var s = self
         s.selected = id
+        return s
+    }
+
+    /// Moves `id` to a new position within this SAME pane (no namespace or
+    /// ownership change at all -- a cross-pane move is a different
+    /// operation, `ChatTabStore.move`). `beforeID` nil appends at the end.
+    /// Tab 0 never moves (it is permanently first, per the design doc).
+    func reordering(_ id: Int, before beforeID: Int?) -> ChatTabState {
+        guard id != 0, let from = ids.firstIndex(of: id) else { return self }
+        var s = self
+        s.ids.remove(at: from)
+        if let beforeID, let to = s.ids.firstIndex(of: beforeID) {
+            s.ids.insert(id, at: to)
+        } else {
+            s.ids.append(id)
+        }
         return s
     }
 
@@ -93,6 +138,8 @@ struct ChatTabState: Codable, Equatable {
         let open = Set(s.ids)
         s.fileTabs = s.fileTabs?.filter { open.contains($0.id) && $0.id != 0 }
         if s.fileTabs?.isEmpty == true { s.fileTabs = nil }
+        s.externalRefs = s.externalRefs?.filter { open.contains($0.key) && $0.key != 0 }
+        if s.externalRefs?.isEmpty == true { s.externalRefs = nil }
         return s
     }
 }
@@ -106,7 +153,20 @@ struct ChatTabState: Codable, Equatable {
 final class ChatTabModel {
     static let shared = ChatTabModel()
     fileprivate(set) var states: [String: ChatTabState]
-    private init() { states = ChatTabStore.load() }
+    /// namespace (a tab's true home, formatted) -> the pane CURRENTLY
+    /// showing it, present only once that differs from the namespace's own
+    /// home pane (i.e. the tab has been moved at least once). Consulted by
+    /// `ChatRegistry.basePaneKey` so pane-ownership resolution is correct
+    /// for a moved tab everywhere it is already correct for a native one --
+    /// the design doc's "resolve current pane ownership separately from the
+    /// namespace's historical prefix." Deliberately NOT persisted: it is
+    /// rebuilt from each pane's `externalRefs` on load (see `load()`), so
+    /// there is exactly one source of truth on disk.
+    fileprivate(set) var currentOwner: [String: String] = [:]
+    private init() {
+        states = ChatTabStore.load()
+        currentOwner = ChatTabStore.rebuildOwnership(states)
+    }
 }
 
 /// Persistence for ChatTabState, one entry per base pane key. Written only on
@@ -123,12 +183,33 @@ enum ChatTabStore {
         return decoded.mapValues(\.normalized)
     }
 
+    /// Derives the ownership index from the one thing actually persisted
+    /// (each pane's `externalRefs`), so there is never a second source of
+    /// truth to drift out of sync -- rebuilt on load and after every
+    /// mutation that can change a ref (`move`, `closeTab`).
+    fileprivate static func rebuildOwnership(_ map: [String: ChatTabState]) -> [String: String] {
+        var owner: [String: String] = [:]
+        for (pane, state) in map {
+            guard let refs = state.externalRefs else { continue }
+            for (_, ref) in refs {
+                owner[ChatRegistry.chatTabKey(paneKey: ref.pane, tab: ref.id)] = pane
+            }
+        }
+        return owner
+    }
+
     private static func all() -> [String: ChatTabState] { ChatTabModel.shared.states }
 
     private static func save(_ map: [String: ChatTabState]) {
-        // A pane with only its own tab needs no entry.
-        let kept = map.filter { $0.value.ids != [0] }
+        // A pane with only its own tab AND no allocation history needs no
+        // entry. Mission 667: `next > 1` after every extra tab has closed or
+        // MOVED AWAY still means ids were already handed out -- dropping the
+        // entry here would forget that high-water mark (ChatTabState()'s
+        // fresh `next` is 1) and the very next addTab/move-back could reissue
+        // an id some OTHER pane's externalRefs still points at.
+        let kept = map.filter { $0.value.ids != [0] || $0.value.next > 1 }
         ChatTabModel.shared.states = kept
+        ChatTabModel.shared.currentOwner = rebuildOwnership(kept)
         guard let data = try? JSONEncoder().encode(kept),
               let raw = String(data: data, encoding: .utf8) else { return }
         UserDefaults.standard.set(raw, forKey: defaultsKey)
@@ -136,6 +217,26 @@ enum ChatTabStore {
 
     static func state(for paneKey: String) -> ChatTabState {
         all()[paneKey] ?? ChatTabState()
+    }
+
+    /// The TRUE (home-formatted) namespace for a local display id in
+    /// `paneKey` -- the one thing every chat/session/registry lookup must
+    /// use instead of reconstructing a namespace from (pane, id) directly,
+    /// because a moved tab's local id no longer identifies its chat on its
+    /// own. Native (never-moved) tabs resolve to exactly the same string the
+    /// old formula gave, so this is a pure generalization, not a behavior
+    /// change for the common case.
+    static func resolvedNamespace(forLocalID id: Int, inPane paneKey: String) -> String {
+        let home = state(for: paneKey).home(of: id, pane: paneKey)
+        return ChatRegistry.chatTabKey(paneKey: home.pane, tab: home.id)
+    }
+
+    /// The pane CURRENTLY showing `namespace` (its true home, formatted) --
+    /// the formulaic home pane for a never-moved tab, else whichever pane
+    /// last adopted it. `ChatRegistry.basePaneKey` is the one place that
+    /// needs this; everything else already resolves ownership through it.
+    static func currentOwner(of namespace: String) -> String? {
+        ChatTabModel.shared.currentOwner[namespace]
     }
 
     @discardableResult
@@ -167,22 +268,102 @@ enum ChatTabStore {
         return next
     }
 
-    /// Closes the tab and sweeps every preference written under its namespace
-    /// (session pick, live session id, draft, agent, model, account...), so
-    /// nothing from a closed conversation can leak into the pane again. The
-    /// conversation itself stays in the provider's history.
+    /// Closes the tab and sweeps every preference written under its TRUE
+    /// namespace (session pick, live session id, draft, agent, model,
+    /// account...), so nothing from a closed conversation can leak into the
+    /// pane again. The conversation itself stays in the provider's history.
+    /// Resolves via `home(of:pane:)` BEFORE mutating -- for a tab moved here
+    /// from elsewhere, the local (paneKey, id) pair is not its namespace, and
+    /// purging the wrong (formulaic) namespace would both leave the real
+    /// conversation's preferences behind AND wrongly purge whatever
+    /// (unrelated) namespace that formula happens to name.
     @discardableResult
     static func closeTab(_ id: Int, in paneKey: String) -> ChatTabState {
         var map = all()
         let current = map[paneKey] ?? ChatTabState()
+        let home = current.home(of: id, pane: paneKey)
         let next = current.closing(id)
         guard next != current else { return current }
         map[paneKey] = next
         save(map)
         if current.fileTab(id) == nil {
-            purgePreferences(namespace: ChatRegistry.chatTabKey(paneKey: paneKey, tab: id))
+            purgePreferences(namespace: ChatRegistry.chatTabKey(paneKey: home.pane, tab: home.id))
         }
         return next
+    }
+
+    /// Reorders `id` within its OWN pane; a no-op if it is not native there
+    /// in display position (cross-pane movement is `move`, below).
+    @discardableResult
+    static func reorder(_ id: Int, in paneKey: String, before beforeID: Int?) -> ChatTabState {
+        var map = all()
+        let current = map[paneKey] ?? ChatTabState()
+        let next = current.reordering(id, before: beforeID)
+        guard next != current else { return current }
+        map[paneKey] = next
+        save(map)
+        return next
+    }
+
+    /// Moves the tab shown as `sourceID` in `sourcePane` into `destPane`,
+    /// before `beforeID` (nil appends). The moved chat's namespace NEVER
+    /// changes -- only which pane's strip currently lists it. Refuses (no
+    /// state change, returns false) tab 0 (design doc task 4: moving the
+    /// permanent first tab needs a replacement/cleanup policy not built in
+    /// this slice), a same-pane "move" (that is `reorder`), a source id not
+    /// actually open there, or landing the SAME file already open in the
+    /// destination (refuses rather than silently duplicating or closing
+    /// one, per the design doc).
+    @discardableResult
+    static func move(_ sourceID: Int, from sourcePane: String,
+                     to destPane: String, before beforeID: Int?) -> Bool {
+        guard sourceID != 0, sourcePane != destPane else { return false }
+        var map = all()
+        var source = map[sourcePane] ?? ChatTabState()
+        guard let srcIdx = source.ids.firstIndex(of: sourceID) else { return false }
+        var dest = map[destPane] ?? ChatTabState()
+
+        let home = source.home(of: sourceID, pane: sourcePane)
+        let movedFile = source.fileTab(sourceID)
+        if let movedFile, dest.fileTabs?.contains(where: {
+            $0.project == movedFile.project && $0.path == movedFile.path
+        }) == true {
+            return false
+        }
+
+        source.ids.remove(at: srcIdx)
+        source.externalRefs?.removeValue(forKey: sourceID)
+        if source.externalRefs?.isEmpty == true { source.externalRefs = nil }
+        source.fileTabs?.removeAll { $0.id == sourceID }
+        if source.fileTabs?.isEmpty == true { source.fileTabs = nil }
+        if source.selected == sourceID {
+            source.selected = source.ids.indices.contains(srcIdx) ? source.ids[srcIdx] : (source.ids.last ?? 0)
+        }
+
+        let newID = dest.next
+        dest.next += 1
+        var refs = dest.externalRefs ?? [:]
+        refs[newID] = home
+        dest.externalRefs = refs
+        if let beforeID, let at = dest.ids.firstIndex(of: beforeID) {
+            dest.ids.insert(newID, at: at)
+        } else {
+            dest.ids.append(newID)
+        }
+        dest.selected = newID
+        if let movedFile {
+            dest.fileTabs = (dest.fileTabs ?? []) + [ChatFileTab(id: newID, project: movedFile.project, path: movedFile.path)]
+        }
+
+        // Both panes land in ONE save -- the destination's displayed slot
+        // and the source's fallback selection become visible together, never
+        // as two separate renders with the chat briefly owned by neither
+        // (the design doc: "Publish both pane states once on the main
+        // actor, then reconcile displayed ownership synchronously").
+        map[sourcePane] = source
+        map[destPane] = dest
+        save(map)
+        return true
     }
 
     /// Whether `namespace` is still an open chat tab. A pane's own key (tab
@@ -216,6 +397,19 @@ enum ChatTabStore {
     static func resetForTesting() {
         UserDefaults.standard.removeObject(forKey: defaultsKey)
         ChatTabModel.shared.states = [:]
+        ChatTabModel.shared.currentOwner = [:]
+    }
+
+    /// Simulates an app restart: reloads state from UserDefaults (as a
+    /// fresh ChatTabModel.init would) and rebuilds the ownership index from
+    /// it, rather than keeping the in-memory currentOwner computed live by
+    /// every mutating call. Proves the index is actually reconstructible
+    /// from what is persisted, not a second source of truth that happens to
+    /// agree only because it was never reloaded.
+    static func reloadForTesting() {
+        let reloaded = load()
+        ChatTabModel.shared.states = reloaded
+        ChatTabModel.shared.currentOwner = rebuildOwnership(reloaded)
     }
 #endif
 }

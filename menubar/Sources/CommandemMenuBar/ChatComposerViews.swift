@@ -355,7 +355,19 @@ extension ChatPaneView {
                           isRecalling: isRecallingHistory,
                           // project switch (VS Code-style) OR a composer load
                           // (option chip / copy-to-composer) both change the key.
-                          focusKey: "\(project)#\(composerFocusNonce)")
+                          focusKey: "\(project)#\(composerFocusNonce)",
+                          flushKey: chatNamespace,
+                          onFlushPersist: {
+                              // The SECOND debounce layer (design doc: "cancel
+                              // both"). Read `draft` fresh -- flush() above has
+                              // already pushed the live NSTextView text into it
+                              // synchronously, so this persists exactly what was
+                              // just typed, not a stale 400ms-old value.
+                              draftSaveTask?.cancel()
+                              if !privacyMode.usesEphemeralRetention {
+                                  ChatDraftPrefs.setDraft(draft, for: chatNamespace)
+                              }
+                          })
                 // No flex frame here: ComposerField now sizes itself
                 // deterministically (sizeThatFits, clamped 24...120). Wrapping
                 // it in .frame(minHeight:maxHeight:) re-adds the flex-frame

@@ -3424,8 +3424,9 @@ struct CommandemWindowView: View {
                     // pane that has only its own chat), proving restore rather
                     // than mere persistence.
                     for id in ChatTabStore.state(for: project).ids.dropFirst() {
+                        let ns = ChatTabStore.resolvedNamespace(forLocalID: id, inPane: project)
                         ChatTabStore.closeTab(id, in: project)
-                        chatRegistry.closeChatTab(namespace: ChatRegistry.chatTabKey(paneKey: project, tab: id))
+                        chatRegistry.closeChatTab(namespace: ns)
                     }
                 }
                 selection = model.projects.last?.name
@@ -4702,8 +4703,12 @@ struct ProjectDetailView: View {
         chatRegistry == nil ? ChatTabState() : ChatTabStore.state(for: state.prefKey)
     }
 
+    /// The TRUE namespace for a local tab id in this pane -- its own
+    /// formulaic namespace when native, or (Mission 667) the home namespace
+    /// of a tab moved here from another pane. Every call site below reads
+    /// through this, so a move needs no further UI-layer special-casing.
     private func chatNamespace(_ tab: Int) -> String {
-        ChatRegistry.chatTabKey(paneKey: state.prefKey, tab: tab)
+        ChatTabStore.resolvedNamespace(forLocalID: tab, inPane: state.prefKey)
     }
 
     /// The selected tab's view state: the pane's own state for tab 1, the
@@ -4755,6 +4760,51 @@ struct ProjectDetailView: View {
         let next = ChatTabStore.closeTab(tab, in: state.prefKey)
         prepareChatTab(next.selected)
         chatRegistry?.closeChatTab(namespace: ns)
+    }
+
+    /// Mission 667: a tab (chat or file) was dropped into this pane's strip,
+    /// dragged from `sourcePane` -- or a move-left/right/other-pane menu
+    /// action targeting it; one path validates both. Same-pane routes to a
+    /// local reorder (no identity change at all); cross-pane routes to
+    /// ChatTabStore.move after the checks it cannot make itself (it only
+    /// knows tab topology, never chat/file RUNTIME state):
+    ///  - same project only -- the design doc scopes moves to the two
+    ///    strips of ONE project; a cross-project move has no shared
+    ///    registry/session model to preserve identity through.
+    ///  - a chat mid-tool-confirmation refuses: a modal state the design doc
+    ///    says "cannot be carried safely."
+    ///  - a dirty file refuses: FilePaneView's edited text is view-local,
+    ///    never in OpenBuffers (only the dirty FLAG is), so a remount on
+    ///    move would silently drop an in-progress edit.
+    ///  - a live chat draft is flushed through the SAME synchronous path
+    ///    send() already uses (ComposerFlushRegistry), so a move started
+    ///    inside the 450ms typing debounce never drops those keystrokes.
+    private func handleTabMove(sourcePane: String, sourceID: Int, beforeID: Int?) {
+        guard let chatRegistry else { return }
+        if sourcePane == state.prefKey {
+            ChatTabStore.reorder(sourceID, in: sourcePane, before: beforeID)
+            return
+        }
+        guard ChatRegistry.projectName(forPaneKey: sourcePane) == project.name else { return }
+        let sourceState = ChatTabStore.state(for: sourcePane)
+        if let file = sourceState.fileTab(sourceID) {
+            if OpenBuffers.shared.isDirty(OpenBuffers.Buffer(project: file.project, path: file.path)) {
+                model.flash("Save or revert \((file.path as NSString).lastPathComponent) "
+                    + "before moving it to the other pane.")
+                return
+            }
+        } else {
+            let ns = ChatTabStore.resolvedNamespace(forLocalID: sourceID, inPane: sourcePane)
+            if let chat = chatRegistry.existingChat(project: project.name, key: ns),
+               chat.pendingConfirm != nil {
+                model.flash("Finish the pending confirmation before moving this chat to the other pane.")
+                return
+            }
+            ComposerFlushRegistry.flushIfMounted(ns)
+        }
+        if !ChatTabStore.move(sourceID, from: sourcePane, to: state.prefKey, before: beforeID) {
+            model.flash("Couldn't move that tab (it may already be open in the other pane).")
+        }
     }
 
     /// Opens a session from History or the session graph in the selected
@@ -4991,7 +5041,9 @@ struct ProjectDetailView: View {
                         ChatTabStrip(items: chatTabItems, selected: tabs.selected,
                                      onSelect: selectChatTab,
                                      onClose: requestCloseChatTab,
-                                     onAdd: addChatTab)
+                                     onAdd: addChatTab,
+                                     paneKey: state.prefKey,
+                                     onMove: handleTabMove)
                     }
                     if let file = tabs.fileTab(tabs.selected) {
                         FilePaneView(project: file.project,

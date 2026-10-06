@@ -44,6 +44,18 @@ struct ComposerField: NSViewRepresentable {
     // field takes keyboard focus -- so clicking a project drops you straight
     // into the composer, the VS Code behaviour. "" disables auto-focus.
     var focusKey: String = ""
+    // The chat namespace this composer belongs to, for ComposerFlushRegistry.
+    // "" skips registration (callers that don't need external flush, e.g.
+    // off-screen snapshot fixtures).
+    var flushKey: String = ""
+    // Called immediately after the native-editor flush pushes the live text
+    // into the `text` binding: the SECOND debounce layer (binding ->
+    // ChatDraftPrefs, 400ms in ChatPaneView) lives above this view, so the
+    // caller supplies its own cancel-and-persist step. Mission 667's design
+    // doc: "cancel BOTH debounce layers" -- flushing only the first would
+    // still leave a cross-pane move reading the destination's STALE
+    // persisted draft (set up to 400ms stale) rather than what was just typed.
+    var onFlushPersist: (() -> Void)? = nil
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -96,7 +108,23 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.reloadFiles(workingDir)
 
         scroll.documentView = tv
+        context.coordinator.onFlushPersist = onFlushPersist
+        if !flushKey.isEmpty {
+            context.coordinator.registeredKey = flushKey
+            context.coordinator.registrationToken = ComposerFlushRegistry.register(
+                namespace: flushKey) { [weak tv, weak coordinator = context.coordinator] in
+                guard let tv, let coordinator else { return }
+                coordinator.flush(tv)
+                coordinator.onFlushPersist?()
+            }
+        }
         return scroll
+    }
+
+    static func dismantleNSView(_ nsView: NSScrollView, coordinator: Coordinator) {
+        if let key = coordinator.registeredKey, let token = coordinator.registrationToken {
+            ComposerFlushRegistry.unregister(namespace: key, token: token)
+        }
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
@@ -127,6 +155,25 @@ struct ComposerField: NSViewRepresentable {
         context.coordinator.agentMention = agentMention
         context.coordinator.agentMentions = agentMentions
         context.coordinator.reloadFiles(workingDir)
+        // Kept fresh every render, the same way tv.onSend is above -- the
+        // registered closure (below) reads it off the coordinator at flush
+        // time, never a value captured once at registration.
+        context.coordinator.onFlushPersist = onFlushPersist
+        // Re-register if the namespace changed under a REUSED view (defensive;
+        // ChatPaneView typically gets fresh identity per namespace, but this
+        // keeps the registry correct even if that ever stops holding).
+        if context.coordinator.registeredKey != (flushKey.isEmpty ? nil : flushKey) {
+            if let oldKey = context.coordinator.registeredKey, let oldToken = context.coordinator.registrationToken {
+                ComposerFlushRegistry.unregister(namespace: oldKey, token: oldToken)
+            }
+            context.coordinator.registeredKey = flushKey.isEmpty ? nil : flushKey
+            context.coordinator.registrationToken = flushKey.isEmpty ? nil : ComposerFlushRegistry.register(
+                namespace: flushKey) { [weak tv, weak coordinator = context.coordinator] in
+                guard let tv, let coordinator else { return }
+                coordinator.flush(tv)
+                coordinator.onFlushPersist?()
+            }
+        }
         // Auto-focus on a focusKey change (project switch / first appearance):
         // clicking a project lands the caret in the composer, VS Code-style.
         // Deferred so the window/first-responder chain settles. The key is
@@ -253,6 +300,10 @@ struct ComposerField: NSViewRepresentable {
         // Memoized (text, width) -> height for sizeThatFits (see above): the
         // layout engine probes the same width many times per pass.
         var lastMeasure: (text: String, width: CGFloat, height: CGFloat)?
+        // ComposerFlushRegistry bookkeeping; see makeNSView/dismantleNSView.
+        var registeredKey: String?
+        var registrationToken: UUID?
+        var onFlushPersist: (() -> Void)?
         private var syncItem: DispatchWorkItem?
         init(text: Binding<String>) {
             self.text = text

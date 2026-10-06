@@ -512,6 +512,36 @@ enum LiveSnapshot {
                 log("chat-tabs: after close, pane hosts "
                     + (restored.contains(ChatRegistry.chatTabMarker) ? "a tab (FAIL)" : "its own chat (PASS)")
                     + " \(restored.debugDescription)")
+
+                // Mission 667: move a tab from the primary pane to its
+                // secondary (companion) counterpart on the same project --
+                // against the REAL ChatRegistry.shared singleton, not a
+                // fresh test instance, so anything environment-specific
+                // (global registry state a unit test's local ChatRegistry()
+                // could never see) has a chance to surface. Proves the
+                // namespace survives the move (same registry entry, not a
+                // close/reopen) and that ownership resolution (basePaneKey)
+                // follows it to the new pane.
+                let secondaryPane = ChatRegistry.storageKey(for: chatty, secondary: true)
+                let movedTab = ChatTabStore.addTab(to: pane)
+                let movedNS = ChatTabStore.resolvedNamespace(forLocalID: movedTab.selected, inPane: pane)
+                _ = ChatRegistry.shared.chat(project: chatty, key: movedNS, agent: "claude")
+                let movedOK = ChatTabStore.move(movedTab.selected, from: pane, to: secondaryPane, before: nil)
+                let ownerAfterMove = ChatRegistry.basePaneKey(movedNS)
+                let resolvedAtDest = ChatTabStore.state(for: secondaryPane).ids.last
+                    .map { ChatTabStore.resolvedNamespace(forLocalID: $0, inPane: secondaryPane) }
+                log("chat-tab-transfer: move ok=\(movedOK) namespaceUnchanged="
+                    + "\(resolvedAtDest == movedNS) ownerAfterMove=\(ownerAfterMove.debugDescription) "
+                    + (movedOK && resolvedAtDest == movedNS && ownerAfterMove == secondaryPane
+                       ? "(PASS)" : "(FAIL)"))
+                // Clean up: close it at the destination (purges its true
+                // namespace, resolved via the home ref, not the destination's
+                // local formula) so the user's real state is left untouched.
+                if let lastID = ChatTabStore.state(for: secondaryPane).ids.last, lastID != 0 {
+                    let ns = ChatTabStore.resolvedNamespace(forLocalID: lastID, inPane: secondaryPane)
+                    ChatTabStore.closeTab(lastID, in: secondaryPane)
+                    ChatRegistry.shared.closeChatTab(namespace: ns)
+                }
             }
 
             // PROJECT SWITCHER overlay (phase 165). The Ctrl-Tab MRU switcher

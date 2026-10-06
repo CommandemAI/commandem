@@ -6,6 +6,16 @@ This is a new bounded delivery; Mission 662 and its seven completed tasks
 remain unchanged. This document is an implementation contract and records
 limits, not owner approval of a complete tab-transfer feature.
 
+**Shipped, 2026-10-06 (Claude).** Owner decision: Codex is pulled from this
+Mission after its verification effort (recorded in full below, kept as the
+honest record of how hard "prove a synthetic drag completes" turned out to
+be) spent many hours narrowing a test-infrastructure question without
+landing source. Claude implemented tasks 1-3 directly against this design
+doc's contract on `main`; tasks 4 (original tab0 transfer) and 5
+(simultaneous mirrored editors) remain the doc's own stated follow-ups, not
+attempted here. See "As built" below for the mechanism, what was verified
+and how, and what is explicitly NOT covered.
+
 ## Evidence and cause
 
 At source `82227361`, ChatTabStrip has select, close and add actions but no
@@ -350,3 +360,139 @@ attribution, frozen observation order and closed process groups. All fifteen
 candidate file hashes remain unchanged. No source acceptance or task closure is
 claimed: production physical drop, discrimination and latest combined normal
 gates remain required.
+
+## As built (Claude, 2026-10-06)
+
+Implements tasks 1-3 (stable namespace/placement, production drag/drop +
+composer handoff, verification). Tasks 4 and 5 are untouched, exactly as this
+doc already scoped them as separate follow-ups.
+
+### Mechanism
+
+The load-bearing invariant is the one this doc states most emphatically:
+**a moved tab's namespace never changes.** `ChatRegistry.chatTabKey(paneKey:
+tab:)` already derives a namespace purely from `(pane, local id)` by string
+formula; the problem a move creates is that the pane showing a tab and the
+pane that formula points at can now differ. The fix is one indirection, not a
+rewrite of that formula or of the registry's identity model:
+
+- `TabRef` (`ChatTabs.swift`) records a local display id's TRUE home
+  `(pane, id)` when it differs from the formula -- i.e. the tab was moved
+  here. `ChatTabState.externalRefs: [Int: TabRef]?` is `nil` for every tab
+  that has never moved (every tab before this Mission, and most tabs after
+  it), so the common case is byte-identical to before: same ids array, same
+  formula, same persisted shape (old JSON decodes with `externalRefs == nil`).
+- `ChatTabStore.resolvedNamespace(forLocalID:inPane:)` is the ONE place a
+  local id becomes a namespace. Every call site that used to reconstruct the
+  namespace directly (`CommandemWindow.chatNamespace`, `isSelectedNamespace`,
+  `closeTab`'s preference purge) now goes through it, so a move needed no
+  further special-casing at those sites -- they already resolve "the right
+  namespace for this local id," now correctness-preserving instead of
+  format-assuming.
+- `ChatRegistry.basePaneKey` -- the one function the registry's entire
+  displayed-pane/eviction-protection bookkeeping resolves ownership through
+  -- checks a `currentOwner` index (on `ChatTabModel`, since that is already
+  the `@Observable` source of truth for tab state) before falling back to its
+  old pure string-split. The index is NOT a second source of truth: it is
+  rebuilt from `externalRefs` on load and after every mutation
+  (`rebuildOwnership`), so a simulated app restart (`reloadForTesting`) still
+  resolves ownership correctly -- pinned by
+  `testOwnershipIndexSurvivesAReload`.
+- `ChatTabStore.move` performs both panes' bookkeeping in ONE `save()` call
+  (the doc's "publish both pane states once... reconcile synchronously"),
+  refuses tab 0, a same-pane "move" (that is `reorder`, a different, simpler
+  operation with no identity question at all), a stale/already-gone source
+  id, and landing a file already open at the destination. It allocates the
+  destination's local id from ITS OWN `next` counter and never touches the
+  source's `next` -- `testMovePreservesTheSourcesAllocationHighWaterMark`
+  pins this, and pinning it caught a REAL latent bug: `ChatTabStore.save`
+  dropped a pane's entire persisted entry once it read `ids == [0]`,
+  discarding `next` along with it, so an id could already have been reissued
+  after closing (not just moving) every extra tab back to empty. Fixed in
+  the same change (`save` now keeps an entry when `next > 1`, regardless of
+  `ids`).
+
+### Composer handoff
+
+`ComposerFlushRegistry` (new, small, namespace-keyed) lets code outside a
+composer's own view hierarchy force the SAME synchronous flush `send()`
+already relies on. `ComposerField` registers itself on mount with a
+registration TOKEN (the doc: "a late old-host disappearance cannot
+unregister a new host or overwrite its text" -- pinned by
+`testFlushRegistryIgnoresAStaleUnregister`). The move handler
+(`CommandemWindow.handleTabMove`) calls it before completing a cross-pane
+chat move.
+
+This needed BOTH debounce layers the doc calls out, not just the first one
+tried: `Coordinator.flush(tv)` pushes the live `NSTextView` into the SwiftUI
+`draft` binding (catches up to 450ms of untransmitted keystrokes), but
+`ChatPaneView` separately debounces THAT binding into `ChatDraftPrefs` by a
+further 400ms (`CommandemChatPane.swift`'s `.onChange(of: draft)`). Flushing
+only the first layer would still leave the destination pane reading a
+`ChatDraftPrefs` value up to 400ms stale. `ComposerField.onFlushPersist` is
+the caller-supplied second step, invoked immediately after the first so it
+reads `draft` already updated, cancelling the pending persist task and
+writing through synchronously.
+
+### Validation
+
+`ChatTabStore.move` validates what it can see (topology: stale ids, tab 0,
+duplicate destination files). `CommandemWindow.handleTabMove` validates what
+it cannot (runtime state `ChatTabStore` has no access to): refuses a
+cross-project move (`ChatRegistry.projectName(forPaneKey:)`, new), a chat
+mid-tool-confirmation (`chat.pendingConfirm != nil` -- "a modal state that
+cannot be carried safely"), and a dirty file tab (`OpenBuffers.shared.
+isDirty` -- FilePaneView's edited text is view-local, never in OpenBuffers,
+so a remount on move would silently drop an in-progress edit; refusing is
+cheaper and safer than building text transport for this slice).
+
+### UI
+
+`ChatTabStrip` gained `.onDrag`/`.onDrop` (a custom `UTType`, not
+`.plainText`, so a stray external text drag can never be misread as a tab
+move -- the doc: "drag data contains placement identity... not transcript,
+draft, provider/account credentials or file content," satisfied by
+construction since the payload is just `{pane, id}`), a trailing drop
+catcher for "append at the end," and move-left/move-right/move-to-other-pane
+context-menu + accessibility actions routed through the EXACT SAME
+`onMove` callback a drop uses -- one validated path, not two, per the doc's
+"menu/accessibility actions through the same validation as drops."
+
+### Verified
+
+- 26 new unit tests (`ChatTabTransferTests.swift`), covering: namespace
+  stability across one and two hops, round-trip moves back to the origin
+  pane, every refusal (tab 0, same-pane, stale id, duplicate file),
+  ownership-index correctness including after a simulated reload, the
+  pre-existing `closeTab` bug a moved tab would have hit (purging the wrong,
+  formulaic namespace instead of the tab's true home), and
+  `ComposerFlushRegistry`'s stale-token race. All green, plus the full
+  existing suite (2467 tests, 0 failures) -- the `basePaneKey` isolation
+  change (now `@MainActor`, consulting live tab state) touches code every
+  existing chat/tab test already exercises.
+- Off-screen snapshot regen (265 views) renders without crashing; the tab
+  strip's static appearance is unchanged (drag/drop are interaction-only).
+- A live-harness behavioral check (`LiveSnapshot.swift`, same pattern as
+  Mission 662's tab-open/close checks) moves a real tab from a project's
+  primary pane to its secondary pane against the ACTUAL running
+  `ChatRegistry.shared` singleton -- not a fresh test instance -- and
+  confirms the namespace is unchanged and ownership resolves to the new
+  pane. Logged PASS on the real running app.
+
+### NOT covered (disclosed, not silently out of scope)
+
+- Tasks 4 and 5, as this doc already scoped them.
+- "Refuse a transfer if either participating pane is registered in another
+  window": this app's pane-key scheme (`project` / `project\u{1}secondary`)
+  is not currently window-scoped at all, so there is no existing concept of
+  "which window a pane belongs to" to check against. Not implemented;
+  flagged here rather than silently assumed handled.
+- A synthetic, fully-automated proof that a REAL OS-level drag gesture
+  (mouse down, drag, drop) delivers through SwiftUI's `.onDrag`/`.onDrop` in
+  this specific app remains the open question the verification log above
+  spent most of its length on. Separately (not part of this Mission's
+  scope), that investigation concluded the blocker is that
+  `NSEvent.pressedMouseButtons` is real HID-level hardware state no
+  in-process `sendEvent`/`postEvent` can set -- a correctly-permissioned
+  `CGEvent.post(tap: .cghidEventTap)` is required, which this Mission's
+  verification does not attempt against the production app.

@@ -4973,8 +4973,8 @@ final class ChatRegistry: ObservableObject {
     /// chat unprotected from eviction (caught by the live harness 2026-10-05).
     private func isSelectedNamespace(_ namespace: String) -> Bool {
         let pane = Self.basePaneKey(namespace)
-        return namespace == Self.chatTabKey(paneKey: pane,
-                                            tab: ChatTabStore.state(for: pane).selected)
+        let selected = ChatTabStore.state(for: pane).selected
+        return namespace == ChatTabStore.resolvedNamespace(forLocalID: selected, inPane: pane)
     }
 
     /// The chat key a displayed pane is hosting (diagnostics and the live
@@ -5032,13 +5032,21 @@ final class ChatRegistry: ObservableObject {
         secondary ? project + "\u{1}secondary" : project
     }
 
+    /// The inverse of `storageKey(for:secondary:)`: which project a pane key
+    /// belongs to. Mission 667 uses this to refuse a cross-pane tab move
+    /// between two panes showing DIFFERENT projects -- the design doc scopes
+    /// moves to "the two visible chat strips of the SAME project."
+    nonisolated static func projectName(forPaneKey paneKey: String) -> String {
+        paneKey.hasSuffix("\u{1}secondary") ? String(paneKey.dropLast("\u{1}secondary".count)) : paneKey
+    }
+
     /// The pane key for `newProject` in the SAME pane role (primary vs
     /// secondary) as `previousPaneKey`. A project-switch handler must build
     /// its keys from this, never from the chat it captured: SwiftUI runs an
     /// `.onChange` action closure built on the PREVIOUS render, so that chat
     /// is the project being left (2026-09-26: ACCOUNT-RESOLVE logged
     /// project=Housem key=Commandem, loading the old project's account).
-    nonisolated static func paneKey(switchingTo newProject: String, fromPaneKey previousPaneKey: String) -> String {
+    static func paneKey(switchingTo newProject: String, fromPaneKey previousPaneKey: String) -> String {
         storageKey(for: newProject,
                    secondary: basePaneKey(previousPaneKey).hasSuffix("\u{1}secondary"))
     }
@@ -5074,10 +5082,17 @@ final class ChatRegistry: ObservableObject {
         return (String(key[..<r.lowerBound]), id)
     }
 
-    /// The pane a namespace belongs to: itself for a pane key, the owning pane
-    /// for a tab namespace.
-    nonisolated static func basePaneKey(_ key: String) -> String {
-        splitChatTabKey(key)?.pane ?? key
+    /// The pane a namespace belongs to: itself for a pane key, the owning
+    /// pane for a tab namespace. Checks ChatTabStore's ownership index FIRST
+    /// (Mission 667: a tab moved to another pane's strip is still shown
+    /// there, not at its string-formula home) before falling through to the
+    /// formula -- so a never-moved tab (every tab before 667, and every tab
+    /// that stays in the pane it was created in) resolves exactly as before,
+    /// byte-for-byte. @MainActor because the ownership index lives on
+    /// ChatTabModel; every call site already runs on the main actor (view
+    /// bodies, ChatRegistry's own @MainActor methods).
+    @MainActor static func basePaneKey(_ key: String) -> String {
+        ChatTabStore.currentOwner(of: key) ?? (splitChatTabKey(key)?.pane ?? key)
     }
 
     private func resolvedAgent(project: String, key: String, requested: String?) -> String {

@@ -1,4 +1,21 @@
 import SwiftUI
+import UniformTypeIdentifiers
+
+/// Mission 667: identifies a chat/file tab being dragged, so a drop (in
+/// another pane's strip, or back in this one for a reorder) knows exactly
+/// which tab moved. Deliberately carries ONLY placement identity -- no
+/// transcript, draft, or credential ever rides in a drag payload (the
+/// design doc). A custom UTType (not .text/.plainText) so an accidental
+/// drag from outside the app, or a stray text drop, can never be
+/// misinterpreted as a tab move.
+struct ChatTabDragPayload: Codable, Equatable {
+    let pane: String
+    let id: Int
+}
+
+extension UTType {
+    static let commandemChatTab = UTType(exportedAs: "com.scarcrux.commandem.chat-tab")
+}
 
 /// Mission 662's tab strip: one capsule per chat tab, an inline close on every
 /// tab but the pane's own (tab 1), and a trailing "+". A direct retarget of
@@ -41,12 +58,104 @@ struct ChatTabStrip: View {
     let onSelect: (Int) -> Void
     let onClose: (Int) -> Void
     let onAdd: () -> Void
+    /// This strip's own pane key, so its pills can serve as drag sources
+    /// (Mission 667) -- "" disables dragging out (every other existing call
+    /// site: off-screen snapshots, tests).
+    var paneKey: String = ""
+    /// A tab was dropped here: the dragged tab's origin pane/id, and which
+    /// local id in THIS strip it landed before (nil = append at the end).
+    /// nil disables accepting drops. The caller (CommandemWindow) owns all
+    /// validation -- project match, dirty-file/busy refusal, same-pane vs
+    /// cross-pane -- so drop and the move-left/right/other-pane menu actions
+    /// below share exactly one path into ChatTabStore.
+    var onMove: ((_ sourcePane: String, _ sourceID: Int, _ beforeID: Int?) -> Void)? = nil
 
     /// Observe list/selection together, and consume the delivered value rather
     /// than a selection captured by the previous render's onChange closure.
     struct ScrollTarget: Equatable {
         let ids: [Int]
         let selected: Int
+    }
+
+    private func acceptDrop(_ providers: [NSItemProvider], before beforeID: Int?) -> Bool {
+        guard let onMove, let provider = providers.first,
+              provider.hasItemConformingToTypeIdentifier(UTType.commandemChatTab.identifier)
+        else { return false }
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.commandemChatTab.identifier) { data, _ in
+            guard let data, let payload = try? JSONDecoder().decode(ChatTabDragPayload.self, from: data)
+            else { return }
+            DispatchQueue.main.async { onMove(payload.pane, payload.id, beforeID) }
+        }
+        return true
+    }
+
+    /// Where a drop landing ON `item` should actually insert: itself, EXCEPT
+    /// tab 0, which the design doc keeps permanently first -- "Dropping
+    /// before the permanent first tab inserts after it" -- so that drop
+    /// redirects to whatever currently sits second (append if tab 0 is the
+    /// only tab).
+    private func dropInsertionPoint(for item: Item) -> Int? {
+        guard item.id == 0 else { return item.id }
+        return items.count > 1 ? items[1].id : nil
+    }
+
+    private func dragProvider(pane: String, id: Int) -> NSItemProvider {
+        let provider = NSItemProvider()
+        let data = (try? JSONEncoder().encode(ChatTabDragPayload(pane: pane, id: id))) ?? Data()
+        provider.registerDataRepresentation(
+            forTypeIdentifier: UTType.commandemChatTab.identifier, visibility: .all) { completion in
+            completion(data, nil)
+            return nil
+        }
+        return provider
+    }
+
+    /// Move-left/move-right (design doc: "through the same validation as
+    /// drops") resolve to the neighbor currently before/after this tab, and
+    /// route through the SAME onMove callback a drop uses -- one path, not
+    /// two. nil at either end of the strip (nothing to move past), and for
+    /// tab 0 (permanently first, never draggable).
+    private func moveAction(_ id: Int, offset: Int) -> (() -> Void)? {
+        guard let onMove, id != 0, let idx = items.firstIndex(where: { $0.id == id }) else { return nil }
+        let targetIdx = idx + offset
+        guard items.indices.contains(targetIdx) else { return nil }
+        let beforeID: Int?
+        if offset < 0 {
+            beforeID = dropInsertionPoint(for: items[targetIdx])
+        } else {
+            let afterNext = targetIdx + 1
+            beforeID = items.indices.contains(afterNext) ? items[afterNext].id : nil
+        }
+        return { onMove(paneKey, id, beforeID) }
+    }
+
+    /// One pill, with drag-out (id != 0, a pane key is set) and drop-onto
+    /// (onMove is set) wired in. A plain conditional, not a separate
+    /// ViewModifier type -- SwiftUI's ViewBuilder already swaps branches
+    /// cleanly, and the two paths differ only in which modifiers apply.
+    @ViewBuilder
+    private func pillView(_ item: Item) -> some View {
+        let base = ChatTabPill(item: item, selected: item.id == selected,
+                               onSelect: onSelect, onClose: item.id == 0 ? nil : onClose,
+                               onMoveLeft: moveAction(item.id, offset: -1),
+                               onMoveRight: moveAction(item.id, offset: 1),
+                               onMoveToOtherPane: onMove != nil && item.id != 0
+                                   ? { onMove?(paneKey, item.id, nil) } : nil)
+            .id(item.id)
+        if onMove != nil {
+            if item.id != 0, !paneKey.isEmpty {
+                base.onDrag { dragProvider(pane: paneKey, id: item.id) }
+                    .onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
+                        acceptDrop(providers, before: dropInsertionPoint(for: item))
+                    }
+            } else {
+                base.onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
+                    acceptDrop(providers, before: dropInsertionPoint(for: item))
+                }
+            }
+        } else {
+            base
+        }
     }
 
     var body: some View {
@@ -56,10 +165,15 @@ struct ChatTabStrip: View {
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 6) {
                         ForEach(items) { item in
-                            ChatTabPill(item: item, selected: item.id == selected,
-                                        onSelect: onSelect, onClose: item.id == 0 ? nil : onClose)
-                                .id(item.id)
+                            pillView(item)
                         }
+                        // A trailing drop catcher: empty strip space (after the
+                        // last pill, before "+") accepts an append-at-end move,
+                        // so a drop doesn't have to land exactly on a pill.
+                        Color.clear.frame(width: 16, height: 1)
+                            .onDrop(of: [.commandemChatTab], isTargeted: nil) { providers in
+                                acceptDrop(providers, before: nil)
+                            }
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -117,9 +231,18 @@ private struct ChatTabPill: View, Equatable {
     let selected: Bool
     let onSelect: (Int) -> Void
     let onClose: ((Int) -> Void)?
+    /// Mission 667: move-left/move-right/move-to-other-pane, each nil when
+    /// not applicable (tab 0, the strip end, or moves disabled entirely) --
+    /// the context menu below shows only what's actually possible.
+    var onMoveLeft: (() -> Void)? = nil
+    var onMoveRight: (() -> Void)? = nil
+    var onMoveToOtherPane: (() -> Void)? = nil
 
     static func == (a: ChatTabPill, b: ChatTabPill) -> Bool {
         a.item == b.item && a.selected == b.selected && (a.onClose == nil) == (b.onClose == nil)
+            && (a.onMoveLeft == nil) == (b.onMoveLeft == nil)
+            && (a.onMoveRight == nil) == (b.onMoveRight == nil)
+            && (a.onMoveToOtherPane == nil) == (b.onMoveToOtherPane == nil)
     }
 
     var body: some View {
@@ -151,6 +274,24 @@ private struct ChatTabPill: View, Equatable {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(item.accessibilityText)
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityActions {
+            if let onMoveLeft {
+                Button("Move Left") { onMoveLeft() }
+            }
+            if let onMoveRight {
+                Button("Move Right") { onMoveRight() }
+            }
+            if let onMoveToOtherPane {
+                Button("Move to Other Pane") { onMoveToOtherPane() }
+            }
+        }
+        .contextMenu {
+            if onMoveLeft != nil || onMoveRight != nil || onMoveToOtherPane != nil {
+                if let onMoveLeft { Button("Move Left") { onMoveLeft() } }
+                if let onMoveRight { Button("Move Right") { onMoveRight() } }
+                if let onMoveToOtherPane { Button("Move to Other Pane") { onMoveToOtherPane() } }
+            }
+        }
     }
 }
 
