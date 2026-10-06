@@ -1912,6 +1912,12 @@ func cmdSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: --preview-saved-local-markdown-comment is only used with sync collaboration")
 		return 2
 	}
+	for _, name := range []string{"preview-saved-local-markdown-comment-delivery", "apply-saved-local-markdown-comment-delivery"} {
+		if cmd.Flags().Changed(name) && (len(args) == 0 || args[0] != "collaboration") {
+			fmt.Fprintf(os.Stderr, "commandem: --%s is only used with sync collaboration\n", name)
+			return 2
+		}
+	}
 	dryRun, _ := cmd.Flags().GetBool("dry-run")
 	for _, name := range []string{"prepare-github-campaign", "preview-mission", "preview-campaign", "preview-task"} {
 		if cmd.Flags().Changed(name) && (len(args) == 0 || args[0] != "planning") {
