@@ -176,3 +176,56 @@ No provider, app/session restart, research, scorer or publication action
 occurred. Existing Markdown content-write behavior is unchanged. CLI and
 desktop Add/Edit destination integration are still future work; no installed
 or live-device support claim follows from these package tests.
+
+## Next bounded slice: CLI configuration review
+
+The package boundary is accepted, but operators cannot invoke it through the
+CLI. The existing Markdown preview/apply flags export content and must not
+be repurposed as destination configuration.
+
+Add `sync collaboration --preview-local-markdown-setup FILE` and
+`--apply-local-markdown-setup FILE --approve-digest DIGEST`. Both inputs
+accept `-` for stdin. Preview reads the setup request; apply reads the exact
+setup plan, not the enclosing response. Existing response schema and actions
+stay unchanged, with optional `local_markdown_setup_plan` and
+`local_markdown_setup` fields. Successful JSON is the review artifact and
+must not be redacted or otherwise transformed into a different plan.
+
+Only this setup input reader adds strict raw UTF-8 and duplicate-member
+refusal before typed decoding. Unknown fields, trailing documents and
+non-object roots refuse too. It uses the existing 2 MiB CLI input budget and
+a 64-container structural depth budget; these are explicit format limits,
+not measured performance or security-boundary claims. Diagnostics never
+include imported keys, values or malformed JSON. Existing Planning and
+content-export input behavior remains unchanged.
+
+Preview calls only `PrepareLocalMarkdownBindingSetup`. Apply calls only
+`ApplyLocalMarkdownBindingSetup` with the default operations store and exact
+digest. Neither branch uses content-write, adapter, watcher, default-selection
+or project/provider lookup paths. Logical project/account/Profile identities
+are metadata, not authentication or project-existence proof. Text output
+names the destination, push-only/local-primary policy, disclosures, denials
+and configuration-only effect. Exact apply reports created versus already
+configured, never content delivery or filesystem-health certification.
+
+Acceptance before implementation:
+
+- File and stdin preview produce the same deterministic review with no
+  support-state or destination writes, including blocked previews.
+- Empty explicit flags, target misuse, mixed operations, a missing digest
+  and dry-run apply return argument error 2 before input or store work.
+- Input/refusal errors return 1 with empty JSON stdout and fixed diagnostics.
+  Invalid UTF-8, duplicate keys (including escaped equivalent keys), unknown
+  fields, trailing documents and excessive size/depth have real controls.
+- Exact apply creates only the approved push-only binding/checkpoint. Replay
+  preserves durable bytes and timestamps; tampering, occupied identities,
+  incompatible/corrupt state and destination/state overlap fail closed.
+- Both Cobra-level and real-binary isolated tests witness no content,
+  provider subprocess, outbox/review/receipt/watch/default side effects.
+- Focused normal/race, independent review, serialized full Go/e2e, vet/build,
+  CLI help/reference checks and normal commit/land gates precede acceptance.
+
+Desktop Add/Edit controls, binding replacement/deletion, defaults, stored
+Obsidian mode, web/mobile parity and live/device certification remain open.
+CLI source acceptance will not claim an installed update. Installation,
+restart, provider calls and research activity stay outside this slice.

@@ -11000,6 +11000,10 @@ unit_kind = "task"
     title = "Prepare and atomically create a standalone reviewed push-only Local Markdown destination without sending content or replacing existing bindings."
     done = true
 
+  [[mission.task]]
+    id = "t-d03d5ccd"
+    title = "Expose reviewed standalone Local Markdown destination setup through the CLI with strict bounded input, metadata-only creation and real no-export/refusal/replay controls."
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11091,6 +11095,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 bounded Task18 standalone destination setup foundation accepted, source80bced9b2aa433c6fa4ade2449a36853a297bd68. Trigger: existing Markdown Apply binds two-way and sends content; Add destination cannot safely reuse it. Change: separate deterministic metadata-only configuration review, derived push-only/local-primary directory binding, explicit ack/Incognito refusal, exact approval proof and locked create-only current-schema transaction. Exact replay is byte-stable; occupied identities, older/future/corrupt/unknown/trailing/lossy UTF8 state, nonregular paths and unsafe auxiliary entries refuse without hidden migration/quarantine. Evidence: actual case/NFC aliases, FIFO, lock/temp symlink and hardlink/UTF8 fixtures convicted draft failures; all synthetic fixtures only. Initial pre-lock temp refusal caused4/8 concurrent failures and was corrected under serialization, tests unchanged. Tuple mutant13RED and whole-plan mutant31RED restored; 35 focused tests/177 pass events, both focused races and independent full-source reviews GREEN. First fullGo failed my prior bc47d79a catalog guide block-count regression; exact catalog/hermetic allowlists and rejection controls fixed it without removing docs or loosening selectors. Corrected uncached full Go/e2e (39.486s e2e), vet/build, normal commit hooks/immediate land PASS. InstalledCLI ae2098f1 unchanged; DRYRUN only. Scope is Go package source: no source/body/outbox/pull/watch/default or synthetic content approval. CLI/desktop Add/Edit, other modes, provider/auth/live/device and broader Tasks1-8 remain open; whole615 now10/18. Causal design docs/design-collaboration-standalone-markdown-setup.md. No installation, restart, provider request, study/scorer change or publication."
     at = "2026-10-05T21:54:53Z"
+
+  [[mission.comment]]
+    text = "2026-10-05 next bounded CLI setup slice. Trigger: accepted package setup 80bced9b has no operator entry point; existing Markdown write flags export content and cannot safely act as Add destination. Change planned: distinct preview/apply-local-markdown-setup flags, exact immutable plan/digest and create-only transaction reuse, strict bounded UTF-8/duplicate/unknown/trailing input refusal, fixed diagnostics, explicit configuration-only text and additive JSON. Acceptance requires Cobra and real-binary no-write/create-only/replay/tampering/provider-tripwire controls, focused race and serialized full Go/e2e/vet/build plus normal hooks. Desktop setup/defaults/live/device work remains open. Design: docs/design-collaboration-standalone-markdown-setup.md. No install/restart/provider/research action."
+    at = "2026-10-06T00:21:04Z"
 
 [[mission]]
   id = "m-fdfba2a1"
