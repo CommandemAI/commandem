@@ -478,6 +478,11 @@ func ValidatePreviewIntegrity(preview Preview) error {
 	if subtle.ConstantTimeCompare([]byte(want), []byte(preview.Digest)) != 1 {
 		return fmt.Errorf("planning preview changed after its digest was computed")
 	}
+	for _, loss := range preview.Losses {
+		if loss.Severity == LossBlocking {
+			return fmt.Errorf("planning preview is blocked by a declared blocking loss")
+		}
+	}
 	return nil
 }
 

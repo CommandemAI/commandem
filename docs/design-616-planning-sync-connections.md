@@ -925,6 +925,81 @@ Official contract sources checked 2026-09-29:
 - [GitHub repository `projectsV2`](https://docs.github.com/en/graphql/reference/repos)
 - [Using the API to manage Projects](https://docs.github.com/en/issues/planning-and-tracking-with-projects/automating-your-project/using-the-api-to-manage-projects)
 
+#### Bounded imported-preview loss integrity (Mission 617, 2026-10-06)
+
+Trigger: the common `sync planning --prepare-apply` wire accepts an imported
+preview rather than regenerating its source projection. The existing contract
+says configured required losses block apply. Source inspection found that
+`PreviewProjection` derives `Blocked` from `LossBlocking`, while
+`ValidatePreviewIntegrity` checks the supplied boolean and self-digest without
+independently examining the loss severity. At pre-edit review this was a
+consistency hypothesis; the original-code witnesses below reproduced it.
+
+The discriminating fixture is a genuine canonical Project projection with a
+populated estimate that its mapping cannot represent. Marking that estimate
+required must produce a blocking loss and `Blocked=true`; removing the required
+marker produces the advisory control, and omitting the estimate produces the
+loss-free control. The treatment changes only the blocked projection's
+`Blocked` value to false and recomputes its documented SHA-256 self-digest, then
+supplies that exact digest as the separate approval value. A changed payload
+with an old digest is a separate already-refused control and cannot convict
+this hypothesis.
+
+Criteria written before execution:
+
+- The unmodified planner must emit the actual Project blocking loss; no test
+  manufactures the severity or substitutes a malformed digest.
+- Loss-free and advisory previews must remain deterministic and accepted by
+  the existing preflight and outbound-review paths. An ordinarily blocked
+  preview, a stale self-digest, and a mismatched approval must still refuse.
+- The resealed blocking-loss treatment must refuse at integrity, approval,
+  prepared-operation, outbound-review, reviewed-envelope, and saved-review
+  boundaries. The original-code witness must include the real temporary-built
+  CLI, whose refusal emits no prepared-operation stdout.
+- Read-only CLI checks preserve fixture source, operations, HOME and vault
+  bytes, modes, modification times and entries. Provider tripwires execute a
+  known positive control during fixture setup and must remain untouched by
+  preview or preparation. Refused review persistence must preserve the exact
+  existing operations bytes and directory entries.
+- Only a successfully compiled original-code acceptance of the resealed
+  blocking-loss treatment convicts the missing semantic check. Infrastructure
+  failure or a refusal for a different invariant does not. Production remained
+  unchanged through all three original-code witnesses.
+
+Measured evidence: the original module selection compiled and failed the
+intended refusal controls in 2.188 seconds. Its integrity, approval,
+prepared-operation, outbound-review, reviewed-envelope and saved-review paths
+accepted the resealed blocker; the isolated saved-review path also created a
+review and changed its state snapshot. The original Cobra selection failed in
+12.743 seconds and the temporary-built CLI selection in 5.927 seconds: each
+prepared the contradictory preview, and the real CLI emitted operation JSON
+with exit zero for both the single blocker and mixed advisory-before-blocking
+case. Loss-free, advisory, ordinary blocked, unresealed and wrong-approval
+controls passed on original code. All three test-file hashes remained fixed.
+
+Change and effect: a five-line scan in the existing shared integrity validator
+now refuses any retained `blocking` loss after successful self-digest
+verification. The earlier `Blocked=true` and stale-digest diagnostic order is
+preserved; the new refusal is fixed text without field values or loss reasons.
+The exact unchanged tests passed with this change: five module methods in
+1.000 seconds, two Cobra methods in 7.635 seconds and two real-CLI methods in
+6.499 seconds. Focused race selections passed in 3.706, 19.727 and 6.480 seconds
+respectively, with zero skips or failures. The end-to-end race run instruments
+the test harness; its existing `TestMain` still builds the child CLI normally.
+The passing refusal checks preserved fixture bytes, modes, modification times,
+directory entries and calibrated provider-tripwire markers. All nine owned
+process groups closed, and input hashes stayed fixed through their runs.
+
+Confidence and limits: high for this retained declared-loss consistency check
+at the exercised shared boundaries. Full Go, vet, build and normal acceptance
+gates remain pending. This does not add a signature, establish the approving person's
+authority, prove freshness against current source/provider state, classify
+unknown severity values, detect removed or downgraded losses, deliver an
+operation, enable a provider, or change
+the native UI. Mission 616's accepted contract and Mission 617's broader
+projection, reconciliation, and provider-certification work retain their
+existing scope and status.
+
 ### Slice C: hierarchy/schema contrasts (Missions 618-620)
 
 - Jira proves configurable workflow and hierarchy.
