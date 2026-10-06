@@ -12851,8 +12851,8 @@ unit_kind = "task"
   id = "m-fe2d8395"
   design = "docs/design-multi-chat-tabs.md"
   title = "Multiple chat tabs per project in one pane"
-  status = "now"
-  note = "Several chat tabs in one pane, modeled on the Shell tab's terminal sessions. A tab is a chat namespace under the pane key (the secondary-pane mechanism one level down), so per-tab agent/session/draft/view state needed no per-key audit and a new tab starts fresh then resumes its own session. Shipped 6dc3d227. Remaining: file-preview tabs in the same strip (owner's VS Code reference) and Saved Views capturing open tabs."
+  status = "done"
+  note = "Independent chat/file tabs per pane are shipped with per-tab agent, account, session, draft and view state, file-preview tabs and Saved View configuration capture/restore. Content-derived captions now remain compact and one-line while full title/path and provider/status stay on hover/accessibility; overflow scrolls with Add reachable. Source d0c01849 and final focused/fullnative/pixel checks accepted. Source-only; installation remains a separate coordinated step."
   issue = 0
   estimate = "L"
 
@@ -12889,6 +12889,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-da97a0ec"
     title = "Keep useful chat and file tab captions compact, with full hover detail and reachable overflow controls"
+    done = true
 
   [[mission.comment]]
     text = "Shipped 6dc3d227 (2026-10-05). Live harness behavioral check caught two defects before landing, both fixed with red-checked tests: the window's per-render pane lookup stole the displayed slot from the selected tab, and ChatTabHost's onChange read the previous render's namespace. The harness now also waits for the registry (206 projects: cold first snapshot took 18-21s, so project-dependent live states had silently captured an empty window). Live pixels are unverified on this machine (no Screen Recording grant; load 5x cores from the Windows VM); behavior and off-screen shot 59a are the evidence."
@@ -12917,6 +12918,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Final focused revision GREEN48/0 in0.622s:46 caption/tab/SavedView controls including11new, plus both unchanged HotPathEnv timing guards. Source/test and retained640/320 pixel reviews clear. Earlier first-fullgate timing failure remains recorded; no threshold/test relaxation. Fresh mandatory normal fullnative/snapshot commit gate now follows before source acceptance. Native and exact662 TOML reservations retained, no installs/restarts/provider/study/push."
     at = "2026-10-06T01:09:22Z"
+
+  [[mission.comment]]
+    text = "Bounded Task7 t-da97a0ec accepted at d0c01849eac69aec351844a3bd7424c4454c287c. Trigger/evidence: owner says useful tab labels became too long; old28-character chat truncation also discarded hover detail, file titles and rendered row widths were unbounded. Change:20-grapheme captions/120point single-line text, full title/path + provider/working metadata, filename-middle elision, scroll overflow with stationary Add and one delivered list/selection target. Effect: final focused48/0 (46 caption/tab/SavedView incl11new +2 unchanged timing guards), independent source/test review clear and both640/320 final gate pixels inspected clean. Original title-policy counterfactual failed6assertions across3tests; first fullgate2250/32skip1cached-flag timing miss1086ns vs1000ns retained with unknown cause and unchanged threshold. Fresh mandatory normal fullmenubar Swift/snapshot commit gate PASS; secret/roadmap/workbench PASS. Immediate dryrun source land returns zero divergence; original6task identities/states and unowned semantic records preserved. ChatTabHost suffix638e1a62 unchanged. Only bounded7th task added/closed; Mission662 returns done7/7. No measured live callback timing/general speed/device claim. Postcommit only printed installer would-run; installedCLI remains ae2098f1 and no app install/restart/provider/research/scoring/push occurred."
+    at = "2026-10-06T01:16:32Z"
 
 [[mission]]
   id = "m-1755da93"

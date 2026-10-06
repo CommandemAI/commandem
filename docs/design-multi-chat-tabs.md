@@ -180,15 +180,15 @@ selected id into view; separate callbacks must not read a previous render's
 captured selection (the existing provider-host sync lesson). The
 provider host, conversation/session identity and persisted tab state are
 unchanged. Long-title 640-point and narrow 320-point snapshot cases cover the
-presentation. Focused acceptance passes all 45 caption/tab/Saved View controls,
+presentation. Initial focused acceptance passed all 45 caption/tab/Saved View controls,
 including 10 new caption tests. Restoring just the original pre-truncation and
 whitespace-trim policy produced six assertions in three failing tests, including
 lost hover detail and newline-only titles; restoring the correction passes
-without changing the tests. The normal full native gate and rendered-pixel
-inspection remain pending before source acceptance. The provider host suffix
+without changing the tests. At that stage the normal full native gate and
+rendered-pixel inspection were still pending. The provider host suffix
 is byte-identical to the accepted baseline. Final review consolidated the two
-scroll callbacks into that single delivered-value seam; its new data control
-and a fresh full native gate are pending, without claiming a reproduced
+scroll callbacks into that single delivered-value seam, with a new data control
+and a fresh full native gate required, without claiming a reproduced
 scroll failure in the live app.
 
 The first full gate ran 2,250 tests (32 skipped) and stopped at the unchanged
@@ -196,13 +196,18 @@ The first full gate ran 2,250 tests (32 skipped) and stopped at the unchanged
 limit. No caption assertion failed. The 640/320 renders were retained and
 inspected: captions remain one line, the selected file is visible in the narrow
 viewport, and Add is reachable outside it. This result does not establish the
-cause of the timing miss; its threshold stays unchanged and the full gate must
-pass on the final callback revision before acceptance.
+cause of the timing miss; its threshold stayed unchanged for the retry.
 
 Final focused revision passes 48/0: 46 caption/tab/Saved View controls
 (11 new) plus both unchanged hot-path timing guards. Independent source,
-test and pixel review is clear. A fresh normal full native gate remains required;
-the earlier timing miss is retained, not relabeled as a passing run.
+test and pixel review is clear. The fresh normal full menubar Swift/snapshot
+commit gate passed on the final revision, with the secret, roadmap and workbench
+guards also passing. Both final 640/320 renders were retained from that same
+gate and inspected again. Source `d0c01849` landed with no divergence; only the
+new bounded caption task is closed. The earlier timing miss is retained, not
+relabeled as a passing run. No live callback timing or general performance
+improvement is claimed. The app/CLI installation and running sessions are
+unchanged; no provider or study actions were taken.
 
 This is UI/state plumbing, not a new execution model — each tab is still
 an ordinary `commandem chat` session under the hood, same guardrails,
