@@ -13,23 +13,25 @@ import (
 )
 
 type collaborationSyncResponse struct {
-	SchemaVersion      int                                      `json:"schema_version"`
-	Action             collabsync.SurfaceAction                 `json:"action"`
-	CollaborationSync  *collabsync.CollaborationSurfaceSnapshot `json:"collaboration_sync"`
-	LocalMarkdownPlan  *collabsync.LocalMarkdownWritePlan       `json:"local_markdown_plan,omitempty"`
-	LocalMarkdownWrite *collabsync.LocalMarkdownWriteResult     `json:"local_markdown_write,omitempty"`
-	ForgeCommentPlan   *collabsync.ForgeCommentWritePlan        `json:"forge_comment_plan,omitempty"`
-	ForgeCommentWrite  *collabsync.ForgeCommentWriteResult      `json:"forge_comment_write,omitempty"`
-	ObsidianVault      *collabsync.ObsidianVaultInspection      `json:"obsidian_vault,omitempty"`
-	NoteResolutionPlan *collabsync.NoteResolutionPlan           `json:"note_resolution_plan,omitempty"`
-	NoteResolution     *collabsync.NoteConflictResolution       `json:"note_resolution,omitempty"`
-	DeliveryRetryPlan  *collabsync.DeliveryRetryPlan            `json:"delivery_retry_plan,omitempty"`
-	DeliveryRetry      *collabsync.DeliveryRetryResult          `json:"delivery_retry,omitempty"`
+	SchemaVersion          int                                         `json:"schema_version"`
+	Action                 collabsync.SurfaceAction                    `json:"action"`
+	CollaborationSync      *collabsync.CollaborationSurfaceSnapshot    `json:"collaboration_sync"`
+	LocalMarkdownPlan      *collabsync.LocalMarkdownWritePlan          `json:"local_markdown_plan,omitempty"`
+	LocalMarkdownWrite     *collabsync.LocalMarkdownWriteResult        `json:"local_markdown_write,omitempty"`
+	LocalMarkdownSetupPlan *collabsync.LocalMarkdownBindingSetupPlan   `json:"local_markdown_setup_plan,omitempty"`
+	LocalMarkdownSetup     *collabsync.LocalMarkdownBindingSetupResult `json:"local_markdown_setup,omitempty"`
+	ForgeCommentPlan       *collabsync.ForgeCommentWritePlan           `json:"forge_comment_plan,omitempty"`
+	ForgeCommentWrite      *collabsync.ForgeCommentWriteResult         `json:"forge_comment_write,omitempty"`
+	ObsidianVault          *collabsync.ObsidianVaultInspection         `json:"obsidian_vault,omitempty"`
+	NoteResolutionPlan     *collabsync.NoteResolutionPlan              `json:"note_resolution_plan,omitempty"`
+	NoteResolution         *collabsync.NoteConflictResolution          `json:"note_resolution,omitempty"`
+	DeliveryRetryPlan      *collabsync.DeliveryRetryPlan               `json:"delivery_retry_plan,omitempty"`
+	DeliveryRetry          *collabsync.DeliveryRetryResult             `json:"delivery_retry,omitempty"`
 }
 
 func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	if len(args) != 0 {
-		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
+		fmt.Fprintln(os.Stderr, "commandem: usage: commandem sync collaboration [--json | --preview-local-markdown-setup FILE | --apply-local-markdown-setup FILE --approve-digest DIGEST | --inspect-obsidian-vault PATH | --preview-local-markdown FILE | --apply-local-markdown FILE --approve-digest DIGEST | --preview-forge-comment FILE | --apply-forge-comment FILE --approve-digest DIGEST | --preview-note-resolution FILE | --apply-note-resolution FILE --approve-digest DIGEST | --preview-delivery-retry FILE | --apply-delivery-retry FILE --approve-digest DIGEST]")
 		return 2
 	}
 	for _, name := range []string{"preview", "preview-mission", "preview-campaign", "prepare-apply", "prepare-pull", "save-binding", "save-review", "enqueue-review", "prepare-github-campaign", "api-key-file"} {
@@ -39,6 +41,17 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		}
 	}
 	previewPath, _ := cmd.Flags().GetString("preview-local-markdown")
+	previewSetupPath, _ := cmd.Flags().GetString("preview-local-markdown-setup")
+	applySetupPath, _ := cmd.Flags().GetString("apply-local-markdown-setup")
+	for _, name := range []string{"preview-local-markdown-setup", "apply-local-markdown-setup"} {
+		if value, _ := cmd.Flags().GetString(name); cmd.Flags().Changed(name) && strings.TrimSpace(value) == "" {
+			fmt.Fprintf(os.Stderr, "commandem: --%s requires a request file or - for stdin\n", name)
+			return 2
+		}
+	}
+	if (previewSetupPath != "" || applySetupPath != "") && !validateLocalMarkdownSetupFlags(cmd, applySetupPath) {
+		return 2
+	}
 	vaultPath, _ := cmd.Flags().GetString("inspect-obsidian-vault")
 	previewNotePath, _ := cmd.Flags().GetString("preview-note-resolution")
 	applyNotePath, _ := cmd.Flags().GetString("apply-note-resolution")
@@ -49,7 +62,7 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 	applyForgePath, _ := cmd.Flags().GetString("apply-forge-comment")
 	approvedDigest, _ := cmd.Flags().GetString("approve-digest")
 	operations := 0
-	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath, vaultPath, previewNotePath, applyNotePath, previewRetryPath, applyRetryPath} {
+	for _, path := range []string{previewPath, applyPath, previewForgePath, applyForgePath, vaultPath, previewNotePath, applyNotePath, previewRetryPath, applyRetryPath, previewSetupPath, applySetupPath} {
 		if strings.TrimSpace(path) != "" {
 			operations++
 		}
@@ -58,20 +71,27 @@ func cmdCollaborationSync(cmd *cobra.Command, args []string) int {
 		fmt.Fprintln(os.Stderr, "commandem: choose only one collaboration sync operation")
 		return 2
 	}
-	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" && strings.TrimSpace(applyNotePath) == "" && strings.TrimSpace(applyRetryPath) == "" {
+	if strings.TrimSpace(approvedDigest) != "" && strings.TrimSpace(applyPath) == "" && strings.TrimSpace(applyForgePath) == "" && strings.TrimSpace(applyNotePath) == "" && strings.TrimSpace(applyRetryPath) == "" && strings.TrimSpace(applySetupPath) == "" {
 		fmt.Fprintln(os.Stderr, "commandem: --approve-digest requires a reviewed collaboration apply operation")
 		return 2
 	}
-	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != "" || strings.TrimSpace(applyNotePath) != "" || strings.TrimSpace(applyRetryPath) != ""
-	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != "" || strings.TrimSpace(vaultPath) != "" || strings.TrimSpace(previewNotePath) != "" || strings.TrimSpace(previewRetryPath) != ""
+	anyApply := strings.TrimSpace(applyPath) != "" || strings.TrimSpace(applyForgePath) != "" || strings.TrimSpace(applyNotePath) != "" || strings.TrimSpace(applyRetryPath) != "" || strings.TrimSpace(applySetupPath) != ""
+	anyPreview := strings.TrimSpace(previewPath) != "" || strings.TrimSpace(previewForgePath) != "" || strings.TrimSpace(vaultPath) != "" || strings.TrimSpace(previewNotePath) != "" || strings.TrimSpace(previewRetryPath) != "" || strings.TrimSpace(previewSetupPath) != ""
 	if dryRun, _ := cmd.Flags().GetBool("dry-run"); dryRun && anyApply {
-		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown, --preview-forge-comment, --preview-note-resolution or --preview-delivery-retry for a no-write preview")
+		fmt.Fprintln(os.Stderr, "commandem: use --preview-local-markdown-setup, --preview-local-markdown, --preview-forge-comment, --preview-note-resolution or --preview-delivery-retry for a no-write preview")
 		return 2
 	} else if dryRun && !anyPreview {
 		fmt.Fprintln(os.Stderr, "commandem: --dry-run is not needed for the read-only collaboration contract")
 		return 2
 	}
 	jsonOutput, _ := cmd.Flags().GetBool("json")
+	if previewSetupPath != "" || applySetupPath != "" {
+		if applySetupPath != "" && strings.TrimSpace(approvedDigest) == "" {
+			fmt.Fprintln(os.Stderr, "commandem: --apply-local-markdown-setup requires --approve-digest from the reviewed preview")
+			return 2
+		}
+		return cmdLocalMarkdownBindingSetup(previewSetupPath, applySetupPath, approvedDigest, jsonOutput)
+	}
 	response := collaborationSyncResponse{SchemaVersion: collabsync.CollaborationSurfaceSchemaVersion}
 	if previewRetryPath != "" || applyRetryPath != "" {
 		store := collabsync.DefaultOperationsStore()
@@ -232,6 +252,9 @@ func printCollaborationSyncResponse(response collaborationSyncResponse, jsonOutp
 			fmt.Fprintln(os.Stderr, "commandem: encode collaboration sync response:", err)
 			return 1
 		}
+		return 0
+	}
+	if printLocalMarkdownSetupText(response) {
 		return 0
 	}
 	if response.ObsidianVault != nil {
