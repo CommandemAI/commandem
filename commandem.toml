@@ -13109,4 +13109,30 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Second round, 2026-10-05 (owner screenshots): merged the standalone config header (Loadout/Privacy/Profile/workbench) into the composer's own Agent/Model/Effort row -- the two were both 'configure this chat', split across a banner above the transcript and a separate picker row below it. Dropped the per-agent badge (now redundant with the Agent button's own label) and moved telemetry/session to a compact trailing status matching the composer's existing hover-for-detail usage chip, which is what the owner pointed at as already covering 'usage info'. The live composite capture caught a real regression before shipping: at the pane's actual ~720px split width, cramming 7 controls into one row either wrapped mid-word ('Mod-/el') or truncated silently -- fixed with a ViewThatFits fallback that keeps every control on row one and drops only telemetry/session to a slim second row when genuinely tight. Re-verified live (both chat-tab behavioral checks PASS, no wrapping) and via full suite (2119 tests, 0 failures). Shipped cbe8e18e."
     at = "2026-10-06T00:48:53Z"
+
+[[mission]]
+  id = "m-92053509"
+  design = "docs/design-workbench-targeted-lookup.md"
+  title = "Targeted workbench lookup preserves safety without scanning unrelated worktrees"
+  status = "now"
+  note = "Trigger: owner requests faster parallel Mission delivery and normal landing was slow. Observed latest-source read-only trace: 151 workbenches, 304 Git launches, 82.398 seconds; workbenchState and agentWorkbenchConfig call full List before target selection. Genuine unchanged-source temporary control: four workbenches produce ten target-resolution Git calls instead of four; complete-list, dirty/diverged target safety and separate-repository controls pass. Intent: inspect only exact Git-recorded target while preserving selected Observe/DecideLand/DecideRemove and mandatory hooks. Unrelated broken workbenches intentionally stop blocking a healthy target; selected/metadata/trunk failures still refuse. Compilation, hooks, wall-clock SLA and installed-runtime improvement are not claimed. Design and baseline accepted; implementation/full gate pending."
+  campaign = "Ship v1.0 (public open-source release)"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-8dce4da7"
+    title = "Validate original full-List fanout with real-Git target and safety controls"
+    done = true
+
+  [[mission.task]]
+    id = "t-e5567d55"
+    title = "Implement exact target Lookup and preserve both CLI helper contracts"
+
+  [[mission.task]]
+    id = "t-4ed3c762"
+    title = "Prove selected-state safety, isolation and call bounds with normal/race controls"
+
+  [[mission.task]]
+    id = "t-233ff1f3"
+    title = "Pass independently reviewed full Go gate and calibrate private runtime identity"
 # <<< commandem roadmap <<<
