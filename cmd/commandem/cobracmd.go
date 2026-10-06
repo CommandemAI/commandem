@@ -313,6 +313,7 @@ func subcommands() []*cobra.Command {
 				fs.String("apply-binding-removal", "", "With collaboration: remove only the exact reviewed unused configuration and empty checkpoint (`-` reads stdin); requires --approve-digest, never deletes content.")
 				fs.String("inspect-obsidian-vault", "", "With collaboration: inspect an existing Obsidian vault's dedicated Markdown folder; no files are created or read for content.")
 				fs.String("inspect-git-workspace", "", "With collaboration: inspect local Git branch/path prerequisites (`-` reads stdin); no writes, synchronization or remote authentication.")
+				fs.String("inspect-native-source", "", "With collaboration: capture one exact current native Note or Comment (`-` reads stdin); no writes or delivery approval. JSON includes selected content for private review.")
 				fs.String("preview-note-resolution", "", "With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches.")
 				fs.String("apply-note-resolution", "", "With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write.")
 				fs.String("preview-delivery-retry", "", "With collaboration: reopen an exact durable Local Markdown delivery for review (`-` reads stdin); no writes.")
