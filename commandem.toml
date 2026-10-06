@@ -13177,6 +13177,7 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Accepted 8c4e862041bb30f5ea62e60f95da673963c3c886 after root and independent frozen review. Trigger: owner asks faster parallel delivery; observed 151 benches/304 Git calls/82.398-second listing and original target fixture RED10 versus4. Mechanism: List observed every unrelated worktree before exact target selection. Lookup now observes only selected Git-recorded branch/path; full List, dirty/diverged safety and mandatory hooks remain. Normal/race controls PASS; first full Go exit1 cleanup failure retained, unchanged50/20 non-reproductions and second uncached full exit0/e2e79.435 separately recorded. Vet, Darwin/Linux builds, actual private no-op5 versus helper4/List10 and normal mandatory commit/land passed. Source accepted, installed CLI ae2098f... unchanged; no install, provider, study or push."
     at = "2026-10-06T04:45:44Z"
+
 [[mission]]
   id = "m-4fe9c85f"
   design = "docs/design-pane-tab-transfer.md"
@@ -13204,4 +13205,32 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-e6597fc4"
     title = "Coordinate simultaneous mirrored editors across multiple windows before enabling those transfers"
+
+[[mission]]
+  id = "m-532c90c1"
+  design = "docs/design-swarm-loadouts.md"
+  title = "Swarm Loadouts with bounded high-throughput worker routing"
+  status = "now"
+  note = "Owner wants another Loadout for maximum useful agents without maximum effort. Source cb929cae has a16-worker bounded engine but no saved Loadout count or Runner launch wiring. Deliver validated persisted ceiling, routing-only Loadout policy, actual Home/Runner count arguments and explicit non-activating High Throughput creation; preserve account references and safety settings. Criteria are linked before implementation; no guaranteed16active/native-provider child cap or installed claim."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-f9c5b32c"
+    title = "Persist validated global worker-pool ceiling with original RED and actual CLI precedence controls"
+
+  [[mission.task]]
+    id = "t-b91204e3"
+    title = "Add optional Loadout worker count and routing-only application preserving legacy safety behavior"
+
+  [[mission.task]]
+    id = "t-ea101152"
+    title = "Wire global Loadout counts and explicit overrides to real Home and Runner launch arguments"
+
+  [[mission.task]]
+    id = "t-941f0f9d"
+    title = "Create saved High Throughput Loadout without activation or silent account and guardrail changes"
+
+  [[mission.task]]
+    id = "t-33bb3a52"
+    title = "Certify native capacity workflow with discriminating controls, captures, guides and coordinated gates"
 # <<< commandem roadmap <<<
