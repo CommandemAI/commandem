@@ -469,7 +469,7 @@ final class CommandemAPI: ObservableObject {
     }
 
     // get is the shared authed JSON GET.
-    private func get<T: Decodable>(_ path: String) async throws -> T {
+    internal func get<T: Decodable>(_ path: String) async throws -> T {
         try await getAbsolute(normalizedBase + path)
     }
 

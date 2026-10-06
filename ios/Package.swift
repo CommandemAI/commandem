@@ -1,10 +1,8 @@
 // swift-tools-version:5.9
 // SwiftPM harness for the iOS app's LOGIC tests (Models / DemoData /
 // CommandemAPI / Keychain -- all Foundation-only, no SwiftUI). It exists so
-// `make ios-test` runs in seconds on the Mac with no simulator and no iOS
-// platform download: this Xcode has no iOS platform components installed, so
-// xcodebuild offers zero iOS destinations until ~8 GB of components are
-// pulled (Xcode > Settings > Components). The xcodegen CommandemTests target
+// `make ios-test` runs on the Mac without requiring an iOS simulator runtime.
+// The xcodegen CommandemTests target
 // in project.yml runs THE SAME Tests/ files under a real simulator once the
 // platform is installed -- one set of test files, two runners, no drift.
 // The app itself still builds via project.yml (this package compiles only
@@ -23,6 +21,7 @@ let package = Package(
             dependencies: [
                 .product(name: "PlanningSyncContract", package: "menubar"),
                 .product(name: "GestureContract", package: "menubar"),
+                .product(name: "CollaborationSyncContract", package: "menubar"),
             ],
             path: "Sources",
             exclude: [
@@ -30,8 +29,9 @@ let package = Package(
                 "Info.plist", "PrivacyInfo.xcprivacy", "ProjectDetailView.swift", "RoadmapView.swift",
                 "QRScannerView.swift", "ReachabilityModel.swift", "SetupView.swift",
                 "StatusPalette.swift", "StatusView.swift", "MobileThemeViews.swift",
+                "MobileDestinationsView.swift",
             ],
-            sources: ["Models.swift", "ChatModels.swift", "MobileTranscript.swift", "MobileReviewModel.swift", "MobileInteractionEvents.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "ConnectionProfiles.swift", "Keychain.swift", "MobileThemePrefs.swift", "MobileLayoutPolicy.swift"]
+            sources: ["Models.swift", "ChatModels.swift", "MobileTranscript.swift", "MobileReviewModel.swift", "MobileInteractionEvents.swift", "DemoData.swift", "CommandemAPI.swift", "CommandemAPI+Chat.swift", "ConnectionProfiles.swift", "Keychain.swift", "MobileThemePrefs.swift", "MobileLayoutPolicy.swift", "MobileDestinationsModel.swift", "CommandemAPI+Destinations.swift"]
         ),
         .testTarget(
             name: "CommandemTests",
@@ -39,6 +39,7 @@ let package = Package(
                 "Commandem",
                 .product(name: "PlanningSyncContract", package: "menubar"),
                 .product(name: "GestureContract", package: "menubar"),
+                .product(name: "CollaborationSyncContract", package: "menubar"),
             ],
             path: "Tests"
         ),

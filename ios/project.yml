@@ -27,6 +27,8 @@ targets:
         product: PlanningSyncContract
       - package: CommandemMenuBar
         product: GestureContract
+      - package: CommandemMenuBar
+        product: CollaborationSyncContract
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.scarcrux.commandem
@@ -76,6 +78,8 @@ targets:
         product: PlanningSyncContract
       - package: CommandemMenuBar
         product: GestureContract
+      - package: CommandemMenuBar
+        product: CollaborationSyncContract
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES

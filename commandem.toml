@@ -11054,6 +11054,11 @@ unit_kind = "task"
     title = "Publish unused-destination removal operator guidance with exact proof approval, private review artifacts and source-qualified refusal/recovery boundaries"
     done = true
 
+  [[mission.task]]
+    id = "t-107f2d6f"
+    title = "Mobile authenticated read-only saved-destination inspector with exact project/connection guards, truthful states and verified normal/Accessibility XXXL navigation"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11185,6 +11190,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Bounded Task27 accepted source41a5f6126b5819b44ad3b0b2eade2147c6711f86. Trigger: accepted unused-configuration removal lacked a usable operator workflow. Change: source-qualified exact catalog contract proof -> stdin preview -> allowed extracted plan -> separate human plan-digest approval -> matching removal result, preserving content/history/files/default-preference and unconfirmed/replay boundaries. Independent review convicted actual original fixed-file overwrite of a prior0644 review despite umask: isolated harmless-capture witness RED2tests/1failure0.241s; fresh private mktemp directory and guarded entry/capture restore prior bytes/mode, require0700/0600 and refuse mktemp/cd failure; actual entry-guard bypass RED. Evidence:20focused tests GREEN15.244s,125combined GREEN69.773s,39-page static build/site/anchors and exact two-section/TOC scope/source proof GREEN; independent full-file review CLEAR. Normal docs-only secret/workbench hooks and immediate DRYRUN land PASS; five frozen hashes preserved. Only two reviewed HTML manifest SHA cells changed; all fifteen inherited whole-handbook source freshness failures remain disclosed. Original Task7 and Mission615 remain open. Design docs/design-615-destination-removal-guide.md. Source-only: installed CLI unchanged, no provider/native/Go gate, install/deploy/push/research action."
     at = "2026-10-06T04:04:12Z"
+
+  [[mission.comment]]
+    text = "2026-10-06 Task 28 completed. Trigger/evidence: saved collaboration destinations were inspectable on the Mac, while mobile ProjectDetail lacked a read-only destination surface; the existing authenticated GET helper and public CollaborationSyncContract were the actual reusable seams. Linked causal design: docs/design-615-mobile-destination-inspector.md. Mechanism/change: use that same helper and actual global catalog DTO, exact UTF-8 project/connection/ID joins, full-catalog duplicate evidence, captured context plus generation guards, unavailable/empty/error/stale states and explicit synthetic zero-network demo. Ordinary Status -> exact ProjectDetail -> Destinations navigation exposes metadata/Refresh only, with stored-reference/static-capability authorization and policy limits. Evidence: focused17 GREEN with generation-guard RED3/restored GREEN; actual make ios-test115/0; real SDK27/iOS27.0 owned-isolated iPhone17 hosted115/0 plus UI3/0 at UI f9fdd729, then capture-only d7ff9a8c affected UI1/0 with overlapping large-footer bottom771<=779. Actual same-held-request logs convict both stop-before and stop-after task completion; bounded stop-witness never-stop fixture RED3/restored3GREEN. Original simulator118/2, unavailable-Sendable compiler warning, incorrect copied Dynamic Type literal and incomplete enlarged capture retained/corrected without production guard/font weakening. Actual UIKit XXXL raw value and opened normal/enlarged captures prove treatment/navigation/Refresh/full scrolling disclosure; root and independent review CLEAR. Confidence: source-only fixture-verified inspection, not live account/provider authorization, saved-destination/content mutation, all-device/all-iOS/VoiceOver/performance certification, Mac/CLI install, restart, provider/study action or whole-Mission completion. Mission615 and broad Tasks1-8 remain open."
+    at = "2026-10-06T04:32:44Z"
 
 [[mission]]
   id = "m-fdfba2a1"
