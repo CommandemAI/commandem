@@ -306,12 +306,47 @@ zero (60.387 and 60.525 seconds). These refute those private protocols only. The
 do not convict a universal input, modal-loop, payload-type or product cause. No
 callback-disabled/restored-positive pair is claimed without a qualifying positive.
 
-All completed helpers are closed. A separately prepared normal outer-event-loop
-instrument has not yet run. The native-only slot remains separately coordinated
-for that comparison; no iOS or full Go slot is held. All fifteen source/test paths
+All completed helpers are closed. The normal outer-event-loop comparison below
+has now completed, and its native-only slot is released. No iOS or full Go slot
+is held for this slice. All fifteen source/test paths
 remain reserved and unlanded, and all five Mission tasks remain pending. Production
 physical delivery, its callback-off RED/restored-GREEN pair, latest combined gates
 and normal source commit/land remain required. Original tab 0, mirrored editors,
 installed runtime and live providers remain outside the accepted evidence. No
 install, restart, deployment, push, provider, research, scoring or study action
 occurred.
+
+### Normal outer-event-loop comparison
+
+The private fixture `a6eaa5e7` runs the normal `NSApp.run` loop before XCTest
+selection and freezes immutable observations before one synchronous SDK case.
+It preserves the previous explicit UTF-8 publication, view, decoder, matcher and
+event metadata. Before execution, independent review found PID-only natural-exit
+cleanup in the helpers. Corrected helpers verify the owned process group is gone
+after natural exit as well as timeout; the optional sampler was removed.
+Preregistration `2e7e7fa7`, builder `e10ea954` and runner `7c9239ae` pin that
+correction. The fixture compiled in 8.960 seconds. Deliberate recorder failure
+completed one case with one intended assertion failure in 0.331 seconds.
+
+A fresh no-input control reached the full 60-second phase with every callback
+zero. Its frozen observations then produced fifteen positive assertion failures
+in one completed case, zero skips or unexpected failures (60.275 seconds of
+controller elapsed time). A
+separate physical trial delivered exactly one attributed root-lane CUA drag from
+`[145, 182]` to `[475, 182]`, 11.187 to 11.753 seconds after zero-counter readiness.
+Source, provider, type, validation and destination entry each occurred once;
+destination updates occurred eight times and exit once. Perform and every loader
+remained zero. The full 60-second deadline froze observations before SDK execution;
+one case completed with eight positive assertion failures, zero skips or
+unexpected failures (60.317 seconds of controller elapsed time). This is a completed negative for that
+private single-drag protocol, rather than a parent timeout.
+
+Hover callbacks differ from the earlier modal fixture's all-zero target counters.
+That suggests sensitivity to the fixture's event-loop architecture; it does not
+establish a production failure mechanism. No qualifying positive exists for the
+callback-disabled/restored-positive pair, so that pair remains unrun. Root and
+independent read-only audits checked the source, helper pins, raw logs, action
+attribution, frozen observation order and closed process groups. All fifteen
+candidate file hashes remain unchanged. No source acceptance or task closure is
+claimed: production physical drop, discrimination and latest combined normal
+gates remain required.

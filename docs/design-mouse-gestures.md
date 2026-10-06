@@ -708,9 +708,30 @@ This is a shared prerequisite for the original desktop routing, mobile adapter
 and interaction tasks. Those tasks, original binding/application Task 3, and
 the Mission remain open. It supplies no installed capture, native mouse/touch
 delivery, input-mode UI, menu fallback, timer scheduling, device calibration,
-platform accessibility arbitration or action dispatch. Logical tests and the
-normal native/public-mobile gates remain required before source acceptance;
-no execution result is claimed by this design subsection alone.
+platform accessibility arbitration or action dispatch.
+
+Accepted source `7c155369fc995c3d363f18c00600e5360db1deaf` contains the wrapper
+(`bf9cd0a1`), eighteen pure test methods (`686f3265`), six public mobile methods
+(`978c72c4`) and this linked design (`c14d33b8` at source acceptance). Exact copied
+inputs passed 199 Foundation/public-mobile methods with zero failures or skips
+before and after the controls (16.923 and 14.068 seconds). Three compiled private
+omissions delivered genuine assertion failures: context checking, 36 assertions
+in two cases; clock validation, seven in one; clock watermark, fourteen in one.
+The same unchanged-source selections passed after each omission. All copied and
+repository hashes matched and all owned process groups closed; final receipt
+`fb742791` retains the complete chain.
+
+Actual `make ios-test` passed 127 methods with zero failures or skips in 15.671
+seconds. This is Mac-host public logic, without device input certification. The
+normal enforced secret, workbench and full menubar/snapshot commit hooks passed
+in 380.686 seconds; successful hooks suppress individual native/image counts,
+which are not inferred. Immediate normal workbench land passed in 7.080 seconds,
+with installer hooks in dry-run mode. Root and independent source, helper and
+raw-runtime reviews found no blocker. A nonblocking mobile threshold 24-versus-18
+falsifier was suggested after freeze and was not added: exact configuration
+forwarding is source-backed, without separate custom-threshold or calibration
+evidence. Only bounded Task 16 closes; the Mission and original application,
+desktop routing, mobile adapter and interaction tasks remain open.
 
 ## Implementation slices and acceptance
 
