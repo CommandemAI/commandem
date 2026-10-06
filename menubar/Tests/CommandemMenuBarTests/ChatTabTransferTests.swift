@@ -1,0 +1,271 @@
+import XCTest
+@testable import CommandemMenuBar
+
+/// Mission 667: moving an additional chat/file tab between two panes'
+/// strips. The load-bearing invariant, stated in the design doc and pinned
+/// here: a moved tab's NAMESPACE -- its registry entry, provider process,
+/// session -- never changes. Only which pane's strip currently lists it
+/// changes. These tests exercise ChatTabStore.move/.reorder and the
+/// ownership index (ChatRegistry.basePaneKey) directly, without any
+/// provider process or UI -- the same "pure controls first" split the
+/// design doc's own verification section asks for.
+@MainActor
+final class ChatTabTransferTests: XCTestCase {
+    override func setUp() {
+        super.setUp()
+        ChatTabStore.resetForTesting()
+    }
+
+    override func tearDown() {
+        ChatTabStore.resetForTesting()
+        super.tearDown()
+    }
+
+    // MARK: ChatTabState.reordering (same-pane)
+
+    func testReorderingMovesWithinOnePaneWithNoIdentityChange() {
+        var s = ChatTabState()
+        for _ in 0..<3 { s = s.adding().state }   // [0,1,2,3]
+        let moved = s.reordering(3, before: 1)
+        XCTAssertEqual(moved.ids, [0, 3, 1, 2])
+        XCTAssertNil(moved.externalRefs, "a same-pane reorder is not a move")
+    }
+
+    func testReorderingToNilAppends() {
+        var s = ChatTabState()
+        for _ in 0..<3 { s = s.adding().state }
+        XCTAssertEqual(s.reordering(1, before: nil).ids, [0, 2, 3, 1])
+    }
+
+    func testReorderingTabZeroIsRefused() {
+        let s = ChatTabState().adding().state
+        XCTAssertEqual(s.reordering(0, before: 1), s)
+    }
+
+    // MARK: TabRef / home resolution
+
+    func testNativeTabsResolveHomeToThemselves() {
+        let s = ChatTabState().adding().state
+        let home = s.home(of: 1, pane: "A")
+        XCTAssertEqual(home, TabRef(pane: "A", id: 1))
+    }
+
+    // MARK: ChatTabStore.move -- the cross-pane case
+
+    func testMovePreservesTheNamespaceAcrossPanes() {
+        ChatTabStore.addTab(to: "A")   // A: [0,1]
+        let sourceNamespace = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A")
+        XCTAssertEqual(sourceNamespace, "A\u{1}tab:1")
+
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+
+        let destState = ChatTabStore.state(for: "B")
+        XCTAssertEqual(destState.ids, [0, 1], "the destination allocates its OWN fresh id")
+        let destNamespace = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "B")
+        XCTAssertEqual(destNamespace, sourceNamespace,
+                      "the moved tab's namespace is UNCHANGED -- same chat, same session")
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [0], "gone from the source")
+    }
+
+    func testMoveNeverReusesTheSourceLocalIdAtTheDestination() {
+        // Destination already has a native tab 1 of its own; the moved tab
+        // must land as a DIFFERENT local id, never colliding with it.
+        ChatTabStore.addTab(to: "A")   // A: [0,1]
+        ChatTabStore.addTab(to: "B")   // B: [0,1] (native, unrelated to A's)
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: "B").ids, [0, 1, 2])
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "B"), "B\u{1}tab:1",
+                      "B's own native tab 1 is untouched")
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 2, inPane: "B"), "A\u{1}tab:1",
+                      "the moved tab landed at a FRESH id")
+    }
+
+    func testMovePreservesTheSourcesAllocationHighWaterMark() {
+        // "Persist the source allocation high-water mark even when only its
+        // original tab remains" -- closing/moving away every extra tab must
+        // not let the source re-issue an id that was already given out.
+        ChatTabStore.addTab(to: "A")
+        ChatTabStore.addTab(to: "A")   // A: [0,1,2], next=3
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertTrue(ChatTabStore.move(2, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [0])
+        ChatTabStore.addTab(to: "A")
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [0, 3], "never re-issues 1 or 2")
+    }
+
+    func testMoveRefusesTabZero() {
+        XCTAssertFalse(ChatTabStore.move(0, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [0])
+    }
+
+    func testMoveRefusesTheSamePaneAsSourceAndDestination() {
+        ChatTabStore.addTab(to: "A")
+        XCTAssertFalse(ChatTabStore.move(1, from: "A", to: "A", before: nil))
+    }
+
+    func testMoveRefusesAStaleSourceId() {
+        XCTAssertFalse(ChatTabStore.move(99, from: "A", to: "B", before: nil),
+                       "id 99 was never open in A")
+    }
+
+    func testMoveRefusesDuplicatingAFileAlreadyOpenAtTheDestination() {
+        ChatTabStore.openFile(project: "P", path: "a.swift", in: "A")
+        ChatTabStore.openFile(project: "P", path: "a.swift", in: "B")
+        XCTAssertFalse(ChatTabStore.move(1, from: "A", to: "B", before: nil),
+                       "refuses rather than silently duplicating or closing B's copy")
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [0, 1], "A's copy is untouched by the refusal")
+    }
+
+    func testMoveInsertsAtTheRequestedPosition() {
+        ChatTabStore.addTab(to: "A")              // A: [0,1]
+        ChatTabStore.addTab(to: "B")
+        ChatTabStore.addTab(to: "B")              // B: [0,1,2]
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: 2))
+        XCTAssertEqual(ChatTabStore.state(for: "B").ids, [0, 1, 3, 2],
+                      "landed before B's tab 2, after its tab 1")
+    }
+
+    func testMoveSelectsTheArrivingTabAndFallsBackAtTheSource() {
+        ChatTabStore.addTab(to: "A")
+        ChatTabStore.addTab(to: "A")              // A: [0,1,2], selected 2
+        _ = ChatTabStore.select(1, in: "A")        // select the one we're about to move
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatTabStore.state(for: "B").selected, 1,
+                      "cross-pane move selects the arriving tab")
+        XCTAssertEqual(ChatTabStore.state(for: "A").selected, 2,
+                      "source falls back, same rule as closing the selected tab")
+    }
+
+    func testMovingAFileTabCarriesItsProjectAndPath() {
+        ChatTabStore.openFile(project: "P", path: "a.swift", in: "A")
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        let moved = ChatTabStore.state(for: "B").fileTab(1)
+        XCTAssertEqual(moved?.project, "P")
+        XCTAssertEqual(moved?.path, "a.swift")
+        XCTAssertNil(ChatTabStore.state(for: "A").fileTab(1))
+    }
+
+    // MARK: Ownership index (ChatRegistry.basePaneKey / isSelectedNamespace)
+
+    func testBasePaneKeyFollowsAMovedTabToItsNewPane() {
+        ChatTabStore.addTab(to: "A")
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A")
+        XCTAssertEqual(ChatRegistry.basePaneKey(ns), "A", "native: the formulaic home")
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertEqual(ChatRegistry.basePaneKey(ns), "B",
+                      "moved: ownership resolves through the index, not the namespace's own prefix")
+    }
+
+    func testBasePaneKeyIsUnchangedForATabThatHasNeverMoved() {
+        // The regression guard: every tab before Mission 667, and every tab
+        // that stays where it was created, must resolve EXACTLY as the old
+        // pure string-split did.
+        XCTAssertEqual(ChatRegistry.basePaneKey("Commandem\u{1}tab:3"), "Commandem")
+        XCTAssertEqual(ChatRegistry.basePaneKey("Commandem\u{1}secondary"), "Commandem\u{1}secondary")
+    }
+
+    func testOwnershipIndexSurvivesAReload() {
+        // Proves currentOwner is reconstructible from what's actually
+        // persisted (externalRefs), not a second, driftable source of truth.
+        ChatTabStore.addTab(to: "A")
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A")
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        ChatTabStore.reloadForTesting()
+        XCTAssertEqual(ChatRegistry.basePaneKey(ns), "B", "ownership survives a simulated restart")
+    }
+
+    // MARK: Closing a moved tab
+
+    func testClosingAMovedTabPurgesItsTrueNamespaceNotTheLocalFormula() {
+        let registry = ChatRegistry.shared
+        defer { registry.setDisplayed([]) }
+        ChatTabStore.addTab(to: "A")
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A")
+        _ = registry.chat(project: "P", key: ns, agent: "claude")
+        XCTAssertNotNil(registry.existingChat(project: "P", key: ns))
+
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        // At B, the moved tab's LOCAL id is 1 again (B started empty) -- the
+        // exact collision that would silently purge the WRONG namespace
+        // (B\u{1}tab:1, which nothing owns) if closeTab used the old
+        // (pane, localID) formula instead of resolving true home first.
+        XCTAssertEqual(ChatTabStore.state(for: "B").ids, [0, 1])
+        ChatTabStore.closeTab(1, in: "B")
+        registry.closeChatTab(namespace: ns)
+        XCTAssertNil(registry.existingChat(project: "P", key: ns),
+                    "the TRUE namespace's chat is gone")
+    }
+
+    func testClosingANativeTabIsUnaffectedByTheHomeResolver() {
+        // Regression: the ordinary (never-moved) close path, byte-for-byte.
+        ChatTabStore.addTab(to: "A")
+        ChatTabStore.addTab(to: "A")
+        let next = ChatTabStore.closeTab(1, in: "A")
+        XCTAssertEqual(next.ids, [0, 2])
+    }
+
+    // MARK: Multi-hop moves (A -> B -> C)
+
+    func testANamespaceSurvivesTwoHops() {
+        ChatTabStore.addTab(to: "A")
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A")
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertTrue(ChatTabStore.move(1, from: "B", to: "C", before: nil))
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "C"), ns,
+                      "still the ORIGINAL home, not B (the intermediate hop)")
+        XCTAssertEqual(ChatRegistry.basePaneKey(ns), "C")
+        XCTAssertEqual(ChatTabStore.state(for: "B").ids, [0], "B is left with nothing")
+    }
+
+    func testANamespaceCanMoveBackToItsOriginalPane() {
+        ChatTabStore.addTab(to: "A")
+        let ns = ChatTabStore.resolvedNamespace(forLocalID: 1, inPane: "A")
+        XCTAssertTrue(ChatTabStore.move(1, from: "A", to: "B", before: nil))
+        XCTAssertTrue(ChatTabStore.move(1, from: "B", to: "A", before: nil))
+        // A fresh local id at A (next was already past 1), same namespace.
+        XCTAssertEqual(ChatTabStore.state(for: "A").ids, [0, 2])
+        XCTAssertEqual(ChatTabStore.resolvedNamespace(forLocalID: 2, inPane: "A"), ns)
+    }
+
+    // MARK: ComposerFlushRegistry
+
+    func testFlushRegistryCallsTheRegisteredClosure() {
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        var flushed = false
+        let token = ComposerFlushRegistry.register(namespace: "ns") { flushed = true }
+        ComposerFlushRegistry.flushIfMounted("ns")
+        XCTAssertTrue(flushed)
+        ComposerFlushRegistry.unregister(namespace: "ns", token: token)
+        XCTAssertFalse(ComposerFlushRegistry.isRegistered("ns"))
+    }
+
+    func testFlushRegistryIgnoresAStaleUnregister() {
+        // The exact race the design doc names: an old host's deferred
+        // teardown must never evict a newer host's registration.
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        let staleToken = ComposerFlushRegistry.register(namespace: "ns") { }
+        let freshToken = ComposerFlushRegistry.register(namespace: "ns") { }
+        ComposerFlushRegistry.unregister(namespace: "ns", token: staleToken)
+        XCTAssertTrue(ComposerFlushRegistry.isRegistered("ns"), "the fresh registration survives")
+        ComposerFlushRegistry.unregister(namespace: "ns", token: freshToken)
+        XCTAssertFalse(ComposerFlushRegistry.isRegistered("ns"))
+    }
+
+    func testFlushIfMountedIsANoOpForAnUnregisteredNamespace() {
+        ComposerFlushRegistry.resetForTesting()
+        defer { ComposerFlushRegistry.resetForTesting() }
+        ComposerFlushRegistry.flushIfMounted("nobody-registered-this")   // must not crash
+    }
+
+    // MARK: ChatRegistry.projectName(forPaneKey:)
+
+    func testProjectNameExtractsFromAPlainPaneKey() {
+        XCTAssertEqual(ChatRegistry.projectName(forPaneKey: "Commandem"), "Commandem")
+    }
+
+    func testProjectNameExtractsFromASecondaryPaneKey() {
+        XCTAssertEqual(ChatRegistry.projectName(forPaneKey: "Commandem\u{1}secondary"), "Commandem")
+    }
+}
