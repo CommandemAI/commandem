@@ -1636,6 +1636,10 @@ struct ChatPaneView: View {
     /// chrome, audio, shortcuts, security persona, and fleet role mappings are
     /// left alone; those require the explicit scope control in Settings.
     private func applyWorkModeToPane(_ workMode: WorkMode) {
+        guard workMode.supportsPaneApplication else {
+            chat.notice = "This Loadout controls global workers. Apply it using Global defaults in Loadouts."
+            return
+        }
         let key = chat.registryPreferenceKey.isEmpty ? project : chat.registryPreferenceKey
         chatAgent = workMode.agent
         chatModel = workMode.model

@@ -61,6 +61,11 @@ enum PrivacyModePrefs {
     }
 }
 
+enum WorkModeApplicationPolicy: String, Codable {
+    case full
+    case routingOnly
+}
+
 /// A Loadout is a reusable execution setup, distinct from an account profile.
 /// Account profiles own credentials; Loadouts only remember a provider
 /// account's non-secret name. The WorkMode type and storage keys remain for
@@ -88,6 +93,9 @@ struct WorkMode: Codable, Equatable, Identifiable {
     // `commandem roles set`; taskRoles maps task kind -> role.
     var roleBindings: [String: String]
     var taskRoles: [String: String]
+    // Optional request for Commandem worker pools, distinct from model effort.
+    var workerCount: Int?
+    var applicationPolicy: WorkModeApplicationPolicy
 
     // Security + chat behavior. Persona is applied only at app scope because
     // today it changes fleet-wide directives and policy.
@@ -132,7 +140,8 @@ struct WorkMode: Codable, Equatable, Identifiable {
          speechVolume: Double = SpeechPlaybackPrefs.defaultVolume,
          autoReadResponses: Bool = false,
          microphoneUID: String = "", integrations: [String] = [],
-         shortcuts: [String: String] = [:]) {
+         shortcuts: [String: String] = [:], workerCount: Int? = nil,
+         applicationPolicy: WorkModeApplicationPolicy = .full) {
         self.id = id; self.name = name; self.symbol = symbol; self.summary = summary
         self.builtIn = builtIn; self.agent = agent; self.model = model; self.effort = effort
         self.account = account; self.providerAccounts = providerAccounts
@@ -149,12 +158,15 @@ struct WorkMode: Codable, Equatable, Identifiable {
         self.autoReadResponses = autoReadResponses
         self.microphoneUID = microphoneUID; self.integrations = integrations
         self.shortcuts = shortcuts
+        self.workerCount = workerCount
+        self.applicationPolicy = applicationPolicy
     }
 
     enum CodingKeys: String, CodingKey {
         case id, name, symbol, summary, builtIn, agent, model, effort, account
         case providerAccounts, providerFallbackAccounts, permissionMode
         case roleBindings, taskRoles, persona, autonomy, allowElevated, allowOverride, privacyMode
+        case workerCount, applicationPolicy
         case showThinking, suggestions, smartReplies, themePreset, statusPalette, controlDensity
         case voiceID, speechRate, speechVolume, autoReadResponses, microphoneUID, integrations, shortcuts
     }
@@ -175,6 +187,13 @@ struct WorkMode: Codable, Equatable, Identifiable {
         permissionMode = try c.decodeIfPresent(String.self, forKey: .permissionMode) ?? "default"
         roleBindings = try c.decodeIfPresent([String: String].self, forKey: .roleBindings) ?? [:]
         taskRoles = try c.decodeIfPresent([String: String].self, forKey: .taskRoles) ?? [:]
+        workerCount = try c.decodeIfPresent(Int.self, forKey: .workerCount)
+        if let workerCount, !(1...16).contains(workerCount) {
+            throw DecodingError.dataCorruptedError(forKey: .workerCount, in: c,
+                debugDescription: "Loadout worker count must be an integer from 1 to 16.")
+        }
+        applicationPolicy = try c.decodeIfPresent(WorkModeApplicationPolicy.self,
+            forKey: .applicationPolicy) ?? .full
         persona = try c.decodeIfPresent(String.self, forKey: .persona) ?? "balanced"
         autonomy = try c.decodeIfPresent(String.self, forKey: .autonomy) ?? "guarded"
         allowElevated = try c.decodeIfPresent(Bool.self, forKey: .allowElevated) ?? false
@@ -194,6 +213,8 @@ struct WorkMode: Codable, Equatable, Identifiable {
         integrations = try c.decodeIfPresent([String].self, forKey: .integrations) ?? []
         shortcuts = try c.decodeIfPresent([String: String].self, forKey: .shortcuts) ?? [:]
     }
+
+    var supportsPaneApplication: Bool { applicationPolicy == .full }
 
     func dispatchAccount(for provider: String) -> String {
         if let configured = providerAccounts[provider] { return configured }
@@ -334,11 +355,74 @@ struct WorkModeApplyPlan: Equatable {
     var commands: [[String]]
     var appliesAppPresentation: Bool
     var warning: String?
+    var refusal: String? = nil
+}
+
+/// All effects are required so isolated application never falls through to
+/// owner preferences, subprocesses or the default notification center.
+@MainActor struct WorkModeApplyEffects {
+    var execute: ([String]) async -> CommandemExec.Result
+    var setAgent: (String, String?) -> Void
+    var setModel: (String, String, String?) -> Void
+    var setEffort: (String, String, String?) -> Void
+    var setMode: (String, String, String?) -> Void
+    var setAccount: (String, String, String?) -> Void
+    var setPrivacy: (PrivacyMode, String?) -> Void
+    var applyTheme: (ThemePreset) -> Void
+    var setPreference: (Any, String) -> Void
+    var postChanged: (String) -> Void
+
+    static func live(commandemPath: String?) -> Self {
+        Self(
+            execute: { await CommandemExec.capture(commandemPath: commandemPath, $0) },
+            setAgent: { value, project in
+                if let project { ChatAgentPrefs.setAgent(value, for: project) }
+                else { ChatAgentPrefs.setGlobalAgent(value) }
+            },
+            setModel: { value, agent, project in
+                if let project { ChatModelPrefs.setModel(value, for: project, agent: agent) }
+                else { ChatModelPrefs.setGlobalModel(value, for: agent) }
+            },
+            setEffort: { value, agent, project in
+                if let project { ChatEffortPrefs.setEffort(value, for: project, agent: agent) }
+                else { ChatEffortPrefs.setGlobalEffort(value, for: agent) }
+            },
+            setMode: { value, agent, project in
+                if let project { ChatModePrefs.setMode(value, for: project, agent: agent) }
+                else { ChatModePrefs.setGlobalMode(value, for: agent) }
+            },
+            setAccount: { value, agent, project in
+                if let project { AgentAccountPrefs.set(value, agent: agent, for: project) }
+                else { AgentAccountPrefs.setGlobal(value, agent: agent) }
+            },
+            setPrivacy: { mode, project in
+                PrivacyModePrefs.set(mode, project: project, defaults: .standard)
+            },
+            applyTheme: { ThemePrefs.apply($0) },
+            setPreference: { UserDefaults.standard.set($0, forKey: $1) },
+            postChanged: {
+                NotificationCenter.default.post(name: .commandemWorkModeChanged, object: $0)
+            })
+    }
 }
 
 enum WorkModeApplier {
     static func plan(_ mode: WorkMode, scope: WorkModeScope, project: String) -> WorkModeApplyPlan {
+        if let refusal = LoadoutWorkerPolicy.validationError(workerCount: mode.workerCount) {
+            return WorkModeApplyPlan(commands: [], appliesAppPresentation: false,
+                                     warning: nil, refusal: refusal)
+        }
+        if mode.applicationPolicy == .routingOnly && scope != .app {
+            return WorkModeApplyPlan(commands: [], appliesAppPresentation: false,
+                                     warning: nil,
+                                     refusal: "Routing-only Loadouts must be applied to Global defaults.")
+        }
         var commands: [[String]] = []
+        if scope == .app, let count = mode.workerCount {
+            // Persist capacity before routing commands; a failed capacity
+            // command leaves the local routing and active selection untouched.
+            commands.append(["prefs", "--set", "max_fanout", String(count)])
+        }
         for role in ["super", "worker", "research"] {
             guard let value = mode.roleBindings[role], !value.isEmpty else { continue }
             let provider = roleProvider(value)
@@ -354,7 +438,7 @@ enum WorkModeApplier {
             guard let value = mode.taskRoles[kind], !value.isEmpty else { continue }
             commands.append(["roles", "set-task", kind, value] + (scope == .project ? [project] : []))
         }
-        if scope == .app {
+        if scope == .app && mode.applicationPolicy == .full {
             if !mode.persona.isEmpty {
                 commands.append(["persona", "apply", mode.persona, "--yes"])
             }
@@ -366,7 +450,7 @@ enum WorkModeApplier {
         }
         return WorkModeApplyPlan(
             commands: commands,
-            appliesAppPresentation: scope == .app,
+            appliesAppPresentation: scope == .app && mode.applicationPolicy == .full,
             warning: scope == .project && !mode.persona.isEmpty
                 ? "The guardrail profile and app appearance remain global; this project received routing and chat defaults only."
                 : nil)
@@ -380,51 +464,64 @@ enum WorkModeApplier {
 
     @MainActor static func apply(_ mode: WorkMode, scope: WorkModeScope, project: String,
                                  commandemPath: String?) async -> String? {
-        guard scope == .app || !project.isEmpty else { return "Choose a project." }
+        await apply(mode, scope: scope, project: project,
+                    effects: .live(commandemPath: commandemPath))
+    }
+
+    @MainActor static func apply(_ mode: WorkMode, scope: WorkModeScope, project: String,
+                                 effects: WorkModeApplyEffects) async -> String? {
         let applyPlan = plan(mode, scope: scope, project: project)
+        if let refusal = applyPlan.refusal { return refusal }
+        guard scope == .app || !project.isEmpty else { return "Choose a project." }
         for args in applyPlan.commands {
-            let result = await CommandemExec.capture(commandemPath: commandemPath, args)
+            let result = await effects.execute(args)
             guard result.ok else { return result.combined.isEmpty ? "Could not apply (mode.name)." : result.combined }
         }
 
-        let d = UserDefaults.standard
+        let appliesFull = mode.applicationPolicy == .full
         if scope == .app {
-            ChatAgentPrefs.setGlobalAgent(mode.agent)
-            ChatModelPrefs.setGlobalModel(mode.model, for: mode.agent)
-            ChatEffortPrefs.setGlobalEffort(mode.effort, for: mode.agent)
-            ChatModePrefs.setGlobalMode(mode.permissionMode, for: mode.agent)
-            if AgentAccountPrefs.supports(mode.agent) { AgentAccountPrefs.setGlobal(mode.account, agent: mode.agent) }
-            d.set(mode.autonomy, forKey: "commandem.chatAutonomy")
-            d.set(mode.allowElevated, forKey: "commandem.chatAllowElevated")
-            d.set(mode.allowOverride, forKey: "commandem.chatAllowOverride")
-            PrivacyModePrefs.set(mode.privacyMode, defaults: d)
-            d.set(mode.showThinking, forKey: ChatAppearancePrefs.showThinkingKey)
-            d.set(mode.suggestions, forKey: "commandem.chatSuggestions")
-            d.set(mode.smartReplies, forKey: "commandem.chatSmartReplies")
-            if let theme = ThemeCatalog.byID(mode.themePreset) { ThemePrefs.apply(theme) }
-            d.set(mode.statusPalette, forKey: StatusPalette.styleKey)
-            d.set(mode.controlDensity, forKey: ControlDensityPrefs.key)
-            d.set(mode.voiceID, forKey: SpeechPlaybackPrefs.voiceKey)
-            d.set(mode.speechRate, forKey: SpeechPlaybackPrefs.rateKey)
-            d.set(mode.speechVolume, forKey: SpeechPlaybackPrefs.volumeKey)
-            d.set(mode.autoReadResponses, forKey: SpeechPlaybackPrefs.autoReadKey)
-            d.set(mode.microphoneUID, forKey: micDeviceUIDKey)
-            for (key, value) in mode.shortcuts { d.set(value, forKey: key) }
-            d.set(mode.integrations, forKey: WorkModeStore.integrationGlobalKey)
-            d.set(mode.id, forKey: WorkModeStore.activeGlobalKey)
-        } else {
-            ChatAgentPrefs.setAgent(mode.agent, for: project)
-            ChatModelPrefs.setModel(mode.model, for: project, agent: mode.agent)
-            ChatEffortPrefs.setEffort(mode.effort, for: project, agent: mode.agent)
-            ChatModePrefs.setMode(mode.permissionMode, for: project, agent: mode.agent)
-            if AgentAccountPrefs.supports(mode.agent) {
-                AgentAccountPrefs.set(mode.account, agent: mode.agent, for: project)
+            effects.setAgent(mode.agent, nil)
+            effects.setModel(mode.model, mode.agent, nil)
+            effects.setEffort(mode.effort, mode.agent, nil)
+            // Keep full application's original fourth setter before account
+            // cleanup/notification, rather than moving it into the later block.
+            if appliesFull { effects.setMode(mode.permissionMode, mode.agent, nil) }
+            if AgentAccountPrefs.supports(mode.agent) { effects.setAccount(mode.account, mode.agent, nil) }
+            if appliesFull {
+                effects.setPreference(mode.autonomy, "commandem.chatAutonomy")
+                effects.setPreference(mode.allowElevated, "commandem.chatAllowElevated")
+                effects.setPreference(mode.allowOverride, "commandem.chatAllowOverride")
+                effects.setPrivacy(mode.privacyMode, nil)
+                effects.setPreference(mode.showThinking, ChatAppearancePrefs.showThinkingKey)
+                effects.setPreference(mode.suggestions, "commandem.chatSuggestions")
+                effects.setPreference(mode.smartReplies, "commandem.chatSmartReplies")
+                if let theme = ThemeCatalog.byID(mode.themePreset) { effects.applyTheme(theme) }
+                effects.setPreference(mode.statusPalette, StatusPalette.styleKey)
+                effects.setPreference(mode.controlDensity, ControlDensityPrefs.key)
+                effects.setPreference(mode.voiceID, SpeechPlaybackPrefs.voiceKey)
+                effects.setPreference(mode.speechRate, SpeechPlaybackPrefs.rateKey)
+                effects.setPreference(mode.speechVolume, SpeechPlaybackPrefs.volumeKey)
+                effects.setPreference(mode.autoReadResponses, SpeechPlaybackPrefs.autoReadKey)
+                effects.setPreference(mode.microphoneUID, micDeviceUIDKey)
+                for (key, value) in mode.shortcuts { effects.setPreference(value, key) }
+                effects.setPreference(mode.integrations, WorkModeStore.integrationGlobalKey)
             }
-            PrivacyModePrefs.set(mode.privacyMode, project: project, defaults: d)
-            d.set(mode.integrations, forKey: WorkModeStore.integrationProjectKey(project))
-            d.set(mode.id, forKey: WorkModeStore.projectActiveKey(project))
+            effects.setPreference(mode.id, WorkModeStore.activeGlobalKey)
+        } else {
+            // Routing-only project application has already refused. Retain the
+            // legacy full project's setter and notification sequence exactly.
+            effects.setAgent(mode.agent, project)
+            effects.setModel(mode.model, mode.agent, project)
+            effects.setEffort(mode.effort, mode.agent, project)
+            effects.setMode(mode.permissionMode, mode.agent, project)
+            if AgentAccountPrefs.supports(mode.agent) {
+                effects.setAccount(mode.account, mode.agent, project)
+            }
+            effects.setPrivacy(mode.privacyMode, project)
+            effects.setPreference(mode.integrations, WorkModeStore.integrationProjectKey(project))
+            effects.setPreference(mode.id, WorkModeStore.projectActiveKey(project))
         }
-        NotificationCenter.default.post(name: .commandemWorkModeChanged, object: mode.id)
+        effects.postChanged(mode.id)
         return applyPlan.warning
     }
 }
@@ -461,14 +558,29 @@ struct WorkModesManagerView: View {
 struct WorkModesSettingsView: View {
     let projects: [String]
     let commandemPath: String?
-    @State private var customModes: [WorkMode] = WorkModeStore.custom()
-    @State private var selectedID = WorkModeStore.builtIns.first?.id ?? ""
-    @State private var draft = WorkModeStore.builtIns.first!
+    let previewLoadout: WorkMode?
+    @State private var customModes: [WorkMode]
+    @State private var selectedID: String
+    @State private var draft: WorkMode
     @State private var scope: WorkModeScope = .app
     @State private var project = ""
     @State private var status = ""
     @State private var applying = false
+    @State private var newlyCreatedID: String? = nil
     @AppStorage(AgentModelPreferences.key) private var catalogRaw = ""
+
+    // The visual harness selects an in-memory saved-but-not-applied clone;
+    // ordinary callers retain the existing stored list and built-in selection.
+    init(projects: [String], commandemPath: String?, previewLoadout: WorkMode? = nil) {
+        self.projects = projects
+        self.commandemPath = commandemPath
+        self.previewLoadout = previewLoadout
+        let initial = previewLoadout ?? WorkModeStore.builtIns.first!
+        _customModes = State(initialValue: previewLoadout.map { [$0] } ?? WorkModeStore.custom())
+        _selectedID = State(initialValue: initial.id)
+        _draft = State(initialValue: initial)
+        _newlyCreatedID = State(initialValue: previewLoadout?.id)
+    }
 
     private var modes: [WorkMode] { WorkModeStore.builtIns + customModes }
     private var agents: [String] { AgentModelPreferences.visibleAgents(raw: catalogRaw, selected: draft.agent) }
@@ -509,9 +621,13 @@ struct WorkModesSettingsView: View {
                 VStack(alignment: .leading, spacing: 16) {
                     editorHeader
                     routingEditor
-                    securityEditor
-                    appEditor
-                    integrationsEditor
+                    if draft.applicationPolicy == .routingOnly {
+                        Text("Routing-only: security, privacy, interface, audio, shortcuts and integrations are retained in this Loadout but are not applied. Use Global defaults.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    securityEditor.disabled(draft.applicationPolicy == .routingOnly)
+                    appEditor.disabled(draft.applicationPolicy == .routingOnly)
+                    integrationsEditor.disabled(draft.applicationPolicy == .routingOnly)
                     applyEditor
                 }
                 .padding(16)
@@ -526,7 +642,7 @@ struct WorkModesSettingsView: View {
             load(selectedID)
         }
         .task(id: draft.agent) {
-            guard AgentAccountProfiles.supports(draft.agent) else { return }
+            guard previewLoadout == nil, AgentAccountProfiles.supports(draft.agent) else { return }
             await AgentAccountProfiles.refresh(draft.agent, commandemPath: commandemPath)
             if draft.agent == "codex" {
                 await ChatProviderModels.refreshCodex(commandemPath: commandemPath, account: draft.account)
@@ -538,7 +654,9 @@ struct WorkModesSettingsView: View {
         Label {
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.name)
-                Text("\(ChatAgentPrefs.label(row.agent)) · \(ChatModePrefs.providerLabel(row.permissionMode, agent: row.agent))")
+                Text(row.applicationPolicy == .routingOnly
+                    ? "\(ChatAgentPrefs.label(row.agent)) · Routing only"
+                    : "\(ChatAgentPrefs.label(row.agent)) · \(ChatModePrefs.providerLabel(row.permissionMode, agent: row.agent))")
                     .font(.caption2).foregroundStyle(.secondary)
             }
         } icon: { Image(systemName: row.symbol) }
@@ -549,6 +667,28 @@ struct WorkModesSettingsView: View {
             VStack(alignment: .leading, spacing: 8) {
                 TextField("Name", text: $draft.name).disabled(draft.builtIn)
                 TextField("What this mode is for", text: $draft.summary).disabled(draft.builtIn)
+                Picker("Application policy", selection: $draft.applicationPolicy) {
+                    Text("Full setup (legacy)").tag(WorkModeApplicationPolicy.full)
+                    Text("Routing and workers only (Global)").tag(WorkModeApplicationPolicy.routingOnly)
+                }.disabled(draft.builtIn)
+                Toggle("Inherit worker request", isOn: Binding(
+                    get: { draft.workerCount == nil },
+                    set: { draft.workerCount = $0 ? nil : LoadoutWorkerPolicy.defaultCount }))
+                    .disabled(draft.builtIn)
+                if draft.workerCount != nil {
+                    Stepper("Requested workers: \(draft.workerCount ?? 3)", value: Binding(
+                        get: { draft.workerCount ?? 3 }, set: { draft.workerCount = $0 }), in: 1...16)
+                        .disabled(draft.builtIn)
+                }
+                Text("Commandem workers, not model effort or provider-native children. CLI ceiling, tasks and account limits may reduce concurrency.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Create High Throughput") { createHighThroughputDraft() }
+                    .disabled(applying)
+                    .help("Save a routing-only clone with 16 requested workers. Copies selected routing, effort and Profile references; does not apply or start work.")
+                if newlyCreatedID == draft.id {
+                    Text("Created without applying. Review routing before applying to Global defaults.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     if draft.builtIn { Text("Built-in Loadouts are stable templates. Duplicate one to customize it.").font(.caption).foregroundStyle(.secondary) }
                     Spacer()
@@ -656,14 +796,16 @@ struct WorkModesSettingsView: View {
                     .font(.caption)
                     .foregroundStyle(draft.privacyMode.isSupported(agent: draft.agent)
                         ? Color.secondary : Color.orange)
-                if !draft.privacyMode.isSupported(agent: draft.agent) {
+                if draft.applicationPolicy == .full && !draft.privacyMode.isSupported(agent: draft.agent) {
                     Text("This provider has no verified Incognito adapter. Applying this Loadout will block rather than silently use standard retention.")
                         .font(.caption).foregroundStyle(.orange)
                 }
                 Toggle("Show thinking updates", isOn: $draft.showThinking)
                 Toggle("Show suggestion chips", isOn: $draft.suggestions)
                 Toggle("Generate smart replies", isOn: $draft.smartReplies)
-                Text("Security baselines, elevated arms, and autonomy are fleet-wide and apply only to Global defaults. Tool permissions can apply per project or pane.")
+                Text(draft.applicationPolicy == .routingOnly
+                    ? "These security and chat values are retained, not applied by routing-only policy."
+                    : "Security baselines, elevated arms, and autonomy are fleet-wide and apply only to Global defaults. Tool permissions can apply per project or pane.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
@@ -691,7 +833,9 @@ struct WorkModesSettingsView: View {
                     Button("Capture current shortcuts") { draft.shortcuts = WorkModeStore.shortcutSnapshot() }
                     if !draft.shortcuts.isEmpty { Button("Clear") { draft.shortcuts = [:] } }
                 }
-                Text("These app-wide values are applied only to Global defaults.")
+                Text(draft.applicationPolicy == .routingOnly
+                    ? "These values are retained, not applied by routing-only policy."
+                    : "These app-wide values are applied only to Global defaults.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
@@ -703,7 +847,9 @@ struct WorkModesSettingsView: View {
                 TextField("MCP servers, plugins, and recipes (comma separated)", text: Binding(
                     get: { draft.integrations.joined(separator: ", ") },
                     set: { draft.integrations = $0.split(separator: ",").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty } }))
-                Text("A Loadout records the tool shelf you want for this context. It never installs code, copies tokens, or removes a project's .mcp.json entries when you switch Loadouts.")
+                Text(draft.applicationPolicy == .routingOnly
+                    ? "This tool shelf is retained, not applied by routing-only policy."
+                    : "A Loadout records the tool shelf you want for this context. It never installs code, copies tokens, or removes a project's .mcp.json entries when you switch Loadouts.")
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(8)
         }
@@ -720,9 +866,15 @@ struct WorkModesSettingsView: View {
                         ForEach(projects.sorted(), id: \.self) { Text($0).tag($0) }
                     }
                 }
+                if draft.applicationPolicy == .routingOnly {
+                    Text("Routing-only Loadouts apply only to Global defaults; project and pane application are not supported.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 HStack {
                     Button(applying ? "Applying…" : "Apply \(draft.name)") { applyDraft() }
-                        .buttonStyle(.borderedProminent).disabled(applying || (scope == .project && project.isEmpty))
+                        .buttonStyle(.borderedProminent).disabled(applying || (scope == .project && project.isEmpty)
+                            || (draft.applicationPolicy == .routingOnly && scope != .app)
+                            || !LoadoutWorkerPolicy.isValidCount(draft.workerCount))
                     if !status.isEmpty { Text(status).font(.caption).foregroundStyle(status.hasPrefix("Could") ? .red : .secondary) }
                 }
             }.padding(8)
@@ -743,7 +895,66 @@ struct WorkModesSettingsView: View {
 
     private func load(_ id: String) {
         guard let row = modes.first(where: { $0.id == id }) else { return }
-        draft = row; status = ""
+        draft = row
+        status = id == newlyCreatedID ? "Created without applying. Routing, efforts and Profile references copied." : ""
+    }
+
+    enum HighThroughputCreationError: Error, LocalizedError {
+        case invalidExistingData, invalidIdentity
+        var errorDescription: String? {
+            switch self {
+            case .invalidExistingData: "Could not create Loadout: existing custom Loadout data is invalid; no settings changed."
+            case .invalidIdentity: "Could not create Loadout: its identity is empty or already saved; no settings changed."
+            }
+        }
+    }
+
+    // Validate known records, but retain their actual JSON bytes (including
+    // unknown future fields) rather than decode/re-encoding the whole array.
+    // This save-only seam never applies routing, changes active IDs or launches.
+    static func createHighThroughput(from selected: WorkMode, defaults: UserDefaults,
+                                    id: String = UUID().uuidString) throws -> WorkMode {
+        let key = WorkModeStore.customKey
+        let existing: Data
+        if defaults.object(forKey: key) != nil {
+            guard let data = defaults.data(forKey: key) else { throw HighThroughputCreationError.invalidExistingData }
+            existing = data
+        } else { existing = Data("[]".utf8) }
+        let previous: [WorkMode]
+        do {
+            previous = try JSONDecoder().decode([WorkMode].self, from: existing)
+            guard (try JSONSerialization.jsonObject(with: existing)) is [[String: Any]] else {
+                throw HighThroughputCreationError.invalidExistingData
+            }
+        } catch { throw HighThroughputCreationError.invalidExistingData }
+        guard !id.isEmpty, !previous.contains(where: { Data($0.id.utf8) == Data(id.utf8) }) else {
+            throw HighThroughputCreationError.invalidIdentity
+        }
+        guard let closing = existing.lastIndex(where: { ![UInt8(0x20), 0x09, 0x0A, 0x0D].contains($0) }),
+              existing[closing] == 0x5D else { throw HighThroughputCreationError.invalidExistingData }
+        let clone = LoadoutWorkerPolicy.cloneHighThroughput(selected, id: id)
+        let encoded = try JSONEncoder().encode(clone)
+        var candidate = Data(existing[..<closing])
+        if !previous.isEmpty { candidate.append(contentsOf: [0x2C, 0x0A]) }
+        candidate.append(encoded)
+        candidate.append(existing[closing...])
+        _ = try JSONDecoder().decode([WorkMode].self, from: candidate)
+        defaults.set(candidate, forKey: key)
+        return clone
+    }
+
+    private func createHighThroughputDraft() {
+        do {
+            let clone = try Self.createHighThroughput(from: draft, defaults: .standard)
+            customModes = WorkModeStore.custom()
+            newlyCreatedID = clone.id
+            selectedID = clone.id; draft = clone
+            status = "Created without applying. Routing, efforts and Profile references copied."
+            NotificationCenter.default.post(name: .commandemWorkModeChanged, object: nil)
+        } catch {
+            status = (error as? HighThroughputCreationError)?.localizedDescription
+                ?? "Could not create High Throughput. Existing Loadout data was not changed."
+        }
     }
     private func duplicateDraft() {
         var copy = draft
@@ -763,11 +974,17 @@ struct WorkModesSettingsView: View {
         NotificationCenter.default.post(name: .commandemWorkModeChanged, object: nil)
     }
     private func applyDraft() {
+        guard draft.applicationPolicy != .routingOnly || scope == .app else {
+            status = "Routing-only Loadouts require Global defaults."
+            return
+        }
+        newlyCreatedID = nil
         applying = true; status = ""
+        let selected = draft, targetScope = scope, targetProject = project
         Task { @MainActor in
-            let warning = await WorkModeApplier.apply(draft, scope: scope, project: project,
+            let warning = await WorkModeApplier.apply(selected, scope: targetScope, project: targetProject,
                                                       commandemPath: commandemPath)
-            status = warning ?? "Applied to \(scope == .app ? "global defaults" : project)."
+            status = warning ?? "Applied to \(targetScope == .app ? "global defaults" : targetProject)."
             applying = false
         }
     }

@@ -11,6 +11,24 @@ struct RunnerPanelView: View {
     @State private var budgetRuns = "10"
     @State private var maxBudget = ""
     @State private var lastOutput = ""
+    @State private var workersOverride: Int? = nil
+    @AppStorage(WorkModeStore.activeGlobalKey) private var activeGlobalLoadoutID = ""
+    @State private var workerLoadouts = WorkModeStore.all()
+
+    static func requestedWorkerCount(override: Int?, loadouts: [WorkMode], activeGlobalID: String?) -> Int {
+        LoadoutWorkerPolicy.resolvedCount(override: override,
+            globalCount: LoadoutWorkerPolicy.globalCount(loadouts: loadouts, activeGlobalID: activeGlobalID))
+    }
+
+    private var requestedWorkers: Int {
+        Self.requestedWorkerCount(override: workersOverride, loadouts: workerLoadouts,
+                                  activeGlobalID: activeGlobalLoadoutID)
+    }
+
+    private func refreshWorkerLoadouts() {
+        let next = WorkModeStore.all()
+        if next != workerLoadouts { workerLoadouts = next }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -51,6 +69,15 @@ struct RunnerPanelView: View {
                         SectionHeader("Configuration")
                         Toggle("Auto-execute (write permission)", isOn: $autoExecute)
                             .toggleStyle(.checkbox)
+                        HStack {
+                            Stepper("Workers: \(requestedWorkers)", value: Binding(
+                                get: { requestedWorkers }, set: { workersOverride = $0 }), in: 1...16)
+                            if workersOverride != nil {
+                                Button("Use Loadout") { workersOverride = nil }
+                            }
+                        }
+                        Text("\(workersOverride == nil ? "Global Loadout or default" : "Invocation override"): requested Commandem workers. CLI ceiling and account limits may reduce concurrency.")
+                            .font(.caption).foregroundStyle(.secondary)
                         HStack {
                             Text("Budget runs:")
                             TextField("runs", text: $budgetRuns)
@@ -100,6 +127,8 @@ struct RunnerPanelView: View {
         }
         .frame(minWidth: 680, idealWidth: 680, minHeight: 520, idealHeight: 520)
         .task { await loadStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in refreshWorkerLoadouts() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)) { _ in refreshWorkerLoadouts() }
     }
 
     private func loadStatus() async {
@@ -112,7 +141,19 @@ struct RunnerPanelView: View {
 
     private func startRunner() async {
         loading = true
+        let detached = ChatLifecyclePrefs.detachUnattended
+        let args = Self.startArguments(workers: requestedWorkers, autoExecute: autoExecute,
+            budgetRuns: budgetRuns, maxBudget: maxBudget, detached: detached)
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
+        lastOutput = r.combined
+        if r.ok { model.flash(detached ? "Runner started (survives app quit)" : "Runner started") }
+        loading = false
+    }
+
+    static func startArguments(workers: Int, autoExecute: Bool, budgetRuns: String,
+                               maxBudget: String, detached: Bool) -> [String] {
         var args = ["runner"]
+        args += ["--workers", "\(LoadoutWorkerPolicy.resolvedCount(override: workers, globalCount: nil))"]
         if autoExecute { args.append("--auto-execute") }
         if let n = Int(budgetRuns), n > 0 { args += ["--budget-runs", "\(n)"] }
         if !maxBudget.isEmpty { args += ["--max-budget-usd", maxBudget] }
@@ -124,13 +165,8 @@ struct RunnerPanelView: View {
         // quit/relaunch by default). --detach requires --yes (a
         // backgrounded run can't show a confirmation prompt); this dialog's
         // own Start button already IS that confirmation.
-        let detached = ChatLifecyclePrefs.detachUnattended
         if detached { args += ["--detach", "--yes"] }
-        let r = await CommandemExec.capture(
-            commandemPath: model.commandemPath, args)
-        lastOutput = r.combined
-        if r.ok { model.flash(detached ? "Runner started (survives app quit)" : "Runner started") }
-        loading = false
+        return args
     }
 
     private func kill() async {
@@ -155,12 +191,17 @@ struct RunnerPanelView: View {
 
     private func install() async {
         loading = true
-        var args = ["runner", "--install"]
-        if autoExecute { args.append("--auto-execute") }
-        let r = await CommandemExec.capture(
-            commandemPath: model.commandemPath, args)
+        let args = Self.installArguments(workers: requestedWorkers, autoExecute: autoExecute)
+        let r = await CommandemExec.capture(commandemPath: model.commandemPath, args)
         lastOutput = r.combined
         if r.ok { model.flash("Runner launchd agent installed") }
         loading = false
+    }
+
+    static func installArguments(workers: Int, autoExecute: Bool) -> [String] {
+        var args = ["runner", "--install"]
+        args += ["--workers", "\(LoadoutWorkerPolicy.resolvedCount(override: workers, globalCount: nil))"]
+        if autoExecute { args.append("--auto-execute") }
+        return args
     }
 }

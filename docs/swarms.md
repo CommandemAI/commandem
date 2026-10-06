@@ -77,7 +77,47 @@ limits and machine resources can all reduce useful concurrency.
 
 ## Loadout integration
 
-The persisted ceiling is the first part of
-[Swarm Loadouts](design-swarm-loadouts.md). Saved worker counts, Home/Runner
-launch controls and explicit High Throughput Loadout creation remain separate
-delivery tasks. Do not infer those native capabilities from this CLI setting.
+Open **Settings → Loadouts → Manage Loadouts** and select the setup whose
+routing you want to retain. Choose **Create High Throughput**. This saves a
+new Loadout with 16 requested workers and a routing-only application policy.
+It copies the selected agent, model, reasoning effort and account/fallback
+references. It does not activate the Loadout, start work, select a different
+account or force maximum reasoning effort.
+
+The new creation path retains existing custom records, including unknown JSON
+fields. That byte-preservation guarantee does not extend to the older
+Save, New or Delete editing paths.
+
+Review the clone before applying it. **Global defaults → Apply High Throughput**
+sets its declared routing and saved worker ceiling. Routing-only application
+preserves current permissions, guardrails, privacy, behavior, appearance,
+audio, shortcuts and integrations. It is deliberately unavailable for project
+or pane application; a pane selection explains that Global defaults are
+required. **Full setup (legacy)** remains available for Loadouts intended to
+apply those broader settings.
+
+Application runs multiple CLI commands, not an atomic transaction. A failed
+command prevents the later local preference changes, but earlier successful
+CLI routing or capacity commands are not rolled back.
+
+### Home and Runner
+
+Home's Goal mode and Runner show the requested worker count from the exact
+active global Loadout. A project or pane selection does not override the
+global worker pool. Editing **Workers** establishes an invocation override;
+**Use Loadout** restores inheritance. With no saved Loadout count, Runner
+requests 3 and Home retains its remembered request (initially 3).
+
+Home preview and dispatch pass `--fanout`. Runner Start and Install pass
+`--workers`. Neither saving a Loadout nor changing these controls launches
+work. Existing approval, auto-execute and budget controls remain separate.
+
+Worker counts and the saved ceiling are read for a new invocation. They do
+not resize a running runner or reload an already-installed launchd service.
+Use Runner's explicit Start or Install action when you deliberately want a
+new configuration, and review its execution permissions first.
+
+These controls request at most 16 Commandem task workers. They do not increase
+this chat's collaboration slots, bypass global admission limits, create
+provider-native children or guarantee sixteen simultaneous provider turns.
+See [the Swarm design and evidence boundaries](design-swarm-loadouts.md).

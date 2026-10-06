@@ -133,8 +133,9 @@ an independent provider-free reproducer before any fix or universal isolation
 claim. Account failover stays explicit and receipts keep existing identities.
 
 Native units require the peer's fresh native-slot release and exact file
-partition before edits/gates. No existing chat/window/tab-transfer paths belong
-to this design. Creation, persisted ceiling, active pool requests and actual
+partition before edits/gates. Apart from the explicitly handed-off early pane
+guard described below, no chat/window/tab-transfer paths belong to this design.
+Creation, persisted ceiling, active pool requests and actual
 execution evidence are reported separately. No install/restart, deployment,
 push, provider run or research/scoring is implied by source acceptance.
 
@@ -212,3 +213,45 @@ Acceptance before any completion claim:
   mandatory full native/snapshot hooks pass under a fresh serialized slot.
   No owner preferences, provider, research, installed tools or app restart are
   used as a substitute for isolated evidence.
+
+### Native evidence and confidence
+
+The original Codable control was run before implementation. A mismatched
+bare-PATH Swift/SDK first failed compilation; that instrument failure is
+retained, not counted as a feature result. The matching Xcode compiler then
+compiled the exact original declarations: legacy/account roundtrips passed,
+while a supplied workerCount of 16 disappeared on roundtrip. The actual control
+exited 1.
+
+The assembled implementation passed 28 actual native tests covering model
+compatibility/refusal, global-only selection, invocation overrides, actual
+Home/Runner builders, isolated clone persistence and injected application.
+Complete-file independent source reviews found no blocker. Creation preserves
+prior raw JSON records; that guarantee is specific to the new creation path,
+not the preexisting Save/New/Delete editor operations.
+
+A preregistered mutation removed only the later local safety/presentation
+write guard from the actual compiled application. With identical tests, full
+application remained green while routing-only application failed three
+assertions for protected writes/effects. Restoring exact source restored both
+tests to green. The earlier permission setter guard was not removed in this
+calibration, and the claim does not extend to its independent omission.
+
+Pane refusal has compiled-model and exact early source-connectivity evidence.
+No physical pane selection, lifecycle/restart or live provider action is
+claimed. Layout fixtures render a never-saved, never-applied Loadout in the
+real editor with provider refresh suppressed. Home/Runner captures show their
+actual controls, not fabricated sixteen-agent activity. The first new Home
+fixture omitted its required selection callback and failed compilation; adding
+only that no-op callback restored the focused 28-test pass. The failed build
+is retained as a fixture-authoring correction.
+
+The first compact render placed creation status below the normal window fold.
+A visible header caption now describes the creation event without claiming
+current cross-window activation state. The full editor render keeps routing,
+retained-but-disabled safety settings and Global-only application legible.
+Final focused tests passed 28/0 after this caption-only refinement.
+
+Full native/snapshot acceptance and source landing are separately recorded
+on Mission 668. Source acceptance does not imply installation, owner Loadout
+activation, a resized running service or measured provider throughput.
