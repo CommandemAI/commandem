@@ -30,7 +30,7 @@ enum SettingsSection: String, CaseIterable {
         case .appearance: "Appearance"
         case .layout: "Layout"
         case .projects: "Projects"
-        case .keyboard: "Keyboard"
+        case .keyboard: "Input"
         case .system: "System"
         }
     }
@@ -106,6 +106,15 @@ struct SettingsWindowView: View {
     // commandem path to shell `prefs --json`; it must not re-render on the
     // stream's ticks.
     let model: CommandemModel
+    // The manager outlives the conditional Input section. Production uses the
+    // app-lifetime instance; snapshots and hosted controls supply private state.
+    @StateObject private var gestureBindings: GestureBindingSettingsModel
+
+    @MainActor
+    init(model: CommandemModel, gestureBindings: GestureBindingSettingsModel? = nil) {
+        self.model = model
+        _gestureBindings = StateObject(wrappedValue: gestureBindings ?? .shared)
+    }
 
     @AppStorage(ChatAgentPrefs.defaultKey) private var defaultAgent = "claude"
     @AppStorage(AgentModelPreferences.key) private var agentModelCatalog = ""
@@ -215,8 +224,14 @@ struct SettingsWindowView: View {
     private func showsTab(_ t: String) -> Bool {
         let q = settingsSearch.trimmingCharacters(in: .whitespaces).lowercased()
         if q.isEmpty { return selectedTab == t }
-        if let s = settingsSections.first(where: { $0.id == t }),
-           s.title.lowercased().contains(q) { return true }
+        return Self.matchesSection(t, query: q)
+    }
+
+    static func matchesSection(_ t: String, query: String) -> Bool {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !q.isEmpty else { return false }
+        if let section = SettingsSection(rawValue: t),
+           section.title.lowercased().contains(q) { return true }
         return (Self.searchKeywords[t] ?? []).contains { $0.contains(q) }
     }
 
@@ -249,13 +264,11 @@ struct SettingsWindowView: View {
                    "double click", "single-click", "single click", "simple", "companion",
                    "roadmap", "files", "vertical", "overflow", "click"],
         "projects": ["project", "folder", "new", "parent", "directory", "scan"],
-        "keyboard": ["keyboard", "shortcut", "palette", "command", "key", "hotkey"],
+        "keyboard": ["keyboard", "shortcut", "palette", "command", "key", "hotkey",
+                     "input", "gesture", "gestures", "binding", "bindings", "mouse", "trackpad"],
         "system": ["system", "settings", "file", "integration", "desktop", "mcp",
                    "statusline", "backup", "update", "notification", "login", "tray", "quit", "close", "window"],
     ]
-
-    private let settingsSections: [(id: String, title: String, icon: String)] =
-        SettingsSection.allCases.map { ($0.rawValue, $0.title, $0.icon) }
 
     private static let settingsGroups: [(title: String, sections: [SettingsSection])] = [
         ("Agents & Work", [.agents, .loadouts, .security, .chat, .audio]),
@@ -271,6 +284,7 @@ struct SettingsWindowView: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).font(.caption)
                     TextField("Search settings", text: $settingsSearch)
                         .textFieldStyle(.plain)
+                        .accessibilityIdentifier("settings-search")
                     if !settingsSearch.isEmpty {
                         Button { settingsSearch = "" } label: {
                             Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -797,6 +811,9 @@ struct SettingsWindowView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
             }
+            if showsTab("keyboard") { Section("Gesture binding files") {
+                GestureBindingSettings(model: gestureBindings)
+            } }
             if showsTab("system") { Section("System") {
                 Toggle("Launch at Login", isOn: Binding(
                     get: { LoginItem.isEnabled },
