@@ -12167,8 +12167,8 @@ unit_kind = "task"
   id = "m-e0dd02d8"
   design = "docs/design-release-gate-fixture-integrity.md"
   title = "Certify release gates with discriminating fixture and timing evidence"
-  status = "now"
-  note = "Bounded instrument-only slice landed0831ac1c. Seven discriminating broker diagnostics controls, unchanged one-second decision cases under race, eleven Log tests, mandatory full native gate, full Go/e2e (43.029s), vet and Linux cross-build pass. Default-off process-local stages/counters carry no payload or identities and change no authorization/deadlines. Earlier timing failures remain unexplained; actual failed field/gate capture is next, not a guessed fix. No install/inference/study change."
+  status = "next"
+  note = "Existing default-off instrument landed in 0831ac1c. Test-side failure capture certified by 7d22ee0b: five real decision fixtures, fixed JSON phases, genuine failed-process controls and healthy silence. Final normal/race: 28 PASS each. Full Go: 6,564 PASS / 20 SKIP / 0 FAIL. Production authorization and one-second test deadline unchanged. Original Task 4 actual recurring failure not reproduced; whole Mission remains open. No install, provider or study change."
   issue = 0
 
   [[mission.task]]
@@ -12198,6 +12198,7 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-0d83086b"
     title = "Certify failure-only broker test evidence with genuine failed-process and healthy controls without changing authorization or deadlines"
+    done = true
 
   [[mission.comment]]
     text = "Corrected native fixture contracts, 38 focused tests and both mandatory full native gates pass; final integrated Go/e2e also passes (CapBroker10.781s, e2e45.976s). No broker deadlines, authorization or Log source changed. Earlier failures and their unknown causes are retained; next task is bounded content-free failed-stage instrumentation, not a guessed production fix."
@@ -12230,6 +12231,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: unchanged ten-repeat broker decision sample did not reproduce historical timeouts (50 case PASS, zero skips/failures, 2.266s); actual failure Task4 remains open. Source review found decode-only failure snapshots and disabled collectors in three other decision fixtures. Advancing TEST-ONLY failure capture certification with closed JSON phases, genuine failed child processes and healthy opposite; assertions and one-second deadline unchanged. Focused/full verification pending, no timing cause or production fix claimed."
     at = "2026-10-06T23:25:18Z"
+
+  [[mission.comment]]
+    text = "Accepted source 7d22ee0bb57fc696b6373c7396af116c2d47c25f extends only test-side broker evidence: immediate closed-phase JSON at dial, write and read failures, a later fixture snapshot, and five opt-in decision fixtures. Genuine failed child processes for blocked acknowledgment, missing socket, closed writer and later invariant differ from healthy exit 0 with no evidence. Exact selector, phase, count, actual nonce/token privacy and owned cleanup verified. Review convicted expected-exit-1 masking of unrelated child race/runtime errors; guard and parser opposites added before final normal/race 28 PASS each. Full uncached Go: 6,564 PASS / 20 named SKIP / 0 FAIL, 133 passing packages / 6 no-test (160.903s, e2e 60.906s). Vet, build, Linux-amd64 compile and mandatory normal hooks/immediate dry-run land passed. Linux compile is not runtime/minimum-toolchain certification. Ten unchanged original repetitions (50 PASS) did not reproduce historical failures, so original Task 4 and whole Mission 641 remain open. Only bounded Task 6 t-0d83086b closes. Initial focused run, review negative, summary-parser/dirty-FF refusal retained. No assertions, deadlines or authorization altered; no production diagnostic transport, install, provider, study or push. Unrelated website/roadmap lands preserved; tested Go sources frozen through source land."
+    at = "2026-10-06T23:32:25Z"
 
 [[mission]]
   id = "m-5f610447"

@@ -140,3 +140,23 @@ invalid, not a successful negative. Normal and race controls, independent
 review, full Go/vet/build and normal hooks gate acceptance. Controlled failures
 certify capture plumbing only. An actual recurring failure remains required
 before any timing fix or broad Mission completion.
+
+Acceptance: source `7d22ee0b` landed with normal hooks and immediate workbench
+integration, preserving concurrent website and roadmap work. Final normal and
+race selections each passed 28 cases with no failures or skips. Four genuinely
+failed child processes retained their distinct evidence, while the healthy
+child exited zero with no failure record. Independent review found that child
+race failures could masquerade as the expected exit code; an explicit runtime
+diagnostic rejection and discriminating parser controls closed that gap before
+the final runs. Initial evidence was retained rather than overwritten.
+
+Full uncached Go passed 6,564 cases and explicitly skipped 20; 133 packages
+passed and six had no tests (160.903 seconds, e2e 60.906 seconds). Vet, build
+and Linux-amd64 compilation passed. This is compile-only Linux evidence, not
+Linux runtime or minimum-toolchain certification. Source commit and land
+groups ended empty; the commit runner reaped a lingering owned background
+child, so natural completion of that child is not claimed. A pre-commit
+summary-parser mistake and dirty fast-forward refusal were retained; normal
+commit then workbench rebase preserved all unrelated records without stash or
+overwrite. Only bounded capture certification closes. No actual recurring
+timeout was reproduced; the original failed-stage task and Mission stay open.
