@@ -174,3 +174,52 @@ returned. Existing CLI bootstrap state recovery is outside this dispatch
 boundary. Authentication stays unknown and synchronization unsupported even
 when local prerequisites pass. This is a bounded contribution to Mission 610
 Task 3, not completion of generic Git synchronization or any native/live gate.
+
+## Operator CLI review and calibration
+
+The original private CLI, whose sync/Cobra/inspector source predates this
+flag, rejected a valid clean-checkout request with exit 2 and an unknown-flag
+diagnostic. Existing catalog and Obsidian controls succeeded, with the
+synthetic fixture's bytes, modes, mtimes, symlinks and index unchanged.
+This identifies absent operator dispatch, not a defect in the accepted core.
+
+Independent review caught a test-only false-green risk before its first run:
+the real-CLI Git wrapper allowed all `symbolic-ref` forms, including setters.
+The wrapper now checks the inspector's exact read forms for `symbolic-ref`,
+`config` and `status`, preserving every outer protective argument. Actual
+PATH-resolved provider, network and mutating-Git controls return exit 97,
+record the call and leave the observed tree unchanged. This calibrates those
+selected commands, not every possible Git spelling or network route.
+
+A private compiled overlay omitted only the three-line first-dispatch call.
+The unchanged regression failed with actual legacy Apply exit 0 and
+`fixture_changed=true`: the valid reviewed operation really wrote its
+synthetic Markdown. Exact production source with the same test passed,
+refusing incompatible flags before writes; its matching legacy-only control
+then genuinely wrote. No production file was changed for this experiment.
+
+Focused operator checks passed: eight Cobra groups (5.925 seconds), five
+real-executable groups (10.752 seconds), and the same focused tests under
+the race detector in CLI (7.838 seconds), real executable (8.498 seconds)
+and inspector (8.574 seconds). The explicit restored-routing control passed
+in 0.145 seconds. After the exact-message correction below, the uncached full
+Go/e2e suite, whole-tree vet/build and Darwin arm64/Linux amd64 CLI builds
+passed. The updated saved-preview Changed-flag controls also passed under the
+race detector. Platform compilation is not Linux runtime certification;
+source integration is recorded separately. Source-level reviews are not
+provider, native or installed-runtime certification.
+
+The first full Go gate failed one inherited exact-message assertion: a saved
+Comment preview combined with explicitly empty Git inspection now reaches the
+earlier Git guard. The operation was correctly refused with exit 2 before input
+or writes, but the old test expected the saved-preview guard's diagnostic.
+Only that known flag's fixed expected cause was updated. Exit status, private
+input suppression and complete-tree equality assertions remain unchanged;
+independent review verified all production hashes were preserved. The failed
+run is retained, not described as a first-pass full-suite success.
+
+The independent handbook freshness gate still fails 19 reviewed-contract
+pins. Its Cobra pin was already stale in clean pre-slice source, independently
+verified against the pinned reviewed commit. No pins were restamped. These
+operator checks do not certify the whole handbook or authorize a website
+deployment. Installed CLI identity remains unchanged.

@@ -186,6 +186,10 @@ func TestSavedLocalMarkdownCommentPreviewCobraChangedFlagsRefuseBeforeInput(t *t
 			name, _, _ := strings.Cut(strings.TrimPrefix(flag, "--"), "=")
 			cause := "commandem: --" + name + " is not used by standalone saved Local Markdown Comment preview\n"
 			switch name {
+			case "inspect-git-workspace":
+				// The earlier standalone Git inspection boundary refuses this
+				// mixed operation before either private input can be opened.
+				cause = "commandem: --preview-saved-local-markdown-comment is not used by standalone Git workspace inspection\n"
 			case "preview-mission", "preview-campaign", "preview-task", "prepare-github-campaign":
 				cause = "commandem: --" + name + " is only used with sync planning\n"
 			case "github-login":
