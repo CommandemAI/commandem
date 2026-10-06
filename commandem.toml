@@ -13177,4 +13177,31 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Accepted 8c4e862041bb30f5ea62e60f95da673963c3c886 after root and independent frozen review. Trigger: owner asks faster parallel delivery; observed 151 benches/304 Git calls/82.398-second listing and original target fixture RED10 versus4. Mechanism: List observed every unrelated worktree before exact target selection. Lookup now observes only selected Git-recorded branch/path; full List, dirty/diverged safety and mandatory hooks remain. Normal/race controls PASS; first full Go exit1 cleanup failure retained, unchanged50/20 non-reproductions and second uncached full exit0/e2e79.435 separately recorded. Vet, Darwin/Linux builds, actual private no-op5 versus helper4/List10 and normal mandatory commit/land passed. Source accepted, installed CLI ae2098f... unchanged; no install, provider, study or push."
     at = "2026-10-06T04:45:44Z"
+[[mission]]
+  id = "m-4fe9c85f"
+  design = "docs/design-pane-tab-transfer.md"
+  title = "Move additional chat and file tabs between split panes without losing state"
+  status = "now"
+  note = "Owner asked where dragging tabs between panes is supported. At baseline82227361 the strip has no drag/drop and close/reopen stops registry slots and purges namespace state. Bounded delivery preserves original namespaces while moving additional IDs>0, flushes actual native drafts, refuses dirty/transient/mirrored-window risks and requires discriminating native delivery/continuity controls. Original tab0 and simultaneous mirrored editors remain pending; existing Mission662 stays done. Actual verification pending; no activation/install or live-provider claim."
+  issue = 0
+
+  [[mission.task]]
+    id = "t-af03ed50"
+    title = "Preserve stable namespaces, order, allocation and atomic placement for additional-tab moves and reorder"
+
+  [[mission.task]]
+    id = "t-8c5ec781"
+    title = "Wire production drag/drop and accessible moves with actual composer flush and safe file/review preflight"
+
+  [[mission.task]]
+    id = "t-55b1c18a"
+    title = "Certify actual native drag, fresh ordinary/ephemeral drafts and local IPC continuity with discriminating controls and full gates"
+
+  [[mission.task]]
+    id = "t-44040046"
+    title = "Define original tab0 replacement and root-namespace cleanup policy before supporting its transfer"
+
+  [[mission.task]]
+    id = "t-e6597fc4"
+    title = "Coordinate simultaneous mirrored editors across multiple windows before enabling those transfers"
 # <<< commandem roadmap <<<
