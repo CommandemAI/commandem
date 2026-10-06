@@ -12851,7 +12851,7 @@ unit_kind = "task"
   id = "m-fe2d8395"
   design = "docs/design-multi-chat-tabs.md"
   title = "Multiple chat tabs per project in one pane"
-  status = "done"
+  status = "now"
   note = "Several chat tabs in one pane, modeled on the Shell tab's terminal sessions. A tab is a chat namespace under the pane key (the secondary-pane mechanism one level down), so per-tab agent/session/draft/view state needed no per-key audit and a new tab starts fresh then resumes its own session. Shipped 6dc3d227. Remaining: file-preview tabs in the same strip (owner's VS Code reference) and Saved Views capturing open tabs."
   issue = 0
   estimate = "L"
@@ -12886,6 +12886,10 @@ unit_kind = "task"
     title = "Saved Views capture open chat tabs"
     done = true
 
+  [[mission.task]]
+    id = "t-da97a0ec"
+    title = "Keep useful chat and file tab captions compact, with full hover detail and reachable overflow controls"
+
   [[mission.comment]]
     text = "Shipped 6dc3d227 (2026-10-05). Live harness behavioral check caught two defects before landing, both fixed with red-checked tests: the window's per-render pane lookup stole the displayed slot from the selected tab, and ChatTabHost's onChange read the previous render's namespace. The harness now also waits for the registry (206 projects: cold first snapshot took 18-21s, so project-dependent live states had silently captured an empty window). Live pixels are unverified on this machine (no Screen Recording grant; load 5x cores from the Windows VM); behavior and off-screen shot 59a are the evidence."
     at = "2026-10-05T14:47:52Z"
@@ -12897,6 +12901,22 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Saved Views capture/restore chat + file tabs and the selected tab (1ddd6062): configuration only (fresh conversations, no session identity), every tab agent's accounts verified first, manual apply replaces tabs, automatic project-default apply only fills a pane with just its own chat. Scripted restore verified by scripts/verify-saved-views.sh (fixture tabs closed before leave, rebuilt on re-entry); the script fails with automatic restore disabled."
     at = "2026-10-05T17:31:00Z"
+
+  [[mission.comment]]
+    text = "Owner regression: useful content-derived tab labels are now too long. Source 836c9032 pre-truncates chat titles at28 while pill text has no line/width bound, file captions are unbounded, and hover reuses truncated chat text. Bounded correction separates full title/detail from a20-grapheme one-line caption capped at120points, retains file suffix/path, scrolls overflow with stationary Add and selected-id reveal. Existing tab/session identities, close behavior, provider host and all6 prior tasks remain unchanged. Focused actual-policy RED/GREEN, independent review and640/320 offscreen pixel inspection precede enforced full native commit gate; source acceptance is pending. No install/restart/provider/study/push."
+    at = "2026-10-06T00:55:44Z"
+
+  [[mission.comment]]
+    text = "Bounded Task7 t-da97a0ec verification before source acceptance: ten new caption controls plus inherited tab/Saved View coverage pass45/0. Restoring the actual original first-line truncation and whitespace trim only yields RED six assertions across three tests (45 tests total), proving full-hover and newline-only regressions discriminate; restoring corrected source returns GREEN without test edits. Independent full-source/test review clear; ChatTabHost suffix SHA256638e1a628a04ff8ba48c99c808d5d09ff516665ed1746a99fad4f85e1b97078c unchanged. Mandatory normal fullmenubar/snapshot gate and640/320 rendered pixel inspection still pending. This is presentation-only, no semantic model summary, persistence or provider lifecycle changes."
+    at = "2026-10-06T00:58:57Z"
+
+  [[mission.comment]]
+    text = "First fullnative gate NEGATIVE retained:2250 tests,32skip,one failure in unchanged HotPathEnvTests cached-flag timing1086ns/read versus1000ns limit. No caption assertion failed; cause of timing miss unestablished and threshold unchanged. Retained640/320 pixels inspected clean, selected narrow file and Add visible. Final review also coalesced list/selection scroll callbacks to consume delivered selected id, avoiding prior-render capture by construction; no reproduced live scroll failure claimed. New target data control and unchanged timing guard are rerunning before a fresh mandatory fullnative gate. Source has NOT committed/landed; Task7 remains open."
+    at = "2026-10-06T01:06:35Z"
+
+  [[mission.comment]]
+    text = "Final focused revision GREEN48/0 in0.622s:46 caption/tab/SavedView controls including11new, plus both unchanged HotPathEnv timing guards. Source/test and retained640/320 pixel reviews clear. Earlier first-fullgate timing failure remains recorded; no threshold/test relaxation. Fresh mandatory normal fullnative/snapshot commit gate now follows before source acceptance. Native and exact662 TOML reservations retained, no installs/restarts/provider/study/push."
+    at = "2026-10-06T01:09:22Z"
 
 [[mission]]
   id = "m-1755da93"

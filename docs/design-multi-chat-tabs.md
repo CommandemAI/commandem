@@ -158,6 +158,52 @@ tabs in the same strip, so a file opened from chat sits beside the
 conversations instead of replacing the second pane.
 
 ## Scope boundary
+
+### Compact captions (owner follow-up, 2026-10-05)
+
+Trigger: content-derived tab labels are useful but now too long. Inspection
+of 836c9032 found a 28-character prompt slice reused as both caption and hover
+detail, uncapped file basenames, and pill text without a line or width limit.
+The strip could grow or wrap instead of leaving room for adjacent tabs.
+
+Separate title identity from presentation: keep the first user message's
+first-line title for hover and accessibility; show at most 20 grapheme
+clusters in the caption and bound its one-line text to 120 points. Chat
+captions elide the tail. File captions elide the middle to retain the filename
+suffix; hover still exposes the original project-relative path. Caption
+whitespace is collapsed without changing the underlying title or tab id.
+These are layout budgets, not a semantic summary or trained ranking.
+
+Overflow scrolls horizontally while the new-tab button remains outside the
+scroll viewport. One combined list/selection event scrolls its delivered
+selected id into view; separate callbacks must not read a previous render's
+captured selection (the existing provider-host sync lesson). The
+provider host, conversation/session identity and persisted tab state are
+unchanged. Long-title 640-point and narrow 320-point snapshot cases cover the
+presentation. Focused acceptance passes all 45 caption/tab/Saved View controls,
+including 10 new caption tests. Restoring just the original pre-truncation and
+whitespace-trim policy produced six assertions in three failing tests, including
+lost hover detail and newline-only titles; restoring the correction passes
+without changing the tests. The normal full native gate and rendered-pixel
+inspection remain pending before source acceptance. The provider host suffix
+is byte-identical to the accepted baseline. Final review consolidated the two
+scroll callbacks into that single delivered-value seam; its new data control
+and a fresh full native gate are pending, without claiming a reproduced
+scroll failure in the live app.
+
+The first full gate ran 2,250 tests (32 skipped) and stopped at the unchanged
+`HotPathEnvTests` cached-flag timing check: 1,086 ns/read versus its 1,000 ns
+limit. No caption assertion failed. The 640/320 renders were retained and
+inspected: captions remain one line, the selected file is visible in the narrow
+viewport, and Add is reachable outside it. This result does not establish the
+cause of the timing miss; its threshold stays unchanged and the full gate must
+pass on the final callback revision before acceptance.
+
+Final focused revision passes 48/0: 46 caption/tab/Saved View controls
+(11 new) plus both unchanged hot-path timing guards. Independent source,
+test and pixel review is clear. A fresh normal full native gate remains required;
+the earlier timing miss is retained, not relabeled as a passing run.
+
 This is UI/state plumbing, not a new execution model — each tab is still
 an ordinary `commandem chat` session under the hood, same guardrails,
 same per-provider sandbox. No change to `internal/agents` beyond what's
