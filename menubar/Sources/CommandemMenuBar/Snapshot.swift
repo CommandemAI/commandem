@@ -3588,16 +3588,24 @@ enum Snapshot {
                                   request: .duplicate(of: personaFixtures[1]),
                                   fixtureBody: "Plan the work as numbered steps before any edit.\n")
         }
-        // Mission 662: the chat tab strip -- three chats (the second working)
-        // and a selected file tab; tab 1 (the pane's own) has no close button.
+        // Mission 662: realistic long titles must remain one compact row. The
+        // pane's own tab has no close button; overflow never hides the add control.
+        let captionItems: [ChatTabStrip.Item] = [
+            .init(id: 0, title: "Review notification delivery across multiple accounts", agent: "claude", busy: false),
+            .init(id: 3, title: "Improve the release readiness checklist and documentation", agent: "codex", busy: true),
+            .init(id: 4, title: "W221 Fall 2026 Learning Groups.docx", agent: "", busy: false,
+                  filePath: "documents/W221 Fall 2026 Learning Groups.docx"),
+            .init(id: 5, title: "Chat 3", agent: "claude", busy: false),
+        ]
         trace("59a-chat-tab-strip")
         shot("59a-chat-tab-strip", into: dir, size: CGSize(width: 640, height: 48)) {
-            ChatTabStrip(items: [
-                .init(id: 0, title: "Chat 1", agent: "claude", busy: false),
-                .init(id: 3, title: "Chat 2", agent: "codex", busy: true),
-                .init(id: 4, title: "CHANGELOG.md", agent: "", busy: false, filePath: "CHANGELOG.md"),
-                .init(id: 5, title: "Chat 3", agent: "claude", busy: false),
-            ], selected: 4, onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+            ChatTabStrip(items: captionItems, selected: 4,
+                         onSelect: { _ in }, onClose: { _ in }, onAdd: {})
+        }
+        trace("59b-chat-tab-strip-narrow")
+        shot("59b-chat-tab-strip-narrow", into: dir, size: CGSize(width: 320, height: 48)) {
+            ChatTabStrip(items: captionItems, selected: 4,
+                         onSelect: { _ in }, onClose: { _ in }, onAdd: {})
         }
         trace("58e-local-model-manager")
         shot("58e-local-model-manager", into: dir, size: CGSize(width: 920, height: 1050)) {
