@@ -269,6 +269,94 @@ The full uncached Go/e2e gate, vet/build and normal hooks remain required
 before acceptance. Desktop Add/Edit and website release freshness remain
 separate pending work, not claims made by these CLI controls.
 
+## Desktop Add destination: configuration, then explicit review
+
+The CLI setup boundary is now accepted. The desktop catalog still offers only
+inspection, so operators cannot create a destination there without switching
+to a terminal. Add one visible **Add destination** entry beside Refresh and a
+two-stage sheet for Local Markdown directory mode. This does not add editing,
+replacement, defaults, provider authentication or another delivery path.
+
+The form names the binding, project, logical account, Profile and existing
+directory explicitly. Directory selection uses an event-triggered native
+folder chooser, never a filesystem read from a render path. No note body is
+part of this form. The project-effective privacy mode is captured from the
+existing preferences at preview and checked again at confirmation; the form
+does not offer a switch that bypasses Incognito. An explicit acknowledgement
+explains that filesystem access and outside replication are unverified.
+
+Preview and confirmation use the exact existing CLI setup flags with stdin.
+The returned review must match the captured request byte-for-byte for its
+identities, with the CLI's canonical directory shown rather than inferred.
+The sheet names actual push-only/local-primary direction, directory mode,
+local-filesystem retention, capability evidence and all returned disclosures.
+An unavailable or older CLI produces a fixed recoverable explanation, not a
+fallback to the content-export flags. Confirmation sends the captured plan
+and digest only. A successful result must name the same binding and digest;
+created and exact replay are distinct results, neither called delivery.
+
+Editing any draft field, changing effective privacy or canceling invalidates
+the review. Responses from an older generation cannot replace a newer draft
+or report its success. Closing during Apply cannot undo a subprocess that has
+already started; the next catalog read remains the source of saved-state
+truth. A confirmed setup refreshes the existing inventory once through its
+coalesced recovery read, without starting a watcher or choosing a default.
+
+Acceptance before implementation:
+
+- Held preview and apply controls demonstrate single-flight behavior, changed
+  draft and canceled-result refusal, and success only for a correlated result.
+- Wrong account, Profile, project, binding, policy, privacy, schema, digest or
+  configuration result refuses. Valid non-ASCII identities are preserved;
+  canonical-equivalent but byte-different identities are not substituted.
+- Incognito cannot start persistent setup. Apply rechecks current privacy and
+  the current draft before invoking the runner.
+- The form, review, refusal and created/replay states render legibly at the
+  actual sheet size. Accessibility labels identify folder selection, review
+  and configuration save. A source/UI wiring check prevents content-export
+  flags or implicit defaults from entering the new path.
+- Focused controls, independent review and the normal full Swift/snapshot
+  commit gate precede source acceptance. No installation, live directory
+  write, provider call, mobile certification or broad Mission completion is
+  inferred from hermetic tests and offscreen captures.
+
+### Desktop review evidence and explicit limits
+
+The isolated model controls pass 15 tests using an injected command runner.
+Two positive fixtures were independently produced by the real read-only Go
+preview, including HTML escaping and non-ASCII Profile characters. They
+convicted the draft's `local-primary` spelling; the actual wire value is
+`local_primary`. Disabling the complete digest check made the authentic
+tampered-disclosure control RED; exact restoration returned GREEN.
+
+A review hypothesis about Go struct-order hashing was refuted, not fixed:
+`rawDigest` unmarshals to generic maps before marshaling, so the digest uses
+sorted object keys. Both actual Go digest vectors verify the matching Swift
+canonicalization. An initial cancellation draft also released its busy flag
+before an old command returned. The held Apply control now requires continued
+single-flight occupancy while generation retirement prevents late publication.
+Cancellation still cannot promise rollback of a started save.
+
+Independent review found no convicted persistence-safety blocker, but caught
+an inherited panel footer claiming bindings could not be created. That text
+now distinguishes inspection from the separate configuration-only action.
+Four source-wiring guards supplement the model controls; six setup states are
+mandatory in the actual app snapshot gate. These are not synthetic click,
+folder-picker, privacy-notification or reopened-sheet runtime certification.
+
+The first integrated focused command accidentally selected PATH Swift 6.1.2
+against the selected Xcode SDK and failed before tests with incompatible
+CoreFoundation headers. The existing project `swiftpm.sh` wrapper is the
+correct invocation; no global toolchain setting was changed. Integrated
+focused and normal full native/snapshot results still govern acceptance.
+
+The corrected integrated invocation passed 45 setup/catalog/inventory tests
+with no failures or skips. The source-wiring guard was then calibrated by
+reintroducing only the uncaptured preview draft: its four-test group produced
+two RED assertions. Restoring the exact source returned four GREEN tests.
+This witnesses the source check, not a live SwiftUI event-timing experiment.
+Full native/snapshot acceptance remains required before landing.
+
 The complete uncached Go gate passed, including command tests (27.687s),
 collaboration package tests (28.115s) and real-CLI e2e (66.305s). Explicit
 `go vet -p 2 ./...` and `go build -p 2 ./...` also passed. Implementation

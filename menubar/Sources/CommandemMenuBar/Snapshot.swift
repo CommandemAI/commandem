@@ -543,6 +543,31 @@ enum Snapshot {
                 }
             }
         }
+        if let setup = destinationSetupFixture() {
+            let draft = CollaborationDestinationSetupDraft(bindingID: "markdown:setup-fixture",
+                account: "local-folder", profile: "Default", projectID: "fixture-project",
+                directory: "/private/tmp", acknowledged: true)
+            let created = try? JSONDecoder().decode(CollaborationDestinationSetupResult.self,
+                from: Data(#"{"schema_version":1,"binding_id":"markdown:setup-fixture","review_digest":"fixture-only","created":true}"#.utf8))
+            let replay = try? JSONDecoder().decode(CollaborationDestinationSetupResult.self,
+                from: Data(#"{"schema_version":1,"binding_id":"markdown:setup-fixture","review_digest":"fixture-only","created":false}"#.utf8))
+            for (name, privacy, reviewed, result, error) in [
+                ("00z-destination-setup-form", "standard", nil as CollaborationDestinationSetupPlan?, nil as CollaborationDestinationSetupResult?, nil as String?),
+                ("00z-destination-setup-incognito", "incognito", nil, nil, nil),
+                ("00z-destination-setup-review", "standard", setup, nil, nil),
+                ("00z-destination-setup-refusal", "standard", setup, nil, "Destination save was not confirmed. Refresh the destination inventory before reviewing again."),
+                ("00z-destination-setup-created", "standard", nil, created, nil),
+                ("00z-destination-setup-replay", "standard", nil, replay, nil),
+            ] {
+                shot(name, into: dir, size: CGSize(width: 660, height: 700)) {
+                    CollaborationDestinationSetupContent(draft: .constant(draft), privacyMode: privacy,
+                        plan: reviewed, result: result, working: false, error: error,
+                        chooseDirectory: {}, close: {}, back: {}, preview: {}, apply: {})
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+                }
+            }
+        }
         for mode in ["complete", "unknown", "ambiguous"] {
             if let destinations = collaborationDestinationsFixture(mode: mode) {
                 let inventory = CollaborationSavedDestinations(bindings: destinations.bindings)
@@ -3656,6 +3681,17 @@ enum Snapshot {
             "testdata/local-markdown-review-preview-v1.json"), encoding: .utf8)
         else { return nil }
         return try? LocalMarkdownDesktopPlan(response: response, expectedRequest: request)
+    }
+
+    private static func destinationSetupFixture() -> CollaborationDestinationSetupPlan? {
+        // Synthetic configuration returned by the actual Go preview boundary.
+        // No Apply, user directory mutation or delivery was used to obtain it.
+        let response = #"{"schema_version":1,"action":"preview","collaboration_sync":null,"local_markdown_setup_plan":{"schema_version":1,"request":{"schema_version":1,"binding_id":"markdown:setup-fixture","account":"local-folder","profile":"Default","project_id":"fixture-project","directory":"/private/tmp","privacy_mode":"standard","acknowledged":true},"binding":{"id":"markdown:setup-fixture","connection":{"provider":"local_markdown","account":"local-folder","profile":"Default"},"local_project_id":"fixture-project","remote_container":"/private/tmp","direction":"push","authority":"local_primary","mapping":{"version":"local-markdown/v1","kinds":{"comment":{"remote_kind":"markdown_comment","fields":{"attachments":"attachments","body":"body","mentions":"mentions","parent":"parent","reactions":"reactions","resolved":"resolved","visibility":"visibility"}},"note":{"remote_kind":"markdown_note","fields":{"attachments":"attachments","body":"body","mentions":"mentions","title":"title","visibility":"visibility"}}}}},"credential":{"profile":"Default"},"capability_evidence":"local-markdown/v1","file_mode":"directory","retention":"local_filesystem","disclosures":["Configuration only: no Note or Comment is saved, queued or exported by setup.","Push-only and local-primary; setup does not import, watch or change destination defaults.","Future content exports require their own exact operation and privacy approval.","An existing real directory is required; setup does not create destination files.","Filesystem permissions and external replication are not verified; collaborator ACLs are not modeled.","Current Markdown and tombstones, not immutable history, editor certification or Obsidian Sync."],"allowed":true,"denials":[],"digest":"sha256:f6b5e1ccb98f973d41f00ca26d9cce61291f4d7a566936863cae0bd5c133d441"}}"#
+        let request = CollaborationDestinationSetupRequest(schemaVersion: 1,
+            bindingID: "markdown:setup-fixture", account: "local-folder", profile: "Default",
+            projectID: "fixture-project", directory: "/private/tmp", privacyMode: "standard", acknowledged: true)
+        return try? CollaborationDestinationSetupPlan(response: response,
+            submittedRequest: request, canonicalDirectory: "/private/tmp")
     }
 
     private static func collaborationSyncFixture(withRecovery: Bool = false,

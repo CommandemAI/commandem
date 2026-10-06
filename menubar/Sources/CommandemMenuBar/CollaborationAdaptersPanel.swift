@@ -212,10 +212,11 @@ struct CollaborationCatalogPresentation: Equatable {
     }
 }
 
-/// Read-only adapter inventory backed only by `sync collaboration --json`.
-/// It never creates a binding, starts a watcher, or runs a provider operation.
+/// Catalog reads and explicitly reviewed destination setup are separate paths.
+/// Adding a destination saves configuration only; it never exports content.
 struct CollaborationAdaptersPanel: View {
     @StateObject private var model: CollaborationAdaptersPanelModel
+    @State private var addingDestination = false
 
     init(commandemPath: String) {
         _model = StateObject(wrappedValue: CollaborationAdaptersPanelModel(
@@ -239,6 +240,11 @@ struct CollaborationAdaptersPanel: View {
         }
         .frame(minWidth: 680, minHeight: 600)
         .task { if model.snapshot == nil { await model.load() } }
+        .sheet(isPresented: $addingDestination) {
+            CollaborationDestinationSetupSheet(commandemPath: model.commandemPath,
+                close: { addingDestination = false },
+                onSaved: { Task { await model.reloadAfterRecovery() } })
+        }
     }
 
     private func catalog(_ snapshot: CollaborationSyncSnapshot) -> some View {
@@ -252,10 +258,10 @@ struct CollaborationAdaptersPanel: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Text("Read catalog · Reviewed recovery")
-                    .font(.caption.weight(.semibold))
-                    .padding(.horizontal, 8).padding(.vertical, 3)
-                    .background(Color.secondary.opacity(0.12), in: Capsule())
+                Button("Add destination", systemImage: "plus") { addingDestination = true }
+                    .disabled(model.commandemPath.isEmpty)
+                    .help("Review and save a new Local Markdown destination. No content is exported.")
+                    .accessibilityIdentifier("collaboration.destinations.add")
                 Button("Refresh", systemImage: "arrow.clockwise") { Task { await model.load() } }
                     .buttonStyle(.borderless)
                     .disabled(model.loading || model.commandemPath.isEmpty)
@@ -340,7 +346,7 @@ struct CollaborationAdaptersPanel: View {
                 Text("Deterministic test fixtures are excluded from this product catalog.")
                     .font(.caption2).foregroundStyle(.tertiary)
             }
-            Text("This read-only surface cannot create bindings or write providers. The commandem daemon owns configured folder watchers.")
+            Text("Catalog inspection starts no sync. Add destination saves reviewed Local Markdown configuration only; it does not export content or start a watcher. The commandem daemon owns configured folder watchers.")
                 .font(.caption2).foregroundStyle(.tertiary)
         }
         .padding(12)
