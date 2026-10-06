@@ -77,6 +77,7 @@ type SurfacePrivacy struct {
 
 type SurfaceBindingRecord struct {
 	Binding              Binding `json:"binding"`
+	ContractDigest       string  `json:"contract_digest,omitempty"`
 	CapabilityRevision   string  `json:"capability_revision"`
 	CredentialConfigured bool    `json:"credential_configured"`
 	CreatedAt            string  `json:"created_at"`
@@ -273,12 +274,15 @@ func CollaborationSurfaceFromState(state OperationsState, now time.Time) (Collab
 		if stored.Capability != CollaborationCapability {
 			continue
 		}
+		if !validProofDigest(stored.ContractDigest) || stored.ContractDigest != rawDigest(stored.Contract) {
+			return CollaborationSurfaceSnapshot{}, fmt.Errorf("collaboration binding has an invalid stored contract proof")
+		}
 		var binding Binding
 		if err := json.Unmarshal(stored.Contract, &binding); err != nil {
 			return CollaborationSurfaceSnapshot{}, fmt.Errorf("decode collaboration binding %q: %w", stored.ID, err)
 		}
 		bindings[stored.ID] = stored
-		snapshot.Bindings = append(snapshot.Bindings, SurfaceBindingRecord{Binding: binding, CapabilityRevision: stored.CapabilityRevision, CredentialConfigured: stored.Credential.Reference != "", CreatedAt: surfaceTime(stored.CreatedAt), UpdatedAt: surfaceTime(stored.UpdatedAt)})
+		snapshot.Bindings = append(snapshot.Bindings, SurfaceBindingRecord{Binding: binding, ContractDigest: stored.ContractDigest, CapabilityRevision: stored.CapabilityRevision, CredentialConfigured: stored.Credential.Reference != "", CreatedAt: surfaceTime(stored.CreatedAt), UpdatedAt: surfaceTime(stored.UpdatedAt)})
 	}
 	for _, stored := range state.CapabilityOutbox {
 		if stored.Capability != CollaborationCapability {
