@@ -43,10 +43,58 @@ jq -e '.local_markdown_setup_plan | select(.allowed == true)' preview.json &gt; 
 <p><strong>Expected result:</strong> <code>local_markdown_setup.created: true</code> for a new binding. Repeating that exact apply returns <code>created: false</code> and preserves saved bytes and timestamps. Neither result means content was delivered; setup saves no Note or Comment, outbox operation, review or receipt and creates no destination files. Apply may create its ordinary support parent and lock.</p>
 <p>Missing or changed approval, modified plans and differently occupied binding IDs refuse. Correct the request and preview again; do not edit the approved plan or delete existing state to retry. Setup supplies no replacement/deletion or implicit schema recovery. Both inputs support <code>-</code> for stdin. Use one setup operation, target <code>collaboration</code>, no project positional argument and no <code>--dry-run</code> on apply. Future content writes need their own operation and privacy approval.</p>
 <p>Read <a href="./reference-collaboration.html#markdown-setup">the destination field reference and recovery limits</a> before a later content write.</p>
+<section data-removal-section><h2 id="unused-destination-removal">Remove an unused saved destination</h2>
+<p>This removes saved collaboration <strong>configuration and its pristine empty checkpoint</strong>, not a Note, Comment or delivery. Native content, destination files, provider objects, credentials, retained history and other saved records remain unchanged. Saved comment-default preferences are not rewritten; review any default that referenced the removed binding. No provider is contacted. A used destination needs a separate recovery workflow; this is not a way to erase its evidence.</p>
+<p class="review">Source note: this CLI workflow is reviewed at <code>881843f0</code>. The handbook baseline remains <code>11249a60</code>. Source acceptance did not update the installed CLI or certify desktop/mobile removal; check that your binary's <code>commandem sync --help</code> exposes both removal flags before using it.</p>
+<h3>Capture one exact saved identity</h3>
+<p>Use <code>jq</code> and keep these review files private: they contain account, Profile, destination and configuration references. Replace the placeholder with the exact saved binding ID you intend to remove. These first steps only capture metadata and prepare a request; they do not remove anything.</p>
+<pre data-removal-sample="catalog"><code>umask 077
+BINDING_ID='paste exact saved binding ID'
+REMOVAL_REVIEW_DIR=$(mktemp -d "${TMPDIR:-/tmp}/commandem-removal.XXXXXX") &amp;&amp;
+  cd "$REMOVAL_REVIEW_DIR" &amp;&amp;
+  commandem sync collaboration --json &gt; removal-catalog.json</code></pre>
+<p>Stop if this block fails. Use a temporary location outside the destination. Each capture creates a fresh private review directory, so fixed filenames do not overwrite an earlier review; <code>umask 077</code> protects newly created files, not existing ones. Run the remaining snippets in that directory. Retain its files privately for review and any unconfirmed-result investigation; these commands do not automatically clean them up.</p>
+<pre data-removal-sample="request"><code>jq -e --arg id "$BINDING_ID" '
+  [.collaboration_sync.bindings[] | select(.binding.id == $id)] as $matches
+  | if ($matches | length) != 1 then error("Need one exact saved binding")
+    elif ($matches[0].contract_digest | type) != "string" then error("Stored proof unavailable")
+    elif ($matches[0].contract_digest | test("^sha256:[0-9a-f]{64}$") | not) then error("Stored proof invalid")
+    else {schema_version: 1, binding_id: $matches[0].binding.id,
+          contract_digest: $matches[0].contract_digest} end
+' removal-catalog.json &gt; removal-request.json</code></pre>
+<p>Stop if either command fails. A missing proof, an unknown identity or duplicate exact matches is unavailable evidence; do not choose a similarly named record, hash the displayed metadata or invent <code>contract_digest</code>.</p>
+<h3>Preview and review the captured configuration</h3>
+<pre data-removal-sample="preview"><code>commandem sync collaboration --preview-binding-removal - --json \
+  &lt; removal-request.json &gt; removal-preview.json</code></pre>
+<pre data-removal-sample="plan"><code>jq -e '
+  select(.schema_version == 1 and .action == "preview")
+  | .binding_removal_plan
+  | select(.schema_version == 1 and .allowed == true and (.denials | length) == 0)
+' removal-preview.json &gt; removal-plan.json</code></pre>
+<p>Stop on command failure or <code>allowed: false</code>. Read the complete plan before making an approval decision: exact binding/project, account/Profile, destination, direction/authority, checkpoint, disclosures, denials and <code>digest</code>. Preview reads the retained operations file locally for proof and validation; its bodies never enter the output. It creates no store, lock, migration or quarantine and opens no destination or separate native content store. Only shell redirection/extraction saves the local review files.</p>
+<p>Pending <em>and terminal</em> reviews, outbound operations, inbound events, receipts, conflicts, tombstones, drafts, merges and Note conflicts all block removal. Blank cursors alone are insufficient: a touched checkpoint, deadline or timestamp change can also block it. Any operations-file change, even unrelated bytes, invalidates this review's <code>state_digest</code>. Preserve refused state; never clear records or edit the plan to force eligibility.</p>
+<h3>Apply only after a separate human approval decision</h3>
+<p><strong>The next command writes saved configuration.</strong> Run it only if you have read and approved this exact allowed plan. The approval is the plan's <code>digest</code>, not <code>request.contract_digest</code> or <code>state_digest</code>. Do not paste the preview response wrapper into apply.</p>
+<pre data-removal-sample="digest"><code>REMOVAL_DIGEST=$(jq -er '.digest | select(test("^sha256:[0-9a-f]{64}$"))' removal-plan.json)</code></pre>
+<p>Stop if digest extraction fails. Then, and only after that explicit approval decision:</p>
+<pre data-removal-sample="apply"><code>commandem sync collaboration --apply-binding-removal - \
+  --approve-digest "$REMOVAL_DIGEST" --json \
+  &lt; removal-plan.json &gt; removal-result.json</code></pre>
+<pre data-removal-sample="receipt"><code>jq -e --slurpfile plan removal-plan.json '
+  .schema_version == 1 and .action == "apply"
+  and .binding_removal.schema_version == 1
+  and .binding_removal.removed == true
+  and .binding_removal.binding_id == $plan[0].request.binding_id
+  and .binding_removal.review_digest == $plan[0].digest
+' removal-result.json</code></pre>
+<p><strong>Expected result:</strong> a schema-1 <code>binding_removal</code> result with <code>removed: true</code>, the exact <code>binding_id</code> and matching <code>review_digest</code>. This confirms configuration removal, not content deletion, provider authentication or delivery. Apply validates the whole review again under the ordinary local lock before one atomic store replacement; a later refusal may have created that lock file. A replay refuses rather than reporting another successful removal.</p>
+<p>A failed command, interrupted attempt, unreadable output or mismatched result is <strong>unconfirmed</strong>, not success. Preserve the review and inspect a fresh catalog; do not reuse the old approval or blindly repeat apply. If the binding remains, prepare and review a new plan. Corrupt, old/future-schema or ambiguous saved artifacts are refusal conditions, not permission to delete files. Use exactly one removal operation with target <code>collaboration</code>, no project positional argument, no unrelated sync flags and no <code>--dry-run</code> on apply. File inputs can replace <code>-</code>; apply still needs the extracted plan, not its wrapper.</p>
+<p>See <a href="./reference-collaboration.html#unused-destination-removal">removal proof roles and refusal limits</a>. This action neither opts content into sync nor broadens its audience; later content delivery still requires its separate review.</p></section>
 <h2 id="delivery">Review external delivery</h2><ol><li>Choose an available adapter explicitly. Inspect audience, binding, permissions, exact payload and capability limits.</li><li>Approve only the current review. Local save, queued and delivered remain different states.</li><li>Inspect Sync Activity or <code>commandem sync collaboration --json</code> for the operation's receipt.</li><li>For an eligible failed Local Markdown delivery, reopen its original reviewed retry. Rebuild stale review instead of posting a duplicate comment.</li></ol><h2 id="history">Inspect messaging history</h2><p>Use the read-only history view to compare retained Board, Announce and governed-bus records without starting an agent or changing unread state.</p><pre><code>commandem board PROJECT --history --json --n 20
 commandem board PROJECT --history --source board --history-privacy strict --json</code></pre><p>Metadata is the default. <code>--include-bodies</code> requests bounded local Board excerpts in Standard mode; Strict suppresses bodies and Incognito suppresses the history read. <code>--lane</code> filters an exact sender, recipient or provider; <code>--outcome</code> filters the recorded outcome. Retention is bounded. App delivery is not proof that a provider consumed the message or completed work.</p><p>When posting a reply, <code>tell --reply-to MESSAGE_ID</code> links the retained Board message explicitly. <code>--acknowledge</code> requires that reference and records a reciprocal peer acknowledgement, not independently authenticated success.</p><h2 id="recover">Expected result and recovery</h2><p>Your local text survives with the correct target. Remote delivery is claimed only with its receipt. Inspect conflicting Note versions before choosing an explicit resolution. Never make a repository public or broaden its audience to bypass missing access.</p><p>Local Markdown is a network-free reference adapter; unrelated software can replicate a selected folder. Obsidian inspection/export is not Obsidian Sync or editor certification. Setup source does not establish desktop Add/Edit or web/mobile parity. Adapter conformance is not live private-provider certification. See <a href="./capabilities.html">capability limits</a> and <a href="./privacy.html">privacy boundaries</a>.</p></article><aside class="toc"><details open><summary>On this page</summary><nav aria-label="On this page"><a href="#audience">Choose the right surface</a>
 <a href="#local">Save a local discussion</a>
 <a href="#markdown-setup">Configure a Markdown destination</a>
+<a href="#unused-destination-removal">Remove an unused destination</a>
 <a href="#delivery">Review external delivery</a>
 <a href="#history">Inspect messaging history</a>
 <a href="#recover">Expected result and recovery</a></nav></details></aside></div></main>
