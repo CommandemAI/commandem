@@ -11044,6 +11044,11 @@ unit_kind = "task"
     title = "Expose an authenticated read-only mobile saved-destination catalog with inherited authentication recovery disclosed"
     done = true
 
+  [[mission.task]]
+    id = "t-20e449f9"
+    title = "Choose exact saved project/Profile references and review unused destination configuration removal in the desktop with correlated refresh and explicit uncertainty"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11167,6 +11172,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 bounded mobile catalog backend accepted at source77a32900ad0bc03ec204994b0c2275098ff8932e. Trigger/evidence: shared content-free collaboration metadata existed but mobile had no read transport. Change: GET /api/collaboration under existing static/paired bearer and rate gates reuses the validated global schema1 contract with no-store success/fixed failure, no provider/subprocess or mutating store read, and no mobile mutation route. Evidence:8focused groups plus4store-state subcases GREEN, focused race1.288s, full uncached Go/e2e208.222s, vet, native/Linux CLI builds and normal commit hooks GREEN; three genuine auth/envelope/mutating-load fault controls RED then unchanged source GREEN. Independent full-file review qualified the inherited malformed-device auth quarantine: actual401 and preserved auth bytes with collaboration/watch state unchanged, not an unconditional whole-ServeHTTP no-write claim. Manual full-Go ran the identical reviewed Go source before the disjoint9b0cb73e docs FF; normal integrated hooks passed. Primary/bench clean after immediate DRYRUN land; installed CLI checksum unchanged. This closes only the new backend task, not mobile UI/device/mutation/provider parity or original Task4. No install/restart/provider/research/scoring/publication action."
     at = "2026-10-06T03:42:23Z"
+
+  [[mission.comment]]
+    text = "Trigger: setup required typed references and inventory could not review unused removal. Source d67eafcad6145747f8a571b6fef0b229e4ad3466 adds exact project/saved Local Markdown Profile choices and captured valid unique proof -> separate CLI-owned explicit removal review, cancellation/unconfirmed states, correlated refresh. Evidence: actual focused74/0; invalid-proof mutation RED3assertions then exact-source/test restoration GREEN; normal enforced fullSwift/snapshot commit hook PASS; root plus2pixel reviews CLEAR on all19affected captures including9new states. Twenty frozen hashes preserved through normal land. Capture loop yielded no artifacts; copied19 from own actual SnapshotTests child path before cleanup and stopped own collector. Confidence: saved configuration only, no content/history/files/credentials/provider deletion or installed/device/live-provider certification. Original615tasks1-8 remain open; installedCLI unchanged, DRYRUN source-only."
+    at = "2026-10-06T03:50:45Z"
 
 [[mission]]
   id = "m-fdfba2a1"
