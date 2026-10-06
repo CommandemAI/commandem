@@ -990,9 +990,39 @@ The passing refusal checks preserved fixture bytes, modes, modification times,
 directory entries and calibrated provider-tripwire markers. All nine owned
 process groups closed, and input hashes stayed fixed through their runs.
 
+Accepted source `ac34703ed702f870683ef0cf41457e7b3ae5b3c7` retains all five
+reviewed hashes on tested parent `92098c87`. Corrected full uncached Go testing
+passed in 141.962 seconds: 133 packages passed, six had no tests, and nineteen
+tests explicitly skipped. All 5828 test/subtest starts and ends matched, with
+zero failures and all nine new methods passing. Full vet and build passed in
+3.060 and 1.966 seconds. Normal mandatory formatting, vet, module, secret and
+workbench hooks passed in 1.495 seconds; immediate workbench land passed in
+7.266 seconds. Installer hooks were dry-run, without installed-runtime claims.
+Independent source, fixture, helper and raw-runtime reviews found no blocker.
+Only new bounded Task 10 closes; original Tasks 3–6 and the Mission remain open.
+
+The first full-suite run failed in 151.271 seconds on two unchanged permission
+assertions. The private runner's evidence mask `077` was inherited by the test
+child: fixtures requesting `0640` and `0755` became `0600` and `0700`. The same two
+tests under explicit `077` failed in 2.602 seconds; under explicit `022` both
+passed in 1.245 seconds, without source changes. Corrected helper `b476f9d7`
+preserves private parent logging while passing the child mask explicitly. Its
+ambient-preservation default is source-backed; these runtime controls delivered
+explicit masks. Original raw log `bd8cf809`, helper and configuration remain
+retained alongside corrected full log `bcb50c54`. All owned groups closed and
+source hashes matched. No production permission change was made.
+
+The first normal commit attempt stopped at pre-commit's `git write-tree` because
+an index lock existed, before individual checks ran. The lock cleared naturally;
+none was removed and no competing owner is attributed. A quiet normal retry
+passed all required hooks. Neither failure was bypassed or represented as GREEN.
+The e2e forbidden string `LOSS_INTEGRITY_FIXTURE_KEY` was not planted, so it
+supplies no credential-canary suppression proof. Actual private HOME/vault/state
+canaries and calibrated process tripwires remain the executed controls. Fixed
+new refusal text is source-backed, without a separate reason-echo falsifier.
+
 Confidence and limits: high for this retained declared-loss consistency check
-at the exercised shared boundaries. Full Go, vet, build and normal acceptance
-gates remain pending. This does not add a signature, establish the approving person's
+at the exercised shared boundaries. This does not add a signature, establish the approving person's
 authority, prove freshness against current source/provider state, classify
 unknown severity values, detect removed or downgraded losses, deliver an
 operation, enable a provider, or change
