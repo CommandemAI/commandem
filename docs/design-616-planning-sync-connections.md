@@ -1155,3 +1155,16 @@ events include all known-code, privacy and classification controls. The
 original-source overlay failed in 4.147 seconds, preserving the intended causal
 pair. Raw logs, source hashes and owned-process closure receipts are retained;
 these are deterministic local fixtures, not a live provider certification.
+
+Accepted source: `18b86eccaf49679cac7a013c6044d9232ddf0eac`.
+The uncached full Go/e2e run passed 133 packages in 202.834 seconds: 5,871
+matching test/subtest events, comprising 5,852 passes and 19 named skips; six
+additional packages had no tests. All 43 new events passed. Whole-tree vet and
+build passed in 7.862 and 1.483 seconds. Normal mandatory fmt, vet, tidy, secret
+and workbench hooks passed, followed immediately by a successful dry-run land.
+The commit's owned process group required cleanup and was observed empty;
+the leftover child's origin is unclassified. Source hashes remained exact and
+the installed CLI hash was unchanged. Installer hooks were suppressed; no
+native, live provider, remote-write or installed-runtime certification is added.
+Only bounded Mission 617 Task 11 closes, preserving original Tasks 3-6 and the
+broader Mission as open.
