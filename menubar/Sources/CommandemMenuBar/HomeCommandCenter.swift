@@ -70,6 +70,9 @@ struct HomeCommandBar: View {
     // Goal-mode fan-out: max concurrent per-project workers. The Go core clamps
     // it to the bounded-orchestration ceiling (maxFanoutCeiling / COMMANDEM_MAX_FANOUT).
     @SceneStorage("commandem.inlet.fanout") private var fanout = 3
+    @SceneStorage("commandem.inlet.fanoutOverride") private var fanoutOverride = false
+    @AppStorage(WorkModeStore.activeGlobalKey) private var activeGlobalLoadoutID = ""
+    @State private var workerLoadouts = WorkModeStore.all()
     @SceneStorage("commandem.inlet.text") private var text = ""
     @State private var busy = false
     @State private var error = ""
@@ -117,9 +120,14 @@ struct HomeCommandBar: View {
             HStack(spacing: Space.sm) {
                 scopeSelector
                 if mode == .goal {
-                    Stepper("Fan-out: \(fanout)", value: $fanout, in: 1...12)
+                    Stepper("Workers: \(requestedWorkers)", value: Binding(
+                        get: { requestedWorkers },
+                        set: { fanout = $0; fanoutOverride = true }), in: 1...16)
                         .fixedSize()
-                        .help("Max concurrent per-project workers (the Go core clamps to the bounded-orchestration ceiling).")
+                        .help("Requested Commandem workers. CLI ceiling, accounts and available tasks may reduce concurrency.")
+                    if fanoutOverride {
+                        Button("Use Loadout") { fanoutOverride = false }.controlSize(.small)
+                    }
                 }
                 Spacer()
             }
@@ -144,6 +152,9 @@ struct HomeCommandBar: View {
                 CommandCenterRoleCaption(commandemPath: model.commandemPath)
             }
             Text(hint).font(.caption).foregroundStyle(.secondary)
+            if mode == .goal {
+                Text(workerCountCaption).font(.caption).foregroundStyle(.secondary)
+            }
             if !error.isEmpty {
                 Text(error).font(.caption).foregroundStyle(StatusPalette.bad)
             }
@@ -155,6 +166,8 @@ struct HomeCommandBar: View {
         // consolidation replacing the separate Broadcast dialog.
         .onAppear { consumePendingInletMode() }
         .onChange(of: model.pendingInletMode) { _ in consumePendingInletMode() }
+        .onReceive(NotificationCenter.default.publisher(for: .commandemWorkModeChanged)) { _ in refreshWorkerLoadouts() }
+        .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification, object: UserDefaults.standard)) { _ in refreshWorkerLoadouts() }
         .onChange(of: mode) { _ in
             // Queue mode has no --all/--pinned rung; clamp scope into the set
             // that mode actually offers so the segmented picker never holds a
@@ -393,17 +406,49 @@ struct HomeCommandBar: View {
         }
     }
     private func conductArgs(execute: Bool, assigns: [ConductPlanItem] = []) -> [String] {
-        var a = ["conduct", text.trimmingCharacters(in: .whitespaces)]
-        a += scopeArgs()
-        if fanout > 0 { a += ["--fanout", "\(fanout)"] }
+        Self.conductArguments(goal: text, scopeArguments: scopeArgs(), workers: requestedWorkers,
+                              autoContinueFlags: AutoContinuePrefs.conductFlags(),
+                              execute: execute, assignments: assigns)
+    }
+
+    static func requestedWorkerCount(override: Int?, loadouts: [WorkMode], activeGlobalID: String?,
+                                     remembered: Int = 3) -> Int {
+        LoadoutWorkerPolicy.resolvedCount(override: override,
+            globalCount: LoadoutWorkerPolicy.globalCount(loadouts: loadouts, activeGlobalID: activeGlobalID),
+            fallback: remembered)
+    }
+
+    private var requestedWorkers: Int {
+        Self.requestedWorkerCount(override: fanoutOverride ? fanout : nil,
+            loadouts: workerLoadouts, activeGlobalID: activeGlobalLoadoutID, remembered: fanout)
+    }
+
+    private var workerCountCaption: String {
+        let source = fanoutOverride ? "Invocation override" :
+            (LoadoutWorkerPolicy.globalCount(loadouts: workerLoadouts, activeGlobalID: activeGlobalLoadoutID) == nil
+                ? "Remembered request" : "Global Loadout")
+        return "\(source): \(requestedWorkers) requested workers. CLI ceiling and account limits still apply."
+    }
+
+    private func refreshWorkerLoadouts() {
+        let next = WorkModeStore.all()
+        if next != workerLoadouts { workerLoadouts = next }
+    }
+
+    static func conductArguments(goal: String, scopeArguments: [String], workers: Int,
+                                 autoContinueFlags: [String], execute: Bool,
+                                 assignments: [ConductPlanItem] = []) -> [String] {
+        var a = ["conduct", goal.trimmingCharacters(in: .whitespaces)]
+        a += scopeArguments
+        a += ["--fanout", "\(LoadoutWorkerPolicy.resolvedCount(override: workers, globalCount: nil))"]
         // Honor the Settings > Agents > Auto-continue defaults (max-turns,
         // max-budget, model, effort, verify-guard) for the fleet launch.
-        a += AutoContinuePrefs.conductFlags()
+        a += autoContinueFlags
         // --detach backgrounds the fleet in its own session so it survives this
         // app quitting/relaunching; watched via the fleet feed + `commandem queue`.
         if execute { a += ["--execute", "--yes", "--detach"] }
         a.append("--json")
-        for p in assigns { a += ["--assign", "\(p.project)=\(p.task)"] }
+        for p in assignments { a += ["--assign", "\(p.project)=\(p.task)"] }
         return a
     }
     private func execArgs() -> [String] {

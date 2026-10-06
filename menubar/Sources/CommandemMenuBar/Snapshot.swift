@@ -890,6 +890,25 @@ enum Snapshot {
         shot("26c-loadout-profiles", into: dir, size: CGSize(width: 860, height: 940)) {
             WorkModesManagerView(projects: m.projects.map(\.name), commandemPath: m.commandemPath)
         }
+        // In-memory, never saved/applied. The real editor renders the routing-
+        // only policy and request; no provider refresh runs for this fixture.
+        let throughputPreview = LoadoutWorkerPolicy.cloneHighThroughput(
+            WorkMode(id: "swarm-preview-base", name: "Build + review", agent: "codex",
+                     model: "gpt-6.1-sol", effort: "medium", account: "fixture-primary",
+                     providerAccounts: ["codex": "fixture-primary"],
+                     providerFallbackAccounts: ["codex": "fixture-reserve"],
+                     permissionMode: "plan",
+                     roleBindings: ["super": "codex/gpt-6.1-sol@medium", "worker": "codex/gpt-6.1-sol@medium"],
+                     taskRoles: ["review": "super", "implement": "worker"],
+                     privacyMode: .strict), id: "swarm-preview-throughput")
+        for (name, height) in [("26c-loadout-throughput", 720.0), ("26c-loadout-throughput-tall", 2200.0)] {
+            trace(name)
+            shot(name, into: dir, size: CGSize(width: 860, height: height)) {
+                WorkModesSettingsView(projects: ["Fixture"], commandemPath: nil,
+                                      previewLoadout: throughputPreview)
+                    .background(Color(nsColor: .windowBackgroundColor))
+            }
+        }
         trace("26e-account-profile")
         shot("26e-account-profile", into: dir, size: CGSize(width: 600, height: 760)) {
             ProviderAccountView(provider: "codex", account: "default",
@@ -1108,8 +1127,14 @@ enum Snapshot {
             BriefEditorView(model: m)
         }
         trace("12-runner-panel")
-        shot("12-runner-panel", into: dir, size: CGSize(width: 640, height: 520)) {
+        shot("12-runner-panel", into: dir, size: CGSize(width: 680, height: 520)) {
             RunnerPanelView(model: m)
+        }
+        trace("12-swarm-home-controls")
+        shot("12-swarm-home-controls", into: dir, size: CGSize(width: 900, height: 340)) {
+            HomeCommandBar(model: m, onSelect: { _ in })
+                .padding(Space.lg)
+                .background(Color(nsColor: .windowBackgroundColor))
         }
         trace("13-agents")
         shot("13-agents", into: dir, size: CGSize(width: 800, height: 680)) {
