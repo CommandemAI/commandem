@@ -124,3 +124,53 @@ credential-shaped stderr suppression, live stdout overflow and cancellation.
 No full repository gate, native UI gate, private auth, live sync, shared
 installation, Docker or research run is claimed by this slice. Integration
 and the central roadmap update remain the coordinating agent's gate.
+
+## Bounded operator CLI, criteria before implementation
+
+Trigger: the accepted inspector currently has no production caller. Operators
+cannot use its local branch/path prerequisite. Add only
+`sync collaboration --inspect-git-workspace FILE|-`; do not implement a Git
+sync adapter or infer publication/authentication from a clean local checkout.
+
+The standalone request is one strict JSON object with required
+`schema_version: 1`, `repository`, `branch` and `namespace` strings. Null or
+missing string members refuse decoding; empty strings may produce the core's
+fixed invalid-selection report. Reuse the existing strict setup reader:
+2 MiB inclusive, depth 64, exact tags, valid UTF-8/Unicode escapes, no duplicate
+members, unknown fields or trailing values. Do not change that reader.
+
+Dispatch first, before legacy collaboration operations or persistent state
+loads. Only explicitly changed inspection, `json` and `dry-run` flags are
+allowed, including rejection of incompatible empty/false flags. Wrong target,
+extra positional arguments and blank inspection paths refuse before input,
+Git or store access. Return the unchanged content-free inspector result in
+the existing schema-1 preview envelope, with `collaboration_sync: null` and
+`git_workspace`. Plain output contains fixed states and disclosures only.
+Map decoder/infrastructure errors to fixed diagnostics without imported
+root/ref/path/field values or raw Git stderr.
+
+Pre-run acceptance:
+
+- Before adding production wiring, a valid request must fail on the absent
+  flag while existing read-only collaboration/Obsidian controls pass.
+- File and stdin invocations match the actual core report for a clean committed
+  selected branch and a missing namespace; plain output retains limits.
+- Dirty managed files, wrong branch, detached HEAD, executable filters and
+  symlink selections return the actual core's blocked reason, never supported
+  synchronization. Matching healthy fixtures are required too.
+- Required/schema/UTF-8/Unicode/duplicate/trailing/byte/depth refusals, both
+  output modes and all changed-flag combinations are exercised.
+- Fixture tree bytes, modes, mtimes and Git index stay unchanged. Corrupt
+  collaboration operations/native/watch stores remain uninspected. Provider,
+  network and mutating-Git tripwires must discriminate an accidental call.
+- An actual compiled omission of first dispatch, with an otherwise valid
+  legacy apply fixture, must make the no-write/incompatible-flag regression
+  fail. Restore exact source and require the same test to pass.
+- Independently review exact source/tests, then run focused/race, full Go/e2e,
+  vet and platform builds before normal source commit/land.
+
+Core metadata reads may internally hash managed bodies; no bodies or paths are
+returned. Existing CLI bootstrap state recovery is outside this dispatch
+boundary. Authentication stays unknown and synchronization unsupported even
+when local prerequisites pass. This is a bounded contribution to Mission 610
+Task 3, not completion of generic Git synchronization or any native/live gate.
