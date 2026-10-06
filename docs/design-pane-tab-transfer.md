@@ -180,3 +180,69 @@ probes and composer registration therefore remain production behavior. This
 still does not certify the outer CommandemWindowView shell, installed runtime,
 live providers or simultaneous windows. Actual delivery and causal callback-off
 RED/restored-GREEN controls remain pending.
+
+### 2026-10-06 qualified verification checkpoint
+
+The fifteen-file transfer candidate remains unlanded in the isolated
+`codex-coordination-4b1446f3` workbench. The implementation statements above
+describe that candidate. No Mission 667 task is completed. Original tab 0 and
+simultaneous mirrored editors remain pending.
+
+Earlier component controls have qualified evidence: the focused native run
+executed 106 methods with zero failures and two explicit opt-in skips; an actual local executable retained
+one PID/start, registry/session/control identity, stdin and continued stdout
+across a model transfer; and a hosted composer retained fresh ordinary and
+in-memory ephemeral text through debounce, reused-editor arrival, late old-host
+teardown and reverse handoff. A compiled omitted-registry guard failed two
+assertions in 17 tests. A corrected actual missing-composer-hook control failed
+one intended assertion in three tests. The retained accepted selected controls
+passed earlier, before that corrected mutant; a subsequent hosted GREEN has not
+been verified. A fresh paired hosted-composer replay remains required. The
+initial seven stop-reason fixture errors, initial altered-host teardown trap,
+and conflicting combined soak/local-process setup remain recorded. These runs
+predate reconciliation of the peer's Loadout guard into the owned pane file;
+the merged pane hash is `974d4405`. Fresh combined gates are still required.
+
+Production physical attempts reached the drag provider but did not reach the
+SwiftUI destination callbacks. This does not identify placement, draft flushing,
+or routing as the cause. A separate private standard AppKit source/destination
+control tests input delivery using a fixed string and actual native callbacks,
+with no direct callback, model-move fallback or event posting. Its strict XCTest
+recorders require exactly one completed case, zero skips/failures, source
+movement/end with COPY, destination perform once and exact payload receipt.
+
+The original control source `75ecd5b8` passed deliberate recorder-failure and
+no-input negative checks. A scripted drag entered the native destination but
+failed to complete before the controller deadline. A later native-drop case
+passed with unattributed input; root had issued no drag or click, so it cannot
+certify scripted delivery. Another explicit root drag/click exceeded the
+30-second fixture input budget and failed four assertions; it cannot refute
+that protocol within a valid input window. All original results remain retained.
+
+The copied fixture `a2fb984f` changes only advertised and actual wait from 30 to
+60 seconds. It compiled in 1.850 seconds. The deliberate failure produced one
+intended assertion in one completed case (0.179 seconds); no input produced
+11 assertions with all callbacks zero and actual timeout (60.252 seconds).
+A fresh attributed drag-plus-endpoint-click completed within the input window
+but ended with NONE, destination entry without perform, and three assertions
+in one completed case (25.656 seconds). That refutes this delivered protocol in
+this fixture, without establishing a universal input limitation.
+
+A final preregistered variant intended a second short drag inside the target.
+With fresh PID/nonce, screenshot and zero pre-input counters, the first actual
+root CUA drag alone completed the native drop: source down/drag/start/begin were
+one each, movement two, end COPY once; target entered once, updated twice,
+performed once and matched the fixed payload. Both strict recorders passed one
+case with zero skips/failures, no timeout; controller exit 0 and child closed in
+23.239 seconds. The app exited before the second action, so the intended
+two-drag treatment was not delivered. This is one attributed standard-component
+observation, without repeatability or production SwiftUI certification. The
+shared launch warning is also present in successful cases and does not convict
+a failure mechanism. Independent read-only audits checked these distinctions.
+
+All private helper/controller processes and the native/iOS slot are closed and
+released. Later helpers use an explicit environment allowlist. The production
+adapter still needs a real drop, the compiled callback-off RED/restored-GREEN
+control and the fresh paired hosted-composer replay, followed by fresh focused and mandatory full native/snapshot gates
+against the latest combined source. No task closes, no installed runtime or live
+provider is certified, and no install, restart, push or study action occurred.
