@@ -565,6 +565,85 @@ recognition revision allocation, capture/dispatch integration and device storage
 or data-protection certification remain pending. Original Task 3 and the Mission
 stay open; no corruption outcome may silently enable Standard or custom capture.
 
+### Bounded pure selected-tap sequence recognition
+
+Typed tap identities already survive configuration inspection, editing, binding
+resolution and owned-file persistence, but the shared recognizer currently
+recognizes only directional strokes. This slice adds the missing pure tap
+sequence decision. It neither claims native touch delivery nor chooses pad
+ownership, enables configuration, resolves actions, or dispatches them.
+
+One recognizer freezes one selected `GestureTap`, its first-down sample,
+platform/surface and `InvocationContext`. Its caller supplies finite positive
+movement slop, double-tap interval, hold threshold and maximum duration; the
+maximum duration cannot exceed the existing ten-second capture ceiling. These
+are explicit logical-unit/second parameters, with no calibrated defaults. The
+recognizer stores only constant-size phase, timestamps and the original point;
+it owns no timer, event queue, view, mutable configuration, or action handler.
+
+All coordinate-bearing events measure Euclidean distance from the original
+first down, including the second down and release. Distance equal to slop is
+allowed; distance greater than slop permanently cancels with `tapSlopExceeded`
+and never becomes a stroke. Every active move, down, release and caller-delivered
+clock advance revalidates the frozen context. Nonfinite coordinates, nonfinite
+or negative timestamps, and backwards time reject the sequence. At elapsed time
+equal to or greater than maximum duration, timeout wins over recognition.
+
+The selected modes remain independent:
+
+- Single tap recognizes only on its first release before the whole-sequence
+  maximum duration. Passing the separate hold threshold does not change it
+  into a hold or silently shorten its allowed duration.
+- Double tap's first release produces no candidate. A second down must arrive
+  strictly before the double-tap interval measured from that first release;
+  equality expires the sequence. Both contacts remain within the original
+  slop. Only the second release can recognize, before the whole-sequence
+  maximum duration. The interval admits the second down; it does not impose a
+  separate second-contact release deadline. Repeated first-release callbacks
+  do not restart the interval or stand in for a second down.
+- Long press exposes a read-only preview when a delivered event or clock
+  advance reaches the hold threshold inclusively, while capture remains valid.
+  It recognizes only on a release at or after that threshold and before the
+  whole-sequence maximum duration; an earlier release returns empty. A hold
+  threshold at or beyond maximum duration cannot recognize, because timeout
+  has priority. No mode substitutes for another.
+
+The public state and phase explain pending capture without producing an action.
+Event methods return the existing `GestureRelease` only for a terminal result;
+successful candidates remain release-only. A clock advance can deliver an
+expired double tap's cancellation without requiring a later up. The first
+terminal cause persists, is emitted at most once, and later callbacks cannot
+restart the sequence. A repeated release while waiting for a second down still
+checks context, input validity, movement and expiry, but otherwise does nothing.
+An additional down while a contact is already held cancels as additional touch.
+Explicit external cancellation uses the existing context/platform reasons.
+
+Acceptance uses the production pure state machine: slop equality and radial
+crossing in all quadrants; original-origin second contact; strict double-down
+boundary under both clock/down callback orders; repeated releases; selected
+single/double holds beyond the unrelated hold threshold; inclusive hold
+preview, early release and release-only candidates; whole-sequence ceiling;
+every context field and nil origin on every active event; invalid numbers and
+backwards time; persistent rejection/cancellation and exactly-once delivery;
+and long high-rate streams without growing storage. Negative variants must
+fail named boundary/origin/exact-once controls. Public-module mobile fixtures
+exercise the same decisions, without asserting device arbitration, defaults,
+UI feedback, capture activation or dispatch. Mobile adapter/settings work and
+the overall Mission remain open.
+
+The 2026-10-06 logical verification ran 143 XCTest methods in a byte-identical
+private shared-module copy (137 pure controls plus six public mobile controls),
+without skips or failures. Three compiled single-cause variants then failed the
+named production-API assertions: recognizing from the hold clock (two methods),
+recognizing double tap on the first release (two methods), and omitting the
+original-origin slop guard (three methods). The same selected methods passed
+against the unchanged production bytes, and the full 143-method copy passed
+again. Actual `make ios-test` also passed all 121 Mac-host logic methods, including
+the six new mobile tap cases. These results certify the delivered-event state
+contract; they do not certify simulator/device touch delivery, automatic timeout
+scheduling, gesture arbitration, UI activation or action dispatch. The normal
+full menubar/snapshot commit gate remains mandatory before source acceptance.
+
 ## Implementation slices and acceptance
 
 The roadmap has one completed design task and eight pending implementation

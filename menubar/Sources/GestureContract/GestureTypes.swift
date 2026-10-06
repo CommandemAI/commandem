@@ -166,7 +166,7 @@ public struct InvocationContext: Equatable, Sendable {
 public enum GestureCancellationReason: String, Codable, CaseIterable, Sendable {
     case escape, windowDeactivated, appBackgrounded, viewRemoved
     case platformCancelled, timeout, lostRelease, additionalTouch
-    case outsideSurface, accessibilityArbitration
+    case outsideSurface, accessibilityArbitration, tapSlopExceeded
     case originUnavailable, windowChanged, viewChanged, paneChanged
     case projectChanged, sessionChanged, contextChanged, bindingsChanged
 }
