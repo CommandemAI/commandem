@@ -151,15 +151,11 @@ func workbenchList(project, repo string, jsonOut bool) int {
 // is deliberately ephemeral: the workbench is registered separately for fleet
 // visibility, but chat and sessions need only its name and working directory.
 func agentWorkbenchConfig(base registry.ProjectConfig, agent string) (*registry.ProjectConfig, error) {
-	want := workbench.Slugify(agent)
-	benches, err := workbench.List(base.WorkingDir)
+	b, err := workbench.Lookup(base.WorkingDir, agent)
 	if err != nil {
 		return nil, err
 	}
-	for _, b := range benches {
-		if b.Agent != want {
-			continue
-		}
+	if b != nil {
 		cfg := base
 		cfg.Name = workbench.ProjectFor(base.Name, agent)
 		cfg.WorkingDir = b.Dir
@@ -286,16 +282,13 @@ func workbenchRemove(base *registry.ProjectConfig, agent string, force bool) int
 
 // workbenchState finds one agent's workbench, or explains that it doesn't exist.
 func workbenchState(repo, agent string) (*workbench.State, int) {
-	benches, err := workbench.List(repo)
+	b, err := workbench.Lookup(repo, agent)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "commandem: %v\n", err)
 		return nil, 1
 	}
-	want := workbench.Slugify(agent)
-	for i := range benches {
-		if benches[i].Agent == want {
-			return &benches[i], 0
-		}
+	if b != nil {
+		return b, 0
 	}
 	fmt.Fprintf(os.Stderr, "commandem: no workbench for %q; create it with `commandem workbench new %s`.\n", agent, agent)
 	return nil, 1
