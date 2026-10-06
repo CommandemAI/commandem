@@ -199,6 +199,22 @@ not measured performance or security-boundary claims. Diagnostics never
 include imported keys, values or malformed JSON. Existing Planning and
 content-export input behavior remains unchanged.
 
+Review and actual Cobra/real-binary controls convicted three draft gaps.
+Some changed sync flags, including empty legacy modes, were ignored instead
+of rejected before input. Go's case-insensitive struct decoding let differently
+cased names overwrite one identity. Raw UTF-8 validation also permitted
+escaped unpaired UTF-16 surrogates that Go silently replaced with U+FFFD.
+The real-binary controls witnessed synthetic binding creation through the
+case-alias input; a later plan mismatch was not accepted as decoder proof.
+
+The setup branch now has an explicit changed-flag allowlist. A full structural
+pass validates duplicate members and budgets, followed by a typed spelling
+pass requiring exact declared JSON struct tags. Dynamic mapping keys remain
+case-sensitive; they are not globally folded. Unicode escape validation
+refuses malformed surrogate pairs before token decoding. Literal U+FFFD,
+correct surrogate pairs and escaped backslash text remain positive controls.
+These fixes are confined to setup, not a silent change to legacy readers.
+
 Preview calls only `PrepareLocalMarkdownBindingSetup`. Apply calls only
 `ApplyLocalMarkdownBindingSetup` with the default operations store and exact
 digest. Neither branch uses content-write, adapter, watcher, default-selection
@@ -216,7 +232,9 @@ Acceptance before implementation:
   and dry-run apply return argument error 2 before input or store work.
 - Input/refusal errors return 1 with empty JSON stdout and fixed diagnostics.
   Invalid UTF-8, duplicate keys (including escaped equivalent keys), unknown
-  fields, trailing documents and excessive size/depth have real controls.
+  or differently cased struct members, malformed surrogate escapes, trailing
+  documents and excessive size/depth have real controls. Case-sensitive
+  mapping keys and valid Unicode have positive preservation controls.
 - Exact apply creates only the approved push-only binding/checkpoint. Replay
   preserves durable bytes and timestamps; tampering, occupied identities,
   incompatible/corrupt state and destination/state overlap fail closed.
@@ -229,3 +247,35 @@ Desktop Add/Edit controls, binding replacement/deletion, defaults, stored
 Obsidian mode, web/mobile parity and live/device certification remain open.
 CLI source acceptance will not claim an installed update. Installation,
 restart, provider calls and research activity stay outside this slice.
+
+The website handbook freshness check is a separate disclosed failure: its
+current manifest reports 14 changed source-contract pins. A comparison with
+the pre-implementation commit proves this slice adds the CLI declaration
+pin failure; the other 13 source contracts were already changed. The initial
+assumption that the CLI pin was inherited was refuted and corrected. The
+generated CLI reference is updated for this slice, but this is not a website
+handbook review or deployment. The new CLI contract must be included in the
+next coordinated handbook review; neither it nor unowned stale contracts
+are automatically restamped into claimed fresh evidence.
+
+Corrected focused evidence is GREEN: 19 Cobra tests, 122 pass events,
+zero failures/skips (0.488s normal, 3.547s race), and 12 real-binary groups
+with 79 leaf controls and 89 pass events (19.348s normal, 15.799s harness
+race). Real subprocesses use synthetic HOME/support and available provider
+tripwires. The e2e race run instruments its harness, not the CLI subprocess.
+All initial decoder/flag failures are retained; fixed tests were not weakened.
+Independent complete corrected-source review found no remaining blocker.
+The full uncached Go/e2e gate, vet/build and normal hooks remain required
+before acceptance. Desktop Add/Edit and website release freshness remain
+separate pending work, not claims made by these CLI controls.
+
+The complete uncached Go gate passed, including command tests (27.687s),
+collaboration package tests (28.115s) and real-CLI e2e (66.305s). Explicit
+`go vet -p 2 ./...` and `go build -p 2 ./...` also passed. Implementation
+SHA256 `4f0b394673eaa447d6cd4dddb69e9db481139b1debb83bcc883801719a97dd99`,
+Cobra tests `c0bca05bb7fbc6024033d1ab236e213ee808da748f09f61bd6745b85d0f6fc81`
+and real-binary tests
+`90a0077ed0f8e4eeedeff7c6bf36d8383c7cdb64703fc00b1ea3a37f1477b825`
+remained unchanged through the gate. Normal commit guards and immediate
+source land still govern acceptance. Post-commit installation is explicitly
+suppressed; the website handbook freshness failure remains disclosed above.

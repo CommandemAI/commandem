@@ -54,6 +54,68 @@ digest-approved before `gh` is ever invoked (`PrepareForgeCommentWrite` /
   no network and no forge configured. Only the External Tracker Comment
   destination is unavailable, and it says so.
 
+## Configure a Markdown destination without exporting a comment
+
+Standalone destination setup is separate from `--apply-local-markdown`,
+which is a content-export operation. The setup path reviews an existing real
+directory and creates only a push-only, local-primary binding and its empty
+checkpoint. It does not create a comment, export a file, replace a binding,
+select a default, import content or start a watcher.
+
+Save a request such as this as `request.json`, replacing the directory with
+an existing absolute path and choosing your logical identities:
+
+```json
+{
+  "schema_version": 1,
+  "binding_id": "demo-markdown",
+  "account": "local-folder",
+  "profile": "work",
+  "project_id": "demo",
+  "directory": "/absolute/path/to/existing-directory",
+  "privacy_mode": "standard",
+  "acknowledged": true
+}
+```
+
+Preview is write-free. Read `allowed`, `denials`, the exact destination and
+all disclosures before approving. The account, Profile and project are
+metadata references, not evidence of authentication or project existence.
+Directory inspection does not verify filesystem permissions, collaborator
+ACLs or external/cloud replication. Incognito refuses persistent setup.
+
+```bash
+commandem sync collaboration --preview-local-markdown-setup request.json --json
+```
+
+Apply accepts only the `local_markdown_setup_plan` value from that response,
+not the enclosing response object. If you use `jq` to extract that value:
+
+```bash
+commandem sync collaboration --preview-local-markdown-setup request.json --json > preview.json
+jq '.local_markdown_setup_plan' preview.json > plan.json
+commandem sync collaboration --apply-local-markdown-setup plan.json \
+  --approve-digest "$(jq -r '.digest' plan.json)" --json
+```
+
+Both input flags also accept `-` for stdin. Missing or changed approval,
+tampered plans and occupied binding IDs refuse rather than overwrite.
+An exact replay reports `created: false` and leaves saved bytes and
+timestamps unchanged. Older, future or corrupt operations state requires
+its own explicit recovery/upgrade workflow; setup will not replace it.
+Duplicate JSON keys, invalid UTF-8, malformed Unicode surrogate escapes,
+unknown or differently cased struct fields, trailing documents and inputs
+over 2 MiB or 64 nested containers are refused with fixed diagnostics.
+Case-sensitive mapping keys, valid surrogate pairs and literal replacement
+characters retain their normal meaning.
+Review artifacts contain destination/account metadata; keep them local and
+do not treat exact successful JSON as a sanitized sharing format.
+
+This approval configures a destination only. Future content writes need
+their own exact operation and privacy review. Desktop Add/Edit integration,
+defaults and replacement/deletion are separate work; CLI source support
+does not imply those controls are available in the installed app.
+
 ## Verifying this document against the contract
 
 The claims above are properties of `internal/collabsync`'s pure functions

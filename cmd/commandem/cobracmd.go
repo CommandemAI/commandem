@@ -304,6 +304,8 @@ func subcommands() []*cobra.Command {
 				fs.String("save-review", "", "With planning: persist an exact approved outbound review (`-` reads stdin).")
 				fs.String("enqueue-review", "", "With planning: atomically consume a durable review into the shared outbox (`-` reads stdin).")
 				fs.String("preview-local-markdown", "", "With collaboration: preview one Local Markdown write and emit its exact review artifact (`-` reads stdin).")
+				fs.String("preview-local-markdown-setup", "", "With collaboration: preview configuration of an existing Local Markdown directory (`-` reads stdin); no content export or state write.")
+				fs.String("apply-local-markdown-setup", "", "With collaboration: create only the exact reviewed Local Markdown destination (`-` reads stdin); requires --approve-digest, no content export.")
 				fs.String("inspect-obsidian-vault", "", "With collaboration: inspect an existing Obsidian vault's dedicated Markdown folder; no files are created or read for content.")
 				fs.String("preview-note-resolution", "", "With collaboration: preview a local-only Note conflict choice (`-` reads stdin); preserves both branches.")
 				fs.String("apply-note-resolution", "", "With collaboration: apply the exact reviewed local Note resolution (`-` reads stdin); no provider write.")
