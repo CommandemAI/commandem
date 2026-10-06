@@ -11064,6 +11064,10 @@ unit_kind = "task"
     title = "Build a read-only reviewed Comment plan for an exact saved Local Markdown destination without recreating or widening configuration"
     done = true
 
+  [[mission.task]]
+    id = "t-0fadb59a"
+    title = "Expose exact saved-destination Comment inspection through a strict standalone no-write CLI preview with file/stdin and content-free refusal controls"
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11207,6 +11211,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Task 29 accepted: legacy Comment preview reconstructed a both-direction binding instead of using the selected saved push-only destination. Exact saved-ID/contract/full semantic snapshot and origin/privacy checks now prepare an immutable read-only plan; strict inspection neither migrates nor writes retained state. Source SHA256 8f9f104d; strengthened test SHA256 9050940b. Focused normal/race 15 groups and 100 subcases each passed; removing only the destination-ID guard in a private production overlay failed two refusal assertions, unchanged production restored GREEN. Full uncached Go passed including e2e 50.303s, vet plus Darwin arm64/Linux amd64 builds passed, independent source/test/dependency reviews clear. Confidence: preview foundation only, apply_available=false; no authenticated native source lookup, locked current-state delivery, CLI/UI integration or provider/installed-tool changes. Whole Mission 615 and original tasks remain open. Linked design retains exact hashes, evidence and limits."
     at = "2026-10-06T05:03:39Z"
+
+  [[mission.comment]]
+    text = "Task30 starts after accepted foundation b5b33592: the read-only exact saved-Comment plan has no CLI path. Add one standalone preview flag with strict bounded decoder reuse, first Changed-flag validation and exact Inspect call; do not route into legacy binding reconstruction or Apply. Linked design records acceptance before implementation: real file/stdin setup+Comment fixtures, no-write/private-state/provider tripwires, content-free plain/errors, explicit content-bearing JSON, actual dispatcher-omission RED/restoration GREEN, focused/race/full Go and platform gates. Four production paths and two new tests are partitioned between agents; root owns docs/roadmap, separate peer owns native tab-transfer. Plan only; Task30 pending, Apply/delivery/UI and whole615 remain open."
+    at = "2026-10-06T05:05:20Z"
 
 [[mission]]
   id = "m-fdfba2a1"

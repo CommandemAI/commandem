@@ -170,3 +170,44 @@ inspection supports the no-destination-access claim, not a syscall trace or
 future filesystem authorization. Full semantic snapshot proof is distinct from
 contract proof and privacy review. `apply_available` remains false. No account,
 provider, native UI, installed CLI or research run was changed by this unit.
+
+## Second unit: standalone CLI inspection
+
+The accepted read-only API is not yet reachable from `sync collaboration`.
+Add `--preview-saved-local-markdown-comment FILE|-` as a separate operation,
+before existing removal dispatch. The flag selects saved configuration; it
+must not fall through to legacy content preparation, binding upsert or Apply.
+Reuse the strict bounded setup decoder unchanged, then call only
+`InspectSavedLocalMarkdownComment` with the ordinary operations-store location.
+No destination, provider or native Comment lookup is added.
+
+Acceptance criteria, recorded before implementation:
+
+1. A real saved push-only configuration and a canonical local Comment produce
+   the same reviewed plan from a file and stdin. Schema-1 JSON explicitly
+   contains `saved_local_markdown_comment_plan`, a null ordinary surface and
+   `apply_available: false`. Privacy refusal stays a visible blocked review.
+2. The operation validates every explicitly changed flag, including empty or
+   false values, before reading input or persistent state. Only its own flag,
+   `--json` and `--dry-run` are permitted. Wrong target, extra arguments,
+   approval, setup, removal, planning and content flags refuse with exit 2.
+   Input/schema/state failures return exit 1 with fixed content-free causes.
+3. Reuse the existing 2-MiB, depth-64, exact-tag decoder. Unknown or duplicate
+   members, malformed Unicode, case aliases, trailing JSON and invalid UTF-8
+   must not become successful but altered evidence.
+4. Plain output quotes selected identities and labels the distinct contract,
+   semantic snapshot and plan proofs. It omits Comment content and unrelated
+   state. JSON is an explicitly requested content-bearing artifact, not a
+   routine-log format. Errors never echo imported content, IDs or paths.
+5. Real CLI fixtures preserve native/store/destination bytes, modes, times and
+   inventory. Incognito and incompatible flags do not open persistent state;
+   invalid, old and future stores are not quarantined, migrated or replaced.
+   Provider-command tripwires remain untouched. A private production control
+   omitting the first standalone dispatch must turn a refusal test RED, then
+   the original source must restore GREEN.
+6. Focused normal/race and real-CLI controls, full uncached Go, vet/platform
+   builds, independent frozen review and normal mandatory hooks must pass
+   before land. Regenerate only the new CLI flag row and document the bounded
+   workflow. Preserve, rather than restamp, inherited handbook freshness
+   failures. No native UI, locked delivery, authenticated source revision or
+   broad Mission completion is claimed by this second unit.
