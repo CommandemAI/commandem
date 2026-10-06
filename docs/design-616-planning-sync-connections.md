@@ -1079,3 +1079,79 @@ The Campaign is not complete until:
 - Existing one-way Notion/Linear modes remain compatibility automations until
   explicitly migrated.
 - No provider support claim is made by this design alone.
+## Mission 617: fixed injected-runner failure codes
+
+Trigger: continue a separate local Planning phase after the owner reassigned
+pane-tab transfer. The GitHub adapter promises content-free failure receipts.
+Source inspection found that `classifyMutationError` forwards any trimmed
+`MutationError.Code`; the shared store checks code syntax rather than membership
+in a fixed vocabulary. A lowercase private payload can therefore satisfy that
+syntax. This is a hypothesis until the actual shared runtime reproduces it.
+
+Acceptance criteria, written before new tests or implementation:
+
+- An injected runner returns a synthetic lowercase, syntax-valid private marker
+  as its code. The original adapter must fail the intended no-marker assertions
+  for its typed error and real temporary operations outbox/receipt. Existing
+  recognized-code controls must succeed; compilation or setup failure is invalid.
+- Restrict runner codes to the adapter-owned fixed vocabulary used by the
+  concrete CLI runner, plus existing `network_unavailable` and `mutation_failed`.
+  Unknown, blank and malformed codes become `mutation_failed`, including
+  private markers that satisfy the shared store's syntax guard.
+- Preserve valid failure kind, retry delay and retry scheduling. Retain existing
+  invalid-class refusal precedence and fixed cause text. Known CLI codes and
+  existing compatibility codes remain unchanged.
+- Verify durable outbox, terminal receipts and runtime snapshots contain neither
+  unknown marker nor raw cause. Exercise actual retry and terminal paths through
+  the shared runtime rather than only testing a normalization helper.
+- Run focused and race controls, independent review and coordinated full Go,
+  vet/build and mandatory normal hooks before source commit and immediate land.
+
+The bounded change belongs at the GitHub adapter's injected runner boundary;
+the shared operations store, schemas, discovery and live runner stay unchanged.
+It certifies a local deterministic failure boundary, not provider authorization,
+private-repository delivery, remote freshness, UI behavior or a general content
+filter. Mission 617's original Tasks 3-6 and whole Mission remain open. No provider
+execution, installation, restart, publication or research is part of this slice.
+
+## Failure-code reproduction and bounded correction
+
+The original compiled adapter reproduced the hypothesis through the actual
+reviewed Save -> Enqueue -> RunNext pipeline. A synthetic lowercase code,
+absent from the pre-delivery operations bytes, reached the typed error and
+durable outbox; permanent and exhausted attempts also retained it in their
+terminal receipts. Exactly one injected runner call was observed per treatment.
+Malformed codes separately reached the existing shared `adapter_error` syntax
+fallback; they are not the evidence for the syntax-valid durable exposure.
+
+The adapter now permits the 16 fixed codes emitted by its concrete CLI runner,
+plus existing `network_unavailable` and generic `mutation_failed`. All other
+runner codes normalize to `mutation_failed`. Surrounding whitespace is still
+trimmed before recognition. Failure kind, supplied retry delay, retry scheduling,
+rate-limit checkpoint and invalid-class precedence remain unchanged. Raw causes
+retain the existing fixed-message boundary. New runner classifications require
+an explicit vocabulary review rather than merely valid identifier syntax.
+
+The initial frozen tests delivered 43 test/subtest events: 30 passed and 13
+failed, comprising 12 intended unknown-code failures and their parent. All 18
+known-code and eight classification controls passed. The corrected package
+delivered 84 passing events. The public runtime snapshot was then added to the
+same tests, without weakening earlier assertions. An exact original-source Go
+overlay reproduced the same 30-pass/13-fail result. Original and extended logs
+remain separate; compilation, setup, scheduling and treatment-delivery checks
+did not produce those failures.
+
+The public Planning receipt intentionally omits `FailureCode`; this slice does
+not claim earlier public-snapshot code exposure or add a schema field. Tests
+read the actual runtime snapshot to verify the same operation, failure state
+and terminal receipt identity, while exact normalized-code assertions remain on
+the durable outbox/receipt and typed error. Whole-tree verification and normal
+commit/land gates remain required before acceptance.
+
+With the extended tests frozen unchanged, the corrected entire adapter package
+passed all 84 test/subtest events without skips in 3.040 seconds; the same
+package under the race detector passed all 84 in 10.461 seconds. The 43 new
+events include all known-code, privacy and classification controls. The
+original-source overlay failed in 4.147 seconds, preserving the intended causal
+pair. Raw logs, source hashes and owned-process closure receipts are retained;
+these are deterministic local fixtures, not a live provider certification.

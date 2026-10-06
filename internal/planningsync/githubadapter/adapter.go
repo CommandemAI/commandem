@@ -60,8 +60,9 @@ const (
 	MutationFailurePermanent MutationFailureKind = "permanent"
 )
 
-// MutationError lets an injected transport classify provider/command errors
-// without leaking response text into durable failure codes or receipts.
+// MutationError lets an injected transport classify provider/command errors.
+// Only the adapter-owned failure vocabulary reaches durable codes or receipts;
+// unknown codes become mutation_failed, and the original cause is not retained.
 type MutationError struct {
 	Kind       MutationFailureKind
 	Code       string
@@ -249,10 +250,7 @@ func classifyMutationError(err error) error {
 	if !errors.As(err, &mutation) {
 		return &collabsync.DeliveryError{Kind: collabsync.FailureTransient, Code: "transport_failed", Cause: errors.New("GitHub planning transport failed")}
 	}
-	code := strings.TrimSpace(mutation.Code)
-	if code == "" {
-		code = "mutation_failed"
-	}
+	code := mutationFailureCode(mutation.Code)
 	kind := collabsync.FailureTransient
 	switch mutation.Kind {
 	case MutationFailureRateLimit:
@@ -264,6 +262,24 @@ func classifyMutationError(err error) error {
 		return permanent("invalid_failure_class", errors.New("GitHub mutation runner returned an invalid failure class"))
 	}
 	return &collabsync.DeliveryError{Kind: kind, Code: code, RetryAfter: mutation.RetryAfter, Cause: errors.New("GitHub planning mutation failed")}
+}
+
+// Syntax alone cannot make an injected code content-free: provider text can
+// consist entirely of lowercase letters and underscores. Keep the concrete CLI
+// vocabulary and the existing injected transport code, without accepting new
+// runner strings as durable metadata. New classifications need explicit review.
+func mutationFailureCode(code string) string {
+	code = strings.TrimSpace(code)
+	switch code {
+	case "invalid_request", "login_mismatch", "repository_not_eligible",
+		"invalid_issue", "invalid_reviewed_fields", "invalid_patch", "invalid_result",
+		"invalid_response", "cli_unavailable", "cli_failed", "rate_limited",
+		"authentication_failed", "permission_denied", "target_not_found",
+		"validation_failed", "server_error", "network_unavailable", "mutation_failed":
+		return code
+	default:
+		return "mutation_failed"
+	}
 }
 
 func permanent(code string, cause error) error {
