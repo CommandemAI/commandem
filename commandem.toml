@@ -11105,6 +11105,11 @@ unit_kind = "task"
     title = "Expose strict read-only native Note/Comment source capture through CLI with exact selectors, complete typed proofs, privacy refusals and preservation controls; desktop send remains separate."
     done = true
 
+  [[mission.task]]
+    id = "t-1586c40f"
+    title = "Preview an exact stored native Comment for a saved Markdown destination without reconstructing Source, preserving separate capture and delivery proofs"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-04 bounded visible operator slice started. Evidence: Collaboration adapters exposes long sequential cards with no search, resource/location filter, or selected capability inspection. Build a read-only bounded native-document browser from the existing CLI catalog while retaining privacy, Sync Activity and recovery. Provider waves and live/device certification remain open; no new adapter, delivery policy or background work is authorized."
     at = "2026-10-04T04:04:47Z"
@@ -11268,6 +11273,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "Trigger: desktop Comment summaries omit outbound-review metadata and no CLI could consume the accepted native authority. Evidence: unchanged healthy native fixtures failed the original command (real CLI unknown flag/exit2); source 8d1601a5480453fbd81007247e33fd02e57b6539 adds only strict standalone --inspect-native-source FILE|- transport. Final focused normal/race each151 PASS0FAIL0SKIP (18methods); full uncachedGo6340PASS19namedSKIP0FAIL/133testedpackagesPASS6no-test/172.545s,vet4.086s/build1.708s,three independent source/control reviews and raw audit CLEAR. Mandatory normal sourcehooks PASS1.687s; owned background postcommit child was reaped (lingering_cleanup=true), immediate DRYRUNland6.637s/naturalempty; installedCLI unchanged. Complete Source/digests preserved, corrupt operations irrelevant, no native recovery/write/destination/provider/approval/enqueue/delivery. Point-in-time only, no authenticity/history/apply-currentness/desktop runtime claim; originalTasks2/4 and whole615 stay open. Global startup/legacy support migration and Cobra lexical errors excluded from handler guarantees. Existing22 handbook freshness failures remain, no restamp/publication. Design docs/design-615-native-source-cli.md."
     at = "2026-10-06T18:56:33Z"
+
+  [[mission.comment]]
+    text = "Trigger: saved Comment delivery required manual Source reconstruction despite exact native capture. Accepted source c840f523d2b4aa91d02bd85915e4c924c8f9c5cf composes existing strict readers with target, artifact ID and expected revision; read-only preview returns separate owned capture and delivery proofs. Real CLI applies the extracted approved snapshot after a native edit and sends the older reviewed content once, not the latest edit. Verification: 200 new focused cases normal/race; final combined race 293 PASS; corrected uncached full Go 6555 PASS/20 named SKIP/0 FAIL, 133 passing packages/6 no-test; vet/build/Linux-amd64 compile and normal hooks GREEN. Initial invalid fixture and diagnostic-precedence regressions retained; correct pull-only fixture and original handler precedence restored without weakening tests. No native UI, apply-time native currentness, atomic cross-store read, authenticated capture, live provider or installed-runtime refresh claim. Only bounded Task33 done; original Tasks2/4 and whole Mission615 remain open."
+    at = "2026-10-06T21:45:18Z"
 
 [[mission]]
   id = "m-fdfba2a1"

@@ -5,7 +5,8 @@ mission_ids:
 
 # Preview a stored Comment for a saved Markdown destination
 
-Status: bounded implementation locally verified; source landing pending.
+Status: bounded source accepted on main at
+`c840f523d2b4aa91d02bd85915e4c924c8f9c5cf`; installed CLI unchanged.
 
 ## Trigger, evidence, mechanism
 
