@@ -1,6 +1,8 @@
 package interactionevents
 
 import (
+	"errors"
+	"path/filepath"
 	"testing"
 	"time"
 )
@@ -183,5 +185,75 @@ func TestNotificationStalenessKeepsEveryAcceptedAttempt(t *testing.T) {
 	if metrics.NativeSubmissions != 2 || metrics.StaleSubmissions != 1 ||
 		metrics.StaleSubmissionRate != 0.5 {
 		t.Fatalf("a newer resolved duplicate must not erase an older unresolved attempt: %+v", metrics)
+	}
+}
+
+// TestRecordGoNotification_SuccessWritesRequestedAndSubmitted covers the Go
+// CLI producer (the `commandem notify` attention watcher and triggers/
+// automations notify actions) rather than the macOS app's native path: a
+// successful send records a requested+submitted pair under one shared
+// notification id, content-free, with "attempted" (not "accepted") because
+// osascript/notify-send give no OS delivery acknowledgement.
+func TestRecordGoNotification_SuccessWritesRequestedAndSubmitted(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify.jsonl")
+	journal := Journal{Path: path, MaxLines: 20, Now: func() time.Time { return time.Unix(100, 0) }}
+	RecordGoNotification(journal, "attention", "osascript", nil)
+
+	events, stats := Read(path)
+	if stats.Invalid != 0 || len(events) != 2 {
+		t.Fatalf("events=%+v stats=%+v", events, stats)
+	}
+	if events[0].NotificationID == "" || events[0].NotificationID != events[1].NotificationID {
+		t.Fatalf("expected both rows to share one notification id: %+v", events)
+	}
+	if events[0].Stage != "requested" || events[0].Attempt != 1 {
+		t.Fatalf("expected a requested row with attempt 1, got %+v", events[0])
+	}
+	if events[1].Stage != "submitted" || events[1].Outcome != "attempted" {
+		t.Fatalf("expected submitted/attempted, got %+v", events[1])
+	}
+	for _, e := range events {
+		if e.Source != "attention" || e.Surface != "osascript" || e.Producer != "go_cli" {
+			t.Fatalf("unexpected routing metadata: %+v", e)
+		}
+	}
+}
+
+// TestRecordGoNotification_FailureWritesFailedStage covers the sendErr != nil
+// path: the terminal row is "failed", never a fabricated success.
+func TestRecordGoNotification_FailureWritesFailedStage(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify.jsonl")
+	journal := Journal{Path: path, MaxLines: 20, Now: func() time.Time { return time.Unix(100, 0) }}
+	RecordGoNotification(journal, "system", "notify_send", errors.New("exec: notify-send: not found"))
+
+	events, stats := Read(path)
+	if stats.Invalid != 0 || len(events) != 2 {
+		t.Fatalf("events=%+v stats=%+v", events, stats)
+	}
+	if events[1].Stage != "failed" || events[1].Outcome != "error" {
+		t.Fatalf("expected failed/error terminal row, got %+v", events[1])
+	}
+	// No exec error text, command output, or path ever reaches the row.
+	if events[1].Reason != "" || events[1].FailureClass != "" {
+		t.Fatalf("expected no free-form error content, got %+v", events[1])
+	}
+}
+
+// TestRecordGoNotification_FeedsNotificationMetrics proves the Go CLI
+// producer lands in the same report.Notifications aggregation path the
+// macOS app's producer already uses (Mission 602 task 4's "same reporting
+// path" requirement), not a parallel, uncounted stream.
+func TestRecordGoNotification_FeedsNotificationMetrics(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "notify.jsonl")
+	journal := Journal{Path: path, MaxLines: 20, Now: func() time.Time { return time.Unix(100, 0) }}
+	RecordGoNotification(journal, "attention", "osascript", nil)
+	RecordGoNotification(journal, "system", "notify_send", errors.New("boom"))
+
+	report := BuildReportFromCorpus(Load([]string{path}, DefaultReadOptions(time.Unix(200, 0))), time.Unix(200, 0), "")
+	if report.Notifications == nil {
+		t.Fatal("expected notification metrics to be populated")
+	}
+	if report.Notifications.Requests != 2 || report.Notifications.Submitted != 1 || report.Notifications.Failed != 1 {
+		t.Fatalf("unexpected notification metrics: %+v", report.Notifications)
 	}
 }

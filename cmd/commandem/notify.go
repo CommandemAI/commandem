@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/log"
 	"github.com/Scarcrux/commandem/internal/project"
@@ -153,7 +154,9 @@ func runNotifyWatcher(ctx context.Context, interval time.Duration, fetch notifyF
 					continue
 				}
 				reason := notifyReason(curProjects, name)
-				if serr := send(name, reason); serr != nil {
+				serr := send(name, reason)
+				interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "attention", notificationSurface(), serr)
+				if serr != nil {
 					fmt.Fprintf(os.Stderr, "commandem: notification failed for %s: %v\n", name, serr)
 				}
 			}

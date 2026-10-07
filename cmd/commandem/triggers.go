@@ -13,6 +13,7 @@ import (
 
 	"github.com/Scarcrux/commandem/internal/agents"
 	"github.com/Scarcrux/commandem/internal/automations"
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/launchd"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/snapshot"
@@ -286,7 +287,9 @@ func fireTrigger(f triggers.Firing) (string, error) {
 	}
 	switch triggers.Action(f.Rule.Do) {
 	case triggers.ActionNotify:
-		if err := sendNotification(f.Project, f.Reason); err != nil {
+		err := sendNotification(f.Project, f.Reason)
+		interactionevents.RecordGoNotification(interactionevents.DefaultJournal(), "system", notificationSurface(), err)
+		if err != nil {
 			return "", err
 		}
 	case triggers.ActionSlack:

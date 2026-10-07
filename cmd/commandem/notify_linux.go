@@ -8,6 +8,10 @@ import (
 	"os/exec"
 )
 
+// notificationSurface names this platform's interactionevents notification
+// surface for RecordGoNotification.
+func notificationSurface() string { return "notify_send" }
+
 // sendNotification fires a desktop notification via notify-send (the
 // freedesktop.org standard, provided by libnotify on most Linux desktops). If
 // notify-send is absent (a headless node, or libnotify not installed) it

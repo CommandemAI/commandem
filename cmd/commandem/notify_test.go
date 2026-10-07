@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Scarcrux/commandem/internal/interactionevents"
 	"github.com/Scarcrux/commandem/internal/project"
 	"github.com/Scarcrux/commandem/internal/snapshot"
 )
@@ -315,6 +316,85 @@ func TestFocusSuppression_NotificationsSkipped(t *testing.T) {
 	// Only the focused project should have a notification sent.
 	if len(sent) != 1 || sent[0] != "focused-proj" {
 		t.Errorf("expected only focused-proj to be notified, got %v", sent)
+	}
+}
+
+// TestNotifyWatcher_RecordsNotificationEvidence proves the Mission 602 task 4
+// Go-side notification lifecycle wiring end to end through the real
+// runNotifyWatcher loop (not just the RecordGoNotification unit): a project
+// entering attention must leave a requested+submitted pair in the shared
+// interaction journal, content-free and attributable to source "attention".
+// Uses the existing injectable fetch/send seam so no real osascript/
+// notify-send process is spawned.
+func TestNotifyWatcher_RecordsNotificationEvidence(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("COMMANDEM_HOME", home)
+
+	failing := false
+	tick0 := &snapshot.Snapshot{Projects: []project.Project{{Name: "idle-proj", WorkingDir: "/tmp/idle"}}}
+	tick1 := &snapshot.Snapshot{Projects: []project.Project{
+		{Name: "idle-proj", WorkingDir: "/tmp/idle"},
+		{Name: "alert-proj", WorkingDir: "/tmp/alert", IsPeriodic: true, CheckOK: &failing,
+			CheckResults: []project.CheckResult{{Name: "test", OK: false}}},
+	}}
+
+	var mu sync.Mutex
+	calls := 0
+	fetch := func(ctx context.Context) (*snapshot.Snapshot, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		calls++
+		if calls == 1 {
+			return tick0, nil
+		}
+		return tick1, nil
+	}
+	sent := make(chan struct{}, 8)
+	send := func(proj, reason string) error {
+		sent <- struct{}{}
+		return nil
+	}
+
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan int, 1)
+	go func() { done <- runNotifyWatcher(ctx, 10*time.Millisecond, fetch, send) }()
+
+	select {
+	case <-sent:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the watcher to notify")
+	}
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("timed out waiting for the watcher to stop")
+	}
+
+	events, stats := interactionevents.Read(filepath.Join(home, "interaction_go.jsonl"))
+	if stats.Invalid != 0 {
+		t.Fatalf("unexpected invalid rows: %+v", stats)
+	}
+	var requested, submitted int
+	for _, e := range events {
+		if e.Family != "notification" {
+			continue
+		}
+		if e.Source != "attention" || e.Surface != notificationSurface() || e.Producer != "go_cli" {
+			t.Fatalf("unexpected notification routing: %+v", e)
+		}
+		switch e.Stage {
+		case "requested":
+			requested++
+		case "submitted":
+			submitted++
+			if e.Outcome != "attempted" {
+				t.Fatalf("expected attempted outcome, got %+v", e)
+			}
+		}
+	}
+	if requested == 0 || requested != submitted {
+		t.Fatalf("expected a matched requested/submitted pair, got requested=%d submitted=%d (events=%+v)", requested, submitted, events)
 	}
 }
 

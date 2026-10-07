@@ -8,6 +8,10 @@ import (
 	"strings"
 )
 
+// notificationSurface names this platform's interactionevents notification
+// surface for RecordGoNotification.
+func notificationSurface() string { return "osascript" }
+
 // sendNotification fires a macOS notification via osascript. The same
 // mechanism the menubar uses (CommandemStream.swift notifyAttention).
 func sendNotification(projectName, reason string) error {
