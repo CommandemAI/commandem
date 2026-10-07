@@ -13802,9 +13802,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-71855858"
   title = "Harden internal/wasteanalysis test coverage beyond the accuracy harness (25.6% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/wasteanalysis backs the commandem waste verb (two detectors, both accuracy-floor-gated); coverage is 25.6% despite real accuracy tests because renderDoc/renderCacheDoc markdown rendering, the report-counts/Precision/Recall plumbing, and label-classification helpers (looksLikeNonTask, claudeFamilyRank, familyForQuality) aren't directly unit tested."
   issue = 0
+
+  [[mission.comment]]
+    text = "Hardened internal/wasteanalysis from 25.6% to 99.7% coverage. Trigger: both detectors' detection logic was already accuracy-floor-gated (TestWasteAccuracy/TestCacheHitRateAccuracy), but renderDoc/renderCacheDoc (0%), the report-counts/Accuracy/Precision/Recall/HighConfidencePrecision plumbing (75-86%), and the label-classification helpers were never directly unit tested. Change: direct-construction tests for counts()/Accuracy()/Precision()/Recall() with known TP/TN/FP/FN values and zero-denominator edge cases (independent of detection logic); local (non-pinned) 4-entry corpora driving runWasteBenchmark/runCacheBenchmark through all four tp/tn/fp/fn classification branches including a false negative, which the real pinned corpora never produce (both measure 100% recall); renderDoc/renderCacheDoc output-shape tests (headline formatting, per-case TP/FP/FN table markers, long-prompt truncation, both the gap>=2-findings and no-high-confidence-findings branches, the latter via a scoped package-var swap+restore since HighConfidencePrecision always rescans the pinned global corpus regardless of its receiver); and edge-case tests for claudeFamilyRank/familyForQuality/looksLikeNonTask/idealCacheHitRate/cacheTask.hitRate. Proof: go build/vet/test ./... all green except the pre-existing, unrelated TestBatchVerbsSelfDemote (test/e2e; same class already documented in sibling missions 683/684's comments), reproduced passing reliably in isolation. Not fixed, documented instead: two defensive clamps in evaluateCacheHitRate (cachehitrate.go:101,111) are algebraically unreachable given the function's own early-return guard and every pricing-table entry in internal/tokens (proven by hand, not left as an oversight), left as the single ~0.3% coverage gap. Did not change any detector behavior, accuracy floor, or published number."
+    at = "2026-10-07T21:16:03Z"
 
 [[mission]]
   id = "m-636e9bc0"
