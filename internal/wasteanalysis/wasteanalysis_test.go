@@ -111,3 +111,65 @@ func TestAnalyze_SortsByWastedDescAndSkips(t *testing.T) {
 		t.Fatalf("expected the Opus overspend first, got %s", findings[0].SessionKey)
 	}
 }
+
+// TestEvaluateSession_WastedClampedAtZero covers the defensive clamp the
+// package doc documents: row.CostUSD is the session's REAL (possibly
+// mixed-model) cost, not tokens.Cost(row.Usage, row.Model), so repricing at
+// the warranted family can legitimately come out above the real cost. The
+// estimate must floor at zero rather than report negative "waste".
+func TestEvaluateSession_WastedClampedAtZero(t *testing.T) {
+	r := row("p:1", "fix the typo in the readme", "Opus")
+	r.CostUSD = 0.01 // far below tokens.Cost(r.Usage, "Haiku")
+	f, ok := evaluateSession(r)
+	if !ok {
+		t.Fatal("expected a flag")
+	}
+	if f.WastedUSD != 0 {
+		t.Fatalf("expected WastedUSD clamped to 0, got %v", f.WastedUSD)
+	}
+}
+
+func TestClaudeFamilyRank_EdgeCases(t *testing.T) {
+	cases := map[string]int{
+		"Haiku": 1, "Sonnet": 2, "Opus": 3,
+		"":       0,
+		"Other":  0,
+		"gpt-4o": 0,
+		"haiku":  0, // case-sensitive: lowercase does not match
+	}
+	for in, want := range cases {
+		if got := claudeFamilyRank(in); got != want {
+			t.Errorf("claudeFamilyRank(%q) = %d, want %d", in, got, want)
+		}
+	}
+}
+
+func TestFamilyForQuality_EdgeCases(t *testing.T) {
+	cases := map[string]string{
+		"low": "Haiku", "LOW": "Haiku", "Low": "Haiku",
+		"medium": "Sonnet", "MEDIUM": "Sonnet",
+		"high": "Opus", "": "Opus", "unknown": "Opus",
+		" low": "Opus", // leading whitespace is not trimmed, so this falls to the default
+	}
+	for in, want := range cases {
+		if got := familyForQuality(in); got != want {
+			t.Errorf("familyForQuality(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLooksLikeNonTask_EdgeCases(t *testing.T) {
+	cases := map[string]bool{
+		"":             false,
+		"   ":          false,
+		"fix the typo": false,
+		"--- Continuing From Previous Session ebd7 ---\nkeep going on the refactor": true,
+		"<system-reminder>hello</system-reminder>":                                  true,
+		"<a>": true, // minimal tag: "<" + [a-z] + an immediate "[ >\n]" terminator
+	}
+	for in, want := range cases {
+		if got := looksLikeNonTask(in); got != want {
+			t.Errorf("looksLikeNonTask(%q) = %v, want %v", in, got, want)
+		}
+	}
+}

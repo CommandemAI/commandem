@@ -105,3 +105,31 @@ func TestAnalyze_IncludesBothDetectorKinds(t *testing.T) {
 		t.Fatalf("expected both kinds present, got tier=%v cache=%v", sawTier, sawCache)
 	}
 }
+
+// TestIdealCacheHitRate_TurnsBelowOne covers idealCacheHitRate's total-
+// function floor: a turn count below 1 (which evaluateCacheHitRate never
+// passes in practice, since minTurnsForCacheJudgment already abstains below
+// 4) still returns 0 rather than a negative or undefined ratio.
+func TestIdealCacheHitRate_TurnsBelowOne(t *testing.T) {
+	for _, turns := range []int{0, -1, -100} {
+		if got := idealCacheHitRate(turns); got != 0 {
+			t.Errorf("idealCacheHitRate(%d) = %v, want 0", turns, got)
+		}
+	}
+}
+
+// NOT COVERED, by proof rather than oversight: evaluateCacheHitRate's two
+// defensive clamps (the targetCacheRead floor-vs-actual clamp, and the
+// wasted<0 floor) are each unreachable given the function's own guard and
+// the current tokens pricing table. The first is reached only after the
+// `actual < floor` early return already holds, and actual/floor share the
+// same ctx denominator, so algebraically targetCacheRead = int64(ctx*floor)
+// can never truncate below the actual CacheRead that produced a SMALLER
+// ratio. The second: expanding wasted = row.CostUSD - expectedCost shows it
+// equals CacheCreate*(priceCacheCreate-priceInput) + (CacheRead-
+// targetCacheRead)*(priceCacheRead-priceInput), and for every family in
+// internal/tokens's pricing table priceCacheCreate >= priceInput >=
+// priceCacheRead, so both terms are non-negative. Forcing either branch
+// would require a pricing table where cache writes are cheaper than fresh
+// input, which does not exist today -- documented here instead of faked
+// with a contrived pricing table edit to another package.
