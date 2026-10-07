@@ -13809,9 +13809,13 @@ unit_kind = "task"
 [[mission]]
   id = "m-636e9bc0"
   title = "Harden internal/log test coverage (leveled diagnostic logging, 39.1% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/log is the POLARIS_LOG_LEVEL leveled logger used fleet-wide; coverage is 39.1%."
   issue = 0
+
+  [[mission.comment]]
+    text = "Hardened internal/log from 39.1% to 100% coverage. Trigger: fleet-wide leveled logger had no tests for Init's env parsing or the public Debugf/Infof/Warnf/Errorf functions' actual output/gating (only internal parseLevel + the raw atomic level var were exercised). Added: a captureStderr helper (os.Pipe swap) to assert each level function's real stderr output -- tag, formatted message, commandem prefix, timestamp shape -- and its suppression/pass-through at each threshold; Errorf emits at every level; Init tests for a valid env value, an invalid value falling back to Info, and an empty/unset value leaving the level untouched. go build/vet/test ./... all green except the pre-existing, unrelated TestBatchVerbsSelfDemote (test/e2e), reproduced failing identically on a clean origin/main worktree."
+    at = "2026-10-07T21:05:23Z"
 
 [[mission]]
   id = "m-08d30460"
