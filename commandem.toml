@@ -12938,6 +12938,11 @@ unit_kind = "task"
     id = "t-f64d40b5"
     title = "Discriminate queued own-send and busy callbacks when preference switches to Never before delivery."
 
+  [[mission.task]]
+    id = "t-468aaba8"
+    title = "Revoke already queued fallback automatic-follow deliveries after selecting Never while preserving opening navigation"
+    done = true
+
   [[mission.comment]]
     text = "2026-10-05 delivery configuration: release compilation exposed a fixture-only call to the DEBUG-only setSessionIDForTesting helper. The debug suite did not cover that configuration. Guard only the runtime-ID diagnostic and report its release skip, preserving conversation-selection checks and production lifecycle. Failed compile retained; repeat normal native gate and require a successful release/install before delivery."
     at = "2026-10-05T09:22:54Z"
@@ -12953,6 +12958,10 @@ unit_kind = "task"
   [[mission.comment]]
     text = "2026-10-05 owner-approved queue item 2/4: record 1791218258-f622e8df6256 stages fallback three-mode acceptance and queued own-send/busy -> Never controls. Retain failed receipts; fix only a reproduced mechanism. After release/handbook verification, may run alongside mobile 608 in isolated workbenches with native verification serialized. Order is advisory, not an enforced queue DAG. Batch plan linked from design-637; existing design-autoscroll-preference.md remains the acceptance contract. Claude owns 662; both pending tasks remain open."
     at = "2026-10-05T16:38:53Z"
+
+  [[mission.comment]]
+    text = "Trigger: the fallback count Task/main-queue and busy main-queue actions did not reread the preference after enrollment. Source 19c2a0847d44f6fe0db85271ae5105f31de6d03d adds a shared delivery gate that reads the persisted current mode, rejects automatic Never, and preserves captured first-content opening/replay navigation, existing enqueue policy, targets, scheduling and delivery telemetry. Actual six focused methods pass; omitting only the guard yields three ordinary revocation assertion failures and three healthy/navigation passes; exact restoration passes the same six. Task/GCD attempts are witnessed outside the guarded action and private persisted modes are observed before delivery. Final mandatory normal secret/workbench/native hooks and immediate DRYRUN land passed; full native totals are suppressed and not inferred. Owned commit group needed bounded cleanup after successful child exit, with lingering origin unclassified; final scoped native/group/worker/marker observations support resource release only, not lifetime proof. Compiler/linker warnings and the guard-omission negative are retained in the linked design/private evidence. This certifies callback delivery revocation, not native viewport preservation or the retained fallback layout/target-resolution cause. Earlier real-window queued controls remain confounded and neither original Task1 nor Task2 is closed. Only new bounded Task3 is done; status now, existing note/design, both original tasks and all prior records remain unchanged. No install, restart, push, provider, research or study action by this lane."
+    at = "2026-10-07T08:37:11Z"
 
 [[mission]]
   id = "m-d836e06f"
