@@ -13611,4 +13611,14 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-2ec6d743"
     title = "Add real tests for internal/tomledit's under-tested paths: comment preservation across edits, malformed/edge-case TOML input, section-scoped writes (the roadmap --set / manifest --write path), with negative controls that would fail if comments or unrelated keys got clobbered"
+
+[[mission]]
+  id = "m-c629afe3"
+  title = "Tighten the title-bar accessory height to match other apps' toolbars"
+  status = "now"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-e80f5cb2"
+    title = "Measure the real composited window's title-bar-accessory height via make live-snapshots, compare to sidebarMenu's 38pt and to 2-3 other installed apps' toolbar heights, reduce TitlebarBarAccessory's fixed 30pt container height to a justified value, verify no clipping of the leading/center/trailing content or the search pill at min/max window width, and capture a before/after live-snapshot screenshot"
 # <<< commandem roadmap <<<
