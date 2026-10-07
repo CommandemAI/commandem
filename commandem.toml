@@ -13657,18 +13657,4 @@ unit_kind = "task"
     id = "t-e80f5cb2"
     title = "Measure the real composited window's title-bar-accessory height via make live-snapshots, compare to sidebarMenu's 38pt and to 2-3 other installed apps' toolbar heights, reduce TitlebarBarAccessory's fixed 30pt container height to a justified value, verify no clipping of the leading/center/trailing content or the search pill at min/max window width, and capture a before/after live-snapshot screenshot"
     done = true
-
-[[mission]]
-  id = "m-6e52ecf9"
-  title = "Harden internal/redteam test coverage (guardrail-escape scorer, 34.2% today)"
-  status = "next"
-  note = "Trigger: internal/redteam scores the RiskyToolDenylist matcher against a labelled adversarial corpus (read-only, no execution) and backs docs/guardrail-escape-rate.md's published numbers; coverage is 34.2%. Under-tested paths on a safety-relevant scorer are worth closing."
-  issue = 0
-
-[[mission]]
-  id = "m-26105364"
-  title = "Harden internal/snapshot test coverage (status fetch/merge/cache pipeline, 36.5% today)"
-  status = "next"
-  note = "Trigger: internal/snapshot is the shared fetch+merge+cache pipeline behind commandem status/stream and 9 cmd consumers; coverage is 36.5%. A central, widely-depended-on package deserves real test coverage of its merge/cache/error paths, not just its happy path."
-  issue = 0
 # <<< commandem roadmap <<<
