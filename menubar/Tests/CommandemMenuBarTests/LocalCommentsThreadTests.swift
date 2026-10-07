@@ -202,6 +202,7 @@ final class LocalCommentsThreadTests: XCTestCase {
         XCTAssertEqual(Set(links), [
             "commandem://local-comment-edit/comment-1",
             "commandem://local-comment-delete/comment-1",
+            "commandem://local-comment-saved-delivery/comment-1",
         ])
     }
 

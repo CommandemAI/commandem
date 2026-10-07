@@ -608,6 +608,58 @@ enum Snapshot {
                 }
             }
         }
+        // Value-only fixtures of the actual saved Comment content. Capture its
+        // canonical 700 x 640 sheet, not a cropped responsive or scroll witness.
+        // No model, CLI, saved configuration, or mutable privacy state is used.
+        let savedCommentChoice = SavedCommentDeliveryChoice(
+            bindingID: "markdown:fixture-saved-comment", contractDigest: String(repeating: "1", count: 64),
+            project: "fixture-project", provider: "local_markdown", account: "local-folder",
+            profile: "Release", directory: "/fixture/existing-directory")
+        let savedCommentSource = "Review the release checklist.\nKeep the current saved destination and complete Source metadata."
+        let savedCommentReview = """
+        Saved destination: markdown:fixture-saved-comment
+        Project: fixture-project · account: local-folder · Profile: Release
+        Folder: /fixture/existing-directory
+        Selector: fixture-comment @ fixture-revision
+        Privacy: standard · acknowledgement: true · private sync: false
+        Capture proof: fixture-capture · state proof: fixture-state
+        Contract proof: fixture-contract · inspection proof: fixture-inspection
+        Projection proof: fixture-projection · privacy review proof: fixture-privacy
+        Delivery approval proof: \(String(repeating: "2", count: 64))
+        Source metadata: local-native · project visibility · fixture-project
+        Saved configuration: local_markdown · push-only · comments · all
+        Review is a captured snapshot, not proof of later native currentness.
+        """
+        let savedCommentStates: [(name: String, reviewed: Bool, allowed: Bool,
+                                  unconfirmed: Bool, result: String?, error: String?)] = [
+            ("00z-saved-comment-selection", false, false, false, nil, nil),
+            ("00z-saved-comment-allowed", true, true, false, nil, nil),
+            ("00z-saved-comment-denied", true, false, false, nil,
+             "Outbound review denied delivery. Nothing has been sent."),
+            ("00z-saved-comment-unconfirmed", true, true, true, nil,
+             "Delivery confirmation was not received. The exact reviewed plan remains available for retry."),
+            ("00z-saved-comment-confirmed", true, true, false,
+             "Operation: fixture-operation\nRemote Comment: fixture-remote-comment\nRemote revision: fixture-remote-revision", nil),
+        ]
+        for state in savedCommentStates {
+            trace(state.name)
+            shot(state.name, into: dir, size: CGSize(width: 700, height: 640)) {
+                SavedCommentDeliveryContent(selectionLabel: "fixture-project · home",
+                    commentID: "fixture-comment", revision: "fixture-revision",
+                    choices: [savedCommentChoice],
+                    selectedChoiceID: state.reviewed ? savedCommentChoice.id : nil,
+                    sourceBody: state.reviewed ? savedCommentSource : nil,
+                    reviewText: state.reviewed ? savedCommentReview : nil,
+                    deliveryDigest: state.reviewed ? String(repeating: "2", count: 64) : nil,
+                    allowed: state.allowed, reviewActive: state.reviewed,
+                    resultText: state.result, privacyMode: "standard",
+                    acknowledged: .constant(state.reviewed), privateSyncEnabled: .constant(false),
+                    working: false, phase: .idle, error: state.error,
+                    unconfirmed: state.unconfirmed, reload: {}, select: { _ in },
+                    preview: {}, apply: {}, close: {})
+                    .themedSurface(.base, fallback: Color(nsColor: .windowBackgroundColor))
+            }
+        }
         for mode in ["complete", "unknown", "ambiguous", "removable"] {
             if let destinations = collaborationDestinationsFixture(mode: mode) {
                 let inventory = CollaborationSavedDestinations(bindings: destinations.bindings)

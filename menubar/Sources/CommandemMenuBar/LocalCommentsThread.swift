@@ -631,6 +631,12 @@ enum LocalCommentThreadDocument {
                 output.append(NSAttributedString(string: "   ", attributes: [.font: meta]))
                 output.append(action("Delete", host: "delete", id: comment.id, font: meta,
                                      color: .systemRed))
+                if comment.parentID == nil, let url = savedDeliveryURL(commentID: comment.id) {
+                    output.append(NSAttributedString(string: "   ", attributes: [.font: meta]))
+                    output.append(NSAttributedString(string: "Review saved delivery", attributes: [
+                        .font: meta, .foregroundColor: NSColor.controlAccentColor, .link: url,
+                    ]))
+                }
                 if comment.editedAt != nil {
                     output.append(NSAttributedString(string: "   Edited", attributes: [
                         .font: meta, .foregroundColor: NSColor.tertiaryLabelColor,
@@ -647,6 +653,40 @@ enum LocalCommentThreadDocument {
             output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: 6)]))
         }
         return output
+    }
+
+    /// Encode one opaque ID component, not an interpolated URL or normalized ID.
+    static func savedDeliveryURL(commentID: String) -> URL? {
+        guard !commentID.isEmpty,
+              let encoded = commentID.addingPercentEncoding(withAllowedCharacters:
+                CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"))
+        else { return nil }
+        var components = URLComponents()
+        components.scheme = "commandem"
+        components.host = "local-comment-saved-delivery"
+        components.percentEncodedPath = "/" + encoded
+        return components.url
+    }
+
+    /// Resolve only the displayed snapshot. A later native edit is refused by
+    /// its expected-revision capture; it must not substitute a newer revision.
+    static func savedDeliverySelection(url: URL, target: LocalCommentTarget,
+                                       displayedComments: [LocalCommentEntry]) -> SavedCommentDeliverySelection? {
+        guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              components.scheme == "commandem", components.host == "local-comment-saved-delivery",
+              components.user == nil, components.password == nil, components.port == nil,
+              components.query == nil, components.fragment == nil,
+              components.percentEncodedPath.hasPrefix("/") else { return nil }
+        let encodedID = String(components.percentEncodedPath.dropFirst())
+        guard !encodedID.isEmpty, !encodedID.contains("/"),
+              let id = encodedID.removingPercentEncoding,
+              let canonical = savedDeliveryURL(commentID: id),
+              canonical.absoluteString.utf8.elementsEqual(url.absoluteString.utf8) else { return nil }
+        let matches = displayedComments.filter { $0.id.utf8.elementsEqual(id.utf8) }
+        guard matches.count == 1, let comment = matches.first,
+              comment.parentID == nil, comment.tombstone != true,
+              !comment.revision.isEmpty else { return nil }
+        return SavedCommentDeliverySelection(target: target, commentID: comment.id, revision: comment.revision)
     }
 
     /// Preserve supplied provenance; opaque ids are not invented friendly names.
@@ -707,15 +747,19 @@ struct LocalCommentThreadSheet: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var model: LocalCommentThreadModel
     @State private var showingCollaborationAdapters = false
+    @State private var savedDeliverySelection: SavedCommentDeliverySelection?
     private let collaborationCommandemPath: String
+    private let savedDeliveryRunner: LocalCommentSyncRunner?
 
     init(target: LocalCommentTarget, commandemPath: String?,
          preview: LocalCommentThreadView? = nil,
          previewError: String? = nil,
          destinationPreview: CommentDestinationResolution? = nil,
          plansPreview: [CommentDestinationPlan] = [],
+         savedDeliveryRunner: LocalCommentSyncRunner? = nil,
          onCountChange: @escaping (Int) -> Void = { _ in }) {
         collaborationCommandemPath = commandemPath ?? ""
+        self.savedDeliveryRunner = savedDeliveryRunner
         _model = StateObject(wrappedValue: LocalCommentThreadModel(
             target: target, commandemPath: commandemPath, preview: preview, previewError: previewError,
             destinationPreview: destinationPreview, plansPreview: plansPreview,
@@ -763,12 +807,19 @@ struct LocalCommentThreadSheet: View {
                         description: "Start a durable discussion attached to this \(model.target.kind.rawValue).")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    DecoratedDocView(text: LocalCommentThreadDocument.render(model.comments)) { url in
+                    let displayedComments = model.comments
+                    let displayedTarget = model.target
+                    DecoratedDocView(text: LocalCommentThreadDocument.render(displayedComments)) { url in
                         guard url.scheme == "commandem" else { return false }
                         let id = url.pathComponents.filter { $0 != "/" }.first ?? ""
                         switch url.host {
                         case "local-comment-edit": model.beginEdit(id)
                         case "local-comment-delete": Task { await model.delete(id) }
+                        case "local-comment-saved-delivery":
+                            guard let selection = LocalCommentThreadDocument.savedDeliverySelection(
+                                url: url, target: displayedTarget, displayedComments: displayedComments)
+                            else { return true }
+                            savedDeliverySelection = selection
                         default: return false
                         }
                         return true
@@ -875,6 +926,10 @@ struct LocalCommentThreadSheet: View {
         }
         .sheet(isPresented: $showingCollaborationAdapters) {
             CollaborationAdaptersPanel(commandemPath: collaborationCommandemPath)
+        }
+        .sheet(item: $savedDeliverySelection) { selection in
+            SavedCommentDeliverySheet(selection: selection, commandemPath: collaborationCommandemPath,
+                runner: savedDeliveryRunner, close: { savedDeliverySelection = nil })
         }
     }
 
