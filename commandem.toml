@@ -13707,9 +13707,18 @@ unit_kind = "task"
 [[mission]]
   id = "m-4dbcd21f"
   title = "Harden internal/lastaction test coverage (action-summary cache, 36.6% today)"
-  status = "next"
+  status = "done"
   note = "Trigger: internal/lastaction backs the menubar's last-action summaries via a free-LLM background worker + file cache; coverage is 36.6%."
   issue = 0
+
+  [[mission.task]]
+    id = "t-07915308"
+    title = "Add real tests for internal/lastaction's under-tested paths"
+    done = true
+
+  [[mission.comment]]
+    text = "Trigger: internal/lastaction backs the menubar's last-action summaries via a free-LLM background worker + file cache; coverage was 36.6%. Evidence: go tool cover -func showed loadCacheLocked, marshalCacheLocked, ensureWorkerLocked, worker, and freeProvider all under-covered or at 0%. Change: expanded internal/lastaction/lastaction_test.go -- hermetic tests (isolated COMMANDEM_HOME per test, same package so package vars are reset directly) covering cache load/save round-trip (missing file, corrupt JSON, valid file, the loaded-once guard), actionKey's determinism/non-collision/no-self-normalization, Summary's cache-hit/cache-miss/empty-action/trim-before-hash/queue-overflow/worker-busy paths, EnableBackground, ensureWorkerLocked's idempotent-already-live and no-free-provider branches plus a real spawn-and-drain-empty-queue path, freeProvider's selection logic via env control (COMMANDEM_LOCAL_LLM_URL unset vs set -- deterministic regardless of the host machine's claude/gemini/openai config since freeProvider only accepts cost-0 providers), and worker's full drain-to-cache-write lifecycle plus its provider-error and empty-reply skip-write paths, all via the existing fakeProvider (never a real LLM call, zero spend). Proof: go build/vet/test all green under -race; coverage 36.6% -> 98.8% (the one remaining line is json.Marshal's error branch on a map[string]string, practically unreachable). The one go test ./... failure (test/e2e TestBatchVerbsSelfDemote) is confirmed pre-existing and unrelated: reproduced identically on a clean origin/main worktree with none of this change's files present. Not claimed: no change to lastaction.go's behavior -- coverage-only, as scoped."
+    at = "2026-10-07T16:08:14Z"
 
 [[mission]]
   id = "m-b62a0fa9"
