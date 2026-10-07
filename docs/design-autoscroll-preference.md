@@ -330,3 +330,51 @@ reviewed diagnostic call-site files differed. Update their hashes and32 page
 source labels to11249a60, preserving every other page byte and the review date.
 Freshness then passed. The initial failed checkpoints are retained in the
 `commandem-658-follow-trace-freshness-*` logs; they were not successful gates.
+
+### Queued automatic-follow revocation (2026-10-07)
+
+Source inspection found three deferred fallback delivery sites without a fresh
+preference check: the count handler's MainActor Task and main-queue callback,
+and the busy handler's main-queue callback. Their enrollment checks do not
+revoke already queued work when the user subsequently selects Never. Earlier
+real-window queue samples remain confounded by synchronous streaming movement
+before the mode switch; they are not evidence of deferred viewport movement.
+
+The bounded correction routes these three actions through
+`DeferredChatFollow.deliver`, which rereads the persisted preference at delivery.
+Only automatic activity is revoked by Never. The count event captures its
+existing `firstContent` flag as the opening/replay-navigation exemption, so
+first content still opens at Latest in every mode. The existing enqueue policy,
+default own-send behavior, Always eligibility, scheduling, targets and pin
+bookkeeping stay unchanged. Delivery telemetry is inside the accepted action;
+rejected work must not be reported as a delivered scroll. Streaming already
+has its own fresh full-policy recheck and remains unchanged, as do find,
+manual Latest, onAppear and the separate first-paint navigation task.
+
+Criteria were written before authoring in the private deferred-follow evidence
+root. Focused tests must drive the production helper with actual Task and
+main-queue callbacks, isolated persisted preferences and attempt witnesses
+outside the guarded action. A callback that never runs cannot pass revocation.
+Unchanged default/Always and opening-under-Never are positive opposites. A
+compiled guard-omission control must fail the unchanged revocation assertions
+ordinarily, with healthy/navigation controls passing; restoring the exact guard
+must pass those same tests. Compiler refusal or callback timeout is INVALID,
+not the intended negative result.
+
+The compiled controls completed in the coordinated desktop window. The guarded
+source passed all six focused methods (102.652s including compilation). Omitting
+only the delivery guard produced three ordinary assertion failures and three
+positive-control passes (19.450s): count revocation, busy revocation and repeated
+fresh reads failed; unchanged modes, opening navigation and stored-value
+fallback still passed. Restoring the exact guard passed the same six unchanged
+methods (18.957s). Each sample had matching starts/terminals, zero skips or
+unexpected failures, unchanged pinned inputs and naturally empty owned groups.
+Compiler/linker warnings remain in the retained logs; no warning-free claim.
+
+Evidence is retained in the private `commandem-658-deferred-follow.iOCJ6IAK`
+root as `focused-final-1`, `focused-guard-omitted-1` and `focused-restored-1`
+logs/configs/receipts. Source acceptance is gated separately by full review and
+normal mandatory native hooks with an immediate DRYRUN land. These results
+certify delivery revocation only: they do not certify viewport preservation,
+resolve the fallback's retained layout/target-resolution failure, or close
+either original Mission 658 task.

@@ -1476,17 +1476,21 @@ struct ChatTranscriptView: View, Equatable {
     /// land short of the grown content -- the "chat stopped following the newest
     /// message" report. The deferred second scroll catches the true bottom once
     /// the host has re-measured. Two cheap scrollTo calls, not a loop.
-    private func reassertBottom(_ proxy: ScrollViewProxy) {
+    private func reassertBottom(_ proxy: ScrollViewProxy, openingConversation: Bool) {
         Task { @MainActor in
-            AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
-            AutoScrollLiveProbe.traceAutomaticFollow("count-task") {
-                proxy.scrollTo("chatBottom", anchor: .bottom)
+            DeferredChatFollow.deliver(openingConversation: openingConversation) {
+                AutoScrollLiveProbe.didDeliverAutomaticFollow("task")
+                AutoScrollLiveProbe.traceAutomaticFollow("count-task") {
+                    proxy.scrollTo("chatBottom", anchor: .bottom)
+                }
             }
         }
         DispatchQueue.main.async {
-            AutoScrollLiveProbe.didDeliverAutomaticFollow("main-queue")
-            AutoScrollLiveProbe.traceAutomaticFollow("count-main-queue") {
-                proxy.scrollTo("chatBottom", anchor: .bottom)
+            DeferredChatFollow.deliver(openingConversation: openingConversation) {
+                AutoScrollLiveProbe.didDeliverAutomaticFollow("main-queue")
+                AutoScrollLiveProbe.traceAutomaticFollow("count-main-queue") {
+                    proxy.scrollTo("chatBottom", anchor: .bottom)
+                }
             }
         }
         AutoScrollLiveProbe.didQueueAutomaticFollow()
@@ -1736,7 +1740,7 @@ struct ChatTranscriptView: View, Equatable {
                 if ownSend, autoScrollMode != .never { setAtBottom(true) }
                 newMarkerTS = nil
                 markRead()
-                reassertBottom(proxy)
+                reassertBottom(proxy, openingConversation: firstContent)
             }
             // Two-phase first paint (see fastFirstPaint): the id-keyed task
             // cancels on a project switch and re-arms for the new pane, so
@@ -1784,8 +1788,10 @@ struct ChatTranscriptView: View, Equatable {
                 // no-op (same lesson as the messages.count scroll).
                 guard chat.busy, autoScrollMode.followsActivity(wasAtBottom: atBottom) else { return }
                 DispatchQueue.main.async {
-                    AutoScrollLiveProbe.didDeliverAutomaticFollow("busy-main-queue")
-                    proxy.scrollTo("thinking", anchor: .bottom)
+                    DeferredChatFollow.deliver {
+                        AutoScrollLiveProbe.didDeliverAutomaticFollow("busy-main-queue")
+                        proxy.scrollTo("thinking", anchor: .bottom)
+                    }
                 }
                 AutoScrollLiveProbe.didQueueAutomaticFollow("busy")
             }
