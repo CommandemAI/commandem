@@ -13582,4 +13582,14 @@ unit_kind = "task"
   [[mission.task]]
     id = "t-9b652d9f"
     title = "Build detector #2: low-cache-hit-rate Finding reusing Row.CacheHitRate(), same corpus+floor discipline"
+
+[[mission]]
+  id = "m-77da4caf"
+  title = "Harden internal/tomledit test coverage (comment-preserving TOML editor, 31.9% today)"
+  status = "now"
+  issue = 0
+
+  [[mission.task]]
+    id = "t-2ec6d743"
+    title = "Add real tests for internal/tomledit's under-tested paths: comment preservation across edits, malformed/edge-case TOML input, section-scoped writes (the roadmap --set / manifest --write path), with negative controls that would fail if comments or unrelated keys got clobbered"
 # <<< commandem roadmap <<<
