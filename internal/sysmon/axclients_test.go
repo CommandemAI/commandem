@@ -87,6 +87,171 @@ func TestMatchRunningIsConservative(t *testing.T) {
 	}
 }
 
+func TestNames(t *testing.T) {
+	ax := AXClients{Granted: []AXClient{
+		{ID: "com.a.A", Name: "A", Running: true},
+		{ID: "com.b.B", Name: "B", Running: false},
+		{ID: "com.c.C", Name: "C", Running: true},
+	}}
+	got := ax.Names()
+	want := []string{"A", "C"}
+	if len(got) != len(want) {
+		t.Fatalf("Names() = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("Names()[%d] = %q, want %q", i, got[i], want[i])
+		}
+	}
+}
+
+func TestNamesEmptyWhenNoneRunning(t *testing.T) {
+	ax := AXClients{Granted: []AXClient{{ID: "com.a.A", Name: "A", Running: false}}}
+	if got := ax.Names(); len(got) != 0 {
+		t.Errorf("Names() = %v, want empty", got)
+	}
+}
+
+// axShortName's fallback branches: a trailing '.' or '/' (where the
+// "component after the separator" would be empty) and a bare id with
+// neither separator must all fall through to returning the id verbatim.
+func TestAxShortNameFallbackPaths(t *testing.T) {
+	cases := map[string]string{
+		"/":          "/",
+		"trailing.":  "trailing.",
+		"":           "",
+		"nouns.verb": "verb",
+	}
+	for in, want := range cases {
+		if got := axShortName(in); got != want {
+			t.Errorf("axShortName(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestRunningCommandIndexFailureReturnsEmpty(t *testing.T) {
+	bin := writeFakeBin(t, "ps", "exit 3")
+	t.Setenv("PATH", bin+":/bin")
+
+	idx := runningCommandIndex(context.Background())
+	if len(idx) != 0 {
+		t.Errorf("runningCommandIndex() = %v, want empty on ps failure", idx)
+	}
+}
+
+func TestRunningCommandIndexSkipsMalformedLines(t *testing.T) {
+	bin := writeFakeBin(t, "ps", `cat <<'EOF'
+
+notapid /Applications/Weird.app/Contents/MacOS/Weird
+123 /Applications/Discord.app/Contents/MacOS/Discord
+nospacehere
+EOF
+`)
+	t.Setenv("PATH", bin+":/bin")
+
+	idx := runningCommandIndex(context.Background())
+	if len(idx) != 1 {
+		t.Fatalf("runningCommandIndex() = %v, want exactly 1 well-formed entry", idx)
+	}
+	if idx[123] != "/Applications/Discord.app/Contents/MacOS/Discord" {
+		t.Errorf("runningCommandIndex()[123] = %q, want the Discord path", idx[123])
+	}
+}
+
+func TestScanAXClientsSqlite3Missing(t *testing.T) {
+	t.Setenv("PATH", t.TempDir()+":/bin") // no sqlite3 anywhere on PATH
+
+	res := ScanAXClients(context.Background())
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS-only path")
+	}
+	if res.SkipReason == "" {
+		t.Fatal("missing sqlite3 must produce a disclosed skip reason")
+	}
+	if len(res.Granted) != 0 {
+		t.Errorf("Granted = %+v, want empty", res.Granted)
+	}
+}
+
+func TestScanAXClientsSqlite3CommandFails(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS-only path")
+	}
+	bin := writeFakeBin(t, "sqlite3", "exit 1")
+	t.Setenv("PATH", bin+":/bin")
+
+	res := ScanAXClients(context.Background())
+	if res.SkipReason == "" {
+		t.Fatal("a failing sqlite3 invocation must produce a disclosed skip reason")
+	}
+	if len(res.Granted) != 0 {
+		t.Errorf("Granted = %+v, want empty", res.Granted)
+	}
+}
+
+func TestScanAXClientsNoGrants(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS-only path")
+	}
+	dir := t.TempDir()
+	writeFakeBinIn(t, dir, "sqlite3", "exit 0")
+	writeFakeBinIn(t, dir, "ps", "exit 0")
+	t.Setenv("PATH", dir+":/bin")
+
+	res := ScanAXClients(context.Background())
+	if res.SkipReason == "" {
+		t.Fatal("an empty grant list must still carry a disclosed skip reason")
+	}
+	if len(res.Granted) != 0 {
+		t.Errorf("Granted = %+v, want empty", res.Granted)
+	}
+}
+
+// The full happy path: sqlite3 reports two allowed grants, ps reports one of
+// them running -- ScanAXClients must cross-reference and sort running-first.
+func TestScanAXClientsFullHappyPath(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS-only path")
+	}
+	dir := t.TempDir()
+	writeFakeBinIn(t, dir, "sqlite3", `cat <<'EOF'
+com.zzz.Zebra|2
+com.hnc.Discord|2
+EOF
+`)
+	writeFakeBinIn(t, dir, "ps", `cat <<'EOF'
+  11 /Applications/Discord.app/Contents/MacOS/Discord
+EOF
+`)
+	t.Setenv("PATH", dir+":/bin")
+
+	res := ScanAXClients(context.Background())
+	if !res.Supported {
+		t.Fatal("Supported = false, want true on darwin")
+	}
+	if res.Note == "" {
+		t.Error("a populated result must carry the honesty note")
+	}
+	if len(res.Granted) != 2 {
+		t.Fatalf("Granted = %+v, want 2 entries", res.Granted)
+	}
+	// Running-first: Discord (running) must sort ahead of Zebra (not running)
+	// even though "Zebra" < "Discord" is false alphabetically anyway -- the
+	// real discriminator here is the Running flag, not the name.
+	if res.Granted[0].Name != "Discord" || !res.Granted[0].Running {
+		t.Errorf("Granted[0] = %+v, want running Discord first", res.Granted[0])
+	}
+	if res.Granted[0].PIDs == nil || res.Granted[0].PIDs[0] != 11 {
+		t.Errorf("Discord.PIDs = %v, want [11]", res.Granted[0].PIDs)
+	}
+	if res.Granted[1].Name != "Zebra" || res.Granted[1].Running {
+		t.Errorf("Granted[1] = %+v, want non-running Zebra second", res.Granted[1])
+	}
+	if names := res.Names(); len(names) != 1 || names[0] != "Discord" {
+		t.Errorf("Names() = %v, want [Discord]", names)
+	}
+}
+
 // A skip must always be DISCLOSED -- returning an empty list with no reason is
 // the exact failure mode this diagnostic exists to correct.
 func TestScanAlwaysExplainsItself(t *testing.T) {
