@@ -19,6 +19,7 @@ func TestLastProgress(t *testing.T) {
 		{"no match", "nothing here", `window (\d+) done`, 0, false},
 		{"bad regex", "x", `window (\d+ done`, 0, false},
 		{"no capture group", "window 5 done", `window \d+ done`, 0, false},
+		{"non-numeric capture", "window abc done", `window (\w+) done`, 0, false},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -90,6 +91,28 @@ func TestFindLatestLog(t *testing.T) {
 		got, err := findLatestLog(dir, "nonexistent/*.log")
 		if err != nil || got != "" {
 			t.Errorf("got (%q,%v), want (\"\",nil)", got, err)
+		}
+	})
+
+	// A glob can match a dangling symlink (the name exists, the target
+	// doesn't); os.Stat follows the link and errors, and that candidate
+	// must be skipped rather than crashing or winning as "latest".
+	t.Run("dangling symlink glob match is skipped", func(t *testing.T) {
+		symDir := t.TempDir()
+		real := filepath.Join(symDir, "run_real.log")
+		if err := os.WriteFile(real, []byte("real"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		dangling := filepath.Join(symDir, "run_dangling.log")
+		if err := os.Symlink(filepath.Join(symDir, "nonexistent-target"), dangling); err != nil {
+			t.Fatal(err)
+		}
+		got, err := findLatestLog(symDir, "*.log")
+		if err != nil {
+			t.Fatalf("findLatestLog: %v", err)
+		}
+		if got != real {
+			t.Errorf("got %q, want %q (dangling symlink must be skipped)", got, real)
 		}
 	})
 
